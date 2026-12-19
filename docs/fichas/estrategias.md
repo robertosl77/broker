@@ -27,6 +27,19 @@ Queda pendiente definir la estructura, formato, tipos de datos, validaciones y m
 
 El grafo es una entrada obligatoria del nivel dos (I-008). Su diseño se definirá en el bloque Noticias; todas las estrategias reciben el mismo grafo disponible al corte.
 
+## Flujo general del nivel dos
+
+1. Recibir los inputs definidos en el contrato de entrada.
+2. Leer la configuración y validar integridad, vigencia y disponibilidad de los datos requeridos. La curva anual, si está habilitada, debe llegar previamente normalizada, incluidos los ajustes por splits; no duplicar ajustes.
+3. Ejecutar mediante el coordinador Python todas las técnicas registradas y habilitadas que correspondan a los horizontes configurados, incluidas las nuevas incorporaciones compatibles. Reunir sus resultados JSON y distinguir omisiones por configuración de falta de evidencia.
+4. Incorporar el contexto del grafo de noticias y, cuando esté habilitado, el contexto anual normalizado y sus resultados técnicos.
+5. Seleccionar la estrategia de interpretación configurada para la invocación. Permitir comparar distintas estrategias sobre el mismo corte y evidencia.
+6. Invocar el modelo local mediante Ollama para interpretar conjuntamente la evidencia según la estrategia seleccionada, sin delegar los cálculos técnicos en la IA.
+7. Devolver el precio objetivo, horizonte, dirección, fundamentos, estrategia y versión, corte y precio de referencia. Si la evidencia es insuficiente, devolver un objetivo vacío con su explicación.
+8. Conservar las entradas o sus referencias reproducibles, configuración, versiones y resultados para auditoría y calibración posterior. No emitir órdenes ni decidir la modalidad de operación en esta capa.
+
+Este flujo es funcional; quedan pendientes las interfaces, la persistencia, las validaciones concretas y la implementación.
+
 ## Contexto histórico configurable
 
 [I-009 e I-010](../ideas.md#registro-de-ideas). La proyección puede seguir siendo intradiaria aunque considere la tendencia de los últimos doce meses. El coordinador ejecuta las técnicas habilitadas para cada horizonte y Ollama interpreta sus resultados junto con el grafo de noticias. El análisis anual puede deshabilitarse sin desactivar el intradiario. La curva anual, cuando se utilice, debe llegar [normalizada](ADI.md#contexto-histórico-y-normalización). Los horizontes intermedios podrán derivarse del histórico anual si su resolución lo permite. Conservar la configuración y los datos del corte para comparar resultados con y sin contexto anual. Las técnicas concretas por horizonte quedan pendientes.
