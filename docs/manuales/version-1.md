@@ -1,6 +1,6 @@
 # Primer arranque de Broker V1
 
-[Issue #15](https://github.com/robertosl77/broker/issues/15) · [Rama version-1](https://github.com/robertosl77/broker/tree/version-1) · [Acceso](../fichas/acceso.md) · [Orquestador](../fichas/orquestador.md)
+[PR #16](https://github.com/robertosl77/broker/pull/16) · [Issue #15](https://github.com/robertosl77/broker/issues/15) · [Rama version-1](https://github.com/robertosl77/broker/tree/version-1) · [Acceso](../fichas/acceso.md) · [Orquestador](../fichas/orquestador.md)
 
 ## Alcance
 
