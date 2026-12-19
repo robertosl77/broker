@@ -4,7 +4,7 @@
 
 ## Propósito y alcance
 
-Determinar dónde se ejecutará Broker, qué recursos necesita y cómo conservará su estado. La etapa comienza con la metodología funcional aprobada. Las preguntas de esta ficha guían el diseño. La elección de equipos, alojamiento, sistema operativo, almacenamiento y despliegue sigue abierta.
+Determinar dónde se ejecutará Broker, qué recursos necesita y cómo conservará su estado. La etapa comienza con la metodología funcional aprobada. Las preguntas de esta ficha guían el diseño. La secuencia de entornos está definida en I-044. Quedan abiertos el dimensionamiento, el sistema operativo, el almacenamiento, el despliegue y el proveedor final.
 
 ## Responsabilidades y dependencias
 
@@ -19,6 +19,28 @@ Determinar dónde se ejecutará Broker, qué recursos necesita y cómo conservar
 ## Definiciones vigentes
 
 La rama de trabajo es `infraestructura`, creada desde `develop`. El alcance actual es documental. Mantener separados la simulación y los datos reales. Usar ejemplos ficticios y respetar las [reglas de privacidad](../../AGENTS.md). La disponibilidad de 24 horas figura en [controles](controles.md) como pauta pendiente de confirmación.
+
+## I-044 · Alojamiento por etapas
+
+El 19/12/2026 Roberto fijó el orden previsto para evaluar y trasladar Broker. La secuencia queda definida. Los criterios de prueba siguientes son propuestas técnicas. El paso de un entorno a otro no habilita la operatoria real.
+
+| Etapa | Entorno y propósito | Comprobación propuesta |
+| --- | --- | --- |
+| 1 · Inicial | PC personal. Desarrollar y medir el conjunto con Ollama local. | Usar datos ficticios y registrar modelo, contexto, memoria máxima, tiempos por nivel y duración del ciclo completo frente al intervalo de diez minutos. |
+| 2 · Inmediata | Máquina virtual de trabajo, sujeta al uso permitido y a la capacidad disponible. | Repetir la misma carga, comprobar conectividad autorizada, persistencia y comportamiento al desconectar la sesión, cerrar sesión y reiniciar la VM. |
+| 3 · Futura | Servidor alojado en Internet. Evaluar primero proveedores conocidos. | Comparar costo, continuidad, acceso HTTPS, ubicación del modelo y restauración desde copia. Verificar que el servicio pueda operar con la PC personal apagada. |
+
+### Acceso en la virtual
+
+Distinguir el acceso al escritorio de la publicación de la aplicación. Para una prueba autorizada con datos ficticios, abrir el navegador dentro de la propia VM y limitar el servicio a la interfaz de bucle local. Así se puede ensayar la web sin abrir puertos de entrada en la red. Si se necesita acceder desde otro dispositivo, evaluar con el administrador de la red la vía permitida, el certificado de confianza, HTTPS y la autenticación. No presuponer que se permiten túneles o redes privadas adicionales.
+
+Los permisos de instalación no determinan qué usos, datos o conexiones están autorizados. Verificar el alcance antes de instalar servicios o descargar modelos. Mantener fuera de la VM las credenciales personales y los datos financieros reales durante estas pruebas. Distinguir conexiones salientes hacia proveedores de las entrantes hacia la interfaz web.
+
+### Ubicación de Ollama y continuidad
+
+Probar primero el modelo en el mismo equipo que el motor. Medir CPU, RAM y aceleración efectivamente disponible en cada entorno, sin presuponer GPU en la VM. Si el modelo no alcanza el tiempo requerido, mantener el motor en el entorno validado y evaluar otra capacidad. Una web remota con Ollama en casa seguiría dependiendo de la PC, de su conexión y de un enlace autorizado. Ante una caída de Ollama aplica [I-040](informacion_incompleta.md).
+
+Mantener configurables por entorno las direcciones de servicios, rutas y conexiones. Al trasladar el motor, detener el programador anterior y verificar la recuperación del estado y la conciliación antes de habilitar el siguiente. Comprobar en simulación que dos entornos nunca procesen el mismo corte operativo de la misma cuenta.
 
 ## Ideas, dudas y prioridades
 

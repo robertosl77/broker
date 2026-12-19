@@ -214,3 +214,7 @@ Roberto difiere el diseño de reportes. Se registra como orientación un [semáf
 ## I-043 · 2026-12-19 · Inicio de la definición de infraestructura
 
 Tras aprobar la metodología inicial e integrarla mediante los PR [#3](https://github.com/robertosl77/broker/pull/3) y [#4](https://github.com/robertosl77/broker/pull/4), Roberto pidió iniciar la etapa de [infraestructura](fichas/infraestructura.md) en una rama propia desde develop. La [tarea #5](https://github.com/robertosl77/broker/issues/5) reúne el trabajo documental para dimensionar y comparar alternativas antes de implementar. Se mantienen las reglas funcionales vigentes. Quedan abiertas las elecciones técnicas.
+
+## I-044 · 2026-12-19 · Secuencia de alojamiento
+
+Roberto definió comenzar en la PC personal, evaluar inmediatamente después la virtual de trabajo y proyectar a futuro un servidor en Internet. Se prioriza aprovechar los recursos disponibles y comprobar las exigencias de Ollama antes de contratar infraestructura. La [ficha de infraestructura](fichas/infraestructura.md) distingue la secuencia acordada de las pruebas propuestas. Quedan por validar el uso permitido de la VM, su capacidad y el acceso remoto. No se seleccionó proveedor ni se autorizó un despliegue.
