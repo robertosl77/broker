@@ -48,4 +48,6 @@ El REA también necesita datos de cuenta y ejecuciones verificadas. Una recomend
 
 | I-022 · 2026-12-19 | Procedimiento reproducible y prompt del generador de estrategias desde libros. | [Especificación](estrategias/generador_estrategias.md) | Requisito aprobado · diseño documentado | Formalizar contratos y probar con autores de I-021. |
 
+| I-023 · 2026-12-19 | Persistencia y reutilización de patrones de curvas de cotización para análisis y aprendizaje. | Pendiente de ficha | Tema solicitado para discusión | Definir detección, almacenamiento, contexto, resultados, validación y uso en calibración; no implementar aún. |
+
 Agregá las ideas nuevas acá aunque todavía no tengan bloque. Conservá su identificador al agruparlas. La prioridad de trabajo se acuerda por separado del horario de los controles.
