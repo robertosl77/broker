@@ -112,3 +112,7 @@ La [tarea #5](https://github.com/robertosl77/broker/issues/5) centraliza este tr
 ## Historial
 
 19/12/2026 · Inicio de la etapa documental tras el [cierre de la metodología inicial](https://github.com/robertosl77/broker/pull/4). Se toma como antecedente la [revisión del backend](revision_backend_v1.md), con las decisiones posteriores I-034 a I-042.
+
+## I-051 · [Acceso privado con Google](acceso.md)
+
+Proteger la interfaz, API y canales de actualización. Configurar por ambiente los orígenes de Google, la vinculación del titular y la sesión del servidor. Separar los secretos operativos de la sesión humana.

@@ -244,3 +244,7 @@ El titular aprobó el [panel inicial de consulta](fichas/maquetado.md) con resum
 ## I-050 · 2026-12-19 · Agenda autónoma y pausa global
 
 El titular confirma que, tras habilitar Broker, la agenda funciona sin abrir el panel ni iniciar cada jornada manualmente. Se formaliza la consulta histórica fuera de rueda, la actualización autónoma del grafo y el uso de saldo disponible confirmado por IOL. La pausa y la reanudación son globales. Complementa I-031, I-032, I-046 e I-048. Conserva las excepciones de I-040. Se interpreta la pausa como bloqueo de nuevos envíos sin cancelar automáticamente órdenes externas. Ver [reglas y pruebas del orquestador](fichas/orquestador.md), [infraestructura](fichas/infraestructura.md) y [panel](fichas/maquetado.md). El alcance es documental.
+
+## I-051 · 2026-12-19 · Acceso privado con Google
+
+El titular requiere identificación con Google para proteger los datos y controles de Broker. En V1 se prevé habilitar únicamente al titular. El servidor debe comprobar el permiso para cada acceso privado. La sesión web es independiente de la agenda global de I-050. En una futura versión multiusuario cada titular configurará sus propias conexiones IOL y Gemini. Ver [alcance, propuesta técnica y pruebas](fichas/acceso.md). Esta decisión no autoriza implementar ni vincular cuentas reales.

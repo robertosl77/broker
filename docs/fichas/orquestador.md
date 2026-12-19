@@ -140,3 +140,7 @@ Pendiente técnico: verificar contrato de API IOL y comportamiento efectivo para
 ## I-039 · Minuta 04 cerrada — estrategia global
 
 Aprobada por Roberto el 19/12/2026. Fuente normativa: [contrato funcional de estrategia global](estrategia_global.md). Una única estrategia activa y versionada para toda la aplicación, historial de vigencias, cambios entre ciclos completos. Todos los lotes se evalúan bajo la nueva estrategia sin migración ni modificación retroactiva. Atribuir órdenes inmediatas o programadas al instante de decisión de Broker, no a ejecución externa IOL; vincular decisiones, órdenes y ejecuciones. Reevaluar pendientes sin cancelación automática. Calibración individual y acumulada independiente, incluso con nuevos autores, sin efectos operativos ni información futura. Preservar evidencia y versiones. Supera referencias a estrategia por empresa o lote, incluida I-038 en ese aspecto exclusivamente. Minuta 04 cerrada funcionalmente; detalles técnicos y pruebas pendientes. Minuta 05 resuelta posteriormente en I-040.
+
+## I-051 · [Acceso privado con Google](acceso.md)
+
+El motor conserva su agenda o pausa aunque se cierre o expire la sesión web. Iniciar sesión no genera un corte ni habilita la operatoria. Las órdenes de pausa y reanudación desde el panel requieren autorización del servidor.
