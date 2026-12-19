@@ -84,12 +84,13 @@ El REA también necesita datos de cuenta y ejecuciones verificadas. Una recomend
 | I-044 · 2026-12-19 | Pasar de PC personal a VM de trabajo y luego a servidor en Internet. | [Infraestructura](fichas/infraestructura.md) | Secuencia definida · I-043 | Validar viabilidad y capacidad por etapa en la [tarea #5](https://github.com/robertosl77/broker/issues/5). |
 | I-045 · 2026-12-19 | Mantener la portabilidad sin exigir Docker Desktop. | [Infraestructura](fichas/infraestructura.md) | Restricción confirmada · ver I-046 | Verificar ejecución nativa en la [tarea #5](https://github.com/robertosl77/broker/issues/5). |
 | I-046 · 2026-12-19 | Instalación nativa en VM Windows 11 sin servidor Linux. | [Infraestructura](fichas/infraestructura.md) | Cierre tentativo | Confirmar recursos asignados y rendimiento de Ollama. [Tarea #5](https://github.com/robertosl77/broker/issues/5). |
-| I-047 · 2026-12-19 | Delegar las entregas hasta develop. | [Procedimiento](procedimientos/entrega.md) | Vigente | Dejar la fusión a main al titular. |
+| I-047 · 2026-12-19 | Delegar las entregas hasta develop. | [Procedimiento](procedimientos/entrega.md) | Reemplazada por I-053 | Conservar como antecedente. |
 | I-048 · 2026-12-19 | Visualizar jornada, operaciones y decisiones por empresa. | [Maquetado](fichas/maquetado.md) | Bosquejo inicial aprobado | [Prototipo](maquetado/broker.html) · [Tarea #8](https://github.com/robertosl77/broker/issues/8). |
 | I-049 · 2026-12-19 | Alternar entre línea y velas por instrumento. | [Maquetado](fichas/maquetado.md) | Propuesta V2 · sin priorizar | Verificar cobertura OHLC y conservar marcas y corte. |
 | I-050 · 2026-12-19 | Automatizar la jornada sin sesión y permitir pausa global. | [Orquestador](fichas/orquestador.md) | Definición funcional registrada | [Tarea #11](https://github.com/robertosl77/broker/issues/11) · Probar calendario, pausa y recuperación al implementar. |
 | I-051 · 2026-12-19 | Restringir el acceso por cuenta de Google y prever conexiones individuales. | [Acceso](fichas/acceso.md) | Requisito V1 · multiusuario futuro | [Tarea #13](https://github.com/robertosl77/broker/issues/13) · Validar permisos y autonomía. |
 | I-052 · 2026-12-19 | Comenzar el desarrollo de Broker V1 desde develop. | [Primer arranque](manuales/version-1.md) | Inicio autorizado · primera entrega | [Tarea #15](https://github.com/robertosl77/broker/issues/15) · Integrar proveedores en etapas posteriores. |
+| I-053 · 2026-12-19 | Esperar la aprobación explícita de cada rama antes del pase a develop. | [Entrega](procedimientos/entrega.md) | Vigente | Presentar la rama al titular antes del PR. |
 
 Agregá las ideas nuevas acá aunque todavía no tengan bloque. Conservá su identificador al agruparlas. La prioridad de trabajo se acuerda por separado del horario de los controles.
 

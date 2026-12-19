@@ -231,6 +231,8 @@ El titular confirmó Windows 11 en la virtual de trabajo y precisó que la ampli
 
 ## I-047 · 2026-12-19 · Entregas hasta develop
 
+> Antecedente reemplazado por I-053. Se exige aprobación expresa de la rama.
+
 El titular delegó en el asistente la gestión de las entregas de tareas autorizadas hasta `develop`, incluida la apertura, reapertura y fusión de PR sin autorizaciones adicionales. Reemplaza la revisión previa obligatoria de la rama y la autorización separada para fusionar en desarrollo. Se conservan las ramas de trabajo, las pruebas y el [procedimiento de entrega](procedimientos/entrega.md). Solo a pedido expreso se prepara el PR de `develop` a `main`. El titular mantiene el control exclusivo de `main` y ejecuta su fusión.
 
 ## I-048 · 2026-12-19 · Inicio del maquetado visual
@@ -252,3 +254,7 @@ El titular requiere identificación con Google para proteger los datos y control
 ## I-052 · 2026-12-19 · Inicio del desarrollo de Broker V1
 
 El titular autorizó iniciar la aplicación en la rama version-1 desde develop. La primera entrega integra el panel y la agenda con datos ficticios para probar acceso, persistencia y navegación. La base SQLite de prueba es una facilidad local, con PostgreSQL disponible mediante configuración. No modifica la estrategia ni habilita envíos a IOL. El [manual de arranque](manuales/version-1.md) delimita lo implementado, pruebas y pendientes de integración.
+
+## I-053 · 2026-12-19 · Aprobación de la rama antes de integrar
+
+El titular aclaró que la autonomía para gestionar el pase a `develop` comienza cuando aprueba explícitamente la rama de trabajo. Autorizar el desarrollo, las pruebas o el registro de cambios no equivale a aprobar la rama. Hasta recibir esa instrucción, conservar los cambios en la rama y detenerse antes del PR. Esta decisión reemplaza I-047 y mantiene el control exclusivo del titular sobre `main`. Ver [procedimiento de entrega](procedimientos/entrega.md).
