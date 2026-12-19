@@ -8,6 +8,12 @@ Buscar en medios argentinos e internacionales novedades relacionadas con las emp
 
 Se propone usar Gemini mediante una clave de API para el barrido. La frecuencia de búsqueda se configura en minutos, independientemente del intervalo de análisis de precios. El valor inicial propuesto es 60 minutos. Si se cambia a 30, el barrido pasaría a realizarse cada media hora.
 
+## Entrada del nivel dos
+
+El nivel superior selecciona para cada empresa las noticias directas y las de su rubro, incluidas las sectoriales que afectan a la empresa aunque no la mencionen. Las entrega al nivel dos como contexto para proyectar el precio junto con las señales técnicas.
+
+La búsqueda de noticias y el análisis de precios tienen frecuencias independientes. Por ejemplo, si se analiza cada cinco minutos y se buscan noticias cada hora, los análisis intermedios reutilizan las últimas noticias disponibles. Para reproducir un corte histórico, usar únicamente las que estaban disponibles entonces.
+
 ## Pendientes y alcance
 
 - Validar la disponibilidad de búsqueda web y las cuotas gratuitas del modelo antes de implementar. Mantener credenciales y datos privados fuera del repositorio.
