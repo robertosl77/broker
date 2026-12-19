@@ -1,0 +1,212 @@
+# Decisiones de Broker
+
+> **I-040 · Minuta 05 cerrada.** Aplicar la [política de información incompleta](fichas/informacion_incompleta.md) para fallas críticas, confirmación inicial, continuidad parcial y registro de incidencias. Prevalece sobre pautas anteriores incompatibles.
+
+> **Vigencia I-039:** [contrato de estrategia global](fichas/estrategia_global.md). Una estrategia operativa para toda la aplicación; ninguna asignación por empresa o lote. Las referencias históricas incompatibles quedan superadas.
+
+> **Vigencia I-038:** la coexistencia de objetivos de compra y venta está aprobada; la emisión simultánea depende de IOL y controles comunes. Ver decisión I-038 al final.
+
+> **Vigencia I-037:** consultar el [contrato funcional del nivel 2](fichas/contrato_nivel_2.md) para la salida temporal y escenarios. Las formulaciones históricas incompatibles quedan superadas.
+
+[Reglas vigentes](../AGENTS.md) · [Issue inicial](https://github.com/robertosl77/broker/issues/1)
+
+## 2026-12-19 | Registro del trabajo
+
+Se aprueba la distribución de información definida en AGENTS.md para poder retomar una tarea sin depender de una conversación. Cada cambio de método debe actualizar también el índice y conservar la decisión anterior. Los registros privados quedan en Drive.
+
+## 2026-12-19 | Control de producción
+
+El titular conserva el control exclusivo de main. Toda tarea parte de develop en una rama propia y se prueba allí. El titular revisa la rama antes del PR. Solo su aprobación expresa de la rama habilita abrir o reabrir un PR a develop, incluso en borrador. Así el titular puede pedir ajustes antes de iniciar la integración. Esto incluye la documentación. Solo el titular fusiona a producción. La protección técnica de main se verifica por separado.
+
+Para nuevas decisiones, agregá fecha, acuerdo, motivo, referencias y decisión reemplazada, si corresponde.
+
+## 2026-12-19 | Agrupar ideas antes de definir objetivos
+
+Para conservar aportes en cualquier orden se adopta un [mapa de afinidad con fichas por bloque](ideas.md). El asistente agrupa los aportes y señala dependencias y dudas. El titular valida las prioridades y los objetivos. Las tareas se derivan según el [procedimiento de ideas](procedimientos/ideas.md). La planilla sigue siendo la fuente operativa. Su eventual reemplazo queda abierto. El desarrollo de la aplicación requiere una confirmación posterior.
+
+## 2026-12-19 | Proyectar antes de elegir la modalidad
+
+El ADI debe [estimar el recorrido y su horizonte](fichas/proyeccion.md) antes de comparar alternativas de operación. El precio final por sí solo omite los posibles rebotes intermedios. Conservar la estimación para la [calibración diaria](fichas/calibracion.md).
+
+## 2026-12-19 | Técnicas de análisis en Python y selección por configuración
+
+Todas las técnicas seleccionadas para fundamentar decisiones se implementarán en Python. Cada técnica tendrá su propio archivo y clase. El cálculo técnico queda a cargo de Python, sin delegarlo en la IA. Esto permite reproducir y auditar cada resultado por separado.
+
+El componente que invocará las técnicas debe permitir incorporar nuevos módulos compatibles y habilitar o deshabilitar cada técnica por configuración, sin editar las demás. Si los registros y la auditoría muestran que una técnica aporta poco, se podrá desactivar sin eliminar el código ni los resultados históricos. El diseño del componente queda pendiente.
+
+Ver [funcionamiento de las técnicas en el ADI](fichas/ADI.md#técnicas-en-python).
+
+## 2026-12-19 | Análisis en vivo y revisión histórica
+
+Todas las técnicas Python deben poder analizar tanto un intervalo en curso hasta el corte actual como uno ya cerrado. El [ADI](fichas/ADI.md#análisis-por-intervalo) debe permitir revisar al cierre las cuatro modalidades de decisión, sus horas y precios sobre la curva intradiaria, distinguiendo decisiones y ejecuciones. Esto permite calibrar con el contexto que existía al decidir.
+
+## 2026-12-19 | Estrategias intercambiables (comparación por empresa; vigencia global según I-039)
+
+Se define el papel del componente pendiente. Python coordina las técnicas y el modelo local mediante Ollama interpreta sus JSON según la [estrategia configurada](fichas/estrategias.md). El objetivo de esta capa es estimar el próximo precio y su horizonte para una empresa. La [calibración](fichas/calibracion.md) permite comparar la estrategia Roberto–ChatGPT, la basada en Murphy y las futuras sobre el mismo corte, sin alterar el registro original.
+
+## 2026-12-19 | Orden permanente de trabajo
+
+Se conserva el [orden de análisis](fichas/controles.md#orden-permanente-de-análisis) de la planilla para la futura aplicación: primero ventas, después compras y por último búsqueda de nuevas oportunidades. La frecuencia se define por separado. El nivel superior conserva la identificación de la empresa para vincular cada proyección con su instrumento.
+
+## 2026-12-19 | Noticias para la proyección individual
+
+El nivel dos recibe [noticias de la empresa y de su sector](fichas/noticias.md) seleccionadas por el nivel superior. Ollama las interpreta junto con los resultados técnicos. La frecuencia de búsqueda se configura por separado de los cortes de análisis. Al comparar estrategias, todas reciben las mismas noticias disponibles al corte.
+
+## 2026-12-19 | Grafo de noticias como entrada del nivel dos
+
+Se amplía la decisión anterior sobre noticias para la proyección individual: el nivel dos deberá recibir un [grafo de noticias](fichas/noticias.md#grafo-de-noticias) y no una mera lista de artículos. Su propósito es identificar impactos positivos, negativos o inciertos sobre la empresa, directos o indirectos a través de relaciones. El diseño, construcción, actualización y almacenamiento del grafo quedan pendientes del bloque Noticias. Se conserva la disponibilidad al corte y la igualdad de entradas entre estrategias. Ver I-008.
+
+## 2026-12-19 | Contexto histórico configurable y normalización de precios
+
+El nivel dos podrá considerar la curva de los últimos doce meses junto con la intradiaria, las técnicas Python y el grafo de noticias, aunque el horizonte de proyección siga siendo intradiario. El análisis anual se habilita o deshabilita por configuración, independientemente de las técnicas. Para comparar estrategias se conserva la configuración de cada corte. La curva histórica utilizada debe estar previamente normalizada por eventos corporativos para ser comparable con la cotización de referencia. La normalización no es opcional para los datos utilizados. Se conservan datos originales y ajustados, factores y fechas de ajuste, evitando ajustes duplicados. Quedan pendientes las técnicas por horizonte, el proveedor y la ubicación jerárquica del componente normalizador. Ver [ADI](fichas/ADI.md#contexto-histórico-y-normalización), [Estrategias](fichas/estrategias.md) e I-009 e I-010. Esta decisión corresponde a la futura aplicación y no modifica la planilla vigente.
+
+## 2026-12-19 | Grafo persistente transversal de conocimiento financiero
+
+Se amplía I-008 mediante I-011: el [componente Python de noticias](fichas/noticias.md#componente-transversal-de-conocimiento-financiero-python) opera en paralelo a la jerarquía de precios, conserva el grafo entre días y lo actualiza incrementalmente con Gemini. Inicializa el histórico progresivamente mediante cola persistente y límites de cuota, reservando capacidad para novedades y exponiendo cobertura. Distingue información estructural y temporal, seguimiento activo y archivo histórico; desactivar una empresa no elimina sus relaciones ni su utilidad indirecta. Proporciona subgrafos por empresa y corte para proyección y eventos corporativos verificados para normalización, con trazabilidad temporal y fuentes. Las frecuencias y períodos propuestos, cuotas, ejecutor, almacenamiento y contratos quedan pendientes de definición técnica. No modifica la planilla vigente ni autoriza implementación.
+
+## 2026-12-19 | Históricos anuales independientes y orden de dependencias
+
+I-012 amplía I-010 e I-011. El [componente Python de históricos anuales](fichas/ADI.md#componente-python-de-históricos-anuales-i-012) obtiene de IOL, normaliza con eventos corporativos verificados del grafo y persiste curvas anuales una vez por rueda. El nivel tres consume las curvas y el subgrafo disponibles, y obtiene intradiaria y último precio de IOL para entregar al nivel dos; no dispara actualizaciones de noticias ni reprocesa anuales en cada corte. Orden de dependencias: grafo disponible con cobertura conocida, históricos normalizados, nivel tres, nivel dos. Se propone ejecución anual después del cierre y excepciones por empresa nueva o evento corporativo relevante. Quedan pendientes disparador inicial del grafo, responsables de planificación, horarios definitivos y validación técnica de IOL. No se modifica la planilla ni se autoriza implementación.
+
+## 2026-12-19 | Pauta de agenda centralizada por mercado
+
+I-013 registra una pauta crucial no definitiva: aplicación disponible 24 h, análisis intensivo durante las ruedas y calibración fuera de ellas con datos persistidos. Se propone una [agenda independiente por mercado](fichas/controles.md#agenda-centralizada-por-mercado-i-013), noticias antes de apertura (una hora como ejemplo), históricos anuales por demanda en la primera consulta de cada instrumento de la rueda y análisis intradiario por intervalo. Esta pauta revisa la propuesta horaria de I-012 sin cambiar sus responsabilidades ni dependencias; la preparación anticipada queda como alternativa. Pendientes disponibilidad de históricos IOL fuera de rueda, calendarios, horarios, diseño de agenda y disparador inicial del grafo. No se autoriza implementación ni se cambia la planilla.
+
+## 2026-12-19 | Apertura del estudio del motor de decisiones
+
+Se registra I-014 como estudio crucial, no como arquitectura cerrada. Ver [ficha del motor de decisiones](fichas/motor_decisiones.md): separación conceptual entre proyección y decisión, horizontes múltiples, lotes con objetivos distintos, monitoreo de posiciones no intradiarias, acceso lógico compartido a IOL y evidencia de proyecciones. Quedan pendientes reglas, contratos, ubicación y ejecución. No se modifica la planilla ni se autoriza implementación.
+
+## 2026-12-19 | I-015 — Jerarquía aprobada
+
+Jerarquía aprobada (I-015): nivel 2, proyector de precios; nivel 3, motor de decisiones (puede contener varios módulos Python especializados); nivel 4, barrido de empresas y coordinación de los niveles inferiores. Grafo de noticias y normalizador histórico permanecen transversales e independientes. El diseño interno del motor, contratos y ejecución de órdenes siguen pendientes.
+Esta decisión sustituye la numeración anterior del barrido (nivel tres) registrada en I-012 e I-014. No modifica la planilla vigente ni autoriza implementación.
+
+
+## I-016 · Arranque intradiario y doble calibración
+
+Ver [motor de decisiones](fichas/motor_decisiones.md). Horizonte intradiario inicialmente único habilitado; otros previstos y deshabilitados. Memoria persistente de proyecciones y objetivos independiente de órdenes IOL. Propuesta de Ollama en nivel 3 con validaciones Python, comparación de estrategias y calibraciones separadas de proyección y decisión. Simulación inicial propuesta; ejecución real y criterios pendientes.
+
+
+## I-017 · Flujo funcional del nivel 3
+
+Se acuerda el flujo de ocho etapas y los pendientes registrados en [motor de decisiones](fichas/motor_decisiones.md). Próximo estudio: estrategias de decisión. No autoriza implementación ni órdenes reales.
+
+
+## I-018 · 2026-12-19 · Estrategias configurables, operación real y evidencia
+
+Decisión explícita del usuario: operación real desde el inicio, sin etapa de simulación operativa. Sustituye la propuesta de simulación inicial de I-016. No constituye autorización para enviar órdenes ahora; límites, controles y habilitación de ejecución pendientes. Comparación retrospectiva de estrategias durante calibración sí requerida, sin órdenes adicionales.
+
+Registrar toda decisión, incluso esperar/no operar, con motivos, entradas al corte, versiones, configuración, proyecciones, órdenes, estados, ejecuciones y resultados reales. Visualizar al cierre para calibrar nivel 2 y nivel 3 por separado. Reejecutar estrategia alternativa con información disponible al corte original, sin datos futuros; comparar precio proyectado y decisión, distinguiendo resultados contrafactuales de ejecuciones reales.
+
+Idea propuesta por usuario: componente Python generador de estrategias a partir de libros/documentación/metodologías mediante IA. Extraer principios, técnicas, reglas de proyección y decisión, invalidación e instrucciones Ollama; conservar referencias a fuente y distinguir inferencias/adaptaciones propias. Propuesta de nombre generador_estrategias.py. Resultado estructurado (JSON candidato, formato pendiente), revisión y validación antes de habilitar para operación real. No ejecutar código o instrucciones arbitrarias extraídas de documentos.
+
+Propuesta complementaria: administrador_estrategias.py transversal a niveles 2 y 3 para registrar, configurar, versionar, habilitar y seleccionar estrategias, incluyendo Murphy y alternativas. Separar reglas comunes obligatorias de reglas particulares. Definir contrato, incorporación de nuevas estrategias, compatibilidad de técnicas, validación y selección por nivel; no asumir que un libro proporciona reglas completas o inequívocas. Diseño pendiente, sin implementación.
+
+
+## I-019 · 2026-12-19 · Organización física por niveles
+
+Requisito aprobado: la estructura de directorios y módulos Python debe reflejar explícitamente la jerarquía funcional. Nivel 1: módulos individuales de técnicas de análisis. Nivel 2: proyección de precios. Nivel 3: motor de decisiones y sus módulos especializados. Nivel 4: barrido de empresas y coordinación. Los componentes transversales (grafo de noticias, históricos/normalización, agenda y gestión de estrategias) se organizan separadamente, sin asignarles un nivel artificial. Propuesta ilustrativa de carpetas: nivel_1/, nivel_2/, nivel_3/, nivel_4/ y transversales/. Los nombres exactos, raíz y estructura interna se definirán al diseñar la aplicación. Mantener responsabilidades y dependencias explícitas; no duplicar componentes compartidos. Aplicar este requisito al generar las futuras Issues y durante la implementación. No se crean directorios de código todavía.
+
+
+## I-020 · Template universal de estrategias
+
+Referencia inicial propuesta: John J. Murphy, Análisis técnico de los mercados financieros. No se ha consultado el texto íntegro ni validado una estrategia operativa contra capítulos/páginas; se requiere obtener una fuente autorizada antes de atribuir reglas específicas. Template preliminar universal, no exclusivo de Murphy.
+
+Bloques: identificación (id, autor, versión, fuentes y estado de validación); principios; configuración (horizontes y parámetros); nivel 1 (técnicas requeridas, identificadores y parámetros); nivel 2 (interpretación, proyección, horizonte, incertidumbre, invalidación); nivel 3 (compra, venta, espera, objetivos, lotes, modalidades, reglas de decisión); riesgo particular; instrucciones Ollama separadas por nivel; calibración (métricas y evidencias). Diferenciar reglas originales documentadas, adaptaciones propias e hipótesis pendientes. Cada regla debe poder vincularse a evidencia, fuente y versión.
+
+Propuesta JSON declarativo versionado, validable por esquema; referenciar módulos Python registrados, no ejecutar código arbitrario. Reglas generales obligatorias del motor prevalecen sobre estrategias. Estrategia incompleta o incompatible no se habilita para órdenes reales. Comparación retrospectiva con entradas al corte original. Horizonte inicial intradiario, operación real según I-018, sin autorización de órdenes en esta etapa documental. Generador de estrategias y administrador consumirán el mismo contrato. Pendiente estudiar el libro, definir esquema formal, reglas concretas, pruebas y validación.
+
+## I-021 · 2026-12-19 · Template y estrategia de referencia
+
+Se guardan los borradores JSON v0.1.0. Murphy será la única estrategia elaborada manualmente como referencia inicial. Elder (Trading for a Living), Kaufman (Trading Systems and Methods) y Davey (Algo Trading Cheat Codes) servirán para contrastar el template y probar posteriormente generador_estrategias.py; no se crean manualmente sus estrategias. Ambos JSON permanecen deshabilitados. Pendientes: contraste bibliográfico de atribuciones y parámetros, acceso textual a Kaufman, JSON Schema formal, contratos y registro de módulos, controles de riesgo y aprobación humana. No se autoriza implementación ni ejecución de órdenes.
+
+Archivos: [template](estrategias/template_estrategia.json) y [Murphy](estrategias/murphy.json).
+
+## I-022 · 2026-12-19 · Generación reproducible de estrategias
+
+El usuario requiere documentar cómo transformar un libro y el template en un JSON de estrategia, sin reconstruir el método al implementar. Ver [especificación y prompt del generador](estrategias/generador_estrategias.md). Incluye extracción por secciones, trazabilidad, mapeo, validación, revisión y pruebas. Docs debe permitir construir la aplicación sin depender de conversaciones previas; revisar completitud y coherencia antes del desarrollo. Detalles técnicos pendientes en la especificación. No se inicia implementación.
+
+## I-024 · 2026-12-19 · Diseño detallado de decisiones y lotes
+
+Ver [especificación detallada](fichas/motor_decisiones_detalle.md). Acuerdos: lotes independientes sin fusión ni promedio entre compras, ventas parciales, cierre confirmado, historial sin borrado físico y conciliación IOL. Ollama decide; Python ajusta cantidades al límite configurable, revalida, veta incumplimientos y ejecuta; registrar todo. Delta neto obligatorio, valor pendiente de contraste con Sheets. Proyecciones simultáneas y motor único multihorizonte aprobados condicionalmente a demostrar viabilidad; inicialmente solo operación intradiaria habilitada, sin liquidación diaria obligatoria bajo diseño multihorizonte. Calibración por horizonte y decisión, patrones I-023 pendientes. Permanencia de lote aún abierta. Esta decisión actualiza propuestas anteriores incompatibles; I-018 mantiene operación real inicial sin simulación operativa. No se implementa ni se modifica la planilla.
+
+## I-025 · 2026-12-19 · Rentabilidad global y liberación de capital
+
+El usuario requiere evaluar ventas individuales en pérdida considerando ganancias netas realizadas de la jornada, resultado global positivo, proyección y capital liberado. No fusionar lotes ni obligar a vender. Propuesta: cálculo transversal consumido por nivel 3 y segunda revisión solicitada por nivel 4 tras barrido. Excepción al delta, controles y pendientes en [diseño detallado](fichas/motor_decisiones_detalle.md). Permanencia máxima aún abierta; no se implementa ni se autorizan órdenes.
+
+## I-026 · 2026-12-19 · Prioridad V1 y alcance V2
+
+Ver [detalle de acuerdos](fichas/motor_decisiones_detalle.md). V1 prioriza proyección intradiaria; nivel 2 separa proyección principal y atributo multihorizonte opcional, validado independientemente. Persistir estados consultables de calibración por proyección y decisión/operación, vencimientos y evidencia; no confundir ejecución con calibración. V2 aprobada para patrones de curvas I-023 (técnica nivel 1 consumida por nivel 2, extensibilidad y atribución propia explícita) y rentabilidad global I-025 (componente transversal, nivel 3 y segunda revisión nivel 4, antigüedad y tiempo en pérdida). No habilitar estas funciones V2 en V1. Permanencia y fallback aún pendientes; no se inicia implementación.
+
+## I-027 · 2026-12-19 · Calibración, capital y lotes
+
+Ver [detalle](fichas/motor_decisiones_detalle.md). Cuatro estados de calibración, métricas numéricas automáticas y carga manual solo opcional. V1 ventas primero, compras limitadas por saldo utilizable y máximo configurable por operación; detener solo barrido de compras al agotar fondos. V2 optimización global de capital y eventos corporativos. Conciliación de operaciones externas y posiciones iniciales, ventas conjuntas con identidad por lote, imputación manual por peor perspectiva sin pérdida cuando posible. Fills parciales y permanencia aún en discusión; recuperación por vencimiento propuesta V2. No se implementa.
+
+## I-028 · 2026-12-19 · Cierre funcional de lotes
+
+Ver [detalle](fichas/motor_decisiones_detalle.md). Una compra por orden/lote, fills confirmados, ventas conjuntas por prioridad de lote, remanentes y conciliación. API IOL documenta cantidades y estados; semántica real pendiente de prueba. Regla delegada para venta manual en pérdida: menor pérdida porcentual neta, antigüedad como desempate. Permanencia configurable sin venta automática; compensación V2. No se implementa.
+
+## I-029 · 2026-12-19 · Ciclo de órdenes
+
+Ver [detalle](fichas/motor_decisiones_detalle.md). Objetivo interno con vigencia máxima inicial de una semana configurable; distinguir orden externa y horizonte de proyección. Reemplazo aprobado mediante cancelación confirmada, conciliación de ejecuciones, revalidación y nueva orden por remanente; mismo objetivo y vencimiento original, historial completo para calibración. No reemplazar ante estado incierto. API y contratos pendientes de validación técnica. Ratificada I-028. No se implementa.
+
+## I-030 · 2026-12-19 · Cierre funcional del nivel 3
+
+El titular delega contingencias y contrato de entrada y salida. El [detalle](fichas/motor_decisiones_detalle.md) completa los pendientes de I-029 para evitar duplicados y recuperar el estado tras fallas. Se conserva el vencimiento original. Se adopta como interpretación inicial un objetivo de compra activo por cuenta e instrumento y ventas con reservas disjuntas. Parámetros técnicos sujetos a prueba. Sin implementación.
+
+## I-031 · 2026-12-19 · Orquestador de nivel 4
+
+El [diseño de jornada](fichas/orquestador.md) concreta I-013 para la aplicación sin alterar la planilla. Ventana global desde la primera apertura hasta el último cierre con validación individual, frecuencia configurable y ejecución secuencial V1. Ventas, compras y búsqueda en ese orden. Al quedar sin tenencia la empresa sigue en seguimiento. Pendientes según IOL y conciliación I-030. Calibración diaria, ADI y REA con gráfico para el futuro tablero. Se proponen barridos cada 10 minutos y evaluación de nuevas altas o recompras desde el corte siguiente para evitar ciclos. Paralelismo en V2. [Diagrama editable](diagramas/nivel_4.drawio). Sin implementación.
+
+## I-032 · 2026-12-19 · Seguimiento explícito y ADI individual
+
+Para simplificar V1 se retira la búsqueda automática de nuevas empresas de I-031. El descubrimiento queda en el chat. El [orquestador](fichas/orquestador.md) realiza ventas y luego compras cada 10 minutos configurables. Alta por nombre o al conciliar compras externas de IOL. Tener posición admite compras adicionales. Vender todo conserva seguimiento. El [ADI](fichas/ADI.md) individual invoca 3 → 2 → 1 y devuelve resultados 1 → 2 → 3. El [REA](fichas/REA.md) consolida el corte. Se ratifican agenda de noticias, curva anual reutilizable, calibración diaria y gráficos. Tablero diferido. Se incorpora el modo informativo como criterio técnico de diseño. Sin implementación.
+
+## I-033 · 2026-12-19 · Revisión previa a infraestructura
+
+Se solicita [simular el armado del backend](fichas/revision_backend_v1.md) para detectar omisiones y contradicciones. Se documentan pruebas sintéticas, preguntas y propuestas. No se reemplaza ninguna regla vigente ni se autoriza desarrollo u operación.
+
+## I-034 · 2026-12-19 · Punto F — Delta y salidas defensivas por estrategia
+
+Aprobado por el titular. El delta mínimo neto deja de ser una restricción universal del motor común y pasa a ser una regla exclusiva del perfil Roberto–ChatGPT. Su habilitación, valor, unidad, fórmula y excepciones defensivas se configuran en el JSON de esa estrategia, utilizando los parámetros extensibles del template universal, sin imponerlos a Murphy ni a otros autores. Python calcula costos y rentabilidad neta y valida las reglas del perfil activo, además de los controles operativos y de riesgo comunes. Murphy puede recomendar una venta en pérdida conforme a su metodología sin veto por el delta de Roberto–ChatGPT. La salida defensiva individual es independiente de la compensación global de pérdidas, que permanece en V2. Esta decisión prevalece sobre las exigencias universales de delta de I-024 a I-033. Punto F cerrado funcionalmente; valores, fórmula y disparadores concretos del perfil propio pendientes de configuración y validación durante su definición. No se autoriza implementación ni operación.
+
+## I-035 · 2026-12-19 · Acuerdos D y E y revisión funcional posterior
+
+**D aprobado:** cada compra mantiene lote independiente, costo, cantidad, historial y objetivo de venta propios. Al vencer la vigencia semanal configurable del objetivo, reevaluar cada lote abierto con nueva proyección del nivel 2 y nuevo objetivo del nivel 3 si corresponde mantenerlo; no vender automáticamente ni reiniciar el costo o historial. Las modificaciones dentro de la semana no extienden el vencimiento original. Ejecuciones parciales, imputación de ventas manuales, posiciones preexistentes y ventas conjuntas parciales se resolverán durante desarrollo según API IOL; conciliar compras y ventas externas con lotes internos buscando el mejor escenario sin inventar ejecuciones o costos.
+
+**E aprobado:** máximo configurable inicial de una acción por compra; sin tope diario de operaciones. Control común obligatorio de concentración máxima configurable de capital por empresa, incluyendo posiciones abiertas y compras pendientes, sin liberar exposición por ventas pendientes hasta confirmación. Nivel 3 y Python revalidan concentración resultante antes de autorizar compras. El 20% fue ilustrativo, no aprobado. Fórmula exacta, valoración y umbral pendientes de diseño/calibración.
+
+**Revisión posterior (propuestas, no aprobadas):** mantener fidelidad de autores y separar adaptaciones versionadas; formalizar salida temporal del nivel 2 por intención sin confundir extremos anteriores y posteriores a entrada; definir convivencia de órdenes opuestas y cambio de estrategia con lotes abiertos; separar consultas ADI/REA de ejecución; fijar política de datos obligatorios faltantes y contrato de versiones del corte. El delta se rige por I-034. El titular asume resolución de detalles técnicos durante diseño, incluyendo evitar duplicados y copias. No implica eliminar controles ni habilitar operación. Mantener pendientes técnicos de I-033. No se ejecutó backend ni se consultó IOL.
+
+## I-036 · Minuta 01 cerrada — límite temporal de cantidad para calibración
+
+Aprobado por Roberto el 19/12/2026. El máximo de unidades por operación de compra es un control operativo global del motor común, temporal, configurable y deshabilitable; no es una regla de inversión ni un parámetro particular de una estrategia. Inicialmente una unidad por operación e instrumento, para distribuir capital entre oportunidades, obtener diversidad de experiencias reales de compra y venta y enriquecer el log de calibración diaria. El primer mes es referencia, no vencimiento automático. Roberto puede modificar el máximo a 5, 10 u otro entero positivo o deshabilitarlo para permitir cantidades hasta el saldo efectivamente disponible, descontando costos y reservas y respetando concentración y demás controles comunes. Los valores 5 y 10 son ejemplos, no cambios autorizados ahora. No hay tope diario de operaciones ni obligación de operar para generar muestras. No forzar ventas ni alterar horizontes por calibración. Registrar configuración efectiva, cantidad propuesta y autorizada, restricciones y motivos, ejecuciones y resultados; conservar versiones y distinguir efectos de restricciones operativas de errores de estrategia. Revalidar antes de enviar órdenes; no alterar retroactivamente lotes ni registros. Mantener reglas de cada autor: Murphy amplía posiciones ganadoras con cantidades decrecientes según borrador pendiente de validación bibliográfica; si el último lote es una unidad entera no puede ampliarlo bajo esa regla. Roberto–ChatGPT puede evaluar compras adicionales ante caídas justificadas. No adaptar Murphy ni trasladar el límite al JSON particular por esta incompatibilidad temporal. Al elevar o deshabilitar el límite, las estrategias podrán aplicar sus cantidades propias cuando sus reglas y controles comunes lo permitan. No dividir órdenes para eludir el máximo. Calibrar diariamente proyecciones y decisiones con evidencia disponible, dejando resultados aún no observables pendientes. Retirada la propuesta A de I-035 de parametrizar el máximo por estrategia; minuta 01 cerrada respecto de esta incompatibilidad. Validación bibliográfica general sigue pendiente. No se implementa ni se cambia configuración real.
+
+## I-037 · Minuta 02 — normalización de proyección temporal
+
+La definición funcional ya existente queda consolidada en [contrato vigente del nivel 2](fichas/contrato_nivel_2.md). Por intención y horizonte devolver escenario principal y alternativas sustentadas con recorrido cronológico, precios/rangos y tiempos estimados, objetivo destacado (mínimo COMPRA, máximo VENTA), incertidumbre, fundamentos, invalidación y estado. No reducir salida a un extremo aislado ni suprimir puntos relevantes del recorrido. No inventar alternativas ni tiempos; no confundir escenarios con estrategias ni combinar extremos incompatibles. Nivel 3 decide, nivel 1 aporta técnicas, nivel 4 coordina. V1 intradiaria; multihorizonte opcional condicionado. Persistir y calibrar por escenario y corte. Minuta 02 resuelta funcionalmente; contrato técnico definitivo y pruebas pendientes. Prevalece sobre formulaciones históricas incompatibles. No cambia operación actual ni minutas 03–05.
+
+## I-038 · Minuta 03 cerrada — coexistencia de compras y ventas
+
+Aprobado explícitamente por Roberto el 19/12/2026. Los objetivos de compra y venta de un mismo instrumento son independientes. Cada lote conserva cantidad, costo efectivo, fecha, historial, objetivo y seguimiento propios; la estrategia es global según I-039. El barrido de ventas precede al de compras, pero no exige que las ventas se ejecuten antes de emitir compras. La estrategia determina la conveniencia de cada operación; la existencia de una orden opuesta no constituye por sí sola motivo de bloqueo ni cancelación. Se permite coexistencia de órdenes activas si IOL lo admite y se cumplen los controles comunes de saldo efectivo, reservas, costos, concentración, cantidad máxima configurable y riesgo. Las ventas pendientes no liberan saldo ni exposición hasta confirmación y disponibilidad efectiva; las compras pendientes cuentan para exposición. No vender unidades ya comprometidas ni contabilizar compras pendientes como tenencias. Mantener un objetivo activo de compra por instrumento/cuenta y ventas sobre cantidades disjuntas según reglas vigentes.
+
+Ejemplo ficticio: lote A existente con venta límite a 5200; compra de lote B a 4800. Si B se ejecuta primero, ambos lotes coexisten hasta que A se venda; la venta se atribuye al lote A internamente, no al costo promedio. Si A se ejecuta primero, B conserva su objetivo sujeto a reevaluación y controles. Si alguna orden vence, se rechaza o se ejecuta parcialmente, reconciliar estado real y reevaluar sin alterar el historial ni duplicar órdenes. No cruzar órdenes propias ni eludir restricciones del intermediario o mercado.
+
+Pendiente técnico: verificar contrato de API IOL y comportamiento efectivo para órdenes opuestas simultáneas, reservas, estados, ejecuciones parciales y cancelaciones. Consulta de solo lectura del 19/12/2026 al historial del 10–19/12 confirmó acceso y estados de órdenes terminadas y vencidas, pero no evidenció coexistencia de órdenes opuestas. No se validaron ni emitieron órdenes para probarlo. No guardar datos privados de cuenta en el repositorio. Si IOL permite coexistencia, mantener ambas órdenes cuando sean admisibles; si no, conservar ambos objetivos internos y diferir la emisión incompatible, reevaluando en cada barrido. El mecanismo exacto de arbitraje y recuperación queda para desarrollo; no cancelar automáticamente una orden válida ni forzar operaciones. La prueba real deberá realizarse bajo autorización operativa correspondiente, sin crear operaciones artificiales solo para probar. Criterios de aceptación futuros: compra primero, venta primero, vencimiento, rechazo, ejecución parcial, reservas insuficientes, concentración excedida, restricción de IOL y reconciliación sin duplicados. Esta decisión supera propuestas anteriores de bloqueo general por instrumento; no cambia reglas de estrategias ni minutas 04–05. Cierre funcional, no certificación técnica ni autorización de operar ahora.
+
+
+## I-039 · Minuta 04 cerrada — estrategia global
+
+Aprobada por Roberto el 19/12/2026. Fuente normativa: [contrato funcional de estrategia global](fichas/estrategia_global.md). Una única estrategia activa y versionada para toda la aplicación, historial de vigencias, cambios entre ciclos completos. Todos los lotes se evalúan bajo la nueva estrategia sin migración ni modificación retroactiva. Atribuir órdenes inmediatas o programadas al instante de decisión de Broker, no a ejecución externa IOL; vincular decisiones, órdenes y ejecuciones. Reevaluar pendientes sin cancelación automática. Calibración individual y acumulada independiente, incluso con nuevos autores, sin efectos operativos ni información futura. Preservar evidencia y versiones. Supera referencias a estrategia por empresa o lote, incluida I-038 en ese aspecto exclusivamente. Minuta 04 cerrada funcionalmente; detalles técnicos y pruebas pendientes. Minuta 05 resuelta posteriormente en I-040.
+
+## I-040 · 2026-12-19 · Minuta 05 cerrada — información incompleta
+
+Roberto definió la [política de continuidad y detención](fichas/informacion_incompleta.md) para evitar que un faltante complementario paralice la jornada y que una falla crítica permita emitir órdenes. Cierra el punto E de la revisión posterior de I-035. Cualquier falla de IOL u Ollama interrumpe el ciclo. Se reemplaza la pauta de continuar el barrido ante fallas del modelo. La falta de noticias del día anterior al iniciar requiere confirmación. Una interrupción intradiaria de Gemini admite usar el grafo previo. Registrar fallas de técnicas y huecos del histórico, aplicar los requisitos de la estrategia global y respetar los controles comunes. Mantener visibles las incidencias y conciliar envíos inciertos sin repetirlos. La recuperación automática se describe como propuesta técnica. Las alertas y los reportes se registran por separado en I-041 e I-042. Sin implementación ni habilitación operativa.
+
+## I-041 · 2026-12-19 · Log central de incidencias y decisiones
+
+Roberto definió un [log común para todos los niveles](fichas/log_central.md) para diagnosticar fallas y reconstruir los motivos de cada decisión desde un mismo historial. Incluye faltantes y errores incluso cuando se continúa, decisiones exitosas y resultados externos. Consultar por jornada, tipo, nivel, componente, estado y operación. Las alertas se consultan sobre ese historial. Se posterga cualquier división del log. Amplía I-040 sin cambiar sus reglas de interrupción ni la atribución de I-039.
+
+## I-042 · 2026-12-19 · Reportes durante el desarrollo
+
+Roberto difiere el diseño de reportes. Se registra como orientación un [semáforo del último corte y un tablero diario](fichas/log_central.md#i-042--semáforo-y-tablero-diario) con acceso al motivo de la interrupción, compras, ventas, saldo inicial y actual y ganancia o pérdida. Colores, criterios de cómputo y presentación quedan para desarrollo.
