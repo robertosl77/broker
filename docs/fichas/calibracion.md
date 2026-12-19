@@ -18,6 +18,12 @@ Abrir la [curva intradiaria con las decisiones originales](ADI.md#decisiones-sob
 4. Revisar también fallos, oportunidades omitidas y decisiones de esperar. Identificar qué señales aportaron información y en qué contexto. Contrastar en otras jornadas antes de atribuir capacidad predictiva a una herramienta.
 5. Conservar los detalles privados en LOG y los ajustes acordados con fecha de vigencia en Calibracion de la planilla. No reescribir el pronóstico original.
 
+## Comparación de estrategias por empresa
+
+Elegir una empresa y un corte histórico. Conservar la propuesta original y reproducir por separado qué habría proyectado cada [estrategia](estrategias.md), incluida la propia y la basada en Murphy. Usar la misma intención, curva, última cotización y respuestas JSON disponibles al corte. Mantener iguales el modelo y los parámetros de ejecución para aislar el cambio de estrategia.
+
+Registrar por estrategia su versión, precio objetivo, plazo, fundamentos y posibles abstenciones. Solo después revelar el recorrido posterior y comparar si alcanzó el objetivo dentro del plazo, cuándo y a qué distancia quedó del extremo observado. Separar las simulaciones de las ejecuciones reales. Alcanzar un precio no demuestra que una orden se hubiera ejecutado.
+
 ## Pendientes e historial
 
 2026-12-19 · Primera síntesis de la conversación y del protocolo ADI. [I-004](../ideas.md#registro-de-ideas) queda abierta para definir métricas y criterios de validación.
