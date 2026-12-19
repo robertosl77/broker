@@ -77,3 +77,8 @@ Esta decisión sustituye la numeración anterior del barrido (nivel tres) regist
 ## I-016 · Arranque intradiario y doble calibración
 
 Ver [motor de decisiones](fichas/motor_decisiones.md). Horizonte intradiario inicialmente único habilitado; otros previstos y deshabilitados. Memoria persistente de proyecciones y objetivos independiente de órdenes IOL. Propuesta de Ollama en nivel 3 con validaciones Python, comparación de estrategias y calibraciones separadas de proyección y decisión. Simulación inicial propuesta; ejecución real y criterios pendientes.
+
+
+## I-017 · Flujo funcional del nivel 3
+
+Se acuerda el flujo de ocho etapas y los pendientes registrados en [motor de decisiones](fichas/motor_decisiones.md). Próximo estudio: estrategias de decisión. No autoriza implementación ni órdenes reales.
