@@ -20,7 +20,7 @@ La búsqueda de noticias y el análisis de precios tienen frecuencias independie
 
 ## Componente transversal de conocimiento financiero (Python)
 
-I-011 · El nivel de noticias es independiente y paralelo a la jerarquía de análisis de precios. Mantiene un grafo persistente de conocimiento financiero, no un árbol estricto ni una lista de artículos. Python coordina la investigación mediante Gemini, la validación, deduplicación, persistencia y consulta. El ejecutor y la tecnología de almacenamiento quedan pendientes.
+I-011 · El nivel de noticias es independiente y paralelo a la jerarquía de análisis de precios. Mantiene un grafo persistente de conocimiento financiero, no un árbol estricto ni una lista de artículos. Python coordina la investigación mediante Gemini, la validación, deduplicación, persistencia y consulta. El ejecutor y la tecnología de almacenamiento quedan pendientes. El nivel tres consulta el grafo disponible y su cobertura sin disparar actualizaciones. El componente de históricos anuales consume los eventos corporativos verificados antes de normalizar las curvas; ver [ADI](ADI.md#componente-python-de-históricos-anuales-i-012). Quedan explícitamente pendientes el disparador de la primera generación y quién programa las actualizaciones posteriores.
 
 ### Entradas y contenido
 
