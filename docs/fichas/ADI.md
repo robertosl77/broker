@@ -34,6 +34,16 @@ La configuración permite registrar un módulo nuevo una vez implementado y acti
 
 Para poder reconstruir el análisis, conservar la configuración vigente en cada corte, las versiones, los parámetros y la referencia a los datos originales. Una técnica deshabilitada figura como omitida por configuración. No se le asigna el estado «No aplica», que requiere haber evaluado la curva.
 
+## Contexto histórico y normalización
+
+[I-009 e I-010](../ideas.md#registro-de-ideas) · Requisitos aprobados el 19/12/2026 para la futura aplicación.
+
+El nivel dos podrá utilizar la curva de los últimos doce meses para contextualizar la tendencia intradiaria, sin ampliar necesariamente el horizonte de proyección. El análisis anual se habilita o deshabilita por configuración, al igual que las técnicas Python. Registrar su estado en cada corte para la calibración. Una subida intradiaria no implica una tendencia anual alcista; un máximo histórico tampoco garantiza una recuperación futura.
+
+Antes de entregar la curva al nivel dos, normalizar los datos por splits, splits inversos y otros eventos corporativos que afecten la comparabilidad. Por ejemplo, ante un split 10:1, dividir los precios anteriores por diez para expresarlos en unidades posteriores al split, sin eliminar el histórico. Considerar dividendos según el tipo de análisis; su tratamiento concreto queda pendiente. Conservar series originales y ajustadas, fechas y factores aplicados, y verificar si el proveedor ya realizó el ajuste para no duplicarlo. Utilizar solo eventos y datos conocidos al corte para reproducir análisis históricos. La normalización de los datos utilizados no es opcional; el análisis anual sí.
+
+Quedan pendientes el proveedor, las técnicas aplicables a cada horizonte, el diseño de la normalización y su ubicación jerárquica. No se modifica la metodología vigente de la planilla.
+
 ## Análisis por intervalo
 
 Cada técnica Python recibe el inicio y el fin del intervalo con fecha, hora y zona horaria. Devuelve su conclusión para ese rango con el mismo formato en dos modalidades:
