@@ -19,3 +19,11 @@ Para conservar aportes en cualquier orden se adopta un [mapa de afinidad con fic
 ## 2026-12-19 | Proyectar antes de elegir la modalidad
 
 El ADI debe [estimar el recorrido y su horizonte](fichas/proyeccion.md) antes de comparar alternativas de operación. El precio final por sí solo omite los posibles rebotes intermedios. Conservar la estimación para la [calibración diaria](fichas/calibracion.md).
+
+## 2026-12-19 | Técnicas de análisis en Python y selección por configuración
+
+Todas las técnicas seleccionadas para fundamentar decisiones se implementarán en Python. Cada técnica tendrá su propio archivo y clase. El cálculo técnico queda a cargo de Python, sin delegarlo en la IA. Esto permite reproducir y auditar cada resultado por separado.
+
+El componente que invocará las técnicas debe permitir incorporar nuevos módulos compatibles y habilitar o deshabilitar cada técnica por configuración, sin editar las demás. Si los registros y la auditoría muestran que una técnica aporta poco, se podrá desactivar sin eliminar el código ni los resultados históricos. El diseño del componente queda pendiente.
+
+Ver [funcionamiento de las técnicas en el ADI](fichas/ADI.md#técnicas-en-python).
