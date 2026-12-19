@@ -1,0 +1,38 @@
+# Proyección y elección de la operación
+
+[Mapa](../ideas.md) · [ADI](ADI.md) · [Controles](controles.md) · [Calibración](calibracion.md)
+
+## Propósito y alcance
+
+Estimar el recorrido posible del precio antes de elegir una operación. Un mismo máximo puede alcanzarse después de una suba continua o de una caída y un rebote. La diferencia importa para elegir la entrada.
+
+## Orden de análisis
+
+1. Fijar la hora de corte, el precio observado y la hora efectiva del dato. Usar solo la información disponible entonces.
+2. Con las evidencias del ADI, proyectar la dirección, los rangos de máximos y mínimos locales, su secuencia y el tiempo estimado hasta cada uno. Comparar los próximos minutos con el resto de la rueda. Indicar incertidumbre, escenario alternativo y qué invalidaría la hipótesis. No asignar probabilidades sin validación.
+3. Comparar el recorrido proyectado con la cotización actual. Evaluar la entrada y una salida alcanzable, gastos de ambos lados, liquidez, riesgo y resultado neto esperado. Un pico posible por sí solo no determina la compra.
+4. Aplicar las restricciones del control. A las 11 h solo se evalúan ventas. Desde las 12 h se evalúan ventas, compras y seguimiento, en ese orden. Considerar mantener o esperar. Registrar las alternativas descartadas y por qué.
+5. Si aparecen varios ciclos de caída y rebote, analizar cada oportunidad por separado. Reevaluar con datos actualizados, lotes, saldo, órdenes pendientes y límites vigentes. Varias oportunidades no implican varias ejecuciones.
+
+## Cuatro modalidades
+
+| Modalidad | Qué se busca | Ejemplo ficticio |
+| --- | --- | --- |
+| Compra inmediata | Entrar al precio disponible si se prevé una suba sin retroceso relevante. | Cotiza a $1.000 y se proyecta una suba hacia $1.080. |
+| Compra programada | Fijar un máximo de compra cerca de un valle previsto. | Desde $1.000 se estima una baja a $960 y un rebote hacia $1.080. Se evalúa un límite de $960. |
+| Venta inmediata | Salir de una posición al precio disponible si esperar ya no se justifica. | Cotiza a $1.000 y se debilita la hipótesis de recuperación. |
+| Venta programada | Fijar un mínimo de venta cerca de una cúspide prevista. | Con tenencia disponible y cotización de $1.000 se estudia vender a $1.080. |
+
+Una inmediata busca ejecución pronta, sin asegurar el último precio observado. Una programada usa precio límite, cantidad y vigencia. La hora estimada del pico no fija la hora de ejecución. Verificar el estado en el intermediario, incluida la ejecución parcial. Al siguiente control, cancelar y confirmar el remanente antes de reemplazarlo. Al cierre, verificar la cancelación de pendientes.
+
+## Ejemplos de horizonte
+
+- Si se estima un valle entre $960 y $970 y un pico entre $1.040 y $1.055, importa cuál se espera primero. Si la entrada ocurre después del pico, esa salida ya no sirve para justificarla.
+- Si se proyecta pasar de $1.000 a $1.500 en quince minutos, el pico ilustra una posible venta limitada para quien ya tiene el activo. Un límite de compra de $1.500 podría ejecutarse antes a un precio inferior.
+- Si a partir de $9.000 se proyecta un pico de $10.000 al mediodía, evaluar los rebotes intermedios y el tiempo restante. Si se proyecta una caída sin recuperación sustentada, considerar esperar.
+
+Los importes son didácticos. No expresan pronósticos validados.
+
+## Pendientes e historial
+
+2026-12-19 · Criterio acordado para el ADI. Foco inicial en minutos y horas dentro de la rueda. [I-003](../ideas.md#registro-de-ideas) deja abierta la extensión a otras ruedas. Falta validar los métodos de estimación.
