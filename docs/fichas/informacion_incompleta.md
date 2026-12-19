@@ -1,5 +1,7 @@
 # Minuta 05 · Información incompleta entre componentes
 
+**I-041.** Las incidencias, confirmaciones y resoluciones se consultan en el [log central de todos los niveles](log_central.md).
+
 [Mapa de ideas](../ideas.md) · [Decisiones](../decisiones.md) · [Revisión del backend](revision_backend_v1.md)
 
 **I-040 · Cierre funcional del 19/12/2026.** Fuente principal: definiciones de Roberto sobre fallas de IOL, Ollama, Gemini, técnicas Python e histórico anual. Aplica a la preparación de la jornada y a los barridos de ventas y compras. Esta especificación no habilita operaciones reales. Los nombres de estados y campos son ilustrativos.

@@ -202,3 +202,11 @@ Aprobada por Roberto el 19/12/2026. Fuente normativa: [contrato funcional de est
 ## I-040 · 2026-12-19 · Minuta 05 cerrada — información incompleta
 
 Roberto definió la [política de continuidad y detención](fichas/informacion_incompleta.md) para evitar que un faltante complementario paralice la jornada y que una falla crítica permita emitir órdenes. Cierra el punto E de la revisión posterior de I-035. Cualquier falla de IOL u Ollama interrumpe el ciclo. Se reemplaza la pauta de continuar el barrido ante fallas del modelo. La falta de noticias del día anterior al iniciar requiere confirmación. Una interrupción intradiaria de Gemini admite usar el grafo previo. Registrar fallas de técnicas y huecos del histórico, aplicar los requisitos de la estrategia global y respetar los controles comunes. Mantener visibles las incidencias y conciliar envíos inciertos sin repetirlos. La recuperación automática se describe como propuesta técnica. Las alertas y los reportes se registran por separado en I-041 e I-042. Sin implementación ni habilitación operativa.
+
+## I-041 · 2026-12-19 · Log central de incidencias y decisiones
+
+Roberto definió un [log común para todos los niveles](fichas/log_central.md) para diagnosticar fallas y reconstruir los motivos de cada decisión desde un mismo historial. Incluye faltantes y errores incluso cuando se continúa, decisiones exitosas y resultados externos. Consultar por jornada, tipo, nivel, componente, estado y operación. Las alertas se consultan sobre ese historial. Se posterga cualquier división del log. Amplía I-040 sin cambiar sus reglas de interrupción ni la atribución de I-039.
+
+## I-042 · 2026-12-19 · Reportes durante el desarrollo
+
+Roberto difiere el diseño de reportes. Se registra como orientación un [semáforo del último corte y un tablero diario](fichas/log_central.md#i-042--semáforo-y-tablero-diario) con acceso al motivo de la interrupción, compras, ventas, saldo inicial y actual y ganancia o pérdida. Colores, criterios de cómputo y presentación quedan para desarrollo.

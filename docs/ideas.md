@@ -78,8 +78,8 @@ El REA también necesita datos de cuenta y ejecuciones verificadas. Una recomend
 
 | I-033 · 2026-12-19 | Revisar si la V1 se puede construir desde la documentación con una consola mínima. | [Revisión del backend](fichas/revision_backend_v1.md) | Diagnóstico · prioridad por acordar | Resolver reglas abiertas antes de habilitar operaciones. |
 | I-040 · 2026-12-19 | Resolver faltantes entre componentes. | [Minuta 05](fichas/informacion_incompleta.md) | Cerrada funcionalmente · sin priorizar | Validar la matriz con simuladores. |
-| I-041 · 2026-12-19 | Consultar en el front las alertas por operación y responder confirmaciones. | [Incidencias](fichas/informacion_incompleta.md#registro-alertas-y-calibración) | Necesidad registrada · sin priorizar | Diseñar la sección y su vínculo con el log. |
-| I-042 · 2026-12-19 | Incorporar una sección de reportes. | [REA](fichas/REA.md) y [ADI](fichas/ADI.md) | Pendiente de definición · sin priorizar | Acordar alcance y consultas. |
+| I-041 · 2026-12-19 | Centralizar incidencias, decisiones y resultados de todos los niveles. | [Log central](fichas/log_central.md) | Definido funcionalmente · sin priorizar | Verificar filtros por día, tipo, nivel y estado y trazabilidad por operación. |
+| I-042 · 2026-12-19 | Ver alertas del último corte y evolución diaria de la cuenta. | [Semáforo y tablero](fichas/log_central.md#i-042--semáforo-y-tablero-diario) | Diseño diferido · sin priorizar | Acordar indicadores y presentación durante el desarrollo. |
 
 Agregá las ideas nuevas acá aunque todavía no tengan bloque. Conservá su identificador al agruparlas. La prioridad de trabajo se acuerda por separado del horario de los controles.
 

@@ -1,5 +1,7 @@
 # Nivel 4 · Orquestador de la jornada
 
+**I-041.** Vincular cada corte y su resultado con el [log central y las alertas de la última revisión](log_central.md).
+
 > **I-040 · Minuta 05 cerrada.** Aplicar la [política de información incompleta](informacion_incompleta.md) para fallas críticas, confirmación inicial, continuidad parcial y registro de incidencias. Prevalece sobre pautas anteriores incompatibles.
 
 > **Vigencia I-039:** [contrato de estrategia global](estrategia_global.md). Una estrategia operativa para toda la aplicación; ninguna asignación por empresa o lote. Las referencias históricas incompatibles quedan superadas.

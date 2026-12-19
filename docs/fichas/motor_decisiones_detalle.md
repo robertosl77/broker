@@ -1,5 +1,7 @@
 # I-024 — Diseño detallado del motor de decisiones y lotes
 
+**I-041.** El [log central](log_central.md) vincula fundamentos, controles, solicitudes y resultados externos, incluso cuando no se emite una orden.
+
 > **I-040 · Minuta 05 cerrada.** Aplicar la [política de información incompleta](informacion_incompleta.md) para fallas críticas, confirmación inicial, continuidad parcial y registro de incidencias. Prevalece sobre pautas anteriores incompatibles.
 
 > **Vigencia I-039:** [contrato de estrategia global](estrategia_global.md). Una estrategia operativa para toda la aplicación; ninguna asignación por empresa o lote. Las referencias históricas incompatibles quedan superadas.

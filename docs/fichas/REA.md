@@ -1,5 +1,7 @@
 # REA — Reporte Ejecutivo de Alerta
 
+**I-041.** El [log central y el futuro tablero diario](log_central.md) permiten investigar las incidencias y decisiones de cada corte.
+
 > **I-040 · Minuta 05 cerrada.** Aplicar la [política de información incompleta](informacion_incompleta.md) para fallas críticas, confirmación inicial, continuidad parcial y registro de incidencias. Prevalece sobre pautas anteriores incompatibles.
 
 [Mapa de ideas](../ideas.md)
