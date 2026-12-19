@@ -133,3 +133,7 @@ Ver [detalle de acuerdos](fichas/motor_decisiones_detalle.md). V1 prioriza proye
 ## I-027 · 2026-12-19 · Calibración, capital y lotes
 
 Ver [detalle](fichas/motor_decisiones_detalle.md). Cuatro estados de calibración, métricas numéricas automáticas y carga manual solo opcional. V1 ventas primero, compras limitadas por saldo utilizable y máximo configurable por operación; detener solo barrido de compras al agotar fondos. V2 optimización global de capital y eventos corporativos. Conciliación de operaciones externas y posiciones iniciales, ventas conjuntas con identidad por lote, imputación manual por peor perspectiva sin pérdida cuando posible. Fills parciales y permanencia aún en discusión; recuperación por vencimiento propuesta V2. No se implementa.
+
+## I-028 · 2026-12-19 · Cierre funcional de lotes
+
+Ver [detalle](fichas/motor_decisiones_detalle.md). Una compra por orden/lote, fills confirmados, ventas conjuntas por prioridad de lote, remanentes y conciliación. API IOL documenta cantidades y estados; semántica real pendiente de prueba. Regla delegada para venta manual en pérdida: menor pérdida porcentual neta, antigüedad como desempate. Permanencia configurable sin venta automática; compensación V2. No se implementa.
