@@ -221,7 +221,12 @@
       "incertidumbre",
       "fundamentos",
       "invalidacion",
-      "estado"
+      "estado",
+      "intencion",
+      "escenarios",
+      "recorrido_temporal",
+      "momento_objetivo",
+      "referencias_evidencia"
     ]
   },
   "nivel_3": {
