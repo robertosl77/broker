@@ -53,3 +53,8 @@ Este flujo es funcional; quedan pendientes las interfaces, la persistencia, las 
 ## Historial
 
 2026-12-19 · Se acuerda separar el cálculo de cada técnica de la interpretación intercambiable para comparar proyecciones por empresa. Quedan pendientes el modelo local concreto y las reglas detalladas de cada estrategia.
+
+
+## I-016 · Arranque intradiario y doble calibración
+
+Ver [motor de decisiones](motor_decisiones.md). Horizonte intradiario inicialmente único habilitado; otros previstos y deshabilitados. Memoria persistente de proyecciones y objetivos independiente de órdenes IOL. Propuesta de Ollama en nivel 3 con validaciones Python, comparación de estrategias y calibraciones separadas de proyección y decisión. Simulación inicial propuesta; ejecución real y criterios pendientes.
