@@ -43,3 +43,7 @@ Se conserva el [orden de análisis](fichas/controles.md#orden-permanente-de-aná
 ## 2026-12-19 | Noticias para la proyección individual
 
 El nivel dos recibe [noticias de la empresa y de su sector](fichas/noticias.md) seleccionadas por el nivel superior. Ollama las interpreta junto con los resultados técnicos. La frecuencia de búsqueda se configura por separado de los cortes de análisis. Al comparar estrategias, todas reciben las mismas noticias disponibles al corte.
+
+## 2026-12-19 | Grafo de noticias como entrada del nivel dos
+
+Se amplía la decisión anterior sobre noticias para la proyección individual: el nivel dos deberá recibir un [grafo de noticias](fichas/noticias.md#grafo-de-noticias) y no una mera lista de artículos. Su propósito es identificar impactos positivos, negativos o inciertos sobre la empresa, directos o indirectos a través de relaciones. El diseño, construcción, actualización y almacenamiento del grafo quedan pendientes del bloque Noticias. Se conserva la disponibilidad al corte y la igualdad de entradas entre estrategias. Ver I-008.
