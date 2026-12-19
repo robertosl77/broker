@@ -6,6 +6,18 @@
 
 Estimar el siguiente precio objetivo de una sola empresa y el plazo en que podría alcanzarlo. Para una venta se estudia el próximo pico alcanzable y para una compra, el próximo valle. El horizonte inicial es intradiario. La modalidad de la orden se evalúa después. El barrido de empresas queda fuera de esta capa.
 
+## Contrato de entrada del nivel dos
+
+| Entrada | Condición |
+| --- | --- |
+| Intención de compra o venta | Obligatoria |
+| Curva intradiaria hasta el corte | Obligatoria |
+| Último precio de mercado y hora efectiva | Obligatoria |
+| Grafo de noticias disponible al corte | Obligatoria |
+| Curva anual normalizada por eventos corporativos, incluidos splits | Cuando el análisis anual esté habilitado |
+
+Queda pendiente definir la estructura, formato, tipos de datos, validaciones y mecanismo de entrega de cada entrada. La configuración determina las técnicas habilitadas y la estrategia de interpretación; queda pendiente definir cómo se selecciona y transmite dicha configuración en cada invocación. Los nuevos módulos registrados y habilitados deben incorporarse a la ejecución sin modificar las demás técnicas.
+
 ## Entradas y responsabilidades
 
 1. Recibir la intención de compra o venta, la curva intradiaria hasta el corte, la última cotización con su hora y el [grafo de noticias](noticias.md#grafo-de-noticias) de la empresa disponible al corte. Cuando el análisis histórico esté habilitado, recibir también la curva anual normalizada. El nivel superior identifica la empresa. La proyección individual no exige su nombre ni su identificador. Queda pendiente decidir si se requiere el tipo de instrumento.
