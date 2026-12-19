@@ -68,4 +68,6 @@ El REA también necesita datos de cuenta y ejecuciones verificadas. Una recomend
 
 | I-032 · 2026-12-19 | Dos barridos, alta por nombre o IOL, ADI individual y REA consolidado. | [Orquestador](fichas/orquestador.md) | V1 · sustituye la exploración de I-031 | Probar altas y conciliación sin duplicados. |
 
+| I-033 · 2026-12-19 | Revisar si la V1 se puede construir desde la documentación con una consola mínima. | [Revisión del backend](fichas/revision_backend_v1.md) | Diagnóstico · prioridad por acordar | Resolver reglas abiertas antes de habilitar operaciones. |
+
 Agregá las ideas nuevas acá aunque todavía no tengan bloque. Conservá su identificador al agruparlas. La prioridad de trabajo se acuerda por separado del horario de los controles.

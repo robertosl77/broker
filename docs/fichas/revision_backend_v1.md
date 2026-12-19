@@ -1,0 +1,75 @@
+# I-033 · Revisión de la V1 desde el backend
+
+19 de diciembre de 2026 · Revisión de diseño sobre el commit ec4b5e2. Hallazgos y propuestas para discutir. No cambia las reglas aprobadas.
+
+## Alcance y resultado
+
+Se recorrieron las fichas, decisiones, mapa, diagramas y ejemplos de configuración y mensajes. Se leyeron como vigentes I-028 a I-032 donde actualizan decisiones anteriores. Se contrastó el delta con la configuración de la planilla. Se parsearon los JSON y se hicieron comprobaciones sintéticas en memoria. No se implementó ni ejecutó el backend, no se contactó al broker y no se ensayaron modelos, tiempos reales ni rentabilidad. Ejemplos ficticios.
+
+Se puede construir la coordinación y probarla con proveedores simulados. La documentación todavía permite que dos implementaciones válidas generen decisiones distintas con las mismas entradas. Los puntos más sensibles son el recorrido posterior a la entrada, las reglas de riesgo y la identidad de una operación tras reiniciar.
+
+## Recorrido con consola
+
+| Acción | Qué debería ocurrir | Resultado de la revisión |
+| --- | --- | --- |
+| Iniciar en simulación | Validar configuración, catálogo, calendario, estrategias y disponibilidad de datos. Recuperar intentos y reservas. | El único perfil de ejemplo es borrador. Se necesita un perfil de prueba explícito para recorrer el circuito completo. |
+| Agregar un nombre y conciliar una compra externa de la misma especie | Una entrada de seguimiento y un lote por compra confirmada. | I-032 lo cubre. Probar identidad de especie, mercado, moneda y plazo de liquidación. No mezclar empresa, acción local, CEDEAR y subyacente. |
+| Pedir ADI actualizado | Invocar 3 → 2 → 1 y devolver 1 → 2 → 3. Sin órdenes ni reservas. | Definir la respuesta parcial para una empresa incorporada sin historia de noticias suficiente. Abrir el ADI guardado conserva el corte original. |
+| Ejecutar REA | Nivel 4 coordina llamadas a nivel 3. Ventas antes de compras, luego resumen. Cada 10 minutos, sin exploración automática. | Falta distinguir en consola ejecutar un corte, consultar un REA previo y pedir un REA actualizado de solo lectura. Una lectura nunca debe activar envíos. |
+| Simular una orden pendiente y reiniciar | Conciliar intentos inciertos y recuperar lo ya procesado. | I-030 protege la misma solicitud. Falta fijar la identidad lógica del trabajo ante solicitudes nuevas para el mismo corte. |
+| Cerrar y calibrar | Conciliar, registrar gráfico por empresa, calibrar horizontes vencidos y conservar lotes. | Especificar cómo modelar ejecuciones simuladas y cuándo dejar de esperar datos faltantes. |
+
+## A. Definiciones que afectan decisiones de V1
+
+### 1. Recorrido, técnicas y contrato de proyección
+
+[Proyección](proyeccion.md) ya pide secuencia y tiempos. El [orquestador](orquestador.md) pide extremos restantes. El [template](../estrategias/template_estrategia.json) y [Murphy](../estrategias/murphy.json) coinciden en siete campos de salida del nivel 2, pero enumeran un solo objetivo y no exigen la secuencia ni el momento de los extremos.
+
+Prueba con precios consecutivos. En 100 → 90 → 120 → 100 y 100 → 120 → 90 → 100, mínimo 90 y máximo 120. Solo en la primera trayectoria existe una salida posterior a la entrada en 90 al precio 120. En la segunda, el máximo posterior observado es 100. Usar el rango completo sobreestima el resultado.
+
+Propuesta. Exigir por intención y horizonte una secuencia temporal de escenarios con emisión, vencimiento, precio o rango, orden relativo, incertidumbre, fuente y estado. Si falta fundamento para el orden temporal, no suponer una salida favorable. Mantener capacidad de informar un único extremo defendible. En calibración usar el tramo posterior a cada evento. Una barra con máximo y mínimo sin detalle temporal no demuestra cuál ocurrió primero.
+
+Definir contratos comunes para datos de mercado, resultado de cada técnica, grafo y salida del modelo. Especificar unidades, zona, antigüedad, barras incompletas, historia mínima, campos opcionales y estados sin evidencia. Validar contra ellos el generador, template y ejemplos. Versionar el cambio conjuntamente.
+
+### 2. Murphy como perfil inicial
+
+El JSON de Murphy está en BORRADOR, deshabilitado, y las siete referencias de técnicas figuran sin verificar. Es coherente con el [generador](../estrategias/generador_estrategias.md). La aplicación aún no dispone de un perfil operativo validado. Verificar también operadores y condiciones. Si no existe estrategia válida, poder conciliar e informar el motivo sin emitir decisiones operativas. Usar datos y respuestas de prueba identificados como simulación para ensayar el flujo.
+
+- G1 contempla ampliar solo posiciones ganadoras con tamaño decreciente. Con una primera unidad entera, una segunda unidad no puede ser menor. I-032 permite evaluar compras adicionales, incluso con una posición en pérdida. Decidir si G1 se mantiene como filtro de Murphy o si se crea una adaptación versionada. Evaluar una posibilidad no obliga a aprobarla.
+- D2 y R2 contemplan protección y salida en pérdida. I-024 exige autorización expresa para excepciones al delta. Falta determinar disparador, alcance por lote, prioridad ante órdenes pendientes y actuación sin precio fiable. La compensación global continúa en V2. No habilitar una regla defensiva implícita.
+- El perfil exige datos normalizados en varios marcos, incluido mensual. Desactivar la curva anual no garantiza que Murphy siga siendo aplicable. Distinguir entre técnica opcional y requisito indispensable. Las barras de 5 minutos son compatibles con barridos de 10. Verificar la suficiencia del histórico en cada marco.
+
+### 3. Delta y riesgo agregado
+
+La planilla identifica un importe experimental neto por ciclo ordinario en ARS, con excepción defensiva. La configuración privada debe ser versionada y tener precedencia explícita por entorno. Definir si el ciclo aplica por lote, por cantidad vendida, por orden o por conjunto. Ejemplo ficticio con umbral 50 y dos ventas que aportan 30 netos cada una. Juntas superan 50 y por separado ninguna lo alcanza. La mera agrupación de una orden cambiaría el resultado. Definir imputación de gastos, redondeo, costos aún desconocidos y tratamiento de remanentes. Probar el mismo caso como dos órdenes y como una conjunta.
+
+El límite de una unidad por compra no limita cuántas unidades se acumulan en distintos cortes. Con seis cortes válidos y saldo suficiente pueden ser seis en una hora. Decidir si se acepta ese comportamiento o se desea un límite configurable por instrumento. No introducir un tope diario por defecto ni anticipar la optimización de cartera V2.
+
+### 4. Dos intenciones para la misma empresa
+
+Ejemplo. Se propone vender el lote A y la orden queda pendiente. En compras aparece una señal para el mismo instrumento. Reservar acciones y dinero por separado no resuelve si ambas intenciones pueden convivir. I-032 deja como propuesta la espera hasta otro corte tras vender todo. Faltan reglas para venta parcial, orden opuesta pendiente y compra adicional con otros lotes vivos. Propuesta inicial conservadora para discutir: registrar ambos análisis y diferir la nueva orden opuesta mientras exista una anterior sin resolver. No impedir el seguimiento.
+
+Otra situación. Una compra pendiente reserva todo el efectivo. El barrido de compras se omite por saldo libre cero. La fase de seguimiento debe poder revisar, mantener o cancelar esa compra aunque no habilite compras nuevas. Separar fondos comprometidos por la propia orden del efectivo disponible para una nueva.
+
+## B. Resolución técnica propuesta antes de integrar
+
+| Punto | Riesgo y prueba de aceptación |
+| --- | --- |
+| Recuperación de un corte | En un modelo mínimo, S1 repetida se omite. Si S1 ya se cumplió y el reinicio produce S2 en el mismo corte, controlar solo solicitud y objetivo activo deja pasar una segunda compra. Persistir identidad estable de cuenta, modo, rueda, corte programado, instrumento, fase y operación lógica. Distinguir reintento, reemplazo y decisión realmente nueva. Reiniciar después del cumplimiento debe producir una sola compra. |
+| Ejecuciones parciales | Simulación de venta conjunta priorizando 5 y luego 10. Acumulados 6, 6 y 8 dejan saldos 0/9, 0/9 y 0/7. Funciona la regla de I-028. Tras confirmar cancelación, reemplazar como máximo 7. Con acumulados por orden, reiniciar el contador externo en el reemplazo y conservar el total del objetivo. |
+| Broker simulado | El ejemplo I-030 mantiene correlación entre solicitud y respuesta. Definir cómo simular rechazo, demoras, parciales, vencimiento, costos y liquidación. Un precio tocado no confirma ejecución. Separar libro real, consulta y simulación incluso tras reinicios. |
+| Contrato de IOL | Validar con muestras autorizadas los identificadores, estados, horarios, saldo comprometido, plazos, precisión, vigencia y costos. Resolver siete días corridos o hábiles. Una diferencia de títulos sin origen explicado no crea un lote con costo inventado. Si puede haber un evento corporativo, bloquear esa especie hasta conciliar aunque su automatización sea V2. |
+| Tiempo efectivo | Un barrido secuencial puede pedir datos después de la hora nominal. Separar instante programado, información disponible, recepción, decisión y envío. Probar dato tardío y barrido mayor a 10 minutos. Medir cobertura y demora antes de decidir paralelizar. |
+| Noticias y curva anual | El grafo es obligatorio y admite cobertura parcial. Definir cuándo una empresa nueva puede analizarse con advertencia y cuándo debe quedar pendiente. Distinguir ausencia de noticias de búsqueda fallida. Invalidar el ajuste solo ante evidencia relevante. |
+| Calibración | Cuando el horizonte terminó pero falta la fuente, registrar motivo recuperable, fecha de reintento y criterio para NO_EVALUABLE. Determinar referencia de evaluación para ESPERAR, rechazos y objetivos sin plazo. Conservar evento real, escenario hipotético y versión usada por separado. |
+
+## C. Coherencia documental
+
+- [Motor](motor_decisiones.md) conserva una propuesta donde el nivel 4 pide datos y proyección. En [I-030 e I-032](motor_decisiones_detalle.md) el nivel 4 llama al 3 y la consulta individual también parte del 3. Centralizar la obtención en servicios compartidos sin duplicar consultas.
+- [Proyección](proyeccion.md) aún incluye las restricciones horarias de la planilla. Para la aplicación prevalecen los dos barridos de I-032. Señalar esta diferencia donde se lee la regla antigua.
+- [REA](REA.md) debe distinguir la ejecución coordinada por nivel 4 y el informe persistido que puede leerse después. El [ADI](ADI.md) tiene la misma distinción por empresa.
+- Las pautas históricas, propuestas y reglas vigentes se intercalan en varias fichas. Conviene un índice normativo de V1 con la versión vigente por asunto, conservando los antecedentes.
+
+## Orden sugerido
+
+Primero resolver las decisiones A y definir un perfil de prueba. Después especificar contratos de datos y simulador. Ensayar una rueda con reloj controlado, reinicio y cierre. La infraestructura se puede diseñar en paralelo. No se requiere adelantar el dashboard, el paralelismo, los patrones históricos ni la compensación de pérdidas. La búsqueda de empresas continúa en el chat.

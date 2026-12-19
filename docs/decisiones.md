@@ -153,3 +153,7 @@ El [diseño de jornada](fichas/orquestador.md) concreta I-013 para la aplicació
 ## I-032 · 2026-12-19 · Seguimiento explícito y ADI individual
 
 Para simplificar V1 se retira la búsqueda automática de nuevas empresas de I-031. El descubrimiento queda en el chat. El [orquestador](fichas/orquestador.md) realiza ventas y luego compras cada 10 minutos configurables. Alta por nombre o al conciliar compras externas de IOL. Tener posición admite compras adicionales. Vender todo conserva seguimiento. El [ADI](fichas/ADI.md) individual invoca 3 → 2 → 1 y devuelve resultados 1 → 2 → 3. El [REA](fichas/REA.md) consolida el corte. Se ratifican agenda de noticias, curva anual reutilizable, calibración diaria y gráficos. Tablero diferido. Se incorpora el modo informativo como criterio técnico de diseño. Sin implementación.
+
+## I-033 · 2026-12-19 · Revisión previa a infraestructura
+
+Se solicita [simular el armado del backend](fichas/revision_backend_v1.md) para detectar omisiones y contradicciones. Se documentan pruebas sintéticas, preguntas y propuestas. No se reemplaza ninguna regla vigente ni se autoriza desarrollo u operación.
