@@ -1,5 +1,7 @@
 # Nivel 4 · Orquestador de la jornada
 
+> **Vigencia I-037:** consultar el [contrato funcional del nivel 2](contrato_nivel_2.md) para la salida temporal y escenarios. Las formulaciones históricas incompatibles quedan superadas.
+
 I-031 actualizada por I-032 · 2026-12-19 · Diseño funcional V1. [Mapa](../ideas.md) · [Controles](controles.md) · [Contrato I-030](motor_decisiones_detalle.md) · [Draw.io editable, dos páginas](../diagramas/nivel_4.drawio)
 
 El programa principal inicia la agenda. El nivel 4 recorre empresas, controla los tiempos y coordina el trabajo. El nivel 3 decide por lote y concentra la interacción operativa con IOL. El grafo y el normalizador son servicios compartidos. En V1 un solo proceso atiende las tareas en secuencia. La concurrencia entre empresas se reserva para V2.
@@ -73,3 +75,7 @@ Después de cada cierre, consultar pendientes cuyo horizonte terminó. Medir ext
 ## 5. Comprobaciones para la implementación
 
 Probar con datos ficticios dos ventanas desfasadas, feriado, sesión abreviada, precio tardío, falta de saldo, venta parcial y total, cambio de factor anual, fallo del grafo, reinicio tras envío incierto, demora superior al intervalo y doble calibración. Probar además alta ambigua, alta repetida, compra externa con conciliación repetida, compra adicional con tenencia, permanencia tras venta total y ADI individual sin órdenes ni barrido general. Verificar orden de fases, aislamiento, una sola normalización por versión válida, conservación de seguimiento y ausencia de órdenes duplicadas. Validar el rendimiento secuencial antes de considerar hilos en V2.
+
+## I-037 · Minuta 02 — normalización de proyección temporal
+
+La definición funcional ya existente queda consolidada en [contrato vigente del nivel 2](contrato_nivel_2.md). Por intención y horizonte devolver escenario principal y alternativas sustentadas con recorrido cronológico, precios/rangos y tiempos estimados, objetivo destacado (mínimo COMPRA, máximo VENTA), incertidumbre, fundamentos, invalidación y estado. No reducir salida a un extremo aislado ni suprimir puntos relevantes del recorrido. No inventar alternativas ni tiempos; no confundir escenarios con estrategias ni combinar extremos incompatibles. Nivel 3 decide, nivel 1 aporta técnicas, nivel 4 coordina. V1 intradiaria; multihorizonte opcional condicionado. Persistir y calibrar por escenario y corte. Minuta 02 resuelta funcionalmente; contrato técnico definitivo y pruebas pendientes. Prevalece sobre formulaciones históricas incompatibles. No cambia operación actual ni minutas 03–05.
