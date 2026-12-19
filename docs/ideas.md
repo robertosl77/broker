@@ -10,6 +10,7 @@
 | [Noticias](fichas/noticias.md) | ¿Qué novedades afectan a las empresas en cartera o seguimiento? | Mantiene conocimiento persistente para proyección, normalización de precios, calibración y REA. |
 | [ADI](fichas/ADI.md) | ¿Qué decisión se justifica para cada empresa? | Aporta fundamentos al registro histórico y conclusiones al REA. |
 | [Estrategias](fichas/estrategias.md) | ¿Qué precio objetivo proyecta cada estrategia para una empresa y en qué plazo? | Permite comparar interpretaciones del mismo corte. |
+| [Motor de decisiones](fichas/motor_decisiones.md) | ¿Qué hacer con las proyecciones según horizonte, lotes y cartera? | Estudio abierto de decisiones de inversión. |
 | [Proyección](fichas/proyeccion.md) | ¿Qué recorrido se estima y en qué plazo? | Permite comparar las cuatro modalidades y esperar. |
 | [Calibración](fichas/calibracion.md) | ¿Qué se anticipó y qué ocurrió? | Permite revisar los criterios del ADI. |
 | [REA](fichas/REA.md) | ¿Qué necesita ver el usuario en la alerta? | Resume el corte y permite pedir el ADI de una empresa. |
@@ -34,5 +35,7 @@ El REA también necesita datos de cuenta y ejecuciones verificadas. Una recomend
 | I-012 · 2026-12-19 | Componente Python independiente para obtener de IOL, normalizar y persistir curvas anuales una vez por rueda, después del grafo de noticias y antes del consumo por nivel tres. | [ADI](fichas/ADI.md#componente-python-de-históricos-anuales-i-012) | Requisito definido · sin priorizar | Definir planificador, contratos, persistencia y verificar ajustes de IOL. |
 
 | I-013 · 2026-12-19 | Agenda centralizada por mercado, aplicación disponible 24 h, noticias antes de apertura, históricos por primera consulta de rueda y análisis por intervalo. | [Controles](fichas/controles.md#agenda-centralizada-por-mercado-i-013) · [ADI](fichas/ADI.md) | Pauta arquitectónica crucial · no definitiva | Verificar disponibilidad de IOL y definir agenda, calendarios y disparadores. |
+
+| I-014 · 2026-12-19 | Estudiar motor de decisiones de inversión, proyecciones por horizonte, clasificación de lotes y acceso compartido a IOL. | [Motor de decisiones](fichas/motor_decisiones.md) | Estudio crucial · abierto | Definir criterios, contratos y responsabilidades antes de cerrar nivel tres. |
 
 Agregá las ideas nuevas acá aunque todavía no tengan bloque. Conservá su identificador al agruparlas. La prioridad de trabajo se acuerda por separado del horario de los controles.
