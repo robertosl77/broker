@@ -4,6 +4,8 @@
 
 ## Propósito y alcance
 
+La [estrategia de interpretación](estrategias.md) estima el próximo precio objetivo y su horizonte para una sola empresa.
+
 Estimar el recorrido posible del precio antes de elegir una operación. Un mismo máximo puede alcanzarse después de una suba continua o de una caída y un rebote. La diferencia importa para elegir la entrada.
 
 ## Orden de análisis
