@@ -67,3 +67,7 @@ Ver [detalle](motor_decisiones_detalle.md). Cuatro estados de calibración, mét
 ## I-029 · 2026-12-19 · Ciclo de órdenes
 
 Ver [detalle](motor_decisiones_detalle.md). Objetivo interno con vigencia máxima inicial de una semana configurable; distinguir orden externa y horizonte de proyección. Reemplazo aprobado mediante cancelación confirmada, conciliación de ejecuciones, revalidación y nueva orden por remanente; mismo objetivo y vencimiento original, historial completo para calibración. No reemplazar ante estado incierto. API y contratos pendientes de validación técnica. Ratificada I-028. No se implementa.
+
+## I-031 · Agenda de la aplicación
+
+El [orquestador del nivel 4](orquestador.md) concreta I-013 para V1. Conserva ventas, compras y búsqueda. Las ventanas del mercado y la frecuencia configurable de la aplicación se distinguen de los horarios vigentes de la planilla.

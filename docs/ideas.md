@@ -64,4 +64,6 @@ El REA también necesita datos de cuenta y ejecuciones verificadas. Una recomend
 
 | I-030 · 2026-12-19 | Memoria, contingencias y contrato de niveles 4 y 3. | [Detalle](fichas/motor_decisiones_detalle.md) | Diseño V1 por delegación | Prioridad V1. Validar integración en simulación. |
 
+| I-031 · 2026-12-19 | Barrido secuencial, agenda por mercado, seguimiento y calibración diaria. | [Orquestador](fichas/orquestador.md) | Diseño funcional V1 | Validar 10 frente a 15 minutos, API y tiempos. Hilos en V2. |
+
 Agregá las ideas nuevas acá aunque todavía no tengan bloque. Conservá su identificador al agruparlas. La prioridad de trabajo se acuerda por separado del horario de los controles.

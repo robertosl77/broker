@@ -145,3 +145,7 @@ Ver [detalle](fichas/motor_decisiones_detalle.md). Objetivo interno con vigencia
 ## I-030 · 2026-12-19 · Cierre funcional del nivel 3
 
 El titular delega contingencias y contrato de entrada y salida. El [detalle](fichas/motor_decisiones_detalle.md) completa los pendientes de I-029 para evitar duplicados y recuperar el estado tras fallas. Se conserva el vencimiento original. Se adopta como interpretación inicial un objetivo de compra activo por cuenta e instrumento y ventas con reservas disjuntas. Parámetros técnicos sujetos a prueba. Sin implementación.
+
+## I-031 · 2026-12-19 · Orquestador de nivel 4
+
+El [diseño de jornada](fichas/orquestador.md) concreta I-013 para la aplicación sin alterar la planilla. Ventana global desde la primera apertura hasta el último cierre con validación individual, frecuencia configurable y ejecución secuencial V1. Ventas, compras y búsqueda en ese orden. Al quedar sin tenencia la empresa sigue en seguimiento. Pendientes según IOL y conciliación I-030. Calibración diaria, ADI y REA con gráfico para el futuro tablero. Se proponen barridos cada 10 minutos y evaluación de nuevas altas o recompras desde el corte siguiente para evitar ciclos. Paralelismo en V2. [Diagrama editable](diagramas/nivel_4.drawio). Sin implementación.
