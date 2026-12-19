@@ -35,3 +35,15 @@ Estudio funcional y técnico específico antes de cerrar el nivel tres: horizont
 ## Jerarquía aprobada I-015
 
 Jerarquía aprobada (I-015): nivel 2, proyector de precios; nivel 3, motor de decisiones (puede contener varios módulos Python especializados); nivel 4, barrido de empresas y coordinación de los niveles inferiores. Grafo de noticias y normalizador histórico permanecen transversales e independientes. El diseño interno del motor, contratos y ejecución de órdenes siguen pendientes.
+
+
+## I-016 · 2026-12-19 · Arranque intradiario y calibración del motor
+
+Diseñar la arquitectura para horizontes intradiario, corto, mediano y largo plazo, pero habilitar inicialmente solo el intradiario. Los demás quedan deshabilitados; su implementación y activación serán progresivas según evidencia. El primer mes se prioriza aprendizaje y calibración, no rentabilidad inmediata. Se propone simulación sin capital real; la autorización de operaciones reales y criterios de habilitación quedan pendientes.
+
+El motor de nivel 3 necesita estado persistente: conservar proyecciones anteriores, fundamentos, horizonte, vigencia y condiciones de invalidación; distinguir fluctuaciones, correcciones y cambios de tendencia. No sustituir automáticamente un objetivo por la última proyección. Separar objetivo interno de orden IOL: vencimiento o cancelación de una orden no invalida por sí solo el objetivo; reevaluar antes de reenviar y verificar estado y vigencia reales en IOL. Ejemplo: objetivo 4800 a tres días, nueva proyección 1900 minutos después; estudiar si invalida la tesis, no asumirlo. Inspiración en tendencias simultáneas de Murphy, no atribuirle reglas operativas propias del sistema.
+
+Propuesta: Ollama también en nivel 3 para interpretar proyecciones, antecedentes y alternativas, con módulos Python para cálculos de costos, rentabilidad, riesgo, disponibilidad y validaciones deterministas obligatorias antes de cualquier orden. Nivel 2 mantiene su función de proyección. Nivel 3 recibe empresa e intención, coordina datos y proyección; se propone que gestione envío de órdenes a IOL, pendiente de diseño y autorización. Ubicación de la coordinación de históricos por primera consulta aún abierta.
+
+Comparar estrategias (Murphy, Roberto–ChatGPT y futuras) en ambos niveles con entradas equivalentes al mismo corte y registro de resultados. Simular decisiones de estrategias alternativas sin ejecutar órdenes duplicadas. Separar calibración de precisión de proyecciones y calidad de decisiones (rentabilidad neta, costos, riesgo y resultados acumulados). Definir métricas, muestra suficiente, controles y criterios de activación; un acierto aislado no demuestra eficacia. No se aprueban reglas concretas de inversión ni implementación.
+
