@@ -38,3 +38,7 @@ Los importes son didácticos. No expresan pronósticos validados.
 ## Pendientes e historial
 
 2026-12-19 · Criterio acordado para el ADI. Foco inicial en minutos y horas dentro de la rueda. [I-003](../ideas.md#registro-de-ideas) deja abierta la extensión a otras ruedas. Falta validar los métodos de estimación.
+
+## I-024 · 2026-12-19 · Diseño detallado de decisiones y lotes
+
+Ver [especificación detallada](motor_decisiones_detalle.md). Acuerdos: lotes independientes sin fusión ni promedio entre compras, ventas parciales, cierre confirmado, historial sin borrado físico y conciliación IOL. Ollama decide; Python ajusta cantidades al límite configurable, revalida, veta incumplimientos y ejecuta; registrar todo. Delta neto obligatorio, valor pendiente de contraste con Sheets. Proyecciones simultáneas y motor único multihorizonte aprobados condicionalmente a demostrar viabilidad; inicialmente solo operación intradiaria habilitada, sin liquidación diaria obligatoria bajo diseño multihorizonte. Calibración por horizonte y decisión, patrones I-023 pendientes. Permanencia de lote aún abierta. Esta decisión actualiza propuestas anteriores incompatibles; I-018 mantiene operación real inicial sin simulación operativa. No se implementa ni se modifica la planilla.
