@@ -85,6 +85,8 @@ El REA también necesita datos de cuenta y ejecuciones verificadas. Una recomend
 | I-045 · 2026-12-19 | Mantener la portabilidad sin exigir Docker Desktop. | [Infraestructura](fichas/infraestructura.md) | Restricción confirmada · ver I-046 | Verificar ejecución nativa en la [tarea #5](https://github.com/robertosl77/broker/issues/5). |
 | I-046 · 2026-12-19 | Instalación nativa en VM Windows 11 sin servidor Linux. | [Infraestructura](fichas/infraestructura.md) | Cierre tentativo | Confirmar recursos asignados y rendimiento de Ollama. [Tarea #5](https://github.com/robertosl77/broker/issues/5). |
 | I-047 · 2026-12-19 | Delegar las entregas hasta develop. | [Procedimiento](procedimientos/entrega.md) | Vigente | Dejar la fusión a main al titular. |
+| I-048 · 2026-12-19 | Visualizar jornada, operaciones y decisiones por empresa. | [Maquetado](fichas/maquetado.md) | Bosquejo inicial aprobado | [Prototipo](maquetado/broker.html) · [Tarea #8](https://github.com/robertosl77/broker/issues/8). |
+| I-049 · 2026-12-19 | Alternar entre línea y velas por instrumento. | [Maquetado](fichas/maquetado.md) | Propuesta V2 · sin priorizar | Verificar cobertura OHLC y conservar marcas y corte. |
 
 Agregá las ideas nuevas acá aunque todavía no tengan bloque. Conservá su identificador al agruparlas. La prioridad de trabajo se acuerda por separado del horario de los controles.
 
