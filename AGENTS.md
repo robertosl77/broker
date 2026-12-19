@@ -14,10 +14,12 @@ Leé este archivo al iniciar cada sesión y antes de modificar el proyecto. La e
 | --- | --- |
 | Reglas vigentes e índice del proyecto | AGENTS.md |
 | Decisión, fecha, motivo y regla que reemplaza | [Decisiones](docs/decisiones.md) |
-| Propuesta por evaluar o pregunta abierta | [Ideas](docs/ideas.md) |
+| Ideas, dudas, dependencias y prioridades | [Mapa y fichas temáticas](docs/ideas.md) |
 | Tarea, error o mejora, incluso si surge de una planilla | [GitHub Issues](https://github.com/robertosl77/broker/issues) |
 | Método de trabajo repetible | [Procedimientos](docs/procedimientos/README.md) |
 | Uso y verificación de una función implementada | [Manuales](docs/manuales/README.md) |
+
+Aplicá el [procedimiento de ideas](docs/procedimientos/ideas.md) antes de crear tareas. Registrá y agrupá primero, acordá prioridades y derivá objetivos verificables. Solo las tareas concretas aprobadas y priorizadas pasan a issues. El inicio del desarrollo de la aplicación requiere confirmación expresa del titular.
 
 Si cambia la metodología, actualizá este archivo, la decisión y el procedimiento afectado en el mismo PR. Conservá el historial y enlazá los registros relacionados.
 
