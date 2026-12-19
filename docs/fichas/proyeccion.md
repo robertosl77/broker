@@ -1,5 +1,7 @@
 # Proyección y elección de la operación
 
+> **Vigencia I-037:** consultar el [contrato funcional del nivel 2](contrato_nivel_2.md) para la salida temporal y escenarios. Las formulaciones históricas incompatibles quedan superadas.
+
 [Mapa](../ideas.md) · [ADI](ADI.md) · [Controles](controles.md) · [Calibración](calibracion.md)
 
 ## Propósito y alcance
@@ -13,7 +15,7 @@ Estimar el recorrido posible del precio antes de elegir una operación. Un mismo
 1. Fijar la hora de corte, el precio observado y la hora efectiva del dato. Usar solo la información disponible entonces.
 2. Con las evidencias del ADI, proyectar la dirección, los rangos de máximos y mínimos locales, su secuencia y el tiempo estimado hasta cada uno. Comparar los próximos minutos con el resto de la rueda. Indicar incertidumbre, escenario alternativo y qué invalidaría la hipótesis. No asignar probabilidades sin validación.
 3. Comparar el recorrido proyectado con la cotización actual. Evaluar la entrada y una salida alcanzable, gastos de ambos lados, liquidez, riesgo y resultado neto esperado. Un pico posible por sí solo no determina la compra.
-4. Aplicar las restricciones del control. A las 11 h solo se evalúan ventas. Desde las 12 h se evalúan ventas, compras y seguimiento, en ese orden. Considerar mantener o esperar. Registrar las alternativas descartadas y por qué.
+4. Aplicar las restricciones del control. Para Broker rige la agenda I-032: barrido de ventas y luego compras; los horarios fijos anteriores corresponden a la planilla. Considerar mantener o esperar. Registrar las alternativas descartadas y por qué.
 5. Si aparecen varios ciclos de caída y rebote, analizar cada oportunidad por separado. Reevaluar con datos actualizados, lotes, saldo, órdenes pendientes y límites vigentes. Varias oportunidades no implican varias ejecuciones.
 
 ## Cuatro modalidades
@@ -46,3 +48,7 @@ Ver [especificación detallada](motor_decisiones_detalle.md). Acuerdos: lotes in
 ## I-026 · 2026-12-19 · Prioridad V1 y alcance V2
 
 Ver [detalle de acuerdos](motor_decisiones_detalle.md). V1 prioriza proyección intradiaria; nivel 2 separa proyección principal y atributo multihorizonte opcional, validado independientemente. Persistir estados consultables de calibración por proyección y decisión/operación, vencimientos y evidencia; no confundir ejecución con calibración. V2 aprobada para patrones de curvas I-023 (técnica nivel 1 consumida por nivel 2, extensibilidad y atribución propia explícita) y rentabilidad global I-025 (componente transversal, nivel 3 y segunda revisión nivel 4, antigüedad y tiempo en pérdida). No habilitar estas funciones V2 en V1. Permanencia y fallback aún pendientes; no se inicia implementación.
+
+## I-037 · Minuta 02 — normalización de proyección temporal
+
+La definición funcional ya existente queda consolidada en [contrato vigente del nivel 2](contrato_nivel_2.md). Por intención y horizonte devolver escenario principal y alternativas sustentadas con recorrido cronológico, precios/rangos y tiempos estimados, objetivo destacado (mínimo COMPRA, máximo VENTA), incertidumbre, fundamentos, invalidación y estado. No reducir salida a un extremo aislado ni suprimir puntos relevantes del recorrido. No inventar alternativas ni tiempos; no confundir escenarios con estrategias ni combinar extremos incompatibles. Nivel 3 decide, nivel 1 aporta técnicas, nivel 4 coordina. V1 intradiaria; multihorizonte opcional condicionado. Persistir y calibrar por escenario y corte. Minuta 02 resuelta funcionalmente; contrato técnico definitivo y pruebas pendientes. Prevalece sobre formulaciones históricas incompatibles. No cambia operación actual ni minutas 03–05.
