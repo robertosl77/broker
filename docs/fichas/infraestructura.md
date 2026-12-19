@@ -18,7 +18,9 @@ Determinar dónde se ejecutará Broker, qué recursos necesita y cómo conservar
 
 ## Definiciones vigentes
 
-La rama de trabajo es `infraestructura`, creada desde `develop`. El alcance actual es documental. Mantener separados la simulación y los datos reales. Usar ejemplos ficticios y respetar las [reglas de privacidad](../../AGENTS.md). La disponibilidad de 24 horas figura en [controles](controles.md) como pauta pendiente de confirmación.
+La rama de trabajo es `infraestructura`, creada desde `develop`. El alcance actual es documental. Mantener separados la simulación y los datos reales. Usar ejemplos ficticios y respetar las [reglas de privacidad](../../AGENTS.md). [I-050](orquestador.md) exige agenda autónoma y acceso histórico fuera de rueda. El objetivo de disponibilidad y los recursos deben validarse en cada entorno.
+
+En Windows 11 prever un mecanismo autorizado de arranque con el sistema para el motor, la API y sus dependencias, independiente del inicio de sesión interactivo. Verificar la disponibilidad de Ollama y la base tras reiniciar sin abrir el escritorio, cerrar sesión y desconectar el acceso remoto. Comprobar que solo un proceso gobierne la agenda y que se conserve la pausa. Si el equipo está apagado o suspendido, la agenda local no puede ejecutarse. Medir esta limitación antes de aceptar el alojamiento.
 
 ## I-046 · Cierre tentativo del entorno inicial
 

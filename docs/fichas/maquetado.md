@@ -43,3 +43,9 @@ En una etapa posterior, diseñar el selector de cortes históricos, comparacione
 - Abrir una orden pendiente y verificar que no cuente como ejecución. Abrir una programada ejecutada y comparar ambas horas.
 - Revisar en escritorio y celular que los controles sean legibles y que toda marca tenga una fila equivalente.
 - Comprobar que consultar la vista deje intacto el estado operativo del motor.
+
+## I-050 · Ampliación funcional pendiente de maquetar
+
+En la cabecera general mostrar si el motor está activo o pausado, la fase de mercado, los bloqueos, la hora del último contacto y el próximo ciclo previsto. Si falta comunicación, indicar estado desconocido. [Pausar Broker y Reanudar Broker](orquestador.md) afectan a toda la aplicación y nunca aparecen como controles de una empresa. Advertir antes de pausar que las órdenes ya enviadas a IOL pueden seguir ejecutándose. Indicar las órdenes activas y distinguir una solicitud en curso de una pausa confirmada.
+
+Permitir seleccionar jornada y corte históricos incluso en días sin rueda. Separar la fecha consultada del estado actual del motor. Al consultar un viernes desde el sábado, mostrar el viernes como fecha de los datos, no presentar precios históricos como actuales ni disparar un nuevo análisis. La consulta y la configuración siguen disponibles en pausa. El prototipo anterior I-048 continúa siendo de solo lectura.
