@@ -26,7 +26,7 @@ Si cambia la metodología, actualizá este archivo, la decisión y el procedimie
 - El titular del repositorio administra exclusivamente `main`. El asistente no debe escribir en ella, fusionar cambios hacia ella ni alterar su protección.
 - Compará `develop` con `main` antes de iniciar cada tarea. Si faltan cambios de producción, coordiná su incorporación mediante PR antes de crear la rama. Conservá el trabajo ya integrado en `develop`.
 - Creá una rama propia desde `develop` con un nombre breve y descriptivo. No hagas commits directos en `develop`. La carpeta `docs/` forma parte del proyecto y sigue el mismo flujo.
-- Desarrollá, documentá y probá en la rama de la tarea. Seguí el [procedimiento de entrega](docs/procedimientos/entrega.md) y abrí un PR a `develop` con la issue y las pruebas. No habilites la fusión automática.
+- Desarrollá, documentá y probá en la rama de la tarea. Seguí el [procedimiento de entrega](docs/procedimientos/entrega.md). Presentá la rama y los resultados al titular y detenete para su revisión. Solo cuando el titular apruebe expresamente esa rama, podés abrir o reabrir un PR hacia `develop`. Esto incluye los borradores. La autorización para trabajar o probar no habilita el PR. No habilites la fusión automática.
 - Solo ante pedido expreso del titular, prepará un PR de `develop` a `main`. El titular decide y ejecuta la fusión a producción.
 
 ## Privacidad
