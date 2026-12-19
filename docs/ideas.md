@@ -44,4 +44,6 @@ El REA también necesita datos de cuenta y ejecuciones verificadas. Una recomend
 | I-019 · 2026-12-19 | Organizar módulos Python físicamente por nivel funcional y separar transversales. | [ADI](fichas/ADI.md) | Requisito aprobado | Definir nombres y estructura interna al diseñar la aplicación. |
 | I-020 · 2026-12-19 | Template universal de estrategias basado inicialmente en Murphy. | [Estrategias](fichas/estrategias.md) | Propuesta de diseño | Consultar fuente y definir contrato formal. |
 
+| I-021 · 2026-12-19 | Template JSON y ejemplo Murphy; demás autores mediante generador Python. | [Estrategias](fichas/estrategias.md) · [Template](estrategias/template_estrategia.json) · [Murphy](estrategias/murphy.json) | Borradores guardados | Validar fuentes, esquema y contratos. |
+
 Agregá las ideas nuevas acá aunque todavía no tengan bloque. Conservá su identificador al agruparlas. La prioridad de trabajo se acuerda por separado del horario de los controles.
