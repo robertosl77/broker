@@ -84,3 +84,7 @@ Propuesta JSON declarativo versionado, validable por esquema; referenciar módul
 Se guardan los borradores JSON v0.1.0. Murphy será la única estrategia elaborada manualmente como referencia inicial. Elder (Trading for a Living), Kaufman (Trading Systems and Methods) y Davey (Algo Trading Cheat Codes) servirán para contrastar el template y probar posteriormente generador_estrategias.py; no se crean manualmente sus estrategias. Ambos JSON permanecen deshabilitados. Pendientes: contraste bibliográfico de atribuciones y parámetros, acceso textual a Kaufman, JSON Schema formal, contratos y registro de módulos, controles de riesgo y aprobación humana. No se autoriza implementación ni ejecución de órdenes.
 
 Archivos: [template](../estrategias/template_estrategia.json) y [Murphy](../estrategias/murphy.json).
+
+## I-022 · 2026-12-19 · Generación reproducible de estrategias
+
+El usuario requiere documentar cómo transformar un libro y el template en un JSON de estrategia, sin reconstruir el método al implementar. Ver [especificación y prompt del generador](../estrategias/generador_estrategias.md). Incluye extracción por secciones, trazabilidad, mapeo, validación, revisión y pruebas. Docs debe permitir construir la aplicación sin depender de conversaciones previas; revisar completitud y coherencia antes del desarrollo. Detalles técnicos pendientes en la especificación. No se inicia implementación.
