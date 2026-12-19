@@ -85,3 +85,8 @@ Jerarquía aprobada (I-015): nivel 2, proyector de precios; nivel 3, motor de de
 ## I-016 · Arranque intradiario y doble calibración
 
 Ver [motor de decisiones](motor_decisiones.md). Horizonte intradiario inicialmente único habilitado; otros previstos y deshabilitados. Memoria persistente de proyecciones y objetivos independiente de órdenes IOL. Propuesta de Ollama en nivel 3 con validaciones Python, comparación de estrategias y calibraciones separadas de proyección y decisión. Simulación inicial propuesta; ejecución real y criterios pendientes.
+
+
+## I-019 · 2026-12-19 · Organización física por niveles
+
+Requisito aprobado: la estructura de directorios y módulos Python debe reflejar explícitamente la jerarquía funcional. Nivel 1: módulos individuales de técnicas de análisis. Nivel 2: proyección de precios. Nivel 3: motor de decisiones y sus módulos especializados. Nivel 4: barrido de empresas y coordinación. Los componentes transversales (grafo de noticias, históricos/normalización, agenda y gestión de estrategias) se organizan separadamente, sin asignarles un nivel artificial. Propuesta ilustrativa de carpetas: nivel_1/, nivel_2/, nivel_3/, nivel_4/ y transversales/. Los nombres exactos, raíz y estructura interna se definirán al diseñar la aplicación. Mantener responsabilidades y dependencias explícitas; no duplicar componentes compartidos. Aplicar este requisito al generar las futuras Issues y durante la implementación. No se crean directorios de código todavía.
