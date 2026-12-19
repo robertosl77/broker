@@ -222,3 +222,7 @@ Roberto definió comenzar en la PC personal, evaluar inmediatamente después la 
 ## I-045 · 2026-12-19 · Restricción de Docker Desktop
 
 El titular informó que la VM y la notebook corporativas no admiten Docker Desktop. Para preservar la secuencia I-044 se elimina esa dependencia del diseño. La [ficha de infraestructura](fichas/infraestructura.md) propone ejecución nativa y contempla Docker en servidores habilitados. No se ha validado el entorno ni seleccionado un servidor.
+
+## I-046 · 2026-12-19 · Cierre tentativo del entorno inicial
+
+El titular confirmó Windows 11 en la virtual de trabajo y precisó que la ampliación para trabajos multihilo se hizo en esa VM. La cifra aproximada de 15 hilos está pendiente de verificación. Se adopta provisionalmente la instalación nativa de Python por la restricción de Docker Desktop y la ausencia de un servidor Linux disponible. Se mantiene I-044. La [ficha de infraestructura](fichas/infraestructura.md) registra las validaciones de capacidad y continuidad pendientes. El alojamiento futuro sigue abierto.

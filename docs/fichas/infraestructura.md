@@ -4,7 +4,7 @@
 
 ## Propósito y alcance
 
-Determinar dónde se ejecutará Broker, qué recursos necesita y cómo conservará su estado. La etapa comienza con la metodología funcional aprobada. Las preguntas de esta ficha guían el diseño. La secuencia de entornos está definida en I-044. Quedan abiertos el dimensionamiento, el sistema operativo, el almacenamiento, el despliegue y el proveedor final.
+Determinar dónde se ejecutará Broker, qué recursos necesita y cómo conservará su estado. La etapa comienza con la metodología funcional aprobada. Las preguntas de esta ficha guían el diseño. La secuencia de entornos está definida en I-044. Quedan abiertos el dimensionamiento, el sistema operativo del servidor futuro, el almacenamiento, el despliegue y el proveedor final.
 
 ## Responsabilidades y dependencias
 
@@ -19,6 +19,14 @@ Determinar dónde se ejecutará Broker, qué recursos necesita y cómo conservar
 ## Definiciones vigentes
 
 La rama de trabajo es `infraestructura`, creada desde `develop`. El alcance actual es documental. Mantener separados la simulación y los datos reales. Usar ejemplos ficticios y respetar las [reglas de privacidad](../../AGENTS.md). La disponibilidad de 24 horas figura en [controles](controles.md) como pauta pendiente de confirmación.
+
+## I-046 · Cierre tentativo del entorno inicial
+
+El 19/12/2026 el titular confirmó que la VM de trabajo ejecuta **Windows 11**. Para esta etapa se adopta provisionalmente la instalación nativa de Python con entorno virtual, sin depender de Docker Desktop ni de un servidor Linux. Se conserva la secuencia de I-044. La infraestructura del eventual alojamiento en Internet se decidirá por separado.
+
+La ampliación para trabajos multihilo se realizó en la VM. La referencia de unos 15 hilos corresponde a esa virtual, no a la notebook. La cantidad exacta está pendiente de comprobación. Queda por verificar cuántos procesadores lógicos ve Windows y qué capacidad efectiva tiene disponible. No usar esa cifra como cantidad de núcleos físicos ni como configuración de concurrencia de Broker.
+
+El cierre cubre la modalidad de instalación. Para validar la capacidad, registrar el inventario de la VM y medir un barrido simulado con Ollama frente al intervalo de diez minutos. Mantener pendientes las pruebas de continuidad de I-045. Esta decisión no implica que la VM esté probada ni que se haya autorizado un despliegue.
 
 ## I-044 · Alojamiento por etapas
 
@@ -44,17 +52,17 @@ Mantener configurables por entorno las direcciones de servicios, rutas y conexio
 
 ## I-045 · Portabilidad sin depender de Docker Desktop
 
-El 19/12/2026 el titular informó que Docker Desktop no está habilitado en la notebook ni en la VM de trabajo. Infraestructura administra Docker en servidores. La etapa 2 debe poder evaluarse sin Docker Desktop. La instalación de otros motores locales y el acceso al servidor corporativo no están confirmados.
+El 19/12/2026 el titular informó que Docker Desktop no está habilitado en la notebook ni en la VM de trabajo. Infraestructura administra Docker en servidores. La etapa 2 debe poder evaluarse sin Docker Desktop. La instalación nativa prevista en I-046 no requiere acceso a esos servidores.
 
 ### Alternativas propuestas
 
 1. **Ejecución nativa como base común.** Usar un entorno virtual de Python por instalación y dependencias con versiones fijadas. Ejecutar la API y el motor como procesos independientes. Servir la compilación estática de React desde la API. Conectar PostgreSQL y Ollama mediante direcciones configurables, en instalaciones nativas compatibles o servicios autorizados. Verificar arranque, reinicio y continuidad al cerrar sesión con los mecanismos permitidos del sistema operativo.
-2. **Servidor Linux administrado.** Si existe un destino habilitado, Infraestructura puede desplegar los servicios con [Docker Engine](https://docs.docker.com/engine/install/) y el [complemento Compose](https://docs.docker.com/compose/install/) sin Desktop. En ese caso los contenedores consumen recursos del servidor. La VM podría ser solo el cliente. Es una alternativa a ejecutar en la VM, pendiente de disponibilidad y autorización.
+2. **Alternativa futura.** Actualmente no se dispone de un servidor Linux para Broker. Evaluar contenedores solo si el alojamiento futuro lo permite.
 3. **Servidor futuro.** Reutilizar las mismas versiones, migraciones y configuración externa al empaquetar los servicios. No incluir credenciales en imágenes ni en el repositorio. Mantener intercambiables las direcciones de PostgreSQL, Ollama y los directorios de datos.
 
 ### Validación sin datos reales
 
-- Confirmar desde la VM el sistema operativo, las CPU virtuales visibles, la memoria asignada, el espacio y la aceleración disponible. Los hilos usados en otro proceso y el procesador de la notebook no acreditan la capacidad de la VM.
+- Confirmar desde Windows 11 las CPU virtuales visibles, la memoria asignada, el espacio y la aceleración disponible. Los hilos usados en otro proceso y el procesador de la notebook no acreditan la capacidad de la VM.
 - Ejecutar con el navegador cerrado un corte simulado y medir tiempos por nivel, memoria y duración total. Comparar con la referencia local usando el mismo modelo, contexto y entradas. Comprobar por separado qué ocurre al desconectar el escritorio y al cerrar sesión.
 - Para comprobar la portabilidad, repetir con la misma revisión del código y datos ficticios en el segundo entorno. Verificar migraciones, acceso a la interfaz, log, recuperación y ausencia de órdenes duplicadas. Cambiar solo configuración y scripts de instalación específicos del entorno.
 
