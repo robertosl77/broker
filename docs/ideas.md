@@ -7,7 +7,7 @@
 | Bloque | Pregunta que resuelve | Qué aporta a los demás |
 | --- | --- | --- |
 | [Controles](fichas/controles.md) | ¿Qué se revisa en cada corte? | Define el momento, el orden y los datos disponibles para el ADI. |
-| [Noticias](fichas/noticias.md) | ¿Qué novedades afectan a las empresas en cartera o seguimiento? | Aporta el grafo de noticias al nivel dos y contexto al REA. |
+| [Noticias](fichas/noticias.md) | ¿Qué novedades afectan a las empresas en cartera o seguimiento? | Mantiene conocimiento persistente para proyección, normalización de precios, calibración y REA. |
 | [ADI](fichas/ADI.md) | ¿Qué decisión se justifica para cada empresa? | Aporta fundamentos al registro histórico y conclusiones al REA. |
 | [Estrategias](fichas/estrategias.md) | ¿Qué precio objetivo proyecta cada estrategia para una empresa y en qué plazo? | Permite comparar interpretaciones del mismo corte. |
 | [Proyección](fichas/proyeccion.md) | ¿Qué recorrido se estima y en qué plazo? | Permite comparar las cuatro modalidades y esperar. |
@@ -27,9 +27,10 @@ El REA también necesita datos de cuenta y ejecuciones verificadas. Una recomend
 | I-005 · 2026-12-19 | Revisar la restricción inicial si aumenta la frecuencia de análisis. | [Controles](fichas/controles.md) | Propuesta | Evaluar intervalos de cinco minutos sin cambiar todavía las reglas. |
 | I-006 · 2026-12-19 | Interpretar los resultados de Python con IA local sin pago por token. | [Estrategias](fichas/estrategias.md) | Rol definido | Precisar el modelo para Ollama y las reglas de cada estrategia. |
 | I-007 · 2026-12-19 | Buscar noticias nacionales e internacionales con Gemini a intervalos configurables. | [Noticias](fichas/noticias.md) | Propuesta | Validar cuotas y búsqueda web. |
-| I-008 · 2026-12-19 | Entregar al nivel dos un grafo de noticias con impactos directos e indirectos, positivos o negativos. | [Noticias](fichas/noticias.md) · [Estrategias](fichas/estrategias.md) · [ADI](fichas/ADI.md) | Requisito aprobado · sin priorizar | Definir el grafo al abordar Noticias. |
-
+| I-008 · 2026-12-19 | Entregar al nivel dos un grafo de noticias con impactos directos e indirectos, positivos o negativos. | [Noticias](fichas/noticias.md) · [Estrategias](fichas/estrategias.md) · [ADI](fichas/ADI.md) | Requisito aprobado · sin priorizar | Ver I-011; definir contratos y almacenamiento. |
 | I-009 · 2026-12-19 | Incorporar contexto anual configurable a la proyección intradiaria del nivel dos. | [ADI](fichas/ADI.md) · [Estrategias](fichas/estrategias.md) | Requisito aprobado · sin priorizar | Definir técnicas por horizonte y calibración. |
 | I-010 · 2026-12-19 | Normalizar curvas históricas por eventos corporativos antes de entregarlas al nivel dos. | [ADI](fichas/ADI.md#contexto-histórico-y-normalización) | Requisito aprobado · sin priorizar | Definir proveedor, ajustes y ubicación del componente. |
+
+| I-011 · 2026-12-19 | Componente Python transversal de grafo persistente, inicialización histórica progresiva y actualización incremental con Gemini, conservación de relaciones y cobertura visible. | [Noticias](fichas/noticias.md#componente-transversal-de-conocimiento-financiero-python) | Requisito definido · sin priorizar | Validar cuotas, fuentes, persistencia, contratos y planificación. |
 
 Agregá las ideas nuevas acá aunque todavía no tengan bloque. Conservá su identificador al agruparlas. La prioridad de trabajo se acuerda por separado del horario de los controles.
