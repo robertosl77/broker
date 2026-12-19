@@ -25,6 +25,8 @@ En cada corte distinguir propuestas, pendientes, ejecuciones y cancelaciones. Co
 
 ## Ideas, dudas y prioridades
 
+[I-005](../ideas.md#registro-de-ideas) · La alerta horaria condicionó la regla de las 11 h. Estudiar si corresponde mantenerla con análisis más frecuentes, por ejemplo cada cinco minutos. Distinguir frecuencia de análisis, alertas y autorización de operaciones. La regla actual sigue vigente.
+
 [I-002](../ideas.md#registro-de-ideas) · Sin priorizar. Pregunta para revisión: ¿Quién valida cada etapa y qué ocurre si falla una fuente?
 
 ## Objetivos e issues
