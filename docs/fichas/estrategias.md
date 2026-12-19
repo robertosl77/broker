@@ -88,3 +88,7 @@ Archivos: [template](../estrategias/template_estrategia.json) y [Murphy](../estr
 ## I-022 · 2026-12-19 · Generación reproducible de estrategias
 
 El usuario requiere documentar cómo transformar un libro y el template en un JSON de estrategia, sin reconstruir el método al implementar. Ver [especificación y prompt del generador](../estrategias/generador_estrategias.md). Incluye extracción por secciones, trazabilidad, mapeo, validación, revisión y pruebas. Docs debe permitir construir la aplicación sin depender de conversaciones previas; revisar completitud y coherencia antes del desarrollo. Detalles técnicos pendientes en la especificación. No se inicia implementación.
+
+## I-026 · 2026-12-19 · Prioridad V1 y alcance V2
+
+Ver [detalle de acuerdos](motor_decisiones_detalle.md). V1 prioriza proyección intradiaria; nivel 2 separa proyección principal y atributo multihorizonte opcional, validado independientemente. Persistir estados consultables de calibración por proyección y decisión/operación, vencimientos y evidencia; no confundir ejecución con calibración. V2 aprobada para patrones de curvas I-023 (técnica nivel 1 consumida por nivel 2, extensibilidad y atribución propia explícita) y rentabilidad global I-025 (componente transversal, nivel 3 y segunda revisión nivel 4, antigüedad y tiempo en pérdida). No habilitar estas funciones V2 en V1. Permanencia y fallback aún pendientes; no se inicia implementación.
