@@ -80,6 +80,7 @@ El REA también necesita datos de cuenta y ejecuciones verificadas. Una recomend
 | I-040 · 2026-12-19 | Resolver faltantes entre componentes. | [Minuta 05](fichas/informacion_incompleta.md) | Cerrada funcionalmente · sin priorizar | Validar la matriz con simuladores. |
 | I-041 · 2026-12-19 | Centralizar incidencias, decisiones y resultados de todos los niveles. | [Log central](fichas/log_central.md) | Definido funcionalmente · sin priorizar | Verificar filtros por día, tipo, nivel y estado y trazabilidad por operación. |
 | I-042 · 2026-12-19 | Ver alertas del último corte y evolución diaria de la cuenta. | [Semáforo y tablero](fichas/log_central.md#i-042--semáforo-y-tablero-diario) | Diseño diferido · sin priorizar | Acordar indicadores y presentación durante el desarrollo. |
+| I-043 · 2026-12-19 | Definir y documentar la infraestructura de Broker V1. | [Infraestructura](fichas/infraestructura.md) | Etapa actual · en definición | Precisar disponibilidad y recursos. [Tarea #5](https://github.com/robertosl77/broker/issues/5). |
 
 Agregá las ideas nuevas acá aunque todavía no tengan bloque. Conservá su identificador al agruparlas. La prioridad de trabajo se acuerda por separado del horario de los controles.
 

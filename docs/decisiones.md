@@ -210,3 +210,7 @@ Roberto definió un [log común para todos los niveles](fichas/log_central.md) p
 ## I-042 · 2026-12-19 · Reportes durante el desarrollo
 
 Roberto difiere el diseño de reportes. Se registra como orientación un [semáforo del último corte y un tablero diario](fichas/log_central.md#i-042--semáforo-y-tablero-diario) con acceso al motivo de la interrupción, compras, ventas, saldo inicial y actual y ganancia o pérdida. Colores, criterios de cómputo y presentación quedan para desarrollo.
+
+## I-043 · 2026-12-19 · Inicio de la definición de infraestructura
+
+Tras aprobar la metodología inicial e integrarla mediante los PR [#3](https://github.com/robertosl77/broker/pull/3) y [#4](https://github.com/robertosl77/broker/pull/4), Roberto pidió iniciar la etapa de [infraestructura](fichas/infraestructura.md) en una rama propia desde develop. La [tarea #5](https://github.com/robertosl77/broker/issues/5) reúne el trabajo documental para dimensionar y comparar alternativas antes de implementar. Se mantienen las reglas funcionales vigentes. Quedan abiertas las elecciones técnicas.
