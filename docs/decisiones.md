@@ -137,3 +137,7 @@ Ver [detalle](fichas/motor_decisiones_detalle.md). Cuatro estados de calibració
 ## I-028 · 2026-12-19 · Cierre funcional de lotes
 
 Ver [detalle](fichas/motor_decisiones_detalle.md). Una compra por orden/lote, fills confirmados, ventas conjuntas por prioridad de lote, remanentes y conciliación. API IOL documenta cantidades y estados; semántica real pendiente de prueba. Regla delegada para venta manual en pérdida: menor pérdida porcentual neta, antigüedad como desempate. Permanencia configurable sin venta automática; compensación V2. No se implementa.
+
+## I-029 · 2026-12-19 · Ciclo de órdenes
+
+Ver [detalle](fichas/motor_decisiones_detalle.md). Objetivo interno con vigencia máxima inicial de una semana configurable; distinguir orden externa y horizonte de proyección. Reemplazo aprobado mediante cancelación confirmada, conciliación de ejecuciones, revalidación y nueva orden por remanente; mismo objetivo y vencimiento original, historial completo para calibración. No reemplazar ante estado incierto. API y contratos pendientes de validación técnica. Ratificada I-028. No se implementa.
