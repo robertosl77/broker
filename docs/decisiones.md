@@ -63,3 +63,7 @@ I-012 amplía I-010 e I-011. El [componente Python de históricos anuales](ficha
 ## 2026-12-19 | Pauta de agenda centralizada por mercado
 
 I-013 registra una pauta crucial no definitiva: aplicación disponible 24 h, análisis intensivo durante las ruedas y calibración fuera de ellas con datos persistidos. Se propone una [agenda independiente por mercado](fichas/controles.md#agenda-centralizada-por-mercado-i-013), noticias antes de apertura (una hora como ejemplo), históricos anuales por demanda en la primera consulta de cada instrumento de la rueda y análisis intradiario por intervalo. Esta pauta revisa la propuesta horaria de I-012 sin cambiar sus responsabilidades ni dependencias; la preparación anticipada queda como alternativa. Pendientes disponibilidad de históricos IOL fuera de rueda, calendarios, horarios, diseño de agenda y disparador inicial del grafo. No se autoriza implementación ni se cambia la planilla.
+
+## 2026-12-19 | Apertura del estudio del motor de decisiones
+
+Se registra I-014 como estudio crucial, no como arquitectura cerrada. Ver [ficha del motor de decisiones](fichas/motor_decisiones.md): separación conceptual entre proyección y decisión, horizontes múltiples, lotes con objetivos distintos, monitoreo de posiciones no intradiarias, acceso lógico compartido a IOL y evidencia de proyecciones. Quedan pendientes reglas, contratos, ubicación y ejecución. No se modifica la planilla ni se autoriza implementación.
