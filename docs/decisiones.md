@@ -15,3 +15,7 @@ Para nuevas decisiones, agregá fecha, acuerdo, motivo, referencias y decisión 
 ## 2026-12-19 | Agrupar ideas antes de definir objetivos
 
 Para conservar aportes en cualquier orden se adopta un [mapa de afinidad con fichas por bloque](ideas.md). El asistente agrupa los aportes y señala dependencias y dudas. El titular valida las prioridades y los objetivos. Las tareas se derivan según el [procedimiento de ideas](procedimientos/ideas.md). La planilla sigue siendo la fuente operativa. Su eventual reemplazo queda abierto. El desarrollo de la aplicación requiere una confirmación posterior.
+
+## 2026-12-19 | Proyectar antes de elegir la modalidad
+
+El ADI debe [estimar el recorrido y su horizonte](fichas/proyeccion.md) antes de comparar alternativas de operación. El precio final por sí solo omite los posibles rebotes intermedios. Conservar la estimación para la [calibración diaria](fichas/calibracion.md).
