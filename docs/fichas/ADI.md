@@ -48,6 +48,8 @@ Independiente del nivel tres. Obtiene de IOL la curva anual por instrumento, con
 
 Orden de dependencias: grafo de noticias disponible y actualizado según su ciclo, con cobertura histórica conocida; obtención y normalización anual; consumo por nivel tres. No se requiere cobertura global del 100 %, pero sí verificar los ajustes del instrumento. El nivel tres no dispara actualizaciones del grafo ni descarga o normaliza la curva anual en cada corte. Recorre las empresas recibidas, obtiene de IOL intradiaria y último precio, recupera curva anual normalizada persistida y subgrafo relevante, y prepara la entrada del nivel dos junto con la intención de compra o venta.
 
+La pauta posterior I-013 propone obtener y normalizar por demanda en la primera consulta del instrumento de cada rueda, reutilizando el resultado durante el día, en lugar de fijar todavía una ejecución después del cierre. Ver [agenda centralizada](controles.md#agenda-centralizada-por-mercado-i-013). La preparación anticipada queda como alternativa a evaluar según disponibilidad de IOL.
+
 Quedan pendientes quién inicia por primera vez el grafo, quién programa ambos componentes, horario definitivo, persistencia, contratos, comportamiento de IOL y técnicas por horizonte. No se modifica la metodología vigente de la planilla.
 
 ## Análisis por intervalo
