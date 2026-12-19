@@ -84,6 +84,7 @@ El REA también necesita datos de cuenta y ejecuciones verificadas. Una recomend
 | I-044 · 2026-12-19 | Pasar de PC personal a VM de trabajo y luego a servidor en Internet. | [Infraestructura](fichas/infraestructura.md) | Secuencia definida · I-043 | Validar viabilidad y capacidad por etapa en la [tarea #5](https://github.com/robertosl77/broker/issues/5). |
 | I-045 · 2026-12-19 | Mantener la portabilidad sin exigir Docker Desktop. | [Infraestructura](fichas/infraestructura.md) | Restricción confirmada · ver I-046 | Verificar ejecución nativa en la [tarea #5](https://github.com/robertosl77/broker/issues/5). |
 | I-046 · 2026-12-19 | Instalación nativa en VM Windows 11 sin servidor Linux. | [Infraestructura](fichas/infraestructura.md) | Cierre tentativo | Confirmar recursos asignados y rendimiento de Ollama. [Tarea #5](https://github.com/robertosl77/broker/issues/5). |
+| I-047 · 2026-12-19 | Delegar las entregas hasta develop. | [Procedimiento](procedimientos/entrega.md) | Vigente | Dejar la fusión a main al titular. |
 
 Agregá las ideas nuevas acá aunque todavía no tengan bloque. Conservá su identificador al agruparlas. La prioridad de trabajo se acuerda por separado del horario de los controles.
 
