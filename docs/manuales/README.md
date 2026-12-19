@@ -1,0 +1,7 @@
+# Manuales de uso
+
+[Reglas vigentes](../../AGENTS.md)
+
+Agregá un archivo Markdown por funcionalidad implementada y enlazalo en este índice. Incluí propósito, requisitos, pasos de uso, ejemplo ficticio, resultado esperado, problemas habituales y referencias a la issue y al PR.
+
+Actualizá el manual en la misma rama que modifica la función.
