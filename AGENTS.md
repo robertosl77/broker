@@ -1,0 +1,34 @@
+# Broker | Reglas de trabajo
+
+Leé este archivo al iniciar cada sesión y antes de modificar el proyecto. La estructura que sigue es obligatoria para todas las tareas, incluida la documentación.
+
+## Cómo retomar el trabajo
+
+1. Revisá las [decisiones](docs/decisiones.md), la [issue](https://github.com/robertosl77/broker/issues) correspondiente y su PR, si existe. Identificá qué se aprobó, qué se probó y qué falta.
+2. Consultá los [procedimientos](docs/procedimientos/README.md) y [manuales](docs/manuales/README.md) relacionados. Si la tarea ya tiene rama, retomá esa rama.
+3. Registrá por escrito cada instrucción, idea o cambio de método. Si hay dudas, dejalas pendientes de resolución. Una propuesta solo pasa a ser regla cuando se aprueba.
+
+## Dónde registrar cada cosa
+
+| Contenido | Destino |
+| --- | --- |
+| Reglas vigentes e índice del proyecto | AGENTS.md |
+| Decisión, fecha, motivo y regla que reemplaza | [Decisiones](docs/decisiones.md) |
+| Propuesta por evaluar o pregunta abierta | [Ideas](docs/ideas.md) |
+| Tarea, error o mejora, incluso si surge de una planilla | [GitHub Issues](https://github.com/robertosl77/broker/issues) |
+| Método de trabajo repetible | [Procedimientos](docs/procedimientos/README.md) |
+| Uso y verificación de una función implementada | [Manuales](docs/manuales/README.md) |
+
+Si cambia la metodología, actualizá este archivo, la decisión y el procedimiento afectado en el mismo PR. Conservá el historial y enlazá los registros relacionados.
+
+## Ramas y entregas
+
+- El titular del repositorio administra exclusivamente `main`. El asistente no debe escribir en ella, fusionar cambios hacia ella ni alterar su protección.
+- Compará `develop` con `main` antes de iniciar cada tarea. Si faltan cambios de producción, coordiná su incorporación mediante PR antes de crear la rama. Conservá el trabajo ya integrado en `develop`.
+- Creá una rama propia desde `develop` con un nombre breve y descriptivo. No hagas commits directos en `develop`. La carpeta `docs/` forma parte del proyecto y sigue el mismo flujo.
+- Desarrollá, documentá y probá en la rama de la tarea. Seguí el [procedimiento de entrega](docs/procedimientos/entrega.md) y abrí un PR a `develop` con la issue y las pruebas. No habilites la fusión automática.
+- Solo ante pedido expreso del titular, prepará un PR de `develop` a `main`. El titular decide y ejecuta la fusión a producción.
+
+## Privacidad
+
+Guardá la información financiera privada en la carpeta INVERSIONES de Drive con acceso restringido. Usá ejemplos ficticios en GitHub. Excluí datos personales, saldos, tenencias, órdenes reales, credenciales y enlaces privados de archivos, historial, capturas, issues y PR.
