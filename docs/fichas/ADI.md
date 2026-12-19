@@ -42,7 +42,13 @@ El nivel dos podrá utilizar la curva de los últimos doce meses para contextual
 
 Antes de entregar la curva al nivel dos, normalizar los datos por splits, splits inversos y otros eventos corporativos que afecten la comparabilidad. Por ejemplo, ante un split 10:1, dividir los precios anteriores por diez para expresarlos en unidades posteriores al split, sin eliminar el histórico. Considerar dividendos según el tipo de análisis; su tratamiento concreto queda pendiente. Conservar series originales y ajustadas, fechas y factores aplicados, y verificar si el proveedor ya realizó el ajuste para no duplicarlo. Utilizar solo eventos y datos conocidos al corte para reproducir análisis históricos. La normalización de los datos utilizados no es opcional; el análisis anual sí.
 
-Quedan pendientes el proveedor, las técnicas aplicables a cada horizonte, el diseño de la normalización y su ubicación jerárquica. No se modifica la metodología vigente de la planilla.
+### Componente Python de históricos anuales (I-012)
+
+Independiente del nivel tres. Obtiene de IOL la curva anual por instrumento, consulta los eventos corporativos verificados del grafo persistente de noticias, normaliza y conserva las curvas originales y ajustadas con fecha de corte, factores y versión del grafo. La actualización ordinaria es una vez por rueda, con datos de la rueda cerrada; se propone después del cierre. Ante una empresa nueva o un evento corporativo nuevo o corregido, se propone una actualización excepcional. Verificar si IOL ya ajusta los datos. Si faltan eventos necesarios para verificar la normalización, marcar la curva como no verificada y no utilizarla como normalizada.
+
+Orden de dependencias: grafo de noticias disponible y actualizado según su ciclo, con cobertura histórica conocida; obtención y normalización anual; consumo por nivel tres. No se requiere cobertura global del 100 %, pero sí verificar los ajustes del instrumento. El nivel tres no dispara actualizaciones del grafo ni descarga o normaliza la curva anual en cada corte. Recorre las empresas recibidas, obtiene de IOL intradiaria y último precio, recupera curva anual normalizada persistida y subgrafo relevante, y prepara la entrada del nivel dos junto con la intención de compra o venta.
+
+Quedan pendientes quién inicia por primera vez el grafo, quién programa ambos componentes, horario definitivo, persistencia, contratos, comportamiento de IOL y técnicas por horizonte. No se modifica la metodología vigente de la planilla.
 
 ## Análisis por intervalo
 
