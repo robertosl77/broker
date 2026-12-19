@@ -11,3 +11,7 @@ Se aprueba la distribución de información definida en AGENTS.md para poder ret
 El titular conserva el control exclusivo de main. Toda tarea parte de develop en una rama propia y se prueba allí. El titular revisa la rama antes del PR. Solo su aprobación expresa de la rama habilita abrir o reabrir un PR a develop, incluso en borrador. Así el titular puede pedir ajustes antes de iniciar la integración. Esto incluye la documentación. Solo el titular fusiona a producción. La protección técnica de main se verifica por separado.
 
 Para nuevas decisiones, agregá fecha, acuerdo, motivo, referencias y decisión reemplazada, si corresponde.
+
+## 2026-12-19 | Agrupar ideas antes de definir objetivos
+
+Para conservar aportes en cualquier orden se adopta un [mapa de afinidad con fichas por bloque](ideas.md). El asistente agrupa los aportes y señala dependencias y dudas. El titular valida las prioridades y los objetivos. Las tareas se derivan según el [procedimiento de ideas](procedimientos/ideas.md). La planilla sigue siendo la fuente operativa. Su eventual reemplazo queda abierto. El desarrollo de la aplicación requiere una confirmación posterior.
