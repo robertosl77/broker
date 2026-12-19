@@ -1,5 +1,7 @@
 # I-039 — Contrato funcional vigente: estrategia global de Broker
 
+> **I-040 · Minuta 05 cerrada.** Aplicar la [política de información incompleta](informacion_incompleta.md) para fallas críticas, confirmación inicial, continuidad parcial y registro de incidencias. Prevalece sobre pautas anteriores incompatibles.
+
 Aprobado por Roberto el 19/12/2026. Minuta 04 cerrada. Prevalece sobre referencias anteriores a asignación por empresa o lote, incluida la mención de estrategia propia del lote en I-038. No altera la independencia económica de los lotes ni la coexistencia de órdenes aprobada.
 
 ## Configuración y vigencia

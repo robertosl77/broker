@@ -1,5 +1,7 @@
 # Noticias nacionales e internacionales
 
+> **I-040 · Minuta 05 cerrada.** Aplicar la [política de información incompleta](informacion_incompleta.md) para fallas críticas, confirmación inicial, continuidad parcial y registro de incidencias. Prevalece sobre pautas anteriores incompatibles.
+
 [Mapa de ideas](../ideas.md#registro-de-ideas) · [ADI](ADI.md) · [REA](REA.md)
 
 ## Propuesta I-007 · 2026-12-19

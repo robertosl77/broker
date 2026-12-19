@@ -1,5 +1,7 @@
 # I-024 — Diseño detallado del motor de decisiones y lotes
 
+> **I-040 · Minuta 05 cerrada.** Aplicar la [política de información incompleta](informacion_incompleta.md) para fallas críticas, confirmación inicial, continuidad parcial y registro de incidencias. Prevalece sobre pautas anteriores incompatibles.
+
 > **Vigencia I-039:** [contrato de estrategia global](estrategia_global.md). Una estrategia operativa para toda la aplicación; ninguna asignación por empresa o lote. Las referencias históricas incompatibles quedan superadas.
 
 > **Vigencia I-038:** la coexistencia de objetivos de compra y venta está aprobada; la emisión simultánea depende de IOL y controles comunes. Ver decisión I-038 al final.
@@ -151,17 +153,17 @@ Python mantiene un registro persistente compartido por los barridos. Al reinicia
 4. Aplicar cada ejecución una sola vez por cuenta, orden e identificador externo de ejecución. Si solo existe acumulado fiable, aplicar la diferencia positiva sobre el último total conciliado bajo bloqueo. Ante retrocesos, datos incompatibles o identidad ambigua, detener la imputación y conciliar. Guardar movimiento, asignaciones a lotes, costos y reservas en la misma transacción.
 5. Para reemplazar, confirmar cancelación, contar ejecuciones durante la espera, recalcular remanente de todo el objetivo y revalidar plazo, precio, capital o tenencia y delta. Solo enviar si queda cantidad válida. Una solicitud de cancelación no libera recursos. Si el broker rechaza cancelar, verificar si la orden sigue viva o se ejecutó.
 
-### Política inicial configurable de fallas
+### Política de fallas según I-040
 
 | Evento | Respuesta del nivel 3 y reanudación |
 | --- | --- |
-| Lectura transitoria fallida | Hasta dos reintentos tras 1 y 3 segundos, respetando espera indicada por el proveedor y límite del corte. Si se agota, diferir y exigir datos frescos. |
-| Ollama no responde o devuelve datos inválidos | Reintentar una vez dentro del plazo. Validar estructura, valores y referencias. Si persiste, omitir decisión y continuar seguimiento. |
+| Lectura transitoria de una fuente auxiliar sin regla específica, excluidos IOL y Ollama | Hasta dos reintentos tras 1 y 3 segundos, respetando espera indicada por el proveedor y límite del corte. Si se agota, diferir y exigir datos frescos. |
+| Ollama falla o devuelve una salida inválida en nivel 2 o 3 | Interrumpir el ciclo y alertar. Verificar recuperación antes de un nuevo ciclo. |
 | Nivel 2 incompleto | Si falta una proyección opcional, excluir ese horizonte y advertir. Si falta la base requerida o está vencida, impedir nuevas órdenes dependientes. |
 | Regla de negocio incumplida | Ajustar exceso de cantidad y recalcular. Rechazar si el delta o los controles siguen fallando. Registrar motivo sin reintento técnico. |
-| Envío o cancelación sin confirmación | Cero reenvíos automáticos. Conciliar según el procedimiento anterior. Un rechazo definitivo se registra aparte. |
+| Envío o cancelación sin confirmación | Interrumpir el ciclo. Cero reenvíos automáticos. Conciliar según el procedimiento anterior. Un rechazo definitivo se registra aparte. |
 | Diferencia de tenencias | Bloquear el instrumento afectado hasta explicar y registrar la diferencia. Si compromete saldo común, bloquear compras de la cuenta. |
-| IOL inaccesible o sesión inválida | Suspender envíos de la cuenta, alertar y recuperar conexión. Conciliar antes de retomar. Las órdenes externas pueden seguir activas. |
+| Cualquier fallo de IOL, incluido rechazo o falta de confirmación | Interrumpir el ciclo y alertar. Conciliar antes de retomar. Las órdenes externas pueden seguir activas. |
 | Base inaccesible o integridad comprometida | Detener toda escritura al broker, emitir alerta y registro técnico independiente sin secretos. Restaurar, verificar y conciliar antes de habilitar. |
 
 En todos los casos registrar hora, código, alcance, identificadores, intentos, última evidencia, resolución y responsable. Agrupar alertas repetidas por incidente y notificar recuperación. Alertar de inmediato ante estado incierto, reservas inconsistentes o bloqueo de cuenta o sistema. Si el error es local, continuar con instrumentos independientes. Si el nivel 4 pierde la respuesta, recuperar por identificador antes de iniciar otro análisis.
@@ -248,4 +250,4 @@ Pendiente técnico: verificar contrato de API IOL y comportamiento efectivo para
 
 ## I-039 · Minuta 04 cerrada — estrategia global
 
-Aprobada por Roberto el 19/12/2026. Fuente normativa: [contrato funcional de estrategia global](estrategia_global.md). Una única estrategia activa y versionada para toda la aplicación, historial de vigencias, cambios entre ciclos completos. Todos los lotes se evalúan bajo la nueva estrategia sin migración ni modificación retroactiva. Atribuir órdenes inmediatas o programadas al instante de decisión de Broker, no a ejecución externa IOL; vincular decisiones, órdenes y ejecuciones. Reevaluar pendientes sin cancelación automática. Calibración individual y acumulada independiente, incluso con nuevos autores, sin efectos operativos ni información futura. Preservar evidencia y versiones. Supera referencias a estrategia por empresa o lote, incluida I-038 en ese aspecto exclusivamente. Minuta 04 cerrada funcionalmente; detalles técnicos y pruebas pendientes. Minuta 05 pendiente.
+Aprobada por Roberto el 19/12/2026. Fuente normativa: [contrato funcional de estrategia global](estrategia_global.md). Una única estrategia activa y versionada para toda la aplicación, historial de vigencias, cambios entre ciclos completos. Todos los lotes se evalúan bajo la nueva estrategia sin migración ni modificación retroactiva. Atribuir órdenes inmediatas o programadas al instante de decisión de Broker, no a ejecución externa IOL; vincular decisiones, órdenes y ejecuciones. Reevaluar pendientes sin cancelación automática. Calibración individual y acumulada independiente, incluso con nuevos autores, sin efectos operativos ni información futura. Preservar evidencia y versiones. Supera referencias a estrategia por empresa o lote, incluida I-038 en ese aspecto exclusivamente. Minuta 04 cerrada funcionalmente; detalles técnicos y pruebas pendientes. Minuta 05 resuelta posteriormente en I-040.

@@ -1,5 +1,7 @@
 # Mapa de ideas de Broker
 
+> **I-040 · Minuta 05 cerrada.** Aplicar la [política de información incompleta](fichas/informacion_incompleta.md) para fallas críticas, confirmación inicial, continuidad parcial y registro de incidencias. Prevalece sobre pautas anteriores incompatibles.
+
 > **Vigencia I-039:** [contrato de estrategia global](fichas/estrategia_global.md). Una estrategia operativa para toda la aplicación; ninguna asignación por empresa o lote. Las referencias históricas incompatibles quedan superadas.
 
 > **Vigencia I-038:** la coexistencia de objetivos de compra y venta está aprobada; la emisión simultánea depende de IOL y controles comunes. Ver decisión I-038 al final.
@@ -75,6 +77,9 @@ El REA también necesita datos de cuenta y ejecuciones verificadas. Una recomend
 | I-032 · 2026-12-19 | Dos barridos, alta por nombre o IOL, ADI individual y REA consolidado. | [Orquestador](fichas/orquestador.md) | V1 · sustituye la exploración de I-031 | Probar altas y conciliación sin duplicados. |
 
 | I-033 · 2026-12-19 | Revisar si la V1 se puede construir desde la documentación con una consola mínima. | [Revisión del backend](fichas/revision_backend_v1.md) | Diagnóstico · prioridad por acordar | Resolver reglas abiertas antes de habilitar operaciones. |
+| I-040 · 2026-12-19 | Resolver faltantes entre componentes. | [Minuta 05](fichas/informacion_incompleta.md) | Cerrada funcionalmente · sin priorizar | Validar la matriz con simuladores. |
+| I-041 · 2026-12-19 | Consultar en el front las alertas por operación y responder confirmaciones. | [Incidencias](fichas/informacion_incompleta.md#registro-alertas-y-calibración) | Necesidad registrada · sin priorizar | Diseñar la sección y su vínculo con el log. |
+| I-042 · 2026-12-19 | Incorporar una sección de reportes. | [REA](fichas/REA.md) y [ADI](fichas/ADI.md) | Pendiente de definición · sin priorizar | Acordar alcance y consultas. |
 
 Agregá las ideas nuevas acá aunque todavía no tengan bloque. Conservá su identificador al agruparlas. La prioridad de trabajo se acuerda por separado del horario de los controles.
 
@@ -105,4 +110,8 @@ Pendiente técnico: verificar contrato de API IOL y comportamiento efectivo para
 
 ## I-039 · Minuta 04 cerrada — estrategia global
 
-Aprobada por Roberto el 19/12/2026. Fuente normativa: [contrato funcional de estrategia global](fichas/estrategia_global.md). Una única estrategia activa y versionada para toda la aplicación, historial de vigencias, cambios entre ciclos completos. Todos los lotes se evalúan bajo la nueva estrategia sin migración ni modificación retroactiva. Atribuir órdenes inmediatas o programadas al instante de decisión de Broker, no a ejecución externa IOL; vincular decisiones, órdenes y ejecuciones. Reevaluar pendientes sin cancelación automática. Calibración individual y acumulada independiente, incluso con nuevos autores, sin efectos operativos ni información futura. Preservar evidencia y versiones. Supera referencias a estrategia por empresa o lote, incluida I-038 en ese aspecto exclusivamente. Minuta 04 cerrada funcionalmente; detalles técnicos y pruebas pendientes. Minuta 05 pendiente.
+Aprobada por Roberto el 19/12/2026. Fuente normativa: [contrato funcional de estrategia global](fichas/estrategia_global.md). Una única estrategia activa y versionada para toda la aplicación, historial de vigencias, cambios entre ciclos completos. Todos los lotes se evalúan bajo la nueva estrategia sin migración ni modificación retroactiva. Atribuir órdenes inmediatas o programadas al instante de decisión de Broker, no a ejecución externa IOL; vincular decisiones, órdenes y ejecuciones. Reevaluar pendientes sin cancelación automática. Calibración individual y acumulada independiente, incluso con nuevos autores, sin efectos operativos ni información futura. Preservar evidencia y versiones. Supera referencias a estrategia por empresa o lote, incluida I-038 en ese aspecto exclusivamente. Minuta 04 cerrada funcionalmente; detalles técnicos y pruebas pendientes. Minuta 05 resuelta posteriormente en I-040.
+
+## I-040 · 2026-12-19 · Minuta 05 cerrada — información incompleta
+
+Roberto definió la [política de continuidad y detención](fichas/informacion_incompleta.md) para evitar que un faltante complementario paralice la jornada y que una falla crítica permita emitir órdenes. Cierra el punto E de la revisión posterior de I-035. Cualquier falla de IOL u Ollama interrumpe el ciclo. Se reemplaza la pauta de continuar el barrido ante fallas del modelo. La falta de noticias del día anterior al iniciar requiere confirmación. Una interrupción intradiaria de Gemini admite usar el grafo previo. Registrar fallas de técnicas y huecos del histórico, aplicar los requisitos de la estrategia global y respetar los controles comunes. Mantener visibles las incidencias y conciliar envíos inciertos sin repetirlos. La recuperación automática se describe como propuesta técnica. Las alertas y los reportes se registran por separado en I-041 e I-042. Sin implementación ni habilitación operativa.
