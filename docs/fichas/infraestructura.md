@@ -30,6 +30,33 @@ Orden propuesto para tratar los temas de I-043. Cada respuesta condiciona las de
 4. **Persistencia y recuperación.** ¿Qué volumen y retención requieren históricos, grafo, órdenes, evidencias y log? ¿Qué pérdida de datos y tiempo de recuperación son tolerables? Definir cómo probar la restauración.
 5. **Acceso y operación.** ¿Cómo se administrarán permisos, credenciales, actualizaciones y alertas ante caídas? ¿Cómo se impedirá que una simulación llegue a la cuenta real?
 
+## Propuesta inicial para evaluar · 19/12/2026
+
+**En discusión.** El titular plantea Python, acceso web remoto y estructuras JSON extensibles para V2. Las opciones siguientes son recomendaciones para comparar en la [tarea #5](https://github.com/robertosl77/broker/issues/5). Ninguna tecnología nueva queda aprobada por esta ficha.
+
+### Ejecución y acceso
+
+- Aplicación web adaptable a celular y escritorio con React y TypeScript. Consultar el último corte guardado sin lanzar un barrido. Presentar por separado las acciones explícitas que generan trabajo.
+- Un proyecto Python organizado por módulos. FastAPI atiende la interfaz y registra solicitudes. Un proceso independiente ejecuta el orquestador secuencial, incluso con el navegador cerrado. Usar tareas persistentes con identidad estable para evitar repetir una operación ante reinicios. La actualización de noticias lleva su propia cola recuperable.
+- Empezar las pruebas en un equipo local con Ollama y servicios agrupados mediante Docker Compose donde sea conveniente. Medir Ollama en el sistema anfitrión antes de elegir cómo desplegarlo. El navegador solo se comunica con la aplicación. Mantener credenciales de IOL y Gemini del lado servidor.
+- Evaluar [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve) para acceso HTTPS desde dispositivos autorizados, con autenticación en la aplicación y permisos restringidos. Confirmar si también se requiere entrar desde navegadores sin cliente instalado. Ese escenario exige evaluar otra forma de acceso.
+- Si el equipo local se apaga, se pierde tanto la web local como el motor. Si se requiere continuidad, comparar un equipo dedicado con alojamiento remoto. Mover solo la web no resuelve la dependencia de Ollama.
+
+### Persistencia y evolución
+
+Probar primero PostgreSQL como único motor. Usar tablas relacionadas para instrumentos, lotes, objetivos, órdenes, ejecuciones, reservas, barras de precios y vínculos del grafo. Registrar en una transacción local cada ejecución conciliada con sus imputaciones y reservas. La llamada externa a IOL requiere conciliación separada.
+
+Usar [JSONB](https://www.postgresql.org/docs/current/datatype-json.html) para documentos variables con versión de esquema y validación al ingresar. Ejemplos: estrategias, evidencias técnicas, escenarios, metadatos de noticias y descriptores de patrones. Guardar como columnas los datos de consulta frecuente. En el log común, filtrar por jornada, componente, estado y operación sin tener que interpretar cada documento.
+
+Para I-023, conservar las barras ordenadas por instrumento y tiempo. Vincular cada patrón con el tramo de origen, la versión de la técnica y los rasgos calculados. Medir la búsqueda de similitudes con ejemplos representativos antes de agregar almacenamiento especializado. Para I-025 y la optimización de capital, preservar las relaciones de lotes y resultados. Consultar el [alcance V2](motor_decisiones_detalle.md).
+
+### Comprobaciones antes de elegir
+
+1. Medir un barrido representativo con Ollama y noticias activas. Registrar duración, memoria y demora observada en la interfaz frente al intervalo de diez minutos.
+2. Probar acceso desde otra red, cierre del navegador y pérdida de conectividad. Distinguir caída de la interfaz, del equipo y de un proveedor crítico.
+3. Ensayar con datos ficticios la restauración desde una copia separada del equipo, la conciliación de una ejecución parcial y la consulta de dos versiones de una estrategia.
+4. Comparar el costo de mantener un equipo encendido con las alternativas de alojamiento según el horario requerido. No dimensionar hardware solo por el tamaño de la interfaz.
+
 ## Objetivos e issues
 
 La [tarea #5](https://github.com/robertosl77/broker/issues/5) centraliza este trabajo. Para cada decisión registrar fecha, necesidad, alternativas consideradas, evidencia, elección aprobada, motivo y prueba pendiente. Enlazar el registro en [decisiones](../decisiones.md). Si falta evidencia, conservar la pregunta abierta.
