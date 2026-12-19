@@ -232,3 +232,7 @@ El titular confirmó Windows 11 en la virtual de trabajo y precisó que la ampli
 ## I-047 · 2026-12-19 · Entregas hasta develop
 
 El titular delegó en el asistente la gestión de las entregas de tareas autorizadas hasta `develop`, incluida la apertura, reapertura y fusión de PR sin autorizaciones adicionales. Reemplaza la revisión previa obligatoria de la rama y la autorización separada para fusionar en desarrollo. Se conservan las ramas de trabajo, las pruebas y el [procedimiento de entrega](procedimientos/entrega.md). Solo a pedido expreso se prepara el PR de `develop` a `main`. El titular mantiene el control exclusivo de `main` y ejecuta su fusión.
+
+## I-048 · 2026-12-19 · Inicio del maquetado visual
+
+El titular pidió un panel principalmente de consulta para pasar del resumen de operaciones al análisis gráfico de una empresa. Se abre la rama maquetado con una [propuesta visual](fichas/maquetado.md) de datos ficticios. El alcance es el bosquejo. La estructura y el diseño quedan en revisión sin habilitar desarrollo operativo.
