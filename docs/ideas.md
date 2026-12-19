@@ -39,5 +39,6 @@ El REA también necesita datos de cuenta y ejecuciones verificadas. Una recomend
 | I-014 · 2026-12-19 | Estudiar motor de decisiones de inversión, proyecciones por horizonte, clasificación de lotes y acceso compartido a IOL. | [Motor de decisiones](fichas/motor_decisiones.md) | Estudio crucial · abierto | Definir criterios, contratos y responsabilidades antes de cerrar nivel tres. |
 | I-015 · 2026-12-19 | Definir nivel 2 proyector, nivel 3 motor y nivel 4 barrido. | [Motor de decisiones](fichas/motor_decisiones.md) · [ADI](fichas/ADI.md) | Jerarquía aprobada | Estudiar diseño interno del motor. |
 | I-016 · 2026-12-19 | Arranque intradiario, memoria de objetivos, Ollama en nivel 3 y doble calibración. | [Motor de decisiones](fichas/motor_decisiones.md) | Pauta inicial aprobada · diseño pendiente | Definir simulación, métricas y habilitación progresiva. |
+| I-017 · 2026-12-19 | Flujo funcional del nivel 3 y pendientes de diseño. | [Motor de decisiones](fichas/motor_decisiones.md) | Base funcional aprobada | Continuar con estrategias de decisión. |
 
 Agregá las ideas nuevas acá aunque todavía no tengan bloque. Conservá su identificador al agruparlas. La prioridad de trabajo se acuerda por separado del horario de los controles.
