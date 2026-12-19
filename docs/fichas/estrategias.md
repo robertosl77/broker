@@ -8,7 +8,7 @@ Estimar el siguiente precio objetivo de una sola empresa y el plazo en que podr�
 
 ## Entradas y responsabilidades
 
-1. Recibir la empresa, la intención de compra o venta, la curva intradiaria hasta el corte y la última cotización con su hora. Queda pendiente decidir si también se requiere el tipo de instrumento.
+1. Recibir la intención de compra o venta, la curva intradiaria hasta el corte y la última cotización con su hora. El nivel superior identifica la empresa. La proyección individual no exige su nombre ni su identificador. Queda pendiente decidir si se requiere el tipo de instrumento.
 2. El coordinador Python invoca las [técnicas habilitadas](ADI.md) para ese intervalo y reúne sus respuestas JSON. Python calcula y valida los valores numéricos.
 3. La configuración selecciona una estrategia de interpretación mediante el patrón Strategy. El modelo local ejecutado con Ollama interpreta los JSON según los criterios de esa estrategia. Explicita las señales que coinciden, las que se contradicen y la evidencia faltante.
 4. Todas las estrategias reciben los mismos datos y devuelven la misma estructura: estrategia y versión, corte, precio de referencia, precio objetivo estimado, horizonte, dirección y fundamentos. Si la evidencia no permite estimar un precio, devolver el objetivo vacío y explicar qué falta.
