@@ -27,3 +27,7 @@ Todas las técnicas seleccionadas para fundamentar decisiones se implementarán 
 El componente que invocará las técnicas debe permitir incorporar nuevos módulos compatibles y habilitar o deshabilitar cada técnica por configuración, sin editar las demás. Si los registros y la auditoría muestran que una técnica aporta poco, se podrá desactivar sin eliminar el código ni los resultados históricos. El diseño del componente queda pendiente.
 
 Ver [funcionamiento de las técnicas en el ADI](fichas/ADI.md#técnicas-en-python).
+
+## 2026-12-19 | Análisis en vivo y revisión histórica
+
+Todas las técnicas Python deben poder analizar tanto un intervalo en curso hasta el corte actual como uno ya cerrado. El [ADI](fichas/ADI.md#análisis-por-intervalo) debe permitir revisar al cierre las cuatro modalidades de decisión, sus horas y precios sobre la curva intradiaria, distinguiendo decisiones y ejecuciones. Esto permite calibrar con el contexto que existía al decidir.
