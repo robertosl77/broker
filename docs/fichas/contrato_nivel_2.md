@@ -1,5 +1,7 @@
 # Contrato funcional vigente — Nivel 2 (I-037)
 
+> **Vigencia I-039:** [contrato de estrategia global](estrategia_global.md). Una estrategia operativa para toda la aplicación; ninguna asignación por empresa o lote. Las referencias históricas incompatibles quedan superadas.
+
 ## Alcance y fuentes normativas
 Consolidación de la minuta 02, 19/12/2026. Prevalece para Broker sobre resúmenes históricos que limitan la salida a un extremo aislado. Fuentes: [proyección](proyeccion.md), [decisiones I-024/I-026/I-027/I-032](../decisiones.md), [motor](motor_decisiones_detalle.md), [calibración](calibracion.md). La planilla y el Plan Maestro externo corresponden a antecedentes/operación actual y no sustituyen esta especificación. No modifica las minutas 03–05 ni autoriza implementación.
 
@@ -17,3 +19,8 @@ Nivel 3 interpreta alternativas según estrategia y lote, evalúa entrada/salida
 
 ## Contrato técnico y aceptación
 Los nombres de campos del template son inventario funcional, no JSON Schema de ejecución. Propuesta técnica a concretar durante diseño: proyeccion_principal, proyecciones_multihorizonte, escenarios, recorrido_temporal, momento_objetivo, referencias_evidencia; cada escenario identificable y cada punto con tiempo/rango y precio/rango. Tipos, cardinalidades, granularidad, zona horaria, tolerancias y versionado definitivo pendientes técnicos. Pruebas futuras: distinguir recorridos con extremos iguales en orden inverso; alternativas con objetivos diferentes; falta de hora sin inventarla; ausencia de alternativa sustentada; horizonte opcional deshabilitado; calibración sin datos futuros; preservar revisión original. No se ejecutaron pruebas de aplicación.
+
+
+## I-039 · Minuta 04 cerrada — estrategia global
+
+Aprobada por Roberto el 19/12/2026. Fuente normativa: [contrato funcional de estrategia global](estrategia_global.md). Una única estrategia activa y versionada para toda la aplicación, historial de vigencias, cambios entre ciclos completos. Todos los lotes se evalúan bajo la nueva estrategia sin migración ni modificación retroactiva. Atribuir órdenes inmediatas o programadas al instante de decisión de Broker, no a ejecución externa IOL; vincular decisiones, órdenes y ejecuciones. Reevaluar pendientes sin cancelación automática. Calibración individual y acumulada independiente, incluso con nuevos autores, sin efectos operativos ni información futura. Preservar evidencia y versiones. Supera referencias a estrategia por empresa o lote, incluida I-038 en ese aspecto exclusivamente. Minuta 04 cerrada funcionalmente; detalles técnicos y pruebas pendientes. Minuta 05 pendiente.
