@@ -8,6 +8,8 @@
 | --- | --- | --- |
 | [Controles](fichas/controles.md) | ¿Qué se revisa en cada corte? | Define el momento, el orden y los datos disponibles para el ADI. |
 | [ADI](fichas/ADI.md) | ¿Qué decisión se justifica para cada empresa? | Aporta fundamentos al registro histórico y conclusiones al REA. |
+| [Proyección](fichas/proyeccion.md) | ¿Qué recorrido se estima y en qué plazo? | Permite comparar las cuatro modalidades y esperar. |
+| [Calibración](fichas/calibracion.md) | ¿Qué se anticipó y qué ocurrió? | Permite revisar los criterios del ADI. |
 | [REA](fichas/REA.md) | ¿Qué necesita ver el usuario en la alerta? | Resume el corte y permite pedir el ADI de una empresa. |
 
 El REA también necesita datos de cuenta y ejecuciones verificadas. Una recomendación del ADI por sí sola nunca acredita una operación.
@@ -18,5 +20,9 @@ El REA también necesita datos de cuenta y ejecuciones verificadas. Una recomend
 | --- | --- | --- | --- | --- |
 | I-001 · 2026-12-19 | ¿Qué información seguirá en la planilla si la aplicación asume parte del proceso? | Transversal | Abierta · sin priorizar | Identificar los registros que se deben conservar antes de decidir sobre la planilla. |
 | I-002 · 2026-12-19 | Delimitar qué hace el titular, qué hace el asistente y qué podría hacer la aplicación. | [Controles](fichas/controles.md) | Por definir · sin priorizar | Revisar con el titular quién analiza, valida y registra cada paso. |
+| I-003 · 2026-12-19 | Extender proyecciones a otras ruedas. | [Proyección](fichas/proyeccion.md) | Futura | Definir horizontes y validación. |
+| I-004 · 2026-12-19 | Medir el acierto por herramienta y contexto. | [Calibración](fichas/calibracion.md) | En estudio | Definir métricas y muestra. |
+| I-005 · 2026-12-19 | Revisar la restricción inicial si aumenta la frecuencia de análisis. | [Controles](fichas/controles.md) | Propuesta | Evaluar intervalos de cinco minutos sin cambiar todavía las reglas. |
+| I-006 · 2026-12-19 | Evaluar una IA local descargable. | Transversal | Propuesta | Precisar funciones y modelo. |
 
 Agregá las ideas nuevas acá aunque todavía no tengan bloque. Conservá su identificador al agruparlas. La prioridad de trabajo se acuerda por separado del horario de los controles.
