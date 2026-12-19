@@ -52,4 +52,6 @@ El REA también necesita datos de cuenta y ejecuciones verificadas. Una recomend
 
 | I-024 · 2026-12-19 | Motor multihorizonte condicionado, lotes independientes, autoridad Ollama/Python, delta, límites y calibración. | [Diseño detallado](fichas/motor_decisiones_detalle.md) | Acuerdos funcionales y viabilidad pendiente | Discutir permanencia, riesgo y contratos. |
 
+| I-025 · 2026-12-19 | Rentabilidad global diaria y liberación de capital mediante ventas individuales en pérdida. | [Detalle](fichas/motor_decisiones_detalle.md) | Criterio acordado · diseño transversal propuesto | Definir excepción al delta, reservas y segunda revisión. |
+
 Agregá las ideas nuevas acá aunque todavía no tengan bloque. Conservá su identificador al agruparlas. La prioridad de trabajo se acuerda por separado del horario de los controles.
