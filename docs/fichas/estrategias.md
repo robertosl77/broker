@@ -8,12 +8,16 @@ Estimar el siguiente precio objetivo de una sola empresa y el plazo en que podr�
 
 ## Entradas y responsabilidades
 
-1. Recibir la intención de compra o venta, la curva intradiaria hasta el corte, la última cotización con su hora y las [grafo de noticias](noticias.md#grafo-de-noticias) de la empresa disponibles al corte. El nivel superior identifica la empresa. La proyección individual no exige su nombre ni su identificador. Queda pendiente decidir si se requiere el tipo de instrumento.
+1. Recibir la intención de compra o venta, la curva intradiaria hasta el corte, la última cotización con su hora y el [grafo de noticias](noticias.md#grafo-de-noticias) de la empresa disponible al corte. Cuando el análisis histórico esté habilitado, recibir también la curva anual normalizada. El nivel superior identifica la empresa. La proyección individual no exige su nombre ni su identificador. Queda pendiente decidir si se requiere el tipo de instrumento.
 2. El coordinador Python invoca las [técnicas habilitadas](ADI.md) para ese intervalo y reúne sus respuestas JSON. Python calcula y valida los valores numéricos.
 3. La configuración selecciona una estrategia de interpretación mediante el patrón Strategy. El modelo local ejecutado con Ollama interpreta en conjunto los JSON de las técnicas y el grafo de noticias recibido, considerando impactos directos e indirectos, positivos, negativos o inciertos, según los criterios de esa estrategia. Explicita las señales que coinciden, las que se contradicen y la evidencia faltante.
 4. Todas las estrategias reciben los mismos datos y devuelven la misma estructura: estrategia y versión, corte, precio de referencia, precio objetivo estimado, horizonte, dirección y fundamentos. Si la evidencia no permite estimar un precio, devolver el objetivo vacío y explicar qué falta.
 
 El grafo es una entrada obligatoria del nivel dos (I-008). Su diseño se definirá en el bloque Noticias; todas las estrategias reciben el mismo grafo disponible al corte.
+
+## Contexto histórico configurable
+
+[I-009 e I-010](../ideas.md#registro-de-ideas). La proyección puede seguir siendo intradiaria aunque considere la tendencia de los últimos doce meses. El coordinador ejecuta las técnicas habilitadas para cada horizonte y Ollama interpreta sus resultados junto con el grafo de noticias. El análisis anual puede deshabilitarse sin desactivar el intradiario. La curva anual, cuando se utilice, debe llegar [normalizada](ADI.md#contexto-histórico-y-normalización). Los horizontes intermedios podrán derivarse del histórico anual si su resolución lo permite. Conservar la configuración y los datos del corte para comparar resultados con y sin contexto anual. Las técnicas concretas por horizonte quedan pendientes.
 
 ## Estrategias intercambiables
 
