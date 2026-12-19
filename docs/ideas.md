@@ -87,6 +87,7 @@ El REA también necesita datos de cuenta y ejecuciones verificadas. Una recomend
 | I-047 · 2026-12-19 | Delegar las entregas hasta develop. | [Procedimiento](procedimientos/entrega.md) | Vigente | Dejar la fusión a main al titular. |
 | I-048 · 2026-12-19 | Visualizar jornada, operaciones y decisiones por empresa. | [Maquetado](fichas/maquetado.md) | Bosquejo inicial aprobado | [Prototipo](maquetado/broker.html) · [Tarea #8](https://github.com/robertosl77/broker/issues/8). |
 | I-049 · 2026-12-19 | Alternar entre línea y velas por instrumento. | [Maquetado](fichas/maquetado.md) | Propuesta V2 · sin priorizar | Verificar cobertura OHLC y conservar marcas y corte. |
+| I-050 · 2026-12-19 | Automatizar la jornada sin sesión y permitir pausa global. | [Orquestador](fichas/orquestador.md) | Definición funcional registrada | [Tarea #11](https://github.com/robertosl77/broker/issues/11) · Probar calendario, pausa y recuperación al implementar. |
 
 Agregá las ideas nuevas acá aunque todavía no tengan bloque. Conservá su identificador al agruparlas. La prioridad de trabajo se acuerda por separado del horario de los controles.
 

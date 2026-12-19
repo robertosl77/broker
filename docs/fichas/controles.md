@@ -41,7 +41,7 @@ En cada corte distinguir propuestas, pendientes, ejecuciones y cancelaciones. Co
 
 ## Agenda centralizada por mercado (I-013)
 
-Pauta arquitectónica crucial, aún no definitiva. La aplicación debe estar disponible las 24 horas, con actividad intensiva durante las ruedas de trading y consultas, auditoría, calibración y revisión de ganancias y pérdidas fuera de ellas, utilizando los datos y ejecuciones persistidos del día.
+El [orquestador I-050](orquestador.md) establece la autonomía de la agenda, la consulta fuera de rueda y la pausa global. La aplicación debe estar disponible las 24 horas, con actividad intensiva durante las ruedas de trading y consultas, auditoría, calibración y revisión de ganancias y pérdidas fuera de ellas, utilizando los datos y ejecuciones persistidos del día.
 
 Proponer una agenda independiente de los niveles de análisis, configurable por mercado e instrumento (acciones argentinas, CEDEAR y futuras acciones estadounidenses), con calendario, feriados, apertura, cierre y zona horaria propios. No asumir horarios iguales.
 

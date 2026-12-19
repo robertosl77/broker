@@ -36,6 +36,8 @@ Una respuesta válida del modelo que explica que la evidencia es insuficiente im
 
 ## Noticias y confirmación de inicio
 
+La confirmación es excepcional y solo se aplica a la brecha indicada. El [arranque ordinario es autónomo](orquestador.md). Si se recupera la cobertura, revalidar el inicio sin esperar una respuesta. Conservar siempre la pausa manual.
+
 El [componente de noticias](noticias.md) conserva el grafo entre jornadas. Verificar la cobertura del período pendiente desde la última actualización exitosa, incluidos los intervalos sin rueda. Una búsqueda completada sin novedades constituye cobertura. Una consulta fallida deja un intervalo desconocido. La hora del último intento no acredita cobertura.
 
 Mostrar, por ejemplo, «Faltan las noticias de ayer. La última actualización completa fue el jueves a las 18 h. ¿Querés continuar esta jornada con la información disponible?».

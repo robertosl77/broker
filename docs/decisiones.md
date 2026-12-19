@@ -240,3 +240,7 @@ El titular pidió un panel principalmente de consulta para pasar del resumen de 
 ## 2026-12-19 · Aprobación del bosquejo I-048
 
 El titular aprobó el [panel inicial de consulta](fichas/maquetado.md) con resumen, análisis por empresa, órdenes y alertas. Se conserva la línea con las decisiones y los objetivos programados. La revisión aclara la diferencia entre tenencia y orden pendiente e incorpora el tipo de instrumento para distinguir acciones y CEDEAR. El selector de gráficos con velas queda registrado como propuesta I-049 para V2. El alcance aprobado es el maquetado con datos ficticios.
+
+## I-050 · 2026-12-19 · Agenda autónoma y pausa global
+
+El titular confirma que, tras habilitar Broker, la agenda funciona sin abrir el panel ni iniciar cada jornada manualmente. Se formaliza la consulta histórica fuera de rueda, la actualización autónoma del grafo y el uso de saldo disponible confirmado por IOL. La pausa y la reanudación son globales. Complementa I-031, I-032, I-046 e I-048. Conserva las excepciones de I-040. Se interpreta la pausa como bloqueo de nuevos envíos sin cancelar automáticamente órdenes externas. Ver [reglas y pruebas del orquestador](fichas/orquestador.md), [infraestructura](fichas/infraestructura.md) y [panel](fichas/maquetado.md). El alcance es documental.
