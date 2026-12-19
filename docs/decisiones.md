@@ -248,3 +248,7 @@ El titular confirma que, tras habilitar Broker, la agenda funciona sin abrir el 
 ## I-051 · 2026-12-19 · Acceso privado con Google
 
 El titular requiere identificación con Google para proteger los datos y controles de Broker. En V1 se prevé habilitar únicamente al titular. El servidor debe comprobar el permiso para cada acceso privado. La sesión web es independiente de la agenda global de I-050. En una futura versión multiusuario cada titular configurará sus propias conexiones IOL y Gemini. Ver [alcance, propuesta técnica y pruebas](fichas/acceso.md). Esta decisión no autoriza implementar ni vincular cuentas reales.
+
+## I-052 · 2026-12-19 · Inicio del desarrollo de Broker V1
+
+El titular autorizó iniciar la aplicación en la rama version-1 desde develop. La primera entrega integra el panel y la agenda con datos ficticios para probar acceso, persistencia y navegación. La base SQLite de prueba es una facilidad local, con PostgreSQL disponible mediante configuración. No modifica la estrategia ni habilita envíos a IOL. El [manual de arranque](manuales/version-1.md) delimita lo implementado, pruebas y pendientes de integración.
