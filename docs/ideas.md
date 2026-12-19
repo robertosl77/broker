@@ -46,4 +46,6 @@ El REA también necesita datos de cuenta y ejecuciones verificadas. Una recomend
 
 | I-021 · 2026-12-19 | Template JSON y ejemplo Murphy; demás autores mediante generador Python. | [Estrategias](fichas/estrategias.md) · [Template](estrategias/template_estrategia.json) · [Murphy](estrategias/murphy.json) | Borradores guardados | Validar fuentes, esquema y contratos. |
 
+| I-022 · 2026-12-19 | Procedimiento reproducible y prompt del generador de estrategias desde libros. | [Especificación](estrategias/generador_estrategias.md) | Requisito aprobado · diseño documentado | Formalizar contratos y probar con autores de I-021. |
+
 Agregá las ideas nuevas acá aunque todavía no tengan bloque. Conservá su identificador al agruparlas. La prioridad de trabajo se acuerda por separado del horario de los controles.
