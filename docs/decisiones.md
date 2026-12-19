@@ -141,3 +141,7 @@ Ver [detalle](fichas/motor_decisiones_detalle.md). Una compra por orden/lote, fi
 ## I-029 · 2026-12-19 · Ciclo de órdenes
 
 Ver [detalle](fichas/motor_decisiones_detalle.md). Objetivo interno con vigencia máxima inicial de una semana configurable; distinguir orden externa y horizonte de proyección. Reemplazo aprobado mediante cancelación confirmada, conciliación de ejecuciones, revalidación y nueva orden por remanente; mismo objetivo y vencimiento original, historial completo para calibración. No reemplazar ante estado incierto. API y contratos pendientes de validación técnica. Ratificada I-028. No se implementa.
+
+## I-030 · 2026-12-19 · Cierre funcional del nivel 3
+
+El titular delega contingencias y contrato de entrada y salida. El [detalle](fichas/motor_decisiones_detalle.md) completa los pendientes de I-029 para evitar duplicados y recuperar el estado tras fallas. Se conserva el vencimiento original. Se adopta como interpretación inicial un objetivo de compra activo por cuenta e instrumento y ventas con reservas disjuntas. Parámetros técnicos sujetos a prueba. Sin implementación.

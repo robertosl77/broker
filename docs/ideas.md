@@ -62,4 +62,6 @@ El REA también necesita datos de cuenta y ejecuciones verificadas. Una recomend
 
 | I-029 · 2026-12-19 | Vigencia máxima configurable de objetivos, cancelación y reemplazo de órdenes IOL sin reiniciar plazo. | [Detalle](fichas/motor_decisiones_detalle.md) | Aprobado funcionalmente | Validar API, contratos, errores y duplicados. |
 
+| I-030 · 2026-12-19 | Memoria, contingencias y contrato de niveles 4 y 3. | [Detalle](fichas/motor_decisiones_detalle.md) | Diseño V1 por delegación | Prioridad V1. Validar integración en simulación. |
+
 Agregá las ideas nuevas acá aunque todavía no tengan bloque. Conservá su identificador al agruparlas. La prioridad de trabajo se acuerda por separado del horario de los controles.

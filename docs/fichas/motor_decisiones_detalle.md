@@ -123,3 +123,84 @@ Flujo aprobado: 1 solicitar cancelación de orden original; 2 esperar confirmaci
 Propuestas técnicas para evitar duplicados: identificador interno estable por intento, estados separados objetivo/orden/ejecución/calibración, exclusión concurrente por objetivo y reservas de saldo/cantidad, persistencia antes de envío y conciliación ante respuesta incierta; contratos exactos y política de reintentos pendientes. Pruebas futuras: cancelación confirmada sin fills, fill parcial durante cancelación, ejecución completa antes de confirmación, cancelación rechazada, timeout, objetivo vencido durante reemplazo, consultas repetidas, reinicio del proceso, modificación sin extender plazo, nueva orden solo por remanente. No se ejecutaron pruebas ni órdenes.
 
 Se ratifica aprobación I-028 de lotes y regla manual delegada (menor pérdida porcentual neta y antigüedad como desempate). Pendientes siguientes: memoria y vigencia detallada de objetivos, calibración/aprendizaje, errores/duplicados, controles básicos de riesgo y contratos técnicos. No se inicia implementación ni se modifica Sheets.
+
+## I-030 · 2026-12-19 · Memoria, contingencias y contrato del nivel 3
+
+Cierre funcional V1 por delegación del titular. Completa I-029. Especificación de diseño, sin implementación ni habilitación operativa. Los nombres de campos son internos. No presuponen capacidades de IOL.
+
+### Memoria y continuidad
+
+Python mantiene un registro persistente compartido por los barridos. Al reiniciar recupera objetivos, órdenes, intentos sin respuesta, reservas, lotes y ejecuciones. Primero concilia con el broker y después permite nuevas operaciones sobre los recursos conciliados. Ollama recibe el contexto relevante para el instrumento y corte, con versiones de estrategia, decisiones anteriores, motivos, proyecciones vigentes y experiencias ya calibradas disponibles a esa hora. Una nueva conclusión se agrega al historial. Conservar también esperas, ajustes, rechazos y errores. Baja lógica y correcciones trazables. Separar simulación y operación real.
+
+- Criterio inicial V1 interpretado del intercambio sobre el punto 5. Un objetivo de compra activo por cuenta e instrumento. Una nueva evaluación revisa el pendiente. Una vez cumplido se puede abrir otro en el mismo día aunque el lote anterior siga abierto. Aplicar el máximo configurable inicial de una acción por compra. Un intento incierto sigue bloqueando la duplicación aunque venza el objetivo.
+- Varias ventas por instrumento si las cantidades reservadas por lote son disjuntas. Una orden conjunta conserva la distribución y prioridad de cada lote. Una compra parcialmente ejecutada genera un lote por orden con sus ejecuciones confirmadas. Respetar I-028 e I-029 si se reemplaza.
+- Objetivo ACTIVO hasta completar cantidad (CUMPLIDO), desistimiento (CANCELADO), fin del plazo (VENCIDO) o pérdida de fundamento (INVALIDADO). Registrar motivo, fechas, cantidad objetivo, ejecutada y remanente. Una ejecución parcial actualiza cantidades. El vencimiento externo no vence el objetivo. Cambiar precio conserva identificador y vencimiento original, máximo inicial configurable de una semana. Si termina el objetivo con orden viva, gestionar su cancelación y mantener reservas hasta conciliación. Registrar ejecuciones tardías aun si el objetivo terminó. Preservar la secuencia y el resultado final real.
+- Registrar por separado el estado de análisis, objetivo, orden y calibración. Medir proyecciones por horizonte según I-027, incluso cuando se decidió esperar. Una incidencia técnica no equivale a una decisión de esperar ni a un error de pronóstico.
+
+### Prevención de duplicados y recuperación
+
+1. Antes de decidir, verificar vigencia del corte, cuenta, mercado, posición, órdenes y saldo. Reutilizar nivel 2 solo si el análisis es compatible. Procesar ventas antes de compras. Contar como disponible únicamente saldo confirmado utilizable, descontando reservas que el broker aún no descontó. Con capital insuficiente detener compras sin detener seguimiento ni ventas.
+2. En una transacción, comprobar que la versión del estado sigue vigente, bloquear recursos compartidos, validar delta neto, límites, cantidades y disponibilidad, reservar y guardar la intención con identificador único de intento. Aplicar unicidad del objetivo activo y control de cantidades incluso entre barridos concurrentes. Si falla la persistencia, no enviar. No mantener la transacción abierta durante la llamada externa.
+3. Marcar durablemente el inicio de envío antes de contactar al broker. Si hay caída desde esa marca hasta el registro de respuesta, tratar el resultado como INCIERTO. Al reanudar, consultar órdenes, movimientos y ejecuciones. Vincular solo con evidencia inequívoca. Una ausencia momentánea en un listado o una coincidencia de precio y cantidad no bastan. Si no se resuelve, conservar reservas, alertar y pedir revisión. No clasificar automáticamente como manual una posible orden propia.
+4. Aplicar cada ejecución una sola vez por cuenta, orden e identificador externo de ejecución. Si solo existe acumulado fiable, aplicar la diferencia positiva sobre el último total conciliado bajo bloqueo. Ante retrocesos, datos incompatibles o identidad ambigua, detener la imputación y conciliar. Guardar movimiento, asignaciones a lotes, costos y reservas en la misma transacción.
+5. Para reemplazar, confirmar cancelación, contar ejecuciones durante la espera, recalcular remanente de todo el objetivo y revalidar plazo, precio, capital o tenencia y delta. Solo enviar si queda cantidad válida. Una solicitud de cancelación no libera recursos. Si el broker rechaza cancelar, verificar si la orden sigue viva o se ejecutó.
+
+### Política inicial configurable de fallas
+
+| Evento | Respuesta del nivel 3 y reanudación |
+| --- | --- |
+| Lectura transitoria fallida | Hasta dos reintentos tras 1 y 3 segundos, respetando espera indicada por el proveedor y límite del corte. Si se agota, diferir y exigir datos frescos. |
+| Ollama no responde o devuelve datos inválidos | Reintentar una vez dentro del plazo. Validar estructura, valores y referencias. Si persiste, omitir decisión y continuar seguimiento. |
+| Nivel 2 incompleto | Si falta una proyección opcional, excluir ese horizonte y advertir. Si falta la base requerida o está vencida, impedir nuevas órdenes dependientes. |
+| Regla de negocio incumplida | Ajustar exceso de cantidad y recalcular. Rechazar si el delta o los controles siguen fallando. Registrar motivo sin reintento técnico. |
+| Envío o cancelación sin confirmación | Cero reenvíos automáticos. Conciliar según el procedimiento anterior. Un rechazo definitivo se registra aparte. |
+| Diferencia de tenencias | Bloquear el instrumento afectado hasta explicar y registrar la diferencia. Si compromete saldo común, bloquear compras de la cuenta. |
+| IOL inaccesible o sesión inválida | Suspender envíos de la cuenta, alertar y recuperar conexión. Conciliar antes de retomar. Las órdenes externas pueden seguir activas. |
+| Base inaccesible o integridad comprometida | Detener toda escritura al broker, emitir alerta y registro técnico independiente sin secretos. Restaurar, verificar y conciliar antes de habilitar. |
+
+En todos los casos registrar hora, código, alcance, identificadores, intentos, última evidencia, resolución y responsable. Agrupar alertas repetidas por incidente y notificar recuperación. Alertar de inmediato ante estado incierto, reservas inconsistentes o bloqueo de cuenta o sistema. Si el error es local, continuar con instrumentos independientes. Si el nivel 4 pierde la respuesta, recuperar por identificador antes de iniciar otro análisis.
+
+### Contrato interno nivel 4 ↔ nivel 3, versión 1.0
+
+Ejemplo ficticio de consulta y respuesta ante pérdida de confirmación. Ambos mensajes usan JSON, fechas ISO 8601 con zona, identificadores opacos y montos decimales como texto con moneda. Cantidades enteras positivas para órdenes y cero permitido en acumulados. Desconocido se expresa como null. Listas vacías indican ausencia de elementos registrados.
+
+```json
+{
+  "version":"1.0","solicitud":"S1","barrido":"B1","corte":"C1",
+  "fecha_corte":"2026-12-18T12:00:00-03:00","limite":"2026-12-18T12:01:00-03:00",
+  "cuenta":"DEMO","instrumento":"FICTICIO","mercado":"BYMA","moneda":"ARS",
+  "fase":"COMPRAS","modo":"SIMULACION","configuracion":"V1"
+}
+```
+
+Campos de entrada obligatorios. Fase SEGUIMIENTO, VENTAS o COMPRAS. Modo SIMULACION o REAL, sujeto a habilitación independiente. Nunca activar por defecto. Configuración identifica versión de límites, horizontes y estrategias. El nivel 3 obtiene datos y lotes autorizados. Rechazar versiones mayores incompatibles, campos incompletos, modo no autorizado o referencias inválidas antes de producir efectos. Si el corte venció, permitir conciliación y exigir nuevo análisis para nuevas órdenes.
+
+La clave cuenta, modo y solicitud identifica la misma petición en todos sus reintentos. Con contenido idéntico devolver el resultado guardado o EN_PROCESO sin repetir efectos. Con contenido distinto devolver CONFLICTO_SOLICITUD. Un nuevo análisis usa otra solicitud y respeta objetivos y reservas previos.
+
+```json
+{
+  "version":"1.0","solicitud":"S1","barrido":"B1","corte":"C1",
+  "cuenta":"DEMO","instrumento":"FICTICIO","modo":"SIMULACION",
+  "analisis":"A1","estado":"BLOQUEADO","proyecciones":["P1"],
+  "decisiones":[{"id":"D1","objetivo":"O1","lotes":[],"accion":"COMPRAR",
+    "motivo":"Señal simulada compatible con el delta configurado",
+    "cantidad_propuesta":2,"cantidad_validada":1,"precio_limite":"100.00","validacion":"AJUSTADA"}],
+  "ordenes":[{"intento":"T1","objetivo":"O1","externa":null,"operacion":"ALTA",
+    "estado":"INCIERTO","cantidad":1,"ejecutada_confirmada":0,"pendiente_broker":null}],
+  "reservas":[{"intento":"T1","moneda":"ARS","importe":"101.00"}],
+  "incidencias":[{"codigo":"ENVIO_INCIERTO","alcance":"INSTRUMENTO","severidad":"CRITICA","reenvio_permitido":false}],
+  "siguiente":"CONCILIAR"
+}
+```
+
+La reserva ficticia incluye 1 de costos previstos. Cero confirmado localmente admite ejecuciones externas todavía desconocidas. Respuesta obligatoria con las claves del ejemplo, incluso sin órdenes. Análisis nulo si no llegó a iniciarse. Ante entrada ilegible devolver ERROR con correlación recuperable o nula e incidencia de validación. No exponer credenciales.
+
+- Estado de solicitud EN_PROCESO, COMPLETADO, PARCIAL, BLOQUEADO o ERROR. COMPLETADO indica procesamiento concluido y puede incluir órdenes pendientes. PARCIAL indica resultados independientes con incidencias. Cada incidencia indica código, severidad, alcance y política de reenvío.
+- Decisiones COMPRAR, VENDER, ESPERAR, MANTENER_ORDEN, CANCELAR o REEMPLAZAR. Conservar propuesta y validación APROBADA, AJUSTADA o RECHAZADA, fundamento y referencias. Para ventas incluir asignaciones con lote, cantidad y prioridad. Para espera sin objetivo usar null en campos no aplicables. Informar altas y cancelaciones por separado y vincular reemplazos al intento previo. Distinguir estado externo confirmado del estado interno incierto.
+- Siguiente acción para nivel 4 por mayor restricción aplicable: DETENER_SISTEMA, PAUSAR_CUENTA, CONCILIAR, DETENER_COMPRAS, REANALIZAR o CONTINUAR. Respetar simultáneamente todas las restricciones de incidencias y reservas. CONCILIAR abre seguimiento sin repetir el envío. REANALIZAR requiere datos nuevos. Ante respuesta ausente o inválida consultar la solicitud original y bloquear efectos dudosos.
+
+### Verificación prevista antes de operar
+
+Probar con simulador que dos solicitudes concurrentes no comprometen el mismo saldo, una petición repetida no duplica órdenes, una caída después de enviar no causa reenvío y un corte vencido impide reemplazar. Para una venta conjunta de 15 con 6 ejecutadas y otras 2 durante la cancelación, el reemplazo máximo es 7. Si se ejecutaron las 15, es cero. Verificar además espera sin orden, rechazo por delta, falla aislada, recuperación de base y continuidad de ventas sin capital de compra.
+
+Pendiente de implementación y prueba: identificadores y estados reales de IOL, fuentes y vigencia de datos, fórmula y unidad del delta, canal de alertas, almacenamiento, validadores y pruebas de integración. Los ejemplos son de diseño.
