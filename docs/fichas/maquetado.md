@@ -49,3 +49,7 @@ En una etapa posterior, diseñar el selector de cortes históricos, comparacione
 En la cabecera general mostrar si el motor está activo o pausado, la fase de mercado, los bloqueos, la hora del último contacto y el próximo ciclo previsto. Si falta comunicación, indicar estado desconocido. [Pausar Broker y Reanudar Broker](orquestador.md) afectan a toda la aplicación y nunca aparecen como controles de una empresa. Advertir antes de pausar que las órdenes ya enviadas a IOL pueden seguir ejecutándose. Indicar las órdenes activas y distinguir una solicitud en curso de una pausa confirmada.
 
 Permitir seleccionar jornada y corte históricos incluso en días sin rueda. Separar la fecha consultada del estado actual del motor. Al consultar un viernes desde el sábado, mostrar el viernes como fecha de los datos, no presentar precios históricos como actuales ni disparar un nuevo análisis. La consulta y la configuración siguen disponibles en pausa. El prototipo anterior I-048 continúa siendo de solo lectura.
+
+## I-051 · [Acceso privado con Google](acceso.md)
+
+Incorporar una pantalla previa con «Continuar con Google» y un menú de cuenta con cierre de sesión. Ocultar todos los datos hasta verificar el permiso. El bosquejo público de I-048 contiene únicamente datos ficticios.
