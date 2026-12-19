@@ -42,5 +42,6 @@ El REA también necesita datos de cuenta y ejecuciones verificadas. Una recomend
 | I-017 · 2026-12-19 | Flujo funcional del nivel 3 y pendientes de diseño. | [Motor de decisiones](fichas/motor_decisiones.md) | Base funcional aprobada | Continuar con estrategias de decisión. |
 | I-018 · 2026-12-19 | Operación real inicial, generación y administración de estrategias, comparación retrospectiva y evidencia completa. | [Estrategias](fichas/estrategias.md) · [Motor](fichas/motor_decisiones.md) | Operación real definida · componentes propuestos | Diseñar contratos, validación y controles. |
 | I-019 · 2026-12-19 | Organizar módulos Python físicamente por nivel funcional y separar transversales. | [ADI](fichas/ADI.md) | Requisito aprobado | Definir nombres y estructura interna al diseñar la aplicación. |
+| I-020 · 2026-12-19 | Template universal de estrategias basado inicialmente en Murphy. | [Estrategias](fichas/estrategias.md) | Propuesta de diseño | Consultar fuente y definir contrato formal. |
 
 Agregá las ideas nuevas acá aunque todavía no tengan bloque. Conservá su identificador al agruparlas. La prioridad de trabajo se acuerda por separado del horario de los controles.
