@@ -8,6 +8,6 @@ Se aprueba la distribución de información definida en AGENTS.md para poder ret
 
 ## 2026-12-19 | Control de producción
 
-El titular conserva el control exclusivo de main. Toda tarea parte de develop en una rama propia, se prueba allí y vuelve por PR a develop. Esto incluye la documentación. Solo el titular fusiona a producción. La protección técnica de main se verifica por separado.
+El titular conserva el control exclusivo de main. Toda tarea parte de develop en una rama propia y se prueba allí. El titular revisa la rama antes del PR. Solo su aprobación expresa de la rama habilita abrir o reabrir un PR a develop, incluso en borrador. Así el titular puede pedir ajustes antes de iniciar la integración. Esto incluye la documentación. Solo el titular fusiona a producción. La protección técnica de main se verifica por separado.
 
 Para nuevas decisiones, agregá fecha, acuerdo, motivo, referencias y decisión reemplazada, si corresponde.
