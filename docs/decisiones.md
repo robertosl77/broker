@@ -72,3 +72,8 @@ Se registra I-014 como estudio crucial, no como arquitectura cerrada. Ver [ficha
 
 Jerarquía aprobada (I-015): nivel 2, proyector de precios; nivel 3, motor de decisiones (puede contener varios módulos Python especializados); nivel 4, barrido de empresas y coordinación de los niveles inferiores. Grafo de noticias y normalizador histórico permanecen transversales e independientes. El diseño interno del motor, contratos y ejecución de órdenes siguen pendientes.
 Esta decisión sustituye la numeración anterior del barrido (nivel tres) registrada en I-012 e I-014. No modifica la planilla vigente ni autoriza implementación.
+
+
+## I-016 · Arranque intradiario y doble calibración
+
+Ver [motor de decisiones](fichas/motor_decisiones.md). Horizonte intradiario inicialmente único habilitado; otros previstos y deshabilitados. Memoria persistente de proyecciones y objetivos independiente de órdenes IOL. Propuesta de Ollama en nivel 3 con validaciones Python, comparación de estrategias y calibraciones separadas de proyección y decisión. Simulación inicial propuesta; ejecución real y criterios pendientes.
