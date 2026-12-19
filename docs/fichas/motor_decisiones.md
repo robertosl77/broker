@@ -1,0 +1,33 @@
+# Motor de decisiones de inversión
+
+[Mapa de ideas](../ideas.md) · [ADI](ADI.md) · [Proyección](proyeccion.md) · [Estrategias](estrategias.md) · [Calibración](calibracion.md)
+
+## I-014 · 2026-12-19 · Estudio abierto, crucial
+
+No cerrar todavía el diseño del nivel tres. Separar conceptualmente la proyección de precios de la decisión de inversión, pero estudiar a fondo sus contratos, responsabilidades y ubicación antes de aprobar arquitectura. Nombres propuestos: proyector_precio.py (nivel dos) y motor_decisiones.py (antes evaluador_operacion.py, ubicación pendiente).
+
+## Flujo y acceso a datos
+
+El nivel tres recibe empresas e intención de venta o compra, obtiene intradiaria y último precio de IOL, solicita al componente de históricos la curva normalizada si es la primera consulta de la rueda y reutiliza la persistida después. El grafo de noticias ya está disponible con cobertura conocida. Prepara la entrada del nivel dos, que funciona como caja negra con salida JSON. Propuesta: el nivel tres recibe esa salida y coordina el motor, sin decidir aún su ubicación. Evitar conexiones y consultas duplicadas a IOL: compartir una capa lógica de acceso y entregar los datos de mercado, cuenta, lotes, costos y demás información necesaria al consumidor; definir quién obtiene cada dato y cuándo.
+
+El nivel dos debe persistir evidencia de entradas, técnicas ejecutadas, resultados, estrategia (Murphy, Roberto–ChatGPT u otras), versión, fundamentos, horizonte y corte, para auditoría y calibración.
+
+## Proyecciones y horizontes
+
+Estudiar ampliar el contrato de proyección para distinguir intradiario, corto, mediano y largo plazo, con objetivos, horizonte, incertidumbre, fundamentos y condiciones de invalidación propios. No confundir un precio objetivo futuro con un objetivo alcanzable durante la rueda. El contexto anual no implica por sí solo una proyección anual.
+
+Ejemplo hipotético: rango anual 1000–5000, precio actual 1000–1100, objetivo 4800. Si el objetivo corresponde a otro horizonte, no asumir que una venta programada intradiaria a 4800 es viable, ni vender inmediatamente ignorando el potencial futuro. Evaluar mantener, vender, esperar o compras adicionales según contexto, intención, riesgo y horizonte. No establecer una regla automática a partir de este ejemplo.
+
+## Empresa, instrumento y lotes
+
+Estudiar clasificación de inversiones por horizonte y finalidad, tanto a nivel de empresa/instrumento como por lote, sin imponer un único horizonte a todas las posiciones de una empresa. Una posición de plazo mayor puede quedar excluida de ventas intradiarias ordinarias sin quedar fuera del monitoreo: reevaluar cambios de tendencia, noticias, deterioro de fundamentos, objetivos y oportunidades de compra adicional o negociación de otros lotes.
+
+Ejemplo hipotético: compra de lote A a 2000, caída a 1000 y compra de lote B, posterior subida intradiaria a 3000. Evaluar vender ambos, uno solo o mantenerlos, considerando objetivos independientes, costos, riesgo y potencial restante. Vender B y mantener A es una posibilidad ilustrativa, no una regla. Verificar cómo IOL admite ventas parciales y cómo se imputan lotes y costos contables; distinguir asignación estratégica interna de ejecución real del broker.
+
+## Alcance del motor
+
+Estudiar las cuatro modalidades (compra/venta inmediata/programada) y esperar o mantener, respetando intención recibida y objetivos de cartera. Considerar precio actual, proyecciones por horizonte, costo y cantidad por lote, comisiones, capital disponible, exposición, riesgo, oportunidades alternativas y rendimiento global de cartera, no solo ganancia aislada. Determinar cuándo cambiar el horizonte de una posición y cuándo reactivar su evaluación intradiaria. No confundir recomendación con ejecución de órdenes.
+
+## Pendientes
+
+Estudio funcional y técnico específico antes de cerrar el nivel tres: horizontes y técnicas, criterios de decisión y riesgo, clasificación y transición de lotes, acceso a datos IOL, contratos JSON, persistencia, auditoría y calibración, autoridad para decidir y ejecutar, ubicación jerárquica y responsabilidades. No se aprueban reglas de inversión nuevas ni implementación; la planilla vigente permanece intacta.
