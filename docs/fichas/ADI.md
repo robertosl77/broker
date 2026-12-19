@@ -32,6 +32,19 @@ La configuración permite registrar un módulo nuevo una vez implementado y acti
 
 Para poder reconstruir el análisis, conservar la configuración vigente en cada corte, las versiones, los parámetros y la referencia a los datos originales. Una técnica deshabilitada figura como omitida por configuración. No se le asigna el estado «No aplica», que requiere haber evaluado la curva.
 
+## Análisis por intervalo
+
+Cada técnica Python recibe el inicio y el fin del intervalo con fecha, hora y zona horaria. Devuelve su conclusión para ese rango con el mismo formato en dos modalidades:
+
+- En tiempo real, el fin es el corte actual. Se usan únicamente datos disponibles a ese momento.
+- En revisión histórica, se elige un intervalo ya cerrado. Para reproducir una decisión se recuperan la entrada original, los parámetros y la versión que se usaron en ese corte.
+
+El JSON identifica el rango evaluado y la hora efectiva del último dato. Por ejemplo, si a las 11:00 se analizó de 10:30 a 11:00, repetir ese corte a las 20:00 excluye los datos posteriores a las 11:00. Los horarios son ilustrativos.
+
+## Decisiones sobre la curva intradiaria
+
+Para la [calibración](calibracion.md), superponer a la curva completa cada decisión registrada, con la hora y el precio de referencia para compras y ventas inmediatas o el precio límite para las programadas. Usar los símbolos del ADI. Si el límite difiere de la cotización, mostrar ambos valores sin alterar la curva. Identificar por separado la hora, el precio y la cantidad de cada ejecución confirmada, incluidas las parciales. Conservar también las decisiones sin ejecución.
+
 ## Ideas, dudas y prioridades
 
 [I-002](../ideas.md#registro-de-ideas) · Sin priorizar. Pregunta para revisión: ¿Quién valida un análisis cuando faltan datos del corte?
