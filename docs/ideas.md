@@ -9,6 +9,7 @@
 | [Controles](fichas/controles.md) | ¿Qué se revisa en cada corte? | Define el momento, el orden y los datos disponibles para el ADI. |
 | [Noticias](fichas/noticias.md) | ¿Qué novedades afectan a las empresas en cartera o seguimiento? | Aporta contexto al ADI y al REA. |
 | [ADI](fichas/ADI.md) | ¿Qué decisión se justifica para cada empresa? | Aporta fundamentos al registro histórico y conclusiones al REA. |
+| [Estrategias](fichas/estrategias.md) | ¿Qué precio objetivo proyecta cada estrategia para una empresa y en qué plazo? | Permite comparar interpretaciones del mismo corte. |
 | [Proyección](fichas/proyeccion.md) | ¿Qué recorrido se estima y en qué plazo? | Permite comparar las cuatro modalidades y esperar. |
 | [Calibración](fichas/calibracion.md) | ¿Qué se anticipó y qué ocurrió? | Permite revisar los criterios del ADI. |
 | [REA](fichas/REA.md) | ¿Qué necesita ver el usuario en la alerta? | Resume el corte y permite pedir el ADI de una empresa. |
@@ -24,7 +25,7 @@ El REA también necesita datos de cuenta y ejecuciones verificadas. Una recomend
 | I-003 · 2026-12-19 | Extender proyecciones a otras ruedas. | [Proyección](fichas/proyeccion.md) | Futura | Definir horizontes y validación. |
 | I-004 · 2026-12-19 | Medir el acierto por herramienta y contexto. | [Calibración](fichas/calibracion.md) | En estudio | Definir métricas y muestra. |
 | I-005 · 2026-12-19 | Revisar la restricción inicial si aumenta la frecuencia de análisis. | [Controles](fichas/controles.md) | Propuesta | Evaluar intervalos de cinco minutos sin cambiar todavía las reglas. |
-| I-006 · 2026-12-19 | Evaluar una IA local descargable sin pago por token. | [IA local](fichas/noticias.md#pendientes-y-alcance) | Propuesta | Definir el rol de Ollama u otra alternativa. |
+| I-006 · 2026-12-19 | Interpretar los resultados de Python con IA local sin pago por token. | [Estrategias](fichas/estrategias.md) | Rol definido | Precisar el modelo para Ollama y las reglas de cada estrategia. |
 | I-007 · 2026-12-19 | Buscar noticias nacionales e internacionales con Gemini a intervalos configurables. | [Noticias](fichas/noticias.md) | Propuesta | Validar cuotas y búsqueda web. |
 
 Agregá las ideas nuevas acá aunque todavía no tengan bloque. Conservá su identificador al agruparlas. La prioridad de trabajo se acuerda por separado del horario de los controles.
