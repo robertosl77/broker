@@ -31,6 +31,19 @@ Horario argentino, sujeto al calendario y al horario efectivo del mercado.
 
 En cada corte distinguir propuestas, pendientes, ejecuciones y cancelaciones. Conservar los fundamentos en el registro histórico.
 
+## Agenda centralizada por mercado (I-013)
+
+Pauta arquitectónica crucial, aún no definitiva. La aplicación debe estar disponible las 24 horas, con actividad intensiva durante las ruedas de trading y consultas, auditoría, calibración y revisión de ganancias y pérdidas fuera de ellas, utilizando los datos y ejecuciones persistidos del día.
+
+Proponer una agenda independiente de los niveles de análisis, configurable por mercado e instrumento (acciones argentinas, CEDEAR y futuras acciones estadounidenses), con calendario, feriados, apertura, cierre y zona horaria propios. No asumir horarios iguales.
+
+- Por agenda: actualizar el grafo de noticias antes de la apertura (una hora antes como referencia), y luego según su frecuencia independiente. Coordinar mercados sin repetir innecesariamente consultas a Gemini.
+- Por demanda: en la primera consulta de cada instrumento de la rueda, obtener de IOL la curva anual, normalizarla con los eventos corporativos verificados del grafo disponible y persistirla. Reutilizarla durante la rueda. Una empresa nueva activa exclusivamente su propio histórico. Mantener las excepciones por corrección de eventos corporativos de I-012.
+- Por intervalo: ejecutar el análisis intradiario durante la rueda según configuración.
+- Fuera de rueda: permitir calibración y revisión de decisiones, ejecuciones y resultados con los datos persistidos, por ejemplo a las 20 h.
+
+La preparación anticipada de todas las curvas de cartera y seguimiento es una alternativa si IOL lo permite; la primera consulta de la rueda es la pauta preferida a evaluar. Verificar si IOL entrega históricos fuera de horario; no asumir que desaparecen ni que están disponibles. Mantener orden noticias, históricos normalizados, nivel tres, nivel dos. Quedan pendientes el disparador inicial del grafo, responsable y diseño de la agenda, horarios definitivos, manejo de fallos y disponibilidad real de IOL. No cambia la planilla vigente.
+
 ## Ideas, dudas y prioridades
 
 [I-005](../ideas.md#registro-de-ideas) · La alerta horaria condicionó la regla de las 11 h. Estudiar si corresponde mantenerla con análisis más frecuentes, por ejemplo cada cinco minutos. Distinguir frecuencia de análisis, alertas y autorización de operaciones. La regla actual sigue vigente.
