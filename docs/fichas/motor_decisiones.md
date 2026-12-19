@@ -62,3 +62,14 @@ Entrada: instrumento e intención de compra o venta desde nivel 4.
 8. Persistir decisiones, fundamentos y resultados para calibración.
 
 Horizonte inicial intradiario. Flujo funcional acordado como base de implementación futura; distribución interna, contratos y ejecución real aún pendientes. Pendientes: estrategias de decisión (crítico y próximo estudio), administración de lotes, capital y riesgo, seguimiento/modificación/cancelación de órdenes, memoria y vigencia de objetivos, calibración, simulación frente a operación real, errores y prevención de duplicados. Estudiar metodologías de Murphy y otros especialistas, distinguiendo reglas documentadas de adaptaciones propias. Traducir posteriormente a reglas, módulos Python e instrucciones Ollama.
+
+
+## I-018 · 2026-12-19 · Estrategias configurables, operación real y evidencia
+
+Decisión explícita del usuario: operación real desde el inicio, sin etapa de simulación operativa. Sustituye la propuesta de simulación inicial de I-016. No constituye autorización para enviar órdenes ahora; límites, controles y habilitación de ejecución pendientes. Comparación retrospectiva de estrategias durante calibración sí requerida, sin órdenes adicionales.
+
+Registrar toda decisión, incluso esperar/no operar, con motivos, entradas al corte, versiones, configuración, proyecciones, órdenes, estados, ejecuciones y resultados reales. Visualizar al cierre para calibrar nivel 2 y nivel 3 por separado. Reejecutar estrategia alternativa con información disponible al corte original, sin datos futuros; comparar precio proyectado y decisión, distinguiendo resultados contrafactuales de ejecuciones reales.
+
+Idea propuesta por usuario: componente Python generador de estrategias a partir de libros/documentación/metodologías mediante IA. Extraer principios, técnicas, reglas de proyección y decisión, invalidación e instrucciones Ollama; conservar referencias a fuente y distinguir inferencias/adaptaciones propias. Propuesta de nombre generador_estrategias.py. Resultado estructurado (JSON candidato, formato pendiente), revisión y validación antes de habilitar para operación real. No ejecutar código o instrucciones arbitrarias extraídas de documentos.
+
+Propuesta complementaria: administrador_estrategias.py transversal a niveles 2 y 3 para registrar, configurar, versionar, habilitar y seleccionar estrategias, incluyendo Murphy y alternativas. Separar reglas comunes obligatorias de reglas particulares. Definir contrato, incorporación de nuevas estrategias, compatibilidad de técnicas, validación y selección por nivel; no asumir que un libro proporciona reglas completas o inequívocas. Diseño pendiente, sin implementación.
