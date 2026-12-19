@@ -48,10 +48,12 @@ El REA también necesita datos de cuenta y ejecuciones verificadas. Una recomend
 
 | I-022 · 2026-12-19 | Procedimiento reproducible y prompt del generador de estrategias desde libros. | [Especificación](estrategias/generador_estrategias.md) | Requisito aprobado · diseño documentado | Formalizar contratos y probar con autores de I-021. |
 
-| I-023 · 2026-12-19 | Persistencia y reutilización de patrones de curvas de cotización para análisis y aprendizaje. | [Detalle §8](fichas/motor_decisiones_detalle.md#8-patrones-de-curvas--i-023-pendiente) | Tema solicitado para discusión | Definir detección, almacenamiento, contexto, resultados, validación y uso en calibración; no implementar aún. |
+| I-023 · 2026-12-19 | Persistencia y reutilización de patrones de curvas de cotización para análisis y aprendizaje. | [Detalle §8](fichas/motor_decisiones_detalle.md#8-patrones-de-curvas--i-023-pendiente) | V2 aprobada · diseño pendiente | Definir detección, almacenamiento, contexto, resultados, validación y uso en calibración; no implementar aún. |
 
 | I-024 · 2026-12-19 | Motor multihorizonte condicionado, lotes independientes, autoridad Ollama/Python, delta, límites y calibración. | [Diseño detallado](fichas/motor_decisiones_detalle.md) | Acuerdos funcionales y viabilidad pendiente | Discutir permanencia, riesgo y contratos. |
 
-| I-025 · 2026-12-19 | Rentabilidad global diaria y liberación de capital mediante ventas individuales en pérdida. | [Detalle](fichas/motor_decisiones_detalle.md) | Criterio acordado · diseño transversal propuesto | Definir excepción al delta, reservas y segunda revisión. |
+| I-025 · 2026-12-19 | Rentabilidad global diaria y liberación de capital mediante ventas individuales en pérdida. | [Detalle](fichas/motor_decisiones_detalle.md) | V2 aprobada · diseño transversal acordado | Definir excepción al delta, reservas y segunda revisión. |
+
+| I-026 · 2026-12-19 | Prioridad intradiaria V1, proyecciones separables, estados de calibración y alcance V2. | [Detalle](fichas/motor_decisiones_detalle.md) | Acuerdos de alcance | Formalizar contratos y validar viabilidad. |
 
 Agregá las ideas nuevas acá aunque todavía no tengan bloque. Conservá su identificador al agruparlas. La prioridad de trabajo se acuerda por separado del horario de los controles.
