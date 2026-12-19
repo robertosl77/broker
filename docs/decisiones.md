@@ -39,3 +39,7 @@ Se define el papel del componente pendiente. Python coordina las técnicas y el 
 ## 2026-12-19 | Orden permanente de trabajo
 
 Se conserva el [orden de análisis](fichas/controles.md#orden-permanente-de-análisis) de la planilla para la futura aplicación: primero ventas, después compras y por último búsqueda de nuevas oportunidades. La frecuencia se define por separado. El nivel superior conserva la identificación de la empresa para vincular cada proyección con su instrumento.
+
+## 2026-12-19 | Noticias para la proyección individual
+
+El nivel dos recibe [noticias de la empresa y de su sector](fichas/noticias.md) seleccionadas por el nivel superior. Ollama las interpreta junto con los resultados técnicos. La frecuencia de búsqueda se configura por separado de los cortes de análisis. Al comparar estrategias, todas reciben las mismas noticias disponibles al corte.
