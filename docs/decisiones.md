@@ -35,3 +35,7 @@ Todas las técnicas Python deben poder analizar tanto un intervalo en curso hast
 ## 2026-12-19 | Estrategias intercambiables por empresa
 
 Se define el papel del componente pendiente. Python coordina las técnicas y el modelo local mediante Ollama interpreta sus JSON según la [estrategia configurada](fichas/estrategias.md). El objetivo de esta capa es estimar el próximo precio y su horizonte para una empresa. La [calibración](fichas/calibracion.md) permite comparar la estrategia Roberto–ChatGPT, la basada en Murphy y las futuras sobre el mismo corte, sin alterar el registro original.
+
+## 2026-12-19 | Orden permanente de trabajo
+
+Se conserva el [orden de análisis](fichas/controles.md#orden-permanente-de-análisis) de la planilla para la futura aplicación: primero ventas, después compras y por último búsqueda de nuevas oportunidades. La frecuencia se define por separado. El nivel superior conserva la identificación de la empresa para vincular cada proyección con su instrumento.
