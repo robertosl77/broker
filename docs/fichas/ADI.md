@@ -10,6 +10,8 @@ Fundamentar una decisión por empresa y por lote con la información disponible 
 
 Recibe datos de mercado, lotes, noticias y el horario de [control](controles.md). Entrega conclusiones al [REA](REA.md) y fundamentos al registro histórico. Se consulta individualmente a pedido.
 
+Para la proyección individual, el nivel dos requiere el [grafo de noticias](noticias.md#grafo-de-noticias) (I-008), que permite interpretar impactos positivos, negativos o inciertos, directos e indirectos, sobre la empresa junto con la evidencia técnica. Su diseño queda pendiente del bloque Noticias.
+
 ## Definiciones vigentes en la planilla
 
 Identificar instrumento, hora efectiva y lotes. Revisar historia anual y semestral, recorrido intradiario completo, pendientes de 15, 30 y 60 minutos, volumen, liquidez, indicadores disponibles y noticias fechadas. Explicitar limitaciones.
