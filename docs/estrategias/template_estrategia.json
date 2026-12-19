@@ -1,0 +1,71 @@
+{
+  "schema_version": "0.1.0",
+  "identificacion": {
+    "id": null,
+    "nombre": null,
+    "autor": null,
+    "version": "0.1.0",
+    "estado": "BORRADOR",
+    "habilitada": false
+  },
+  "fuentes": [],
+  "principios": [],
+  "configuracion": {
+    "horizontes_habilitados": [
+      "INTRADIA"
+    ],
+    "marcos_temporales": [],
+    "mercados": [],
+    "parametros": {},
+    "modo": "HIBRIDO"
+  },
+  "datos_requeridos": [],
+  "nivel_1": {
+    "tecnicas": []
+  },
+  "nivel_2": {
+    "secuencia": [],
+    "reglas": [],
+    "instrucciones_ollama": [],
+    "salida": [
+      "direccion",
+      "objetivo_precio",
+      "horizonte",
+      "incertidumbre",
+      "fundamentos",
+      "invalidacion",
+      "estado"
+    ]
+  },
+  "nivel_3": {
+    "secuencia": [],
+    "reglas": [],
+    "instrucciones_ollama": [],
+    "acciones": [
+      "COMPRAR",
+      "VENDER",
+      "ESPERAR"
+    ],
+    "modalidades": [
+      "INMEDIATA",
+      "PROGRAMADA"
+    ],
+    "gestion_posiciones": []
+  },
+  "riesgo": {
+    "reglas": [],
+    "parametros": {},
+    "politica_global_obligatoria": true
+  },
+  "invalidacion": [],
+  "calibracion": {
+    "metricas_proyeccion": [],
+    "metricas_decision": [],
+    "comparacion_retrospectiva": true,
+    "control_sobreajuste": []
+  },
+  "validacion": {
+    "pendientes": [],
+    "aprobacion_requerida": true
+  }
+}
