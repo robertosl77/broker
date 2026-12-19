@@ -67,3 +67,8 @@ I-013 registra una pauta crucial no definitiva: aplicación disponible 24 h, an�
 ## 2026-12-19 | Apertura del estudio del motor de decisiones
 
 Se registra I-014 como estudio crucial, no como arquitectura cerrada. Ver [ficha del motor de decisiones](fichas/motor_decisiones.md): separación conceptual entre proyección y decisión, horizontes múltiples, lotes con objetivos distintos, monitoreo de posiciones no intradiarias, acceso lógico compartido a IOL y evidencia de proyecciones. Quedan pendientes reglas, contratos, ubicación y ejecución. No se modifica la planilla ni se autoriza implementación.
+
+## 2026-12-19 | I-015 — Jerarquía aprobada
+
+Jerarquía aprobada (I-015): nivel 2, proyector de precios; nivel 3, motor de decisiones (puede contener varios módulos Python especializados); nivel 4, barrido de empresas y coordinación de los niveles inferiores. Grafo de noticias y normalizador histórico permanecen transversales e independientes. El diseño interno del motor, contratos y ejecución de órdenes siguen pendientes.
+Esta decisión sustituye la numeración anterior del barrido (nivel tres) registrada en I-012 e I-014. No modifica la planilla vigente ni autoriza implementación.
