@@ -30,3 +30,6 @@ Actuás como extractor y estructurador de metodologías de trading para Broker. 
 
 ## Estado
 Diseño reproducible propuesto a partir del trabajo de Murphy, no registro exacto de una ejecución automatizada previa. Pendientes: JSON Schema formal, esquema de fichas e informe, catálogo y contratos de operadores, proveedor/modelo de generación, límites de contexto y reintentos, validación bibliográfica y pruebas. No hay implementación ni autorización de órdenes. La documentación debe permitir reconstruir la aplicación sin depender del historial de conversación; revisar completitud y coherencia antes de implementar.
+
+## I-037 — Salida temporal
+Aplicar el [contrato funcional vigente](../fichas/contrato_nivel_2.md). Representar escenarios y recorrido temporal por intención y horizonte; no inventar alternativas, precios ni tiempos. Los campos del template son inventario funcional, no esquema de ejecución definitivo.
