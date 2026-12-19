@@ -4,11 +4,11 @@
 
 ## I-014 · 2026-12-19 · Estudio abierto, crucial
 
-No cerrar todavía el diseño del nivel tres. Separar conceptualmente la proyección de precios de la decisión de inversión, pero estudiar a fondo sus contratos, responsabilidades y ubicación antes de aprobar arquitectura. Nombres propuestos: proyector_precio.py (nivel dos) y motor_decisiones.py (antes evaluador_operacion.py, ubicación pendiente).
+No cerrar todavía el diseño del nivel tres. Separar conceptualmente la proyección de precios de la decisión de inversión, pero estudiar a fondo sus contratos, responsabilidades y diseño interno antes de cerrar arquitectura. Nombres propuestos: proyector_precio.py (nivel dos) y motor_decisiones.py (antes evaluador_operacion.py, nivel tres).
 
 ## Flujo y acceso a datos
 
-El nivel tres recibe empresas e intención de venta o compra, obtiene intradiaria y último precio de IOL, solicita al componente de históricos la curva normalizada si es la primera consulta de la rueda y reutiliza la persistida después. El grafo de noticias ya está disponible con cobertura conocida. Prepara la entrada del nivel dos, que funciona como caja negra con salida JSON. Propuesta: el nivel tres recibe esa salida y coordina el motor, sin decidir aún su ubicación. Evitar conexiones y consultas duplicadas a IOL: compartir una capa lógica de acceso y entregar los datos de mercado, cuenta, lotes, costos y demás información necesaria al consumidor; definir quién obtiene cada dato y cuándo.
+El nivel cuatro recibe empresas e intención de venta o compra, obtiene intradiaria y último precio de IOL, solicita al componente de históricos la curva normalizada si es la primera consulta de la rueda y reutiliza la persistida después. El grafo de noticias ya está disponible con cobertura conocida. Prepara la entrada del nivel dos, que funciona como caja negra con salida JSON. El nivel cuatro coordina la proyección del nivel dos y el motor del nivel tres; el detalle de invocaciones queda pendiente. Evitar conexiones y consultas duplicadas a IOL: compartir una capa lógica de acceso y entregar los datos de mercado, cuenta, lotes, costos y demás información necesaria al consumidor; definir quién obtiene cada dato y cuándo.
 
 El nivel dos debe persistir evidencia de entradas, técnicas ejecutadas, resultados, estrategia (Murphy, Roberto–ChatGPT u otras), versión, fundamentos, horizonte y corte, para auditoría y calibración.
 
@@ -30,4 +30,8 @@ Estudiar las cuatro modalidades (compra/venta inmediata/programada) y esperar o 
 
 ## Pendientes
 
-Estudio funcional y técnico específico antes de cerrar el nivel tres: horizontes y técnicas, criterios de decisión y riesgo, clasificación y transición de lotes, acceso a datos IOL, contratos JSON, persistencia, auditoría y calibración, autoridad para decidir y ejecutar, ubicación jerárquica y responsabilidades. No se aprueban reglas de inversión nuevas ni implementación; la planilla vigente permanece intacta.
+Estudio funcional y técnico específico antes de cerrar el nivel tres: horizontes y técnicas, criterios de decisión y riesgo, clasificación y transición de lotes, acceso a datos IOL, contratos JSON, persistencia, auditoría y calibración, autoridad para decidir y ejecutar, responsabilidades internas. No se aprueban reglas de inversión nuevas ni implementación; la planilla vigente permanece intacta.
+
+## Jerarquía aprobada I-015
+
+Jerarquía aprobada (I-015): nivel 2, proyector de precios; nivel 3, motor de decisiones (puede contener varios módulos Python especializados); nivel 4, barrido de empresas y coordinación de los niveles inferiores. Grafo de noticias y normalizador histórico permanecen transversales e independientes. El diseño interno del motor, contratos y ejecución de órdenes siguen pendientes.
