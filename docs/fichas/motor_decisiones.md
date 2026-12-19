@@ -47,3 +47,18 @@ Propuesta: Ollama también en nivel 3 para interpretar proyecciones, antecedente
 
 Comparar estrategias (Murphy, Roberto–ChatGPT y futuras) en ambos niveles con entradas equivalentes al mismo corte y registro de resultados. Simular decisiones de estrategias alternativas sin ejecutar órdenes duplicadas. Separar calibración de precisión de proyecciones y calidad de decisiones (rentabilidad neta, costos, riesgo y resultados acumulados). Definir métricas, muestra suficiente, controles y criterios de activación; un acierto aislado no demuestra eficacia. No se aprueban reglas concretas de inversión ni implementación.
 
+
+
+## I-017 · Flujo funcional del nivel 3
+
+Entrada: instrumento e intención de compra o venta desde nivel 4.
+1. Obtener datos IOL: cotización, intradiaria, cartera, lotes, capital y órdenes pendientes.
+2. Preparar subgrafo de noticias disponible e histórico anual normalizado por rueda, reutilizando persistencia.
+3. Invocar nivel 2 y recibir JSON de proyección y fundamentos.
+4. Recuperar proyecciones anteriores, objetivos vigentes y decisiones previas.
+5. Evaluar con módulos Python y Ollama según estrategia, rentabilidad, riesgo y tendencias.
+6. Determinar operación inmediata, programada o esperar; precio, cantidad y lotes.
+7. Validar restricciones, disponibilidad y estado de órdenes; gestionar envío a IOL únicamente cuando esté autorizada la operación real.
+8. Persistir decisiones, fundamentos y resultados para calibración.
+
+Horizonte inicial intradiario. Flujo funcional acordado como base de implementación futura; distribución interna, contratos y ejecución real aún pendientes. Pendientes: estrategias de decisión (crítico y próximo estudio), administración de lotes, capital y riesgo, seguimiento/modificación/cancelación de órdenes, memoria y vigencia de objetivos, calibración, simulación frente a operación real, errores y prevención de duplicados. Estudiar metodologías de Murphy y otros especialistas, distinguiendo reglas documentadas de adaptaciones propias. Traducir posteriormente a reglas, módulos Python e instrucciones Ollama.
