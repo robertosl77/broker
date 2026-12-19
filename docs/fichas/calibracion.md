@@ -6,6 +6,10 @@
 
 Evaluar las decisiones de cada jornada para mejorar el método. El asistente puede investigar bibliografía y técnicas, agrupar evidencia y proponer ajustes. El titular aporta criterios y valida los cambios. La automatización orientada a obtener rentabilidad neta es un objetivo general en estudio, sin garantía de ganancias ni autorización para operar.
 
+## Reconstrucción de la jornada
+
+Abrir la [curva intradiaria con las decisiones originales](ADI.md#decisiones-sobre-la-curva-intradiaria). Para cada marca, recuperar la conclusión de cada técnica en el intervalo exacto que sustentó la decisión. Evaluar el recorrido posterior por separado. Si se prueba otra versión o configuración, guardar el resultado como simulación sin sustituir el registro original.
+
 ## Qué comparar al cierre
 
 1. Recuperar el ADI original de cada corte, incluida la selección o descarte de candidatas, la alternativa elegida y sus motivos. Conservar por separado lo que se supo después.
