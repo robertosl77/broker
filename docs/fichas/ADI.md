@@ -16,6 +16,12 @@ Identificar instrumento, hora efectiva y lotes. Revisar historia anual y semestr
 
 Al mostrar el ADI, incluir curva real sin suavizar, huecos visibles y líneas azules de costo por lote. Distinguir compra y venta con verde y rojo, acción inmediata con punto y programada con reloj. Usar = para mantener, ○ para esperar y × para cancelación. La tabla detalla hora, precio, hora del dato, decisión, motivo, límite, cantidad, vigencia y estado. Separar resultados realizados y abiertos por lote.
 
+## Evidencia para la [proyección](proyeccion.md)
+
+Aplicar el protocolo 3.A a 3.Q en la última hora y desde la apertura cuando corresponda. Revisar pendientes, rebotes en soportes, rupturas, VWAP, rango de apertura, divergencias RSI, OBV, CMF, compresión de Bollinger, volumen relativo, libro de órdenes, ADX/DMI, VWAP anclado, catalizadores y patrones históricos sin usar el desenlace futuro.
+
+Para cada herramienta indicar el motivo y el estado: aplica, en formación, no aplica con datos suficientes o no evaluable por falta de datos. Mantener el minigráfico de pendientes. Graficar las señales relevantes detectadas o en formación sobre la curva real con niveles, horas, volumen o indicador y leyenda. Contrastar las señales antes de proyectar. Guardar el corte para la [calibración](calibracion.md).
+
 ## Ideas, dudas y prioridades
 
 [I-002](../ideas.md#registro-de-ideas) · Sin priorizar. Pregunta para revisión: ¿Quién valida un análisis cuando faltan datos del corte?
