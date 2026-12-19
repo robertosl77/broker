@@ -157,3 +157,7 @@ Para simplificar V1 se retira la búsqueda automática de nuevas empresas de I-0
 ## I-033 · 2026-12-19 · Revisión previa a infraestructura
 
 Se solicita [simular el armado del backend](fichas/revision_backend_v1.md) para detectar omisiones y contradicciones. Se documentan pruebas sintéticas, preguntas y propuestas. No se reemplaza ninguna regla vigente ni se autoriza desarrollo u operación.
+
+## I-034 · 2026-12-19 · Punto F — Delta y salidas defensivas por estrategia
+
+Aprobado por el titular. El delta mínimo neto deja de ser una restricción universal del motor común y pasa a ser una regla exclusiva del perfil Roberto–ChatGPT. Su habilitación, valor, unidad, fórmula y excepciones defensivas se configuran en el JSON de esa estrategia, utilizando los parámetros extensibles del template universal, sin imponerlos a Murphy ni a otros autores. Python calcula costos y rentabilidad neta y valida las reglas del perfil activo, además de los controles operativos y de riesgo comunes. Murphy puede recomendar una venta en pérdida conforme a su metodología sin veto por el delta de Roberto–ChatGPT. La salida defensiva individual es independiente de la compensación global de pérdidas, que permanece en V2. Esta decisión prevalece sobre las exigencias universales de delta de I-024 a I-033. Punto F cerrado funcionalmente; valores, fórmula y disparadores concretos del perfil propio pendientes de configuración y validación durante su definición. No se autoriza implementación ni operación.
