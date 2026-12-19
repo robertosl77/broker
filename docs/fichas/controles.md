@@ -42,7 +42,7 @@ Proponer una agenda independiente de los niveles de análisis, configurable por 
 - Por intervalo: ejecutar el análisis intradiario durante la rueda según configuración.
 - Fuera de rueda: permitir calibración y revisión de decisiones, ejecuciones y resultados con los datos persistidos, por ejemplo a las 20 h.
 
-La preparación anticipada de todas las curvas de cartera y seguimiento es una alternativa si IOL lo permite; la primera consulta de la rueda es la pauta preferida a evaluar. Verificar si IOL entrega históricos fuera de horario; no asumir que desaparecen ni que están disponibles. Mantener orden noticias, históricos normalizados, nivel tres, nivel dos. Quedan pendientes el disparador inicial del grafo, responsable y diseño de la agenda, horarios definitivos, manejo de fallos y disponibilidad real de IOL. No cambia la planilla vigente.
+La preparación anticipada de todas las curvas de cartera y seguimiento es una alternativa si IOL lo permite; la primera consulta de la rueda es la pauta preferida a evaluar. Verificar si IOL entrega históricos fuera de horario; no asumir que desaparecen ni que están disponibles. Mantener orden noticias, históricos normalizados, nivel cuatro, niveles tres y dos (según coordinación pendiente). Quedan pendientes el disparador inicial del grafo, responsable y diseño de la agenda, horarios definitivos, manejo de fallos y disponibilidad real de IOL. No cambia la planilla vigente.
 
 ## Ideas, dudas y prioridades
 
@@ -57,3 +57,5 @@ Pendientes de definición con el titular. Esta ficha describe el procedimiento a
 ## Historial
 
 2026-12-19 · Síntesis inicial del Google Sheets de INVERSIONES, pestañas Configuracion y REA y ADI - Protocolo. La planilla sigue vigente.
+
+Jerarquía aprobada (I-015): nivel 2, proyector de precios; nivel 3, motor de decisiones (puede contener varios módulos Python especializados); nivel 4, barrido de empresas y coordinación de los niveles inferiores. Grafo de noticias y normalizador histórico permanecen transversales e independientes. El diseño interno del motor, contratos y ejecución de órdenes siguen pendientes.
