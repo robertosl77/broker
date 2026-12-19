@@ -218,3 +218,7 @@ Tras aprobar la metodología inicial e integrarla mediante los PR [#3](https://g
 ## I-044 · 2026-12-19 · Secuencia de alojamiento
 
 Roberto definió comenzar en la PC personal, evaluar inmediatamente después la virtual de trabajo y proyectar a futuro un servidor en Internet. Se prioriza aprovechar los recursos disponibles y comprobar las exigencias de Ollama antes de contratar infraestructura. La [ficha de infraestructura](fichas/infraestructura.md) distingue la secuencia acordada de las pruebas propuestas. Quedan por validar el uso permitido de la VM, su capacidad y el acceso remoto. No se seleccionó proveedor ni se autorizó un despliegue.
+
+## I-045 · 2026-12-19 · Restricción de Docker Desktop
+
+El titular informó que la VM y la notebook corporativas no admiten Docker Desktop. Para preservar la secuencia I-044 se elimina esa dependencia del diseño. La [ficha de infraestructura](fichas/infraestructura.md) propone ejecución nativa y contempla Docker en servidores habilitados. No se ha validado el entorno ni seleccionado un servidor.

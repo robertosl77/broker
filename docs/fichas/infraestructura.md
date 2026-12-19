@@ -42,6 +42,22 @@ Probar primero el modelo en el mismo equipo que el motor. Medir CPU, RAM y acele
 
 Mantener configurables por entorno las direcciones de servicios, rutas y conexiones. Al trasladar el motor, detener el programador anterior y verificar la recuperación del estado y la conciliación antes de habilitar el siguiente. Comprobar en simulación que dos entornos nunca procesen el mismo corte operativo de la misma cuenta.
 
+## I-045 · Portabilidad sin depender de Docker Desktop
+
+El 19/12/2026 el titular informó que Docker Desktop no está habilitado en la notebook ni en la VM de trabajo. Infraestructura administra Docker en servidores. La etapa 2 debe poder evaluarse sin Docker Desktop. La instalación de otros motores locales y el acceso al servidor corporativo no están confirmados.
+
+### Alternativas propuestas
+
+1. **Ejecución nativa como base común.** Usar un entorno virtual de Python por instalación y dependencias con versiones fijadas. Ejecutar la API y el motor como procesos independientes. Servir la compilación estática de React desde la API. Conectar PostgreSQL y Ollama mediante direcciones configurables, en instalaciones nativas compatibles o servicios autorizados. Verificar arranque, reinicio y continuidad al cerrar sesión con los mecanismos permitidos del sistema operativo.
+2. **Servidor Linux administrado.** Si existe un destino habilitado, Infraestructura puede desplegar los servicios con [Docker Engine](https://docs.docker.com/engine/install/) y el [complemento Compose](https://docs.docker.com/compose/install/) sin Desktop. En ese caso los contenedores consumen recursos del servidor. La VM podría ser solo el cliente. Es una alternativa a ejecutar en la VM, pendiente de disponibilidad y autorización.
+3. **Servidor futuro.** Reutilizar las mismas versiones, migraciones y configuración externa al empaquetar los servicios. No incluir credenciales en imágenes ni en el repositorio. Mantener intercambiables las direcciones de PostgreSQL, Ollama y los directorios de datos.
+
+### Validación sin datos reales
+
+- Confirmar desde la VM el sistema operativo, las CPU virtuales visibles, la memoria asignada, el espacio y la aceleración disponible. Los hilos usados en otro proceso y el procesador de la notebook no acreditan la capacidad de la VM.
+- Ejecutar con el navegador cerrado un corte simulado y medir tiempos por nivel, memoria y duración total. Comparar con la referencia local usando el mismo modelo, contexto y entradas. Comprobar por separado qué ocurre al desconectar el escritorio y al cerrar sesión.
+- Para comprobar la portabilidad, repetir con la misma revisión del código y datos ficticios en el segundo entorno. Verificar migraciones, acceso a la interfaz, log, recuperación y ausencia de órdenes duplicadas. Cambiar solo configuración y scripts de instalación específicos del entorno.
+
 ## Ideas, dudas y prioridades
 
 Orden propuesto para tratar los temas de I-043. Cada respuesta condiciona las decisiones siguientes.
@@ -60,7 +76,7 @@ Orden propuesto para tratar los temas de I-043. Cada respuesta condiciona las de
 
 - Aplicación web adaptable a celular y escritorio con React y TypeScript. Consultar el último corte guardado sin lanzar un barrido. Presentar por separado las acciones explícitas que generan trabajo.
 - Un proyecto Python organizado por módulos. FastAPI atiende la interfaz y registra solicitudes. Un proceso independiente ejecuta el orquestador secuencial, incluso con el navegador cerrado. Usar tareas persistentes con identidad estable para evitar repetir una operación ante reinicios. La actualización de noticias lleva su propia cola recuperable.
-- Empezar las pruebas en un equipo local con Ollama y servicios agrupados mediante Docker Compose donde sea conveniente. Medir Ollama en el sistema anfitrión antes de elegir cómo desplegarlo. El navegador solo se comunica con la aplicación. Mantener credenciales de IOL y Gemini del lado servidor.
+- Empezar las pruebas en un equipo local con Ollama y ejecución nativa según I-045. Reservar Compose para servidores habilitados. Medir Ollama en el sistema anfitrión antes de elegir cómo desplegarlo. El navegador solo se comunica con la aplicación. Mantener credenciales de IOL y Gemini del lado servidor.
 - Evaluar [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve) para acceso HTTPS desde dispositivos autorizados, con autenticación en la aplicación y permisos restringidos. Confirmar si también se requiere entrar desde navegadores sin cliente instalado. Ese escenario exige evaluar otra forma de acceso.
 - Si el equipo local se apaga, se pierde tanto la web local como el motor. Si se requiere continuidad, comparar un equipo dedicado con alojamiento remoto. Mover solo la web no resuelve la dependencia de Ollama.
 

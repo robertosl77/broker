@@ -82,6 +82,7 @@ El REA también necesita datos de cuenta y ejecuciones verificadas. Una recomend
 | I-042 · 2026-12-19 | Ver alertas del último corte y evolución diaria de la cuenta. | [Semáforo y tablero](fichas/log_central.md#i-042--semáforo-y-tablero-diario) | Diseño diferido · sin priorizar | Acordar indicadores y presentación durante el desarrollo. |
 | I-043 · 2026-12-19 | Definir y documentar la infraestructura de Broker V1. | [Infraestructura](fichas/infraestructura.md) | Etapa actual · en definición | Precisar disponibilidad y recursos. [Tarea #5](https://github.com/robertosl77/broker/issues/5). |
 | I-044 · 2026-12-19 | Pasar de PC personal a VM de trabajo y luego a servidor en Internet. | [Infraestructura](fichas/infraestructura.md) | Secuencia definida · I-043 | Validar viabilidad y capacidad por etapa en la [tarea #5](https://github.com/robertosl77/broker/issues/5). |
+| I-045 · 2026-12-19 | Mantener la portabilidad sin exigir Docker Desktop. | [Infraestructura](fichas/infraestructura.md) | Restricción confirmada · alternativas en evaluación | Verificar ejecución nativa y opciones administradas en la [tarea #5](https://github.com/robertosl77/broker/issues/5). |
 
 Agregá las ideas nuevas acá aunque todavía no tengan bloque. Conservá su identificador al agruparlas. La prioridad de trabajo se acuerda por separado del horario de los controles.
 
