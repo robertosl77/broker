@@ -1,0 +1,36 @@
+# Controles horarios
+
+[Mapa de ideas](../ideas.md)
+
+## Propósito y alcance
+
+Ordenar las revisiones de la rueda y fijar qué información corresponde a cada corte.
+
+## Responsabilidades y dependencias
+
+Verificar mercado, conciliar cuenta, lotes y órdenes, y revisar novedades desde el corte anterior. Coordinar el [ADI](ADI.md) por empresa y el [REA](REA.md) del conjunto.
+
+## Definiciones vigentes en la planilla
+
+Horario argentino, sujeto al calendario y al horario efectivo del mercado.
+
+| Momento | Alcance |
+| --- | --- |
+| 11 h | Evaluar exclusivamente ventas. |
+| 12 a 17 h, cada hora | Evaluar ventas, compras y seguimiento, en ese orden. |
+| Control manual adicional | Reevaluar con la información disponible en ese momento. |
+| Cierre | Verificar cancelación de remanentes, registrar resultados y revisar decisiones y aprendizajes. |
+
+En cada corte distinguir propuestas, pendientes, ejecuciones y cancelaciones. Conservar los fundamentos en el registro histórico.
+
+## Ideas, dudas y prioridades
+
+[I-002](../ideas.md#registro-de-ideas) · Sin priorizar. Pregunta para revisión: ¿Quién valida cada etapa y qué ocurre si falla una fuente?
+
+## Objetivos e issues
+
+Pendientes de definición con el titular. Esta ficha describe el procedimiento actual.
+
+## Historial
+
+2026-12-19 · Síntesis inicial del Google Sheets de INVERSIONES, pestañas Configuracion y REA y ADI - Protocolo. La planilla sigue vigente.
