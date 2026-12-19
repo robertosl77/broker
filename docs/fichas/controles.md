@@ -10,6 +10,14 @@ Ordenar las revisiones de la rueda y fijar qué información corresponde a cada 
 
 Verificar mercado, conciliar cuenta, lotes y órdenes, y revisar novedades desde el corte anterior. Coordinar el [ADI](ADI.md) por empresa y el [REA](REA.md) del conjunto.
 
+## Orden permanente de análisis
+
+1. **Ventas.** Revisar las posiciones en cartera para evaluar posibles salidas.
+2. **Compras.** Evaluar las empresas ya identificadas como candidatas de compra.
+3. **Nuevas oportunidades.** Buscar otras empresas para incorporar al seguimiento.
+
+El orden se mantiene aunque cambie la frecuencia de los controles. En un corte parcial se respetan las etapas habilitadas. La secuencia corresponde al barrido de empresas y queda por definir si ese barrido está inmediatamente por encima de la [proyección individual](estrategias.md).
+
 ## Definiciones vigentes en la planilla
 
 Horario argentino, sujeto al calendario y al horario efectivo del mercado.
