@@ -1,0 +1,29 @@
+# REA — Reporte Ejecutivo de Alerta
+
+[Mapa de ideas](../ideas.md)
+
+## Propósito y alcance
+
+Mostrar en una lectura qué ocurrió durante el control, qué quedó pendiente y qué merece atención.
+
+## Responsabilidades y dependencias
+
+Se prepara después del [control](controles.md). Combina conclusiones del [ADI](ADI.md), saldo, operaciones verificadas y noticias. El detalle técnico permanece en el ADI y el registro histórico.
+
+## Definiciones vigentes en la planilla
+
+Incluir fecha, hora, estado de mercado y saldo. Comparar última hora y acumulado diario para capital invertido, ventas, gastos y resultado neto realizado. Separar resultados abiertos.
+
+El minilog conserva seis columnas: acción, operación, cantidad, precio unitario, estado y ganancia neta. Identificar lotes cuando corresponda. Mostrar pendientes, oportunidades, noticias e incidencias. Informar si no hubo operaciones. Excluir propuestas y pendientes de los totales ejecutados.
+
+## Ideas, dudas y prioridades
+
+[I-002](../ideas.md#registro-de-ideas) · Sin priorizar. Pregunta para revisión: ¿Quién revisa las incidencias antes de entregar la alerta?
+
+## Objetivos e issues
+
+Pendientes de definición con el titular. Esta ficha describe el procedimiento actual.
+
+## Historial
+
+2026-12-19 · Síntesis inicial del Google Sheets de INVERSIONES, pestañas Configuracion y REA. La planilla sigue vigente.
