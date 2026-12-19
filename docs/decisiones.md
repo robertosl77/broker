@@ -16,6 +16,8 @@ Se aprueba la distribución de información definida en AGENTS.md para poder ret
 
 ## 2026-12-19 | Control de producción
 
+> Antecedente histórico. I-047 reemplaza las aprobaciones previas para integrar en `develop`.
+
 El titular conserva el control exclusivo de main. Toda tarea parte de develop en una rama propia y se prueba allí. El titular revisa la rama antes del PR. Solo su aprobación expresa de la rama habilita abrir o reabrir un PR a develop, incluso en borrador. Así el titular puede pedir ajustes antes de iniciar la integración. Esto incluye la documentación. Solo el titular fusiona a producción. La protección técnica de main se verifica por separado.
 
 Para nuevas decisiones, agregá fecha, acuerdo, motivo, referencias y decisión reemplazada, si corresponde.
@@ -210,3 +212,23 @@ Roberto definió un [log común para todos los niveles](fichas/log_central.md) p
 ## I-042 · 2026-12-19 · Reportes durante el desarrollo
 
 Roberto difiere el diseño de reportes. Se registra como orientación un [semáforo del último corte y un tablero diario](fichas/log_central.md#i-042--semáforo-y-tablero-diario) con acceso al motivo de la interrupción, compras, ventas, saldo inicial y actual y ganancia o pérdida. Colores, criterios de cómputo y presentación quedan para desarrollo.
+
+## I-043 · 2026-12-19 · Inicio de la definición de infraestructura
+
+Tras aprobar la metodología inicial e integrarla mediante los PR [#3](https://github.com/robertosl77/broker/pull/3) y [#4](https://github.com/robertosl77/broker/pull/4), Roberto pidió iniciar la etapa de [infraestructura](fichas/infraestructura.md) en una rama propia desde develop. La [tarea #5](https://github.com/robertosl77/broker/issues/5) reúne el trabajo documental para dimensionar y comparar alternativas antes de implementar. Se mantienen las reglas funcionales vigentes. Quedan abiertas las elecciones técnicas.
+
+## I-044 · 2026-12-19 · Secuencia de alojamiento
+
+Roberto definió comenzar en la PC personal, evaluar inmediatamente después la virtual de trabajo y proyectar a futuro un servidor en Internet. Se prioriza aprovechar los recursos disponibles y comprobar las exigencias de Ollama antes de contratar infraestructura. La [ficha de infraestructura](fichas/infraestructura.md) distingue la secuencia acordada de las pruebas propuestas. Quedan por validar el uso permitido de la VM, su capacidad y el acceso remoto. No se seleccionó proveedor ni se autorizó un despliegue.
+
+## I-045 · 2026-12-19 · Restricción de Docker Desktop
+
+El titular informó que la VM y la notebook corporativas no admiten Docker Desktop. Para preservar la secuencia I-044 se elimina esa dependencia del diseño. La [ficha de infraestructura](fichas/infraestructura.md) propone ejecución nativa y contempla Docker en servidores habilitados. No se ha validado el entorno ni seleccionado un servidor.
+
+## I-046 · 2026-12-19 · Cierre tentativo del entorno inicial
+
+El titular confirmó Windows 11 en la virtual de trabajo y precisó que la ampliación para trabajos multihilo se hizo en esa VM. La cifra aproximada de 15 hilos está pendiente de verificación. Se adopta provisionalmente la instalación nativa de Python por la restricción de Docker Desktop y la ausencia de un servidor Linux disponible. Se mantiene I-044. La [ficha de infraestructura](fichas/infraestructura.md) registra las validaciones de capacidad y continuidad pendientes. El alojamiento futuro sigue abierto.
+
+## I-047 · 2026-12-19 · Entregas hasta develop
+
+El titular delegó en el asistente la gestión de las entregas de tareas autorizadas hasta `develop`, incluida la apertura, reapertura y fusión de PR sin autorizaciones adicionales. Reemplaza la revisión previa obligatoria de la rama y la autorización separada para fusionar en desarrollo. Se conservan las ramas de trabajo, las pruebas y el [procedimiento de entrega](procedimientos/entrega.md). Solo a pedido expreso se prepara el PR de `develop` a `main`. El titular mantiene el control exclusivo de `main` y ejecuta su fusión.

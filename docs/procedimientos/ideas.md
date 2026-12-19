@@ -21,4 +21,4 @@ Una idea pasa a tarea cuando está aprobada, priorizada y puede describirse como
 - Buscá una issue existente por tema e identificador. Reutilizala si ya cubre el trabajo.
 - Para cada entrega independiente, indicá título, enlace a la ficha, ID de idea, objetivo, alcance y exclusiones, prioridad y motivo, responsable si se conoce, dependencias y criterios de aceptación.
 - Enlazá la issue desde la ficha y el mapa. Si se divide el trabajo, conservá todas las referencias. Al terminar, registrá el resultado y actualizá el manual correspondiente.
-- Para ejecutar, seguí el [flujo de entrega](entrega.md). Abrir una issue no autoriza un PR.
+- Para ejecutar, seguí el [flujo de entrega](entrega.md). En tareas autorizadas, el asistente gestiona los PR hasta `develop` conforme a I-047.
