@@ -1,6 +1,6 @@
 # Nivel 4 · Orquestador de la jornada
 
-I-031 · 2026-12-19 · Diseño funcional V1. [Mapa](../ideas.md) · [Controles](controles.md) · [Contrato I-030](motor_decisiones_detalle.md) · [Draw.io editable, dos páginas](../diagramas/nivel_4.drawio)
+I-031 actualizada por I-032 · 2026-12-19 · Diseño funcional V1. [Mapa](../ideas.md) · [Controles](controles.md) · [Contrato I-030](motor_decisiones_detalle.md) · [Draw.io editable, dos páginas](../diagramas/nivel_4.drawio)
 
 El programa principal inicia la agenda. El nivel 4 recorre empresas, controla los tiempos y coordina el trabajo. El nivel 3 decide por lote y concentra la interacción operativa con IOL. El grafo y el normalizador son servicios compartidos. En V1 un solo proceso atiende las tareas en secuencia. La concurrencia entre empresas se reserva para V2.
 
@@ -19,21 +19,37 @@ La agenda de la aplicación reemplaza la pauta tentativa de I-013 para el barrid
 | Calibración | Diaria tras cierre y disponibilidad de datos. Se admiten pasadas adicionales para horizontes ya vencidos. |
 | Alertas y tablero | Frecuencia independiente del cálculo. Registrar cada corte, avisar de incidentes críticos al detectarlos. Interfaz a definir con infraestructura. |
 
-Los valores de minutos son propuestas ajustables. Validar calendarios, disponibilidad y horarios con las fuentes antes de operar. Ejemplo ficticio con ventanas 10:30–16:30 y 11:00–17:00. El grafo se refresca a las 09:30. A las 10:30 entra solo la primera empresa. A las 11:00 pueden entrar ambas. A las 16:30 cesan las nuevas órdenes de la primera. A las 17:00 se concilia el cierre de la segunda. La hora de apertura no garantiza cotización.
+Las frecuencias iniciales están acordadas y son configurables. Validar calendarios, disponibilidad y horarios con las fuentes antes de operar. Ejemplo ficticio con ventanas 10:30–16:30 y 11:00–17:00. El grafo se refresca a las 09:30. A las 10:30 entra solo la primera empresa. A las 11:00 pueden entrar ambas. A las 16:30 cesan las nuevas órdenes de la primera. A las 17:00 se concilia el cierre de la segunda. La hora de apertura no garantiza cotización.
 
 Programar los cierres aunque no coincidan con un intervalo. Si el barrido excede el intervalo, registrar demora y omitir cortes superpuestos. Retomar con datos vigentes sin reproducir órdenes atrasadas. Verificar la ventana nuevamente antes de enviar. Si coincide una actualización del grafo con un corte, priorizar conciliación y vencimientos, luego noticias y después análisis. Conservar una versión del grafo por corte y registrar su fecha efectiva. Si aparece una corrección material, invalidar el análisis afectado y recalcular antes de operar.
 
-## 2. Barrido secuencial
+## 2. Seguimiento y dos barridos secuenciales
+
+I-032 sustituye la tercera etapa de I-031. En V1 Roberto busca nuevas oportunidades en el chat. La aplicación solo analiza para compra instrumentos incorporados al seguimiento. El alta es un evento independiente del barrido.
+
+| Evento | Comportamiento |
+| --- | --- |
+| Alta manual por nombre | Resolver contra el catálogo de instrumentos habilitados. Mostrar la especie y mercado identificados. Si hay varias coincidencias (por ejemplo acción y CEDEAR), pedir elegir. Si no hay coincidencia, informar y permitir corregir. Sin identificación inequívoca no se activa el seguimiento. |
+| Compra externa confirmada en IOL | Al conciliar, descartar que sea una orden propia pendiente de vinculación. Registrar la ejecución externa y su lote según I-028, y usar el mismo procedimiento de alta. Si solo se observa una diferencia sin explicar, registrar el instrumento para seguimiento y mantener el bloqueo de I-030 hasta aclararla. |
+| Instrumento ya registrado | Reutilizar la entrada por cuenta, mercado e instrumento. Una nueva compra conserva su propio lote. Repetir la conciliación no duplica lotes ni altas. |
+| Venta total confirmada | Pasar a saldo de títulos cero y conservar seguimiento e historial. Una orden pendiente no equivale a venta. |
+
+El seguimiento y la tenencia son independientes. Con cero acciones se evalúa compra. Con tenencia se evalúan ventas por lote y también posibles compras adicionales. El alta habilita análisis desde el próximo barrido de compras disponible, sin crear una orden. Se conserva como propuesta de I-031 diferir la recompra tras venta total hasta el siguiente corte. No se exige una caída de precio para volver a analizar ni se promedian lotes.
+
+### Secuencia de cada corte
 
 1. Recuperar el estado persistido y conciliar cuenta, saldo utilizable, tenencias, reservas, ejecuciones y pendientes de IOL. Al reiniciar resolver intentos inciertos antes de nuevos envíos. SEGUIMIENTO de I-030 sirve para revisar órdenes sin duplicarlas. Un fallo de consulta no demuestra cancelación. Confirmar estados, cantidades y parciales con pruebas de la API. Aplicar bloqueos de I-030.
 2. **Ventas.** Recorrer instrumentos con tenencias y evaluar sus lotes. Tras vender parcialmente, conservar el saldo del lote. Tras la última ejecución confirmada que deja la posición en cero, mantener la empresa en seguimiento con su historial. Una orden pendiente no cambia la tenencia por sí misma.
 3. **Compras.** Actualizar saldo confirmado y descontar compromisos una sola vez. Evaluar candidatas habilitadas, incluidas posiciones existentes cuando corresponda. Si no alcanza para una empresa, pasar a otra asequible. Agotado el saldo, terminar solo esta fase. Mantener el límite configurable inicial de una acción por operación y los controles de I-030.
-4. **Nuevas oportunidades.** Explorar el universo permitido y marcar candidatas con motivo y fecha. Continuar aun sin capital. No generar órdenes en esta fase. Propuesta V1 para evitar ciclos en el mismo corte: altas y empresas recién vendidas quedan disponibles para evaluación de compra desde el próximo corte, sin compra automática.
-5. Consolidar decisiones, esperas, pendientes, rechazos, ajustes e incidencias. Guardar progreso por barrido, fase e instrumento. Respetar los bloqueos recibidos. Volver a la agenda.
+4. Consolidar decisiones, esperas, pendientes, rechazos, ajustes e incidencias. Guardar progreso por barrido, fase e instrumento. Respetar los bloqueos recibidos. Volver a la agenda.
 
-La búsqueda es una fase del nivel 4 distinta del seguimiento de órdenes del contrato. Para explorar usar filtros de solo lectura. Si hace falta evaluación de compra se usa COMPRAS en el corte correspondiente. La selección de candidatas no implica una clasificación global para asignar capital, prevista en V2.
+El seguimiento de órdenes se mantiene incluso sin saldo para compras. El alta por nombre y la conciliación reemplazan la exploración automática de mercado.
 
-## 3. Qué ocurre dentro de cada visita
+## 3. ADI por empresa
+
+El ADI se invoca desde el nivel 4 o por pedido individual. La llamada baja de 3 a 2 a 1 y el resultado sube de 1 a 2 a 3. El nivel 3 solicita la proyección al 2, que coordina las técnicas del 1. Se reutilizan datos y resultados compatibles. Para un ADI individual se omite el recorrido del resto de la cartera. El REA consolida los ADI del corte. Ver [contrato de consulta](motor_decisiones_detalle.md#consulta-individual-i-032).
+
+El análisis es común a ambas intenciones. Separamos las decisiones y los controles propios de cada fase.
 
 ![Flujo por instrumento y corte](../diagramas/empresa.svg)
 
@@ -56,4 +72,4 @@ Después de cada cierre, consultar pendientes cuyo horizonte terminó. Medir ext
 
 ## 5. Comprobaciones para la implementación
 
-Probar con datos ficticios dos ventanas desfasadas, feriado, sesión abreviada, precio tardío, falta de saldo, venta parcial y total, cambio de factor anual, fallo del grafo, reinicio tras envío incierto, demora superior al intervalo y doble calibración. Verificar orden de fases, aislamiento, una sola normalización por versión válida, conservación de seguimiento y ausencia de órdenes duplicadas. Validar el rendimiento secuencial antes de considerar hilos en V2.
+Probar con datos ficticios dos ventanas desfasadas, feriado, sesión abreviada, precio tardío, falta de saldo, venta parcial y total, cambio de factor anual, fallo del grafo, reinicio tras envío incierto, demora superior al intervalo y doble calibración. Probar además alta ambigua, alta repetida, compra externa con conciliación repetida, compra adicional con tenencia, permanencia tras venta total y ADI individual sin órdenes ni barrido general. Verificar orden de fases, aislamiento, una sola normalización por versión válida, conservación de seguimiento y ausencia de órdenes duplicadas. Validar el rendimiento secuencial antes de considerar hilos en V2.

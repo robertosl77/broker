@@ -2,6 +2,10 @@
 
 [Mapa de ideas](../ideas.md)
 
+## Aplicación V1 · I-032
+
+El [orquestador](orquestador.md) coordina los ADI y el REA consolida sus resultados, la conciliación y el gráfico diario. Desde el REA se puede abrir el ADI guardado de ese corte sin recalcularlo. Pedir un ADI actualizado inicia una nueva consulta individual a través del nivel 3 y conserva el registro anterior.
+
 ## Propósito y alcance
 
 Mostrar en una lectura qué ocurrió durante el control, qué quedó pendiente y qué merece atención.

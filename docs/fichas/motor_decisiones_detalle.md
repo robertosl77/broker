@@ -204,3 +204,9 @@ La reserva ficticia incluye 1 de costos previstos. Cero confirmado localmente ad
 Probar con simulador que dos solicitudes concurrentes no comprometen el mismo saldo, una petición repetida no duplica órdenes, una caída después de enviar no causa reenvío y un corte vencido impide reemplazar. Para una venta conjunta de 15 con 6 ejecutadas y otras 2 durante la cancelación, el reemplazo máximo es 7. Si se ejecutaron las 15, es cero. Verificar además espera sin orden, rechazo por delta, falla aislada, recuperación de base y continuidad de ventas sin capital de compra.
 
 Pendiente de implementación y prueba: identificadores y estados reales de IOL, fuentes y vigencia de datos, fórmula y unidad del delta, canal de alertas, almacenamiento, validadores y pruebas de integración. Los ejemplos son de diseño.
+
+## Consulta individual I-032
+
+Extensión del contrato interno I-030 para solicitar un [ADI](ADI.md) sin recorrer todas las empresas. Criterio de diseño para consultas informativas: admitir modo CONSULTA, siempre sin efectos operativos. Mantener identificadores, corte, plazo y versión de configuración. Usar como barrido un identificador de consulta individual para correlación. Resolver un único instrumento y usar fase COMPRAS o VENTAS según intención. Para una consulta general con tenencias evaluar ambas (primero VENTAS, luego COMPRAS), con solicitudes distintas vinculadas al mismo ADI y contexto compatible. Sin tenencias evaluar COMPRAS. Una intención explícita de venta sin tenencia informa que no hay lote disponible.
+
+Python permite lecturas y registro analítico, sin altas de seguimiento por la mera consulta, reservas, envíos, reemplazos ni cancelaciones. Devolver decisiones, proyecciones, fundamentos y referencias. Las listas de órdenes generadas y reservas nuevas quedan vacías. Una consulta sobre un corte anterior recupera el ADI archivado. Este modo se distingue de SIMULACION y REAL. El contrato operativo de I-030 sigue vigente.

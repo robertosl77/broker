@@ -149,3 +149,7 @@ El titular delega contingencias y contrato de entrada y salida. El [detalle](fic
 ## I-031 · 2026-12-19 · Orquestador de nivel 4
 
 El [diseño de jornada](fichas/orquestador.md) concreta I-013 para la aplicación sin alterar la planilla. Ventana global desde la primera apertura hasta el último cierre con validación individual, frecuencia configurable y ejecución secuencial V1. Ventas, compras y búsqueda en ese orden. Al quedar sin tenencia la empresa sigue en seguimiento. Pendientes según IOL y conciliación I-030. Calibración diaria, ADI y REA con gráfico para el futuro tablero. Se proponen barridos cada 10 minutos y evaluación de nuevas altas o recompras desde el corte siguiente para evitar ciclos. Paralelismo en V2. [Diagrama editable](diagramas/nivel_4.drawio). Sin implementación.
+
+## I-032 · 2026-12-19 · Seguimiento explícito y ADI individual
+
+Para simplificar V1 se retira la búsqueda automática de nuevas empresas de I-031. El descubrimiento queda en el chat. El [orquestador](fichas/orquestador.md) realiza ventas y luego compras cada 10 minutos configurables. Alta por nombre o al conciliar compras externas de IOL. Tener posición admite compras adicionales. Vender todo conserva seguimiento. El [ADI](fichas/ADI.md) individual invoca 3 → 2 → 1 y devuelve resultados 1 → 2 → 3. El [REA](fichas/REA.md) consolida el corte. Se ratifican agenda de noticias, curva anual reutilizable, calibración diaria y gráficos. Tablero diferido. Se incorpora el modo informativo como criterio técnico de diseño. Sin implementación.

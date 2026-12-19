@@ -2,6 +2,10 @@
 
 [Mapa de ideas](../ideas.md)
 
+## Aplicación V1 · I-032
+
+Un ADI corresponde a un instrumento y un corte. Puede solicitarlo el [nivel 4](orquestador.md) o el usuario para una sola empresa. El nivel 3 reúne el contexto y pide al 2 la proyección. El 2 usa técnicas del 1 y devuelve extremos probables al 3. El 3 registra decisiones y fundamentos por intención y lote. Para compra interesa el mínimo restante y para venta el máximo restante. Ambos son estimaciones. Con tenencia se pueden evaluar ambas intenciones. Un pedido informativo individual no envía órdenes.
+
 ## Propósito y alcance
 
 Fundamentar una decisión por empresa y por lote con la información disponible al corte.

@@ -10,13 +10,17 @@ Ordenar las revisiones de la rueda y fijar qué información corresponde a cada 
 
 Verificar mercado, conciliar cuenta, lotes y órdenes, y revisar novedades desde el corte anterior. Coordinar el [ADI](ADI.md) por empresa y el [REA](REA.md) del conjunto.
 
-## Orden permanente de análisis
+## Aplicación V1 · I-032
+
+Cada 10 minutos, primero ventas y después compras sobre seguimiento, incluso con tenencias. Las altas se originan por nombre o conciliación con IOL. La búsqueda de empresas queda en el chat. Ver [agenda y ADI](orquestador.md).
+
+## Antecedente de la planilla y el chat
 
 1. **Ventas.** Revisar las posiciones en cartera para evaluar posibles salidas.
 2. **Compras.** Evaluar las empresas ya identificadas como candidatas de compra.
 3. **Nuevas oportunidades.** Buscar otras empresas para incorporar al seguimiento.
 
-El orden se mantiene aunque cambie la frecuencia de los controles. En un corte parcial se respetan las etapas habilitadas. La secuencia corresponde al barrido de empresas y queda por definir si ese barrido está inmediatamente por encima de la [proyección individual](estrategias.md).
+El orden se mantiene aunque cambie la frecuencia de los controles. En un corte parcial se respetan las etapas habilitadas. 
 
 ## Definiciones vigentes en la planilla
 
@@ -70,4 +74,4 @@ Ver [detalle](motor_decisiones_detalle.md). Objetivo interno con vigencia máxim
 
 ## I-031 · Agenda de la aplicación
 
-El [orquestador del nivel 4](orquestador.md) concreta I-013 para V1. Conserva ventas, compras y búsqueda. Las ventanas del mercado y la frecuencia configurable de la aplicación se distinguen de los horarios vigentes de la planilla.
+El [orquestador del nivel 4](orquestador.md) concreta I-013 para V1. La secuencia inicial de tres etapas queda reemplazada para la aplicación por I-032. Las ventanas del mercado y la frecuencia configurable de la aplicación se distinguen de los horarios vigentes de la planilla.
