@@ -41,5 +41,6 @@ El REA también necesita datos de cuenta y ejecuciones verificadas. Una recomend
 | I-016 · 2026-12-19 | Arranque intradiario, memoria de objetivos, Ollama en nivel 3 y doble calibración. | [Motor de decisiones](fichas/motor_decisiones.md) | Pauta inicial aprobada · diseño pendiente | Definir simulación, métricas y habilitación progresiva. |
 | I-017 · 2026-12-19 | Flujo funcional del nivel 3 y pendientes de diseño. | [Motor de decisiones](fichas/motor_decisiones.md) | Base funcional aprobada | Continuar con estrategias de decisión. |
 | I-018 · 2026-12-19 | Operación real inicial, generación y administración de estrategias, comparación retrospectiva y evidencia completa. | [Estrategias](fichas/estrategias.md) · [Motor](fichas/motor_decisiones.md) | Operación real definida · componentes propuestos | Diseñar contratos, validación y controles. |
+| I-019 · 2026-12-19 | Organizar módulos Python físicamente por nivel funcional y separar transversales. | [ADI](fichas/ADI.md) | Requisito aprobado | Definir nombres y estructura interna al diseñar la aplicación. |
 
 Agregá las ideas nuevas acá aunque todavía no tengan bloque. Conservá su identificador al agruparlas. La prioridad de trabajo se acuerda por separado del horario de los controles.
