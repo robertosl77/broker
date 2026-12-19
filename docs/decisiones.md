@@ -31,3 +31,7 @@ Ver [funcionamiento de las técnicas en el ADI](fichas/ADI.md#técnicas-en-pytho
 ## 2026-12-19 | Análisis en vivo y revisión histórica
 
 Todas las técnicas Python deben poder analizar tanto un intervalo en curso hasta el corte actual como uno ya cerrado. El [ADI](fichas/ADI.md#análisis-por-intervalo) debe permitir revisar al cierre las cuatro modalidades de decisión, sus horas y precios sobre la curva intradiaria, distinguiendo decisiones y ejecuciones. Esto permite calibrar con el contexto que existía al decidir.
+
+## 2026-12-19 | Estrategias intercambiables por empresa
+
+Se define el papel del componente pendiente. Python coordina las técnicas y el modelo local mediante Ollama interpreta sus JSON según la [estrategia configurada](fichas/estrategias.md). El objetivo de esta capa es estimar el próximo precio y su horizonte para una empresa. La [calibración](fichas/calibracion.md) permite comparar la estrategia Roberto–ChatGPT, la basada en Murphy y las futuras sobre el mismo corte, sin alterar el registro original.
