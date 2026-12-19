@@ -4,9 +4,9 @@
 
 ## Propósito y alcance
 
-El 19/12/2026 el titular solicitó una interfaz orientada a observar qué evaluó el motor y qué ocurrió con cada operación. El diseño se presenta para revisión en la rama maquetado. Para probarlo, descargar el HTML y abrirlo en el navegador. Todos los importes, horarios, estados y curvas son ficticios. Funciona sin servicios, credenciales ni órdenes reales.
+El 19/12/2026 el titular solicitó una interfaz orientada a observar qué evaluó el motor y qué ocurrió con cada operación. El titular aprobó el bosquejo inicial el 19/12/2026 en la rama maquetado. Para probarlo, descargar el HTML y abrirlo en el navegador. Todos los importes, horarios, estados y curvas son ficticios. Funciona sin servicios, credenciales ni órdenes reales.
 
-## Propuesta de navegación
+## Navegación aprobada
 
 1. **Jornada.** El [REA](REA.md) abre con fecha, corte y modo. Distinguir efectivo de inicio, saldo en cuenta, reservas, disponible, resultado realizado y resultado de posiciones abiertas. Contar órdenes ejecutadas por lado sin sumar las pendientes. Las fórmulas finales siguen en I-042.
 2. **Empresas.** Buscar por nombre o símbolo en el universo configurado. Alternar cartera y empresas sin posición. Una tenencia admite simultáneamente análisis de venta y nueva compra. La búsqueda no habilita instrumentos ni dispara descubrimiento automático. En el celular, Cambiar expande la lista.
@@ -20,9 +20,22 @@ Seleccionar EDN. La C de las 11:20 identifica la compra inmediata del lote B. La
 
 El saldo simulado parte de 100.000. Ventas de 37.240 menos compras de 6.290 y gastos de 30 dejan 130.920 en cuenta. La reserva de 3.430 deja 127.490 disponibles. El resultado realizado de 900 suma los dos resultados netos de venta. Los 130 abiertos corresponden a variaciones de precio de EDN y GGAL antes de gastos de salida.
 
+## Aclaraciones de la revisión · 19/12/2026
+
+- **Cartera** reúne instrumentos con unidades efectivamente en tenencia, incluso si hay una venta pendiente. **Sin posición** incluye los que aún no tienen unidades, aunque exista una orden de compra aceptada. Cuando la primera compra se ejecuta parcialmente, las unidades confirmadas ya cuentan como tenencia.
+- **Compras pendientes** cruza ambas categorías. Incluye órdenes activas con cantidad pendiente, incluso para ampliar una posición existente. Una señal de compra en estudio sin orden activa queda en seguimiento. Estas vistas son filtros independientes sobre una sola lista.
+- **Acción o CEDEAR** identifica el instrumento negociado. Mostrar el tipo junto al símbolo en la lista, en el ADI y en las órdenes. En la aplicación se tomará del catálogo de instrumentos. El ejemplo usa EDN como acción y AAPL como CEDEAR en pesos. La búsqueda admite nombre, símbolo y tipo.
+- Se conserva el gráfico de línea y el tratamiento visual aprobado para órdenes programadas. Los filtros de órdenes indican estado y sentido independientemente de la tenencia.
+
+## I-049 · Tipos de gráfico en V2
+
+Propuesta para evaluar, sin implementación en V1. Ofrecer un selector de línea o velas y evaluar otras representaciones después. Cambiar el tipo de gráfico debe conservar instrumento, período, corte, marcas de decisión, objetivos y lote seleccionado. La vista es de consulta y no genera otro análisis.
+
+Las velas requieren apertura, máximo, mínimo y cierre por intervalo (OHLC), con hora, zona y criterio de ajuste consistentes. Si solo hay cierres, mantener la línea y explicar que faltan datos para las velas. No inventar extremos. Probar que un máximo que toca un objetivo no aparezca como ejecución sin confirmación de IOL.
+
 ## Próxima revisión
 
-Validar la distribución antes de diseñar el selector de cortes históricos, comparaciones de estrategia, calibración y configuración. Para un corte histórico se abrirá la evidencia guardada entonces, con técnicas, escenarios, noticias y vigencia de estrategia de ese instante. No recalcular al navegar. Prever estados sin datos, demoras, cortes incompletos y trazabilidad de alertas. No se proponen botones de compra o venta en el panel.
+En una etapa posterior, diseñar el selector de cortes históricos, comparaciones de estrategia, calibración y configuración. Para un corte histórico se abrirá la evidencia guardada entonces, con técnicas, escenarios, noticias y vigencia de estrategia de ese instante. No recalcular al navegar. Prever estados sin datos, demoras, cortes incompletos y trazabilidad de alertas. No se proponen botones de compra o venta en el panel.
 
 ## Criterios de revisión
 

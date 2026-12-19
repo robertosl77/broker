@@ -236,3 +236,7 @@ El titular delegó en el asistente la gestión de las entregas de tareas autoriz
 ## I-048 · 2026-12-19 · Inicio del maquetado visual
 
 El titular pidió un panel principalmente de consulta para pasar del resumen de operaciones al análisis gráfico de una empresa. Se abre la rama maquetado con una [propuesta visual](fichas/maquetado.md) de datos ficticios. El alcance es el bosquejo. La estructura y el diseño quedan en revisión sin habilitar desarrollo operativo.
+
+## 2026-12-19 · Aprobación del bosquejo I-048
+
+El titular aprobó el [panel inicial de consulta](fichas/maquetado.md) con resumen, análisis por empresa, órdenes y alertas. Se conserva la línea con las decisiones y los objetivos programados. La revisión aclara la diferencia entre tenencia y orden pendiente e incorpora el tipo de instrumento para distinguir acciones y CEDEAR. El selector de gráficos con velas queda registrado como propuesta I-049 para V2. El alcance aprobado es el maquetado con datos ficticios.
