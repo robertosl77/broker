@@ -31,7 +31,8 @@ El REA también necesita datos de cuenta y ejecuciones verificadas. Una recomend
 | I-009 · 2026-12-19 | Incorporar contexto anual configurable a la proyección intradiaria del nivel dos. | [ADI](fichas/ADI.md) · [Estrategias](fichas/estrategias.md) | Requisito aprobado · sin priorizar | Definir técnicas por horizonte y calibración. |
 | I-010 · 2026-12-19 | Normalizar curvas históricas por eventos corporativos antes de entregarlas al nivel dos. | [ADI](fichas/ADI.md#contexto-histórico-y-normalización) | Requisito aprobado · sin priorizar | Ver I-012; validar ajustes de IOL. |
 | I-011 · 2026-12-19 | Componente Python transversal de grafo persistente, inicialización histórica progresiva y actualización incremental con Gemini, conservación de relaciones y cobertura visible. | [Noticias](fichas/noticias.md#componente-transversal-de-conocimiento-financiero-python) | Requisito definido · sin priorizar | Validar cuotas, fuentes, persistencia, contratos y planificación. |
-
 | I-012 · 2026-12-19 | Componente Python independiente para obtener de IOL, normalizar y persistir curvas anuales una vez por rueda, después del grafo de noticias y antes del consumo por nivel tres. | [ADI](fichas/ADI.md#componente-python-de-históricos-anuales-i-012) | Requisito definido · sin priorizar | Definir planificador, contratos, persistencia y verificar ajustes de IOL. |
+
+| I-013 · 2026-12-19 | Agenda centralizada por mercado, aplicación disponible 24 h, noticias antes de apertura, históricos por primera consulta de rueda y análisis por intervalo. | [Controles](fichas/controles.md#agenda-centralizada-por-mercado-i-013) · [ADI](fichas/ADI.md) | Pauta arquitectónica crucial · no definitiva | Verificar disponibilidad de IOL y definir agenda, calendarios y disparadores. |
 
 Agregá las ideas nuevas acá aunque todavía no tengan bloque. Conservá su identificador al agruparlas. La prioridad de trabajo se acuerda por separado del horario de los controles.
