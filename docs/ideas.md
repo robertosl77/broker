@@ -56,4 +56,6 @@ El REA también necesita datos de cuenta y ejecuciones verificadas. Una recomend
 
 | I-026 · 2026-12-19 | Prioridad intradiaria V1, proyecciones separables, estados de calibración y alcance V2. | [Detalle](fichas/motor_decisiones_detalle.md) | Acuerdos de alcance | Formalizar contratos y validar viabilidad. |
 
+| I-027 · 2026-12-19 | Calibración numérica automática, capital V1/V2, conciliación y ventas conjuntas de lotes. | [Detalle](fichas/motor_decisiones_detalle.md) | Acuerdos y pendientes explícitos | Resolver fills, imputación manual y permanencia. |
+
 Agregá las ideas nuevas acá aunque todavía no tengan bloque. Conservá su identificador al agruparlas. La prioridad de trabajo se acuerda por separado del horario de los controles.
