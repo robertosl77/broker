@@ -27,7 +27,9 @@ El REA también necesita datos de cuenta y ejecuciones verificadas. Una recomend
 | I-005 · 2026-12-19 | Revisar la restricción inicial si aumenta la frecuencia de análisis. | [Controles](fichas/controles.md) | Propuesta | Evaluar intervalos de cinco minutos sin cambiar todavía las reglas. |
 | I-006 · 2026-12-19 | Interpretar los resultados de Python con IA local sin pago por token. | [Estrategias](fichas/estrategias.md) | Rol definido | Precisar el modelo para Ollama y las reglas de cada estrategia. |
 | I-007 · 2026-12-19 | Buscar noticias nacionales e internacionales con Gemini a intervalos configurables. | [Noticias](fichas/noticias.md) | Propuesta | Validar cuotas y búsqueda web. |
-
 | I-008 · 2026-12-19 | Entregar al nivel dos un grafo de noticias con impactos directos e indirectos, positivos o negativos. | [Noticias](fichas/noticias.md) · [Estrategias](fichas/estrategias.md) · [ADI](fichas/ADI.md) | Requisito aprobado · sin priorizar | Definir el grafo al abordar Noticias. |
+
+| I-009 · 2026-12-19 | Incorporar contexto anual configurable a la proyección intradiaria del nivel dos. | [ADI](fichas/ADI.md) · [Estrategias](fichas/estrategias.md) | Requisito aprobado · sin priorizar | Definir técnicas por horizonte y calibración. |
+| I-010 · 2026-12-19 | Normalizar curvas históricas por eventos corporativos antes de entregarlas al nivel dos. | [ADI](fichas/ADI.md#contexto-histórico-y-normalización) | Requisito aprobado · sin priorizar | Definir proveedor, ajustes y ubicación del componente. |
 
 Agregá las ideas nuevas acá aunque todavía no tengan bloque. Conservá su identificador al agruparlas. La prioridad de trabajo se acuerda por separado del horario de los controles.
