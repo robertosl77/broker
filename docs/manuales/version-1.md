@@ -6,6 +6,10 @@
 
 Primera entrega ejecutable con datos ficticios. Sirve para comprobar acceso privado, navegación del REA al ADI, gráficos, historial, agenda y pausa persistente. **No envía órdenes ni recibe datos reales.** El motor arranca pausado en la primera instalación. El rótulo «Simulación» identifica escenarios de prueba, no un simulador validado de mercado.
 
+## Arranque diario en Windows
+
+Después de instalar y configurar el acceso, ejecutá [scripts/iniciar.bat](../../scripts/iniciar.bat) y abrí http://localhost:8000. El [lanzador](../../scripts/iniciar.py) inicia la API con el panel compilado y el motor en una sola consola. Ctrl+C detiene ambos procesos. No inicies también las consolas manuales descritas más abajo. Si configuraste las variables en una sesión de PowerShell, ejecutá el BAT desde esa misma sesión. Ver [AYUDA.txt](../../scripts/AYUDA.txt) y [tarea #17](https://github.com/robertosl77/broker/issues/17).
+
 ## Instalación nativa
 
 Usar Python 3.12, Node.js 24 y npm. Abrir PowerShell en la raíz del repositorio. No se necesita Docker. Para PostgreSQL usar una base vacía y exclusiva de prueba con permisos de creación de tablas. Proporcionar la URL de SQLAlchemy con el controlador postgresql+psycopg mediante la variable privada BROKER_DEMO_DB en ambos procesos y durante la instalación. Sin esa variable se usa SQLite en broker-demo.db junto al código, excluido de Git.

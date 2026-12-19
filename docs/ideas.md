@@ -91,6 +91,7 @@ El REA también necesita datos de cuenta y ejecuciones verificadas. Una recomend
 | I-051 · 2026-12-19 | Restringir el acceso por cuenta de Google y prever conexiones individuales. | [Acceso](fichas/acceso.md) | Requisito V1 · multiusuario futuro | [Tarea #13](https://github.com/robertosl77/broker/issues/13) · Validar permisos y autonomía. |
 | I-052 · 2026-12-19 | Comenzar el desarrollo de Broker V1 desde develop. | [Primer arranque](manuales/version-1.md) | Inicio autorizado · primera entrega | [Tarea #15](https://github.com/robertosl77/broker/issues/15) · Integrar proveedores en etapas posteriores. |
 | I-053 · 2026-12-19 | Esperar la aprobación explícita de cada rama antes del pase a develop. | [Entrega](procedimientos/entrega.md) | Vigente | Presentar la rama al titular antes del PR. |
+| I-054 · 2026-12-19 | Unificar el arranque local en Windows. | [Ayuda](../scripts/AYUDA.txt) | Implementado en version-1 | [Tarea #17](https://github.com/robertosl77/broker/issues/17) · Verificar doble clic en Windows 11. |
 
 Agregá las ideas nuevas acá aunque todavía no tengan bloque. Conservá su identificador al agruparlas. La prioridad de trabajo se acuerda por separado del horario de los controles.
 

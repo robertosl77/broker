@@ -258,3 +258,7 @@ El titular autorizó iniciar la aplicación en la rama version-1 desde develop. 
 ## I-053 · 2026-12-19 · Aprobación de la rama antes de integrar
 
 El titular aclaró que la autonomía para gestionar el pase a `develop` comienza cuando aprueba explícitamente la rama de trabajo. Autorizar el desarrollo, las pruebas o el registro de cambios no equivale a aprobar la rama. Hasta recibir esa instrucción, conservar los cambios en la rama y detenerse antes del PR. Esta decisión reemplaza I-047 y mantiene el control exclusivo del titular sobre `main`. Ver [procedimiento de entrega](procedimientos/entrega.md).
+
+## I-054 · 2026-12-19 · Arranque local unificado
+
+El titular solicitó concentrar la ejecución y la ayuda en scripts desde la raíz. [iniciar.bat](../scripts/iniciar.bat) usa el entorno de instalación y coordina el panel compilado, la API y el motor local. El [recordatorio](../scripts/AYUDA.txt) conserva las instrucciones para ejecutar por separado. La agenda sigue siendo independiente de la sesión del navegador. No cambia el modo de demostración.

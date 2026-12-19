@@ -1,0 +1,72 @@
+BROKER V1 | Windows 11 | Datos de demostración
+
+ARRANQUE DIARIO
+1. Hacé doble clic en scripts\iniciar.bat.
+2. Cuando aparezca "Panel y API", abrí http://localhost:8000 en el navegador.
+3. Dejá la consola abierta. En la primera instalación el motor está en pausa.
+   Usá "Reanudar Broker" para habilitar la agenda de prueba si corresponde.
+
+El BAT ubica la raíz del proyecto, verifica la instalación, inicializa la base
+si hace falta y conserva la pausa y el historial. Inicia la API, el frontend
+compilado y el motor. FastAPI sirve la web y la API por el mismo puerto.
+No hace falta ejecutar npm en cada arranque. No hay órdenes reales.
+
+PRIMERA VEZ
+Instalá Python 3.12 con el lanzador py y Node.js 24 con npm.
+Abrí PowerShell en la raíz del repositorio (donde está instalar.ps1).
+Ejecutá una vez:
+
+    .\instalar.ps1
+
+Para usar PostgreSQL en vez de la base SQLite local, configurá BROKER_DEMO_DB
+antes de instalar y usá el mismo valor al arrancar. Consultá el manual
+docs\manuales\version-1.md para instalación manual y acceso con Google.
+
+ACCESO PRIVADO
+El panel requiere BROKER_GOOGLE_CLIENT_ID y BROKER_GOOGLE_SUB. El segundo
+valor es el identificador verificado del titular, no su correo. No guardes
+credenciales en el BAT ni en este archivo. Si definiste las variables solo
+en PowerShell, ejecutá el BAT desde esa misma consola en la raíz:
+
+    $env:BROKER_GOOGLE_CLIENT_ID = Read-Host 'ID de cliente web'
+    $env:BROKER_GOOGLE_SUB = Read-Host 'Identificador del titular'
+    $env:BROKER_ORIGIN = 'http://localhost:8000'
+    .\scripts\iniciar.bat
+
+Para usar doble clic, las variables deben estar disponibles en el entorno
+de Windows desde el que abrís el BAT. Sin ellas el acceso permanece cerrado.
+
+CÓMO DETENERLO
+Ctrl+C en la consola del BAT detiene la API, el panel y el motor que inició.
+Si Windows pregunta si querés terminar el proceso por lotes, confirmá.
+Cerrar el navegador o salir de la cuenta no detiene la agenda. Para que el
+próximo arranque quede en pausa, primero usá "Pausar Broker" en la web.
+
+EJECUCIÓN MANUAL POR SEPARADO
+Usá esta alternativa solo con el BAT detenido. Desde la raíz del proyecto,
+con las mismas variables y después de instalar, ejecutá en PowerShell:
+
+    .\.venv\Scripts\python.exe -m backend.store
+
+Consola 1, backend y frontend compilado:
+
+    .\.venv\Scripts\python.exe -m uvicorn backend.api:create_app --factory --host 127.0.0.1 --port 8000
+
+Consola 2, motor independiente:
+
+    .\.venv\Scripts\python.exe -m backend.worker
+
+Para detener la ejecución manual usá Ctrl+C en cada consola.
+
+PROBLEMAS HABITUALES
+- Falta .venv o faltan dependencias: ejecutá .\instalar.ps1 desde la raíz.
+- Falta el panel o cambió el código del frontend: detené Broker y ejecutá
+  estos comandos en la raíz antes de volver a iniciar:
+
+    npm.cmd --prefix frontend ci
+    npm.cmd --prefix frontend run build
+
+- Puerto 8000 ocupado: comprobá si Broker ya está abierto. No inicies otro
+  motor. Si hay otro programa en ese puerto, resolvé el conflicto primero.
+- Sin señal del motor: revisá la consola y la conexión a la base de datos.
+- Si el BAT se detiene con un error, leé el mensaje antes de cerrar la ventana.
