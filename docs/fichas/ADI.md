@@ -22,6 +22,16 @@ Aplicar el protocolo 3.A a 3.Q en la última hora y desde la apertura cuando cor
 
 Para cada herramienta indicar el motivo y el estado: aplica, en formación, no aplica con datos suficientes o no evaluable por falta de datos. Mantener el minigráfico de pendientes. Graficar las señales relevantes detectadas o en formación sobre la curva real con niveles, horas, volumen o indicador y leyenda. Contrastar las señales antes de proyectar. Guardar el corte para la [calibración](calibracion.md).
 
+## Técnicas en Python
+
+[Decisión del 19/12/2026](../decisiones.md) · [Calibración](calibracion.md)
+
+Cada técnica recibe la curva y sus parámetros mediante una interfaz común, independiente de la empresa y del instrumento. Devuelve un JSON con el estado, los resultados, la justificación, los datos para graficar y la información de auditoría. La técnica aporta evidencia para la proyección. No emite órdenes.
+
+La configuración permite registrar un módulo nuevo una vez implementado y activar o desactivar cada técnica por separado. En cada ejecución se invocan únicamente las habilitadas. Por ejemplo, si en la revisión se decide desactivar ruptura de resistencia, pendientes puede seguir ejecutándose sin cambios.
+
+Para poder reconstruir el análisis, conservar la configuración vigente en cada corte, las versiones, los parámetros y la referencia a los datos originales. Una técnica deshabilitada figura como omitida por configuración. No se le asigna el estado «No aplica», que requiere haber evaluado la curva.
+
 ## Ideas, dudas y prioridades
 
 [I-002](../ideas.md#registro-de-ideas) · Sin priorizar. Pregunta para revisión: ¿Quién valida un análisis cuando faltan datos del corte?
