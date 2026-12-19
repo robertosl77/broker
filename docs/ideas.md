@@ -89,6 +89,7 @@ El REA también necesita datos de cuenta y ejecuciones verificadas. Una recomend
 | I-049 · 2026-12-19 | Alternar entre línea y velas por instrumento. | [Maquetado](fichas/maquetado.md) | Propuesta V2 · sin priorizar | Verificar cobertura OHLC y conservar marcas y corte. |
 | I-050 · 2026-12-19 | Automatizar la jornada sin sesión y permitir pausa global. | [Orquestador](fichas/orquestador.md) | Definición funcional registrada | [Tarea #11](https://github.com/robertosl77/broker/issues/11) · Probar calendario, pausa y recuperación al implementar. |
 | I-051 · 2026-12-19 | Restringir el acceso por cuenta de Google y prever conexiones individuales. | [Acceso](fichas/acceso.md) | Requisito V1 · multiusuario futuro | [Tarea #13](https://github.com/robertosl77/broker/issues/13) · Validar permisos y autonomía. |
+| I-052 · 2026-12-19 | Comenzar el desarrollo de Broker V1 desde develop. | [Primer arranque](manuales/version-1.md) | Inicio autorizado · primera entrega | [Tarea #15](https://github.com/robertosl77/broker/issues/15) · Integrar proveedores en etapas posteriores. |
 
 Agregá las ideas nuevas acá aunque todavía no tengan bloque. Conservá su identificador al agruparlas. La prioridad de trabajo se acuerda por separado del horario de los controles.
 
