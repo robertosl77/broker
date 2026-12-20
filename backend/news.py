@@ -908,6 +908,13 @@ def research_log(flow, task, now, row, outcome):
 # los eventos corporativos permanecen pendientes y no se ajusta ninguna serie.
 CORPORATE_RECORDS = None
 AUTHORIZED_SOURCES = frozenset()
+# Calendario de mercado: lo provee IOL (aún no integrado). Una función fecha -> bool.
+# Mientras sea None solo se excluyen sábados y domingos; los feriados no se conocen.
+MARKET_CALENDAR = None
+
+
+def market_day(day):
+    return MARKET_CALENDAR(day) if MARKET_CALENDAR else day.weekday() < 5
 
 
 def research_universe():
@@ -954,7 +961,7 @@ def run_due(db, account, now):
     real = time.time_ns() // 1_000_000
     if current["status"] != "running" and 0 <= real - current["at"] < TASK_GAP_MS:
         return None  # respetar el ritmo del proveedor central
-    allowed = now.weekday() < 5 and NEWS[0] <= minute(now) < NEWS[-1] + 60
+    allowed = market_day(now.date()) and NEWS[0] <= minute(now) < NEWS[-1] + 60
     holdings, watchlist = research_universe()
     ran = run_research_cycle(db, account, now, holdings, watchlist, [],
                              incremental_allowed=allowed)
@@ -1020,6 +1027,11 @@ def startup_state(c, account, now):
     return _startup_view(coverage, previous,
                          coverage["status"] == "complete" or inherited,
                          paused, session_day)
+
+
+def startup_authorized(c, account, now):
+    """Compuerta I-040 para la simulación y el motor: cobertura completa o brecha aceptada."""
+    return startup_state(c, account, now)["authorized"]
 
 
 def startup_decision(db, account, now, decision=None, acknowledged_missing=None):

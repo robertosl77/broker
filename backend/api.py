@@ -458,6 +458,14 @@ def create_app(db=None, verifier=verify):
         with exclusive(db, account_id) as (c, row):
             if row["revision"] != body.revision:
                 raise HTTPException(409)
+            if (
+                not body.paused
+                and row["paused"]
+                and active_run(c, account_id)
+                and not news.startup_authorized(c, account_id, datetime.now(ZONE))
+            ):
+                # I-040: la simulación no se reanuda sin confirmar el faltante de noticias.
+                raise HTTPException(409, detail="news-startup")
             if body.paused != row["paused"]:
                 c.execute(
                     state.update()

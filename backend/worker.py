@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
-from .news import run_due
+from .news import run_due, startup_authorized
 from .simulation import active_run, advance
 from .store import accounts, connect, exclusive, state
 
@@ -30,7 +30,7 @@ def slot(now):
     return local.replace(minute=local.minute // 10 * 10).strftime("%Y-%m-%d %H:%M")
 
 
-def tick(db, now, account_id):
+def tick(db, now, account_id, news_gate=None):
     with exclusive(db, account_id) as (c, row):
         c.execute(
             state.update()
@@ -40,6 +40,8 @@ def tick(db, now, account_id):
         run = active_run(c, account_id)
         if row["paused"] or not run:
             return False
+        if news_gate is False:
+            return False  # I-040: sin noticias del día anterior confirmadas no avanza
         return advance(c, run, now)
 
 
@@ -56,7 +58,9 @@ def run():
             now = datetime.now(ZONE)
             for account_id in ids:
                 try:
-                    tick(db, now, account_id)
+                    with db.connect() as c:
+                        gate = startup_authorized(c, account_id, now)
+                    tick(db, now, account_id, news_gate=gate)
                     if account_id not in jobs or jobs[account_id].done():
                         if account_id in jobs:
                             jobs[account_id].result()

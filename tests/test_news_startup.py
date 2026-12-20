@@ -1,6 +1,6 @@
 """I-040: confirmación excepcional de inicio por falta de cobertura de noticias."""
 
-from datetime import timedelta
+from datetime import date, timedelta
 
 import pytest
 import sqlalchemy as sa
@@ -126,3 +126,27 @@ def test_startup_api_is_scoped_and_checks_the_shown_gap(api, db, account):
     assert not api.get("/api/news/startup").json()["authorized"]
     del api.headers["X-Broker-Account"]
     assert api.get("/api/news/startup").status_code == 409
+
+
+def test_simulation_does_not_resume_or_advance_without_news_confirmation(api, db, account):
+    from test_broker import seed_run
+
+    from backend.worker import tick
+
+    seed_run(db, account, now(21, 10, 0))
+    body = {"paused": False, "revision": 0}
+    refused = api.post("/api/control", json=body)
+    assert refused.status_code == 409 and refused.json()["detail"] == "news-startup"
+    gap = api.get("/api/news/startup").json()["missing"]
+    api.post("/api/news/startup", json={"decision": "continue", "missing": gap})
+    assert api.post("/api/control", json=body).status_code == 200
+    # Con la compuerta cerrada el worker no avanza cortes; abierta, sí.
+    assert not tick(db, now(21), account, news_gate=False)
+    assert tick(db, now(21), account, news_gate=True)
+
+
+def test_market_calendar_is_externalized_to_the_provider(monkeypatch):
+    saturday, monday = date(2026, 12, 19), date(2026, 12, 21)
+    assert not news.market_day(saturday) and news.market_day(monday)
+    monkeypatch.setattr(news, "MARKET_CALENDAR", lambda day: day != monday)
+    assert not news.market_day(monday) and news.market_day(date(2026, 12, 22))

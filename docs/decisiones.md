@@ -304,18 +304,56 @@ Roberto reemplaza el alta individual de Gemini de I-060 por conexiones centrales
 
 El titular descarta la prioridad, el respaldo automático, la activación opcional y el nombre manual de conexiones de I-061. Broker configura un proveedor central a la vez mediante proveedor, API key cifrada y modelo elegido del catálogo del proveedor (patrón de LibreriaIngles). Cambiar significa reemplazar o eliminar la conexión existente. La configuración permanece en el administrador, no en cada usuario. Se revoca el concepto de grafo global: cada cuenta tiene grafo aislado, y su universo debe provenir de las empresas/sectores que siga; mientras no exista ese catálogo, el simulador consulta los cinco instrumentos de prueba. No se reutiliza el grafo histórico compartido. El bloqueo común controla concurrencia, no el contenido. Ver [manual](manuales/noticias.md).
 
-## I-011 · 2026-12-20 · Detalles técnicos resueltos en desarrollo (pendientes de validación)
+## I-011 · 2026-12-20 · Decisiones tomadas fuera de las bases durante la implementación del grafo
 
-La [auditoría](fichas/revision_grafo_noticias_v1.md) delega a desarrollo las ventanas, la relevancia, las cuotas y la vigencia sin cambiar decisiones funcionales. Se resolvieron así, a la espera de la validación del titular; ninguno altera una regla funcional previa:
+La [auditoría](fichas/revision_grafo_noticias_v1.md) delega a desarrollo ventanas, relevancia, cuotas y vigencia, sin cambiar decisiones funcionales. Todo lo siguiente se decidió sin estar escrito en las bases. Se registra para validación; si el titular lo rechaza, se revierte. Ver [manual](manuales/noticias.md#i-011--investigación-histórica-e-incremental-cobertura-y-confirmación-de-inicio).
 
-- **Ventanas históricas de un mes**, como el ejemplo de la base. Las novedades se agrupan por intervalo desde la última ventana planificada de cada instrumento.
-- **El histórico se planifica una sola vez por instrumento** al darlo de alta; el tiempo posterior lo cubre el flujo incremental. Así no se duplican consultas.
-- **Ritmo:** una tarea por vez, con 60 s mínimos entre consultas al proveedor central. Las novedades van antes que el histórico. La proporción 70/30 sigue siendo solo ilustrativa.
-- **Búsqueda sin novedades:** cubre su ventana solo si el proveedor comprobó que ejecutó la búsqueda; sin esa prueba cuenta como fallo.
-- **Confirmación de inicio:** el faltante exigido es el día anterior completo, por instrumento del universo activo.
-- **Identidad del instrumento:** hasta que exista el catálogo, se resuelve por coincidencia del nombre del catálogo de prueba con el de una entidad empresa, y la inferencia se declara como limitación.
-- **Eventos corporativos:** registro append-only; solo un proveedor autorizado independiente verifica. Dividendos siguen sin regla.
-- La pausa global no detiene la investigación de noticias, porque no emite órdenes.
+### Confirmadas por el titular el 20/12/2026
 
-Ver [manual](manuales/noticias.md#i-011--investigación-histórica-e-incremental-cobertura-y-confirmación-de-inicio).
+1. **La confirmación de inicio de I-040 también frena la simulación.** No se puede reanudar una simulación mientras falte confirmar el faltante de noticias del día anterior, y el worker no avanza cortes si la compuerta se cierra. La pausa manual sigue siendo independiente.
+2. **Los feriados de mercado se externalizan a IOL.** Broker no mantiene una lista propia. Hasta integrar IOL solo se excluyen sábados y domingos y se declara que los feriados no se conocen (`MARKET_CALENDAR`, vacío). El calendario ficticio del simulador (`BROKER_DEMO_HOLIDAYS`) queda solo para la demo.
 
+### Pendientes de validación
+
+**Cola y planificación**
+3. Ventanas históricas de un mes (13 por instrumento; 65 para los cinco de prueba), tomando el ejemplo de la base.
+4. El histórico se planifica una sola vez por instrumento al darlo de alta. El tiempo posterior lo cubre el flujo incremental, que planifica desde la última ventana ya planificada hasta el corte.
+5. Las novedades se planifican cuando transcurre el intervalo configurado (60 minutos, `BROKER_NEWS_INCREMENTAL_MINUTES`).
+6. Se ejecuta una tarea por vez, con 60 segundos mínimos entre consultas al proveedor (`BROKER_NEWS_TASK_GAP_SECONDS`). Las novedades van antes que el histórico. La proporción 70/30 sigue siendo ilustrativa.
+7. Las novedades se ejecutan solo en la ventana horaria de la agenda de noticias (días hábiles); el histórico avanza a cualquier hora, incluida la noche y el fin de semana. Los intervalos de fin de semana se planifican y se recuperan en la primera ventana hábil.
+8. Prioridad de ámbitos: posiciones, seguimiento y contexto. Hoy no hay posiciones reales: los cinco instrumentos de prueba son seguimiento y no hay ámbitos de contexto. Los sectores salen de las relaciones del resultado.
+9. Reintentos: cuota o credenciales 60 minutos; red o error 5 minutos; asignación vencida a los 15 minutos.
+10. La pausa global no detiene la investigación de noticias, porque no emite órdenes.
+
+**Cobertura**
+11. Una búsqueda sin hallazgos cubre su ventana solo si el proveedor prueba que la ejecutó (`webSearchQueries` en Gemini, `web_search_call` completado en OpenAI, `web_search_tool_result` sin error en Anthropic). Sin esa prueba cuenta como fallo.
+12. Un resultado sin hechos no publica un grafo vacío: la versión se archiva y la cobertura consta en las tareas.
+13. La agenda de noticias muestra OK solo con todas las ventanas planificadas completadas y cobertura reciente; «reciente» significa dentro de dos intervalos incrementales (120 minutos). Con fallidas muestra advertencia y con pendientes, en curso.
+14. La consulta manual del administrador sigue siendo general (sin ámbito) y no acredita cobertura.
+
+**Contrato de datos**
+15. Se amplió lo que se pide al modelo: `sourceDates` (fecha de publicación declarada por la fuente), vigencia y confirmación en relaciones, y `corporateEvents`. Todos son opcionales; si faltan quedan desconocidos.
+16. La fecha de publicación solo se registra si es válida y no futura. Una fecha distinta para la misma fuente se conserva como `otherPublishedAt`.
+17. Relaciones con vigencia o confirmación distintas no se fusionan.
+18. Los candidatos de eventos corporativos inválidos (factor, fechas o tipo) se descartan sin invalidar el resto del grafo. Solo se admiten split y contrasplit; los dividendos siguen sin regla.
+
+**I-040**
+19. El faltante exigido es el **día anterior completo** (00:00 a 00:00 hora de Argentina), por instrumento del universo activo.
+20. El estado de la confirmación se consulta sin efectos secundarios; solo la respuesta o la recuperación escriben. La respuesta debe incluir la brecha que se mostró; si cambió, se rechaza.
+21. El estado `newsGateOpen` queda para que lo consuma el motor, que todavía no existe.
+
+**Subgrafo y contexto para niveles 2 y 3**
+22. Identidad del instrumento: coincidencia de todas las palabras del nombre del catálogo de prueba, o del símbolo, con una entidad de tipo empresa. La inferencia se declara como limitación.
+23. El día del corte se calcula en hora de Argentina, no en UTC.
+24. Relaciones y nodos vencidos al corte no se entregan; los de vigencia futura ya conocida se marcan `notYetEffective`.
+25. Se agregó una huella del conocimiento entregado y `needs_recalculation`, que informa si una incorporación o corrección posterior lo cambió. No cancela nada: decide el nivel 3.
+26. El contexto declara como limitación los rumores, estimaciones e impactos, la ausencia de versión y los eventos sin verificar.
+
+**Eventos corporativos**
+27. Registro append-only, con estados pendiente, verificado, conflicto y sin resolver (instrumento fuera del catálogo).
+28. La curva no se da por normalizada mientras haya un evento sin verificar con fecha efectiva ya cumplida. Un evento futuro se informa pero no la bloquea.
+29. La verificación usa un proveedor de registros inyectable (`CORPORATE_RECORDS`) y fuentes autorizadas (`AUTHORIZED_SOURCES`). Mientras no exista el adaptador de IOL todo queda pendiente.
+
+**Registro y pantalla**
+30. Formato del log I-041 para investigación: flujo, ámbito, ventana, corte, proveedor y modelo, resultado. Sin credenciales.
+31. Interfaz: aviso de confirmación dentro del panel de Grafo de noticias, cobertura por instrumento dentro de cada flujo, y brechas agrupadas por intervalo. No se rediseñó el visor.

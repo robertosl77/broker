@@ -112,6 +112,15 @@ def seed_run(db, account, real=None):
         return sim_start(c, account, time(10, 0), real)
 
 
+def allow_news(client):
+    """Responder «Continuar» al aviso I-040 con la brecha que muestra el servidor."""
+    gap = client.get("/api/news/startup").json()["missing"]
+    response = client.post(
+        "/api/news/startup", json={"decision": "continue", "missing": gap}
+    )
+    assert response.status_code == 200
+
+
 def test_pause_and_resume(api, db):
     account = login(api)
     seed_run(db, account, now(21, 10, 0))
@@ -123,6 +132,9 @@ def test_pause_and_resume(api, db):
         ).status_code
         == 403
     )
+    # I-040: sin confirmar las noticias del día anterior la simulación no se reanuda.
+    assert api.post("/api/control", json=body).status_code == 409
+    allow_news(api)
     assert api.post("/api/control", json=body).status_code == 200
     assert api.post("/api/control", json=body).status_code == 409
     api.post("/api/logout")
@@ -197,6 +209,7 @@ def test_two_users_isolated(db, monkeypatch):
         seed_run(db, aid, now(21, 10, 0))
         assert a.get("/api/status").json()["email"] == "alice@example.test"
         assert b.get("/api/status").json()["email"] == "bob@example.test"
+        allow_news(a)
         assert (
             a.post("/api/control", json={"paused": False, "revision": 0}).status_code
             == 200
@@ -375,6 +388,7 @@ def test_virtual_clock_weekend_and_progress(api, db):
         "/api/cut", params={"stamp": first_stamp, "runId": run["id"]}
     ).json()
     assert all(x["preopen"] for x in first["assets"])
+    allow_news(api)
     assert (
         api.post("/api/control", json={"paused": False, "revision": 0}).status_code
         == 200
@@ -455,6 +469,7 @@ def test_close_and_calibration_are_not_real_executions(api, db):
     account = login(api)
     real = now(20, 22, 0)
     run = seed_run(db, account, real)
+    allow_news(api)
     assert (
         api.post("/api/control", json={"paused": False, "revision": 0}).status_code
         == 200

@@ -1054,6 +1054,10 @@ function App() {
         await api("logout", {}, status.accountContext);
         clear();
       } else {
+        if (status.paused && status.simulation && status.news.startup && !status.news.startup.authorized) {
+          msg("Faltan las noticias del día anterior. Respondé el aviso en Grafo de noticias para reanudar.");
+          return;
+        }
         await api("control", {
           paused: !status.paused,
           revision: status.revision,

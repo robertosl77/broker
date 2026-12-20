@@ -75,7 +75,7 @@ Tareas [#22](https://github.com/robertosl77/broker/issues/22) a [#33](https://gi
 ### Cómo funciona
 
 1. **Alta del universo.** Por cada instrumento nuevo se planifica una sola vez el histórico de 12 meses en ventanas de un mes (13 por instrumento; 65 para los cinco de prueba). Esa planificación no se repite y no se reconstruye lo ya investigado.
-2. **Novedades.** Cuando transcurre el intervalo configurado (60 minutos) se planifica por instrumento la ventana desde su última ventana planificada hasta ahora. Las novedades se ejecutan primero, dentro de la ventana de la agenda de noticias de días hábiles, y no esperan al histórico. Los fines de semana no inventan un horario: el intervalo queda planificado y se recupera en la primera ventana hábil. Los feriados de mercado todavía no se distinguen (el calendario real depende de IOL).
+2. **Novedades.** Cuando transcurre el intervalo configurado (60 minutos) se planifica por instrumento la ventana desde su última ventana planificada hasta ahora. Las novedades se ejecutan primero, dentro de la ventana de la agenda de noticias de días hábiles, y no esperan al histórico. Los fines de semana no inventan un horario: el intervalo queda planificado y se recupera en la primera ventana hábil. Los feriados de mercado se tomarán del calendario de IOL; hasta integrarlo no se distinguen.
 3. **Histórico.** Avanza de a una tarea, fuera de rueda también, respetando una espera mínima entre consultas al proveedor central. Una cuota agotada espera 60 minutos, una falla de red 5 minutos; la tarea fallida vuelve a la cola sin duplicarse y sin contarse como cubierta.
 4. **Cobertura.** Solo una tarea completada con su versión del grafo cubre su ventana. Una búsqueda cuya ejecución comprobó el proveedor y no halló novedades cubre la ventana; una consulta fallida o sin prueba de búsqueda deja el intervalo desconocido. Reutilizar un grafo nunca acredita cobertura.
 5. **Baja y alta.** Dar de baja un instrumento detiene su investigación pero conserva todo lo aprendido. Si vuelve, se retoma lo pendiente.
@@ -91,7 +91,9 @@ Al iniciar la jornada se verifica que el **día anterior completo** tenga cobert
 - Responder nunca levanta la **pausa manual**.
 - Rutas: `GET /api/news/startup` y `POST /api/news/startup` (la respuesta incluye la brecha mostrada).
 
-Mientras no exista el motor de decisiones, el estado `newsGateOpen` queda disponible para que lo consuma el nivel 3; hoy no bloquea la simulación.
+**Simulación:** mientras el aviso esté sin responder no se puede **Reanudar** (el servidor responde 409 y el panel lo explica) y el worker no avanza cortes. El estado `newsGateOpen` queda para el motor de decisiones, que todavía no existe.
+
+**Feriados:** los provee IOL (`MARKET_CALENDAR`, aún sin integrar). Hasta entonces solo se excluyen sábados y domingos.
 
 ### Consulta para los niveles 2 y 3
 
@@ -115,7 +117,7 @@ Los splits y contrasplits anunciados en las noticias entran a un registro versio
 3. En **Grafo de noticias → Configurar IA**, guardar proveedor, clave y modelo si todavía no están.
 4. Abrir **Grafo de noticias**. Con una cuenta sin cobertura aparece «Faltan las noticias del día anterior» con los cinco instrumentos.
 5. Esperar unos minutos con Broker en ejecución. En **Carga histórica** el contador sube («n de 65 tareas») y cada instrumento muestra hasta dónde está cubierto.
-6. Pulsar **Continuar** en el aviso. Cambia a «continúa con noticias incompletas» y la pausa manual no cambia.
+6. En una simulación pausada, intentar **Reanudar** con el aviso sin responder: no reanuda y explica el motivo. Pulsar **Continuar** en el aviso: cambia a «continúa con noticias incompletas», la pausa manual no cambia y ahora sí se puede reanudar.
 7. Repetir con otra jornada o cuenta usando **No continuar**: el aviso permanece y no se habilita nada.
 8. Seleccionar un nodo del grafo. Verificar fecha del hecho, vigencia, confirmación, fuentes y la publicación declarada o «Desconocida».
 9. Forzar una falla (clave inválida o sin conexión): la agenda muestra «ventanas fallidas» y no «OK».
@@ -124,5 +126,5 @@ Los splits y contrasplits anunciados en las noticias entran a un registro versio
 ### Límites conocidos
 
 - La consulta real con grounding de cada proveedor y su comportamiento con el modelo elegido requieren una prueba controlada con clave real (ninguna prueba automática consume cuota).
-- El motor Ollama, el adaptador de IOL y el normalizador anual no existen todavía; sus contratos de entrada están listos.
+- El motor Ollama, el adaptador de IOL (incluido su calendario de feriados) y el normalizador anual no existen todavía; sus contratos de entrada están listos.
 - `tests/test_panel.py` falla en este entorno antes y después de estos cambios (cantidad de marcadores del gráfico de precios); no está relacionado con noticias.
