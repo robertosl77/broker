@@ -828,7 +828,19 @@ function newsKind(kind:string) {
   return newsKinds[kind] || newsKinds.contexto;
 }
 const artDate = (ms:number) => new Date(ms).toLocaleString("es-AR",{timeZone:"America/Argentina/Buenos_Aires",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
-function StartupNotice({startup, context, refresh}: {startup:NewsStartup; context:string; refresh:()=>Promise<void>}) {
+function FlowDetails({flow, news}: {flow:"historical"|"incremental"; news:NewsState}) {
+  const r=news.research?.flows[flow];
+  if(!r) return null;
+  return <details>
+    <summary>{flow==="historical"?"Carga histórica":"Actualización incremental"}: {r.planned ? r.completed+" de "+r.planned+" tareas" : (flow==="incremental"&&news.schedule?.nextPlanning ? "se planifica "+artDate(news.schedule.nextPlanning)+" ART" : "aún sin tareas")}</summary>
+    {r.planned>0 && <progress aria-label="Tareas completadas" max={r.planned} value={r.completed}/>}
+    <p className="sub">Avance de tareas registradas; no acredita cobertura total del universo. {r.lastSuccessfulAt ? "Última cobertura exitosa: "+artDate(r.lastSuccessfulAt)+" ART." : "Sin cobertura exitosa todavía."}{r.failed ? " Fallidas: "+r.failed+"." : ""}</p>
+    <ul className="news-scopes">{(news.research!.scopes||[]).filter(sc=>sc.flow===flow).map(sc=><li key={sc.scopeKind+sc.scopeKey}>{sc.scopeKey}: {sc.completed} de {sc.planned}{sc.latestCoveredEnd ? " · cubierto hasta "+artDate(sc.latestCoveredEnd)+" ART" : " · sin cobertura"}</li>)}</ul>
+    <ul>{r.missing.map((m,i)=><li key={i}>{m.scopeKind}: {m.scopeKey} · {new Date(m.start).toISOString()} – {new Date(m.end).toISOString()} · {m.status}</li>)}</ul>
+  </details>;
+}
+
+function StartupNotice({startup, news, context, refresh}: {startup:NewsStartup; news:NewsState; context:string; refresh:()=>Promise<void>}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   if (startup.status === "complete") return null;
@@ -847,6 +859,11 @@ function StartupNotice({startup, context, refresh}: {startup:NewsStartup; contex
     <b>{startup.authorized ? "Jornada "+startup.sessionDay+": continúa con noticias incompletas" : "Faltan las noticias del día anterior"}</b>
     <p>Sin cobertura verificada en {scopes.length} instrumento(s): {scopes.join(", ")||"universo desconocido"}. {startup.authorized ? "La respuesta vale solo para esta jornada y este faltante; se revalida si se recupera la cobertura." : "¿Querés continuar esta jornada con la información disponible?"}</p>
     <ul>{gaps.map((g,i)=><li key={i}>{artDate(g.start)} – {artDate(g.end)} ART · {g.keys.join(", ")}</li>)}</ul>
+    {news.research?.flows.historical?.planned ? <>
+      <progress aria-label="Avance de la carga histórica" max={news.research!.flows.historical.planned} value={news.research!.flows.historical.completed}/>
+      <FlowDetails flow="historical" news={news}/>
+      <small>La carga histórica cubre este faltante: cuando termina, el aviso desaparece solo.</small>
+    </> : null}
     {startup.manualPaused && <small>Broker sigue en pausa manual; esta respuesta no la levanta.</small>}
     {!startup.authorized && <div className="news-startup-actions">
       <button type="button" className="on" disabled={busy} onClick={()=>void answer("continue")}>Continuar</button>
@@ -927,19 +944,10 @@ function NewsPanel({status, refresh}: {status:Status; refresh:()=>Promise<void>}
       <progress aria-label="Etapas completadas del grafo" max={progress.total} value={progress.completed}/>
       <small>{progress.completed} de {progress.total} etapas completadas. El tiempo de respuesta depende del proveedor.</small>
     </div> : (status.news.configured||!status.news.canManage)&&<p className={"news-result "+(status.news.status==="warning"?"warning":"")} role="status">{message || status.news.detail}</p>}
-    {status.news.startup && <StartupNotice startup={status.news.startup} context={status.accountContext} refresh={refresh}/>}
+    {status.news.startup && <StartupNotice startup={status.news.startup} news={status.news} context={status.accountContext} refresh={refresh}/>}
     {status.news.schedule && <ScheduleNotice schedule={status.news.schedule} canManage={status.news.canManage} context={status.accountContext} refresh={refresh}/>}
     {status.news.research && <div aria-label="Avance de investigación">
-      {(["historical","incremental"] as const).map(flow=>{
-        const r=status.news.research!.flows[flow];
-        if(!r) return null;
-        return <details key={flow}><summary>{flow==="historical"?"Carga histórica":"Actualización incremental"}: {r.planned ? r.completed+" de "+r.planned+" tareas" : (flow==="incremental"&&status.news.schedule?.nextPlanning ? "se planifica "+artDate(status.news.schedule.nextPlanning)+" ART" : "aún sin tareas")}</summary>
-          {r.planned>0 && <progress aria-label="Tareas completadas" max={r.planned} value={r.completed}/>}
-          <p className="sub">Avance de tareas registradas; no acredita cobertura total del universo. {r.lastSuccessfulAt ? "Última cobertura exitosa: "+artDate(r.lastSuccessfulAt)+" ART." : "Sin cobertura exitosa todavía."}{r.failed ? " Fallidas: "+r.failed+"." : ""}</p>
-          <ul className="news-scopes">{(status.news.research!.scopes||[]).filter(sc=>sc.flow===flow).map(sc=><li key={sc.scopeKind+sc.scopeKey}>{sc.scopeKey}: {sc.completed} de {sc.planned}{sc.latestCoveredEnd ? " · cubierto hasta "+artDate(sc.latestCoveredEnd)+" ART" : " · sin cobertura"}</li>)}</ul>
-          <ul>{r.missing.map((m,i)=><li key={i}>{m.scopeKind}: {m.scopeKey} · {new Date(m.start).toISOString()} – {new Date(m.end).toISOString()} · {m.status}</li>)}</ul>
-        </details>;
-      })}
+      {(["historical","incremental"] as const).filter(f=>!(f==="historical"&&status.news.startup&&status.news.startup.status!=="complete")).map(f=><FlowDetails key={f} flow={f} news={status.news}/>)}
     </div>}
     {g ? <>
       <p className="sub">Última adquisición real: {new Date(g.generatedAt*1000).toLocaleString("es-AR",{timeZone:"America/Argentina/Buenos_Aires"})} ART · {g.model}</p>

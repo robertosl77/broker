@@ -116,7 +116,7 @@ Los splits y contrasplits anunciados en las noticias entran a un registro versio
 2. Iniciar con `scripts\iniciar.bat`, que instala dependencias y compila el panel, e ingresar con la cuenta administradora (`BROKER_AI_ADMIN_EMAILS`).
 3. En **Grafo de noticias → Configurar IA**, guardar proveedor, clave y modelo si todavía no están.
 4. Abrir **Grafo de noticias**. Con una cuenta sin cobertura aparece «Faltan las noticias del día anterior» con los cinco instrumentos.
-5. Esperar unos minutos con Broker en ejecución. En **Carga histórica** el contador sube («n de 65 tareas») y cada instrumento muestra hasta dónde está cubierto.
+5. Esperar unos minutos con Broker en ejecución. Dentro del cuadro del aviso, **Carga histórica** muestra la barra y el contador, que sube («n de 65 tareas») y cada instrumento muestra hasta dónde está cubierto.
 6. En una simulación pausada, intentar **Reanudar** con el aviso sin responder: no reanuda y explica el motivo. Pulsar **Continuar** en el aviso: cambia a «continúa con noticias incompletas», la pausa manual no cambia y ahora sí se puede reanudar.
 7. Repetir con otra jornada o cuenta usando **No continuar**: el aviso permanece y no se habilita nada.
 8. Seleccionar un nodo del grafo. Verificar fecha del hecho, vigencia, confirmación, fuentes y la publicación declarada o «Desconocida».
