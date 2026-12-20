@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 import sqlalchemy as sa
 
 from .scenario import snapshot
+from . import cycle, strategies
 from .store import audit, sim_active, sim_cuts, sim_events, sim_runs
 
 ZONE = ZoneInfo("America/Argentina/Buenos_Aires")
@@ -121,11 +122,9 @@ def store_cut(c, run, now):
         )
     ):
         return False
-    c.execute(
-        sim_cuts.insert().values(
-            run_id=run["id"], stamp=stamp, data=snapshot(stamp, scripted=False)
-        )
-    )
+    data = snapshot(stamp, scripted=False)
+    c.execute(sim_cuts.insert().values(run_id=run["id"], stamp=stamp, data=data))
+    cycle.run_cut(c, run["account_id"], stamp, data, strategies.active(c, run["account_id"]))
     return True
 
 
