@@ -503,6 +503,16 @@ def test_single_news_provider_permissions_and_private_graph(
         encrypted = c.scalars(sa.select(news_connections.c.secret)).all()
         assert len(encrypted) == 1 and secret not in encrypted[0]
     calls = []
+    progress_seen = []
+    active_account = account
+    original_state = news.set_account_state
+
+    def record_state(c, who, **values):
+        original_state(c, who, **values)
+        if who == active_account and values.get("detail") in news.NEWS_STAGES:
+            progress_seen.append(news.public_state(c, who)["progress"])
+
+    monkeypatch.setattr(news, "set_account_state", record_state)
 
     def model(key, prompt, grounded=False, provider="GEMINI", model=None):
         calls.append((provider, grounded))
@@ -533,6 +543,11 @@ def test_single_news_provider_permissions_and_private_graph(
     result = api.post("/api/news/refresh").json()
     assert calls == [("GEMINI", True), ("GEMINI", False)]
     assert result["status"] == "ok" and result["graph"]["provider"] == "GEMINI"
+    assert result["progress"] is None
+    assert progress_seen == [
+        {"completed": i, "total": 3, "stage": stage}
+        for i, stage in enumerate(news.NEWS_STAGES)
+    ]
     entries = api.get("/api/news/connections").json()["connections"]
     assert len(entries) == 1 and entries[0]["status"] == "ok"
     assert "secret" not in entries[0] and secret not in api.get("/api/status").text
@@ -552,6 +567,7 @@ def test_single_news_provider_permissions_and_private_graph(
     monkeypatch.setattr(news, "request_model", fail)
     response = api.post("/api/news/refresh").json()
     assert response["status"] == "warning" and response["graph"] == result["graph"]
+    assert response["progress"] is None
     edit = {
         "id": entries[0]["id"],
         "revision": 0,

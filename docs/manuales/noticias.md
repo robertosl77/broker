@@ -58,3 +58,10 @@ El error local `400 {"detail":"Ingresá una API key válida."}` se producía ant
 El formulario ahora muestra errores de catálogo específicos: rechazo local, permisos o credenciales, cuota, estado HTTP del proveedor, tiempo de espera, TLS o respuesta inesperada. No se muestra el cuerpo crudo del proveedor, solo códigos conocidos y mensajes controlados de Broker. El ancho máximo del formulario es 820 px; proveedor de hasta 200 px, clave con el espacio restante y selector de modelos acotado junto al botón. En móviles los controles se apilan.
 
 Referencia: https://ai.google.dev/gemini-api/docs/api-key y https://ai.google.dev/api/models. Pruebas de integración con claves ficticias con y sin punto y respuesta de proveedor simulada; sin utilizar claves reales. Prueba de navegador agregada (pendiente ejecución debido a que Chromium no dispone de su binario en el entorno de desarrollo).
+
+
+### Visualización y avance del grafo
+
+La actualización muestra tres etapas comprobables por el backend: consulta de fuentes, construcción de nodos y relaciones, y validación. La barra cuenta etapas terminadas, no porcentaje de tiempo ni una estimación inventada del proveedor. El estado se consulta con el refresco periódico existente; si la consulta falla se informa la incidencia y se conserva el grafo anterior. No requiere migración de base.
+
+La fecha de actualización real y el modelo quedan visibles, sin referencias a simulación en el visor. El mismo grafo actual de la cuenta se muestra en ambos modos; eso no autoriza usar información futura como evidencia en una calibración de instantes anteriores. Los colores representan categorías y no recomendaciones: azul empresa, verde noticia/hecho, marrón sector y violeta contexto/otros. Al seleccionar un nodo se destacan únicamente las relaciones directas entrantes y salientes y sus vecinos, sin alterar los colores de categoría. El panel lateral muestra detalle, fuentes y vínculos directos navegables; se elimina la lista duplicada y su área de desplazamiento. La lista global de relaciones y fuentes permanece plegable. No se incorporan reglas de decisión ni se modifican credenciales, estrategias u operaciones.

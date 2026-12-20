@@ -38,7 +38,8 @@ type Cut = {
 };
 type AgendaStep = {key: string; label: string; planned: string; actual: string | null; status: "ok" | "warning" | "error" | "pending" | "running"; detail: string; next: string | null};
 type NewsGraph = {generatedAt:number; model:string; provider?:string; nodes:{id:string; label:string; kind:string; detail:string; sources:number[]}[]; edges:{from:string; to:string; label:string; sources:number[]}[]; sources:{title:string;url:string}[]; evidence:{text:string;sources:number[]}[]};
-type NewsState = {canManage:boolean;configured:boolean; graph:NewsGraph|null; status:string; detail:string};
+type NewsProgress = {completed:number; total:number; stage:string};
+type NewsState = {progress?:NewsProgress|null; canManage:boolean;configured:boolean; graph:NewsGraph|null; status:string; detail:string};
 type Status = {
   realEpoch:number;
   realAgenda:AgendaStep[];
@@ -809,13 +810,27 @@ function ConnectionsManager({context, refresh, close}:{context:string;refresh:()
     </form>}
   </section>;
 }
+const newsKinds: Record<string, {label:string; className:string}> = {
+  empresa:{label:"Empresa",className:"empresa"},
+  noticia:{label:"Noticia o hecho",className:"noticia"},
+  sector:{label:"Sector",className:"sector"},
+  contexto:{label:"Contexto / otros",className:"contexto"},
+};
+function newsKind(kind:string) {
+  return newsKinds[kind] || newsKinds.contexto;
+}
 function NewsPanel({status, refresh}: {status:Status; refresh:()=>Promise<void>}) {
   const [settings, setSettings] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [selected, select] = useState<string>();
   const g = status.news.graph;
+  useEffect(()=>select(undefined),[g?.generatedAt]);
   const node = g?.nodes.find(n => n.id === selected);
+  const related = g?.edges.filter(e=>e.from===node?.id||e.to===node?.id) || [];
+  const neighbors = new Set(related.map(e=>e.from===node?.id?e.to:e.from));
+  const running = busy || status.news.status === "running";
+  const progress = status.news.progress || {completed:0,total:3,stage:"Consultando fuentes de noticias."};
   async function submit() {
     setBusy(true); setMessage("");
     try {
@@ -824,37 +839,56 @@ function NewsPanel({status, refresh}: {status:Status; refresh:()=>Promise<void>}
     } catch { setMessage("No se confirmó la operación. Revisá la configuración y el registro."); }
     finally { setBusy(false); }
   }
+  const toggleNode=(id:string)=>select(current=>current===id?undefined:id);
   const pos = (index:number, total:number) => {
     const angle = index * 2 * Math.PI / total - Math.PI / 2;
     return {x:360 + Math.cos(angle)*250, y:195 + Math.sin(angle)*145};
   };
+  const nodeName=(id:string)=>g?.nodes.find(n=>n.id===id)?.label || id;
+  const sourceLinks=(indices:number[])=>indices.map(i=><a key={i} href={g?.sources[i]?.url} target="_blank" rel="noreferrer" title={g?.sources[i]?.title}>[{i+1}]</a>);
   return <section className="news-panel" aria-label="Grafo de noticias">
     <div className="news-head"><div><h3>Grafo de noticias</h3><small>Noticias reales</small></div>
       {status.news.canManage&&status.news.configured&&<><button type="button" onClick={()=>setSettings(!settings)} aria-expanded={settings}>Configurar IA</button>
-      <button type="button" className="on" disabled={busy || status.news.status === "running"} onClick={()=>void submit()}>{busy || status.news.status === "running" ? "Consultando…" : g?"Actualizar grafo":"Generar grafo"}</button></>}
+      <button type="button" className="on" disabled={running} onClick={()=>void submit()}>{running ? "Consultando…" : g?"Actualizar grafo":"Generar grafo"}</button></>}
     </div>
     {status.news.canManage&&!status.news.configured&&!settings&&<div className="ai-empty"><p>Configurá la IA para obtener noticias reales.</p><button type="button" className="ai-primary" onClick={()=>setSettings(true)}>Configurar IA</button></div>}
     {settings&&status.news.canManage&&<ConnectionsManager context={status.accountContext} refresh={refresh} close={()=>setSettings(false)}/>}
-    {(status.news.configured||!status.news.canManage)&&<p className={"news-result "+(status.news.status==="warning"?"warning":"")} role="status">{message || (busy ? "Consultando fuentes reales…" : status.news.detail)}</p>}
+    {running ? <div className="news-progress" role="status" aria-live="polite">
+      <div><b>{progress.stage}</b><span>Etapa {Math.min(progress.completed+1,progress.total)} de {progress.total}</span></div>
+      <progress aria-label="Etapas completadas del grafo" max={progress.total} value={progress.completed}/>
+      <small>{progress.completed} de {progress.total} etapas completadas. El tiempo de respuesta depende del proveedor.</small>
+    </div> : (status.news.configured||!status.news.canManage)&&<p className={"news-result "+(status.news.status==="warning"?"warning":"")} role="status">{message || status.news.detail}</p>}
     {g ? <>
-      <p className="sub">Último grafo real: {new Date(g.generatedAt*1000).toLocaleString("es-AR",{timeZone:"America/Argentina/Buenos_Aires"})} ART · {g.model}. No se utiliza como evidencia histórica de la simulación.</p>
+      <p className="sub">Última actualización: {new Date(g.generatedAt*1000).toLocaleString("es-AR",{timeZone:"America/Argentina/Buenos_Aires"})} ART · {g.model}</p>
+      <div className="graph-legend" aria-label="Tipos de nodo">
+        {Object.values(newsKinds).map(k=><span key={k.className}><i className={"kind-"+k.className}/>{k.label}</span>)}
+      </div>
       <div className="graph-wrap">
-        <svg viewBox="0 0 720 390" role="img" aria-label="Red de noticias, empresas y sectores">
-          {g.edges.map((edge,i)=>{const a=pos(g.nodes.findIndex(n=>n.id===edge.from),g.nodes.length), b=pos(g.nodes.findIndex(n=>n.id===edge.to),g.nodes.length);return <line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} className="graph-edge"><title>{edge.label}</title></line>;})}
-          {g.nodes.map((n,i)=>{const p=pos(i,g.nodes.length);return <g key={n.id} className={"graph-node "+(n.id===selected?"selected":"")} onClick={()=>select(n.id)} role="button" tabIndex={0} aria-label={n.label} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();select(n.id);}}}>
-            <circle cx={p.x} cy={p.y} r="23" className={"kind-"+n.kind}/><text x={p.x} y={p.y+4} textAnchor="middle">{i+1}</text><text className="graph-label" x={p.x} y={p.y+38} textAnchor="middle">{n.label.length>25?n.label.slice(0,24)+"…":n.label}</text><title>{n.label}</title>
+        <svg viewBox="0 0 720 390" role="group" aria-label="Red de noticias, empresas y sectores">
+          {g.edges.map((edge,i)=>{const a=pos(g.nodes.findIndex(n=>n.id===edge.from),g.nodes.length), b=pos(g.nodes.findIndex(n=>n.id===edge.to),g.nodes.length);return <line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} className={"graph-edge "+(node?(edge.from===node.id||edge.to===node.id?"related":"muted"):"")}><title>{edge.label}</title></line>;})}
+          {g.nodes.map((n,i)=>{const p=pos(i,g.nodes.length);return <g key={n.id} className={"graph-node "+(node?(n.id===node.id?"selected":neighbors.has(n.id)?"related":"muted"):"")} onClick={()=>toggleNode(n.id)} role="button" tabIndex={0} aria-pressed={n.id===node?.id} aria-label={n.label+" · "+newsKind(n.kind).label} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();toggleNode(n.id);}else if(e.key==="Escape")select(undefined);}}>
+            <circle cx={p.x} cy={p.y} r="23" className={"kind-"+newsKind(n.kind).className}/><text x={p.x} y={p.y+4} textAnchor="middle">{i+1}</text><text className="graph-label" x={p.x} y={p.y+38} textAnchor="middle">{n.label.length>25?n.label.slice(0,24)+"…":n.label}</text><title>{n.label}</title>
           </g>;})}
         </svg>
-        <div className="graph-details">
-          <h4>{node?.label || "Explorá los nodos"}</h4>
-          {node ? <><p>{node.detail}</p><p>{node.sources.map(i=><a key={i} href={g.sources[i].url} target="_blank" rel="noreferrer">Fuente {i+1} · </a>)}</p></> : <small>Seleccioná un nodo para ver sus relaciones y fuentes.</small>}
-          <div className="graph-node-list">{g.nodes.map((n,i)=><button type="button" key={n.id} aria-pressed={selected===n.id} onClick={()=>select(n.id)}>{i+1}. {n.label}</button>)}</div>
-        </div>
+        <aside className="graph-details" aria-label="Detalle del nodo">
+          {node ? <>
+            <div className="graph-detail-head"><div><small>{newsKind(node.kind).label}</small><h4>{node.label}</h4></div><button type="button" onClick={()=>select(undefined)}>Limpiar</button></div>
+            <p>{node.detail}</p>
+            <div className="graph-source-links">Fuentes {sourceLinks(node.sources)}</div>
+            <h4>Relaciones directas ({related.length})</h4>
+            {related.length ? <ul className="graph-relations">{related.map((e,i)=>{const incoming=e.to===node.id;const target=incoming?e.from:e.to;return <li key={i}>
+              <button type="button" onClick={()=>select(target)}>{nodeName(target)}</button>
+              <p>{incoming?"← ":"→ "}{e.label}</p>
+              <div className="graph-source-links">{sourceLinks(e.sources)}</div>
+            </li>;})}</ul> : <p className="sub">Este nodo no tiene relaciones directas.</p>}
+          </> : <p className="sub">Seleccioná un nodo del grafo para ver su detalle, relaciones y fuentes.</p>}
+        </aside>
       </div>
-      <details><summary>Relaciones y fuentes ({g.edges.length})</summary><ul>{g.edges.map((e,i)=><li key={i}>{g.nodes.find(n=>n.id===e.from)?.label} → {e.label} → {g.nodes.find(n=>n.id===e.to)?.label} {e.sources.map(j=><a key={j} href={g.sources[j].url} target="_blank" rel="noreferrer">[{j+1}] </a>)}</li>)}</ul><ol>{g.sources.map((source,i)=><li key={i}><a href={source.url} target="_blank" rel="noreferrer">{source.title}</a></li>)}</ol></details>
+      <details><summary>Relaciones y fuentes ({g.edges.length})</summary><ul>{g.edges.map((e,i)=><li key={i}>{nodeName(e.from)} → {e.label} → {nodeName(e.to)} <span className="graph-source-links">{sourceLinks(e.sources)}</span></li>)}</ul><ol>{g.sources.map((source,i)=><li key={i}><a href={source.url} target="_blank" rel="noreferrer">{source.title}</a></li>)}</ol></details>
     </> : null}
   </section>;
 }
+
 function App() {
   const [status, setStatus] = useState<Status>(),
     [stamp, setStamp] = useState(""),

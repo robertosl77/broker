@@ -214,7 +214,14 @@ def delete_connection(db, account, identifier, revision):
         audit(c, account, "Noticias", "Conexión de plataforma eliminada")
 
 
-def fetch_graph(key, now, provider="GEMINI", model=MODEL):
+NEWS_STAGES = (
+    "Consultando fuentes de noticias.",
+    "Construyendo nodos y relaciones.",
+    "Validando el grafo y sus referencias.",
+)
+
+
+def fetch_graph(key, now, provider="GEMINI", model=MODEL, on_stage=None):
     text, metadata = request_model(
         key,
         (
@@ -253,6 +260,8 @@ def fetch_graph(key, now, provider="GEMINI", model=MODEL):
         raise NewsError(
             "El proveedor no devolvió evidencia vinculada a fuentes de búsqueda."
         )
+    if on_stage:
+        on_stage(1)
     raw, _ = request_model(
         key,
         (
@@ -267,6 +276,8 @@ def fetch_graph(key, now, provider="GEMINI", model=MODEL):
         provider=provider,
         model=model,
     )
+    if on_stage:
+        on_stage(2)
     try:
         parsed = json.loads(raw)
         nodes, edges = parsed["nodes"], parsed["edges"]
@@ -391,7 +402,7 @@ def refresh(db, account, now, slot=None):
         else:
             status, detail = (
                 "running",
-                "Consultando fuentes reales mediante la IA de Broker.",
+                NEWS_STAGES[0],
             )
         if status != "running":
             set_account_state(c, account, status=status, detail=detail, at=epoch)
@@ -412,6 +423,15 @@ def refresh(db, account, now, slot=None):
             .where(news_platform.c.id == 1)
             .values(status=status, detail=detail, at=epoch, claim=claim)
         )
+
+    def update_stage(index):
+        # Solo la ejecución que posee el bloqueo puede publicar avances.
+        # Reutilizamos detail, sin migración y sin reiniciar el plazo del bloqueo.
+        with transaction(db) as c:
+            if platform(c, lock=True)["claim"] != claim:
+                raise NewsError("Consulta sustituida por otra ejecución.")
+            set_account_state(c, account, detail=NEWS_STAGES[index])
+
     result = None
     failures = []
     for row in rows:
@@ -422,7 +442,9 @@ def refresh(db, account, now, slot=None):
             continue
         try:
             key = cipher().decrypt(row["secret"].encode()).decode()
-            result = fetch_graph(key, now, row["provider"], row["model"])
+            result = fetch_graph(
+                key, now, row["provider"], row["model"], on_stage=update_stage
+            )
             code, detail, retry = "ok", "Grafo real actualizado con fuentes.", 0
         except (InvalidToken, OSError, ValueError):
             code, detail, retry = (
@@ -595,7 +617,16 @@ def public_state(c, account):
             if is_admin(c, account)
             else "Noticias no disponibles: falta configurar la IA de Broker.",
         )
+    progress = None
+    if status == "running":
+        index = NEWS_STAGES.index(detail) if detail in NEWS_STAGES else 0
+        progress = {
+            "completed": index,
+            "total": len(NEWS_STAGES),
+            "stage": NEWS_STAGES[index],
+        }
     return {
+        "progress": progress,
         "configured": enabled,
         "graph": row["data"],
         "status": status,
