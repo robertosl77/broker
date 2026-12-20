@@ -87,6 +87,59 @@ def graph(c, account):
     return row["data"] if row else None
 
 
+def merge_graph(previous, incoming):
+    """Acumular evidencia sin equiparar hechos solamente por similitud."""
+    import hashlib
+
+    result = {**incoming, "nodes": [], "edges": [], "sources": [], "evidence": []}
+    source_ids, node_ids, edge_ids, evidence_ids = {}, {}, {}, set()
+
+    def stable_id(key):
+        return hashlib.sha256(json.dumps(key, ensure_ascii=False).encode()).hexdigest()[:32]
+
+    for batch in (previous, incoming):
+        if not batch:
+            continue
+        source_map, node_map = {}, {}
+        for index, source in enumerate(batch["sources"]):
+            url = source["url"]
+            if url not in source_ids:
+                source_ids[url] = len(result["sources"])
+                result["sources"].append(dict(source))
+            source_map[index] = source_ids[url]
+
+        def refs(item):
+            return sorted({source_map[i] for i in item["sources"]})
+
+        for node in batch["nodes"]:
+            # Identidad conservadora: no fusionar hechos con descripciones distintas.
+            key = (node["kind"], node["label"], node["detail"])
+            if key not in node_ids:
+                item = {**node, "id": stable_id(key), "sources": refs(node)}
+                node_ids[key] = item
+                result["nodes"].append(item)
+            item = node_ids[key]
+            item["sources"] = sorted(set(item["sources"]) | set(refs(node)))
+            node_map[node["id"]] = item["id"]
+
+        for edge in batch["edges"]:
+            key = (node_map[edge["from"]], node_map[edge["to"]], edge["label"])
+            if key not in edge_ids:
+                item = {**edge, "from": key[0], "to": key[1], "sources": refs(edge)}
+                edge_ids[key] = item
+                result["edges"].append(item)
+            item = edge_ids[key]
+            item["sources"] = sorted(set(item["sources"]) | set(refs(edge)))
+
+        for evidence in batch.get("evidence", []):
+            item = {**evidence, "sources": refs(evidence)}
+            key = (item["text"], tuple(item["sources"]))
+            if key not in evidence_ids:
+                evidence_ids.add(key)
+                result["evidence"].append(item)
+    return result
+
+
 def graph_at(c, account, cutoff_ms):
     """Última instantánea incorporada al corte real; no acredita cobertura."""
     return c.scalar(
@@ -547,6 +600,7 @@ def refresh(db, account, now, slot=None):
             ):
                 # Legado: solo consta su disponibilidad en esta incorporación.
                 archive_graph(c, account, previous, values["at"])
+            result = merge_graph(previous, result)
             archive_graph(c, account, result, values["at"])
             values["data"] = result
         set_account_state(c, account, **values)
