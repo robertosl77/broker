@@ -936,7 +936,8 @@ body {
 #bkr .setting-control > .input-group { flex:0 1 13rem; min-width:0; }
 #bkr .setting-control > .input-group:has(.wide) { flex:1 1 0; }
 #bkr .setting-control > button { flex:none; }
-#bkr .card .setting-control select { min-width:0; flex:1 1 auto; }
+#bkr .card .setting-control select { min-width:0; flex:1 1 0; width:100%; text-overflow:ellipsis; }
+#bkr .card { min-width:0; }
 #bkr .input-group { display:inline-flex; align-items:stretch; border:1px solid var(--edge); border-radius:7px; overflow:hidden; background:var(--paper); }
 #bkr .input-group:focus-within { border-color:var(--blue); box-shadow:0 0 0 3px light-dark(#295fd333,#89adff33); }
 #bkr .input-group input, #bkr .input-group select { border:0; outline:none; background:transparent; padding:6px 10px; width:100%; min-width:3rem; }
