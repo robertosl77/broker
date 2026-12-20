@@ -23,7 +23,7 @@ type Order = {
   side: string;
   lot: string;
   fill: string | null;
-  target: number;
+  target: number | null;  // null: compra inmediata todavía sin ejecutar (no tiene precio objetivo)
   reason: string;
   net: number | null;
   state?: string;
@@ -61,6 +61,7 @@ type Cut = {
   initial?: number;
 };
 // Estado de una orden: el simulador informa el estado exacto; el escenario escrito a mano solo la hora de ejecución.
+const hasTarget = (o: Order): o is Order & {target:number} => o.target !== null && o.target !== undefined;
 const isPending = (o: Order) => (o.state ? o.state === "PENDIENTE" || o.state === "PARCIAL" : !o.fill);
 const orderState = (o: Order) =>
   o.state === "PARCIAL" ? "Parcial " + o.filled + " de " + o.qty
@@ -261,7 +262,7 @@ function Chart({
     return () => r.disconnect();
   }, []);
   const v = year ? a.annual : a.prices,
-    targets = year ? [] : orders.filter(isPending).map((o) => o.target);
+    targets = year ? [] : orders.filter(isPending).filter(hasTarget).map((o) => o.target);
   const showVolume = !year && volume;
   const floor = showVolume ? 176 : 212;
   const lo = Math.min(...v, ...targets),
@@ -270,8 +271,9 @@ function Chart({
     y = (n: number) => floor - ((floor - 32) * (n - lo)) / Math.max(1, hi - lo);
   // compra debajo y venta arriba del precio: en un mismo corte pueden enviarse las dos y no deben taparse
   const lift = (o: Order) => (o.side === "Compra" ? 12 : -12);
+  // barra de la orden: un corte fuera de la grilla (por ejemplo 10:58, la hora de inicio) cae en la barra en curso
   const at = (o: Order) =>
-    (Number(o.at.slice(0, 2)) * 60 + Number(o.at.slice(3)) - 630) / 5;
+    Math.max(0, Math.min(v.length - 1, Math.floor((Number(o.at.slice(0, 2)) * 60 + Number(o.at.slice(3)) - 630) / 5)));
   const points = (p: (number | null)[]) =>
     p.map((n, i) => (n === null ? "" : x(i) + "," + y(n))).join(" ");
   const ticks =
@@ -384,6 +386,7 @@ function Chart({
           {!year &&
             orders
               .filter(isPending)
+              .filter(hasTarget)
               .map((o) => (
                 <path
                   key={orderKey(o)}
@@ -479,6 +482,7 @@ function Chart({
             {decisions.length > 0 && <span className="sub">Decisión por corte: C compra · V venta · E esperar · ? no evaluable · ! interrumpido</span>}
             {orders
               .filter(isPending)
+              .filter(hasTarget)
               .sort((p, q) => (p.side === q.side ? (p.pair ?? 0) - (q.pair ?? 0) : p.side === "Compra" ? -1 : 1))
               .map((o) => (
                 <button key={orderKey(o)} className={"warn target-tag " + (o === picked ? "on" : "")} onClick={() => pick(o)}>
@@ -527,7 +531,7 @@ function CutEvidence({ stamp, previous, symbol, cut, orders, latest }: { stamp: 
         {decided.length ? <ul className="cut-decisions">{decided.map((o) => {
           const i = slot(o), price = asset.prices[i], mean = asset.average[i];
           return <li key={orderKey(o)}>
-            <b>{o.side} {o.kind.toLowerCase()}</b> · Lote {o.pair ?? o.lot} · {o.at} · {o.fill ? "ejecutada " + o.fill : orderState(o).toLowerCase()} · objetivo {money(o.target)}
+            <b>{o.side} {o.kind.toLowerCase()}</b> · Lote {o.pair ?? o.lot} · {o.at} · {o.fill ? "ejecutada " + o.fill : orderState(o).toLowerCase()}{hasTarget(o) ? " · objetivo " + money(o.target) : " · al precio de mercado"}
             <div>{o.reason}</div>
             <small>Evidencia: precio {money(price)}{mean === null || mean === undefined ? "" : " " + (price >= mean ? "por encima" : "por debajo") + " de la media de 5 barras (" + money(mean) + ")"}.</small>
           </li>;
@@ -557,7 +561,7 @@ function Panel({ data, status }: { data: Cut; status: Status }) {
   const a = data.assets.find((x) => x.symbol === symbol)!;
   const day = (status.stamps[0] || "").slice(0, 10);
   const stampsOfDay = status.stamps.filter((t) => t.startsWith(day)).slice().reverse();
-  const cuts: CutMark[] = stampsOfDay.map((t) => ({ stamp: t, i: Math.max(0, (stampMinutes(t) - 630) / 5) }));
+  const cuts: CutMark[] = stampsOfDay.map((t) => ({ stamp: t, i: Math.max(0, Math.min(Math.max(0, a.prices.length - 1), (stampMinutes(t) - 630) / 5)) }));
   const cutStamp = chosenCut && stampsOfDay.includes(chosenCut) ? chosenCut : stampsOfDay.at(-1);
   useEffect(() => {
     if (!cutStamp || cache[cutStamp]) return;
@@ -620,7 +624,7 @@ function Panel({ data, status }: { data: Cut; status: Status }) {
                 data.assets.find((x) => x.symbol === o.symbol)?.kind +
                 " · "
               : ""}
-            {o.side} {o.kind.toLowerCase()} · {money(o.target)}
+            {o.side} {o.kind.toLowerCase()}{hasTarget(o) ? " · " + money(o.target) : ""}
           </span>
           <span className={"state " + (o.fill ? "pos" : isPending(o) ? "warn" : "sub")}>
             {orderState(o)}
