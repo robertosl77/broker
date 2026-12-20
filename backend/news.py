@@ -18,6 +18,7 @@ from .store import (
     exclusive,
     news_account_state,
     news_attempts,
+    news_graph_versions,
     news_config,
     news_connections,
     news_platform,
@@ -84,6 +85,35 @@ def account_state(c, account):
 def graph(c, account):
     row = account_state(c, account)
     return row["data"] if row else None
+
+
+def graph_at(c, account, cutoff_ms):
+    """Última instantánea incorporada al corte real; no acredita cobertura."""
+    return c.scalar(
+        sa.select(news_graph_versions.c.data)
+        .where(
+            news_graph_versions.c.account_id == account,
+            news_graph_versions.c.incorporated_at <= cutoff_ms,
+        )
+        .order_by(news_graph_versions.c.version.desc())
+        .limit(1)
+    )
+
+
+def archive_graph(c, account, data, incorporated_at):
+    """Invocar dentro de la transacción exclusiva de la cuenta."""
+    version = c.scalar(
+        sa.select(sa.func.max(news_graph_versions.c.version))
+        .where(news_graph_versions.c.account_id == account)
+    ) or 0
+    c.execute(
+        news_graph_versions.insert().values(
+            account_id=account,
+            version=version + 1,
+            incorporated_at=incorporated_at,
+            data=data,
+        )
+    )
 
 
 def set_account_state(c, account, **values):
@@ -510,6 +540,14 @@ def refresh(db, account, now, slot=None):
         )
         values.pop("claim")
         if result:
+            previous = graph(c, account)
+            if previous and not c.scalar(
+                sa.select(sa.func.count()).select_from(news_graph_versions)
+                .where(news_graph_versions.c.account_id == account)
+            ):
+                # Legado: solo consta su disponibilidad en esta incorporación.
+                archive_graph(c, account, previous, values["at"])
+            archive_graph(c, account, result, values["at"])
             values["data"] = result
         set_account_state(c, account, **values)
         c.execute(
