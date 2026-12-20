@@ -39,6 +39,7 @@ def db(tmp_path, monkeypatch):
     monkeypatch.delenv("BROKER_GOOGLE_OWNER_EMAIL", raising=False)
     monkeypatch.delenv("BROKER_GOOGLE_SUB", raising=False)
     monkeypatch.delenv("BROKER_DEMO_HOLIDAYS", raising=False)
+    monkeypatch.delenv("BROKER_AI_ADMIN_EMAILS", raising=False)
     engine = connect()
     initialize(engine)
     yield engine
@@ -478,22 +479,56 @@ def test_close_and_calibration_are_not_real_executions(api, db):
     assert len(cut["assets"][0]["prices"]) == 73
 
 
-def test_real_news_is_private_and_grounded(api, db, monkeypatch, tmp_path):
+def test_platform_news_permissions_failover_and_shared_graph(
+    api, db, monkeypatch, tmp_path
+):
     from backend import news
+    from backend.store import news_connections
 
     monkeypatch.setattr(news, "KEY_FILE", tmp_path / "private.key")
     monkeypatch.delenv("BROKER_SECRETS_KEY", raising=False)
+    monkeypatch.setenv("BROKER_AI_ADMIN_EMAILS", "approved@example.test")
     secret = "fake_test_key_12345678901234567890"
-    assert api.post("/api/news/config", json={"key": secret}).status_code == 401
+    second = "another_fake_test_key_1234567890"
+    body = {
+        "name": "principal",
+        "provider": "GEMINI",
+        "model": news.MODEL,
+        "priority": 1,
+        "key": secret,
+    }
+    assert api.post("/api/news/connections", json=body).status_code == 401
+    other = login(api, "somebody-else")
+    assert api.post("/api/news/connections", json=body).status_code == 403
+    assert api.get("/api/news/connections").status_code == 403
+    assert api.post("/api/news/refresh").status_code == 403
     account = login(api)
-    assert api.post("/api/news/config", json={"key": secret}).status_code == 200
+    assert api.post("/api/news/connections", json=body).status_code == 200
+    assert (
+        api.post(
+            "/api/news/connections",
+            json=dict(
+                body,
+                name="respaldo",
+                provider="OPENAI",
+                model="gpt-5-mini",
+                priority=2,
+                key=second,
+            ),
+        ).status_code
+        == 200
+    )
     with db.connect() as c:
-        assert secret not in news.config(c, account)
+        encrypted = c.scalars(sa.select(news_connections.c.secret)).all()
+        assert all(secret not in x and second not in x for x in encrypted)
     calls = []
 
-    def model(key, prompt, grounded=False):
-        assert key == secret
-        calls.append(grounded)
+    def model(key, prompt, grounded=False, provider="GEMINI", model=None):
+        calls.append((provider, grounded))
+        if provider == "GEMINI":
+            assert key == secret
+            raise news.NewsError("Cuota agotada", "quota")
+        assert key == second
         if grounded:
             return "Evidencia de prueba", {
                 "groundingChunks": [
@@ -518,22 +553,48 @@ def test_real_news_is_private_and_grounded(api, db, monkeypatch, tmp_path):
 
     monkeypatch.setattr(news, "request_model", model)
     result = api.post("/api/news/refresh").json()
-    assert calls == [True, False]
-    assert result["status"] == "ok" and result["graph"]["nodes"][0]["id"] == "a"
-    assert secret not in api.get("/api/status").text
-    assert api.get("/api/status").json()["realAgenda"]
+    assert calls == [("GEMINI", True), ("OPENAI", True), ("OPENAI", False)]
+    assert result["status"] == "ok" and result["graph"]["provider"] == "OPENAI"
+    entries = api.get("/api/news/connections").json()["connections"]
+    assert entries[0]["status"] == "quota" and entries[1]["status"] == "ok"
+    assert "secret" not in entries[0] and secret not in api.get("/api/status").text
+    assert second not in api.get("/api/news/connections").text
+    # Otra cuenta hereda el grafo, pero no puede editar ni consumir manualmente.
     login(api, "somebody-else")
-    assert not api.get("/api/status").json()["news"]["configured"]
-    assert api.get("/api/status").json()["news"]["graph"] is None
+    state = api.get("/api/status").json()["news"]
+    assert (
+        state["configured"]
+        and not state["canManage"]
+        and state["graph"] == result["graph"]
+    )
+    assert api.post("/api/news/refresh").status_code == 403
+    assert (
+        api.post(
+            "/api/news/connections/delete", json={"id": entries[0]["id"], "revision": 0}
+        ).status_code
+        == 403
+    )
+    news.refresh(db, other, now(19), "sim:shared:570")
+    assert len(calls) == 3
+    # Una nueva consulta omite Gemini en espera y mantiene el resultado si falla el respaldo.
     login(api)
 
     def fail(*args, **kwargs):
-        raise news.NewsError("Cuota agotada")
+        assert kwargs["provider"] == "OPENAI"
+        raise news.NewsError("Sin conexión", "network")
 
     monkeypatch.setattr(news, "request_model", fail)
     response = api.post("/api/news/refresh").json()
-    assert response["status"] == "warning"
-    assert response["graph"] == result["graph"]
+    assert response["status"] == "warning" and response["graph"] == result["graph"]
+    # Administrador puede cambiar prioridad sin exponer o volver a introducir clave.
+    edit = dict(entries[1], priority=1)
+    edit.pop("detail")
+    edit.pop("retry_at")
+    edit.pop("status")
+    assert api.post("/api/news/connections", json=edit).status_code == 200
+    assert api.post("/api/news/connections", json=edit).status_code == 409
+    assert api.get("/api/news/connections").status_code == 200
+    assert account != other
 
 
 def test_news_does_not_accept_ungrounded_output(monkeypatch):
@@ -542,3 +603,64 @@ def test_news_does_not_accept_ungrounded_output(monkeypatch):
     monkeypatch.setattr(news, "request_model", lambda *a, **k: ("noticias", {}))
     with pytest.raises(news.NewsError):
         news.fetch_graph("fake", now(19))
+
+
+def test_provider_grounding_adapters(monkeypatch):
+    from backend import news_providers as providers
+
+    calls = []
+
+    def post(url, headers, body):
+        calls.append((url, body))
+        if "openai.com" in url:
+            return {
+                "status": "completed",
+                "output": [
+                    {"type": "web_search_call", "status": "completed"},
+                    {
+                        "type": "message",
+                        "content": [
+                            {
+                                "type": "output_text",
+                                "text": "Hecho verificado",
+                                "annotations": [
+                                    {
+                                        "type": "url_citation",
+                                        "start_index": 0,
+                                        "end_index": 16,
+                                        "url": "https://example.test/a",
+                                        "title": "A",
+                                    }
+                                ],
+                            }
+                        ],
+                    },
+                ],
+            }
+        return {
+            "stop_reason": "end_turn",
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Hecho verificado",
+                    "citations": [
+                        {
+                            "type": "web_search_result_location",
+                            "url": "https://example.test/b",
+                            "title": "B",
+                        }
+                    ],
+                }
+            ],
+        }
+
+    monkeypatch.setattr(providers, "post", post)
+    for name in ("OPENAI", "ANTHROPIC"):
+        text, metadata = providers.request_model(
+            "fake", "Noticias", grounded=True, provider=name
+        )
+        assert text == "Hecho verificado"
+        assert metadata["groundingSupports"][0]["segment"]["text"] == text
+        assert metadata["groundingChunks"][0]["web"]["uri"].startswith("https://")
+    assert calls[0][1]["tools"][0]["type"] == "web_search"
+    assert calls[1][1]["tools"][0]["type"] == "web_search_20250305"

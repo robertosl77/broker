@@ -37,8 +37,8 @@ type Cut = {
   openResult: number;
 };
 type AgendaStep = {key: string; label: string; planned: string; actual: string | null; status: "ok" | "warning" | "error" | "pending" | "running"; detail: string; next: string | null};
-type NewsGraph = {generatedAt:number; model:string; nodes:{id:string; label:string; kind:string; detail:string; sources:number[]}[]; edges:{from:string; to:string; label:string; sources:number[]}[]; sources:{title:string;url:string}[]; evidence:{text:string;sources:number[]}[]};
-type NewsState = {configured:boolean; graph:NewsGraph|null; status:string; detail:string};
+type NewsGraph = {generatedAt:number; model:string; provider?:string; nodes:{id:string; label:string; kind:string; detail:string; sources:number[]}[]; edges:{from:string; to:string; label:string; sources:number[]}[]; sources:{title:string;url:string}[]; evidence:{text:string;sources:number[]}[]};
+type NewsState = {canManage:boolean;configured:boolean; graph:NewsGraph|null; status:string; detail:string};
 type Status = {
   realEpoch:number;
   realAgenda:AgendaStep[];
@@ -716,21 +716,83 @@ function RealClock({epoch}:{epoch:number}) {
   useEffect(() => {const start=performance.now();setNow(epoch*1000);const id=setInterval(()=>setNow(epoch*1000+performance.now()-start),1000);return()=>clearInterval(id);}, [epoch]);
   return <span className="toolbar-clock">{new Date(now).toLocaleTimeString("es-AR", {timeZone:"America/Argentina/Buenos_Aires",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"})} ART</span>;
 }
+type AIConnection = {id:string; revision:number; name:string; provider:string; model:string; priority:number; active:boolean; status:string; detail:string; retry_at:number};
+type AIProviders = Record<string,{label:string;model:string}>;
+type AIForm = {id?:string;revision:number;name:string;provider:string;model:string;priority:number;active:boolean;key:string};
+function ConnectionsManager({context, refresh, version}:{context:string;refresh:()=>Promise<void>;version:string}) {
+  const [rows,setRows] = useState<AIConnection[]>([]);
+  const [providers,setProviders] = useState<AIProviders>({});
+  const [form,setForm] = useState<AIForm>();
+  const [remove,setRemove] = useState<AIConnection>();
+  const [busy,setBusy] = useState(false);
+  const [message,setMessage] = useState("");
+  const [loaded,setLoaded] = useState(false);
+  const live = useRef(true);
+  async function load() {
+    try {
+      const data=await api<{connections:AIConnection[];providers:AIProviders}>("news/connections",undefined,context);
+      if(live.current){setRows(data.connections);setProviders(data.providers);setLoaded(true);}
+    } catch {if(live.current)setMessage("No se pudieron obtener las conexiones.");}
+  }
+  useEffect(()=>{live.current=true;void load();return()=>{live.current=false;};},[context,version]);
+  function newConnection() {
+    const provider=Object.keys(providers)[0];
+    if(!provider)return;
+    setForm({name:"",provider,model:providers[provider].model,priority:Math.min(100,Math.max(0,...rows.map(r=>r.priority))+1),active:true,revision:0,key:""});
+    setMessage("");
+  }
+  function edit(row:AIConnection) {
+    setForm({id:row.id,revision:row.revision,name:row.name,provider:row.provider,model:row.model,priority:row.priority,active:row.active,key:""});
+    setMessage("");
+  }
+  async function save(data:AIForm, close=true) {
+    setBusy(true);setMessage("");
+    try {await api("news/connections",data,context);if(close)setForm(undefined);await load();await refresh();}
+    catch {setMessage("No se pudo guardar. Revisá los datos o actualizá la lista.");await load();}
+    finally {setBusy(false);}
+  }
+  async function erase(row:AIConnection) {
+    setBusy(true);
+    try {await api("news/connections/delete",{id:row.id,revision:row.revision},context);setRemove(undefined);if(form?.id===row.id)setForm(undefined);await load();await refresh();}
+    catch {setMessage("No se pudo eliminar la conexión.");await load();}
+    finally {setBusy(false);}
+  }
+  const statuses:Record<string,string>={pending:"Sin probar",ok:"Disponible",quota:"Sin cuota / límite",credentials:"Credencial inválida",network:"Sin conexión",error:"Error"};
+  return <section className="ai-manager" aria-label="Conexiones de IA de Broker">
+    <div className="ai-manager-heading"><div><h4>Conexiones de IA de Broker</h4><p className="sub">Configuración central · Prioridad 1 primero</p></div><button className="ai-primary" disabled={busy||!loaded||rows.length>=8} onClick={newConnection}>+ Agregar conexión</button></div>
+    {message&&<p role="alert" className="warn">{message}</p>}
+    {loaded&&rows.length===0&&!form&&<p className="ai-empty">Todavía no hay conexiones. Agregá un proveedor para generar noticias reales.</p>}
+    <div className="ai-connections">{rows.map(row=><article className="ai-connection" key={row.id}>
+      <div className="ai-priority" title="Prioridad">{row.priority}</div>
+      <div className="ai-connection-info"><b>{row.name}</b><small>{providers[row.provider]?.label||row.provider} · {row.model}</small><small className={"ai-connection-status "+(!row.active?"paused":row.status)}>{row.active?(statuses[row.status]||row.status):"Deshabilitada"}{row.retry_at>Date.now()/1000&&row.active?" · Reintento más tarde":""}</small></div>
+      <div className="ai-connection-actions"><button disabled={busy} type="button" onClick={()=>edit(row)}>Editar</button><button disabled={busy} type="button" onClick={()=>void save({id:row.id,revision:row.revision,name:row.name,provider:row.provider,model:row.model,priority:row.priority,active:!row.active,key:""},false)}>{row.active?"Deshabilitar":"Habilitar"}</button><button disabled={busy} type="button" className="ai-danger" onClick={()=>setRemove(row)}>Eliminar</button></div>
+      {remove?.id===row.id&&<div className="ai-delete" role="alert"><span>¿Eliminar esta conexión de la plataforma?</span><button type="button" onClick={()=>setRemove(undefined)}>Cancelar</button><button type="button" className="ai-danger" disabled={busy} onClick={()=>void erase(row)}>Confirmar</button></div>}
+    </article>)}</div>
+    {form&&<form className="ai-form" onSubmit={e=>{e.preventDefault();void save(form);}}>
+      <h4>{form.id?"Editar conexión":"Nueva conexión"}</h4>
+      <div className="ai-form-grid">
+        <label>Proveedor<select value={form.provider} disabled={!!form.id||busy} onChange={e=>setForm({...form,provider:e.target.value,model:providers[e.target.value].model})}>{Object.entries(providers).map(([id,p])=><option key={id} value={id}>{p.label}</option>)}</select></label>
+        <label>Nombre<input required maxLength={80} value={form.name} placeholder="Ej. IA principal" onChange={e=>setForm({...form,name:e.target.value})}/></label>
+        <label>Modelo<input required value={form.model} onChange={e=>setForm({...form,model:e.target.value})}/></label>
+        <label>Prioridad<input required type="number" min={1} max={100} value={form.priority} onChange={e=>setForm({...form,priority:Number(e.target.value)})}/></label>
+        <label className="ai-key">API key<input type="password" required={!form.id} autoComplete="new-password" value={form.key} placeholder={form.id?"Dejar vacío para conservar la clave":"Ingresá la clave del proveedor"} onChange={e=>setForm({...form,key:e.target.value})}/></label>
+      </div>
+      <label className="ai-enable"><input type="checkbox" checked={form.active} onChange={e=>setForm({...form,active:e.target.checked})}/> Habilitar para consultas automáticas y respaldo</label><p className="sub">Las claves se guardan cifradas. Habilitá únicamente conexiones cuyo consumo y facturación hayas autorizado.</p>
+      <div className="ai-form-actions"><button type="button" onClick={()=>setForm(undefined)}>Cancelar</button><button className="ai-primary" disabled={busy} type="submit">{busy?"Guardando…":"Guardar conexión"}</button></div>
+    </form>}
+    <p className="sub">Si una conexión falla, Broker usa la siguiente habilitada. Varias claves del mismo proyecto pueden compartir la misma cuota.</p>
+  </section>;
+}
 function NewsPanel({status, refresh}: {status:Status; refresh:()=>Promise<void>}) {
-  const [key, setKey] = useState("");
-  const [settings, setSettings] = useState(!status.news.configured);
+  const [settings, setSettings] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [selected, select] = useState<string>();
   const g = status.news.graph;
   const node = g?.nodes.find(n => n.id === selected);
-  async function submit(save:boolean) {
+  async function submit() {
     setBusy(true); setMessage("");
     try {
-      if (save) {
-        await api("news/config", {key}, status.accountContext);
-        setKey(""); setSettings(false);
-      }
       await api("news/refresh", {}, status.accountContext);
       await refresh();
     } catch { setMessage("No se confirmó la operación. Revisá la configuración y el registro."); }
@@ -741,17 +803,12 @@ function NewsPanel({status, refresh}: {status:Status; refresh:()=>Promise<void>}
     return {x:360 + Math.cos(angle)*250, y:195 + Math.sin(angle)*145};
   };
   return <section className="news-panel" aria-label="Grafo de noticias">
-    <div className="news-head"><div><h3>Grafo de noticias</h3><small>Noticias reales · Gemini + Google Search</small></div>
-      <button type="button" onClick={()=>setSettings(!settings)} aria-expanded={settings}>Configurar Gemini</button>
-      <button type="button" className="on" disabled={busy || !status.news.configured || status.news.status === "running"} onClick={()=>void submit(false)}>{busy || status.news.status === "running" ? "Consultando…" : "Actualizar grafo"}</button>
+    <div className="news-head"><div><h3>Grafo de noticias</h3><small>Noticias reales · IA de Broker</small></div>
+      {status.news.canManage&&<><button type="button" onClick={()=>setSettings(!settings)} aria-expanded={settings}>Conexiones de IA</button>
+      <button type="button" className="on" disabled={busy || !status.news.configured || status.news.status === "running"} onClick={()=>void submit()}>{busy || status.news.status === "running" ? "Consultando…" : "Actualizar grafo"}</button></>}
     </div>
-    {settings && <form className="news-settings" onSubmit={e=>{e.preventDefault();void submit(true);}}>
-      <label>API key de Gemini<input type="password" autoComplete="off" required value={key} onChange={e=>setKey(e.target.value)} placeholder={status.news.configured ? "Reemplazar clave" : "Ingresá tu clave"}/></label>
-      <button type="submit" disabled={busy}>Guardar y consultar</button>
-      <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">Obtener clave</a>
-      <small>La clave se guarda cifrada por cuenta. La búsqueda puede consumir cuota.</small>
-    </form>}
-    <p className={"news-result "+(status.news.status==="warning"?"warning":"")} role="status">{message || (busy ? "Consultando Gemini…" : status.news.detail)}</p>
+    {settings&&status.news.canManage&&<ConnectionsManager context={status.accountContext} refresh={refresh} version={status.news.status+String(status.news.graph?.generatedAt||0)}/>}
+    <p className={"news-result "+(status.news.status==="warning"?"warning":"")} role="status">{message || (busy ? "Consultando fuentes reales…" : status.news.detail)}</p>
     {!g ? <p className="sub">Todavía no hay un grafo real disponible. No se generarán noticias ficticias.</p> : <>
       <p className="sub">Último grafo real: {new Date(g.generatedAt*1000).toLocaleString("es-AR",{timeZone:"America/Argentina/Buenos_Aires"})} ART · {g.model}. No se utiliza como evidencia histórica de la simulación.</p>
       <div className="graph-wrap">

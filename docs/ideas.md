@@ -136,3 +136,7 @@ Roberto definió la [política de continuidad y detención](fichas/informacion_i
 ## I-060 · Compactación de cabecera y grafo real
 
 Solicitado por Roberto el 19/12/2026 y en implementación en version-1. Reloj ajustable mediante hora y deslizador, agenda y estado desplegables, acceso directo al grafo real. Noticias reales con Gemini, clave individual y fuentes visibles. No simular cumplimiento de procesos que pueden ejecutarse efectivamente. Ver [decisión I-060](decisiones.md) y [manual](manuales/noticias.md).
+
+## I-061 · Conexiones de IA de plataforma
+
+A pedido de Roberto, sustituir configuración por cuenta y exclusividad Gemini por selección administrativa central de proveedores, modelos y prioridades, con fallback, estados de cuota, grafo compartido y formularios ordenados. Referencia LibreriaIngles. [Manual](manuales/noticias.md), [tarea #21](https://github.com/robertosl77/broker/issues/21).

@@ -68,8 +68,20 @@ class Control(BaseModel):
     revision: int = Field(ge=0)
 
 
-class NewsConfig(BaseModel):
-    key: SecretStr
+class NewsConnection(BaseModel):
+    id: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
+    revision: int = Field(default=0, ge=0)
+    provider: str = Field(pattern=r"^(GEMINI|OPENAI|ANTHROPIC)$")
+    name: str = Field(min_length=1, max_length=80)
+    model: str = Field(pattern=r"^[A-Za-z0-9_.-]{1,100}$")
+    priority: int = Field(ge=1, le=100)
+    active: StrictBool = True
+    key: SecretStr | None = None
+
+
+class NewsDelete(BaseModel):
+    id: str = Field(pattern=r"^[a-f0-9]{32}$")
+    revision: int = Field(ge=0)
 
 
 class SimulationStart(BaseModel):
@@ -276,22 +288,55 @@ def create_app(db=None, verifier=verify):
             ),
         )
 
-    @app.post("/api/news/config")
-    def configure_news(
-        body: NewsConfig, session: Annotated[tuple[str, str], Depends(scoped_user)]
+    @app.get("/api/news/connections")
+    def news_connections_list(
+        session: Annotated[tuple[str, str], Depends(scoped_user)],
     ):
-        key = body.key.get_secret_value().strip()
-        if not re.fullmatch(r"[A-Za-z0-9_-]{20,200}", key):
-            raise HTTPException(400, "Clave de Gemini inválida")
+        with db.connect() as c:
+            if not news.is_admin(c, session[0]):
+                raise HTTPException(403)
+            return {
+                "connections": news.list_connections(c),
+                "providers": news.PROVIDERS,
+            }
+
+    @app.post("/api/news/connections")
+    def configure_news(
+        body: NewsConnection, session: Annotated[tuple[str, str], Depends(scoped_user)]
+    ):
+        key = body.key.get_secret_value().strip() if body.key else ""
+        if key and not re.fullmatch(r"[A-Za-z0-9_-]{15,512}", key):
+            raise HTTPException(400, "Formato de clave inválido")
         try:
-            news.save_key(db, session[0], key)
+            news.save_connection(db, session[0], body.model_dump(exclude={"key"}), key)
+        except PermissionError:
+            raise HTTPException(403) from None
+        except LookupError:
+            raise HTTPException(409, "La conexión cambió") from None
         except (OSError, ValueError):
-            raise HTTPException(503, "No se pudo proteger la clave") from None
-        return {"configured": True}
+            raise HTTPException(
+                400, "Configuración inválida o cifrado no disponible"
+            ) from None
+        return {"ok": True}
+
+    @app.post("/api/news/connections/delete")
+    def remove_news_connection(
+        body: NewsDelete, session: Annotated[tuple[str, str], Depends(scoped_user)]
+    ):
+        try:
+            news.delete_connection(db, session[0], body.id, body.revision)
+        except PermissionError:
+            raise HTTPException(403) from None
+        except LookupError:
+            raise HTTPException(409) from None
+        return {"ok": True}
 
     @app.post("/api/news/refresh")
     def refresh_news(session: Annotated[tuple[str, str], Depends(scoped_user)]):
-        news.refresh(db, session[0], datetime.now(ZONE))
+        try:
+            news.refresh(db, session[0], datetime.now(ZONE))
+        except PermissionError:
+            raise HTTPException(403) from None
         with db.connect() as c:
             return news.public_state(c, session[0])
 

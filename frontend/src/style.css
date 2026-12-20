@@ -752,3 +752,39 @@ body {
 #bkr .broker-control:focus-visible { outline:2px solid var(--blue); outline-offset:2px; }
 #bkr .control-play { width:0; height:0; border-top:4px solid transparent; border-bottom:4px solid transparent; border-left:6px solid currentColor; }
 #bkr .control-pause { width:7px; height:9px; border-left:2px solid currentColor; border-right:2px solid currentColor; }
+
+/* Configuración de IA de plataforma: lista ordenada y formulario en cuadrícula. */
+#bkr .ai-manager { border:1px solid var(--edge); border-radius:10px; background:var(--bg); padding:16px; display:grid; gap:12px; }
+#bkr .ai-manager-heading { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; }
+#bkr .ai-manager h4 { margin:0; font-size:14px; }
+#bkr .ai-manager p { margin:0; }
+#bkr .ai-primary { background:#173b59; color:white; font-weight:650; text-align:center; padding:8px 14px; }
+#bkr .ai-primary:hover:not(:disabled) { background:#245a7d; color:white; }
+#bkr .ai-empty { padding:18px; background:var(--paper); border:1px dashed var(--edge); border-radius:8px; color:var(--mut); }
+#bkr .ai-connections { display:grid; gap:7px; }
+#bkr .ai-connection { display:grid; grid-template-columns:32px minmax(0,1fr) auto; gap:12px; align-items:center; background:var(--paper); border:1px solid var(--edge); border-radius:8px; padding:12px; }
+#bkr .ai-priority { width:30px; height:30px; display:grid; place-items:center; border-radius:7px; font-weight:700; color:var(--blue); background:var(--wash); }
+#bkr .ai-connection-info { display:grid; gap:3px; overflow-wrap:anywhere; }
+#bkr .ai-connection-info small { color:var(--mut); }
+#bkr .ai-connection-status { font-weight:600; }
+#bkr .ai-connection-status.ok { color:var(--teal); }
+#bkr .ai-connection-status.quota, #bkr .ai-connection-status.credentials, #bkr .ai-connection-status.network, #bkr .ai-connection-status.error { color:var(--gold); }
+#bkr .ai-connection-actions { display:flex; flex-wrap:wrap; gap:4px; justify-content:flex-end; }
+#bkr .ai-connection-actions button { border:1px solid var(--edge); font-size:12px; }
+#bkr .ai-danger { color:var(--red); }
+#bkr .ai-delete { grid-column:1/-1; display:flex; flex-wrap:wrap; gap:8px; align-items:center; background:var(--bg); padding:8px; border-radius:7px; }
+#bkr .ai-form { background:var(--paper); border:1px solid var(--edge); border-radius:8px; padding:16px; display:grid; gap:13px; }
+#bkr .ai-form-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px 16px; }
+#bkr .ai-form-grid label { display:grid; gap:5px; font-size:12px; font-weight:600; }
+#bkr .ai-form-grid input, #bkr .ai-form-grid select { width:100%; padding:9px; margin:0; font-weight:400; }
+#bkr .ai-form-grid .ai-key { grid-column:1/-1; }
+#bkr .ai-form-actions { display:flex; gap:8px; justify-content:flex-end; align-items:center; }
+@media(max-width:650px) {
+  #bkr .ai-form-grid { grid-template-columns: minmax(0,1fr); }
+  #bkr .ai-connection { grid-template-columns:32px minmax(0,1fr); }
+  #bkr .ai-connection-actions { grid-column:1/-1; justify-content:flex-start; }
+  #bkr .ai-manager, #bkr .ai-form { padding:10px; }
+}
+
+#bkr .ai-enable { display:flex; align-items:center; gap:7px; font-size:12px; }
+#bkr .ai-enable input { width:auto; margin:0; accent-color:var(--teal); }

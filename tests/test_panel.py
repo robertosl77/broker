@@ -151,7 +151,9 @@ def test_panel(tmp_path, monkeypatch):
                         "button", name="Grafo de noticias · Con incidencias"
                     )
                     graph.click()
-                    page.get_by_text("Gemini sin configurar", exact=False).wait_for()
+                    page.get_by_text(
+                        "IA de noticias sin configurar", exact=False
+                    ).wait_for()
                     opening = page.get_by_role(
                         "button", name="Inicio de rueda · Pendiente"
                     )

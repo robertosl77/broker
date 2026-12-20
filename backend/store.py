@@ -138,6 +138,13 @@ def exclusive(db, account_id):
 def initialize(db):
     # Las tablas antiguas no se borran ni se exponen a otras cuentas.
     meta.create_all(db)
+    with transaction(db) as c:
+        insert = sqlite_insert if c.dialect.name == "sqlite" else pg_insert
+        c.execute(
+            insert(news_platform)
+            .values(id=1, status="pending", detail="Sin consultas registradas.", at=0)
+            .on_conflict_do_nothing(index_elements=[news_platform.c.id])
+        )
 
 
 def migrate_legacy(c, account_id, subject):
@@ -232,6 +239,33 @@ news_attempts = sa.Table(
     sa.Column("at", sa.BigInteger, nullable=False),
     sa.Column("status", sa.String(12), nullable=False),
     sa.Column("detail", sa.String(255), nullable=False),
+)
+
+# Configuración administrativa y resultado de noticias común (el prompt no contiene datos de cuenta).
+news_connections = sa.Table(
+    "broker_news_connections",
+    meta,
+    sa.Column("id", sa.String(32), primary_key=True),
+    sa.Column("name", sa.String(80), nullable=False),
+    sa.Column("provider", sa.String(20), nullable=False),
+    sa.Column("model", sa.String(100), nullable=False),
+    sa.Column("secret", sa.Text, nullable=False),
+    sa.Column("priority", sa.Integer, nullable=False),
+    sa.Column("active", sa.Boolean, nullable=False),
+    sa.Column("status", sa.String(24), nullable=False),
+    sa.Column("detail", sa.String(200), nullable=False),
+    sa.Column("retry_at", sa.BigInteger, nullable=False),
+    sa.Column("revision", sa.Integer, nullable=False),
+)
+news_platform = sa.Table(
+    "broker_news_platform",
+    meta,
+    sa.Column("id", sa.Integer, primary_key=True),
+    sa.Column("status", sa.String(12), nullable=False),
+    sa.Column("detail", sa.String(255), nullable=False),
+    sa.Column("at", sa.BigInteger, nullable=False),
+    sa.Column("claim", sa.String(32)),
+    sa.Column("data", sa.JSON().with_variant(JSONB, "postgresql")),
 )
 
 

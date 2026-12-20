@@ -7,14 +7,23 @@ import uuid
 from pathlib import Path
 from urllib.parse import urlsplit
 
-import requests
 import sqlalchemy as sa
 from cryptography.fernet import Fernet, InvalidToken
 
+from .news_providers import PROVIDERS, NewsError, request_model
 from .simulation import NEWS, PHASES, ZONE, active_run, clock_label, minute, virtual_now
-from .store import audit, exclusive, news_attempts, news_config, news_graphs
+from .store import (
+    accounts,
+    audit,
+    exclusive,
+    news_attempts,
+    news_config,
+    news_connections,
+    news_platform,
+    transaction,
+)
 
-MODEL = "gemini-3.5-flash-lite"
+MODEL = PROVIDERS["GEMINI"]["model"]
 KEY_FILE = Path(__file__).resolve().parents[1] / ".broker-secrets.key"
 
 
@@ -32,83 +41,149 @@ def cipher(create=False):
     return Fernet(KEY_FILE.read_bytes().strip())
 
 
-def config(c, account):
-    return c.scalar(
-        sa.select(news_config.c.secret).where(news_config.c.account_id == account)
+def is_admin(c, account):
+    email = c.scalar(sa.select(accounts.c.email).where(accounts.c.id == account))
+    allowed = {
+        x.strip().lower()
+        for x in os.getenv("BROKER_AI_ADMIN_EMAILS", "").split(",")
+        if x.strip()
+    }
+    return bool(email and email.lower() in allowed)
+
+
+def platform(c, lock=False):
+    query = news_platform.select().where(news_platform.c.id == 1)
+    if lock:
+        query = query.with_for_update()
+    return c.execute(query).mappings().one()
+
+
+def candidates(c):
+    return (
+        c.execute(
+            news_connections.select()
+            .where(news_connections.c.active.is_(True))
+            .order_by(news_connections.c.priority, news_connections.c.id)
+        )
+        .mappings()
+        .all()
+    )
+
+
+def configured(c):
+    return bool(
+        c.scalar(
+            sa.select(sa.func.count())
+            .select_from(news_connections)
+            .where(news_connections.c.active.is_(True))
+        )
     )
 
 
 def graph(c, account):
-    return c.scalar(
-        sa.select(news_graphs.c.data).where(news_graphs.c.account_id == account)
-    )
+    return platform(c)["data"]
 
 
-def put(c, table, account, **values):
-    c.execute(table.delete().where(table.c.account_id == account))
-    c.execute(table.insert().values(account_id=account, **values))
+def list_connections(c):
+    rows = c.execute(
+        news_connections.select().order_by(
+            news_connections.c.priority, news_connections.c.id
+        )
+    ).mappings()
+    return [{k: v for k, v in row.items() if k != "secret"} for row in rows]
 
 
-def save_key(db, account, key):
-    with exclusive(db, account) as (c, _):
-        encrypted = (
-            cipher(
-                create=not bool(
-                    c.scalar(sa.select(sa.func.count()).select_from(news_config))
-                )
+def save_connection(db, account, data, key):
+    with transaction(db) as c:
+        current = platform(c, lock=True)
+        if not is_admin(c, account):
+            raise PermissionError()
+        if (
+            current["status"] == "running"
+            and time.time_ns() // 1_000_000 - current["at"] < LEASE_MS
+        ):
+            raise LookupError()
+        identifier = data.pop("id")
+        revision = data.pop("revision")
+        old = (
+            c.execute(
+                news_connections.select().where(news_connections.c.id == identifier)
             )
-            .encrypt(key.encode())
-            .decode()
+            .mappings()
+            .first()
+            if identifier
+            else None
         )
-        put(c, news_config, account, secret=encrypted)
-        audit(c, account, "Gemini", "Configuración privada actualizada")
-
-
-class NewsError(Exception):
-    pass
-
-
-def request_model(key, prompt, grounded=False):
-    body = {"contents": [{"parts": [{"text": prompt}]}]}
-    if grounded:
-        body["tools"] = [{"google_search": {}}]
-    else:
-        body["generationConfig"] = {"responseMimeType": "application/json"}
-    try:
-        response = requests.post(
-            f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent",
-            headers={"x-goog-api-key": key},
-            json=body,
-            timeout=(5, 45),
-            allow_redirects=False,
+        if identifier and (not old or old["revision"] != revision):
+            raise LookupError()
+        if (
+            not old
+            and c.scalar(sa.select(sa.func.count()).select_from(news_connections)) >= 8
+        ):
+            raise ValueError()
+        if not old and not key:
+            raise ValueError()
+        if old and old["provider"] != data["provider"]:
+            raise ValueError()
+        if key:
+            existing = c.scalar(
+                sa.select(sa.func.count()).select_from(news_connections)
+            ) or c.scalar(sa.select(sa.func.count()).select_from(news_config))
+            secret = cipher(create=not bool(existing)).encrypt(key.encode()).decode()
+        else:
+            secret = old["secret"]
+        values = dict(
+            data,
+            secret=secret,
+            status="pending",
+            detail="Pendiente de consulta real.",
+            retry_at=0,
+            revision=old["revision"] + 1 if old else 0,
         )
-        if response.status_code != 200:
-            raise NewsError(
-                f"Gemini respondió HTTP {response.status_code}; revisar clave, modelo o cuota."
+        if old:
+            c.execute(
+                news_connections.update()
+                .where(news_connections.c.id == identifier)
+                .values(**values)
             )
-        candidate = response.json()["candidates"][0]
-        if candidate.get("finishReason") != "STOP":
-            raise NewsError("Gemini no completó la respuesta.")
-        text = "".join(
-            p.get("text", "")
-            for p in candidate["content"]["parts"]
-            if not p.get("thought")
+        else:
+            c.execute(news_connections.insert().values(id=uuid.uuid4().hex, **values))
+        audit(c, account, "Noticias", "Conexión de plataforma actualizada")
+
+
+def delete_connection(db, account, identifier, revision):
+    with transaction(db) as c:
+        current = platform(c, lock=True)
+        if not is_admin(c, account):
+            raise PermissionError()
+        if (
+            current["status"] == "running"
+            and time.time_ns() // 1_000_000 - current["at"] < LEASE_MS
+        ):
+            raise LookupError()
+        result = c.execute(
+            news_connections.delete().where(
+                news_connections.c.id == identifier,
+                news_connections.c.revision == revision,
+            )
         )
-        return text, candidate.get("groundingMetadata", {})
-    except (requests.RequestException, ValueError, KeyError, IndexError, TypeError):
-        raise NewsError("No se obtuvo una respuesta válida de Gemini.") from None
+        if result.rowcount != 1:
+            raise LookupError()
+        audit(c, account, "Noticias", "Conexión de plataforma eliminada")
 
 
-def fetch_graph(key, now):
+def fetch_graph(key, now, provider="GEMINI", model=MODEL):
     text, metadata = request_model(
         key,
         (
             f"Fecha real {now:%Y-%m-%d %H:%M %Z}. Busca noticias recientes verificables "
             "de Argentina y economía global relevantes para EDN, GGAL, YPFD, PAMP y AAPL. "
-            "Describe hechos, fechas, sectores y relaciones explícitas, distingue hipótesis; "
-            "no recomiendes operaciones. Usa Google Search y cita tus fuentes."
+            "Cada párrafo debe describir un hecho concreto con sus fuentes, fechas y relaciones explícitas; distingue hipótesis; "
+            "no recomiendes operaciones. Usa la búsqueda web habilitada y cita tus fuentes."
         ),
         grounded=True,
+        provider=provider,
+        model=model,
     )
     sources = []
     evidence = []
@@ -133,7 +208,9 @@ def fetch_graph(key, now):
         if ids and segment:
             evidence.append({"text": str(segment)[:900], "sources": ids})
     if not sources or not evidence or not text:
-        raise NewsError("Gemini no devolvió evidencia vinculada a fuentes de búsqueda.")
+        raise NewsError(
+            "El proveedor no devolvió evidencia vinculada a fuentes de búsqueda."
+        )
     raw, _ = request_model(
         key,
         (
@@ -145,6 +222,8 @@ def fetch_graph(key, now):
             "No inventes fuentes, hechos ni precios. Evidencia: "
             + json.dumps(evidence, ensure_ascii=False)
         ),
+        provider=provider,
+        model=model,
     )
     try:
         parsed = json.loads(raw)
@@ -197,11 +276,12 @@ def fetch_graph(key, now):
             raise ValueError()
     except (ValueError, KeyError, TypeError, AttributeError):
         raise NewsError(
-            "Gemini devolvió un grafo incompleto o sin referencias válidas."
+            "El proveedor devolvió un grafo incompleto o sin referencias válidas."
         ) from None
     return {
         "generatedAt": time.time(),
-        "model": MODEL,
+        "model": model,
+        "provider": provider,
         "nodes": clean_nodes,
         "edges": clean_edges,
         "sources": sources,
@@ -225,100 +305,148 @@ def last_attempt(c, account, slot=None):
     )
 
 
+LEASE_MS = 15 * 60_000
+REUSE_MS = 55 * 60_000
+
+
 def refresh(db, account, now, slot=None):
-    """Claim transaccional; consulta externa sin bloqueo de base; no reintento cada tick."""
+    """Una consulta central compartida, con prioridad, reuso y failover limitado."""
     manual = slot is None
     slot = slot or "manual:" + uuid.uuid4().hex
     epoch = time.time_ns() // 1_000_000
+    claim = uuid.uuid4().hex
     with exclusive(db, account) as (c, _):
-        old = last_attempt(c, account, slot)
-        if old:
-            if old["status"] == "running" and epoch - old["at"] >= 180_000:
-                c.execute(
-                    news_attempts.update()
-                    .where(
-                        news_attempts.c.account_id == account,
-                        news_attempts.c.slot == slot,
-                    )
-                    .values(
-                        status="warning",
-                        detail="Consulta interrumpida; actualizar manualmente.",
-                    )
-                )
-                audit(
-                    c,
-                    account,
-                    "Gemini",
-                    "Consulta interrumpida; actualizar manualmente.",
-                )
+        if manual and not is_admin(c, account):
+            raise PermissionError()
+        global_state = platform(c, lock=True)
+        if last_attempt(c, account, slot):
             return
-        latest = last_attempt(c, account)
-        if latest and latest["status"] == "running" and epoch - latest["at"] < 180_000:
+        if (
+            global_state["status"] == "running"
+            and epoch - global_state["at"] < LEASE_MS
+        ):
             return
-        if latest and latest["status"] == "running":
-            c.execute(
-                news_attempts.update()
-                .where(
-                    news_attempts.c.account_id == account,
-                    news_attempts.c.status == "running",
-                )
-                .values(status="warning", detail="Consulta interrumpida.")
-            )
-        secret = config(c, account)
-        previous = graph(c, account)
-        if not secret:
-            status, detail = "warning", "Gemini sin configurar."
+        rows = candidates(c)
+        previous = global_state["data"]
+        if not rows:
+            status, detail = "warning", "IA de noticias sin configurar."
         elif (
             not manual
             and previous
-            and 0 <= epoch / 1000 - previous["generatedAt"] < 3300
+            and 0 <= epoch - previous["generatedAt"] * 1000 < REUSE_MS
         ):
-            status, detail = (
-                "ok",
-                "Grafo real reciente reutilizado; no se consumió otra consulta.",
-            )
+            status, detail = "ok", "Grafo real de plataforma reutilizado."
         elif (
-            latest
-            and epoch - latest["at"] < 60_000
-            and latest["status"] != "ok"
-            and not manual
+            not manual
+            and global_state["status"] == "warning"
+            and epoch - global_state["at"] < 300_000
         ):
-            return
+            status, detail = "warning", global_state["detail"]
         else:
-            status, detail = "running", "Consultando Gemini y fuentes reales."
+            status, detail = (
+                "running",
+                "Consultando fuentes reales mediante la IA de Broker.",
+            )
+        if status != "running":
+            c.execute(
+                news_attempts.insert().values(
+                    account_id=account,
+                    slot=slot,
+                    at=epoch,
+                    status=status,
+                    detail=detail,
+                )
+            )
+            audit(c, account, "Noticias", detail)
+            return
+        c.execute(
+            news_platform.update()
+            .where(news_platform.c.id == 1)
+            .values(status=status, detail=detail, at=epoch, claim=claim)
+        )
+    result = None
+    failures = []
+    for row in rows:
+        if row["retry_at"] > int(time.time()):
+            failures.append(
+                f"{PROVIDERS[row['provider']]['label']}: en espera de recuperación."
+            )
+            continue
+        try:
+            key = cipher().decrypt(row["secret"].encode()).decode()
+            result = fetch_graph(key, now, row["provider"], row["model"])
+            code, detail, retry = "ok", "Grafo real actualizado con fuentes.", 0
+        except (InvalidToken, OSError, ValueError):
+            code, detail, retry = (
+                "credentials",
+                "No se pudo abrir la credencial cifrada.",
+                3600,
+            )
+        except NewsError as exc:
+            code, detail = exc.code, str(exc)
+            retry = 3600 if code in ("quota", "credentials") else 300
+        except Exception:  # noqa: BLE001 - nunca divulgar excepciones crudas
+            code, detail, retry = "error", "Respuesta de noticias inesperada.", 300
+        label = PROVIDERS[row["provider"]]["label"]
+        with transaction(db) as c:
+            current = platform(c, lock=True)
+            if current["claim"] != claim:
+                return
+            c.execute(
+                news_connections.update()
+                .where(
+                    news_connections.c.id == row["id"],
+                    news_connections.c.revision == row["revision"],
+                )
+                .values(
+                    status=code,
+                    detail=detail,
+                    retry_at=int(time.time()) + retry if retry else 0,
+                )
+            )
+            audit(c, account, "Noticias", f"{label}: {detail}"[:255])
+        if result:
+            break
+        failures.append(f"{label}: {detail}")
+    status, detail = (
+        (
+            "ok",
+            f"Grafo real actualizado mediante {label}."
+            + (" Se utilizó una conexión alternativa." if failures else ""),
+        )
+        if result
+        else (
+            "warning",
+            "Sin conexiones disponibles. "
+            + (
+                " ".join(failures)
+                if failures
+                else "En espera de recuperación de cuota o conexión."
+            ),
+        )
+    )
+    detail = detail[:255]
+    with exclusive(db, account) as (c, _):
+        current = platform(c, lock=True)
+        if current["claim"] != claim:
+            return
+        values = {
+            "status": status,
+            "detail": detail,
+            "at": time.time_ns() // 1_000_000,
+            "claim": None,
+        }
+        if result:
+            values["data"] = result
+        c.execute(
+            news_platform.update().where(news_platform.c.id == 1).values(**values)
+        )
         c.execute(
             news_attempts.insert().values(
                 account_id=account, slot=slot, at=epoch, status=status, detail=detail
             )
         )
-        if status != "running":
-            audit(c, account, "Gemini", detail)
-            return
-    result = None
-    try:
-        result = fetch_graph(cipher().decrypt(secret.encode()).decode(), now)
-        status, detail = "ok", "Grafo real de Gemini actualizado con fuentes."
-    except (InvalidToken, OSError, ValueError):
-        status, detail = (
-            "warning",
-            "No se pudo abrir la configuración privada de Gemini.",
-        )
-    except NewsError as exc:
-        status, detail = "warning", str(exc)
-    except Exception:  # noqa: BLE001 - registrar sin divulgar datos del proveedor
-        status, detail = "warning", "Respuesta de noticias inesperada."
-    with exclusive(db, account) as (c, _):
-        attempt = last_attempt(c, account, slot)
-        if not attempt or attempt["status"] != "running":
-            return
-        if result:
-            put(c, news_graphs, account, data=result)
-        c.execute(
-            news_attempts.update()
-            .where(news_attempts.c.account_id == account, news_attempts.c.slot == slot)
-            .values(status=status, detail=detail)
-        )
-        audit(c, account, "Gemini", detail)
+        audit(c, account, "Noticias", detail)
 
 
 def run_due(db, account, now):
@@ -347,12 +475,12 @@ def news_step(c, account, now, run=None):
             and status != "running"
         ):
             status, detail = "ok", "Grafo real disponible."
-    elif slot and not config(c, account):
-        status, detail = "warning", "Gemini sin configurar."
+    elif slot and not configured(c):
+        status, detail = "warning", "IA de noticias sin configurar."
     elif slot and current_graph and time.time() - current_graph["generatedAt"] < 3300:
         status, detail = "ok", "Grafo real reciente disponible."
     else:
-        status, detail = "pending", "Pendiente de consulta real a Gemini."
+        status, detail = "pending", "Pendiente de consulta real al proveedor de IA."
     if current_graph:
         from datetime import datetime
 
@@ -398,20 +526,23 @@ def real_agenda(c, account, now):
 
 
 def public_state(c, account):
-    last = last_attempt(c, account)
-    if (
-        last
-        and last["status"] == "running"
-        and time.time_ns() // 1_000_000 - last["at"] >= 180_000
-    ):
-        last = dict(
-            last,
-            status="warning",
-            detail="Consulta interrumpida; actualizar manualmente.",
+    row = platform(c)
+    enabled = configured(c)
+    status, detail = row["status"], row["detail"]
+    if status == "running" and time.time_ns() // 1_000_000 - row["at"] >= LEASE_MS:
+        status, detail = (
+            "warning",
+            "Consulta interrumpida; el administrador puede actualizar.",
+        )
+    if not enabled:
+        status, detail = (
+            "warning",
+            "IA de noticias sin configurar. Consultá al administrador de Broker.",
         )
     return {
-        "configured": bool(config(c, account)),
-        "graph": graph(c, account),
-        "status": last["status"] if last else "pending",
-        "detail": last["detail"] if last else "Sin consultas registradas.",
+        "configured": enabled,
+        "graph": row["data"],
+        "status": status,
+        "detail": detail,
+        "canManage": is_admin(c, account),
     }
