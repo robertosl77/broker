@@ -22,7 +22,7 @@ from google.oauth2.id_token import verify_oauth2_token
 from pydantic import BaseModel, Field, SecretStr, StrictBool
 from requests.exceptions import RequestException
 
-from . import news, strategies, version
+from . import news, settings, strategies, version
 from .news_providers import list_models
 from .simulation import active_run, agenda, in_window, start, virtual_now
 from .store import (
@@ -91,6 +91,11 @@ class NewsConnection(BaseModel):
 
 class NewsSettings(BaseModel):
     incrementalMinutes: int = Field(ge=5, le=1440)
+
+
+class SettingChange(BaseModel):
+    key: str = Field(min_length=1, max_length=80)
+    value: int | float | bool | None = None
 
 
 class StrategyChoice(BaseModel):
@@ -367,6 +372,26 @@ def create_app(db=None, verifier=verify):
         except ValueError:
             raise HTTPException(400, "Frecuencia fuera de rango") from None
         return {"incrementalMinutes": minutes}
+
+    @app.get("/api/settings")
+    def settings_state(session: Annotated[tuple[str, str], Depends(scoped_user)]):
+        with db.connect() as c:
+            return {"items": settings.state(c), "admin": news.is_admin(c, session[0])}
+
+    @app.post("/api/settings")
+    def settings_save(
+        body: SettingChange, session: Annotated[tuple[str, str], Depends(scoped_user)]
+    ):
+        try:
+            settings.save(db, session[0], body.key, body.value, news.is_admin)
+        except PermissionError:
+            raise HTTPException(403) from None
+        except KeyError:
+            raise HTTPException(404, "Parámetro inexistente") from None
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+        with db.connect() as c:
+            return {"items": settings.state(c), "admin": True}
 
     @app.get("/api/strategies")
     def strategies_state(session: Annotated[tuple[str, str], Depends(scoped_user)]):

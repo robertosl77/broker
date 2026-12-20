@@ -52,6 +52,7 @@ def proyectar(c, account_id, solicitud, *, day, mode, interprete=None):
                      detail={"intencion": base["intencion"], "horizonte": base["horizonte"],
                              "interprete": base["interprete"], "insumos": insumos,
                              "escenarios": respuesta["escenarios"]}, **common)
+    respuesta["registro_id"] = rid
     if motivo:
         incidencia = log.record(c, account_id, kind=log.INCIDENCIA, result="ERROR", code=codigo, reason=motivo,
                                 severity="CRITICA", origin_id=rid, detail={"intencion": base["intencion"]}, **common)

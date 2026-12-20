@@ -38,3 +38,9 @@ def datos_nivel1(asset, stamp):
         "anual": {"marco": "1D", "normalizada": True, "version": "escenario", "barras": anual},
         "grafo": None,
     }
+
+
+def cartera_nivel3(snapshot, asset):
+    """Cartera en el formato del nivel 3. En el escenario cada lote es de una unidad."""
+    return {"saldo_disponible": snapshot["available"],
+            "lotes": [{"id": x["id"], "cantidad": 1, "costo": x["cost"]} for x in asset.get("lots") or []]}

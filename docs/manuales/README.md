@@ -14,3 +14,4 @@ Actualizá el manual en la misma rama que modifica la función.
 - [Nivel 1 · Técnicas de análisis](nivel1.md)
 - [Estrategias y vigencias](estrategias.md)
 - [Nivel 2 · Proyector de precios](nivel2.md)
+- [Nivel 3 · Motor de decisiones](nivel3.md)

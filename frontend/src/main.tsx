@@ -997,6 +997,49 @@ function ScheduleNotice({schedule, canManage, context, refresh}: {schedule:NewsS
   </div>;
 }
 
+type SettingItem = {key:string;label:string;unit:string;type:"int"|"float"|"bool";value:number|boolean|null;default:number|boolean|null;help:string};
+function SettingRow({item, admin, context, onSaved}: {item:SettingItem; admin:boolean; context:string; onSaved:(items:SettingItem[])=>void}) {
+  const show = (v:SettingItem["value"]) => v===null ? "" : typeof v==="boolean" ? (v?"si":"no") : String(v);
+  const [text, setText] = useState(show(item.value));
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(()=>setText(show(item.value)),[item.value]);
+  const parsed = (): number|boolean|null|undefined => {
+    if (item.type==="bool") return text==="si" ? true : text==="no" ? false : undefined;
+    if (text.trim()==="") return null;
+    const n = Number(text.replace(",","."));
+    return Number.isFinite(n) ? n : undefined;
+  };
+  const value = parsed();
+  async function save() {
+    setBusy(true); setError("");
+    try { const d = await api<{items:SettingItem[]}>("settings", {key:item.key, value}, context); onSaved(d.items); }
+    catch { setError("No se pudo guardar: revisá el valor."); }
+    finally { setBusy(false); }
+  }
+  return <li className="setting-row">
+    <label><b>{item.label}</b> <small>({item.unit})</small>
+      {item.type==="bool"
+        ? <select value={text} disabled={!admin} onChange={e=>setText(e.target.value)}><option value="si">si</option><option value="no">no</option></select>
+        : <input value={text} inputMode="decimal" disabled={!admin} placeholder="sin definir" onChange={e=>setText(e.target.value)}/>}
+    </label>
+    {admin && <button type="button" disabled={busy||value===undefined||value===item.value} onClick={()=>void save()}>Guardar</button>}
+    <small>{item.help}{item.value===null ? " Hoy: sin definir." : ""}</small>
+    {error && <small className="warning">{error}</small>}
+  </li>;
+}
+function SettingsPanel({context}: {context:string}) {
+  const [data, setData] = useState<{items:SettingItem[];admin:boolean}>();
+  const [error, setError] = useState("");
+  useEffect(()=>{ api<{items:SettingItem[];admin:boolean}>("settings", undefined, context).then(setData).catch(()=>setError("No se pudieron leer los parámetros.")); },[context]);
+  if (!data) return <p>{error || "Cargando parámetros…"}</p>;
+  return <div className="settings-panel" aria-label="Parámetros de funcionamiento">
+    <b>Parámetros de funcionamiento</b>
+    <small>{data.admin ? "Los cambios rigen desde el próximo corte." : "Solo el administrador puede cambiarlos."} Si un parámetro obligatorio está sin definir, Broker no opera con él.</small>
+    <ul>{data.items.map(i=><SettingRow key={i.key} item={i} admin={data.admin} context={context} onSaved={items=>setData({...data, items})}/>)}</ul>
+  </div>;
+}
+
 type StrategyInfo = {id:string;nombre:string|null;autor:string|null;version:string|null;estado:string|null};
 type StrategyState = {
   available: StrategyInfo[];
@@ -1170,7 +1213,7 @@ function App() {
     [busy, lock] = useState(false);
   const [pendingPause, setPendingPause] = useState<{accountContext: string; revision: number}>();
   const [mode, setMode] = useState<"simulation" | "real">("simulation");
-  const [expanded, setExpanded] = useState<"clock"|"agenda"|"news"|"strategy"|null>(null);
+  const [expanded, setExpanded] = useState<"clock"|"agenda"|"news"|"strategy"|"settings"|null>(null);
   const [startTime, setStartTime] = useState("10:00");
   const latest = useRef("");
   const runContext = useRef("");
@@ -1350,6 +1393,7 @@ function App() {
                   <span className="broker-control-action"><span aria-hidden="true" className={status.paused?"control-play":"control-pause"}/>{status.paused?"Reanudar":"Pausar"}</span>
                 </button>}
                 <button aria-expanded={expanded==="agenda"} onClick={()=>setExpanded(expanded==="agenda"?null:"agenda")}>Línea de tiempo <span className="toolbar-summary">{latestStep ? latestStep.label+" · "+(latestStep.actual||latestStep.planned) : "Sin eventos"} · {agendaSteps.filter(x=>x.status==="warning"||x.status==="error").length} incid.</span> ⌄</button>
+                <button aria-expanded={expanded==="settings"} onClick={()=>setExpanded(expanded==="settings"?null:"settings")}>Parámetros ⌄</button>
                 <button aria-expanded={expanded==="strategy"} onClick={()=>setExpanded(expanded==="strategy"?null:"strategy")}>Estrategia ⌄</button>
                 <button aria-expanded={expanded==="news"} onClick={()=>setExpanded(expanded==="news"?null:"news")}>Grafo de noticias <span className={"state-dot "+newsIndicator(status.news).cls} title={newsIndicator(status.news).text} role="img" aria-label={newsIndicator(status.news).text}/> ⌄</button>
               </div>
@@ -1360,6 +1404,7 @@ function App() {
                 <small>{!status.paused&&status.simulation?"Pausá Broker para iniciar otra rueda.":"Reloj 1:1 · Hora de Argentina"}</small>
               </form>}
               {expanded==="agenda" && <div className="toolbar-content"><Agenda key={mode} steps={mode==="real"?status.realAgenda:status.agenda} real={mode==="real"}/></div>}
+              {expanded==="settings" && <div className="toolbar-content"><SettingsPanel key={status.accountContext} context={status.accountContext}/></div>}
               {expanded==="strategy" && <div className="toolbar-content"><StrategyPanel key={status.accountContext} context={status.accountContext} notify={()=>void refresh()}/></div>}
               {expanded==="news" && <div className="toolbar-content"><NewsPanel key={status.accountContext} status={status} refresh={refresh}/></div>}
             </div>

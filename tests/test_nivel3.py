@@ -1,0 +1,123 @@
+"""Nivel 3: propuesta, controles de Python (ajuste y veto), estados y registro. Datos ficticios."""
+
+import pytest
+from test_nivel1 import CORTE, INSTRUMENTO, datos
+
+from backend import central_log as log
+from backend import store, strategies
+from backend.nivel2.interprete import INTERPRETES
+from backend.nivel3 import decisor
+from backend.nivel3.proponente import PROPONENTES
+from backend.store import accounts
+
+CONFIG = {"nivel3.cantidad_maxima_compra": 1, "nivel3.delta_minimo_neto": 50,
+          "nivel3.comision_compra_pct": 0.5, "nivel3.comision_venta_pct": 0.5, "nivel3.horizonte_intradia": True}
+CARTERA = {"saldo_disponible": 100_000, "lotes": []}
+
+
+@pytest.fixture
+def acc(db):
+    store.initialize(db)
+    with db.begin() as c:
+        c.execute(accounts.insert().values(id="acc1", google_sub="acc1", email="a@example.test"))
+    return "acc1"
+
+
+def nivel2(monkeypatch, direccion="ALCISTA", objetivo=1100):
+    def interprete(entrada):
+        return {"estado": "COMPLETO", "motivo": None, "intencion": entrada["intencion"],
+                "horizonte": entrada["horizonte"], "escenarios": [{
+                    "id": "principal", "principal": True, "direccion": direccion,
+                    "recorrido_temporal": [{"hora": entrada["corte"], "precio": entrada["ultimo"]["precio"], "tipo": "CORTE"}],
+                    "objetivo_precio": objetivo, "momento_objetivo": None, "incertidumbre": "x",
+                    "fundamentos": [], "invalidacion": [], "referencias_evidencia": []}]}
+    monkeypatch.setitem(INTERPRETES, "prueba", (interprete, "t"))
+
+
+def decidir(db, acc, intencion="COMPRA", config=None, cartera=None, d=None, proponente=None):
+    with db.begin() as c:
+        return decisor.decidir(
+            c, acc, intencion=intencion, instrumento=INSTRUMENTO, corte=CORTE,
+            datos=d or datos([100 + i for i in range(60)], ultimo=1000), cartera=cartera or CARTERA,
+            estrategia=strategies.load("murphy"), config=config or CONFIG, day="2026-12-18", mode="simulacion",
+            proponente=proponente)
+
+
+def registro(db, acc, **filtros):
+    with db.begin() as c:
+        return log.query(c, acc, **filtros)
+
+
+def test_compra_viable_se_aprueba_y_queda_registrada_con_su_proyeccion(db, acc, monkeypatch):
+    nivel2(monkeypatch)
+    r = decidir(db, acc)
+    assert r["estado"] == "DECIDIDA" and r["accion"] == "COMPRAR" and r["validacion"] == "APROBADA"
+    assert r["cantidad_validada"] == 1 and r["calculos"]["neto_esperado"] == 100 - 5 - 6 and r["vetos"] == []
+    (d,) = registro(db, acc, level="3", kind="DECISION")
+    (n2,) = registro(db, acc, level="2", kind="RESULTADO")
+    assert d["result"] == "DECIDIDA" and d["origin_id"] == n2["id"] and d["detail"]["propuesta_original"]["accion"] == "COMPRAR"
+    assert d["detail"]["configuracion"]["nivel3.delta_minimo_neto"] == 50 and d["strategy"] == "murphy"
+
+
+def test_python_ajusta_el_exceso_de_cantidad_y_revalida(db, acc, monkeypatch):
+    nivel2(monkeypatch)
+    monkeypatch.setitem(PROPONENTES, "grande", (lambda e: {"evaluable": True, "accion": "COMPRAR", "modalidad": "INMEDIATA",
+                                                          "precio": 1000, "cantidad": 10, "lote": None, "motivo": "x"}, "t"))
+    r = decidir(db, acc, proponente="grande")
+    assert r["validacion"] == "AJUSTADA" and r["cantidad_propuesta"] == 10 and r["cantidad_validada"] == 1
+    assert r["accion"] == "COMPRAR"
+
+
+def test_veto_por_delta_saldo_o_parametro_no_definido_deja_esperar_y_conserva_la_propuesta(db, acc, monkeypatch):
+    nivel2(monkeypatch, objetivo=1010)
+    r = decidir(db, acc)
+    assert r["accion"] == "ESPERAR" and r["validacion"] == "VETADA" and r["vetos"][0]["codigo"] == "DELTA_INSUFICIENTE"
+    assert r["propuesta_original"]["accion"] == "COMPRAR" and r["estado"] == "DECIDIDA"
+    nivel2(monkeypatch)
+    r = decidir(db, acc, cartera={"saldo_disponible": 500, "lotes": []})
+    assert r["vetos"][0]["codigo"] == "SALDO_INSUFICIENTE" and r["accion"] == "ESPERAR"
+    r = decidir(db, acc, config={**CONFIG, "nivel3.delta_minimo_neto": None})
+    assert r["vetos"][0]["codigo"] == "PARAMETRO_NO_DEFINIDO" and "delta_minimo_neto" in r["motivo"]
+    assert "VETADA" in registro(db, acc, level="3", kind="DECISION")[-1]["detail"]["validacion"]
+    assert registro(db, acc, level="3", kind="INCIDENCIA") == []  # un veto de negocio no es una incidencia técnica
+
+
+def test_esperar_fundado_es_una_decision_distinta_de_no_evaluable(db, acc, monkeypatch):
+    nivel2(monkeypatch, direccion="BAJISTA", objetivo=900)
+    r = decidir(db, acc)
+    assert (r["estado"], r["accion"], r["validacion"]) == ("DECIDIDA", "ESPERAR", "APROBADA")
+    monkeypatch.undo()
+    r = decidir(db, acc)  # el intérprete de prueba del nivel 2 no entrega objetivo
+    assert (r["estado"], r["accion"]) == ("NO_EVALUABLE", None) and "objetivo" in r["motivo"]
+    r = decidir(db, acc, d=datos([100] * 10, ultimo=1000))  # evidencia insuficiente en el nivel 1
+    assert r["estado"] == "NO_EVALUABLE" and "nivel 2" in r["motivo"]
+
+
+def test_venta_de_un_lote_con_delta_y_sin_delta(db, acc, monkeypatch):
+    nivel2(monkeypatch, objetivo=1100)
+    cartera = {"saldo_disponible": 0, "lotes": [{"id": "A", "cantidad": 1, "costo": 900}]}
+    r = decidir(db, acc, intencion="VENTA", cartera=cartera)
+    assert (r["accion"], r["validacion"], r["precio_limite"]) == ("VENDER", "APROBADA", 1100)
+    assert r["calculos"]["neto_esperado"] == 1100 - 900 - 6
+    cartera = {"saldo_disponible": 0, "lotes": [{"id": "A", "cantidad": 1, "costo": 1095}]}
+    r = decidir(db, acc, intencion="VENTA", cartera=cartera)
+    assert r["validacion"] == "VETADA" and r["vetos"][0]["codigo"] == "DELTA_INSUFICIENTE" and r["accion"] == "ESPERAR"
+
+
+def test_horizonte_deshabilitado_no_consulta_al_nivel_2(db, acc, monkeypatch):
+    nivel2(monkeypatch)
+    r = decidir(db, acc, config={**CONFIG, "nivel3.horizonte_intradia": False})
+    assert r["estado"] == "NO_EVALUABLE" and r["vetos"][0]["codigo"] == "HORIZONTE_NO_HABILITADO"
+    assert registro(db, acc, level="2") == []
+
+
+def test_falla_del_nivel_2_o_del_proponente_interrumpe(db, acc, monkeypatch):
+    monkeypatch.setitem(INTERPRETES, "prueba", (lambda e: (_ for _ in ()).throw(TimeoutError("x")), "t"))
+    r = decidir(db, acc)
+    assert r["estado"] == "INTERRUMPIDA" and r["incidencia_id"]
+    nivel2(monkeypatch)
+    monkeypatch.setitem(PROPONENTES, "roto", (lambda e: 1 / 0, "t"))
+    r = decidir(db, acc, proponente="roto")
+    assert r["estado"] == "INTERRUMPIDA"
+    inc = registro(db, acc, level="3", kind="INCIDENCIA")
+    assert inc[0]["code"] == "PROPONENTE_FALLO" and inc[0]["severity"] == "CRITICA"

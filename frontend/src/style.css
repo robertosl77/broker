@@ -893,3 +893,7 @@ body {
 #bkr .strategy-panel p, #bkr .strategy-panel ul { margin:0; }
 #bkr .strategy-panel ul { padding-left:18px; font-size:12px; }
 #bkr .strategy-edit { display:flex; gap:8px; align-items:end; flex-wrap:wrap; }
+#bkr .settings-panel { display:grid; gap:6px; padding:10px 12px; border:1px solid var(--edge); border-radius:8px; font-size:13px; }
+#bkr .settings-panel ul { margin:0; padding:0; list-style:none; display:grid; gap:10px; }
+#bkr .setting-row { display:grid; gap:4px; }
+#bkr .setting-row label { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
