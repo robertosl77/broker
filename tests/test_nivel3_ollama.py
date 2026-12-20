@@ -181,3 +181,13 @@ def test_rueda_nueva_no_espera_la_preparacion_de_la_vieja(db, acc, monkeypatch):
         assert c.scalar(sa.select(sim_cuts.c.stamp).where(sim_cuts.c.run_id == nueva["id"])) == "2026-12-18 10:35"
     monkeypatch.setattr(ollama_cliente, "chat", lambda *a: pytest.fail("no debe consultar para una rueda vieja"))
     assert simulation.precalcular(db, acc, "2026-12-18 11:10", vieja["id"]) == {}
+
+
+def test_al_modelo_no_le_llegan_saldo_costos_ni_limites(db, acc, monkeypatch):
+    """Decisión 89 (titular): el dinero lo controla Python; la IA no recibe saldo, costos ni cantidad máxima."""
+    nivel2(monkeypatch, objetivo=950, salida=1100)
+    llamadas = modelo(monkeypatch, {"accion": "ESPERAR", "modalidad": None, "precio": None, "cantidad": 0, "lote": None,
+                                    "motivo": "x", "fundamentos": []})
+    decidir(db, acc)
+    texto = str(llamadas[0][1])
+    assert not any(k in texto for k in ("saldo", "costos", "cantidad_maxima"))

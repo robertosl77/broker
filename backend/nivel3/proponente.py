@@ -104,7 +104,7 @@ Reglas obligatorias:
   PROGRAMADA con precio límite en maximo_previsto (o ESPERAR). Indicá el lote a vender (uno de los recibidos)
   y su cantidad.
 - Si ya hay una compra pendiente de esta empresa, no propongas otra compra: ESPERAR.
-- Cantidad: entero; en compras no más que la cantidad máxima por compra.
+- Cantidad: entero mayor que cero. Saldo, costos y límites de cantidad los controla Python después.
 - Usá solo la proyección y los datos recibidos. No inventes indicadores, precios ni horarios. ESPERAR también es
   una decisión válida y fundada.
 - ESPERAR va con modalidad null, precio null, cantidad 0 y lote null.
@@ -129,7 +129,7 @@ def _escenario_pesos(e, intencion):
 
 
 def _consulta(entrada):
-    cartera, config = entrada.get("cartera") or {}, entrada.get("config") or {}
+    cartera = entrada.get("cartera") or {}
     return {
         "intencion": entrada["intencion"], "corte": entrada.get("corte"),
         "instrumento": (entrada.get("instrumento") or {}).get("simbolo"),
@@ -139,9 +139,7 @@ def _consulta(entrada):
                   for x in entrada.get("lotes") or []],
         "ordenes_pendientes": [{"lado": o["lado"], "tipo": o["tipo"], "cantidad": o["cantidad"],
                                 "limite": _pesos_num(o.get("limite"))} for o in cartera.get("ordenes_pendientes") or []],
-        "saldo_disponible": _pesos_num(cartera.get("saldo_disponible")),
-        "cantidad_maxima_por_compra": config.get("nivel3.cantidad_maxima_compra"),
-        "costos_pct": {"compra": config.get("nivel3.comision_compra_pct"), "venta": config.get("nivel3.comision_venta_pct")},
+        # decisión 89: ni saldo, ni costos, ni límites de cantidad: son controles de dinero de Python, no de la IA
     }
 
 
