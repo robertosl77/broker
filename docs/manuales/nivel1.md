@@ -34,7 +34,7 @@ backend/simulation_inputs.py   traduce el escenario simulado al formato de entra
 3. Solo se usa información disponible al corte: en 1D, días cerrados anteriores al del corte.
 4. Lo declarado que aún no existe en el catálogo se omite con motivo.
 5. Un fallo en una técnica no detiene las demás.
-6. Todo resultado distinto de VALIDO es una incidencia (`incidencia: true`) con `codigo` (PARAMETRO_AUSENTE, DATOS_AUSENTES, COBERTURA_INSUFICIENTE, ULTIMO_AUSENTE, TECNICA_NO_REGISTRADA, MARCO_NO_ADMITIDO, ERROR_INTERNO) y motivo. La gravedad no la decide la técnica sino la estrategia (obligatoria o complementaria). Registro central: #50.
+6. Todo resultado distinto de VALIDO es una incidencia (`incidencia: true`) con `codigo` (PARAMETRO_AUSENTE, DATOS_AUSENTES, COBERTURA_INSUFICIENTE, ULTIMO_AUSENTE, TECNICA_NO_REGISTRADA, MARCO_NO_ADMITIDO, ERROR_INTERNO) y motivo. La gravedad no la decide la técnica sino la estrategia (obligatoria o complementaria). Registro central: `backend/central_log.py` (#50).
 
 ## Técnicas disponibles
 | Técnica | Marco | Parámetros | Resultado |
@@ -47,3 +47,6 @@ Pendientes: resto del catálogo (#43), marcos 1W, 1M y 5min (#44), persistencia 
 1. Instalar dependencias de desarrollo: `pip install -r requirements-dev.txt`.
 2. Ejecutar `python3 -m pytest -q tests/test_nivel1.py`.
 3. Verificar que pasan los 9 casos (cálculo, parámetro ausente, cobertura insuficiente, sin información posterior, técnica no registrada, fallo interno, estrategia de Murphy y datos simulados).
+
+## Registro en el log central
+`central_log.record_level1(c, cuenta, resultados, day, mode, cut, strategy, strategy_version)` guarda por cada técnica un RESULTADO (con parámetros, cobertura y lo calculado, para la calibración) y, si no fue VALIDO, una INCIDENCIA enlazada. `central_log.follow(...)` cambia el seguimiento (ABIERTA, EN_REVISION, RESUELTA) sin borrar la causa. `central_log.query(...)` filtra por jornada, nivel, componente, tipo, código, instrumento y técnica; `pending=True` oculta las resueltas sin perderlas. Prueba: `python3 -m pytest -q tests/test_central_log.py`.

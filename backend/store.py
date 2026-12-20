@@ -325,6 +325,30 @@ sa.Index("broker_news_research_pending_idx", news_research_tasks.c.account_id,
 
 
 # Ajustes globales del grafo de noticias (decisión 35); tabla nueva, no altera las existentes.
+central_log = sa.Table(
+    "broker_central_log",
+    meta,
+    sa.Column("id", sa.Integer, primary_key=True),
+    sa.Column("account_id", sa.ForeignKey(accounts.c.id), nullable=False, index=True),
+    sa.Column("at", sa.BigInteger, nullable=False),
+    sa.Column("day", sa.String(10), nullable=False, index=True),
+    sa.Column("cut", sa.String(32), nullable=True),
+    sa.Column("mode", sa.String(12), nullable=False),
+    sa.Column("level", sa.String(12), nullable=False),
+    sa.Column("component", sa.String(40), nullable=False),
+    sa.Column("technique", sa.String(40), nullable=True),
+    sa.Column("symbol", sa.String(16), nullable=True),
+    sa.Column("kind", sa.String(16), nullable=False),
+    sa.Column("result", sa.String(16), nullable=True),
+    sa.Column("severity", sa.String(12), nullable=True),
+    sa.Column("followup", sa.String(12), nullable=True),
+    sa.Column("code", sa.String(40), nullable=True),
+    sa.Column("reason", sa.String(255), nullable=True),
+    sa.Column("strategy", sa.String(64), nullable=True),
+    sa.Column("strategy_version", sa.String(32), nullable=True),
+    sa.Column("origin_id", sa.Integer, nullable=True, index=True),
+    sa.Column("detail", sa.JSON().with_variant(JSONB, "postgresql"), nullable=True),
+)
 news_settings = sa.Table(
     "broker_news_settings", meta,
     sa.Column("key", sa.String(40), primary_key=True),
