@@ -110,7 +110,18 @@ def merge_graph(previous, incoming):
             continue
         source_map, node_map = {}, {}
         for index, source in enumerate(batch["sources"]):
-            url = source["url"]
+            from urllib.parse import urlunsplit
+            raw_url = source["url"]
+            parts = urlsplit(raw_url)
+            # No eliminar parámetros ni fragmentos: pueden identificar evidencia distinta.
+            host = parts.hostname
+            if parts.scheme.lower() == "https" and host and not parts.username and not parts.password:
+                authority = ("[" + host + "]") if ":" in host else host
+                if parts.port not in (None, 443):
+                    authority += ":" + str(parts.port)
+                url = urlunsplit(("https", authority, parts.path or "/", parts.query, parts.fragment))
+            else:
+                url = raw_url
             if url not in source_ids:
                 source_ids[url] = len(result["sources"])
                 result["sources"].append(dict(source))
