@@ -10,7 +10,7 @@ from backend import strategies
 
 
 @pytest.fixture
-def setup(news_setup):
+def setup(news_setup):  # noqa: F811
     return news_setup
 
 
