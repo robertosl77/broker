@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
 
@@ -265,7 +265,9 @@ function Chart({
     [volume, setVolume] = useState(true),
     [w, width] = useState(400);
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  // Medir el ancho antes de pintar: así el gráfico no aparece angosto y después se estira (salto de pantalla).
+  useLayoutEffect(() => {
+    width(Math.max(200, ref.current!.getBoundingClientRect().width));
     const r = new ResizeObserver(([e]) =>
       width(Math.max(200, e.contentRect.width)),
     );
@@ -316,7 +318,8 @@ function Chart({
           <h2>
             {a.name}　{money(v[v.length - 1])}
           </h2>
-          {(a.lots.length > 0 || (a.realized ?? 0) !== 0) && (
+          {/* Siempre presente (aunque vacía) para que cambiar de empresa no mueva la pantalla */}
+          {(
             <div className="company-result">
               {a.lots.length > 0 && <span className="chip" title="Lo que ganarías o perderías si vendieras ahora lo que tenés, antes de los gastos de la venta">
                 Tenés {a.lots.length} {a.lots.length === 1 ? "lote" : "lotes"} · si vendieras ahora <b className={(a.openResult ?? 0) < 0 ? "neg" : "pos"}>{money(a.openResult ?? 0)}</b></span>}
@@ -480,11 +483,15 @@ function Chart({
 }
 function CutEvidence({ stamp, symbol, cut, close }: { stamp: string; symbol: string; cut?: Cut; close: () => void }) {
   // Solo lo que decidió el nivel 3 en ese corte; las órdenes ya están en «Decisiones del día».
-  const decisions = (cut?.decisions || []).filter((d) => d.symbol === symbol);
+  // Mientras carga otro corte se deja visible el anterior (atenuado) para que la caja no se achique y crezca.
+  const last = useRef<Cut | undefined>(undefined);
+  if (cut) last.current = cut;
+  const shown = cut || last.current;
+  const decisions = (shown?.decisions || []).filter((d) => d.symbol === symbol);
   return (
-    <section className="cut-note" aria-label={"Corte de las " + stamp.slice(11)}>
-      <div className="cut-note-head"><b>Corte de las {stamp.slice(11)}</b><button type="button" className="btn-ghost" onClick={close}>Cerrar</button></div>
-      {!cut ? <Spinner label="Cargando el corte…"/> : decisions.length ? <ul>{decisions.map((d) => {
+    <section className={"cut-note" + (cut ? "" : " loading")} aria-label={"Corte de las " + stamp.slice(11)} aria-busy={!cut}>
+      <div className="cut-note-head"><span><b>Corte de las {stamp.slice(11)}</b> {!cut && <Spinner/>}</span><button type="button" className="btn-ghost" onClick={close}>Cerrar</button></div>
+      {!shown ? <p className="sub">Cargando el corte…</p> : decisions.length ? <ul>{decisions.map((d) => {
         const l = decisionLabel(d);
         const when = d.momento ? (/T\d\d:\d\d/.test(d.momento) ? d.momento.slice(11, 16) : d.momento) : null;
         return <li key={d.intencion}>
@@ -499,7 +506,7 @@ function CutEvidence({ stamp, symbol, cut, close }: { stamp: string; symbol: str
     </section>
   );
 }
-function Panel({ data, status }: { data: Cut; status: Status }) {
+function Panel({ data, status, loaded }: { data: Cut; status: Status; loaded: string }) {
   const [page, go] = useState(0),
     [symbol, choose] = useState("EDN"),
     [filter, setFilter] = useState(0),
@@ -703,7 +710,6 @@ function Panel({ data, status }: { data: Cut; status: Status }) {
             </aside>
             <section className="panel pad">
               <Chart
-                key={symbol}
                 a={a}
                 orders={specific}
                 picked={selected}
@@ -714,7 +720,7 @@ function Panel({ data, status }: { data: Cut; status: Status }) {
                 onCut={(t) => { pick(undefined); chooseCut((c) => (c === t ? undefined : t)); }}
                 decisions={(data.dayDecisions || []).filter((d) => d.symbol === symbol)}
               />
-              {chosenCut && cutStamp === chosenCut && <CutEvidence stamp={cutStamp} symbol={symbol} cut={cache[cutStamp]} close={() => chooseCut(undefined)} />}
+              {chosenCut && cutStamp === chosenCut && <CutEvidence stamp={cutStamp} symbol={symbol} cut={cache[cutStamp] ?? (cutStamp === loaded ? data : undefined)} close={() => chooseCut(undefined)} />}
               <div className="sep">
                 <h3>Decisiones del día</h3>
                 <div className="sub">
@@ -1575,7 +1581,7 @@ function App() {
               <h2>Resumen de la jornada</h2>
               {loadedStamp && <span className="end sub" role="status">Actualizado al corte de las {loadedStamp.slice(11)} ART</span>}
             </div>
-            {data && <Panel key={status.accountContext + (status.simulation?.runId || "preview")} data={data} status={status} />}
+            {data && <Panel key={status.accountContext + (status.simulation?.runId || "preview")} data={data} status={status} loaded={loadedStamp} />}
             <div className="foot">
               Importes en ARS · Escenarios independientes · Sin conexión a IOL ·
               La pausa corresponde a tu cuenta

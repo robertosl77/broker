@@ -1050,3 +1050,8 @@ body {
 #bkr .cut-line-head { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
 #bkr .fundamentos { margin:0; padding-left:16px; }
 #bkr .event.in-cut { background:var(--wash); }
+/* Estabilidad: nada de lo que aparece o desaparece solo debe empujar la pantalla */
+#bkr .company-result { min-height:24px; }
+#bkr .cut-note.loading > :not(.cut-note-head) { opacity:.45; transition:opacity .15s; }
+#bkr .pending-cut { position:fixed; top:22px; left:50%; transform:translateX(-50%); z-index:30; box-shadow:0 2px 10px rgba(0,0,0,.12); }
+#bkr { overflow-anchor:auto; }
