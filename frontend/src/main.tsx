@@ -517,7 +517,7 @@ function CutEvidence({ stamp, previous, symbol, cut, orders, latest }: { stamp: 
         <h3>Corte de las {stamp.slice(11)} ART{latest ? " · el más reciente" : ""}</h3>
         <span className="sub end">Tocá otra línea del gráfico para ver otro corte</span>
       </div>
-      {!asset ? <p className="sub">Cargando la evidencia del corte…</p> : <>
+      {!asset ? <Spinner label="Cargando la evidencia del corte…"/> : <>
         <ul className="cut-facts">
           <li><span>Precio</span><b>{money(asset.prices[last])}</b></li>
           <li><span>Media de 5 barras</span><b>{asset.average[last] === null ? "—" : money(asset.average[last]!)}</b></li>
@@ -875,6 +875,19 @@ function SimulationClock({ simulation }: {simulation: Status["simulation"]}) {
   }, [simulation?.runId, simulation?.virtualEpoch]);
   return <span className="sim-clock" aria-label="Hora simulada">{simulation ? new Date(epoch * 1000).toLocaleTimeString("es-AR", {timeZone:"America/Argentina/Buenos_Aires",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"}) : "—:—:—"}</span>;
 }
+function PendingCut({status}: {status:Status}) {
+  // El motor arma cada corte (con Ollama puede tardar minutos): mientras tanto, un aviso discreto.
+  if (!status.simulation || status.paused) return null;
+  const parts = new Intl.DateTimeFormat("en-CA",{timeZone:"America/Argentina/Buenos_Aires",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(new Date(status.simulation.virtualEpoch*1000));
+  const get = (t:string) => parts.find(p=>p.type===t)?.value || "";
+  const minutes = Number(get("hour"))*60 + Number(get("minute"));
+  if (minutes < 630 || minutes >= 990) return null;
+  const floor = minutes - minutes % 10;
+  const clock = String(Math.floor(floor/60)).padStart(2,"0")+":"+String(floor%60).padStart(2,"0");
+  const stamp = get("year")+"-"+get("month")+"-"+get("day")+" "+clock;
+  if (status.stamps.some(t => t >= stamp)) return null;
+  return <span className="pending-cut"><Spinner label={"Preparando el corte de las "+clock+"…"}/></span>;
+}
 function Agenda({ steps, real }: {steps: AgendaStep[]; real:boolean}) {
   const [selected, select] = useState<string>();
   const current = steps.find(s => s.key === selected);
@@ -954,7 +967,7 @@ function ConnectionsManager({context, refresh, close}:{context:string;refresh:()
   const needsCatalog=!!form&&(!saved||saved.provider!==form.provider||!!form.key);
   return <section className="ai-manager" aria-label="Configuración de IA">
     {!form&&message&&<p role="alert" className="warn">{message}</p>}
-    {!loaded&&<p>Cargando configuración…</p>}
+    {!loaded&&<Spinner label="Cargando configuración…"/>}
     {rows.length>1&&<p role="status" className="warn">Hay conexiones de una versión anterior. Eliminá las que no uses hasta dejar una sola.</p>}
     {!form&&rows.map(row=><article className="ai-connection" key={row.id}>
       <div className="ai-connection-info"><b>{providers[row.provider]?.label||row.provider}</b><small>{row.model}</small><small className={"ai-connection-status "+row.status}>{statuses[row.status]||row.status}</small></div>
@@ -1092,6 +1105,9 @@ function ScheduleNotice({schedule, canManage, context, refresh}: {schedule:NewsS
 }
 
 type SettingItem = {key:string;label:string;unit:string;type:string;scope?:"sistema"|"usuario";value:number|boolean|string|null;default:number|boolean|string|null;help:string};
+function Spinner({label}: {label?:string}) {
+  return <span className="spinner-wrap" role="status"><span className="spinner" aria-hidden="true"/>{label && <span>{label}</span>}</span>;
+}
 function SettingRow({item, admin, context, onSaved}: {item:SettingItem; admin:boolean; context:string; onSaved:(items:SettingItem[])=>void}) {
   const show = (v:SettingItem["value"]) => v===null ? "" : typeof v==="boolean" ? (v?"si":"no") : String(v);
   const [text, setText] = useState(show(item.value));
@@ -1113,16 +1129,23 @@ function SettingRow({item, admin, context, onSaved}: {item:SettingItem; admin:bo
     catch { setError("No se pudo guardar: revisá el valor."); }
     finally { setBusy(false); }
   }
-  return <li className="setting-row">
-    <label><b>{item.label}</b> <small>({item.unit})</small>
-      {item.type==="bool"
-        ? <select value={text} disabled={!admin} onChange={e=>setText(e.target.value)}><option value="si">si</option><option value="no">no</option></select>
-        : item.type.startsWith("choice:")
-        ? <select value={text} disabled={!admin} onChange={e=>setText(e.target.value)}>{item.type.slice(7).split("|").map(o=><option key={o} value={o}>{o}</option>)}</select>
-        : <input value={text} inputMode={textual ? "text" : "decimal"} disabled={!admin} placeholder="sin definir" onChange={e=>setText(e.target.value)}/>}
-    </label>
-    {admin && <button type="button" disabled={busy||value===undefined||value===item.value} onClick={()=>void save()}>Guardar</button>}
-    <small>{item.help}{item.value===null ? " Hoy: sin definir." : ""}</small>
+  const control = item.type==="bool"
+    ? <select value={text} disabled={!admin} onChange={e=>setText(e.target.value)}><option value="si">Sí</option><option value="no">No</option></select>
+    : item.type.startsWith("choice:")
+    ? <select value={text} disabled={!admin} onChange={e=>setText(e.target.value)}>{item.type.slice(7).split("|").map(o=><option key={o} value={o}>{o}</option>)}</select>
+    : <input id={"set-"+item.key} className={textual?"wide":""} value={text} inputMode={textual ? "text" : "decimal"} disabled={!admin} placeholder="sin definir" onChange={e=>setText(e.target.value)}/>;
+  const estimated = /ESTIMADO/.test(item.help);
+  return <li className="setting-card">
+    <div className="setting-head">
+      <label htmlFor={"set-"+item.key}>{item.label}</label>
+      {estimated && <span className="pill warn" title="Valor supuesto, a confirmar">Estimado</span>}
+      {item.value===null && <span className="pill bad">Sin definir</span>}
+    </div>
+    <div className="setting-control">
+      <span className="input-group">{control}{item.type!=="bool" && !item.type.startsWith("choice:") && <span className="input-unit">{item.unit}</span>}</span>
+      {admin && <button type="button" className="btn-primary" disabled={busy||value===undefined||value===item.value} onClick={()=>void save()}>{busy ? <Spinner/> : "Guardar"}</button>}
+    </div>
+    <small className="setting-help">{(h=>h.charAt(0).toUpperCase()+h.slice(1))(item.help.replace(/^ESTIMADO\s*(\((decisión \d+)\))?[.,]?\s*/,(_m,_p,d)=>d?"Ver "+d+". ":""))}</small>
     {error && <small className="warning">{error}</small>}
   </li>;
 }
@@ -1130,15 +1153,15 @@ function SettingsPanel({context}: {context:string}) {
   const [data, setData] = useState<{items:SettingItem[];admin:boolean}>();
   const [error, setError] = useState("");
   useEffect(()=>{ api<{items:SettingItem[];admin:boolean}>("settings", undefined, context).then(setData).catch(()=>setError("No se pudieron leer los parámetros.")); },[context]);
-  if (!data) return <p>{error || "Cargando parámetros…"}</p>;
+  if (!data) return error ? <p className="warning">{error}</p> : <Spinner label="Cargando parámetros…"/>;
   return <div className="settings-panel" aria-label="Parámetros de funcionamiento">
-    <b>Mis preferencias de operación</b>
-    <small>Rigen solo para tu cuenta desde el próximo corte. Si un parámetro obligatorio está sin definir, Broker no opera con él.</small>
-    <ul>{data.items.filter(i=>i.scope==="usuario").map(i=><SettingRow key={i.key} item={i} admin={true} context={context} onSaved={items=>setData({...data, items})}/>)}</ul>
+    <header className="section-head"><h4>Mis preferencias de operación</h4>
+    <small>Rigen solo para tu cuenta desde el próximo corte. Si un parámetro obligatorio está sin definir, Broker no opera con él.</small></header>
+    <ul className="card-grid">{data.items.filter(i=>i.scope==="usuario").map(i=><SettingRow key={i.key} item={i} admin={true} context={context} onSaved={items=>setData({...data, items})}/>)}</ul>
     {data.admin && <>
-      <b>Sistema · solo el dueño de la aplicación</b>
-      <small>Rigen para todos los usuarios. Los demás no ven esta sección.</small>
-      <ul>{data.items.filter(i=>i.scope!=="usuario").map(i=><SettingRow key={i.key} item={i} admin={true} context={context} onSaved={items=>setData({...data, items})}/>)}</ul>
+      <header className="section-head"><h4>Sistema <span className="pill">Solo el dueño</span></h4>
+      <small>Rigen para todos los usuarios. Los demás no ven esta sección.</small></header>
+      <ul className="card-grid">{data.items.filter(i=>i.scope!=="usuario").map(i=><SettingRow key={i.key} item={i} admin={true} context={context} onSaved={items=>setData({...data, items})}/>)}</ul>
     </>}
   </div>;
 }
@@ -1166,25 +1189,38 @@ function StrategyPanel({context, notify}: {context:string; notify:()=>void}) {
     catch (e) { setError(String((e as Error).message)==="409" ? "Esa estrategia ya está vigente." : "No se pudo cambiar la estrategia."); }
     finally { setBusy(false); }
   }
-  if (!data) return <p>{error || "Cargando estrategia…"}</p>;
+  if (!data) return error ? <p className="warning">{error}</p> : <Spinner label="Cargando estrategia…"/>;
   const info = (id:string) => data.available.find(x=>x.id===id);
   const name = (id:string) => (info(id)?.nombre || id) + (info(id)?.autor ? " · " + info(id)?.autor : "");
   return <div className="strategy-panel" aria-label="Estrategia vigente">
-    <b>Estrategia vigente</b>
-    <p>{name(data.active.id)} · versión {data.active.version || "s/d"}
-      {data.active.since ? " · desde "+artDate(data.active.since)+" ART" : " · por defecto: todavía no se eligió ninguna"}</p>
-    <small>Hay una única estrategia para toda la aplicación. Un cambio cierra la anterior y no afecta a un corte ya iniciado.</small>
-    {data.admin ? <div className="strategy-edit">
-      <label>Estrategia
-        <select value={choice} onChange={e=>setChoice(e.target.value)}>
-          {data.available.map(x=><option key={x.id} value={x.id}>{name(x.id)} (v{x.version}, {x.estado})</option>)}
-        </select>
-      </label>
-      <button type="button" disabled={busy||(choice===data.active.id&&!data.active.default)} onClick={()=>void activate()}>Usar esta estrategia</button>
-    </div> : <small>Solo el administrador puede cambiarla.</small>}
-    {error && <small className="warning">{error}</small>}
-    <b>Historial de vigencias</b>
-    {data.history.length ? <ul>{data.history.map(h=><li key={h.id}>{name(h.strategy_id)} · v{h.version || "s/d"} · {artDate(h.start_at)} → {h.end_at ? artDate(h.end_at) : "vigente"}</li>)}</ul> : <small>Sin cambios registrados.</small>}
+    <div className="card-grid two">
+      <section className="card">
+        <div className="card-kicker">Estrategia vigente <span className="pill ok">En uso</span></div>
+        <h4>{info(data.active.id)?.nombre || data.active.id}</h4>
+        <dl className="facts">
+          <dt>Autor</dt><dd>{info(data.active.id)?.autor || "s/d"}</dd>
+          <dt>Versión</dt><dd>{data.active.version || "s/d"}</dd>
+          <dt>Desde</dt><dd>{data.active.since ? artDate(data.active.since)+" ART" : "Por defecto (todavía no se eligió)"}</dd>
+        </dl>
+        <small>Hay una única estrategia para toda la aplicación. Un cambio cierra la anterior y no afecta a un corte ya iniciado.</small>
+      </section>
+      <section className="card">
+        <div className="card-kicker">Cambiar estrategia</div>
+        {data.admin ? <div className="setting-control">
+          <select value={choice} onChange={e=>setChoice(e.target.value)} aria-label="Estrategia">
+            {data.available.map(x=><option key={x.id} value={x.id}>{name(x.id)} (v{x.version}, {x.estado})</option>)}
+          </select>
+          <button type="button" className="btn-primary" disabled={busy||(choice===data.active.id&&!data.active.default)} onClick={()=>void activate()}>{busy ? <Spinner/> : "Usar esta estrategia"}</button>
+        </div> : <small>Solo el dueño de la aplicación puede cambiarla.</small>}
+        {error && <small className="warning">{error}</small>}
+      </section>
+    </div>
+    <section className="card">
+      <div className="card-kicker">Historial de vigencias</div>
+      {data.history.length ? <table className="mini-table"><thead><tr><th>Estrategia</th><th>Versión</th><th>Desde</th><th>Hasta</th></tr></thead>
+        <tbody>{data.history.map(h=><tr key={h.id}><td>{name(h.strategy_id)}</td><td>{h.version || "s/d"}</td><td>{artDate(h.start_at)}</td><td>{h.end_at ? artDate(h.end_at) : <span className="pill ok">Vigente</span>}</td></tr>)}</tbody></table>
+        : <small>Sin cambios registrados.</small>}
+    </section>
   </div>;
 }
 
@@ -1240,7 +1276,7 @@ function NewsPanel({status, refresh}: {status:Status; refresh:()=>Promise<void>}
   return <section className="news-panel" aria-label="Grafo de noticias">
     <div className="news-head"><div><h3>Grafo de noticias</h3><small>Noticias reales</small></div>
       {status.news.canManage&&status.news.configured&&<><button type="button" onClick={()=>setSettings(!settings)} aria-expanded={settings}>Configurar IA</button>
-      <button type="button" className="on" disabled={running} onClick={()=>void submit()}>{running ? "Consultando…" : g?"Actualizar grafo":"Generar grafo"}</button></>}
+      <button type="button" className="on" disabled={running} onClick={()=>void submit()}>{running ? <Spinner label="Consultando…"/> : g?"Actualizar grafo":"Generar grafo"}</button></>}
     </div>
     {status.news.canManage&&!status.news.configured&&!settings&&<div className="ai-empty"><p>Configurá la IA para obtener noticias reales.</p><button type="button" className="ai-primary" onClick={()=>setSettings(true)}>Configurar IA</button></div>}
     {settings&&status.news.canManage&&<ConnectionsManager context={status.accountContext} refresh={refresh} close={()=>setSettings(false)}/>}
@@ -1478,9 +1514,13 @@ function App() {
               <button type="button" aria-pressed={mode === "real"} onClick={() => {setMode("real");setExpanded(null);}}>Real</button>
             </div>
             <span className="demo" title={status.email}>{mode === "simulation" ? "Datos ficticios" : "Sin conexión a IOL"}</span>
+            <span className="user-chip end" title={status.news.canManage ? "Dueño de la aplicación" : "Usuario"}>
+              <span className="user-avatar" aria-hidden="true">{(status.email || "?").slice(0,1).toUpperCase()}</span>
+              <span className="user-mail">{status.email}</span>
+              {status.news.canManage && <span className="user-role">Dueño</span>}
+            </span>
             <button
               disabled={busy}
-              className="end"
               onClick={() => action(true)}
             >
               Cerrar sesión
@@ -1495,6 +1535,7 @@ function App() {
                   <span id="broker-control-state" className="broker-control-state"><span className="state-dot" aria-hidden="true"/>{status.paused?"En pausa":status.online?"Habilitado":"Habilitado · Sin señal"}</span>
                   <span className="broker-control-action"><span aria-hidden="true" className={status.paused?"control-play":"control-pause"}/>{status.paused?"Reanudar":"Pausar"}</span>
                 </button>}
+                {mode === "simulation" && <PendingCut status={status}/>}
                 <button aria-expanded={expanded==="agenda"} onClick={()=>setExpanded(expanded==="agenda"?null:"agenda")}>Línea de tiempo <span className="toolbar-summary">{latestStep ? latestStep.label+" · "+(latestStep.actual||latestStep.planned) : "Sin eventos"} · {agendaSteps.filter(x=>x.status==="warning"||x.status==="error").length} incid.</span> ⌄</button>
                 <button aria-expanded={expanded==="settings"} onClick={()=>setExpanded(expanded==="settings"?null:"settings")}>Parámetros ⌄</button>
                 <button aria-expanded={expanded==="strategy"} onClick={()=>setExpanded(expanded==="strategy"?null:"strategy")}>Estrategia ⌄</button>
@@ -1503,8 +1544,8 @@ function App() {
               {expanded==="clock" && mode==="simulation" && <form className="toolbar-content clock-controls" onSubmit={startSimulation}>
                 <label>Hora inicial <input type="time" required value={startTime} onChange={e=>setStartTime(e.target.value)} disabled={busy}/></label>
                 <input aria-label="Desplazar hora inicial" type="range" min={0} max={1439} step={1} value={Number(startTime.slice(0,2))*60+Number(startTime.slice(3))} disabled={busy} onChange={e=>{const m=Number(e.target.value);setStartTime(String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0"));}}/>
-                <button type="submit" disabled={busy}>{status.simulation?"Nueva simulación":"Iniciar simulación"}</button>
-                <small>{busy?"Iniciando la rueda… con Ollama el primer corte puede tardar un minuto.":status.simulation?"Reemplaza la rueda actual y sigue "+(status.paused?"en pausa":"en marcha")+". Reloj 1:1 · Hora de Argentina":"Reloj 1:1 · Hora de Argentina"}</small>
+                <button type="submit" className="btn-primary" disabled={busy}>{busy ? <Spinner label="Iniciando…"/> : status.simulation?"Nueva simulación":"Iniciar simulación"}</button>
+                <small>{busy?"Creando la rueda.":status.simulation?"Reemplaza la rueda actual y sigue "+(status.paused?"en pausa":"en marcha")+". Reloj 1:1 · Hora de Argentina":"Reloj 1:1 · Hora de Argentina"}</small>
               </form>}
               {expanded==="agenda" && <div className="toolbar-content"><Agenda key={mode} steps={mode==="real"?status.realAgenda:status.agenda} real={mode==="real"}/></div>}
               {expanded==="settings" && <div className="toolbar-content"><SettingsPanel key={status.accountContext} context={status.accountContext}/></div>}
