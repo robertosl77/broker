@@ -85,8 +85,8 @@ Tareas [#22](https://github.com/robertosl77/broker/issues/22) a [#33](https://gi
 
 Al iniciar la jornada se verifica que el **día anterior completo** tenga cobertura de noticias para cada instrumento. Si falta, el panel de **Grafo de noticias** muestra el faltante y pregunta si se continúa con la información disponible.
 
-- **Continuar** vale solo para esa jornada y ese faltante. Si el faltante cambia o llega otra jornada, se vuelve a preguntar.
-- **No continuar**, o no responder, no habilita nada.
+- **Operar con las noticias disponibles** (antes «Continuar») vale solo para esa jornada y ese faltante. Si el faltante cambia o llega otra jornada, se vuelve a preguntar.
+- **Esperar a que termine** (o **No operar por ahora** si no hay carga en marcha; antes «No continuar»), o no responder, no habilita nada.
 - Si la cobertura se recupera, la jornada se revalida sola y queda registrado.
 - Responder nunca levanta la **pausa manual**.
 - Rutas: `GET /api/news/startup` y `POST /api/news/startup` (la respuesta incluye la brecha mostrada).
@@ -117,8 +117,8 @@ Los splits y contrasplits anunciados en las noticias entran a un registro versio
 3. En **Grafo de noticias → Configurar IA**, guardar proveedor, clave y modelo si todavía no están.
 4. Abrir **Grafo de noticias**. Con una cuenta sin cobertura aparece «Faltan las noticias del día anterior» con los cinco instrumentos.
 5. Esperar unos minutos con Broker en ejecución. Dentro del cuadro del aviso, **Carga histórica** muestra la barra y el contador, que sube («n de 65 tareas») y cada instrumento muestra hasta dónde está cubierto.
-6. En una simulación pausada, intentar **Reanudar** con el aviso sin responder: no reanuda y explica el motivo. Pulsar **Continuar** en el aviso: cambia a «continúa con noticias incompletas», la pausa manual no cambia y ahora sí se puede reanudar.
-7. Repetir con otra jornada o cuenta usando **No continuar**: el aviso permanece y no se habilita nada.
+6. En una simulación pausada, intentar **Reanudar** con el aviso sin responder: no reanuda y explica el motivo. Pulsar **Operar con las noticias disponibles** en el aviso: cambia a «se opera con noticias incompletas», la pausa manual no cambia y ahora sí se puede reanudar.
+7. Repetir con otra jornada o cuenta usando **Esperar a que termine** (o **No operar por ahora** si no hay carga en marcha): el aviso permanece y no se habilita nada.
 8. Seleccionar un nodo del grafo. Verificar fecha del hecho, vigencia, confirmación, fuentes y la publicación declarada o «Desconocida».
 9. Forzar una falla (clave inválida o sin conexión): la agenda muestra «ventanas fallidas» y no «OK».
 10. Como administrador, en **Actualización incremental automática** cambiar la frecuencia (por ejemplo a 30) y pulsar **Guardar**: el texto pasa a «cada 30 min» y se recalcula la próxima planificación. Una cuenta sin permiso de administración ve la frecuencia pero no puede editarla. Fuera de agenda (fin de semana u horario) el panel indica la próxima ejecución hábil y el motivo.

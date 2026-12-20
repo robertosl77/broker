@@ -855,21 +855,31 @@ function StartupNotice({startup, news, context, refresh}: {startup:NewsStartup; 
     } catch { setError("La brecha cambió o no se pudo registrar. Revisá el aviso y respondé de nuevo."); await refresh(); }
     finally { setBusy(false); }
   }
+  const hist = news.research?.flows.historical;
+  const loading = !!news.configured && !!hist && hist.planned>hist.completed;
+  const title = startup.authorized ? "Jornada "+startup.sessionDay+": se opera con noticias incompletas"
+    : loading ? "Se están obteniendo las noticias del día anterior" : "Faltan las noticias del día anterior";
   return <div className={"news-startup "+(startup.authorized?"accepted":"")} role="alert">
-    <b>{startup.authorized ? "Jornada "+startup.sessionDay+": continúa con noticias incompletas" : "Faltan las noticias del día anterior"}</b>
-    <p>Sin cobertura verificada en {scopes.length} instrumento(s): {scopes.join(", ")||"universo desconocido"}. {startup.authorized ? "La respuesta vale solo para esta jornada y este faltante; se revalida si se recupera la cobertura." : "¿Querés continuar esta jornada con la información disponible?"}</p>
+    <b>{title}</b>
+    <p>{startup.authorized
+      ? "Sin cobertura verificada en "+scopes.length+" instrumento(s): "+(scopes.join(", ")||"universo desconocido")+". La respuesta vale solo para esta jornada y este faltante; se revalida si se recupera la cobertura."
+      : loading
+        ? "El proceso corre solo y ya está buscando las noticias de "+scopes.length+" instrumento(s): "+scopes.join(", ")+". Mientras no terminen, Broker no opera. Cuando terminen, se habilita solo."
+        : "Sin cobertura verificada en "+scopes.length+" instrumento(s): "+(scopes.join(", ")||"universo desconocido")+". No hay una carga en marcha que lo resuelva. Broker no opera mientras falten."}</p>
     <ul>{gaps.map((g,i)=><li key={i}>{artDate(g.start)} – {artDate(g.end)} ART · {g.keys.join(", ")}</li>)}</ul>
-    {news.research?.flows.historical?.planned ? <>
-      <progress aria-label="Avance de la carga histórica" max={news.research!.flows.historical.planned} value={news.research!.flows.historical.completed}/>
+    {hist?.planned ? <>
+      <progress aria-label="Avance de la carga histórica" max={hist.planned} value={hist.completed}/>
       <FlowDetails flow="historical" news={news} bar={false}/>
-      <small>La carga histórica cubre este faltante: cuando termina, el aviso desaparece solo.</small>
     </> : null}
     {startup.manualPaused && <small>Broker sigue en pausa manual; esta respuesta no la levanta.</small>}
-    {!startup.authorized && <div className="news-startup-actions">
-      <button type="button" className="on" disabled={busy} onClick={()=>void answer("continue")}>Continuar</button>
-      <button type="button" disabled={busy} onClick={()=>void answer("stop")}>No continuar</button>
-    </div>}
-    {startup.decision==="stop" && !startup.authorized && <small>Respondiste «No continuar»: la operación no queda habilitada para esta jornada.</small>}
+    {!startup.authorized && <>
+      <p>{loading ? "¿Esperás a que termine o operás con las noticias que ya hay? Operar igual vale solo para hoy y para este faltante." : "¿Querés operar esta jornada con las noticias disponibles? Vale solo para hoy y para este faltante."}</p>
+      <div className="news-startup-actions">
+        <button type="button" className="on" disabled={busy} onClick={()=>void answer("continue")}>Operar con las noticias disponibles</button>
+        <button type="button" disabled={busy} onClick={()=>void answer("stop")}>{loading ? "Esperar a que termine" : "No operar por ahora"}</button>
+      </div>
+    </>}
+    {startup.decision==="stop" && !startup.authorized && <small>{loading ? "Elegiste esperar: Broker no opera hasta que termine la carga." : "Elegiste no operar: Broker queda sin operar mientras falte la cobertura."}</small>}
     {error && <small className="warning">{error}</small>}
   </div>;
 }
