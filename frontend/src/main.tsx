@@ -818,6 +818,19 @@ function ConnectionsManager({context, refresh, close}:{context:string;refresh:()
     </form>}
   </section>;
 }
+function newsIndicator(news:NewsState): {cls:string; text:string} {
+  const flows = Object.values(news.research?.flows||{});
+  const failed = flows.reduce((n,f)=>n+(f.failed||0),0);
+  const loading = !!news.configured && flows.some(f=>f.planned>f.completed);
+  const st = news.startup;
+  if(!news.configured) return {cls:"incident", text:"IA de noticias sin configurar."};
+  if(st && st.status!=="complete") return {cls:"incident", text: st.authorized ? "Se opera con noticias incompletas." : "Faltan las noticias del día anterior: hay una respuesta pendiente."};
+  if(news.status==="warning") return {cls:"incident", text:news.detail};
+  if(failed) return {cls:"incident", text:failed+" tarea(s) de investigación fallaron y se reintentan."};
+  if(loading) return {cls:"working", text:"Obteniendo noticias históricas en segundo plano."};
+  if(news.status==="ok") return {cls:"connected", text:"Noticias al día."};
+  return {cls:"", text:"Sin información de noticias todavía."};
+}
 const newsKinds: Record<string, {label:string; className:string}> = {
   empresa:{label:"Empresa",className:"empresa"},
   noticia:{label:"Noticia o hecho",className:"noticia"},
@@ -936,10 +949,21 @@ function NewsPanel({status, refresh}: {status:Status; refresh:()=>Promise<void>}
     finally { setBusy(false); }
   }
   const toggleNode=(id:string)=>select(current=>current===id?undefined:id);
-  const pos = (index:number, total:number) => {
-    const angle = index * 2 * Math.PI / total - Math.PI / 2;
-    return {x:360 + Math.cos(angle)*250, y:195 + Math.sin(angle)*145};
-  };
+  const [query, setQuery] = useState("");
+  const clusters = ["empresa","noticia","sector","contexto"] as const;
+  const centers = [{x:225,y:175},{x:675,y:175},{x:225,y:475},{x:675,y:475}];
+  const degree = new Map<string,number>();
+  g?.edges.forEach(e=>{degree.set(e.from,(degree.get(e.from)||0)+1);degree.set(e.to,(degree.get(e.to)||0)+1);});
+  const placed = new Map<string,{x:number;y:number;r:number}>();
+  const groups = clusters.map((kind,ci)=>{
+    const list = (g?.nodes||[]).filter(n=>newsKind(n.kind).className===kind).sort((x,y)=>(degree.get(y.id)||0)-(degree.get(x.id)||0));
+    const step = Math.min(18, 128/Math.sqrt(Math.max(list.length,1)));
+    list.forEach((n,k)=>{const rad=step*Math.sqrt(k+.5), ang=k*2.39996;
+      placed.set(n.id,{x:centers[ci].x+Math.cos(ang)*rad,y:centers[ci].y+Math.sin(ang)*rad,r:Math.min(8,step*.42)});});
+    return {kind,count:list.length,center:centers[ci]};
+  });
+  const found = query.trim() ? (g?.nodes||[]).filter(n=>n.label.toLowerCase().includes(query.trim().toLowerCase())) : [];
+  const foundIds = new Set(found.map(n=>n.id));
   const nodeName=(id:string)=>g?.nodes.find(n=>n.id===id)?.label || id;
   const sourceLinks=(indices:number[])=>indices.map(i=><a key={i} href={g?.sources[i]?.url} target="_blank" rel="noreferrer" title={g?.sources[i]?.title}>[{i+1}]</a>);
   return <section className="news-panel" aria-label="Grafo de noticias">
@@ -964,31 +988,46 @@ function NewsPanel({status, refresh}: {status:Status; refresh:()=>Promise<void>}
       <div className="graph-legend" aria-label="Tipos de nodo">
         {Object.values(newsKinds).map(k=><span key={k.className}><i className={"kind-"+k.className}/>{k.label}</span>)}
       </div>
+      <div className="graph-search">
+        <label>Buscar nodo <input type="search" value={query} placeholder="Nombre de empresa, sector o hecho" onChange={e=>setQuery(e.target.value)}/></label>
+        {query.trim() && <ul aria-label="Resultados de búsqueda">{found.slice(0,8).map(n=><li key={n.id}><button type="button" onClick={()=>{select(n.id);setQuery("");}}><i className={"kind-"+newsKind(n.kind).className}/>{n.label}</button></li>)}{!found.length && <li className="sub">Sin coincidencias.</li>}{found.length>8 && <li className="sub">y {found.length-8} más; refiná la búsqueda.</li>}</ul>}
+      </div>
       <div className="graph-wrap">
-        <svg viewBox="0 0 720 390" role="group" aria-label="Red de noticias, empresas y sectores">
-          {g.edges.map((edge,i)=>{const a=pos(g.nodes.findIndex(n=>n.id===edge.from),g.nodes.length), b=pos(g.nodes.findIndex(n=>n.id===edge.to),g.nodes.length);return <line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} className={"graph-edge "+(node?(edge.from===node.id||edge.to===node.id?"related":"muted"):"")}><title>{edge.label}</title></line>;})}
-          {g.nodes.map((n,i)=>{const p=pos(i,g.nodes.length);return <g key={n.id} className={"graph-node "+(node?(n.id===node.id?"selected":neighbors.has(n.id)?"related":"muted"):"")} onClick={()=>toggleNode(n.id)} role="button" tabIndex={0} aria-pressed={n.id===node?.id} aria-label={n.label+" · "+newsKind(n.kind).label} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();toggleNode(n.id);}else if(e.key==="Escape")select(undefined);}}>
-            <circle cx={p.x} cy={p.y} r="23" className={"kind-"+newsKind(n.kind).className}/><text x={p.x} y={p.y+4} textAnchor="middle">{i+1}</text><text className="graph-label" x={p.x} y={p.y+38} textAnchor="middle">{n.label.length>25?n.label.slice(0,24)+"…":n.label}</text><title>{n.label}</title>
+        <svg viewBox="0 0 900 650" role="group" aria-label="Red de noticias, empresas y sectores">
+          {groups.map(gr=>gr.count>0 && <g key={gr.kind}><circle cx={gr.center.x} cy={gr.center.y} r={Math.min(150,Math.min(18,128/Math.sqrt(gr.count))*Math.sqrt(gr.count)+16)} className={"graph-zone kind-"+gr.kind}/><text className="graph-zone-title" x={gr.center.x} y={gr.center.y-Math.min(150,Math.min(18,128/Math.sqrt(gr.count))*Math.sqrt(gr.count)+16)-8} textAnchor="middle">{newsKinds[gr.kind].label} · {gr.count}</text></g>)}
+          {g.edges.map((edge,i)=>{const a=placed.get(edge.from), b=placed.get(edge.to);if(!a||!b)return null;return <line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} className={"graph-edge "+(node?(edge.from===node.id||edge.to===node.id?"related":"muted"):"")}><title>{edge.label}</title></line>;})}
+          {g.nodes.map(n=>{const p=placed.get(n.id);if(!p)return null;const label=n.id===node?.id||neighbors.has(n.id);return <g key={n.id} className={"graph-node "+(node?(n.id===node.id?"selected":neighbors.has(n.id)?"related":"muted"):"")+(foundIds.has(n.id)?" found":"")} onClick={()=>toggleNode(n.id)} role="button" tabIndex={0} aria-pressed={n.id===node?.id} aria-label={n.label+" · "+newsKind(n.kind).label} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();toggleNode(n.id);}else if(e.key==="Escape")select(undefined);}}>
+            <circle cx={p.x} cy={p.y} r={p.r} className={"kind-"+newsKind(n.kind).className}/>
+            {label && <text className="graph-label" x={p.x} y={p.y-p.r-5} textAnchor="middle">{n.label.length>34?n.label.slice(0,33)+"…":n.label}</text>}
+            <title>{n.label}</title>
           </g>;})}
         </svg>
         <aside className="graph-details" aria-label="Detalle del nodo">
           {node ? <>
-            <div className="graph-detail-head"><div><small>{newsKind(node.kind).label}</small><h4>{node.label}</h4></div><button type="button" onClick={()=>select(undefined)}>Limpiar</button></div>
-            <p>{node.detail}</p>
-            <dl><dt>Fecha del hecho</dt><dd>{node.eventDate??"Desconocida"}</dd>
-              <dt>Vigencia</dt><dd>{node.validFrom??"Desconocida"} — {node.validTo??"Desconocida"}</dd>
-              <dt>Confirmación</dt><dd>{node.confirmation??"No determinada"}</dd>
-              <dt>Incorporación real</dt><dd>{node.incorporatedAt ? new Date(node.incorporatedAt*1000).toLocaleString("es-AR",{timeZone:"America/Argentina/Buenos_Aires"})+" ART" : "Desconocida"}</dd>
-            </dl>
-            <div className="graph-source-links">Fuentes {sourceLinks(node.sources)}</div>
-            <h4>Relaciones directas ({related.length})</h4>
-            {related.length ? <ul className="graph-relations">{related.map((e,i)=>{const incoming=e.to===node.id;const target=incoming?e.from:e.to;return <li key={i}>
-              <button type="button" onClick={()=>select(target)}>{nodeName(target)}</button>
-              <p>{incoming?"← ":"→ "}{e.label}</p>
-              <small>Vigencia: {e.validFrom??"Desconocida"} — {e.validTo??"Desconocida"} · Confirmación: {e.confirmation??"No determinada"}</small>
-              <div className="graph-source-links">{sourceLinks(e.sources)}</div>
-            </li>;})}</ul> : <p className="sub">Este nodo no tiene relaciones directas.</p>}
-          </> : <p className="sub">Seleccioná un nodo del grafo para ver su detalle, relaciones y fuentes.</p>}
+            <div className="graph-detail-head"><div><span className={"graph-badge kind-"+newsKind(node.kind).className}>{newsKind(node.kind).label}</span><h4>{node.label}</h4></div><button type="button" onClick={()=>select(undefined)}>Limpiar</button></div>
+            <section><h5>Qué es</h5><p>{node.detail||"Sin descripción."}</p></section>
+            <section><h5>Datos</h5>
+              <dl className="graph-facts">
+                <dt>Fecha del hecho</dt><dd>{node.eventDate??"Desconocida"}</dd>
+                <dt>Vigencia</dt><dd>{node.validFrom??"Desconocida"} — {node.validTo??"Desconocida"}</dd>
+                <dt>Confirmación</dt><dd>{node.confirmation??"No determinada"}</dd>
+                <dt>Incorporado</dt><dd>{node.incorporatedAt ? new Date(node.incorporatedAt*1000).toLocaleString("es-AR",{timeZone:"America/Argentina/Buenos_Aires"})+" ART" : "Desconocida"}</dd>
+              </dl>
+            </section>
+            <section><h5>Fuentes ({node.sources.length})</h5>
+              {node.sources.length ? <ul className="graph-sources">{node.sources.map(i=>{const src=g.sources[i];return <li key={i}><a href={src?.url} target="_blank" rel="noreferrer">{src?.title||"Fuente "+(i+1)}</a>{src?.publishedAt && <small> · {src.publishedAt}</small>}</li>;})}</ul> : <p className="sub">Sin fuentes registradas.</p>}
+            </section>
+            {(["out","in"] as const).map(dir=>{
+              const list=related.filter(e=>dir==="out"?e.from===node.id:e.to===node.id);
+              return <section key={dir}><h5>{dir==="out"?"Se relaciona con":"Es afectado o referido por"} ({list.length})</h5>
+                {list.length ? <ul className="graph-relations">{list.map((e,i)=>{const target=dir==="out"?e.to:e.from;return <li key={i}>
+                  <button type="button" onClick={()=>select(target)}>{nodeName(target)}</button>
+                  <span className="graph-rel">{dir==="out"?"→ ":"← "}{e.label}</span>
+                  <small>Vigencia {e.validFrom??"desconocida"} — {e.validTo??"desconocida"} · {e.confirmation??"confirmación no determinada"}</small>
+                  <div className="graph-source-links">{sourceLinks(e.sources)}</div>
+                </li>;})}</ul> : <p className="sub">Ninguna.</p>}
+              </section>;})}
+          </> : <p className="sub">Seleccioná un nodo del grafo o buscalo por nombre para ver su detalle, relaciones y fuentes.</p>}
         </aside>
       </div>
       <details><summary>Relaciones y fuentes ({g.edges.length})</summary><ul>{g.edges.map((e,i)=><li key={i}>{nodeName(e.from)} → {e.label} → {nodeName(e.to)} <span className="graph-source-links">{sourceLinks(e.sources)}</span></li>)}</ul><ol>{g.sources.map((source,i)=><li key={i}><a href={source.url} target="_blank" rel="noreferrer">{source.title}</a> · Publicación: {source.publishedAt ? source.publishedAt+(source.publishedAtBasis==="declared"?" (declarada por la fuente)":"") : "Desconocida"}{source.otherPublishedAt?.length ? " · otras fechas declaradas: "+source.otherPublishedAt.join(", ") : ""}</li>)}</ol></details>
@@ -1185,7 +1224,7 @@ function App() {
                   <span className="broker-control-action"><span aria-hidden="true" className={status.paused?"control-play":"control-pause"}/>{status.paused?"Reanudar":"Pausar"}</span>
                 </button>}
                 <button aria-expanded={expanded==="agenda"} onClick={()=>setExpanded(expanded==="agenda"?null:"agenda")}>Línea de tiempo <span className="toolbar-summary">{latestStep ? latestStep.label+" · "+(latestStep.actual||latestStep.planned) : "Sin eventos"} · {agendaSteps.filter(x=>x.status==="warning"||x.status==="error").length} incid.</span> ⌄</button>
-                <button aria-expanded={expanded==="news"} onClick={()=>setExpanded(expanded==="news"?null:"news")}>Grafo de noticias <span className={"state-dot "+(status.news.status==="ok"?"connected":status.news.status==="warning"?"incident":"")}/> ⌄</button>
+                <button aria-expanded={expanded==="news"} onClick={()=>setExpanded(expanded==="news"?null:"news")}>Grafo de noticias <span className={"state-dot "+newsIndicator(status.news).cls} title={newsIndicator(status.news).text} role="img" aria-label={newsIndicator(status.news).text}/> ⌄</button>
               </div>
               {expanded==="clock" && mode==="simulation" && <form className="toolbar-content clock-controls" onSubmit={startSimulation}>
                 <label>Hora inicial <input type="time" required value={startTime} onChange={e=>setStartTime(e.target.value)} disabled={busy||(!status.paused&&!!status.simulation)}/></label>

@@ -119,10 +119,11 @@ Los splits y contrasplits anunciados en las noticias entran a un registro versio
 5. Esperar unos minutos con Broker en ejecución. Dentro del cuadro del aviso, **Carga histórica** muestra la barra y el contador, que sube («n de 65 tareas») y cada instrumento muestra hasta dónde está cubierto.
 6. En una simulación pausada, intentar **Reanudar** con el aviso sin responder: no reanuda y explica el motivo. Pulsar **Operar con las noticias disponibles** en el aviso: cambia a «se opera con noticias incompletas», la pausa manual no cambia y ahora sí se puede reanudar.
 7. Repetir con otra jornada o cuenta usando **Esperar a que termine** (o **No operar por ahora** si no hay carga en marcha): el aviso permanece y no se habilita nada.
-8. Seleccionar un nodo del grafo. Verificar fecha del hecho, vigencia, confirmación, fuentes y la publicación declarada o «Desconocida».
+8. En **Grafo de noticias** buscar un nodo por nombre o seleccionarlo en su zona (Empresa, Noticia o hecho, Sector, Contexto). El detalle muestra «Qué es», «Datos», «Fuentes» y las relaciones salientes y entrantes. Verificar además Verificar fecha del hecho, vigencia, confirmación, fuentes y la publicación declarada o «Desconocida».
 9. Forzar una falla (clave inválida o sin conexión): la agenda muestra «ventanas fallidas» y no «OK».
 10. Como administrador, en **Actualización incremental automática** cambiar la frecuencia (por ejemplo a 30) y pulsar **Guardar**: el texto pasa a «cada 30 min» y se recalcula la próxima planificación. Una cuenta sin permiso de administración ve la frecuencia pero no puede editarla. Fuera de agenda (fin de semana u horario) el panel indica la próxima ejecución hábil y el motivo.
-11. Ejecutar `python -m pytest -q`; los casos de aceptación están en `tests/test_news_cycle.py`, `test_news_startup.py`, `test_news_context.py` y `test_corporate_registry.py`.
+11. Mirar el punto de color junto a «Grafo de noticias»: ámbar si falta cobertura o hay tareas fallidas, azul parpadeante si solo carga el histórico antiguo, verde si está al día. Pasar el mouse muestra el motivo.
+12. Ejecutar `python -m pytest -q`; los casos de aceptación están en `tests/test_news_cycle.py`, `test_news_startup.py`, `test_news_context.py` y `test_corporate_registry.py`.
 
 ### Límites conocidos
 
