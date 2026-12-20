@@ -24,25 +24,22 @@ docs\manuales\version-1.md para instalación manual y acceso con Google.
 
 ACCESO PRIVADO | CONFIGURACIÓN ADMINISTRATIVA UNA SOLA VEZ
 
-1. El administrador de Google Cloud crea un cliente OAuth Web exclusivo
-   de Broker: https://console.cloud.google.com/auth/clients
+1. El administrador crea un cliente OAuth Web exclusivo de Broker.
+   https://console.cloud.google.com/auth/clients
    Orígenes JavaScript: http://localhost y http://localhost:8000.
-   Si corresponde, agrega la cuenta autorizada como usuario de prueba.
-2. Copiá .env.example a .env si no existe. Completá en .env:
-   BROKER_GOOGLE_CLIENT_ID (cliente común de Broker)
-   BROKER_GOOGLE_OWNER_EMAIL (correo Gmail del usuario autorizado V1)
-   BROKER_GOOGLE_SUB (dejar vacío normalmente).
+   En modo de prueba de Google, habilitar los usuarios que correspondan.
+2. En .env, respecto de Google, completar solo BROKER_GOOGLE_CLIENT_ID.
+   Eliminar BROKER_GOOGLE_OWNER_EMAIL y BROKER_GOOGLE_SUB si existían.
 3. Si actualizaste una versión anterior, detenela y recompilá:
    npm.cmd --prefix frontend run build
 4. Ejecutá scripts\iniciar.bat y abrí http://localhost:8000.
-5. Pulsá Acceder con Google y elegí tu cuenta. No hay formulario,
-   código de alta ni segundo inicio de sesión.
+5. Pulsá Acceder con Google y elegí tu cuenta. El alta y el ingreso
+   son automáticos. No hay formulario ni código de alta.
 
-El identificador del titular queda vinculado a la base sin cambiar los datos.
-El administrador de Google Cloud puede ser una cuenta distinta del usuario.
-Si falta configurar el acceso, el panel permanece cerrado. No publiques
-el lanzador local ni compartas .env; no necesitamos Client Secret.
-V1 conserva un único titular. La apertura multiusuario requiere aislamiento.
+Cada usuario tiene su propia cuenta y agenda, historial y pausa.
+La base anterior se conserva; solo migra datos a su titular verificado
+si existía un vínculo persistido. Una cuenta nueva recibe datos ficticios.
+No se necesita Client Secret. Nunca subir .env a Git.
 
 CÓMO DETENERLO
 Ctrl+C en la consola del BAT detiene la API, el panel y el motor que inició.

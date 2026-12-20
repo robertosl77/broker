@@ -30,27 +30,29 @@ npm.cmd --prefix frontend run build
 
 La creación inicial es repetible sin borrar la pausa ni duplicar el histórico. No ejecutar inicializaciones concurrentes. Para otra versión del esquema se necesitarán migraciones. Usar una base nueva para cada ensayo incompatible.
 
-## Configuración administrativa de Google (una vez por instalación)
+## Configuración administrativa de Google (una sola vez)
 
-Se adopta el patrón de [LibreriaIngles](https://github.com/robertosl77/LibreriaIngles/blob/HEAD/backend/.env.example): un cliente OAuth común de la aplicación, separado de la identidad del usuario. El administrador del proyecto Google Cloud puede usar una cuenta distinta del usuario de Broker. No se incorpora el acceso sin Google de ese proyecto.
+Se aplica el modelo de [LibreriaIngles](https://github.com/robertosl77/LibreriaIngles/blob/HEAD/backend/.env.example): un único Client ID de la aplicación, definido por el administrador de Google Cloud, independiente de las cuentas que ingresen.
 
-1. El administrador crea un cliente OAuth web exclusivo de Broker en [Google Cloud](https://console.cloud.google.com/auth/clients). Autoriza los orígenes JavaScript `http://localhost` y `http://localhost:8000` (sin rutas ni barra final). Si el proyecto está en pruebas, habilita al usuario de prueba según corresponda. No se requiere Client Secret.
-2. Copiar [`.env.example`](../../.env.example) a `.env` en la raíz si todavía no existe. Completar los valores privados una sola vez:
+1. El administrador crea el cliente OAuth web de Broker en [Google Cloud](https://console.cloud.google.com/auth/clients). Autoriza los orígenes JavaScript `http://localhost` y `http://localhost:8000`. Si el proyecto está en pruebas, habilita los usuarios de prueba exigidos por Google o configura su público antes de desplegarlo. No se requiere Client Secret.
+2. Copiar [`.env.example`](../../.env.example) a `.env` en la raíz si todavía no existe. En lo referente a Google, completar únicamente:
 
    ```dotenv
    BROKER_GOOGLE_CLIENT_ID=123-ejemplo.apps.googleusercontent.com
-   BROKER_GOOGLE_OWNER_EMAIL=usuario@example.com
-   BROKER_GOOGLE_SUB=
    ```
 
-   El correo de ejemplo es ficticio; para el alta usar la cuenta Gmail real autorizada (o una cuenta de Workspace con dominio verificado por Google). El correo es del usuario autorizado de Broker V1, no necesariamente del administrador de Google Cloud. No se solicita ninguno de estos valores en el navegador. Las variables del proceso tienen prioridad sobre el archivo.
-3. Si se actualiza una instalación anterior, detener Broker, obtener los cambios y recompilar el frontend con `npm.cmd --prefix frontend run build` (o ejecutar `instalar.ps1` si faltan dependencias). Reiniciar con `scripts/iniciar.bat`.
-4. Abrir http://localhost:8000 y pulsar **Acceder con Google**. Seleccionar la cuenta autorizada. El backend valida el token con el Client ID de la aplicación y verifica el correo autorizado antes del primer ingreso. En la misma transacción registra el identificador estable `sub` y crea la sesión. No hay código de alta, formulario de configuración ni segundo inicio de sesión.
-5. En ingresos posteriores se exige el `sub` persistido; si el correo autorizado está configurado también debe coincidir con el correo verificado. Si faltan el cliente o la autorización, el panel queda cerrado y se informa que se requiere configuración administrativa.
+   El valor del ejemplo es ficticio. Eliminar las variables antiguas `BROKER_GOOGLE_OWNER_EMAIL` y `BROKER_GOOGLE_SUB`; ya no tienen ningún efecto. Las variables del proceso tienen prioridad sobre el archivo.
+3. Al actualizar, detener Broker, obtener los cambios y recompilar con `npm.cmd --prefix frontend run build` (o ejecutar `instalar.ps1` si faltan dependencias). Reiniciar con `scripts/iniciar.bat`. La inicialización crea las nuevas tablas por cuenta sin borrar las anteriores.
+4. Abrir http://localhost:8000 y pulsar **Acceder con Google**. Cualquier cuenta Google que pueda autenticarse en ese cliente y presente un token válido con correo verificado obtiene su cuenta de Broker. No hay formulario, código de alta, correo preconfigurado, permisos administrativos automáticos ni segundo ingreso.
+5. El backend registra el identificador estable `sub` con una clave interna única y recupera la misma cuenta en ingresos posteriores, incluso si cambia el correo. Las sesiones y sus permisos pertenecen a esa cuenta; nunca se toma el usuario de un campo enviado por el navegador. Si falta el Client ID de la aplicación, el acceso permanece cerrado.
 
-El Client ID se obtiene exclusivamente de la configuración del servidor en cada arranque: el antiguo campo de base de datos se conserva solamente por compatibilidad de esquema y ya no se usa como fuente. Una identidad ya registrada se conserva; cambiar el correo no reemplaza el titular. El valor `BROKER_GOOGLE_SUB` queda como compatibilidad para una identidad previamente verificada de forma administrativa, normalmente vacío. No borrar la base ni cambiar una identidad para resolver un problema de acceso: cualquier transferencia exige un procedimiento administrativo privado. No guardar el `.env`, cuentas reales ni tokens en Git.
+### Aislamiento y actualización desde el esquema anterior
 
-V1 sigue siendo una instalación de titular único. En la futura versión multiusuario el administrador configurará el mismo cliente OAuth y los usuarios se limitarán a elegir su cuenta Google. El registro de las demás cuentas y el aislamiento de cartera, órdenes, secretos, configuración y procesos por usuario requieren implementación separada; no abrir el panel compartido a cualquier cuenta.
+Cada cuenta nueva recibe una copia independiente de los escenarios ficticios, en pausa. El motor recorre las cuentas registradas y procesa sus agendas independientemente de sus sesiones de navegador. La pausa opera sobre todas las empresas de la cuenta actual, no sobre las de otros usuarios. Los cortes, órdenes y posiciones contenidos en ellos, registro, sesiones y estado se consultan y modifican exclusivamente por cuenta derivada de la sesión. Un cambio de cuenta en otra pestaña invalida las acciones con el contexto anterior. Los rechazos de autenticación sin identidad fiable se registran en el log técnico, nunca en el historial de otro usuario.
+
+Si existe un `sub` previamente vinculado en la tabla antigua, al autenticarse exclusivamente ese mismo `sub` se copian sus datos de demostración, pausa e historial a su cuenta nueva. No se asignan los datos antiguos a la primera persona que ingrese. Si no hay vínculo persistido, las tablas antiguas permanecen archivadas sin acceso por web. Las sesiones antiguas quedan invalidadas. No borrar la base: conservar respaldo privado antes de futuras migraciones. El Client ID histórico no se usa.
+
+V1 todavía es una demostración con datos ficticios; no hay credenciales de IOL/Gemini ni operaciones reales. Su implementación deberá utilizar el mismo aislamiento por cuenta para secretos, órdenes, cartera, estrategia y configuración, sin compartirlos. No publicar este lanzador local en Internet sin los controles de infraestructura correspondientes.
 
 ## Motor independiente
 
@@ -85,6 +87,6 @@ El test de navegador se omite si Playwright no está instalado. Para incluirlo, 
 
 Los precios, volúmenes, órdenes, fundamentos, noticias de ejemplo y horarios son ficticios. Cada día es un escenario independiente. Las variaciones, medias, reservas y saldos sí se calculan. Los cortes nuevos solo registran observaciones sintéticas. No hay inferencia de Ollama, grafo de Gemini, ejecución de estrategias, calibración ni conexión con IOL. No activar Murphy mientras siga como borrador. Quedan pendientes la integración de proveedores, la conciliación de órdenes, el calendario oficial, la persistencia operativa con migraciones, el despliegue desatendido y las pruebas en la VM y con Google real.
 
-### Verificación de I-056
+### Verificación de I-057
 
-Compilación TypeScript/Vite y 12 pruebas de backend correctas (incluye primer ingreso, cuenta no autorizada, correo no verificado, concurrencia, persistencia, sesión y Client ID ausente). Pruebas del navegador actualizadas para un solo clic sin formulario; no pudieron ejecutarse en el entorno de desarrollo por falta del binario Chromium. Pendiente validar Google real y Windows. No se habilitó el acceso de otras cuentas a datos compartidos.
+TypeScript/Vite y 12 pruebas de backend correctas: alta automática sin correo ambiental, dos usuarios independientes, sesiones, acceso cruzado rechazado, contexto de pestaña, concurrencia y migración exclusiva del antiguo titular. Se actualizaron las pruebas de navegador; Chromium no está instalado funcionalmente en el entorno. Pendiente comprobar Google real en Windows y PostgreSQL. Sin inversiones reales.

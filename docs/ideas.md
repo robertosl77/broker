@@ -93,7 +93,8 @@ El REA también necesita datos de cuenta y ejecuciones verificadas. Una recomend
 | I-053 · 2026-12-19 | Esperar la aprobación explícita de cada rama antes del pase a develop. | [Entrega](procedimientos/entrega.md) | Vigente | Presentar la rama al titular antes del PR. |
 | I-054 · 2026-12-19 | Unificar el arranque local en Windows. | [Ayuda](../scripts/AYUDA.txt) | Implementado en version-1 | [Tarea #17](https://github.com/robertosl77/broker/issues/17) · Verificar doble clic en Windows 11. |
 | I-055 · 2026-12-19 | Configurar acceso inicial con Google y registrar titular. | [Acceso](fichas/acceso.md) | Antecedente sustituido por I-056 | [Tarea #18](https://github.com/robertosl77/broker/issues/18). |
-| I-056 · 2026-12-19 | Un cliente OAuth común configurado en el servidor; usuario accede con Google sin alta técnica. | [Acceso](fichas/acceso.md) | Aprobada · V1 | Ajustar autenticación y verificar acceso privado; multiusuario futuro. |
+| I-056 · 2026-12-19 | Un cliente OAuth común configurado en el servidor; usuario accede con Google sin alta técnica. | [Acceso](fichas/acceso.md) | Antecedente sustituido por I-057 | Ver registro automático por cuenta. |
+| I-057 · 2026-12-19 | Registro automático de cualquier usuario Google sin correo en entorno; aislamiento de cuenta. | [Acceso](fichas/acceso.md) | Aprobada · V1 | Verificar Google real y preservar aislamiento en futuras integraciones. |
 
 Agregá las ideas nuevas acá aunque todavía no tengan bloque. Conservá su identificador al agruparlas. La prioridad de trabajo se acuerda por separado del horario de los controles.
 

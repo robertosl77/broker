@@ -1,12 +1,14 @@
 """API del panel. No contiene credenciales ni clientes para operar en IOL."""
 
 import hashlib
+import logging
 import os
 import re
 import secrets
 import time
 from datetime import datetime
 from pathlib import Path
+from typing import Annotated
 from urllib.parse import urlsplit
 
 import sqlalchemy as sa
@@ -19,14 +21,16 @@ from pydantic import BaseModel, Field, StrictBool
 from requests.exceptions import RequestException
 
 from .store import (
+    accounts,
     audit,
     connect,
     events,
     exclusive,
-    google_owner,
+    register_account,
     sessions,
     snapshots,
     state,
+    transaction,
 )
 from .worker import ZONE, slot
 
@@ -43,28 +47,15 @@ class Login(BaseModel):
     credential: str = Field(min_length=1, max_length=8192)
 
 
-def configured_identity(c):
-    # El cliente OAuth pertenece a la aplicación; nunca se toma del navegador
-    # ni del registro histórico de alta.
+logger = logging.getLogger(__name__)
+
+
+def configured_client():
     client = os.getenv("BROKER_GOOGLE_CLIENT_ID", "").strip()
-    if not re.fullmatch(r"[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com", client):
-        client = ""
-    owner = c.scalar(sa.select(google_owner.c.subject).where(google_owner.c.id == 1))
-    owner = owner or os.getenv("BROKER_GOOGLE_SUB", "").strip()
-    email = os.getenv("BROKER_GOOGLE_OWNER_EMAIL", "").strip().casefold()
-    if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
-        email = ""
-    return client, owner, email
-
-
-def verified_email(claims, email):
-    value = claims.get("email")
-    if not isinstance(value, str) or claims.get("email_verified") is not True:
-        return False
-    # Google es autoridad para Gmail y cuentas de Workspace con dominio verificado.
-    domain = value.casefold().rsplit("@", 1)[-1]
-    return value.casefold() == email and (
-        domain == "gmail.com" or claims.get("hd") == domain
+    return (
+        client
+        if re.fullmatch(r"[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com", client)
+        else ""
     )
 
 
@@ -116,79 +107,71 @@ def create_app(db=None, verifier=verify):
 
     def user(request: Request):
         key = digest(request.cookies.get(cookie, ""))
-        with db.connect() as c:
-            client, owner, _email = configured_identity(c)
-            subject = c.scalar(
-                sa.select(sessions.c.subject).where(
-                    sessions.c.digest == key, sessions.c.expires > int(time.time())
-                )
-            )
-        if not owner or not client or subject != owner:
+        if not configured_client():
             raise HTTPException(401)
-        return key
+        with db.connect() as c:
+            account_id = c.scalar(
+                sa.select(sessions.c.account_id)
+                .join(accounts, accounts.c.id == sessions.c.account_id)
+                .where(sessions.c.digest == key, sessions.c.expires > int(time.time()))
+            )
+        if not account_id:
+            raise HTTPException(401)
+        return account_id, key
+
+    def scoped_user(
+        request: Request, session: Annotated[tuple[str, str], Depends(user)]
+    ):
+        if request.headers.get("x-broker-account") != session[0]:
+            raise HTTPException(409)
+        return session
 
     @app.get("/api/auth/config")
     def config():
-        with db.connect() as c:
-            client, owner, email = configured_identity(c)
-        return {"clientId": client if owner or email else ""}
+        return {"clientId": configured_client()}
 
     @app.post("/api/auth/google")
     def login(body: Login, request: Request, response: Response):
-        with db.connect() as c:
-            client, owner, email = configured_identity(c)
-        if not client or not (owner or email):
+        client = configured_client()
+        if not client:
             raise HTTPException(503)
         try:
             claims = verifier(body.credential, client)
         except (ValueError, GoogleAuthError, RequestException):
-            with db.begin() as c:
-                audit(c, "Acceso", "No se pudo validar la identidad")
+            logger.warning("Google: identidad inválida")
             raise HTTPException(401) from None
-        subject = claims.get("sub")
+        subject, email = claims.get("sub"), claims.get("email")
+        if (
+            not isinstance(subject, str)
+            or not subject
+            or len(subject) > 255
+            or not isinstance(email, str)
+            or not email
+            or len(email) > 254
+            or claims.get("email_verified") is not True
+        ):
+            logger.warning("Google: identidad sin correo verificado")
+            raise HTTPException(403)
         raw = secrets.token_urlsafe(32)
         now = int(time.time())
-        denied = False
-        with exclusive(db) as (c, _):
-            # Volver a leer el titular bajo bloqueo para impedir altas concurrentes.
-            current_client, owner, email = configured_identity(c)
-            if current_client != client:
+        with transaction(db) as c:
+            if configured_client() != client:
                 raise HTTPException(503)
-            if (
-                not isinstance(subject, str)
-                or not subject
-                or len(subject) > 255
-                or (owner and subject != owner)
-                or (email and not verified_email(claims, email))
-                or (not owner and not email)
-            ):
-                audit(c, "Acceso", "Cuenta no habilitada")
-                denied = True
-            else:
-                if not owner:
-                    c.execute(
-                        google_owner.insert().values(
-                            id=1, client_id="", subject=subject
-                        )
-                    )
-                    audit(c, "Acceso", "Titular autorizado registrado")
-                c.execute(
-                    sessions.delete().where(
-                        sa.or_(
-                            sessions.c.expires <= now,
-                            sessions.c.digest
-                            == digest(request.cookies.get(cookie, "")),
-                        )
+            account_id = register_account(c, subject, email)
+            c.execute(
+                sessions.delete().where(
+                    sa.or_(
+                        sessions.c.expires <= now,
+                        sessions.c.digest == digest(request.cookies.get(cookie, "")),
                     )
                 )
-                c.execute(
-                    sessions.insert().values(
-                        digest=digest(raw), subject=subject, expires=now + 3600
-                    )
+            )
+            c.execute(
+                sessions.insert().values(
+                    digest=digest(raw), account_id=account_id, expires=now + 3600
                 )
-                audit(c, "Acceso", "Inicio de sesión")
-        if denied:
-            raise HTTPException(403)
+            )
+            audit(c, account_id, "Acceso", "Inicio de sesión")
         response.set_cookie(
             cookie,
             raw,
@@ -201,32 +184,59 @@ def create_app(db=None, verifier=verify):
         return {"ok": True}
 
     @app.post("/api/logout")
-    def logout(response: Response, key: str = Depends(user)):
+    def logout(
+        response: Response, session: Annotated[tuple[str, str], Depends(scoped_user)]
+    ):
+        account_id, key = session
         with db.begin() as c:
-            c.execute(sessions.delete().where(sessions.c.digest == key))
-            audit(c, "Acceso", "Cierre de sesión")
+            c.execute(
+                sessions.delete().where(
+                    sessions.c.digest == key, sessions.c.account_id == account_id
+                )
+            )
+            audit(c, account_id, "Acceso", "Cierre de sesión")
         response.delete_cookie(
             cookie, path="/", secure=secure, httponly=True, samesite="strict"
         )
         return {"ok": True}
 
     @app.get("/api/status")
-    def status(key: str = Depends(user)):
+    def status(session: Annotated[tuple[str, str], Depends(user)]):
+        account_id, _ = session
         with db.connect() as c:
-            current = dict(c.execute(state.select()).mappings().one())
+            current = dict(
+                c.execute(state.select().where(state.c.account_id == account_id))
+                .mappings()
+                .one()
+            )
+            current.pop("account_id")
+            email = c.scalar(
+                sa.select(accounts.c.email).where(accounts.c.id == account_id)
+            )
             stamps = c.scalars(
-                sa.select(snapshots.c.stamp).order_by(snapshots.c.stamp.desc())
+                sa.select(snapshots.c.stamp)
+                .where(snapshots.c.account_id == account_id)
+                .order_by(snapshots.c.stamp.desc())
             ).all()
             recent = (
-                c.execute(events.select().order_by(events.c.id.desc()).limit(40))
+                c.execute(
+                    events.select()
+                    .where(events.c.account_id == account_id)
+                    .order_by(events.c.id.desc())
+                    .limit(40)
+                )
                 .mappings()
                 .all()
             )
         now = datetime.now(ZONE)
         return dict(
             **current,
+            accountContext=account_id,
+            email=email,
             stamps=stamps,
-            events=recent,
+            events=[
+                {k: v for k, v in row.items() if k != "account_id"} for row in recent
+            ],
             inWindow=bool(slot(now)),
             online=bool(
                 current["heartbeat"] and time.time() - current["heartbeat"] < 50
@@ -234,30 +244,37 @@ def create_app(db=None, verifier=verify):
         )
 
     @app.get("/api/cut")
-    def cut(stamp: str, key: str = Depends(user)):
+    def cut(stamp: str, session: Annotated[tuple[str, str], Depends(scoped_user)]):
+        account_id, _ = session
         with db.connect() as c:
             data = c.scalar(
-                sa.select(snapshots.c.data).where(snapshots.c.stamp == stamp)
+                sa.select(snapshots.c.data).where(
+                    snapshots.c.account_id == account_id, snapshots.c.stamp == stamp
+                )
             )
         if data is None:
             raise HTTPException(404)
         return data
 
     @app.post("/api/control")
-    def control(body: Control, key: str = Depends(user)):
-        with exclusive(db) as (c, row):
+    def control(
+        body: Control, session: Annotated[tuple[str, str], Depends(scoped_user)]
+    ):
+        account_id, _ = session
+        with exclusive(db, account_id) as (c, row):
             if row["revision"] != body.revision:
                 raise HTTPException(409)
             if body.paused != row["paused"]:
                 c.execute(
                     state.update()
-                    .where(state.c.id == 1)
+                    .where(state.c.account_id == account_id)
                     .values(paused=body.paused, revision=row["revision"] + 1)
                 )
                 audit(
                     c,
+                    account_id,
                     "Control",
-                    "Pausa global" if body.paused else "Reanudación global",
+                    "Pausa de la cuenta" if body.paused else "Reanudación de la cuenta",
                 )
         return {"ok": True}
 

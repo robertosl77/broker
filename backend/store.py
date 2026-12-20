@@ -1,48 +1,53 @@
-"""Persistencia exclusiva del entorno de demostración."""
+"""Persistencia de demostración aislada por cuenta Google."""
 
 import os
 import time
+import uuid
 from contextlib import contextmanager
 from pathlib import Path
 
 import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
 from .config import load_local_env
 
 meta = sa.MetaData()
-state = sa.Table(
-    "demo_control",
+accounts = sa.Table(
+    "broker_accounts",
     meta,
-    sa.Column("id", sa.Integer, primary_key=True),
+    sa.Column("id", sa.String(32), primary_key=True),
+    sa.Column("google_sub", sa.String(255), nullable=False, unique=True),
+    sa.Column("email", sa.String(254), nullable=False),
+)
+state = sa.Table(
+    "broker_account_control",
+    meta,
+    sa.Column("account_id", sa.ForeignKey(accounts.c.id), primary_key=True),
     sa.Column("paused", sa.Boolean, nullable=False),
     sa.Column("revision", sa.Integer, nullable=False),
     sa.Column("heartbeat", sa.BigInteger),
 )
 snapshots = sa.Table(
-    "demo_cuts",
+    "broker_account_cuts",
     meta,
+    sa.Column("account_id", sa.ForeignKey(accounts.c.id), primary_key=True),
     sa.Column("stamp", sa.String(16), primary_key=True),
     sa.Column("data", sa.JSON().with_variant(JSONB, "postgresql"), nullable=False),
 )
 sessions = sa.Table(
-    "demo_sessions",
+    "broker_account_sessions",
     meta,
     sa.Column("digest", sa.String(64), primary_key=True),
-    sa.Column("subject", sa.String(255), nullable=False),
+    sa.Column("account_id", sa.ForeignKey(accounts.c.id), nullable=False, index=True),
     sa.Column("expires", sa.BigInteger, nullable=False),
 )
-google_owner = sa.Table(
-    "broker_google_owner",
-    meta,
-    sa.Column("id", sa.Integer, primary_key=True),
-    sa.Column("client_id", sa.String(255), nullable=False),
-    sa.Column("subject", sa.String(255), nullable=False),
-)
 events = sa.Table(
-    "demo_events",
+    "broker_account_events",
     meta,
     sa.Column("id", sa.Integer, primary_key=True),
+    sa.Column("account_id", sa.ForeignKey(accounts.c.id), nullable=False, index=True),
     sa.Column("at", sa.BigInteger, nullable=False),
     sa.Column("source", sa.String(32), nullable=False),
     sa.Column("text", sa.String(255), nullable=False),
@@ -56,21 +61,40 @@ def connect():
         or "sqlite:///"
         + (Path(__file__).resolve().parents[1] / "broker-demo.db").as_posix()
     )
-    return sa.create_engine(url, pool_pre_ping=True)
+    db = sa.create_engine(url, pool_pre_ping=True)
+    if db.dialect.name == "sqlite":
+
+        @sa.event.listens_for(db, "connect")
+        def foreign_keys(connection, _):
+            connection.execute("PRAGMA foreign_keys=ON")
+
+    return db
 
 
-def audit(c, source, text):
-    c.execute(events.insert().values(at=int(time.time()), source=source, text=text))
+def audit(c, account_id, source, text):
+    c.execute(
+        events.insert().values(
+            account_id=account_id, at=int(time.time()), source=source, text=text
+        )
+    )
 
 
 @contextmanager
-def exclusive(db):
-    # La pausa y el ciclo comparten el mismo bloqueo entre procesos.
+def transaction(db):
     with db.begin() as c:
         if db.dialect.name == "sqlite":
             c.exec_driver_sql("BEGIN IMMEDIATE")
+        yield c
+
+
+@contextmanager
+def exclusive(db, account_id):
+    # La pausa y el ciclo comparten el bloqueo de la misma cuenta.
+    with transaction(db) as c:
         row = (
-            c.execute(state.select().where(state.c.id == 1).with_for_update())
+            c.execute(
+                state.select().where(state.c.account_id == account_id).with_for_update()
+            )
             .mappings()
             .one()
         )
@@ -78,15 +102,79 @@ def exclusive(db):
 
 
 def initialize(db):
+    # Las tablas antiguas no se borran ni se exponen a otras cuentas.
+    meta.create_all(db)
+
+
+def migrate_legacy(c, account_id, subject):
+    """Conservar los datos antiguos únicamente para el sub previamente registrado."""
+    inspector = sa.inspect(c)
+    names = {"broker_google_owner", "demo_control", "demo_cuts", "demo_events"}
+    if not names.issubset(inspector.get_table_names()):
+        return False
+    old = sa.MetaData()
+    owner, control, cuts, log = (
+        sa.Table(name, old, autoload_with=c)
+        for name in ("broker_google_owner", "demo_control", "demo_cuts", "demo_events")
+    )
+    if c.scalar(sa.select(owner.c.subject).where(owner.c.id == 1)) != subject:
+        return False
+    row = c.execute(control.select().where(control.c.id == 1)).mappings().first()
+    if not row:
+        return False
+    c.execute(
+        state.insert().values(
+            account_id=account_id, paused=row["paused"], revision=row["revision"]
+        )
+    )
+    for item in c.execute(cuts.select()).mappings():
+        c.execute(
+            snapshots.insert().values(
+                account_id=account_id, stamp=item["stamp"], data=item["data"]
+            )
+        )
+    for item in c.execute(log.select().order_by(log.c.id)).mappings():
+        c.execute(
+            events.insert().values(
+                account_id=account_id,
+                at=item["at"],
+                source=item["source"],
+                text=item["text"],
+            )
+        )
+    return True
+
+
+def register_account(c, subject, email):
+    """Alta idempotente; el sub de Google es la identidad, no el correo."""
     from .scenario import historical
 
-    meta.create_all(db)
-    with db.begin() as c:
-        if c.scalar(sa.select(state.c.id)) is None:
-            c.execute(state.insert().values(id=1, paused=True, revision=0))
+    insert = sqlite_insert if c.dialect.name == "sqlite" else pg_insert
+    candidate = uuid.uuid4().hex
+    c.execute(
+        insert(accounts)
+        .values(id=candidate, google_sub=subject, email=email)
+        .on_conflict_do_nothing(index_elements=[accounts.c.google_sub])
+    )
+    account_id = c.scalar(
+        sa.select(accounts.c.id)
+        .where(accounts.c.google_sub == subject)
+        .with_for_update()
+    )
+    c.execute(accounts.update().where(accounts.c.id == account_id).values(email=email))
+    if account_id == candidate:
+        if not migrate_legacy(c, account_id, subject):
+            c.execute(
+                state.insert().values(account_id=account_id, paused=True, revision=0)
+            )
             for stamp, data in historical():
-                c.execute(snapshots.insert().values(stamp=stamp, data=data))
-            audit(c, "Sistema", "Demostración inicializada en pausa")
+                c.execute(
+                    snapshots.insert().values(
+                        account_id=account_id, stamp=stamp, data=data
+                    )
+                )
+        audit(c, account_id, "Sistema", "Cuenta inicializada")
+    return account_id
 
 
 if __name__ == "__main__":

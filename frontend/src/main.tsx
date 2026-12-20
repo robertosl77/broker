@@ -36,6 +36,8 @@ type Cut = {
   openResult: number;
 };
 type Status = {
+  accountContext: string;
+  email: string;
   stamps: string[];
   revision: number;
   paused: boolean;
@@ -65,16 +67,14 @@ const percent = (n: number | null) =>
   n === null ? "—" : (n > 0 ? "+" : "") + n.toFixed(2).replace(".", ",") + " %";
 const human = (s: string) =>
   s.slice(0, 10).split("-").reverse().join("/") + " · " + s.slice(11) + " ART";
-async function api<T>(path: string, body?: object): Promise<T> {
+async function api<T>(path: string, body?: object, context?: string): Promise<T> {
   const r = await fetch("/api/" + path, {
     cache: "no-store",
-    ...(body
-      ? {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "X-Broker": "panel" },
-          body: JSON.stringify(body),
-        }
-      : {}),
+    headers: {
+      ...(context ? {"X-Broker-Account": context} : {}),
+      ...(body ? {"Content-Type": "application/json", "X-Broker": "panel"} : {}),
+    },
+    ...(body ? {method: "POST", body: JSON.stringify(body)} : {}),
   });
   if (!r.ok) throw Error(String(r.status));
   return r.json();
@@ -101,7 +101,7 @@ function loadGoogle(): Promise<void> {
 function Login({ refresh }: { refresh: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const [config, setConfig] = useState<AuthConfig>();
-  const [message, msg] = useState("Acceso privado");
+  const [message, msg] = useState("Ingresá con tu cuenta de Google.");
   useEffect(() => {
     let live = true;
     api<AuthConfig>("auth/config").then(c => {
@@ -640,8 +640,10 @@ function App() {
     [message, msg] = useState(""),
     [busy, lock] = useState(false);
   const generation = useRef(0);
+  const context = useRef("");
   function clear() {
     generation.current++;
+    context.current = "";
     setStatus(undefined);
     save(undefined);
     setStamp("");
@@ -651,8 +653,11 @@ function App() {
     try {
       const s = await api<Status>("status");
       if (token !== generation.current) return;
+      const changed = context.current !== s.accountContext;
+      context.current = s.accountContext;
+      if (changed) save(undefined);
       setStatus(s);
-      setStamp((old) => old || s.stamps[0]);
+      setStamp((old) => !changed && s.stamps.includes(old) ? old : s.stamps[0]);
       msg("");
     } catch (e) {
       if (token === generation.current) {
@@ -683,10 +688,10 @@ function App() {
     }
   }, [!!status]);
   useEffect(() => {
-    if (!stamp) return;
+    if (!stamp || !status) return;
     let live = true;
     save(undefined);
-    api<Cut>("cut?stamp=" + encodeURIComponent(stamp))
+    api<Cut>("cut?stamp=" + encodeURIComponent(stamp), undefined, status.accountContext)
       .then((x) => {
         if (live) save(x);
       })
@@ -699,27 +704,27 @@ function App() {
     return () => {
       live = false;
     };
-  }, [stamp]);
+  }, [stamp, status?.accountContext]);
   async function action(exit = false) {
     if (!status || busy) return;
     if (
       !exit &&
       !status.paused &&
       !confirm(
-        "¿Pausar Broker para todas las empresas? Las órdenes externas ya enviadas podrían seguir activas.",
+        "¿Pausar Broker para todas las empresas de tu cuenta? Las órdenes externas ya enviadas podrían seguir activas.",
       )
     )
       return;
     lock(true);
     try {
       if (exit) {
-        await api("logout", {});
+        await api("logout", {}, status.accountContext);
         clear();
       } else {
         await api("control", {
           paused: !status.paused,
           revision: status.revision,
-        });
+        }, status.accountContext);
         await refresh();
       }
     } catch {
@@ -742,7 +747,7 @@ function App() {
         <>
           <header className="bar">
             <Brand />
-            <span className="demo">SIMULACIÓN · Datos ficticios</span>
+            <span className="demo" title={status.email}>SIMULACIÓN · Datos ficticios</span>
             <button
               disabled={busy}
               className="end"
@@ -792,7 +797,7 @@ function App() {
             {data && <Panel key={stamp} data={data} status={status} />}
             <div className="foot">
               Importes en ARS · Escenarios independientes · Sin conexión a IOL ·
-              La pausa corresponde a la agenda actual
+              La pausa corresponde a tu cuenta
             </div>
           </div>
         </>

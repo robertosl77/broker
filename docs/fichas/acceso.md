@@ -57,8 +57,12 @@ Registro funcional del 19/12/2026. Quedan para implementación el alta privada d
 
 El asistente anterior utilizaba un código temporal de consola y formulario de alta. Se conserva el antecedente en el historial Git.
 
-## I-056 · Configuración centralizada y acceso con un clic
+## I-056 · Configuración centralizada y acceso con un clic (antecedente sustituido por I-057)
 
 El administrador configura el Client ID exclusivo de Broker y la cuenta permitida de la instalación V1 en el `.env` privado. No se solicita Client ID, correo ni código en el navegador. La cuenta administradora de Google Cloud no necesita coincidir con la cuenta usuaria. Un único clic en el botón oficial de Google autentica y, en el primer ingreso del correo previamente autorizado y verificado, registra su `sub` y crea la sesión. La cuenta no autorizada no puede reclamar el panel. Se conserva el `sub` existente y se ignora el Client ID histórico almacenado en base. La configuración ausente mantiene cerrado el acceso. Los endpoints de alta anterior y el código de consola se retiran. Ver [manual](../manuales/version-1.md) y [tarea #18](https://github.com/robertosl77/broker/issues/18).
 
 En el futuro todos los usuarios usarán el mismo Client ID sin configuración técnica individual. La apertura efectiva a varias cuentas exige aislamiento previo de datos y permisos. No incorpora login sin Google ni amplía el alcance de V1.
+
+## I-057 · Autenticación y registro por usuario
+
+El titular elimina explícitamente toda cuenta individual de la configuración ambiental. El único parámetro Google es `BROKER_GOOGLE_CLIENT_ID`, administrado centralmente. Se reemplaza la restricción de titular único de I-051 e I-056 y cualquier requisito anterior de preautorizar el correo dentro de Broker. El registro se efectúa automáticamente al verificar un token Google válido y correo verificado. El identificador estable `sub` es único y se vincula con un identificador interno. Las sesiones, controles, cortes y eventos de demostración están aislados por cuenta; el motor recorre cuentas y cada pausa afecta a todas las empresas de esa cuenta. Los datos antiguos solo migran al `sub` persistido correspondiente; sin propietario verificable se conservan archivados. No habilita acceso de usuario a configuraciones administrativas de Google Cloud. No implementar credenciales ni ejecución real en esta tarea. Ver [manual](../manuales/version-1.md) y [tarea #18](https://github.com/robertosl77/broker/issues/18).

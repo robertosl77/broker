@@ -23,12 +23,17 @@ def test_panel(tmp_path, monkeypatch):
         monkeypatch.setenv(
             "BROKER_GOOGLE_CLIENT_ID", "123-test.apps.googleusercontent.com"
         )
-        monkeypatch.setenv("BROKER_GOOGLE_SUB", "test")
-        monkeypatch.setenv("BROKER_GOOGLE_OWNER_EMAIL", "")
         monkeypatch.setenv("BROKER_ORIGIN", origin)
         db = connect()
         initialize(db)
-        app = create_app(db, lambda *_: {"sub": "test"})
+        app = create_app(
+            db,
+            lambda *_: {
+                "sub": "test",
+                "email": "test@example.test",
+                "email_verified": True,
+            },
+        )
         server = uvicorn.Server(uvicorn.Config(app, log_level="error", ws="none"))
         thread = threading.Thread(
             target=server.run, kwargs={"sockets": [sock]}, daemon=True
@@ -102,8 +107,6 @@ def test_enrollment_panel(tmp_path, monkeypatch):
         origin = f"http://127.0.0.1:{sock.getsockname()[1]}"
         monkeypatch.setenv("BROKER_DEMO_DB", "sqlite:///" + str(tmp_path / "setup.db"))
         monkeypatch.setenv("BROKER_GOOGLE_CLIENT_ID", client_id)
-        monkeypatch.setenv("BROKER_GOOGLE_OWNER_EMAIL", email)
-        monkeypatch.setenv("BROKER_GOOGLE_SUB", "")
         monkeypatch.setenv("BROKER_ORIGIN", origin)
         db = connect()
         initialize(db)
