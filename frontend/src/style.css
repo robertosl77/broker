@@ -1059,3 +1059,5 @@ body {
 #bkr .ia-alert { margin:10px 0 0; padding:10px 12px; border-radius:8px; border:1px solid #f1c27d; border-left:4px solid #d97706; background:#fff7e6; color:#7a4a00; font-size:13px; }
 #bkr .ia-alert.motor { border-color:#f5b5b5; border-left-color:#c0392b; background:#fdeeee; color:#7a1f1f; }
 #bkr .ia-alert b { margin-right:6px; }
+#bkr .veto-box { margin:4px 0; padding:6px 10px; border-radius:6px; background:var(--wash); border:1px dashed var(--edge); display:grid; gap:2px; font-size:13px; }
+#bkr .veto-box b.neg { color:var(--red); }

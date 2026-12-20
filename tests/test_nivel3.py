@@ -157,3 +157,13 @@ def test_control_comun_de_ganancia_minima_para_comprar(db, acc, monkeypatch):
     # rige el mayor entre la estrategia y la configuración
     r = decidir(db, acc, config={**CONFIG, "nivel3.ganancia_minima_compra": 10}, estrategia=con_delta(95))
     assert r["calculos"]["delta_minimo"] == 95 and r["accion"] == "ESPERAR"
+
+
+def test_el_corte_muestra_la_propuesta_frenada_y_sus_numeros(db, acc, monkeypatch):
+    """Decisión 92 (titular: «¿por qué no hizo compra programada? ¿dónde indica el motivo?»)."""
+    from backend.panel_simulado import resumen_decisiones
+    nivel2(monkeypatch, objetivo=1000, salida=1010)
+    r = decidir(db, acc, config={**CONFIG, "nivel3.ganancia_minima_compra": 0})
+    (d,) = resumen_decisiones([r])
+    assert d["veto"] == "GANANCIA_NO_POSITIVA" and d["propuesta"]["accion"] == "COMPRAR" and d["propuesta"]["precio"] == 1000
+    assert d["salida"] == 1010 and d["calculos"]["neto_esperado"] == 10 - 5 - 5 and d["calculos"]["costo_compra"] == 5

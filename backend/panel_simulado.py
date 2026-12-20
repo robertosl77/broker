@@ -32,8 +32,20 @@ def resumen_decisiones(decisiones):
              "motivo": d["motivo"], "limite": d.get("precio_limite"), "cantidad": d.get("cantidad_validada"),
              "veto": d["vetos"][0]["codigo"] if d.get("vetos") else None, "orden": d.get("orden_id"),
              "estimado": (d.get("proyeccion") or {}).get("objetivo"),
-             **{k: (d.get("proyeccion") or {}).get(k) for k in ("direccion", "momento", "incertidumbre", "fundamentos")}}
+             **{k: (d.get("proyeccion") or {}).get(k) for k in ("direccion", "momento", "incertidumbre", "fundamentos")},
+             # decisión 92: qué propuso el nivel 3 y con qué números lo frenó Python, para verlo en el corte
+             "salida": (d.get("proyeccion") or {}).get("salida_prevista"),
+             "propuesta": _propuesta(d.get("propuesta_original")),
+             "calculos": {k: (d.get("calculos") or {}).get(k) for k in
+                          ("neto_esperado", "costo_compra", "costo_venta_previsto", "costo_venta", "delta_minimo")}}
             for d in decisiones]
+
+
+def _propuesta(p):
+    if not p or not p.get("evaluable") or p.get("accion") in (None, "ESPERAR"):
+        return None
+    return {"accion": p["accion"], "modalidad": p.get("modalidad"), "precio": p.get("precio"),
+            "cantidad": p.get("cantidad"), "motivo": p.get("motivo")}
 
 
 def completar_estimados(c, account_id, stamp, data):

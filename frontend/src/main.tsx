@@ -32,6 +32,9 @@ type Order = {
   pair?: number | null;
 };
 type Decision = {
+  salida?: number | null;
+  propuesta?: {accion: string; modalidad: string | null; precio: number | null; cantidad: number | null; motivo: string | null} | null;
+  calculos?: {neto_esperado?: number | null; costo_compra?: number | null; costo_venta_previsto?: number | null; costo_venta?: number | null; delta_minimo?: number | null};
   symbol: string;
   intencion: string;
   estado: string;
@@ -494,13 +497,23 @@ function CutEvidence({ stamp, symbol, cut, close }: { stamp: string; symbol: str
       <div className="cut-note-head"><span><b>Corte de las {stamp.slice(11)}</b> {!cut && <Spinner/>}</span><button type="button" className="btn-ghost" onClick={close}>Cerrar</button></div>
       {!shown ? <p className="sub">Cargando el corte…</p> : decisions.length ? <ul>{decisions.map((d) => {
         const l = decisionLabel(d);
-        const when = d.momento ? (/T\d\d:\d\d/.test(d.momento) ? d.momento.slice(11, 16) : d.momento) : null;
+        // solo una hora real (el modelo a veces devuelve texto en lugar de hora)
+        const when = d.momento && /T\d\d:\d\d/.test(d.momento) ? d.momento.slice(11, 16) : (d.momento && /^\d\d:\d\d/.test(d.momento) ? d.momento.slice(0, 5) : null);
+        const k = d.calculos || {};
+        const costos = (k.costo_compra ?? 0) + (k.costo_venta_previsto ?? k.costo_venta ?? 0);
+        const frenada = d.veto && d.propuesta;
         return <li key={d.intencion}>
           <div className="cut-line-head"><b className={"decision-text " + l.tone}>{d.intencion === "VENTA" ? "Venta" : "Compra"} · {l.text}</b>
             {d.estimado != null ? <span className="chip" title={d.intencion === "VENTA" ? "Máximo que el nivel 2 considera defendible para vender" : "Mínimo que el nivel 2 considera defendible para comprar"}>
               Nivel 2 estima <b>{money(d.estimado)}</b>{when ? " hacia las " + when : ""}{d.direccion ? " · " + d.direccion.toLowerCase() : ""}{d.incertidumbre ? " · incertidumbre " + d.incertidumbre.toLowerCase() : ""}</span>
               : <span className="chip">Nivel 2 sin valor estimado</span>}</div>
-          <div className="sub">{d.motivo || "Sin motivo registrado."}</div>
+          {frenada && <div className="veto-box">
+            <div>Propuesta del nivel 3: {d.propuesta!.accion === "COMPRAR" ? "compra" : "venta"} {(d.propuesta!.modalidad || "").toLowerCase()}{d.propuesta!.precio != null ? " a " + money(d.propuesta!.precio) : ""}.</div>
+            <div><b>Python la frenó:</b> {d.motivo}</div>
+            {k.neto_esperado != null && <div className="sub">Ganancia neta esperada <b className={k.neto_esperado < 0 ? "neg" : ""}>{money(k.neto_esperado)}</b>
+              {d.salida != null ? " · sube hasta " + money(d.salida) : ""}{costos ? " · costos " + money(costos) : ""}{k.delta_minimo != null ? " · mínimo exigido " + money(k.delta_minimo) : ""}</div>}
+          </div>}
+          {!frenada && <div className="sub">{d.motivo || "Sin motivo registrado."}</div>}
           {d.fundamentos?.length ? <ul className="sub fundamentos">{d.fundamentos.map((f, i) => <li key={i}>{f}</li>)}</ul> : null}
         </li>;
       })}</ul> : <p className="sub">En este corte no se evaluó esta empresa.</p>}
