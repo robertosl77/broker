@@ -27,6 +27,8 @@ DEFINITIONS = [
      "Saldo con el que arranca cada rueda simulada: 100.000 pesos, confirmado por el titular (decisión 74)."),
     ("simulador.participacion_volumen_pct", "Parte del volumen de una barra que se puede ejecutar", "% del volumen", "float", 10,
      "ESTIMADO. Limita cuánto de una orden se ejecuta en cada barra de 5 minutos; con una unidad por orden casi nunca hay ejecución parcial."),
+    ("nivel4.espera_apertura_min", "Espera tras la apertura antes de decidir", "minutos", "int", 10,
+     "ESTIMADO (decisión 79). Al abrir el mercado no hay historia del día: hasta que pase este tiempo los cortes solo observan. Con 10 minutos el primer corte con decisiones es el de las 10:40."),
     # Ollama (decisión 75, #55): dirección y modelo configurables para pasar de la PC a la VM sin tocar código
     ("nivel2.interprete", "Intérprete del nivel 2", "prueba / ollama", "choice:prueba|ollama", "prueba",
      "«prueba» no estima objetivos; «ollama» usa el modelo configurado abajo. Si Ollama falla, el corte se interrumpe (I-040)."),

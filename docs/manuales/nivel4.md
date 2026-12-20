@@ -30,7 +30,7 @@ Con una rueda simulada iniciada, el panel ya no usa el escenario escrito a mano:
 ## Cómo probarlo
 
 1. Actualizar `version-1`, recompilar con `npm.cmd --prefix frontend run build` y arrancar con `scripts/iniciar.bat`.
-2. Entrar en **Simulación**, iniciar una rueda a las 10:30 y pulsar **Reanudar Broker**.
+2. Entrar en **Simulación**, iniciar una rueda a las 10:30 y pulsar **Reanudar Broker**. El corte de las 10:30 solo observa: las decisiones empiezan a las 10:40 (parámetro «Espera tras la apertura antes de decidir», ESTIMADO 10 minutos, decisión 79).
 3. Esperar dos o tres cortes. Con el intérprete de prueba las marcas van a ser **?** (no evaluable): el nivel 2 todavía no estima objetivos. Es lo esperado hasta conectar Ollama (#55).
 4. En la consola del servidor aparece una línea `N4 RESULTADO` por corte.
 

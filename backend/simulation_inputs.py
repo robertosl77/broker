@@ -22,6 +22,12 @@ def mercado_abierto(stamp):
     return APERTURA <= minutos(stamp) < CIERRE
 
 
+def decide(stamp, config):
+    """Si el corte puede pedir decisiones: mercado abierto y pasada la espera de apertura (decisión 79)."""
+    espera = config.get("nivel4.espera_apertura_min")
+    return mercado_abierto(stamp) and minutos(stamp) >= APERTURA + int(espera or 0)
+
+
 def _dias_habiles_previos(day, cantidad):
     cursor, dias = date.fromisoformat(day), []
     while len(dias) < cantidad:

@@ -163,11 +163,11 @@ def precalcular(db, account_id, stamp, run_id=None):
     Solo lee la base. Devuelve {clave: (salida, motivo, código)} para `proyector.PRECALCULADAS`. Las ventas que
     surjan de ejecuciones del propio corte (no previstas acá) se interpretan en el momento, como antes."""
     from .nivel2 import proyector
-    from .simulation_inputs import ZONA, datos_nivel1, mercado_abierto
+    from .simulation_inputs import ZONA, datos_nivel1, decide
     from .store import sim_lots, sim_orders
     with db.connect() as c:
         config = settings.values(c, account_id)
-        if config.get("nivel2.interprete") != "ollama" or not stamp or not mercado_abierto(stamp):
+        if config.get("nivel2.interprete") != "ollama" or not stamp or not decide(stamp, config):
             return {}
         estrategia = strategies.active(c)
         # ventas: lotes abiertos y también compras pendientes, que pueden ejecutarse al empezar el corte
@@ -208,7 +208,10 @@ def start(c, account_id, hour, real_now, day: date | None = None):
     c.execute(sim_runs.insert().values(**run))
     c.execute(sim_active.delete().where(sim_active.c.account_id == account_id))
     c.execute(sim_active.insert().values(account_id=account_id, run_id=run["id"]))
-    store_cut(c, run, virtual)
+    # decisión 79: con Ollama, «Nueva simulación» no consulta al modelo; el primer corte lo arma el motor
+    # (fuera del bloqueo de la base, con el latido activo), igual que todos los demás
+    if not (in_window(virtual) and settings.values(c, account_id).get("nivel2.interprete") == "ollama"):
+        store_cut(c, run, virtual)
     prepare(c, run, virtual)
     audit(
         c,

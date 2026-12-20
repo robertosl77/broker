@@ -5,7 +5,7 @@ from datetime import datetime, time
 import pytest
 
 from backend import central_log as log
-from backend import simulation, store
+from backend import settings, simulation, store
 from backend.store import accounts
 from backend.worker import ZONE
 
@@ -15,6 +15,8 @@ def acc(db):
     store.initialize(db)
     with db.begin() as c:
         c.execute(accounts.insert().values(id="acc1", google_sub="acc1", email="a@example.test"))
+    # estos casos revisan el corte de las 10:30; la espera tras la apertura tiene su propio caso (decisión 79)
+    settings.save(db, "acc1", "nivel4.espera_apertura_min", 0, lambda *_: True)
     return "acc1"
 
 

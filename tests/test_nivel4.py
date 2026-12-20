@@ -20,6 +20,8 @@ def acc(db):
     store.initialize(db)
     with db.begin() as c:
         c.execute(accounts.insert().values(id="acc1", google_sub="acc1", email="a@example.test"))
+    # estos casos revisan el corte de las 10:30; la espera tras la apertura tiene su propio caso (decisión 79)
+    settings.save(db, "acc1", "nivel4.espera_apertura_min", 0, lambda *_: True)
     return "acc1"
 
 
@@ -121,3 +123,14 @@ def test_el_historial_de_decisiones_se_acumula_por_corte(db, acc):
         data = datos(c, run, "2026-12-18 10:40")
     assert [d["stamp"] for d in data["dayDecisions"]] == ["10:30"] * 5 + ["10:40"] * 5
     assert len(data["decisions"]) == 5
+
+
+def test_tras_la_apertura_se_espera_historia_antes_de_decidir(db, acc):
+    """Decisión 79: el corte de las 10:30 solo observa; con 10 minutos de espera el primero que decide es 10:40."""
+    settings.save(db, acc, "nivel4.espera_apertura_min", 10, lambda *_: True)
+    from backend.simulation_inputs import decide
+    with db.connect() as c:
+        config = settings.values(c, acc)
+    assert not decide("2026-12-18 10:30", config)
+    assert decide("2026-12-18 10:40", config)
+    assert not decide("2026-12-18 16:30", config)

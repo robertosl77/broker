@@ -9,7 +9,14 @@ from . import central_log as log
 from . import settings
 from .intermediario import simulado
 from .nivel3.decisor import decidir
-from .simulation_inputs import CIERRE, ZONA, datos_nivel1, mercado_abierto, minutos
+from .simulation_inputs import (
+    CIERRE,
+    ZONA,
+    datos_nivel1,
+    decide,
+    mercado_abierto,
+    minutos,
+)
 from .strategies import label
 
 
@@ -30,7 +37,7 @@ def run_cut(c, account_id, stamp, snapshot, strategy, mode="simulacion", run_id=
                 for a in assets}
     # fuera de la ventana no se evalúan nuevas operaciones (orquestador §1); igual se ejecuta y se vence lo pendiente
     pasos = ([("VENTA", a) for a in assets if carteras[a["symbol"]]["lotes"]] + [("COMPRA", a) for a in assets]
-             if abierto else [])
+             if decide(stamp, config) else [])  # decisión 79: tras la apertura se espera algo de historia
     datos = {a["symbol"]: datos_nivel1(a, stamp) for a in assets}
     decisiones = []
     for intencion, asset in pasos:
