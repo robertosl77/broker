@@ -11,6 +11,7 @@ from urllib.parse import urlsplit
 import sqlalchemy as sa
 from cryptography.fernet import Fernet, InvalidToken
 
+from .news_queue import claim_next, finish, fail
 from .news_providers import PROVIDERS, NewsError, request_model
 from .simulation import NEWS, PHASES, ZONE, active_run, clock_label, minute, virtual_now
 from .store import (
@@ -180,6 +181,7 @@ def archive_graph(c, account, data, incorporated_at):
             data=data,
         )
     )
+    return version + 1
 
 
 def set_account_state(c, account, **values):
@@ -691,6 +693,76 @@ def refresh(db, account, now, slot=None):
             )
         )
         audit(c, account, "Noticias", detail)
+
+
+def execute_research(db, account, now, flow):
+    """Ejecutar una tarea con el bloqueo central y publicar resultado atómicamente."""
+    epoch = time.time_ns() // 1_000_000
+    claim = uuid.uuid4().hex
+    with exclusive(db, account) as (c, _):
+        current = platform(c, lock=True)
+        rows = candidates(c)
+        if not rows or rows[0]["retry_at"] > epoch // 1000:
+            return False
+        if current["status"] == "running" and epoch - current["at"] < LEASE_MS:
+            return False
+        row = dict(rows[0])
+        c.execute(news_platform.update().where(news_platform.c.id == 1).values(
+            status="running", detail="Investigación por ámbito", at=epoch, claim=claim,
+        ))
+    task = None
+    result = None
+    error = None
+    retry = 300
+    try:
+        task = claim_next(db, account, flow, epoch, LEASE_MS)
+        if task is not None:
+            key = cipher().decrypt(row["secret"].encode()).decode()
+            result = fetch_graph(key, now, row["provider"], row["model"], task=task)
+    except NewsError as exc:
+        error = "Investigación no completada: " + str(exc.code)
+        retry = 3600 if exc.code in ("quota", "credentials") else 300
+    except (InvalidToken, OSError):
+        error, retry = "Credencial no disponible", 3600
+    except Exception:
+        error = "Investigación no completada"
+    stamp = time.time_ns() // 1_000_000
+    try:
+        with exclusive(db, account) as (c, _):
+            if platform(c, lock=True)["claim"] != claim:
+                return False
+            if result is not None and task is not None:
+                merged = merge_graph(graph(c, account), result)
+                version = archive_graph(c, account, merged, stamp)
+                if not finish(c, task, stamp, version):
+                    raise NewsError("Asignación de investigación vencida.")
+                set_account_state(c, account, data=merged, status="ok",
+                                  detail="Investigación incorporada", at=stamp)
+            if error:
+                c.execute(news_connections.update().where(
+                    news_connections.c.id == row["id"],
+                    news_connections.c.revision == row["revision"],
+                ).values(status="error", detail=error, retry_at=stamp // 1000 + retry))
+            c.execute(news_platform.update().where(news_platform.c.id == 1).values(
+                status="warning" if error else "ok",
+                detail=error or "Investigación finalizada", at=stamp, claim=None,
+            ))
+            if task is not None:
+                audit(c, account, "Noticias", (
+                    f"{flow} {task['scope_key']} {task['window_start']}–"
+                    f"{task['window_end']}: {error or 'incorporada'}"
+                )[:255])
+    except Exception:
+        # La transacción revierte tanto el grafo como la cobertura.
+        error = "No se pudo persistir la investigación"
+        with transaction(db) as c:
+            if platform(c, lock=True)["claim"] == claim:
+                c.execute(news_platform.update().where(news_platform.c.id == 1).values(
+                    status="warning", detail=error, at=stamp, claim=None,
+                ))
+    if error and task is not None:
+        fail(db, task, stamp, stamp + retry * 1000, error)
+    return result is not None and error is None
 
 
 def run_due(db, account, now):
