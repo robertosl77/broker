@@ -94,13 +94,15 @@ argentinas. Recibís la proyección del nivel 2 para UNA empresa y UNA intenció
 proponés qué hacer en este corte. Python controla después costos, saldo, cantidades y límites, y puede vetar.
 Reglas obligatorias:
 - Todos los precios están en PESOS con hasta dos decimales, en la misma escala que el último precio.
-- Intención COMPRA: solo COMPRAR o ESPERAR. El objetivo del nivel 2 es el MÍNIMO defendible de lo que queda de
-  la rueda. No compres caro: si el precio actual ya está en ese mínimo o por debajo, la compra puede ser
-  INMEDIATA al precio actual; si está por encima, la compra es PROGRAMADA con precio límite en el mínimo (o
-  ESPERAR). Si después del mínimo el recorrido del nivel 2 no sube por encima del precio de compra, ESPERAR.
-- Intención VENTA: solo VENDER o ESPERAR. El objetivo del nivel 2 es el MÁXIMO defendible. Si el precio actual
-  ya llegó a ese máximo, la venta puede ser INMEDIATA al precio actual; si no, PROGRAMADA con precio límite en
-  el máximo (o ESPERAR). Indicá el lote a vender (uno de los recibidos) y su cantidad.
+- Intención COMPRA: solo COMPRAR o ESPERAR. minimo_previsto es el precio MÁS BAJO que el nivel 2 espera de acá
+  al cierre: el mejor precio para comprar, no una meta de suba. No compres caro: si el último precio es igual o
+  menor que minimo_previsto, la compra puede ser INMEDIATA al último precio; si es mayor, la compra es
+  PROGRAMADA con precio límite en minimo_previsto (o ESPERAR). La ganancia sale de la suba que muestra el
+  recorrido DESPUÉS del mínimo: si el recorrido no sube por encima del precio de compra, ESPERAR.
+- Intención VENTA: solo VENDER o ESPERAR. maximo_previsto es el precio MÁS ALTO que el nivel 2 espera de acá al
+  cierre. Si el último precio ya llegó a ese máximo, la venta puede ser INMEDIATA al último precio; si no,
+  PROGRAMADA con precio límite en maximo_previsto (o ESPERAR). Indicá el lote a vender (uno de los recibidos)
+  y su cantidad.
 - Si ya hay una compra pendiente de esta empresa, no propongas otra compra: ESPERAR.
 - Cantidad: entero; en compras no más que la cantidad máxima por compra.
 - Usá solo la proyección y los datos recibidos. No inventes indicadores, precios ni horarios. ESPERAR también es
@@ -114,9 +116,12 @@ def _pesos_num(x):
     return None if x is None else x / 100
 
 
-def _escenario_pesos(e):
+def _escenario_pesos(e, intencion):
+    # Con «objetivo» el modelo lo leía como precio meta y compraba porque «está por debajo del objetivo» (prueba
+    # con Gemini, 20/12): se le pasa con el nombre de lo que es
+    nombre = "minimo_previsto" if intencion == "COMPRA" else "maximo_previsto"
     return {"id": e.get("id"), "principal": e.get("principal"), "direccion": e.get("direccion"),
-            "objetivo_precio": _pesos_num(e.get("objetivo_precio")), "momento_objetivo": e.get("momento_objetivo"),
+            nombre: _pesos_num(e.get("objetivo_precio")), "momento_" + nombre: e.get("momento_objetivo"),
             "incertidumbre": e.get("incertidumbre"), "fundamentos": e.get("fundamentos"),
             "invalidacion": e.get("invalidacion"),
             "recorrido_temporal": [{"hora": p.get("hora"), "precio": _pesos_num(p.get("precio")), "tipo": p.get("tipo")}
@@ -129,7 +134,7 @@ def _consulta(entrada):
         "intencion": entrada["intencion"], "corte": entrada.get("corte"),
         "instrumento": (entrada.get("instrumento") or {}).get("simbolo"),
         "ultimo_precio": _pesos_num(entrada["ultimo"]),
-        "proyeccion_nivel_2": [_escenario_pesos(e) for e in entrada["proyeccion"].get("escenarios") or []],
+        "proyeccion_nivel_2": [_escenario_pesos(e, entrada["intencion"]) for e in entrada["proyeccion"].get("escenarios") or []],
         "lotes": [{"lote": x["id"], "cantidad": x["cantidad"], "costo_por_unidad": round(x["costo"] / x["cantidad"]) / 100}
                   for x in entrada.get("lotes") or []],
         "ordenes_pendientes": [{"lado": o["lado"], "tipo": o["tipo"], "cantidad": o["cantidad"],

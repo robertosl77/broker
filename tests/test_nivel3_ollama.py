@@ -53,8 +53,8 @@ def test_compra_programada_en_el_minimo_con_precios_en_pesos(db, acc, monkeypatc
     assert (r["accion"], r["precio_limite"], r["validacion"], r["cantidad_validada"]) == ("COMPRAR", 950, "AJUSTADA", 1)
     assert r["proponente"]["nombre"] == "ollama" and r["propuesta_original"]["ollama"]["modelo"] == "modelo-prueba"
     sistema, usuario, _ = llamadas[0]
-    assert "MÍNIMO" in sistema and "retrocesos" in sistema  # reglas fijas y reglas de la estrategia vigente
-    assert usuario["ultimo_precio"] == 10.0 and usuario["proyeccion_nivel_2"][0]["objetivo_precio"] == 9.5
+    assert "MÁS BAJO" in sistema and "retrocesos" in sistema  # reglas fijas y reglas de la estrategia vigente
+    assert usuario["ultimo_precio"] == 10.0 and usuario["proyeccion_nivel_2"][0]["minimo_previsto"] == 9.5
     # la ganancia de la compra se mide contra la salida prevista (11), no contra el mínimo
     assert r["calculos"]["neto_esperado"] == (1100 - 950) - 5 - 6 and r["proyeccion"]["salida_prevista"] == 1100
 

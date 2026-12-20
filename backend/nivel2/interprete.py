@@ -71,8 +71,11 @@ recorrido probable del precio hasta el cierre de la rueda (16:30, hora de Buenos
 Reglas obligatorias:
 - Todos los precios están en PESOS, con hasta dos decimales (por ejemplo 1220.5). Respondé en la misma unidad
   y con la misma cantidad de cifras que el último precio: si el último es 36214.54, un objetivo cercano es 36300.
-- Intención COMPRA: el objetivo_precio es el MÍNIMO futuro defendible del tramo que queda. Intención VENTA: el
-  MÁXIMO futuro defendible. No combines extremos de escenarios distintos.
+- Intención COMPRA: el objetivo_precio es el precio MÁS BAJO que esperás de acá al cierre (el mejor precio para
+  comprar), NO un precio meta al que va a subir. Como el tramo empieza en el último precio, no puede ser mayor
+  que el último precio: si esperás que solo suba, el objetivo es el último precio. Intención VENTA: el
+  objetivo_precio es el precio MÁS ALTO que esperás de acá al cierre (el mejor precio para vender), no menor que
+  el último precio. No combines extremos de escenarios distintos.
 - Exactamente un escenario con principal=true. Agregá alternativas solo si están sustentadas.
 - recorrido_temporal: puntos en orden cronológico; el primero es el corte con el último precio (tipo "CORTE").
   Las horas en formato ISO con zona -03:00, del mismo día y no después de las 16:30.
