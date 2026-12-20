@@ -75,11 +75,19 @@ def fail(db, task, now, retry_at, error):
 
 
 def plan_historical(db, account, scopes, start, end, window_ms):
-    """Planificar los ámbitos solicitados, descontando ventanas ya registradas.
+    """Planificar la carga histórica con el corte y granularidad indicados."""
+    return plan_windows(db, account, "historical", scopes, start, end, window_ms)
 
-    El llamador proporciona el corte inicial de doce meses y la granularidad.
-    Los intervalos son semiabiertos [inicio, fin); no certifican cobertura.
-    """
+
+def plan_incremental(db, account, scopes, start, end, window_ms):
+    """Registrar intervalos faltantes sin borrar tareas fallidas ni pendientes."""
+    return plan_windows(db, account, "incremental", scopes, start, end, window_ms)
+
+
+def plan_windows(db, account, flow, scopes, start, end, window_ms):
+    """Intervalos semiabiertos; una tarea registrada no certifica cobertura."""
+    if flow not in ("historical", "incremental"):
+        raise ValueError("Flujo inválido")
     if start >= end or window_ms <= 0:
         raise ValueError("Intervalo de investigación inválido")
     created = 0
@@ -91,7 +99,7 @@ def plan_historical(db, account, scopes, start, end, window_ms):
             existing = c.execute(sa.select(
                 tasks.c.window_start, tasks.c.window_end,
             ).where(
-                tasks.c.account_id == account, tasks.c.flow == "historical",
+                tasks.c.account_id == account, tasks.c.flow == flow,
                 tasks.c.scope_kind == kind, tasks.c.scope_key == key,
                 tasks.c.window_end > start, tasks.c.window_start < end,
             ).order_by(tasks.c.window_start)).all()
@@ -107,10 +115,31 @@ def plan_historical(db, account, scopes, start, end, window_ms):
                 while left < right:
                     stop = min(left + window_ms, right)
                     created += c.execute(insert(tasks).values(
-                        account_id=account, flow="historical", scope_kind=kind,
+                        account_id=account, flow=flow, scope_kind=kind,
                         scope_key=key, window_start=left, window_end=stop,
                     ).on_conflict_do_nothing(
                         index_elements=[tasks.c[k] for k in KEYS]
                     )).rowcount
                     left = stop
     return created
+
+
+def coverage_gaps(c, account, kind, key, start, end):
+    """Ventanas sin cobertura efectiva, independientemente del flujo."""
+    if start >= end:
+        raise ValueError("Intervalo inválido")
+    rows = c.execute(sa.select(tasks.c.window_start, tasks.c.window_end).where(
+        tasks.c.account_id == account,
+        tasks.c.scope_kind == kind, tasks.c.scope_key == key,
+        tasks.c.status == "completed", tasks.c.graph_version.is_not(None),
+        tasks.c.window_end > start, tasks.c.window_start < end,
+    ).order_by(tasks.c.window_start)).all()
+    cursor = start
+    gaps = []
+    for left, right in rows:
+        if left > cursor:
+            gaps.append((cursor, min(left, end)))
+        cursor = max(cursor, right)
+    if cursor < end:
+        gaps.append((cursor, end))
+    return gaps
