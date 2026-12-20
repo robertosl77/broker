@@ -2,7 +2,8 @@
 
 Misma firma que `ollama_cliente.chat`: (config, sistema, usuario, esquema) → (objeto JSON, metadatos). Así los
 niveles 2 y 3 usan exactamente las mismas instrucciones, el mismo esquema y las mismas validaciones con
-cualquiera de los dos motores. Usa la conexión de IA central que configuró el dueño en «Grafo de noticias»
+cualquiera de los dos motores. Usa la conexión de IA central que configuró el dueño en Parámetros › Sistema ›
+Inteligencia artificial (la misma del grafo de noticias)
 (su clave y su modelo); la clave se lee de la base en cada consulta y nunca pasa por la configuración, que
 queda registrada en el log. La cuota de Gemini es por proyecto de Google y se comparte con las noticias.
 Cualquier falla se informa con una excepción: quien llama la registra como incidencia crítica (I-040)."""
@@ -24,7 +25,7 @@ def conexion():
     with connect().connect() as c:
         filas = candidates(c)
     if not filas:
-        raise GeminiError("No hay una conexión de IA activa en «Grafo de noticias»: la configura el dueño.")
+        raise GeminiError("No hay una conexión de IA activa: la configura el dueño en Parámetros › Inteligencia artificial.")
     if filas[0]["provider"] != "GEMINI":
         raise GeminiError("La conexión de IA activa no es de Gemini.")
     try:

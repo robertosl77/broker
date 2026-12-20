@@ -912,7 +912,8 @@ type AIConnection = {id:string; revision:number; provider:string; model:string; 
 type AIProviders = Record<string,{label:string}>;
 type AIForm = {id?:string;revision:number;provider:string;model:string;key:string};
 type AIModel = {id:string;label:string};
-function ConnectionsManager({context, refresh, close}:{context:string;refresh:()=>Promise<void>;close:()=>void}) {
+// decisión 99: vive en Parámetros › Sistema › Inteligencia artificial (la usan noticias y niveles 2–3)
+function ConnectionsManager({context, refresh}:{context:string;refresh:()=>Promise<void>}) {
   const [rows,setRows] = useState<AIConnection[]>([]);
   const [providers,setProviders] = useState<AIProviders>({});
   const [form,setForm] = useState<AIForm>();
@@ -949,7 +950,7 @@ function ConnectionsManager({context, refresh, close}:{context:string;refresh:()
   }
   async function save(data:AIForm) {
     setBusy(true);setMessage("");
-    try {await api("news/connections",data,context);setForm(undefined);await refresh();close();}
+    try {await api("news/connections",data,context);setForm(undefined);setModels([]);await load();await refresh();}
     catch (error) {setMessage(error instanceof Error && !/^\d+$/.test(error.message) ? error.message : "No se pudo guardar la configuración.");}
     finally {setBusy(false);}
   }
@@ -966,6 +967,7 @@ function ConnectionsManager({context, refresh, close}:{context:string;refresh:()
   return <section className="ai-manager" aria-label="Configuración de IA">
     {!form&&message&&<p role="alert" className="warn">{message}</p>}
     {!loaded&&<Spinner label="Cargando configuración…"/>}
+    {loaded&&!rows.length&&!form&&<button type="button" onClick={()=>setForm({provider:Object.keys(providers)[0],model:"",key:"",revision:0})}>Configurar conexión de IA</button>}
     {rows.length>1&&<p role="status" className="warn">Hay conexiones de una versión anterior. Eliminá las que no uses hasta dejar una sola.</p>}
     {!form&&rows.map(row=><article className="ai-connection" key={row.id}>
       <div className="ai-connection-info"><b>{providers[row.provider]?.label||row.provider}</b><small>{row.model}</small><small className={"ai-connection-status "+row.status}>{statuses[row.status]||row.status}</small></div>
@@ -973,7 +975,7 @@ function ConnectionsManager({context, refresh, close}:{context:string;refresh:()
       {remove===row.id&&<div className="ai-delete" role="alert"><span>¿Eliminar este proveedor?</span><button type="button" onClick={()=>setRemove(undefined)}>Cancelar</button><button type="button" className="ai-danger" disabled={locked} onClick={()=>void erase(row)}>Confirmar</button></div>}
     </article>)}
     {form&&<form className="ai-form" onSubmit={e=>{e.preventDefault();void save(form);}}>
-      <h4>Configurar IA de noticias</h4>
+      <h4>{saved?"Cambiar conexión de IA":"Configurar conexión de IA"}</h4>
       <div className="ai-form-grid">
         <label>Proveedor<select value={form.provider} disabled={locked} onChange={e=>{setModels([]);setMessage("");setForm({...form,provider:e.target.value,model:"",key:""});}}>{Object.entries(providers).map(([id,p])=><option key={id} value={id}>{p.label}</option>)}</select></label>
         <label>API key<input type="password" disabled={locked} required={!saved||saved.provider!==form.provider} autoComplete="new-password" value={form.key} placeholder={saved?.provider===form.provider?"Conservar clave guardada":"Ingresá la clave del proveedor"} onChange={e=>{setModels([]);setMessage("");setForm({...form,key:e.target.value,model:""});}}/></label>
@@ -987,8 +989,8 @@ function ConnectionsManager({context, refresh, close}:{context:string;refresh:()
         <button type="button" disabled={locked||(!form.key.trim()&&saved?.provider!==form.provider)} onClick={()=>void searchModels()}>{searching?"Buscando…":models.length?"Actualizar modelos":"Buscar modelos"}</button>
       </div>
       {message&&<p role="alert" className="ai-error">{message}</p>}
-      <p className="sub">La clave se guarda cifrada. La búsqueda web se valida al generar el grafo.</p>
-      <div className="ai-form-actions"><button type="button" disabled={locked} onClick={()=>{if(saved)setForm(undefined);else close();}}>Cancelar</button><button className="ai-primary" disabled={locked||!form.model||(needsCatalog&&!models.some(m=>m.id===form.model))} type="submit">{busy?"Guardando…":"Guardar"}</button></div>
+      <p className="sub">La clave se guarda cifrada. Una clave de otro proyecto de Google trae su propia cuota: las búsquedas fallidas se reintentan al guardarla.</p>
+      <div className="ai-form-actions"><button type="button" disabled={locked} onClick={()=>{setForm(undefined);setModels([]);setMessage("");}}>Cancelar</button><button className="ai-primary" disabled={locked||!form.model||(needsCatalog&&!models.some(m=>m.id===form.model))} type="submit">{busy?"Guardando…":"Guardar"}</button></div>
     </form>}
   </section>;
 }
@@ -1130,7 +1132,7 @@ const SETTING_GROUPS: {title:string; hint:string; match:(k:string)=>boolean}[] =
   {title:"Costos de IOL", hint:"Comisiones de compra y de venta", match:k=>k.startsWith("nivel3.comision")},
   {title:"Ritmo y ejecución", hint:"Espera tras la apertura y cuánto se ejecuta por barra", match:k=>k.startsWith("nivel4.")||k.startsWith("simulador.participacion")},
   {title:"Noticias", hint:"Noticias del día anterior y búsqueda de novedades", match:k=>k.startsWith("noticias.")},
-  {title:AI_TITLE, hint:"Qué motor usan los niveles 2 y 3, y su configuración", match:k=>k.startsWith("nivel2.")||k.startsWith("nivel3.proponente")||k.startsWith("ollama.")},
+  {title:AI_TITLE, hint:"Motor de los niveles 2 y 3 y conexión de IA (Gemini) que usan también las noticias", match:k=>k.startsWith("nivel2.")||k.startsWith("nivel3.proponente")||k.startsWith("ollama.")},
 ];
 // decisión 93: en el grupo de IA solo se ve la configuración del motor elegido (Ollama, Gemini o prueba)
 function aiVisible(items:SettingItem[]) {
@@ -1139,7 +1141,7 @@ function aiVisible(items:SettingItem[]) {
   const levels = (m:string) => ["nivel 2","nivel 3"].filter((_,k)=>motors[k]===m).join(" y ");
   return {motors, ollama, gemini, levels, shown: items.filter(i=>!i.key.startsWith("ollama.") || ollama)};
 }
-function SettingGroup({title, hint, items: all, context, onSaved, open, owner=false}: {title:string; hint:string; items:SettingItem[]; context:string; onSaved:(items:SettingItem[])=>void; open:boolean; owner?:boolean}) {
+function SettingGroup({title, hint, items: all, context, onSaved, open, owner=false, connection}: {title:string; hint:string; items:SettingItem[]; context:string; onSaved:(items:SettingItem[])=>void; open:boolean; owner?:boolean; connection?:()=>Promise<void>}) {
   const ai = title === AI_TITLE ? aiVisible(all) : null;
   const items = ai ? ai.shown : all;
   const estimated = items.filter(i=>/ESTIMADO/.test(i.help)).length;
@@ -1155,14 +1157,15 @@ function SettingGroup({title, hint, items: all, context, onSaved, open, owner=fa
     </summary>
     {ai ? <>
       <ul className="card-grid">{items.filter(i=>!i.key.startsWith("ollama.")).map(i=><SettingRow key={i.key} item={i} admin={true} context={context} onSaved={onSaved}/>)}</ul>
-      {ai.gemini && <div className="engine-box"><b>Gemini · {ai.levels("gemini")}</b><span>Usa la conexión de IA del dueño, configurada en «Grafo de noticias» (clave y modelo). Comparte la cuota con las noticias.</span></div>}
       {ai.ollama && <div className="engine-box"><b>Ollama · {ai.levels("ollama")}</b><span>Modelo local en esta PC o en la VM.</span></div>}
       {ai.ollama && <ul className="card-grid">{items.filter(i=>i.key.startsWith("ollama.")).map(i=><SettingRow key={i.key} item={i} admin={true} context={context} onSaved={onSaved}/>)}</ul>}
       {ai.motors.every(m=>m==="prueba") && <div className="engine-box"><b>Prueba</b><span>Sin IA: Python con reglas fijas. Sirve para probar el recorrido; no estima objetivos reales.</span></div>}
+      {connection && <div className="engine-box"><b>Conexión de IA · noticias{ai.gemini?" y Gemini en "+ai.levels("gemini"):""}</b><span>Clave y modelo del dueño. La cuota es por proyecto de Google y la comparten todos sus usos.</span></div>}
+      {connection && <div className="engine-connection"><ConnectionsManager context={context} refresh={connection}/></div>}
     </> : <ul className="card-grid">{items.map(i=><SettingRow key={i.key} item={i} admin={true} context={context} onSaved={onSaved}/>)}</ul>}
   </details>;
 }
-function SettingsPanel({context}: {context:string}) {
+function SettingsPanel({context, refresh, focusAI=false}: {context:string; refresh:()=>Promise<void>; focusAI?:boolean}) {
   const [data, setData] = useState<{items:SettingItem[];admin:boolean}>();
   const [error, setError] = useState("");
   useEffect(()=>{ api<{items:SettingItem[];admin:boolean}>("settings", undefined, context).then(setData).catch(()=>setError("No se pudieron leer los parámetros.")); },[context]);
@@ -1181,7 +1184,7 @@ function SettingsPanel({context}: {context:string}) {
     {groups("usuario").map((g,i)=><SettingGroup key={g.title} {...g} context={context} onSaved={onSaved} open={i===0}/>)}
     {data.admin && <>
       <header className="section-head"><h4>Sistema</h4></header>
-      {groups("sistema").map(g=><SettingGroup key={g.title} {...g} context={context} onSaved={onSaved} open={false} owner/>)}
+      {groups("sistema").map(g=><SettingGroup key={g.title} {...g} context={context} onSaved={onSaved} open={focusAI&&g.title===AI_TITLE} owner connection={g.title===AI_TITLE?refresh:undefined}/>)}
     </>}
   </div>;
 }
@@ -1244,8 +1247,7 @@ function StrategyPanel({context, notify}: {context:string; notify:()=>void}) {
   </div>;
 }
 
-function NewsPanel({status, refresh}: {status:Status; refresh:()=>Promise<void>}) {
-  const [settings, setSettings] = useState(false);
+function NewsPanel({status, refresh, openSettings}: {status:Status; refresh:()=>Promise<void>; openSettings:()=>void}) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [selected, select] = useState<string>();
@@ -1315,12 +1317,11 @@ function NewsPanel({status, refresh}: {status:Status; refresh:()=>Promise<void>}
       </div>
       <div className="news-actions">
         {g && <button type="button" className="btn-ghost" onClick={()=>void download()} title="Grafo completo y resumen de completitud, sin claves">Descargar JSON</button>}
-        {status.news.canManage&&status.news.configured&&<button type="button" className="btn-ghost" onClick={()=>setSettings(!settings)} aria-expanded={settings}>Configurar IA</button>}
+        {status.news.canManage&&status.news.configured&&<button type="button" className="btn-ghost" onClick={openSettings} title="Parámetros › Sistema › Inteligencia artificial">Configurar IA</button>}
         {status.news.canManage&&status.news.configured&&<button type="button" className="btn-primary" disabled={running} onClick={()=>void submit()}>{running ? <Spinner label="Consultando…"/> : g?"Actualizar grafo":"Generar grafo"}</button>}
       </div>
     </header>
-    {status.news.canManage&&!status.news.configured&&!settings&&<div className="ai-empty"><p>Configurá la IA para obtener noticias reales.</p><button type="button" className="btn-primary" onClick={()=>setSettings(true)}>Configurar IA</button></div>}
-    {settings&&status.news.canManage&&<ConnectionsManager context={status.accountContext} refresh={refresh} close={()=>setSettings(false)}/>}
+    {status.news.canManage&&!status.news.configured&&<div className="ai-empty"><p>Configurá la IA en Parámetros para obtener noticias reales.</p><button type="button" className="btn-primary" onClick={openSettings}>Configurar IA</button></div>}
     {running && <div className="news-progress" role="status" aria-live="polite">
       <div><b>{progress.stage}</b><span>Etapa {Math.min(progress.completed+1,progress.total)} de {progress.total}</span></div>
       <progress aria-label="Etapas completadas del grafo" max={progress.total} value={progress.completed}/>
@@ -1415,6 +1416,7 @@ function App() {
   const [pendingPause, setPendingPause] = useState<{accountContext: string; revision: number}>();
   const mode = status?.mode ?? "simulation";
   const [expanded, setExpanded] = useState<"clock"|"agenda"|"news"|"strategy"|"settings"|null>(null);
+  const [focusAI, setFocusAI] = useState(false);
   const [startTime, setStartTime] = useState("10:00");
   const latest = useRef("");
   const runContext = useRef("");
@@ -1609,7 +1611,7 @@ function App() {
                 </button>}
                 {mode === "simulation" && <PendingCut status={status}/>}
                 {(()=>{const ind=agendaIndicator(agendaSteps, status, mode==="real"); return <button aria-expanded={expanded==="agenda"} title={ind.text} onClick={()=>setExpanded(expanded==="agenda"?null:"agenda")}>Línea de tiempo <span className={"state-dot "+ind.cls} role="img" aria-label={ind.text}/> ⌄</button>;})()}
-                <button aria-expanded={expanded==="settings"} onClick={()=>setExpanded(expanded==="settings"?null:"settings")}>Parámetros ⌄</button>
+                <button aria-expanded={expanded==="settings"} onClick={()=>{setFocusAI(false);setExpanded(expanded==="settings"?null:"settings");}}>Parámetros ⌄</button>
                 <button aria-expanded={expanded==="strategy"} onClick={()=>setExpanded(expanded==="strategy"?null:"strategy")}>Estrategia ⌄</button>
                 <button aria-expanded={expanded==="news"} onClick={()=>setExpanded(expanded==="news"?null:"news")}>Grafo de noticias <span className={"state-dot "+newsIndicator(status.news).cls} title={newsIndicator(status.news).text} role="img" aria-label={newsIndicator(status.news).text}/> ⌄</button>
               </div>
@@ -1620,9 +1622,9 @@ function App() {
                 <small>{busy?"Creando la rueda.":status.simulation?"Reemplaza la rueda actual y sigue "+(status.paused?"en pausa":"en marcha")+". Reloj 1:1 · Hora de Argentina":"Reloj 1:1 · Hora de Argentina"}</small>
               </form>}
               {expanded==="agenda" && <div className="toolbar-content"><Agenda key={mode} steps={mode==="real"?status.realAgenda:status.agenda} real={mode==="real"}/></div>}
-              {expanded==="settings" && <div className="toolbar-content"><SettingsPanel key={status.accountContext} context={status.accountContext}/></div>}
+              {expanded==="settings" && <div className="toolbar-content"><SettingsPanel key={status.accountContext+(focusAI?":ia":"")} context={status.accountContext} refresh={refresh} focusAI={focusAI}/></div>}
               {expanded==="strategy" && <div className="toolbar-content"><StrategyPanel key={status.accountContext} context={status.accountContext} notify={()=>void refresh()}/></div>}
-              {expanded==="news" && <div className="toolbar-content"><NewsPanel key={status.accountContext} status={status} refresh={refresh}/></div>}
+              {expanded==="news" && <div className="toolbar-content"><NewsPanel key={status.accountContext} status={status} refresh={refresh} openSettings={()=>{setFocusAI(true);setExpanded("settings");}}/></div>}
             </div>
             {mode === "real" ? <section className="panel pad real-unavailable">
               <h2>Modo real</h2>

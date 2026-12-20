@@ -1064,6 +1064,8 @@ body {
 #bkr .veto-box b.neg { color:var(--red); }
 #bkr .engine-box { display:flex; gap:8px; align-items:baseline; margin:0 14px 14px; padding:8px 12px; border-radius:8px; background:var(--paper); border:1px solid var(--edge); font-size:13px; color:var(--mut); }
 #bkr .engine-box b { color:var(--ink); }
+#bkr .engine-connection { margin:0 14px 14px; }
+#bkr .engine-connection .ai-manager { max-width:none; border:0; padding:0; background:none; }
 #bkr .state-dot.error { background:var(--red); }
 /* decisión 95: código de colores transversal; un paso en curso titila en azul como el resto */
 #bkr .agenda-step.running .agenda-dot { animation:pulse 1.4s ease-in-out infinite; }

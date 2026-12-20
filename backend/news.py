@@ -40,6 +40,7 @@ from .store import (
     news_config,
     news_connections,
     news_platform,
+    news_research_tasks,
     news_settings,
     transaction,
 )
@@ -394,6 +395,12 @@ def save_connection(db, account, data, key):
             )
         else:
             c.execute(news_connections.insert().values(id=uuid.uuid4().hex, **values))
+        if key:
+            # Clave nueva (por ejemplo de otro proyecto con cuota propia): las ventanas que
+            # fallaron con la anterior se reintentan ya, sin esperar su hora (decisión 99).
+            c.execute(news_research_tasks.update().where(
+                news_research_tasks.c.status == "failed",
+            ).values(retry_at=time.time_ns() // 1_000_000))
         audit(c, account, "Noticias", "Conexión de plataforma actualizada")
 
 

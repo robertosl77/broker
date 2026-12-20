@@ -17,7 +17,7 @@ En la barra compacta pulsar **Hora simulada** para ajustar la hora inicial por c
 ### Alta y cambio
 
 1. El administrador de la instalación ingresa con su cuenta Google incluida en `BROKER_AI_ADMIN_EMAILS` (configuración administrativa independiente de OAuth; nunca introducir las cuentas de usuarios comunes en el .env).
-2. En **Grafo de noticias → Configurar IA** se presentan solamente proveedor, API key y modelo. Se elige Gemini, OpenAI o Claude, se introduce la clave y se pulsa **Buscar modelos**. El backend consulta el catálogo del proveedor utilizando esa clave; no se ejecuta una generación en este paso. Se filtran modelos no textuales conocidos y se permite refrescar el catálogo, sin depender de una lista estática.
+2. En **Parámetros › Sistema › Inteligencia artificial** (el botón «Configurar IA» del grafo lleva ahí, decisión 99) se presentan solamente proveedor, API key y modelo. Se elige Gemini, OpenAI o Claude, se introduce la clave y se pulsa **Buscar modelos**. El backend consulta el catálogo del proveedor utilizando esa clave; no se ejecuta una generación en este paso. Se filtran modelos no textuales conocidos y se permite refrescar el catálogo, sin depender de una lista estática.
 3. Elegir un modelo de la lista y guardar. El catálogo no prueba disponibilidad de búsqueda web, compatibilidad con el formato del grafo ni cuota de generación. Para comprobarlo pulsar **Generar grafo** o esperar la siguiente consulta programada. Una generación puede consumir cuota o generar cargos. No se agrega un proveedor alternativo automáticamente.
 4. Para cambiar proveedor/modelo/clave, usar **Configurar IA → Cambiar configuración**; una clave vacía conserva la existente únicamente si el proveedor no cambia. Si se cambia el proveedor, se requiere su nueva clave. Se puede eliminar la configuración con confirmación.
 5. Solo puede haber una conexión. Si la base de una instalación anterior contiene varias, se suspende la consulta y se pide eliminar las sobrantes de manera explícita; no se elige una automáticamente. Una conexión antigua deshabilitada no se activa sin guardar nuevamente.
@@ -114,7 +114,7 @@ Los splits y contrasplits anunciados en las noticias entran a un registro versio
 
 1. Detener Broker (cerrar la consola) y ejecutar `git pull origin version-1`.
 2. Iniciar con `scripts\iniciar.bat`, que instala dependencias y compila el panel, e ingresar con la cuenta administradora (`BROKER_AI_ADMIN_EMAILS`).
-3. En **Grafo de noticias → Configurar IA**, guardar proveedor, clave y modelo si todavía no están.
+3. En **Parámetros › Sistema › Inteligencia artificial**, guardar proveedor, clave y modelo si todavía no están.
 4. Abrir **Grafo de noticias**. Con una cuenta sin cobertura aparece «Faltan las noticias del día anterior» con los cinco instrumentos.
 5. Esperar unos minutos con Broker en ejecución. Dentro del cuadro del aviso, **Carga histórica** muestra la barra y el contador, que sube («n de 65 tareas») y cada instrumento muestra hasta dónde está cubierto.
 6. En una simulación pausada, intentar **Reanudar** con el aviso sin responder: no reanuda y explica el motivo. Pulsar **Operar con las noticias disponibles** en el aviso: cambia a «se opera con noticias incompletas», la pausa manual no cambia y ahora sí se puede reanudar.

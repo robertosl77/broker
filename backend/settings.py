@@ -42,7 +42,7 @@ DEFINITIONS = [
      "«preguntar»: Broker no opera y te pide confirmar cada jornada (I-040). «esperar»: no opera hasta que termine la carga, sin preguntar. «operar»: opera con las noticias disponibles, sin preguntar."),
     # Ollama (decisión 75, #55): dirección y modelo configurables para pasar de la PC a la VM sin tocar código
     ("nivel2.interprete", "Intérprete del nivel 2", "prueba / ollama / gemini", "choice:prueba|ollama|gemini", "prueba",
-     "Motor que proyecta el precio. «gemini»: la conexión del Grafo de noticias; «ollama»: modelo local; «prueba»: sin IA (no estima objetivos). Si el motor falla, el corte se interrumpe (I-040)."),
+     "Motor que proyecta el precio. «gemini»: la conexión de IA de abajo (la misma de las noticias); «ollama»: modelo local; «prueba»: sin IA (no estima objetivos). Si el motor falla, el corte se interrumpe (I-040)."),
     ("nivel3.proponente", "Quién propone en el nivel 3", "prueba / ollama / gemini", "choice:prueba|ollama|gemini", "prueba",
      "Motor que propone comprar, vender o esperar. Mismas opciones que el nivel 2; Python siempre controla y puede vetar. Si el motor falla, el corte se interrumpe (I-040)."),
     ("ollama.url", "Dirección de Ollama", "URL", "url", "http://127.0.0.1:11434",

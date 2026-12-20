@@ -170,6 +170,28 @@ def test_quota_failure_leaves_gap_and_resumes_the_same_task(setup):
     assert flows(db, account)["historical"]["planned"] == 65
 
 
+def test_new_key_retries_failed_windows_right_away(setup):
+    """Decisión 99: una clave nueva (otro proyecto, otra cuota) no espera la hora de reintento."""
+    db, account, provider, _ = setup
+    at = now(16, 10, 0)
+    provider.error = NewsError("Cuota agotada", "quota")
+    assert cycle(db, account, at) is None
+    provider.error = None
+    assert cycle(db, account, at) is None  # en espera por cuota
+    with db.connect() as c:
+        row = c.execute(news_connections.select()).mappings().one()
+    news.save_connection(
+        db, account,
+        {"id": row["id"], "revision": row["revision"], "provider": "GEMINI", "model": news.MODEL},
+        "other_project_key_1234567890123456",
+    )
+    assert cycle(db, account, at) == "historical"
+    with db.connect() as c:
+        done = c.execute(news_research_tasks.select().where(
+            news_research_tasks.c.status == "completed")).mappings().all()
+    assert len(done) == 1 and done[0]["attempts"] == 2
+
+
 def test_valid_search_without_news_covers_window_but_failed_search_does_not(setup):
     db, account, provider, _ = setup
     at = now(16, 10, 0)
