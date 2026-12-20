@@ -15,3 +15,4 @@ Actualizá el manual en la misma rama que modifica la función.
 - [Estrategias y vigencias](estrategias.md)
 - [Nivel 2 · Proyector de precios](nivel2.md)
 - [Nivel 3 · Motor de decisiones](nivel3.md)
+- [Simulador de operaciones (intermediario simulado)](intermediario.md)

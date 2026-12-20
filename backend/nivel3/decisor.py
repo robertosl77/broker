@@ -16,8 +16,13 @@ from .proponente import PROPONENTES
 PROPONENTE_ACTIVO = "prueba"  # pendiente (#38, #55): elegirlo desde la aplicación junto con Ollama
 
 
+def _delta_por_unidad(estrategia):
+    """El delta es de la estrategia (I-034): `configuracion.parametros.delta_minimo_neto_por_unidad`, centavos."""
+    return ((estrategia.get("configuracion") or {}).get("parametros") or {}).get("delta_minimo_neto_por_unidad")
+
+
 def decidir(c, account_id, *, intencion, instrumento, corte, datos, cartera, estrategia, config,
-            day, mode, proponente=None):
+            day, mode, proponente=None, intermediario=None, run_id=None):
     nombre = proponente or PROPONENTE_ACTIVO
     funcion, version = PROPONENTES[nombre]
     ident, ver = label(estrategia)
@@ -30,7 +35,7 @@ def decidir(c, account_id, *, intencion, instrumento, corte, datos, cartera, est
 
     def cerrar(decision, proy=None, severidad=None):
         origin = proy.get("registro_id") if proy else None
-        log.record(c, account_id, day=day, mode=mode, level="3", component="nivel3", kind=log.DECISION,
+        decision["registro_id"] = log.record(c, account_id, day=day, mode=mode, level="3", component="nivel3", kind=log.DECISION,
                    cut=corte, symbol=simbolo, result=decision["estado"],
                    code=decision["vetos"][0]["codigo"] if decision["vetos"] else None,
                    reason=decision["motivo"], strategy=ident, strategy_version=ver, origin_id=origin,
@@ -70,11 +75,30 @@ def decidir(c, account_id, *, intencion, instrumento, corte, datos, cartera, est
     escenario = next(e for e in proy["escenarios"] if e["principal"])
     veredicto = controles.controlar(
         propuesta, {"objetivo": escenario["objetivo_precio"], "saldo": cartera["saldo_disponible"],
-                    "lotes": cartera["lotes"]}, config)
+                    "lotes": cartera["lotes"], "delta_por_unidad": _delta_por_unidad(estrategia),
+                    "mercado_abierto": cartera.get("mercado_abierto", True),
+                    "ordenes_pendientes": cartera.get("ordenes_pendientes", [])}, config)
     vetada = veredicto["validacion"] == "VETADA"
     base.update(estado="DECIDIDA", accion="ESPERAR" if vetada else propuesta["accion"],
                 motivo=(veredicto["vetos"][0]["motivo"] if vetada else propuesta["motivo"]),
                 cantidad_propuesta=propuesta["cantidad"], cantidad_validada=veredicto["cantidad_validada"],
                 precio_limite=propuesta["precio"], validacion=veredicto["validacion"],
                 vetos=veredicto["vetos"], calculos=veredicto["calculos"])
-    return cerrar(base, proy)
+    cerrar(base, proy)
+    if intermediario and base["accion"] in ("COMPRAR", "VENDER") and base["cantidad_validada"]:
+        _enviar_orden(c, account_id, intermediario, run_id, base, corte, ultimo, config, day, mode, ident, ver, simbolo)
+    return base
+
+
+def _enviar_orden(c, account_id, intermediario, run_id, decision, corte, ultimo, config, day, mode, ident, ver, simbolo):
+    """Solo con una decisión aprobada o ajustada: el intermediario reserva y recibe la orden; el nivel 3 la registra."""
+    original = decision["propuesta_original"]
+    orden = {"symbol": simbolo, "side": "COMPRA" if decision["accion"] == "COMPRAR" else "VENTA",
+             "kind": original["modalidad"], "limit_price": decision["precio_limite"],
+             "qty": decision["cantidad_validada"], "lot_id": original.get("lote"),
+             "decision_id": decision["registro_id"], "stamp": f"{corte[:10]} {corte[11:16]}", "precio_referencia": ultimo}
+    decision["orden_id"] = intermediario.enviar(c, account_id, run_id, orden, config)
+    log.record(c, account_id, day=day, mode=mode, level="3", component="nivel3", kind=log.ORDEN, cut=corte,
+               symbol=simbolo, result="ENVIADA", origin_id=decision["registro_id"], strategy=ident,
+               strategy_version=ver, reason=f"{orden['side']} {orden['kind']} {orden['qty']} a {orden['limit_price']}",
+               detail={"orden": decision["orden_id"], **{k: orden[k] for k in ("side", "kind", "limit_price", "qty", "lot_id")}})

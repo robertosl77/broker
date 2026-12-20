@@ -8,10 +8,11 @@ import sqlalchemy as sa
 
 from .scenario import snapshot
 from . import cycle, strategies
+from .simulation_inputs import APERTURA, CIERRE
 from .store import audit, sim_active, sim_cuts, sim_events, sim_runs
 
 ZONE = ZoneInfo("America/Argentina/Buenos_Aires")
-OPEN, CLOSE = 630, 990
+OPEN, CLOSE = APERTURA, CIERRE
 NEWS = tuple(range(570, CLOSE, 60))
 CALIBRATION = 1000
 PHASES = (
@@ -124,7 +125,7 @@ def store_cut(c, run, now):
         return False
     data = snapshot(stamp, scripted=False)
     c.execute(sim_cuts.insert().values(run_id=run["id"], stamp=stamp, data=data))
-    cycle.run_cut(c, run["account_id"], stamp, data, strategies.active(c))
+    cycle.run_cut(c, run["account_id"], stamp, data, strategies.active(c), run_id=run["id"])
     return True
 
 

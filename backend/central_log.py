@@ -57,6 +57,8 @@ def _line(r):
         extra = (f"{detail.get('intencion')} accion={detail.get('accion')} validacion={detail.get('validacion')} "
                  f"cantidad {detail.get('cantidad_propuesta')}->{detail.get('cantidad_validada')} "
                  f"precio={detail.get('precio_limite')}" + (f" vetos={vetos}" if vetos else ""))
+    elif r["kind"] in ("ORDEN", "EJECUCION") and detail:
+        extra = json.dumps(detail, ensure_ascii=False, separators=(",", ":"))
     elif r["level"] in ("3", "4") and detail:
         extra = json.dumps(detail, ensure_ascii=False, separators=(",", ":"))
     text = f"[{r['mode']}] corte {cut} {who} {what}"
@@ -69,6 +71,7 @@ def _line(r):
 
 ABIERTA, EN_REVISION, RESUELTA = "ABIERTA", "EN_REVISION", "RESUELTA"
 INCIDENCIA, RESULTADO, DECISION, SEGUIMIENTO = "INCIDENCIA", "RESULTADO", "DECISION", "SEGUIMIENTO"
+ORDEN, EJECUCION = "ORDEN", "EJECUCION"
 
 
 def record(c, account_id, *, day, mode, level, component, kind, cut=None, technique=None,
@@ -136,14 +139,14 @@ def follow(c, account_id, incident_id, followup, action):
 
 
 def query(c, account_id, *, day=None, level=None, component=None, kind=None, code=None,
-          symbol=None, technique=None, pending=False):
+          symbol=None, technique=None, pending=False, mode=None):
     """Eventos filtrados, en orden cronológico. Cada incidencia muestra su seguimiento vigente.
     `pending=True` excluye las incidencias resueltas sin perderlas del historial."""
     q = sa.select(central_log).where(central_log.c.account_id == account_id)
     for column, value in ((central_log.c.day, day), (central_log.c.level, level),
                           (central_log.c.component, component), (central_log.c.kind, kind),
                           (central_log.c.code, code), (central_log.c.symbol, symbol),
-                          (central_log.c.technique, technique)):
+                          (central_log.c.technique, technique), (central_log.c.mode, mode)):
         if value is not None:
             q = q.where(column == value)
     rows = [dict(r) for r in c.execute(q.order_by(central_log.c.id)).mappings()]

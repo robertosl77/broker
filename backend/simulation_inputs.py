@@ -6,6 +6,20 @@ El nivel 1 recibe exactamente este formato también con datos reales de IOL; no 
 from datetime import date, datetime, timedelta
 
 ZONA = "-03:00"
+APERTURA, CIERRE = 630, 990  # minutos desde las 00:00: 10:30 y 16:30
+
+
+def minutos(stamp):
+    return int(stamp[11:13]) * 60 + int(stamp[14:16])
+
+
+def indice_barra(stamp):
+    """Posición de la barra de 5 minutos del corte en la curva del escenario (0 = apertura)."""
+    return max(0, (min(CIERRE, minutos(stamp)) - APERTURA) // 5)
+
+
+def mercado_abierto(stamp):
+    return APERTURA <= minutos(stamp) < CIERRE
 
 
 def _dias_habiles_previos(day, cantidad):

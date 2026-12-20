@@ -99,15 +99,28 @@ def test_validador_del_contrato():
 
 def snapshot_con_tenencia():
     from backend import scenario
-    snap = scenario.snapshot("2026-12-18 11:20", scripted=False)
-    snap["assets"][0]["lots"] = [{"id": "A", "cost": 100}]
-    return snap
+    return scenario.snapshot("2026-12-18 11:20", scripted=False)
+
+
+def corrida_con_lote(db, acc, symbol):
+    """Corrida simulada con un lote abierto del instrumento (las ventas salen del intermediario)."""
+    from backend.store import sim_lots, sim_orders, sim_runs
+    with db.begin() as c:
+        c.execute(sim_runs.insert().values(id="run1", account_id=acc, real_anchor=0, virtual_anchor=0))
+        oid = c.execute(sim_orders.insert().values(
+            run_id="run1", account_id=acc, symbol=symbol, side="COMPRA", kind="INMEDIATA", qty=1, filled_qty=1,
+            reserved=0, state="EJECUTADA", created_stamp="2026-12-18 10:30", created_index=0,
+            processed_index=0)).inserted_primary_key[0]
+        c.execute(sim_lots.insert().values(run_id="run1", symbol=symbol, qty=1, qty_remaining=1, cost_remaining=100,
+                                           state="ABIERTO", order_id=oid, opened_stamp="2026-12-18 10:30"))
+    return "run1"
 
 
 def test_ciclo_pide_ventas_antes_que_compras_y_se_interrumpe_ante_un_error_critico(db, acc, monkeypatch):
     snap = snapshot_con_tenencia()
+    run = corrida_con_lote(db, acc, "EDN")
     with db.begin() as c:
-        out = cycle.run_cut(c, acc, "2026-12-18 11:20", snap, strategies.load("murphy"))
+        out = cycle.run_cut(c, acc, "2026-12-18 11:20", snap, strategies.load("murphy"), run_id=run)
     assert [(p["intencion"], p["instrumento"]) for p in out] == [("VENTA", "EDN")] + [("COMPRA", a["symbol"]) for a in snap["assets"]]
 
     def roto(entrada):
@@ -115,7 +128,7 @@ def test_ciclo_pide_ventas_antes_que_compras_y_se_interrumpe_ante_un_error_criti
 
     monkeypatch.setitem(INTERPRETES, "prueba", (roto, "x"))
     with db.begin() as c:
-        out = cycle.run_cut(c, acc, "2026-12-18 11:30", snap, strategies.load("murphy"))
+        out = cycle.run_cut(c, acc, "2026-12-18 11:30", snap, strategies.load("murphy"), run_id=run)
         n4 = log.query(c, acc, level="4", kind="INCIDENCIA")
     assert len(out) == 1 and out[0]["estado"] == "INTERRUMPIDA"  # no se evaluó ninguna compra
     assert n4[0]["code"] == "CICLO_INTERRUMPIDO" and n4[0]["severity"] == "CRITICA"

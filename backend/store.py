@@ -325,6 +325,52 @@ sa.Index("broker_news_research_pending_idx", news_research_tasks.c.account_id,
 
 
 # Ajustes globales del grafo de noticias (decisión 35); tabla nueva, no altera las existentes.
+sim_orders = sa.Table(
+    "broker_sim_orders",
+    meta,
+    sa.Column("id", sa.Integer, primary_key=True),
+    sa.Column("run_id", sa.ForeignKey(sim_runs.c.id), nullable=False, index=True),
+    sa.Column("account_id", sa.ForeignKey(accounts.c.id), nullable=False, index=True),
+    sa.Column("symbol", sa.String(16), nullable=False),
+    sa.Column("side", sa.String(8), nullable=False),
+    sa.Column("kind", sa.String(12), nullable=False),
+    sa.Column("limit_price", sa.Integer, nullable=True),
+    sa.Column("qty", sa.Integer, nullable=False),
+    sa.Column("filled_qty", sa.Integer, nullable=False),
+    sa.Column("reserved", sa.Integer, nullable=False),
+    sa.Column("state", sa.String(12), nullable=False),
+    sa.Column("lot_id", sa.Integer, nullable=True),
+    sa.Column("decision_id", sa.Integer, nullable=True),
+    sa.Column("created_stamp", sa.String(16), nullable=False),
+    sa.Column("created_index", sa.Integer, nullable=False),
+    sa.Column("processed_index", sa.Integer, nullable=False),
+)
+sim_lots = sa.Table(
+    "broker_sim_lots",
+    meta,
+    sa.Column("id", sa.Integer, primary_key=True),
+    sa.Column("run_id", sa.ForeignKey(sim_runs.c.id), nullable=False, index=True),
+    sa.Column("symbol", sa.String(16), nullable=False),
+    sa.Column("qty", sa.Integer, nullable=False),
+    sa.Column("qty_remaining", sa.Integer, nullable=False),
+    sa.Column("cost_remaining", sa.Integer, nullable=False),
+    sa.Column("state", sa.String(20), nullable=False),
+    sa.Column("order_id", sa.Integer, nullable=False),
+    sa.Column("opened_stamp", sa.String(16), nullable=False),
+)
+sim_fills = sa.Table(
+    "broker_sim_fills",
+    meta,
+    sa.Column("id", sa.Integer, primary_key=True),
+    sa.Column("run_id", sa.ForeignKey(sim_runs.c.id), nullable=False, index=True),
+    sa.Column("order_id", sa.Integer, nullable=False, index=True),
+    sa.Column("stamp", sa.String(16), nullable=False),
+    sa.Column("bar", sa.Integer, nullable=False),
+    sa.Column("side", sa.String(8), nullable=False),
+    sa.Column("qty", sa.Integer, nullable=False),
+    sa.Column("price", sa.Integer, nullable=False),
+    sa.Column("fee", sa.Integer, nullable=False),
+)
 settings = sa.Table(
     "broker_settings",
     meta,

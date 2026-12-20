@@ -1,8 +1,9 @@
 """Parámetros de funcionamiento editables desde la aplicación (decisión 46, #38).
 
 Cada parámetro se declara una sola vez acá: clave, texto, unidad, tipo y valor inicial. El valor inicial es
-None cuando las bases no definen uno (por ejemplo, el delta mínimo): mientras falte, los controles de
-Python lo informan y no operan. Nada se inventa."""
+None cuando las bases no definen uno: mientras falte, los controles de Python lo informan y no operan.
+Los valores marcados ESTIMADO los pidió el titular como punto de partida y se ajustan desde la pantalla.
+El delta mínimo no está acá: pertenece a la estrategia (I-034) y se declara en su JSON."""
 
 import time
 
@@ -14,15 +15,17 @@ from .store import transaction
 # clave, texto, unidad, tipo, valor inicial, ayuda
 DEFINITIONS = [
     ("nivel3.cantidad_maxima_compra", "Cantidad máxima por compra", "unidades", "int", 1,
-     "Valor inicial acordado: una unidad por operación o análisis, no por día. Python ajusta lo propuesto a este máximo."),
-    ("nivel3.delta_minimo_neto", "Ganancia neta mínima esperada", "centavos", "int", None,
-     "Obligatoria según las bases, pero el valor de la planilla todavía no está verificado. Sin valor no se opera."),
-    ("nivel3.comision_compra_pct", "Costo de compra", "% del monto", "float", None,
-     "Comisiones y gastos de compra. Sin valor no se puede calcular la ganancia neta."),
-    ("nivel3.comision_venta_pct", "Costo de venta", "% del monto", "float", None,
-     "Comisiones y gastos de venta. Sin valor no se puede calcular la ganancia neta."),
+     "Valor inicial acordado: una unidad por operación (corte y empresa), no por día. Python ajusta lo propuesto a este máximo."),
+    ("nivel3.comision_compra_pct", "Costo de compra", "% del monto", "float", 0.6655,
+     "ESTIMADO, a verificar con IOL: comisión Gold 0,5 % + derechos de mercado 0,05 %, más IVA 21 %."),
+    ("nivel3.comision_venta_pct", "Costo de venta", "% del monto", "float", 0.6655,
+     "ESTIMADO, a verificar con IOL: igual que la compra. No modela la bonificación de IOL para la venta en el día de lo comprado ese día."),
     ("nivel3.horizonte_intradia", "Operar en el horizonte intradiario", "sí / no", "bool", True,
      "Inicialmente es el único horizonte habilitado para operar; los demás están deshabilitados."),
+    ("simulador.capital_inicial", "Capital inicial de la simulación", "centavos", "int", 10_000_000,
+     "Saldo con el que arranca cada rueda simulada (el que ya usaba el escenario de ejemplo). A confirmar."),
+    ("simulador.participacion_volumen_pct", "Parte del volumen de una barra que se puede ejecutar", "% del volumen", "float", 10,
+     "ESTIMADO. Limita cuánto de una orden se ejecuta en cada barra de 5 minutos; con una unidad por orden casi nunca hay ejecución parcial."),
 ]
 BY_KEY = {d[0]: d for d in DEFINITIONS}
 
