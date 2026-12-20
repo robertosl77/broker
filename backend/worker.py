@@ -2,8 +2,10 @@
 
 import logging
 import os
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
@@ -33,6 +35,32 @@ def slot(now):
     return local.replace(minute=local.minute // 10 * 10).strftime("%Y-%m-%d %H:%M")
 
 
+def latido(db, account_id):
+    with db.begin() as c:
+        c.execute(state.update().where(state.c.account_id == account_id).values(heartbeat=int(time.time())))
+
+
+@contextmanager
+def latiendo(db, account_id, cada=15):
+    """Mantiene el «Habilitado» del panel mientras Ollama piensa (minutos): sin esto el panel decía
+    «Sin señal» aunque el motor estuviera trabajando (decisión 77)."""
+    fin = threading.Event()
+
+    def latir():
+        while not fin.wait(cada):
+            try:
+                latido(db, account_id)
+            except Exception as exc:  # noqa: BLE001 - un latido perdido no debe cortar el corte
+                logger.warning("Latido no registrado (%s)", type(exc).__name__)
+    hilo = threading.Thread(target=latir, daemon=True)
+    hilo.start()
+    try:
+        yield
+    finally:
+        fin.set()
+        hilo.join()
+
+
 def preparar(db, now, account_id, news_gate=None):
     """Antes de bloquear la base: si toca un corte, interpreta con Ollama sus proyecciones (decisión 77)."""
     if news_gate is False:
@@ -41,7 +69,11 @@ def preparar(db, now, account_id, news_gate=None):
         run = active_run(c, account_id)
         paused = c.scalar(sa.select(state.c.paused).where(state.c.account_id == account_id))
         stamp = corte_pendiente(c, run, now) if run and not paused else None
-    return precalcular(db, account_id, stamp, run["id"]) if stamp else {}
+    if not stamp:
+        return {}
+    latido(db, account_id)
+    with latiendo(db, account_id):
+        return precalcular(db, account_id, stamp, run["id"])
 
 
 def tick(db, now, account_id, news_gate=None):

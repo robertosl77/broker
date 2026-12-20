@@ -39,7 +39,7 @@ from .store import (
     state,
     transaction,
 )
-from .worker import ZONE
+from .worker import ZONE, latiendo
 
 
 def digest(value):
@@ -522,7 +522,8 @@ def create_app(db=None, verifier=verify):
         hour = clock_time.fromisoformat(body.clock)
         # decisión 77: con Ollama, el primer corte se interpreta antes de bloquear la base
         stamp = datetime.combine(real.date(), hour, ZONE).strftime("%Y-%m-%d %H:%M")
-        token = PRECALCULADAS.set(precalcular(db, account_id, stamp))
+        with latiendo(db, account_id):
+            token = PRECALCULADAS.set(precalcular(db, account_id, stamp))
         try:
             with exclusive(db, account_id) as (c, row):
                 if row["revision"] != body.revision:
