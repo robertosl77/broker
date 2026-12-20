@@ -23,7 +23,7 @@ DEFINITIONS = [
     ("nivel3.horizonte_intradia", "Operar en el horizonte intradiario", "sí / no", "bool", True,
      "Inicialmente es el único horizonte habilitado para operar; los demás están deshabilitados."),
     ("simulador.capital_inicial", "Capital inicial de la simulación", "centavos", "int", 10_000_000,
-     "Saldo con el que arranca cada rueda simulada (el que ya usaba el escenario de ejemplo). A confirmar."),
+     "Saldo con el que arranca cada rueda simulada: 100.000 pesos, confirmado por el titular (decisión 74)."),
     ("simulador.participacion_volumen_pct", "Parte del volumen de una barra que se puede ejecutar", "% del volumen", "float", 10,
      "ESTIMADO. Limita cuánto de una orden se ejecuta en cada barra de 5 minutos; con una unidad por orden casi nunca hay ejecución parcial."),
 ]

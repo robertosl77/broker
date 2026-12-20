@@ -69,6 +69,13 @@ def vista(c, run_id, config, data, decisiones):
             if unidades[oid]:
                 neto_orden[oid] = monto - round(vendido * unidades[oid] / vendidas)
 
+    # número de lote por empresa: cada orden de compra origina un lote (C1, C2…); su venta lleva el mismo número
+    numero, por_simbolo = {}, {}
+    for o in ordenes:
+        if o["side"] == "COMPRA":
+            por_simbolo[o["symbol"]] = por_simbolo.get(o["symbol"], 0) + 1
+            numero[o["id"]] = por_simbolo[o["symbol"]]
+    orden_de_lote = {lot["id"]: lot["order_id"] for lot in lotes}
     filas = []
     for o in ordenes:
         ejec = por_orden.get(o["id"], [])
@@ -81,6 +88,7 @@ def vista(c, run_id, config, data, decisiones):
             "reason": motivos.get(o["decision_id"]) or "Sin motivo registrado.",
             "net": neto_orden.get(o["id"]),
             "state": o["state"], "qty": o["qty"], "filled": o["filled_qty"],
+            "pair": numero.get(o["id"]) if o["side"] == "COMPRA" else numero.get(orden_de_lote.get(o["lot_id"])),
         })
     ultimo = {a["symbol"]: a["prices"][-1] for a in data["assets"] if a["prices"]}
     abierto = 0

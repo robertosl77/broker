@@ -20,6 +20,7 @@ Con una rueda simulada iniciada, el panel ya no usa el escenario escrito a mano:
 
 - **Saldo, reservado, neto realizado, resultado abierto y gastos** salen del simulador. «Inicio» es el parámetro `simulador.capital_inicial`.
 - **Órdenes**: cada orden enviada, con su estado real (Pendiente, Parcial «x de y», Ejecutada, Vencida), su lote y el motivo del nivel 3.
+- **Lotes numerados**: cada compra se marca C1, C2… dentro de la empresa y la venta de ese lote lleva el mismo número (V1…). Una línea punteada une la compra con su venta: verde con ganancia neta, roja con pérdida, gris si la venta no se ejecutó todavía (decisión 74).
 - **Gráfico**: sobre cada línea de corte aparece la decisión para la empresa elegida: **C** compra enviada, **V** venta enviada, **E** esperar, **?** no evaluable, **!** interrumpido. Al pasar el mouse se ven las dos intenciones del corte.
 - **Evidencia del corte** (tocar una línea): además de precio y variaciones, las decisiones del nivel 3 con su motivo y el resumen del barrido.
 - **Agenda**: el ciclo de análisis muestra el resumen del barrido. Queda en amarillo mientras el nivel 2 sea el intérprete de prueba.

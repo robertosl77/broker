@@ -27,6 +27,7 @@ type Order = {
   state?: string;
   qty?: number;
   filled?: number;
+  pair?: number | null;
 };
 type Decision = {
   symbol: string;
@@ -220,7 +221,7 @@ function Marker({ o }: { o: Order }) {
       }
       className={"mark " + (isPending(o) ? "pending" : o.fill ? "" : "expired")}
     >
-      {o.side[0]}
+      {o.side[0]}{o.pair ?? ""}
     </span>
   );
 }
@@ -265,6 +266,8 @@ function Chart({
     hi = Math.max(...v, ...targets);
   const x = (i: number) => 22 + (i * (w - 112)) / Math.max(1, v.length - 1),
     y = (n: number) => floor - ((floor - 32) * (n - lo)) / Math.max(1, hi - lo);
+  // compra debajo y venta arriba del precio: en un mismo corte pueden enviarse las dos y no deben taparse
+  const lift = (o: Order) => (o.side === "Compra" ? 12 : -12);
   const at = (o: Order) =>
     (Number(o.at.slice(0, 2)) * 60 + Number(o.at.slice(3)) - 630) / 5;
   const points = (p: (number | null)[]) =>
@@ -390,6 +393,20 @@ function Chart({
                   fill="none"
                 />
               ))}
+          {!year &&
+            orders
+              .filter((o) => o.side === "Venta" && o.pair)
+              .map((s) => {
+                const b = orders.find((o) => o.side === "Compra" && o.pair === s.pair);
+                if (!b || at(b) > v.length - 1 || at(s) > v.length - 1) return null;
+                const tone = s.net === null || s.net === undefined ? "open" : s.net >= 0 ? "gain" : "loss";
+                return (
+                  <line key={"par" + orderKey(s)} className={"lot-link " + tone}
+                    x1={x(at(b))} y1={y(v[at(b)]) + lift(b)} x2={x(at(s))} y2={y(v[at(s)]) + lift(s)}>
+                    <title>{"Lote " + s.pair + ": compra " + b.at + " → venta " + s.at + (s.net !== null && s.net !== undefined ? " · neto " + money(s.net) : " · venta sin ejecutar")}</title>
+                  </line>
+                );
+              })}
           {showVolume &&
             a.volume.map((qty, i) => {
               const height = (32 * qty) / Math.max(1, ...a.volume);
@@ -422,8 +439,8 @@ function Chart({
             <button
               key={orderKey(o)}
               className={"marker " + (o === picked ? "chosen" : "")}
-              style={{ left: x(at(o)), top: y(v[at(o)]) }}
-              aria-label={o.side + " " + o.at}
+              style={{ left: x(at(o)), top: y(v[at(o)]) + lift(o) }}
+              aria-label={o.side + (o.pair ? " lote " + o.pair : "") + " " + o.at}
               onClick={() => pick(o)}
             >
               <Marker o={o} />

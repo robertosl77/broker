@@ -107,6 +107,8 @@ def test_resultado_neto_de_una_venta(db, acc):
     venta = next(o for o in v["orders"] if o["side"] == "Venta")
     # compra 2 × 1000 + 20 de comisión; venta 2 × 1200 − 24 de comisión → neto 356
     assert venta["net"] == 356 and v["realized"] == 356 and v["fees"] == 44
+    compra = next(o for o in v["orders"] if o["side"] == "Compra")
+    assert compra["pair"] == venta["pair"] == 1  # C1 y V1: la venta es del lote de esa compra
     assert v["assets"][0]["lots"] == [] and venta["fill"] == "10:40"
 
 
