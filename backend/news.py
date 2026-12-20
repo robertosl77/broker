@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 import sqlalchemy as sa
 from cryptography.fernet import Fernet, InvalidToken
 
-from .news_queue import claim_next, finish, fail, sync_universe, plan_incremental, coverage_gaps
+from .news_queue import claim_next, finish, fail, sync_universe, plan_incremental, coverage_gaps, research_progress
 from .news_providers import PROVIDERS, NewsError, request_model
 from .simulation import NEWS, PHASES, ZONE, active_run, clock_label, minute, virtual_now
 from .store import (
@@ -943,6 +943,7 @@ def public_state(c, account):
         }
     return {
         "progress": progress,
+        "research": research_progress(c, account),
         "configured": enabled,
         "graph": row["data"],
         "status": status,
