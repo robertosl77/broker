@@ -1013,7 +1013,10 @@ def schedule_state(c, account, at):
         "nextPlanning": planning,
         "nextExecution": int(execution.timestamp() * 1000) if execution else None,
         "reason": None if inside else (
-            "Fuera de la agenda de noticias (fin de semana, feriado u horario)."),
+            "Fuera de la agenda de noticias (fin de semana, feriado u horario): "
+            "las novedades incrementales no corren"
+            + (f" hasta el {execution:%d/%m %H:%M} ART" if execution else "")
+            + ", pero la carga histórica sigue avanzando."),
     }
 
 

@@ -400,7 +400,7 @@ def test_schedule_shows_next_planning_and_next_execution(setup):
     cycle(db, account, friday)
     with db.connect() as c:
         view = news.schedule_state(c, account, friday)
-    assert not view["agenda"] and view["reason"]
+    assert not view["agenda"] and "histórica sigue avanzando" in view["reason"]
     start = datetime.fromtimestamp(view["nextExecution"] / 1000, ZONE)
     assert start.weekday() == 0 and (start.hour, start.minute) == (9, 30)
     assert view["nextPlanning"] == int(friday.timestamp() * 1000) + 60 * 60_000
