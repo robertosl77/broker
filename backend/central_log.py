@@ -5,11 +5,62 @@ seguimiento son cosas distintas; el seguimiento se cambia agregando eventos, nun
 una espera deliberada no es una incidencia. La gravedad la fija la estrategia (aún sin definir): queda vacía.
 """
 
+import json
+import logging
+import os
+import sys
 import time
 
 import sqlalchemy as sa
 
 from .store import central_log
+
+console = logging.getLogger("broker.registro")
+console.propagate = False
+if not console.handlers:
+    class _Stdout(logging.StreamHandler):
+        """Escribe siempre en la salida estándar vigente (también si se redirige)."""
+
+        @property
+        def stream(self):
+            return sys.stdout
+
+        @stream.setter
+        def stream(self, value):
+            pass
+
+    _handler = _Stdout()
+    _handler.setFormatter(logging.Formatter("%(asctime)s %(message)s", "%H:%M:%S"))
+    console.addHandler(_handler)
+console.setLevel(logging.INFO)
+
+
+def _console_enabled():
+    return os.getenv("BROKER_LOG_CONSOLE", "1").strip().lower() not in ("0", "false", "no", "off")
+
+
+def _line(r):
+    """Una línea legible por evento. Solo caracteres que soporta la consola de Windows."""
+    cut = (r["cut"] or "")[11:16] or "--:--"
+    who = f"N{r['level']} {r['symbol'] or '-'}"
+    what = " ".join(x for x in (r["kind"], r["technique"], r["result"], r["code"]) if x)
+    extra = ""
+    detail = r["detail"] or {}
+    if r["kind"] == "RESULTADO" and r["level"] == "1" and detail.get("resultado"):
+        extra = json.dumps(detail["resultado"], ensure_ascii=False, separators=(",", ":"))
+    elif r["level"] == "2" and r["kind"] == "RESULTADO":
+        esc = next((e for e in detail.get("escenarios", []) if e.get("principal")), None)
+        extra = (f"{detail.get('intencion')} {esc['direccion']} objetivo={esc['objetivo_precio']} "
+                 + " ".join(esc["fundamentos"])) if esc else str(detail.get("intencion"))
+    elif r["level"] in ("3", "4") and detail:
+        extra = json.dumps(detail, ensure_ascii=False, separators=(",", ":"))
+    text = f"[{r['mode']}] corte {cut} {who} {what}"
+    if r["reason"]:
+        text += f" - {r['reason']}"
+    if extra:
+        text += f" | {extra}"
+    return text[:400]
+
 
 ABIERTA, EN_REVISION, RESUELTA = "ABIERTA", "EN_REVISION", "RESUELTA"
 INCIDENCIA, RESULTADO, DECISION, SEGUIMIENTO = "INCIDENCIA", "RESULTADO", "DECISION", "SEGUIMIENTO"
@@ -18,8 +69,9 @@ INCIDENCIA, RESULTADO, DECISION, SEGUIMIENTO = "INCIDENCIA", "RESULTADO", "DECIS
 def record(c, account_id, *, day, mode, level, component, kind, cut=None, technique=None,
            symbol=None, result=None, code=None, reason=None, strategy=None,
            strategy_version=None, origin_id=None, detail=None, severity=None):
-    """Agrega un evento y devuelve su id. Una incidencia nace ABIERTA."""
-    return c.execute(
+    """Agrega un evento y devuelve su id. Una incidencia nace ABIERTA. Cada evento también sale por la
+    consola del servidor, salvo que BROKER_LOG_CONSOLE valga 0."""
+    new_id = c.execute(
         central_log.insert().values(
             account_id=account_id, at=int(time.time() * 1000), day=day, cut=cut, mode=mode,
             level=level, component=component, technique=technique, symbol=symbol, kind=kind,
@@ -28,6 +80,11 @@ def record(c, account_id, *, day, mode, level, component, kind, cut=None, techni
             strategy_version=strategy_version, origin_id=origin_id, detail=detail,
         )
     ).inserted_primary_key[0]
+    if _console_enabled():
+        console.info(_line({"mode": mode, "cut": cut, "level": level, "symbol": symbol, "kind": kind,
+                            "technique": technique, "result": result, "code": code, "reason": reason,
+                            "detail": detail}))
+    return new_id
 
 
 def _already_notified(c, account_id, day, technique, code):

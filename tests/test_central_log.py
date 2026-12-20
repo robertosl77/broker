@@ -73,3 +73,15 @@ def test_follow_de_algo_que_no_es_incidencia_falla(db, acc):
         rid = c.scalar(sa.select(central_log.c.id))
         with pytest.raises(ValueError):
             log.follow(c, acc, rid, log.RESUELTA, "x")
+
+
+def test_cada_evento_sale_por_la_consola_y_se_puede_apagar(db, acc, capsys, monkeypatch):
+    with db.begin() as c:
+        run(c, acc, [pedir({"periodos": [2]}, datos([100, 200, 300])), pedir({}, datos([1]))])
+    salida = capsys.readouterr().out
+    assert "corte 11:20 N1 EDN RESULTADO medias_moviles VALIDO" in salida and '"medias"' in salida
+    assert "INCIDENCIA medias_moviles OMITIDO PARAMETRO_AUSENTE - Falta el parámetro" in salida
+    monkeypatch.setenv("BROKER_LOG_CONSOLE", "0")
+    with db.begin() as c:
+        run(c, acc, [pedir({}, datos([1]))])
+    assert capsys.readouterr().out == ""

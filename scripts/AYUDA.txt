@@ -88,3 +88,8 @@ PROBLEMAS HABITUALES
   motor. Si hay otro programa en ese puerto, resolvé el conflicto primero.
 - Sin señal del motor: revisá la consola y la conexión a la base de datos.
 - Si el BAT se detiene con un error, leé el mensaje antes de cerrar la ventana.
+
+Decisiones y resultados en la consola
+Cada resultado de las tecnicas, cada proyeccion, cada decision y cada incidencia se muestran como una linea
+en la ventana donde corre Broker, ademas de guardarse en el registro central. Para apagarlo, definir
+BROKER_LOG_CONSOLE=0 en el archivo .env.
