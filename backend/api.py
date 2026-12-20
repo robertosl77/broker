@@ -22,7 +22,7 @@ from google.oauth2.id_token import verify_oauth2_token
 from pydantic import BaseModel, Field, SecretStr, StrictBool
 from requests.exceptions import RequestException
 
-from . import news, version
+from . import news, strategies, version
 from .news_providers import list_models
 from .simulation import active_run, agenda, in_window, start, virtual_now
 from .store import (
@@ -91,6 +91,10 @@ class NewsConnection(BaseModel):
 
 class NewsSettings(BaseModel):
     incrementalMinutes: int = Field(ge=5, le=1440)
+
+
+class StrategyChoice(BaseModel):
+    id: str = Field(min_length=1, max_length=64)
 
 
 class NewsModels(BaseModel):
@@ -363,6 +367,26 @@ def create_app(db=None, verifier=verify):
         except ValueError:
             raise HTTPException(400, "Frecuencia fuera de rango") from None
         return {"incrementalMinutes": minutes}
+
+    @app.get("/api/strategies")
+    def strategies_state(session: Annotated[tuple[str, str], Depends(scoped_user)]):
+        with db.connect() as c:
+            return {**strategies.state(c), "admin": news.is_admin(c, session[0])}
+
+    @app.post("/api/strategies/activate")
+    def strategies_activate(
+        body: StrategyChoice, session: Annotated[tuple[str, str], Depends(scoped_user)]
+    ):
+        try:
+            strategies.activate(db, session[0], body.id, news.is_admin)
+        except PermissionError:
+            raise HTTPException(403) from None
+        except ValueError:
+            raise HTTPException(400, "Estrategia inexistente") from None
+        except FileExistsError:
+            raise HTTPException(409, "Esa estrategia ya está vigente") from None
+        with db.connect() as c:
+            return strategies.state(c)
 
     @app.post("/api/news/models")
     def news_models(

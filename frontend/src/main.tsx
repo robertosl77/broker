@@ -997,6 +997,51 @@ function ScheduleNotice({schedule, canManage, context, refresh}: {schedule:NewsS
   </div>;
 }
 
+type StrategyInfo = {id:string;nombre:string|null;autor:string|null;version:string|null;estado:string|null};
+type StrategyState = {
+  available: StrategyInfo[];
+  active: {id:string;version:string|null;since:number|null;default:boolean};
+  history: {id:number;strategy_id:string;version:string|null;start_at:number;end_at:number|null}[];
+  admin: boolean;
+};
+function StrategyPanel({context, notify}: {context:string; notify:()=>void}) {
+  const [data, setData] = useState<StrategyState>();
+  const [choice, setChoice] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function load() {
+    try { const d = await api<StrategyState>("strategies", undefined, context); setData(d); setChoice(c=>c||d.active.id); }
+    catch { setError("No se pudo leer la estrategia vigente."); }
+  }
+  useEffect(()=>{void load();},[context]);
+  async function activate() {
+    setBusy(true); setError("");
+    try { await api("strategies/activate", {id:choice}, context); await load(); notify(); }
+    catch (e) { setError(String((e as Error).message)==="409" ? "Esa estrategia ya está vigente." : "No se pudo cambiar la estrategia."); }
+    finally { setBusy(false); }
+  }
+  if (!data) return <p>{error || "Cargando estrategia…"}</p>;
+  const info = (id:string) => data.available.find(x=>x.id===id);
+  const name = (id:string) => (info(id)?.nombre || id) + (info(id)?.autor ? " · " + info(id)?.autor : "");
+  return <div className="strategy-panel" aria-label="Estrategia vigente">
+    <b>Estrategia vigente</b>
+    <p>{name(data.active.id)} · versión {data.active.version || "s/d"}
+      {data.active.since ? " · desde "+artDate(data.active.since)+" ART" : " · por defecto: todavía no se eligió ninguna"}</p>
+    <small>Hay una única estrategia para toda la aplicación. Un cambio cierra la anterior y no afecta a un corte ya iniciado.</small>
+    {data.admin ? <div className="strategy-edit">
+      <label>Estrategia
+        <select value={choice} onChange={e=>setChoice(e.target.value)}>
+          {data.available.map(x=><option key={x.id} value={x.id}>{name(x.id)} (v{x.version}, {x.estado})</option>)}
+        </select>
+      </label>
+      <button type="button" disabled={busy||(choice===data.active.id&&!data.active.default)} onClick={()=>void activate()}>Usar esta estrategia</button>
+    </div> : <small>Solo el administrador puede cambiarla.</small>}
+    {error && <small className="warning">{error}</small>}
+    <b>Historial de vigencias</b>
+    {data.history.length ? <ul>{data.history.map(h=><li key={h.id}>{name(h.strategy_id)} · v{h.version || "s/d"} · {artDate(h.start_at)} → {h.end_at ? artDate(h.end_at) : "vigente"}</li>)}</ul> : <small>Sin cambios registrados.</small>}
+  </div>;
+}
+
 function NewsPanel({status, refresh}: {status:Status; refresh:()=>Promise<void>}) {
   const [settings, setSettings] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -1125,7 +1170,7 @@ function App() {
     [busy, lock] = useState(false);
   const [pendingPause, setPendingPause] = useState<{accountContext: string; revision: number}>();
   const [mode, setMode] = useState<"simulation" | "real">("simulation");
-  const [expanded, setExpanded] = useState<"clock"|"agenda"|"news"|null>(null);
+  const [expanded, setExpanded] = useState<"clock"|"agenda"|"news"|"strategy"|null>(null);
   const [startTime, setStartTime] = useState("10:00");
   const latest = useRef("");
   const runContext = useRef("");
@@ -1305,6 +1350,7 @@ function App() {
                   <span className="broker-control-action"><span aria-hidden="true" className={status.paused?"control-play":"control-pause"}/>{status.paused?"Reanudar":"Pausar"}</span>
                 </button>}
                 <button aria-expanded={expanded==="agenda"} onClick={()=>setExpanded(expanded==="agenda"?null:"agenda")}>Línea de tiempo <span className="toolbar-summary">{latestStep ? latestStep.label+" · "+(latestStep.actual||latestStep.planned) : "Sin eventos"} · {agendaSteps.filter(x=>x.status==="warning"||x.status==="error").length} incid.</span> ⌄</button>
+                <button aria-expanded={expanded==="strategy"} onClick={()=>setExpanded(expanded==="strategy"?null:"strategy")}>Estrategia ⌄</button>
                 <button aria-expanded={expanded==="news"} onClick={()=>setExpanded(expanded==="news"?null:"news")}>Grafo de noticias <span className={"state-dot "+newsIndicator(status.news).cls} title={newsIndicator(status.news).text} role="img" aria-label={newsIndicator(status.news).text}/> ⌄</button>
               </div>
               {expanded==="clock" && mode==="simulation" && <form className="toolbar-content clock-controls" onSubmit={startSimulation}>
@@ -1314,6 +1360,7 @@ function App() {
                 <small>{!status.paused&&status.simulation?"Pausá Broker para iniciar otra rueda.":"Reloj 1:1 · Hora de Argentina"}</small>
               </form>}
               {expanded==="agenda" && <div className="toolbar-content"><Agenda key={mode} steps={mode==="real"?status.realAgenda:status.agenda} real={mode==="real"}/></div>}
+              {expanded==="strategy" && <div className="toolbar-content"><StrategyPanel key={status.accountContext} context={status.accountContext} notify={()=>void refresh()}/></div>}
               {expanded==="news" && <div className="toolbar-content"><NewsPanel key={status.accountContext} status={status} refresh={refresh}/></div>}
             </div>
             {mode === "real" ? <section className="panel pad real-unavailable">

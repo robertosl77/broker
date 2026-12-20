@@ -888,3 +888,8 @@ body {
 #bkr .cut-facts span { color:var(--mut); font-size:11px; }
 #bkr .cut-decisions { margin:0; padding-left:18px; display:grid; gap:8px; font-size:13px; }
 #bkr .cut-decisions small { color:var(--mut); }
+
+#bkr .strategy-panel { display:grid; gap:6px; padding:10px 12px; border:1px solid var(--edge); border-radius:8px; font-size:13px; }
+#bkr .strategy-panel p, #bkr .strategy-panel ul { margin:0; }
+#bkr .strategy-panel ul { padding-left:18px; font-size:12px; }
+#bkr .strategy-edit { display:flex; gap:8px; align-items:end; flex-wrap:wrap; }

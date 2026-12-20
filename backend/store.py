@@ -325,6 +325,16 @@ sa.Index("broker_news_research_pending_idx", news_research_tasks.c.account_id,
 
 
 # Ajustes globales del grafo de noticias (decisión 35); tabla nueva, no altera las existentes.
+strategy_terms = sa.Table(
+    "broker_strategy_terms",
+    meta,
+    sa.Column("id", sa.Integer, primary_key=True),
+    sa.Column("strategy_id", sa.String(64), nullable=False),
+    sa.Column("version", sa.String(32), nullable=True),
+    sa.Column("start_at", sa.BigInteger, nullable=False),
+    sa.Column("end_at", sa.BigInteger, nullable=True),
+    sa.Column("changed_by", sa.ForeignKey(accounts.c.id), nullable=False),
+)
 central_log = sa.Table(
     "broker_central_log",
     meta,

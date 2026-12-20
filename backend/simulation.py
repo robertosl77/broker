@@ -124,7 +124,7 @@ def store_cut(c, run, now):
         return False
     data = snapshot(stamp, scripted=False)
     c.execute(sim_cuts.insert().values(run_id=run["id"], stamp=stamp, data=data))
-    cycle.run_cut(c, run["account_id"], stamp, data, strategies.active(c, run["account_id"]))
+    cycle.run_cut(c, run["account_id"], stamp, data, strategies.active(c))
     return True
 
 
