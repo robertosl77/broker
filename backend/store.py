@@ -269,5 +269,17 @@ news_platform = sa.Table(
 )
 
 
+# Grafo e incidencias propios de cada cuenta. No se importa el antiguo grafo común.
+news_account_state = sa.Table(
+    "broker_news_account_state",
+    meta,
+    sa.Column("account_id", sa.ForeignKey(accounts.c.id), primary_key=True),
+    sa.Column("status", sa.String(12), nullable=False),
+    sa.Column("detail", sa.String(255), nullable=False),
+    sa.Column("at", sa.BigInteger, nullable=False),
+    sa.Column("data", sa.JSON().with_variant(JSONB, "postgresql")),
+)
+
+
 if __name__ == "__main__":
     initialize(connect())

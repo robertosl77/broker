@@ -760,9 +760,9 @@ body {
 #bkr .ai-manager p { margin:0; }
 #bkr .ai-primary { background:#173b59; color:white; font-weight:650; text-align:center; padding:8px 14px; }
 #bkr .ai-primary:hover:not(:disabled) { background:#245a7d; color:white; }
-#bkr .ai-empty { padding:18px; background:var(--paper); border:1px dashed var(--edge); border-radius:8px; color:var(--mut); }
+#bkr .ai-empty { padding:14px; background:var(--paper); border:1px solid var(--edge); border-radius:8px; display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between; color:var(--mut); }
 #bkr .ai-connections { display:grid; gap:7px; }
-#bkr .ai-connection { display:grid; grid-template-columns:32px minmax(0,1fr) auto; gap:12px; align-items:center; background:var(--paper); border:1px solid var(--edge); border-radius:8px; padding:12px; }
+#bkr .ai-connection { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:12px; align-items:center; background:var(--paper); border:1px solid var(--edge); border-radius:8px; padding:12px; }
 #bkr .ai-priority { width:30px; height:30px; display:grid; place-items:center; border-radius:7px; font-weight:700; color:var(--blue); background:var(--wash); }
 #bkr .ai-connection-info { display:grid; gap:3px; overflow-wrap:anywhere; }
 #bkr .ai-connection-info small { color:var(--mut); }
@@ -781,10 +781,17 @@ body {
 #bkr .ai-form-actions { display:flex; gap:8px; justify-content:flex-end; align-items:center; }
 @media(max-width:650px) {
   #bkr .ai-form-grid { grid-template-columns: minmax(0,1fr); }
-  #bkr .ai-connection { grid-template-columns:32px minmax(0,1fr); }
+  #bkr .ai-connection { grid-template-columns:minmax(0,1fr); }
   #bkr .ai-connection-actions { grid-column:1/-1; justify-content:flex-start; }
   #bkr .ai-manager, #bkr .ai-form { padding:10px; }
 }
 
 #bkr .ai-enable { display:flex; align-items:center; gap:7px; font-size:12px; }
 #bkr .ai-enable input { width:auto; margin:0; accent-color:var(--teal); }
+
+#bkr .ai-empty p { margin:0; }
+#bkr .ai-model-field { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:end; gap:10px; }
+#bkr .ai-model-field label { display:grid; gap:5px; font-size:12px; font-weight:600; }
+#bkr .ai-model-field select { width:100%; padding:9px; margin:0; font-weight:400; }
+#bkr .ai-model-field button { border:1px solid var(--edge); padding:9px 12px; }
+@media(max-width:600px) { #bkr .ai-model-field { grid-template-columns:1fr; } }

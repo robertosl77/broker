@@ -22,6 +22,7 @@ from pydantic import BaseModel, Field, SecretStr, StrictBool
 from requests.exceptions import RequestException
 
 from . import news
+from .news_providers import list_models
 from .simulation import active_run, agenda, in_window, start, virtual_now
 from .store import (
     accounts,
@@ -72,11 +73,14 @@ class NewsConnection(BaseModel):
     id: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
     revision: int = Field(default=0, ge=0)
     provider: str = Field(pattern=r"^(GEMINI|OPENAI|ANTHROPIC)$")
-    name: str = Field(min_length=1, max_length=80)
     model: str = Field(pattern=r"^[A-Za-z0-9_.-]{1,100}$")
-    priority: int = Field(ge=1, le=100)
-    active: StrictBool = True
     key: SecretStr | None = None
+
+
+class NewsModels(BaseModel):
+    provider: str = Field(pattern=r"^(GEMINI|OPENAI|ANTHROPIC)$")
+    key: SecretStr | None = None
+    id: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
 
 
 class NewsDelete(BaseModel):
@@ -297,7 +301,10 @@ def create_app(db=None, verifier=verify):
                 raise HTTPException(403)
             return {
                 "connections": news.list_connections(c),
-                "providers": news.PROVIDERS,
+                "providers": {
+                    key: {"label": item["label"]}
+                    for key, item in news.PROVIDERS.items()
+                },
             }
 
     @app.post("/api/news/connections")
@@ -318,6 +325,28 @@ def create_app(db=None, verifier=verify):
                 400, "Configuración inválida o cifrado no disponible"
             ) from None
         return {"ok": True}
+
+    @app.post("/api/news/models")
+    def news_models(
+        body: NewsModels, session: Annotated[tuple[str, str], Depends(scoped_user)]
+    ):
+        key = body.key.get_secret_value().strip() if body.key else ""
+        with db.connect() as c:
+            if not news.is_admin(c, session[0]):
+                raise HTTPException(403)
+            if not key and body.id:
+                try:
+                    key = news.saved_key(c, body.id, body.provider)
+                except (ValueError, OSError):
+                    raise HTTPException(
+                        400, "Ingresá la clave del proveedor."
+                    ) from None
+        if not re.fullmatch(r"[A-Za-z0-9_-]{15,512}", key):
+            raise HTTPException(400, "Ingresá una API key válida.")
+        try:
+            return {"models": list_models(body.provider, key)}
+        except news.NewsError as exc:
+            raise HTTPException(400, str(exc)) from None
 
     @app.post("/api/news/connections/delete")
     def remove_news_connection(

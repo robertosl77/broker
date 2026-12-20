@@ -16,6 +16,7 @@ from .store import (
     accounts,
     audit,
     exclusive,
+    news_account_state,
     news_attempts,
     news_config,
     news_connections,
@@ -59,29 +60,41 @@ def platform(c, lock=False):
 
 
 def candidates(c):
-    return (
-        c.execute(
-            news_connections.select()
-            .where(news_connections.c.active.is_(True))
-            .order_by(news_connections.c.priority, news_connections.c.id)
-        )
-        .mappings()
-        .all()
-    )
+    rows = c.execute(news_connections.select()).mappings().all()
+    # No se selecciona ni se prueba automáticamente un respaldo antiguo.
+    return rows if len(rows) == 1 and rows[0]["active"] else []
 
 
 def configured(c):
-    return bool(
-        c.scalar(
-            sa.select(sa.func.count())
-            .select_from(news_connections)
-            .where(news_connections.c.active.is_(True))
+    return bool(candidates(c))
+
+
+def account_state(c, account):
+    return (
+        c.execute(
+            news_account_state.select().where(
+                news_account_state.c.account_id == account
+            )
         )
+        .mappings()
+        .first()
     )
 
 
 def graph(c, account):
-    return platform(c)["data"]
+    row = account_state(c, account)
+    return row["data"] if row else None
+
+
+def set_account_state(c, account, **values):
+    if account_state(c, account):
+        c.execute(
+            news_account_state.update()
+            .where(news_account_state.c.account_id == account)
+            .values(**values)
+        )
+    else:
+        c.execute(news_account_state.insert().values(account_id=account, **values))
 
 
 def list_connections(c):
@@ -90,7 +103,33 @@ def list_connections(c):
             news_connections.c.priority, news_connections.c.id
         )
     ).mappings()
-    return [{k: v for k, v in row.items() if k != "secret"} for row in rows]
+    return [
+        {
+            k: v
+            for k, v in row.items()
+            if k not in {"secret", "name", "priority", "active"}
+        }
+        for row in rows
+    ]
+
+
+def saved_key(c, identifier, provider):
+    row = (
+        c.execute(
+            news_connections.select().where(
+                news_connections.c.id == identifier,
+                news_connections.c.provider == provider,
+            )
+        )
+        .mappings()
+        .first()
+    )
+    if not row:
+        raise ValueError()
+    try:
+        return cipher().decrypt(row["secret"].encode()).decode()
+    except InvalidToken:
+        raise ValueError() from None
 
 
 def save_connection(db, account, data, key):
@@ -118,12 +157,12 @@ def save_connection(db, account, data, key):
             raise LookupError()
         if (
             not old
-            and c.scalar(sa.select(sa.func.count()).select_from(news_connections)) >= 8
+            and c.scalar(sa.select(sa.func.count()).select_from(news_connections)) >= 1
         ):
             raise ValueError()
         if not old and not key:
             raise ValueError()
-        if old and old["provider"] != data["provider"]:
+        if old and old["provider"] != data["provider"] and not key:
             raise ValueError()
         if key:
             existing = c.scalar(
@@ -134,6 +173,9 @@ def save_connection(db, account, data, key):
             secret = old["secret"]
         values = dict(
             data,
+            name=PROVIDERS[data["provider"]]["label"],
+            priority=1,
+            active=True,
             secret=secret,
             status="pending",
             detail="Pendiente de consulta real.",
@@ -310,7 +352,7 @@ REUSE_MS = 55 * 60_000
 
 
 def refresh(db, account, now, slot=None):
-    """Una consulta central compartida, con prioridad, reuso y failover limitado."""
+    """Consulta con el único proveedor configurado."""
     manual = slot is None
     slot = slot or "manual:" + uuid.uuid4().hex
     epoch = time.time_ns() // 1_000_000
@@ -327,27 +369,32 @@ def refresh(db, account, now, slot=None):
         ):
             return
         rows = candidates(c)
-        previous = global_state["data"]
+        local = account_state(c, account)
+        previous = local["data"] if local else None
         if not rows:
             status, detail = "warning", "IA de noticias sin configurar."
         elif (
             not manual
             and previous
+            and previous["provider"] == rows[0]["provider"]
+            and previous["model"] == rows[0]["model"]
             and 0 <= epoch - previous["generatedAt"] * 1000 < REUSE_MS
         ):
-            status, detail = "ok", "Grafo real de plataforma reutilizado."
+            status, detail = "ok", "Grafo real de la cuenta reutilizado."
         elif (
             not manual
-            and global_state["status"] == "warning"
-            and epoch - global_state["at"] < 300_000
+            and local
+            and local["status"] == "warning"
+            and epoch - local["at"] < 300_000
         ):
-            status, detail = "warning", global_state["detail"]
+            status, detail = "warning", local["detail"]
         else:
             status, detail = (
                 "running",
                 "Consultando fuentes reales mediante la IA de Broker.",
             )
         if status != "running":
+            set_account_state(c, account, status=status, detail=detail, at=epoch)
             c.execute(
                 news_attempts.insert().values(
                     account_id=account,
@@ -359,6 +406,7 @@ def refresh(db, account, now, slot=None):
             )
             audit(c, account, "Noticias", detail)
             return
+        set_account_state(c, account, status=status, detail=detail, at=epoch)
         c.execute(
             news_platform.update()
             .where(news_platform.c.id == 1)
@@ -411,13 +459,12 @@ def refresh(db, account, now, slot=None):
     status, detail = (
         (
             "ok",
-            f"Grafo real actualizado mediante {label}."
-            + (" Se utilizó una conexión alternativa." if failures else ""),
+            f"Grafo real actualizado mediante {label}.",
         )
         if result
         else (
             "warning",
-            "Sin conexiones disponibles. "
+            "Proveedor no disponible. "
             + (
                 " ".join(failures)
                 if failures
@@ -436,11 +483,13 @@ def refresh(db, account, now, slot=None):
             "at": time.time_ns() // 1_000_000,
             "claim": None,
         }
-        if result:
-            values["data"] = result
         c.execute(
             news_platform.update().where(news_platform.c.id == 1).values(**values)
         )
+        values.pop("claim")
+        if result:
+            values["data"] = result
+        set_account_state(c, account, **values)
         c.execute(
             news_attempts.insert().values(
                 account_id=account, slot=slot, at=epoch, status=status, detail=detail
@@ -526,7 +575,12 @@ def real_agenda(c, account, now):
 
 
 def public_state(c, account):
-    row = platform(c)
+    row = account_state(c, account) or {
+        "status": "pending",
+        "detail": "Todavía no hay noticias consultadas para esta cuenta.",
+        "at": 0,
+        "data": None,
+    }
     enabled = configured(c)
     status, detail = row["status"], row["detail"]
     if status == "running" and time.time_ns() // 1_000_000 - row["at"] >= LEASE_MS:
@@ -537,7 +591,9 @@ def public_state(c, account):
     if not enabled:
         status, detail = (
             "warning",
-            "IA de noticias sin configurar. Consultá al administrador de Broker.",
+            "Configurá un proveedor de IA."
+            if is_admin(c, account)
+            else "Noticias no disponibles: falta configurar la IA de Broker.",
         )
     return {
         "configured": enabled,

@@ -38,6 +38,110 @@ def post(url, headers, body):
         ) from None
 
 
+def list_models(provider, key):
+    """Catálogo en vivo; no ejecuta una generación ni expone la clave."""
+    options = {
+        "GEMINI": (
+            "https://generativelanguage.googleapis.com/v1beta/models",
+            {"x-goog-api-key": key},
+            {"pageSize": 100},
+        ),
+        "OPENAI": (
+            "https://api.openai.com/v1/models",
+            {"Authorization": f"Bearer {key}"},
+            {},
+        ),
+        "ANTHROPIC": (
+            "https://api.anthropic.com/v1/models",
+            {"x-api-key": key, "anthropic-version": "2023-06-01"},
+            {"limit": 100},
+        ),
+    }
+    url, headers, params = options[provider]
+    result = {}
+    try:
+        for _ in range(10):
+            response = requests.get(
+                url,
+                headers=headers,
+                params=params,
+                timeout=(5, 15),
+                allow_redirects=False,
+            )
+            if response.status_code in (401, 403):
+                raise NewsError("Clave inválida o sin permisos.", "credentials")
+            if response.status_code == 429:
+                raise NewsError("Límite de solicitudes alcanzado.", "quota")
+            if response.status_code != 200:
+                raise NewsError(
+                    f"No se pudo consultar el catálogo (HTTP {response.status_code})."
+                )
+            payload = response.json()
+            for row in payload["models" if provider == "GEMINI" else "data"]:
+                if provider == "GEMINI":
+                    identifier = row["name"].removeprefix("models/")
+                    if not identifier.startswith(
+                        "gemini"
+                    ) or "generateContent" not in row.get(
+                        "supportedGenerationMethods", []
+                    ):
+                        continue
+                    if any(
+                        x in identifier
+                        for x in (
+                            "embedding",
+                            "imagen",
+                            "image",
+                            "tts",
+                            "veo",
+                            "live",
+                            "audio",
+                        )
+                    ):
+                        continue
+                    label = row.get("displayName") or identifier
+                else:
+                    identifier = row["id"]
+                    if provider == "OPENAI" and (
+                        not identifier.startswith(
+                            ("gpt-", "o1", "o3", "o4", "o5", "chatgpt-")
+                        )
+                        or any(
+                            x in identifier
+                            for x in (
+                                "embedding",
+                                "tts",
+                                "audio",
+                                "realtime",
+                                "transcribe",
+                                "image",
+                                "search",
+                                "moderation",
+                                "instruct",
+                                "codex",
+                            )
+                        )
+                    ):
+                        continue
+                    label = row.get("display_name") or identifier
+                result[identifier] = {"id": identifier, "label": label}
+            if provider == "GEMINI" and payload.get("nextPageToken"):
+                params["pageToken"] = payload["nextPageToken"]
+            elif (
+                provider == "ANTHROPIC"
+                and payload.get("has_more")
+                and payload.get("last_id")
+            ):
+                params["after_id"] = payload["last_id"]
+            else:
+                break
+    except (requests.RequestException, ValueError, KeyError, TypeError, AttributeError):
+        raise NewsError(
+            "No se pudo obtener el catálogo del proveedor.", "network"
+        ) from None
+    return sorted(result.values(), key=lambda x: x["label"].lower())
+
+
 def request_model(key, prompt, grounded=False, provider="GEMINI", model=None):
     """Normalizar citas reales de cada API al contrato común del grafo."""
     model = model or PROVIDERS[provider]["model"]

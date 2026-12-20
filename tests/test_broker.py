@@ -479,7 +479,7 @@ def test_close_and_calibration_are_not_real_executions(api, db):
     assert len(cut["assets"][0]["prices"]) == 73
 
 
-def test_platform_news_permissions_failover_and_shared_graph(
+def test_single_news_provider_permissions_and_private_graph(
     api, db, monkeypatch, tmp_path
 ):
     from backend import news
@@ -489,46 +489,24 @@ def test_platform_news_permissions_failover_and_shared_graph(
     monkeypatch.delenv("BROKER_SECRETS_KEY", raising=False)
     monkeypatch.setenv("BROKER_AI_ADMIN_EMAILS", "approved@example.test")
     secret = "fake_test_key_12345678901234567890"
-    second = "another_fake_test_key_1234567890"
-    body = {
-        "name": "principal",
-        "provider": "GEMINI",
-        "model": news.MODEL,
-        "priority": 1,
-        "key": secret,
-    }
+    body = {"provider": "GEMINI", "model": news.MODEL, "key": secret}
     assert api.post("/api/news/connections", json=body).status_code == 401
     other = login(api, "somebody-else")
     assert api.post("/api/news/connections", json=body).status_code == 403
+    assert api.post("/api/news/models", json=body).status_code == 403
     assert api.get("/api/news/connections").status_code == 403
     assert api.post("/api/news/refresh").status_code == 403
     account = login(api)
     assert api.post("/api/news/connections", json=body).status_code == 200
-    assert (
-        api.post(
-            "/api/news/connections",
-            json=dict(
-                body,
-                name="respaldo",
-                provider="OPENAI",
-                model="gpt-5-mini",
-                priority=2,
-                key=second,
-            ),
-        ).status_code
-        == 200
-    )
+    assert api.post("/api/news/connections", json=body).status_code == 400
     with db.connect() as c:
         encrypted = c.scalars(sa.select(news_connections.c.secret)).all()
-        assert all(secret not in x and second not in x for x in encrypted)
+        assert len(encrypted) == 1 and secret not in encrypted[0]
     calls = []
 
     def model(key, prompt, grounded=False, provider="GEMINI", model=None):
         calls.append((provider, grounded))
-        if provider == "GEMINI":
-            assert key == secret
-            raise news.NewsError("Cuota agotada", "quota")
-        assert key == second
+        assert key == secret
         if grounded:
             return "Evidencia de prueba", {
                 "groundingChunks": [
@@ -553,48 +531,91 @@ def test_platform_news_permissions_failover_and_shared_graph(
 
     monkeypatch.setattr(news, "request_model", model)
     result = api.post("/api/news/refresh").json()
-    assert calls == [("GEMINI", True), ("OPENAI", True), ("OPENAI", False)]
-    assert result["status"] == "ok" and result["graph"]["provider"] == "OPENAI"
+    assert calls == [("GEMINI", True), ("GEMINI", False)]
+    assert result["status"] == "ok" and result["graph"]["provider"] == "GEMINI"
     entries = api.get("/api/news/connections").json()["connections"]
-    assert entries[0]["status"] == "quota" and entries[1]["status"] == "ok"
+    assert len(entries) == 1 and entries[0]["status"] == "ok"
     assert "secret" not in entries[0] and secret not in api.get("/api/status").text
-    assert second not in api.get("/api/news/connections").text
-    # Otra cuenta hereda el grafo, pero no puede editar ni consumir manualmente.
+    assert secret not in api.get("/api/news/connections").text
     login(api, "somebody-else")
     state = api.get("/api/status").json()["news"]
-    assert (
-        state["configured"]
-        and not state["canManage"]
-        and state["graph"] == result["graph"]
-    )
-    assert api.post("/api/news/refresh").status_code == 403
-    assert (
-        api.post(
-            "/api/news/connections/delete", json={"id": entries[0]["id"], "revision": 0}
-        ).status_code
-        == 403
-    )
-    news.refresh(db, other, now(19), "sim:shared:570")
-    assert len(calls) == 3
-    # Una nueva consulta omite Gemini en espera y mantiene el resultado si falla el respaldo.
+    assert state["configured"] and not state["canManage"] and state["graph"] is None
+    news.refresh(db, other, now(19), "sim:private:570")
+    assert len(calls) == 4
+    assert api.get("/api/status").json()["news"]["graph"] is not None
     login(api)
+    assert api.get("/api/status").json()["news"]["graph"] == result["graph"]
 
     def fail(*args, **kwargs):
-        assert kwargs["provider"] == "OPENAI"
         raise news.NewsError("Sin conexión", "network")
 
     monkeypatch.setattr(news, "request_model", fail)
     response = api.post("/api/news/refresh").json()
     assert response["status"] == "warning" and response["graph"] == result["graph"]
-    # Administrador puede cambiar prioridad sin exponer o volver a introducir clave.
-    edit = dict(entries[1], priority=1)
-    edit.pop("detail")
-    edit.pop("retry_at")
-    edit.pop("status")
+    edit = {
+        "id": entries[0]["id"],
+        "revision": 0,
+        "provider": "OPENAI",
+        "model": "gpt-5-mini",
+    }
+    assert api.post("/api/news/connections", json=edit).status_code == 400
+    edit["key"] = "another_fake_key_1234567890"
     assert api.post("/api/news/connections", json=edit).status_code == 200
     assert api.post("/api/news/connections", json=edit).status_code == 409
-    assert api.get("/api/news/connections").status_code == 200
     assert account != other
+
+
+def test_news_model_catalog(api, monkeypatch):
+    from backend import news_providers
+
+    monkeypatch.setenv("BROKER_AI_ADMIN_EMAILS", "approved@example.test")
+    login(api)
+    key = "fake_test_key_12345678901234567890"
+    calls = []
+
+    class Reply:
+        status_code = 200
+
+        def json(self):
+            if len(calls) == 1:
+                return {
+                    "models": [
+                        {
+                            "name": "models/gemini-current",
+                            "displayName": "Gemini actual",
+                            "supportedGenerationMethods": ["generateContent"],
+                        },
+                        {
+                            "name": "models/gemini-embedding",
+                            "supportedGenerationMethods": ["generateContent"],
+                        },
+                    ],
+                    "nextPageToken": "next",
+                }
+            return {
+                "models": [
+                    {
+                        "name": "models/gemini-next",
+                        "supportedGenerationMethods": ["generateContent"],
+                    }
+                ]
+            }
+
+    def get(url, **kwargs):
+        assert kwargs["headers"]["x-goog-api-key"] == key
+        assert kwargs["allow_redirects"] is False
+        calls.append(dict(kwargs["params"]))
+        return Reply()
+
+    monkeypatch.setattr(news_providers.requests, "get", get)
+    result = api.post("/api/news/models", json={"provider": "GEMINI", "key": key})
+    assert result.status_code == 200
+    assert {m["id"] for m in result.json()["models"]} == {
+        "gemini-current",
+        "gemini-next",
+    }
+    assert calls[1]["pageToken"] == "next"
+    assert key not in result.text
 
 
 def test_news_does_not_accept_ungrounded_output(monkeypatch):
