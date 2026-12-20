@@ -88,6 +88,10 @@ class NewsConnection(BaseModel):
     key: SecretStr | None = None
 
 
+class NewsSettings(BaseModel):
+    incrementalMinutes: int = Field(ge=5, le=1440)
+
+
 class NewsModels(BaseModel):
     provider: str = Field(pattern=r"^(GEMINI|OPENAI|ANTHROPIC)$")
     key: SecretStr | None = None
@@ -336,6 +340,18 @@ def create_app(db=None, verifier=verify):
                 400, "Configuración inválida o cifrado no disponible"
             ) from None
         return {"ok": True}
+
+    @app.post("/api/news/settings")
+    def news_settings_save(
+        body: NewsSettings, session: Annotated[tuple[str, str], Depends(scoped_user)]
+    ):
+        try:
+            minutes = news.set_incremental_minutes(db, session[0], body.incrementalMinutes)
+        except PermissionError:
+            raise HTTPException(403) from None
+        except ValueError:
+            raise HTTPException(400, "Frecuencia fuera de rango") from None
+        return {"incrementalMinutes": minutes}
 
     @app.post("/api/news/models")
     def news_models(

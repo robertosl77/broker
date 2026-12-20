@@ -324,6 +324,16 @@ sa.Index("broker_news_research_pending_idx", news_research_tasks.c.account_id,
          news_research_tasks.c.retry_at)
 
 
+# Ajustes globales del grafo de noticias (decisión 35); tabla nueva, no altera las existentes.
+news_settings = sa.Table(
+    "broker_news_settings", meta,
+    sa.Column("key", sa.String(40), primary_key=True),
+    sa.Column("value", sa.BigInteger, nullable=False),
+    sa.Column("updated_at", sa.BigInteger, nullable=False),
+    sa.Column("updated_by", sa.ForeignKey(accounts.c.id)),
+)
+
+
 # Registro append-only de eventos corporativos: cada cambio de estado es una fila nueva.
 news_corporate_events = sa.Table(
     "broker_news_corporate_events", meta,

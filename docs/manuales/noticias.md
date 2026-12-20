@@ -75,8 +75,8 @@ Tareas [#22](https://github.com/robertosl77/broker/issues/22) a [#33](https://gi
 ### Cómo funciona
 
 1. **Alta del universo.** Por cada instrumento nuevo se planifica una sola vez el histórico de 12 meses en ventanas de un mes (13 por instrumento; 65 para los cinco de prueba). Esa planificación no se repite y no se reconstruye lo ya investigado.
-2. **Novedades.** Cuando transcurre el intervalo configurado (60 minutos) se planifica por instrumento la ventana desde su última ventana planificada hasta ahora. Las novedades se ejecutan primero, dentro de la ventana de la agenda de noticias de días hábiles, y no esperan al histórico. Los fines de semana no inventan un horario: el intervalo queda planificado y se recupera en la primera ventana hábil. Los feriados de mercado se tomarán del calendario de IOL; hasta integrarlo no se distinguen.
-3. **Histórico.** Avanza de a una tarea, fuera de rueda también, respetando una espera mínima entre consultas al proveedor central. Una cuota agotada espera 60 minutos, una falla de red 5 minutos; la tarea fallida vuelve a la cola sin duplicarse y sin contarse como cubierta.
+2. **Novedades.** Cuando transcurre el intervalo configurado (60 minutos al inicio; el administrador lo cambia en pantalla) se planifica por instrumento la ventana desde su última ventana planificada hasta ahora. Las novedades se ejecutan primero, dentro de la ventana de la agenda de noticias de días hábiles, y no esperan al histórico. Los fines de semana no inventan un horario: el intervalo queda planificado y se recupera en la primera ventana hábil. Los feriados de mercado se tomarán del calendario de IOL; hasta integrarlo no se distinguen.
+3. **Histórico.** Procesa primero la ventana más reciente de cada instrumento y luego retrocede (así el día anterior queda cubierto con una tarea por instrumento). Avanza de a una tarea, fuera de rueda también, respetando una espera mínima entre consultas al proveedor central. Una cuota agotada espera 60 minutos, una falla de red 5 minutos; la tarea fallida vuelve a la cola sin duplicarse y sin contarse como cubierta.
 4. **Cobertura.** Solo una tarea completada con su versión del grafo cubre su ventana. Una búsqueda cuya ejecución comprobó el proveedor y no halló novedades cubre la ventana; una consulta fallida o sin prueba de búsqueda deja el intervalo desconocido. Reutilizar un grafo nunca acredita cobertura.
 5. **Baja y alta.** Dar de baja un instrumento detiene su investigación pero conserva todo lo aprendido. Si vuelve, se retoma lo pendiente.
 6. **Versiones.** Cada incorporación genera una versión inmutable. Un hecho se identifica por su contenido; si otro medio lo repite, suma una fuente al mismo hecho. Las fechas desconocidas quedan en «Desconocida»: nunca se reemplazan por la fecha de consulta. La fecha de publicación solo se registra si la fuente la declara y no es futura.
@@ -107,7 +107,7 @@ Los splits y contrasplits anunciados en las noticias entran a un registro versio
 
 | Variable | Valor inicial | Uso |
 | --- | --- | --- |
-| `BROKER_NEWS_INCREMENTAL_MINUTES` | 60 | Frecuencia de las novedades |
+| `BROKER_NEWS_INCREMENTAL_MINUTES` | 60 | Frecuencia inicial de las novedades; la pantalla la reemplaza (5 a 1440 minutos) |
 | `BROKER_NEWS_TASK_GAP_SECONDS` | 60 | Espera mínima entre consultas al proveedor |
 
 ### Procedimiento de prueba
@@ -121,7 +121,8 @@ Los splits y contrasplits anunciados en las noticias entran a un registro versio
 7. Repetir con otra jornada o cuenta usando **No continuar**: el aviso permanece y no se habilita nada.
 8. Seleccionar un nodo del grafo. Verificar fecha del hecho, vigencia, confirmación, fuentes y la publicación declarada o «Desconocida».
 9. Forzar una falla (clave inválida o sin conexión): la agenda muestra «ventanas fallidas» y no «OK».
-10. Ejecutar `python -m pytest -q`; los casos de aceptación están en `tests/test_news_cycle.py`, `test_news_startup.py`, `test_news_context.py` y `test_corporate_registry.py`.
+10. Como administrador, en **Actualización incremental automática** cambiar la frecuencia (por ejemplo a 30) y pulsar **Guardar**: el texto pasa a «cada 30 min» y se recalcula la próxima planificación. Una cuenta sin permiso de administración ve la frecuencia pero no puede editarla. Fuera de agenda (fin de semana u horario) el panel indica la próxima ejecución hábil y el motivo.
+11. Ejecutar `python -m pytest -q`; los casos de aceptación están en `tests/test_news_cycle.py`, `test_news_startup.py`, `test_news_context.py` y `test_corporate_registry.py`.
 
 ### Límites conocidos
 

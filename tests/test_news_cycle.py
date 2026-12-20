@@ -373,3 +373,45 @@ def test_log_records_provider_window_and_cut_without_secrets(setup):
     assert "[historical] instrument:EDN" in text and "GEMINI/" in text
     assert "corte 2026-12-16 10:00" in text
     assert "fake_test_key" not in text
+
+
+def test_incremental_frequency_is_configurable_by_admin_only(setup, monkeypatch):
+    db, account, provider, api = setup
+    with db.connect() as c:
+        assert news.incremental_minutes(c) == 60
+    with pytest.raises(ValueError):
+        news.set_incremental_minutes(db, account, 4)
+    monkeypatch.setenv("BROKER_AI_ADMIN_EMAILS", "other@example.test")
+    with pytest.raises(PermissionError):
+        news.set_incremental_minutes(db, account, 30)
+    monkeypatch.setenv("BROKER_AI_ADMIN_EMAILS", "approved@example.test")
+    assert news.set_incremental_minutes(db, account, 30) == 30
+    at = now(16, 10, 0)
+    cycle(db, account, at)
+    # Con 30 minutos el incremental se planifica antes que con el valor inicial.
+    assert cycle(db, account, at + timedelta(minutes=31)) == "incremental"
+    with db.connect() as c:
+        assert news.schedule_state(c, account, at)["incrementalMinutes"] == 30
+
+
+def test_schedule_shows_next_planning_and_next_execution(setup):
+    db, account, provider, _ = setup
+    friday = now(18, 20, 0)
+    cycle(db, account, friday)
+    with db.connect() as c:
+        view = news.schedule_state(c, account, friday)
+    assert not view["agenda"] and view["reason"]
+    start = datetime.fromtimestamp(view["nextExecution"] / 1000, ZONE)
+    assert start.weekday() == 0 and (start.hour, start.minute) == (9, 30)
+    assert view["nextPlanning"] == int(friday.timestamp() * 1000) + 60 * 60_000
+
+
+def test_settings_endpoint_requires_admin_and_validates_range(setup, monkeypatch):
+    db, account, provider, api = setup
+    monkeypatch.setenv("BROKER_AI_ADMIN_EMAILS", "nobody@example.test")
+    assert api.post("/api/news/settings", json={"incrementalMinutes": 30}).status_code == 403
+    monkeypatch.setenv("BROKER_AI_ADMIN_EMAILS", "approved@example.test")
+    assert api.post("/api/news/settings", json={"incrementalMinutes": 2}).status_code == 422
+    assert api.post("/api/news/settings", json={"incrementalMinutes": 45}).json() == {
+        "incrementalMinutes": 45}
+    assert api.get("/api/status").json()["news"]["schedule"]["incrementalMinutes"] == 45

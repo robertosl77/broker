@@ -826,3 +826,9 @@ body {
 @media(max-width:600px) { #bkr .ai-model-field { grid-template-columns:1fr; } }
 
 #bkr .ai-error { color:var(--red); background:#fff4f2; border-left:3px solid var(--red); padding:10px 12px; border-radius:4px; overflow-wrap:anywhere; font-size:13px; }
+
+#bkr .news-schedule { display:grid; gap:6px; padding:10px 12px; border:1px solid var(--edge); border-radius:8px; font-size:13px; }
+#bkr .news-schedule p, #bkr .news-schedule ul { margin:0; }
+#bkr .news-schedule ul { padding-left:18px; font-size:12px; }
+#bkr .news-schedule-edit { display:flex; gap:8px; align-items:end; flex-wrap:wrap; }
+#bkr .news-schedule-edit input { width:90px; }

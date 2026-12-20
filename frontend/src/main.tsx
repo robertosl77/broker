@@ -46,7 +46,8 @@ type ResearchFlow = {planned:number; completed:number; remaining:number; percent
 type ResearchScope = ResearchFlow & {scopeKind:string; scopeKey:string; flow:string};
 type StartupGap = {scopeKind:string; scopeKey:string; start:number; end:number};
 type NewsStartup = {status:string; sessionDay:string; authorized:boolean; requiresConfirmation:boolean; decision:string|null; manualPaused:boolean; newsGateOpen:boolean; missing:StartupGap[]};
-type NewsState = {startup?:NewsStartup; research?:{flows:Record<string,ResearchFlow>; scopes?:ResearchScope[]};progress?:NewsProgress|null; canManage:boolean;configured:boolean; graph:NewsGraph|null; status:string; detail:string};
+type NewsSchedule = {incrementalMinutes:number; minMinutes:number; maxMinutes:number; agenda:boolean; agendaWindow:string; nextPlanning:number|null; nextExecution:number|null; reason:string|null};
+type NewsState = {schedule?:NewsSchedule; startup?:NewsStartup; research?:{flows:Record<string,ResearchFlow>; scopes?:ResearchScope[]};progress?:NewsProgress|null; canManage:boolean;configured:boolean; graph:NewsGraph|null; status:string; detail:string};
 type Status = {
   realEpoch:number;
   realAgenda:AgendaStep[];
@@ -856,6 +857,37 @@ function StartupNotice({startup, context, refresh}: {startup:NewsStartup; contex
   </div>;
 }
 
+function ScheduleNotice({schedule, canManage, context, refresh}: {schedule:NewsSchedule; canManage:boolean; context:string; refresh:()=>Promise<void>}) {
+  const [minutes, setMinutes] = useState(String(schedule.incrementalMinutes));
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(()=>setMinutes(String(schedule.incrementalMinutes)),[schedule.incrementalMinutes]);
+  const value = Number(minutes);
+  const valid = Number.isInteger(value) && value>=schedule.minMinutes && value<=schedule.maxMinutes;
+  async function save() {
+    setBusy(true); setError("");
+    try { await api("news/settings", {incrementalMinutes:value}, context); await refresh(); }
+    catch { setError("No se pudo guardar la frecuencia."); }
+    finally { setBusy(false); }
+  }
+  return <div className="news-schedule" aria-label="Agenda de actualización incremental">
+    <b>Actualización incremental automática</b>
+    <p>Se planifica sola cada {schedule.incrementalMinutes} min y se ejecuta con la bolsa activa ({schedule.agendaWindow}, días hábiles).</p>
+    <ul>
+      <li>Próxima planificación: {schedule.nextPlanning ? artDate(schedule.nextPlanning)+" ART" : "al incorporar instrumentos"}</li>
+      <li>Próxima ejecución: {schedule.nextExecution ? artDate(schedule.nextExecution)+" ART" : "sin fecha hábil próxima"}</li>
+    </ul>
+    {schedule.reason && <small>{schedule.reason}</small>}
+    {canManage && <div className="news-schedule-edit">
+      <label>Frecuencia (minutos, {schedule.minMinutes} a {schedule.maxMinutes})
+        <input type="number" min={schedule.minMinutes} max={schedule.maxMinutes} value={minutes} onChange={e=>setMinutes(e.target.value)}/>
+      </label>
+      <button type="button" disabled={busy||!valid||value===schedule.incrementalMinutes} onClick={()=>void save()}>Guardar</button>
+    </div>}
+    {error && <small className="warning">{error}</small>}
+  </div>;
+}
+
 function NewsPanel({status, refresh}: {status:Status; refresh:()=>Promise<void>}) {
   const [settings, setSettings] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -896,11 +928,12 @@ function NewsPanel({status, refresh}: {status:Status; refresh:()=>Promise<void>}
       <small>{progress.completed} de {progress.total} etapas completadas. El tiempo de respuesta depende del proveedor.</small>
     </div> : (status.news.configured||!status.news.canManage)&&<p className={"news-result "+(status.news.status==="warning"?"warning":"")} role="status">{message || status.news.detail}</p>}
     {status.news.startup && <StartupNotice startup={status.news.startup} context={status.accountContext} refresh={refresh}/>}
+    {status.news.schedule && <ScheduleNotice schedule={status.news.schedule} canManage={status.news.canManage} context={status.accountContext} refresh={refresh}/>}
     {status.news.research && <div aria-label="Avance de investigación">
       {(["historical","incremental"] as const).map(flow=>{
         const r=status.news.research!.flows[flow];
         if(!r) return null;
-        return <details key={flow}><summary>{flow==="historical"?"Carga histórica":"Actualización incremental"}: {r.planned ? r.completed+" de "+r.planned+" tareas" : "Sin planificación"}</summary>
+        return <details key={flow}><summary>{flow==="historical"?"Carga histórica":"Actualización incremental"}: {r.planned ? r.completed+" de "+r.planned+" tareas" : (flow==="incremental"&&status.news.schedule?.nextPlanning ? "se planifica "+artDate(status.news.schedule.nextPlanning)+" ART" : "aún sin tareas")}</summary>
           {r.planned>0 && <progress aria-label="Tareas completadas" max={r.planned} value={r.completed}/>}
           <p className="sub">Avance de tareas registradas; no acredita cobertura total del universo. {r.lastSuccessfulAt ? "Última cobertura exitosa: "+artDate(r.lastSuccessfulAt)+" ART." : "Sin cobertura exitosa todavía."}{r.failed ? " Fallidas: "+r.failed+"." : ""}</p>
           <ul className="news-scopes">{(status.news.research!.scopes||[]).filter(sc=>sc.flow===flow).map(sc=><li key={sc.scopeKind+sc.scopeKey}>{sc.scopeKey}: {sc.completed} de {sc.planned}{sc.latestCoveredEnd ? " · cubierto hasta "+artDate(sc.latestCoveredEnd)+" ART" : " · sin cobertura"}</li>)}</ul>

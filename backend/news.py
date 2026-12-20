@@ -17,6 +17,7 @@ from .news_queue import (
     claim_next,
     coverage_gaps,
     fail,
+    frontier,
     finish,
     plan_due_incremental,
     research_progress,
@@ -36,6 +37,7 @@ from .store import (
     news_config,
     news_connections,
     news_platform,
+    news_settings,
     transaction,
 )
 
@@ -888,6 +890,7 @@ def execute_research(db, account, now, flow, active_scopes=None, priority=()):
 HISTORY_MS = 365 * 86_400_000   # I-011: 12 meses de referencia
 WINDOW_MS = 30 * 86_400_000      # granularidad técnica: un mes (ejemplo de la base)
 INCREMENTAL_MS = int(os.getenv("BROKER_NEWS_INCREMENTAL_MINUTES", "60")) * 60_000
+MIN_INCREMENTAL_MINUTES, MAX_INCREMENTAL_MINUTES = 5, 1440
 TASK_GAP_MS = int(os.getenv("BROKER_NEWS_TASK_GAP_SECONDS", "60")) * 1000
 
 
@@ -926,7 +929,7 @@ def research_universe():
 
 def run_research_cycle(db, account, now, holdings, watchlist, context_scopes,
                        history_ms=HISTORY_MS, window_ms=WINDOW_MS,
-                       incremental_ms=INCREMENTAL_MS, incremental_allowed=True):
+                       incremental_ms=None, incremental_allowed=True):
     """Entrada del orquestador con universo conciliado.
 
     Planifica el histórico de ámbitos nuevos y los intervalos incrementales
@@ -934,6 +937,9 @@ def run_research_cycle(db, account, now, holdings, watchlist, context_scopes,
     No genera órdenes ni modifica la pausa manual.
     """
     cut = int(now.timestamp() * 1000)
+    if incremental_ms is None:
+        with db.connect() as c:
+            incremental_ms = incremental_minutes(c) * 60_000
     scopes, priority = sync_universe(db, account, holdings, watchlist,
                                      context_scopes, history_ms, cut, window_ms)
     plan_due_incremental(db, account, scopes, cut, incremental_ms, window_ms)
@@ -944,6 +950,76 @@ def run_research_cycle(db, account, now, holdings, watchlist, context_scopes,
                         active_scopes=scopes, priority=priority):
         return "historical"
     return None
+
+
+def incremental_minutes(c):
+    """Frecuencia del incremental: ajuste de pantalla; si no existe, entorno o 60."""
+    value = c.scalar(sa.select(news_settings.c.value)
+                     .where(news_settings.c.key == "incremental_minutes"))
+    return int(value) if value else INCREMENTAL_MS // 60_000
+
+
+def set_incremental_minutes(db, account, minutes):
+    """Solo el administrador; valor global dentro de límites (decisión 35)."""
+    if not MIN_INCREMENTAL_MINUTES <= minutes <= MAX_INCREMENTAL_MINUTES:
+        raise ValueError("Frecuencia fuera de rango")
+    now = time.time_ns() // 1_000_000
+    with transaction(db) as c:
+        if not is_admin(c, account):
+            raise PermissionError
+        updated = c.execute(news_settings.update().where(
+            news_settings.c.key == "incremental_minutes",
+        ).values(value=minutes, updated_at=now, updated_by=account)).rowcount
+        if not updated:
+            c.execute(news_settings.insert().values(
+                key="incremental_minutes", value=minutes,
+                updated_at=now, updated_by=account))
+    return minutes
+
+
+def in_agenda(at):
+    return market_day(at.date()) and NEWS[0] <= minute(at) < NEWS[-1] + 60
+
+
+def next_agenda(at):
+    """Primer instante, desde `at`, dentro de la agenda de noticias."""
+    at = at.astimezone(ZONE)
+    for days in range(15):
+        day = at.date() + timedelta(days=days)
+        if market_day(day):
+            start = datetime.combine(day, clock_time.min, ZONE) + timedelta(minutes=NEWS[0])
+            if days == 0 and in_agenda(at):
+                return at
+            if start > at:
+                return start
+    return None
+
+
+def schedule_state(c, account, at):
+    """Cuándo se planifica y cuándo se ejecuta el incremental (decisión 36)."""
+    minutes = incremental_minutes(c)
+    fronts = [f for kind, key in sorted(set(research_scopes()))
+              if (f := frontier(c, account, kind, key)) is not None]
+    planning = min(fronts) + minutes * 60_000 if fronts else None
+    earliest = max(at, datetime.fromtimestamp(planning / 1000, ZONE)) if planning else at
+    execution = next_agenda(earliest)
+    inside = in_agenda(at)
+    return {
+        "incrementalMinutes": minutes,
+        "minMinutes": MIN_INCREMENTAL_MINUTES,
+        "maxMinutes": MAX_INCREMENTAL_MINUTES,
+        "agenda": inside,
+        "agendaWindow": f"{clock_label(NEWS[0])}-{clock_label(NEWS[-1] + 60)}",
+        "nextPlanning": planning,
+        "nextExecution": int(execution.timestamp() * 1000) if execution else None,
+        "reason": None if inside else (
+            "Fuera de la agenda de noticias (fin de semana, feriado u horario)."),
+    }
+
+
+def research_scopes():
+    holdings, watchlist = research_universe()
+    return [("instrument", s) for s in [*holdings, *watchlist]]
 
 
 def run_due(db, account, now):
@@ -961,7 +1037,7 @@ def run_due(db, account, now):
     real = time.time_ns() // 1_000_000
     if current["status"] != "running" and 0 <= real - current["at"] < TASK_GAP_MS:
         return None  # respetar el ritmo del proveedor central
-    allowed = market_day(now.date()) and NEWS[0] <= minute(now) < NEWS[-1] + 60
+    allowed = in_agenda(now)
     holdings, watchlist = research_universe()
     ran = run_research_cycle(db, account, now, holdings, watchlist, [],
                              incremental_allowed=allowed)
@@ -1095,7 +1171,7 @@ def news_step(c, account, now, run=None):
             "la cobertura de esos intervalos es desconocida.")
     elif remaining:
         status, detail = "running", f"Investigación en curso: {remaining} ventana(s) pendientes."
-    elif covered and time.time_ns() // 1_000_000 - max(covered) > 2 * INCREMENTAL_MS:
+    elif covered and time.time_ns() // 1_000_000 - max(covered) > 2 * incremental_minutes(c) * 60_000:
         status, detail = "warning", (
             "Cobertura completa hasta " + stamp_label(max(covered)) +
             " ART; faltan intervalos recientes.")
@@ -1176,6 +1252,7 @@ def public_state(c, account):
         "progress": progress,
         "research": research_progress(c, account),
         "startup": startup_state(c, account, datetime.now(ZONE)),
+        "schedule": schedule_state(c, account, datetime.now(ZONE)),
         "configured": enabled,
         "graph": row["data"],
         "status": status,
