@@ -24,7 +24,7 @@ def enqueue(db, account, flow, scope_kind, scope_key, start, end):
         ).on_conflict_do_nothing(index_elements=[tasks.c[k] for k in KEYS]))
 
 
-def claim_next(db, account, flow, now, lease_ms):
+def claim_next(db, account, flow, now, lease_ms, active_scopes=None):
     """Asignar una tarea del flujo indicado; recuperar asignaciones vencidas."""
     if lease_ms <= 0:
         raise ValueError("Lease inválido")
@@ -35,8 +35,12 @@ def claim_next(db, account, flow, now, lease_ms):
             tasks.c.claimed_at <= now - lease_ms,
         ).values(status="failed", claim=None, claimed_at=None,
                  retry_at=now, error="Asignación vencida"))
+        eligible = sa.true() if active_scopes is None else sa.or_(
+            sa.false(), *(sa.and_(tasks.c.scope_kind == kind, tasks.c.scope_key == key)
+                          for kind, key in set(active_scopes)),
+        )
         row = c.execute(tasks.select().where(
-            scope,
+            scope, eligible,
             sa.or_(tasks.c.status == "pending",
                    sa.and_(tasks.c.status == "failed", tasks.c.retry_at <= now)),
         ).order_by(tasks.c.window_start, tasks.c.window_end,
@@ -193,3 +197,18 @@ def research_progress(c, account, scopes=None):
         dict(scopeKind=kind, scopeKey=key, flow=flow, **bucket)
         for (kind, key, flow), bucket in sorted(groups.items())
     ])
+
+
+def sync_universe(db, account, holdings, watchlist, context_scopes,
+                  historical_start, cut, window_ms):
+    """Planificar ámbitos activos desde entradas autorizadas, sin borrar los anteriores.
+
+    Holdings y watchlist contienen identificadores de instrumentos ya conciliados.
+    El consumidor debe pasar los ámbitos devueltos a claim_next en cada ejecución.
+    """
+    if holdings is None or watchlist is None or context_scopes is None:
+        raise ValueError("Universo de investigación no disponible")
+    scopes = {("instrument", key) for key in set(holdings) | set(watchlist)}
+    scopes.update(tuple(scope) for scope in context_scopes)
+    plan_historical(db, account, scopes, historical_start, cut, window_ms)
+    return sorted(scopes)
