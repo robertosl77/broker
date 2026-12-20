@@ -93,6 +93,10 @@ def graph(c, account):
 def merge_graph(previous, incoming):
     """Acumular evidencia sin equiparar hechos solamente por similitud."""
     import hashlib
+    import unicodedata
+
+    def normalized(value):
+        return " ".join(unicodedata.normalize("NFC", value).split())
 
     result = {**incoming, "nodes": [], "edges": [], "sources": [], "evidence": [], "impacts": []}
     source_ids, node_ids, edge_ids, evidence_ids = {}, {}, {}, set()
@@ -117,7 +121,7 @@ def merge_graph(previous, incoming):
 
         for node in batch["nodes"]:
             # Identidad conservadora: no fusionar hechos con descripciones distintas.
-            key = (node["kind"], node["label"], node["detail"], node.get("eventDate"),
+            key = (node["kind"], normalized(node["label"]), normalized(node["detail"]), node.get("eventDate"),
                    node.get("validFrom"), node.get("validTo"), node.get("confirmation"))
             if key not in node_ids:
                 item = {**node, "id": stable_id(key), "sources": refs(node)}
