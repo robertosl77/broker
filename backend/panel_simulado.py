@@ -4,6 +4,8 @@ El panel ya sabe mostrar órdenes, lotes, saldo, reservado, resultados y gastos.
 del escenario escrito a mano; en una rueda simulada salen de las tablas del simulador y de las decisiones del
 nivel 3 de cada corte. Importes en centavos. No inventa nada: lo que no ocurrió no aparece."""
 
+import re
+
 import sqlalchemy as sa
 
 from .intermediario import simulado
@@ -26,13 +28,28 @@ def _motivos(c, ids):
     return dict(c.execute(sa.select(central_log.c.id, central_log.c.reason).where(central_log.c.id.in_(ids))).all())
 
 
+def _con_titulos(proyeccion):
+    """Decisión 100: el modelo cita noticias por id («n2»); en pantalla se ve el título de la noticia."""
+    titulos = ((proyeccion.get("noticias") or {}).get("titulos")) or {}
+    return [re.sub(r"\bn\d+\b", lambda m: "«" + titulos[m.group(0)] + "»" if m.group(0) in titulos else m.group(0), f)
+            for f in proyeccion.get("fundamentos") or []]
+
+
+def _noticias(proyeccion):
+    n = proyeccion.get("noticias")
+    return None if not n else {"hechos": n.get("hechos"), "cobertura": n.get("cobertura"),
+                               "version": n.get("version_grafo")}
+
+
 def resumen_decisiones(decisiones):
     """Lo mínimo de cada decisión del nivel 3 para verla en el gráfico y en la evidencia del corte."""
     return [{"symbol": d["instrumento"], "intencion": d["intencion"], "estado": d["estado"], "accion": d["accion"],
              "motivo": d["motivo"], "limite": d.get("precio_limite"), "cantidad": d.get("cantidad_validada"),
              "veto": d["vetos"][0]["codigo"] if d.get("vetos") else None, "orden": d.get("orden_id"),
              "estimado": (d.get("proyeccion") or {}).get("objetivo"),
-             **{k: (d.get("proyeccion") or {}).get(k) for k in ("direccion", "momento", "incertidumbre", "fundamentos")},
+             **{k: (d.get("proyeccion") or {}).get(k) for k in ("direccion", "momento", "incertidumbre")},
+             "fundamentos": _con_titulos(d.get("proyeccion") or {}),
+             "noticias": _noticias(d.get("proyeccion") or {}),
              # decisión 92: qué propuso el nivel 3 y con qué números lo frenó Python, para verlo en el corte
              "salida": (d.get("proyeccion") or {}).get("salida_prevista"),
              "propuesta": _propuesta(d.get("propuesta_original")),

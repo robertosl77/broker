@@ -10,11 +10,16 @@ Este nivel todavía no envía órdenes: no hay intermediario conectado."""
 from .. import central_log as log
 from ..nivel2.proyector import PRECALCULADAS, proyectar
 from ..strategies import label
-from . import controles
+from . import controles, noticias
 from .proponente import PROPONENTES, salida_prevista
 from .proponente import principal as escenario_principal
 
 PROPONENTE_ACTIVO = "prueba"  # valor por defecto; el vigente sale del parámetro `nivel3.proponente`
+
+
+def usa_noticias(config):
+    """Solo un intérprete con IA lee noticias; el de prueba traduce medias móviles y nada más."""
+    return config.get("nivel2.interprete") in ("ollama", "gemini")
 
 
 def clave(simbolo, intencion, corte):
@@ -75,9 +80,11 @@ def decidir(c, account_id, *, intencion, instrumento, corte, datos, cartera, est
         base.update(estado="NO_EVALUABLE", motivo="El horizonte intradiario no está habilitado para operar.",
                     vetos=[{"codigo": "HORIZONTE_NO_HABILITADO", "motivo": "Habilitarlo en la aplicación."}])
         return cerrar(base)
-    proy = proyectar(c, account_id, {"intencion": intencion, "horizonte": "INTRADIA", "corte": corte,
-                                     "instrumento": instrumento, "datos": datos, "estrategia": estrategia},
-                     day=day, mode=mode)
+    solicitud = {"intencion": intencion, "horizonte": "INTRADIA", "corte": corte,
+                 "instrumento": instrumento, "datos": datos, "estrategia": estrategia}
+    if usa_noticias(config):  # decisión 100: el nivel 3 reúne el subgrafo y el nivel 2 lo interpreta
+        solicitud["noticias"], solicitud["noticias_ref"] = noticias.preparar(c, account_id, simbolo, corte, config)
+    proy = proyectar(c, account_id, solicitud, day=day, mode=mode)
     principal = next((e for e in proy.get("escenarios") or [] if e.get("principal")), None)
     base["proyeccion"] = {"registro_id": proy.get("registro_id"), "estado": proy["estado"],
                           "interprete": proy["interprete"],
@@ -86,7 +93,8 @@ def decidir(c, account_id, *, intencion, instrumento, corte, datos, cartera, est
                           "direccion": principal.get("direccion") if principal else None,
                           "momento": principal.get("momento_objetivo") if principal else None,
                           "incertidumbre": principal.get("incertidumbre") if principal else None,
-                          "fundamentos": (principal.get("fundamentos") or [])[:3] if principal else []}
+                          "fundamentos": (principal.get("fundamentos") or [])[:3] if principal else [],
+                          "noticias": solicitud.get("noticias_ref")}
     if proy["estado"] == "ERROR":
         base.update(estado="INTERRUMPIDA", motivo="Falló el nivel 2: " + (proy["motivo"] or ""),
                     incidencia_id=proy.get("incidencia_id"))

@@ -195,6 +195,7 @@ def precalcular(db, account_id, stamp, run_id=None):
     Solo lee la base. Devuelve {clave: (salida, motivo, código)} para `proyector.PRECALCULADAS`. Las ventas que
     surjan de ejecuciones del propio corte (no previstas acá) se interpretan en el momento, como antes."""
     from .nivel2 import proyector
+    from .nivel3 import decisor, noticias
     from .simulation_inputs import ZONA, datos_nivel1, decide
     from .store import sim_lots, sim_orders
     with db.connect() as c:
@@ -223,6 +224,9 @@ def precalcular(db, account_id, stamp, run_id=None):
             solicitud = {"intencion": intencion, "horizonte": "INTRADIA", "corte": corte,
                          "instrumento": {"simbolo": asset["symbol"], "moneda": "ARS"}, "datos": datos,
                          "estrategia": estrategia}
+            if decisor.usa_noticias(config):  # mismo subgrafo que usará el corte (decisión 100)
+                with db.connect() as c:
+                    solicitud["noticias"], _ = noticias.preparar(c, account_id, asset["symbol"], corte, config)
             cache[proyector.clave(solicitud)] = proyector.calcular(solicitud, config)
             if config.get("nivel3.proponente") in MOTORES_IA and run_id:
                 _precalcular_nivel3(db, cache, solicitud, config, estrategia, stamp, run_id)
