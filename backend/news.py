@@ -4,6 +4,7 @@ import json
 import os
 import time
 import uuid
+from datetime import date
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -113,7 +114,8 @@ def merge_graph(previous, incoming):
 
         for node in batch["nodes"]:
             # Identidad conservadora: no fusionar hechos con descripciones distintas.
-            key = (node["kind"], node["label"], node["detail"])
+            key = (node["kind"], node["label"], node["detail"], node.get("eventDate"),
+                   node.get("validFrom"), node.get("validTo"), node.get("confirmation"))
             if key not in node_ids:
                 item = {**node, "id": stable_id(key), "sources": refs(node)}
                 node_ids[key] = item
@@ -330,7 +332,7 @@ def fetch_graph(key, now, provider="GEMINI", model=MODEL, on_stage=None):
         ):
             mapping[i] = len(sources)
             sources.append(
-                {"title": str(web.get("title") or "Fuente")[:200], "url": url}
+                {"title": str(web.get("title") or "Fuente")[:200], "url": url, "publishedAt": None}
             )
     for support in metadata.get("groundingSupports", [])[:80]:
         ids = [
@@ -353,6 +355,9 @@ def fetch_graph(key, now, provider="GEMINI", model=MODEL, on_stage=None):
             "[{id,label,kind,detail,sources:[índices de fuente]}] (1 a 12), kind noticia/empresa/sector/contexto; "
             "edges [{from,to,label,sources:[índices]}] (1 a 20). Cada relación y nodo debe citar "
             "al menos una fuente válida del texto; indica potencialidad si no es un hecho. "
+            "Para cada nodo agrega eventDate, validFrom, validTo (YYYY-MM-DD o null), "
+            "confirmation (hecho, rumor, estimacion, declaracion o null). "
+            "Usa null cuando la evidencia no lo permita; no confundas publicación con fecha del hecho. "
             "No inventes fuentes, hechos ni precios. Evidencia: "
             + json.dumps(evidence, ensure_ascii=False)
         ),
@@ -383,12 +388,33 @@ def fetch_graph(key, now, provider="GEMINI", model=MODEL, on_stage=None):
                 raise ValueError()
             return value.strip()[:limit]
 
+        def optional_date(item, name):
+            value = item.get(name)
+            if value is None:
+                return None
+            try:
+                if not isinstance(value, str) or date.fromisoformat(value).isoformat() != value:
+                    return None
+                return value
+            except ValueError:
+                return None
+
+        def confirmation(item):
+            value = item.get("confirmation")
+            return value if value in ("hecho", "rumor", "estimacion", "declaracion") else None
+
+        incorporated = time.time()
         clean_nodes = [
             {
                 "id": field(n, "id", 32),
                 "label": field(n, "label", 80),
                 "kind": field(n, "kind", 20),
                 "detail": field(n, "detail", 700),
+                "eventDate": optional_date(n, "eventDate"),
+                "validFrom": optional_date(n, "validFrom"),
+                "validTo": optional_date(n, "validTo"),
+                "confirmation": confirmation(n),
+                "incorporatedAt": incorporated,
                 "sources": citations(n),
             }
             for n in nodes
