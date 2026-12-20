@@ -21,7 +21,9 @@ def chat(config, sistema, usuario, esquema, *, post=requests.post):
     if not modelo:
         raise OllamaError("El modelo de Ollama está sin definir en «Parámetros».")
     url = (config.get("ollama.url") or "http://127.0.0.1:11434").rstrip("/") + "/api/chat"
-    cuerpo = {"model": modelo, "stream": False, "format": esquema, "options": {"temperature": 0},
+    # think=False: los modelos con razonamiento visible (por ejemplo granite4.2) responden más rápido sin él
+    cuerpo = {"model": modelo, "stream": False, "format": esquema, "think": False,
+              "options": {"temperature": 0, "num_ctx": config.get("ollama.contexto") or 8192},
               "messages": [{"role": "system", "content": sistema},
                            {"role": "user", "content": json.dumps(usuario, ensure_ascii=False)}]}
     inicio = time.monotonic()
@@ -31,13 +33,23 @@ def chat(config, sistema, usuario, esquema, *, post=requests.post):
         raise OllamaError(f"Ollama no respondió dentro de {config.get('ollama.tiempo_maximo_s')} s.") from e
     except requests.RequestException as e:
         raise OllamaError(f"No se pudo conectar con Ollama en {url}: {type(e).__name__}.") from e
+    if r.status_code == 400 and "think" in (getattr(r, "text", "") or "").lower():
+        # el modelo no admite la opción de razonamiento: se repite una sola vez sin ella
+        cuerpo.pop("think")
+        try:
+            r = post(url, json=cuerpo, timeout=config.get("ollama.tiempo_maximo_s") or 120)
+        except requests.RequestException as e:
+            raise OllamaError(f"No se pudo conectar con Ollama en {url}: {type(e).__name__}.") from e
     if r.status_code == 404:
         raise OllamaError(f"Ollama no tiene el modelo «{modelo}». Descargarlo con «ollama pull {modelo}».")
     if r.status_code != 200:
         raise OllamaError(f"Ollama respondió {r.status_code}.")
     try:
         datos = r.json()
-        contenido = json.loads(datos["message"]["content"])
+        texto = datos["message"]["content"]
+        if "</think>" in texto:  # algunos modelos anteponen su razonamiento aunque se pida JSON
+            texto = texto.rsplit("</think>", 1)[1]
+        contenido = json.loads(texto)
     except (ValueError, KeyError, TypeError) as e:
         raise OllamaError("La respuesta de Ollama no es JSON válido.") from e
     meta = {"modelo": modelo, "segundos": round(time.monotonic() - inicio, 2),

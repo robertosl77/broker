@@ -36,6 +36,8 @@ DEFINITIONS = [
      "Nombre exacto como figura en «ollama list», por ejemplo el que se elija según la PC. Sin definir, el intérprete ollama no opera."),
     ("ollama.tiempo_maximo_s", "Tiempo máximo por consulta a Ollama", "segundos", "int", 120,
      "ESTIMADO. Pasado ese tiempo la consulta se da por fallida (incidencia crítica). Ajustar al medir en la PC."),
+    ("ollama.contexto", "Contexto de Ollama", "tokens", "int", 8192,
+     "ESTIMADO. Cuánto texto entra en cada consulta (técnicas, curva y reglas). Más contexto usa más memoria de video."),
 ]
 BY_KEY = {d[0]: d for d in DEFINITIONS}
 

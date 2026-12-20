@@ -109,6 +109,7 @@ def test_cliente_arma_la_consulta_y_explica_los_errores():
     assert out == {"a": 1} and meta["modelo"] == "m" and meta["tokens"]["salida"] == 3
     assert vistos["url"].endswith("/api/chat") and vistos["timeout"] == 5
     assert vistos["body"]["stream"] is False and vistos["body"]["options"]["temperature"] == 0
+    assert vistos["body"]["think"] is False and vistos["body"]["options"]["num_ctx"] == 8192
     assert json.loads(vistos["body"]["messages"][1]["content"]) == {"x": 1}
     casos = [
         ({**config, "ollama.modelo": None}, lambda **k: None, "sin definir"),
@@ -128,3 +129,18 @@ def test_sin_tecnicas_no_consulta_a_ollama():
     r = interp.ollama({"intencion": "VENTA", "horizonte": "INTRADIA", "corte": CORTE, "instrumento": INSTRUMENTO,
                        "ultimo": {"precio": 1000}, "tecnicas": [], "config": {}}, chat=chat)
     assert r["estado"] == "INDETERMINADO"
+
+
+def test_modelo_sin_razonamiento_reintenta_una_vez_sin_think():
+    config = {"ollama.modelo": "m"}
+    cuerpos = []
+
+    def post(url, json, timeout):
+        cuerpos.append(dict(json))
+        if "think" in json:
+            r = Respuesta(400, {})
+            r.text = '{"error":"model does not support thinking"}'
+            return r
+        return Respuesta(200, {"message": {"content": "{}"}})
+    out, _ = ollama_cliente.chat(config, "s", {}, {}, post=post)
+    assert out == {} and len(cuerpos) == 2 and "think" not in cuerpos[1]
