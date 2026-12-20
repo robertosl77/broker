@@ -281,5 +281,16 @@ news_account_state = sa.Table(
 )
 
 
+# Instantáneas inmutables por cuenta; no certifican cobertura de investigación.
+news_graph_versions = sa.Table(
+    "broker_news_graph_versions",
+    meta,
+    sa.Column("account_id", sa.ForeignKey(accounts.c.id), primary_key=True),
+    sa.Column("version", sa.Integer, primary_key=True),
+    sa.Column("incorporated_at", sa.BigInteger, nullable=False),
+    sa.Column("data", sa.JSON().with_variant(JSONB, "postgresql"), nullable=False),
+)
+
+
 if __name__ == "__main__":
     initialize(connect())
