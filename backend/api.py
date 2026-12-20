@@ -22,7 +22,7 @@ from google.oauth2.id_token import verify_oauth2_token
 from pydantic import BaseModel, Field, SecretStr, StrictBool
 from requests.exceptions import RequestException
 
-from . import news, settings, strategies, version
+from . import news, panel_simulado, settings, strategies, version
 from .news_providers import list_models
 from .simulation import active_run, agenda, in_window, start, virtual_now
 from .store import (
@@ -508,6 +508,8 @@ def create_app(db=None, verifier=verify):
                         snapshots.c.account_id == account_id, snapshots.c.stamp == stamp
                     )
                 )
+            if data is not None:
+                data = panel_simulado.completar_estimados(c, account_id, stamp, data)
         if data is None:
             raise HTTPException(404)
         return data

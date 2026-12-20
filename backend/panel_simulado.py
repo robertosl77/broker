@@ -36,6 +36,30 @@ def resumen_decisiones(decisiones):
             for d in decisiones]
 
 
+def completar_estimados(c, account_id, stamp, data):
+    """Cortes guardados antes de la decisión 83 no traen el valor estimado: se toma del registro del nivel 2
+    en el log central (mismo corte, empresa e intención; el más reciente)."""
+    faltan = [d for d in data.get("decisions") or [] if "estimado" not in d]
+    if not faltan or not stamp:
+        return data
+    corte = stamp.replace(" ", "T")
+    filas = c.execute(sa.select(central_log.c.symbol, central_log.c.detail).where(
+        central_log.c.account_id == account_id, central_log.c.level == "2", central_log.c.kind == "RESULTADO",
+        central_log.c.cut.like(corte + "%")).order_by(central_log.c.id)).all()
+    ultimo = {}
+    for simbolo, detalle in filas:
+        detalle = detalle or {}
+        principal = next((e for e in detalle.get("escenarios") or [] if e.get("principal")), None)
+        if principal:
+            ultimo[(simbolo, detalle.get("intencion"))] = principal
+    for d in faltan:
+        e = ultimo.get((d["symbol"], d["intencion"]))
+        if e:
+            d.update(estimado=e.get("objetivo_precio"), direccion=e.get("direccion"), momento=e.get("momento_objetivo"),
+                     incertidumbre=e.get("incertidumbre"), fundamentos=(e.get("fundamentos") or [])[:3])
+    return data
+
+
 def vista(c, run_id, config, data, decisiones):
     """Devuelve `data` (snapshot del corte) con cartera, órdenes y decisiones del simulador."""
     efectivo, reservado, disponible = simulado.saldo(c, run_id, config)

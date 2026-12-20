@@ -143,3 +143,17 @@ def test_la_decision_del_corte_lleva_el_valor_estimado_del_nivel_2():
     fila = panel_simulado.resumen_decisiones([d])[0]
     assert fila["estimado"] == 122650 and fila["direccion"] == "ALCISTA"
     assert panel_simulado.resumen_decisiones([{**d, "proyeccion": None}])[0]["estimado"] is None
+
+
+def test_los_cortes_viejos_toman_el_valor_estimado_del_log(db, acc):
+    """Un corte guardado antes de la decisión 83 completa el valor estimado con el registro del nivel 2."""
+    with db.begin() as c:
+        log.record(c, acc, day="2026-12-18", mode="simulacion", level="2", component="nivel2", kind=log.RESULTADO,
+                   cut="2026-12-18T11:10:00-03:00", symbol="EDN", result="COMPLETO",
+                   detail={"intencion": "COMPRA", "escenarios": [
+                       {"principal": True, "objetivo_precio": 122580, "direccion": "ALCISTA",
+                        "momento_objetivo": "2026-12-18T11:50:00-03:00", "incertidumbre": "MEDIA", "fundamentos": ["a"]}]})
+        data = {"decisions": [{"symbol": "EDN", "intencion": "COMPRA"}, {"symbol": "GGAL", "intencion": "COMPRA"}]}
+        panel_simulado.completar_estimados(c, acc, "2026-12-18 11:10", data)
+    assert data["decisions"][0]["estimado"] == 122580 and data["decisions"][0]["momento"].startswith("2026-12-18T11:50")
+    assert "estimado" not in data["decisions"][1]
