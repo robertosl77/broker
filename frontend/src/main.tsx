@@ -37,10 +37,13 @@ type Cut = {
   openResult: number;
 };
 type AgendaStep = {key: string; label: string; planned: string; actual: string | null; status: "ok" | "warning" | "error" | "pending" | "running"; detail: string; next: string | null};
-type NewsGraph = {generatedAt:number; model:string; provider?:string; nodes:{id:string; label:string; kind:string; detail:string; sources:number[]; eventDate?:string|null; validFrom?:string|null; validTo?:string|null; confirmation?:string|null; incorporatedAt?:number}[]; edges:{from:string; to:string; label:string; sources:number[]}[]; sources:{title:string;url:string;publishedAt?:string|null}[]; evidence:{text:string;sources:number[]}[]};
+type NewsGraph = {generatedAt:number; model:string; provider?:string; nodes:{id:string; label:string; kind:string; detail:string; sources:number[]; eventDate?:string|null; validFrom?:string|null; validTo?:string|null; confirmation?:string|null; incorporatedAt?:number}[]; edges:{from:string; to:string; label:string; sources:number[]; validFrom?:string|null; validTo?:string|null; confirmation?:string|null}[]; sources:{title:string;url:string;publishedAt?:string|null;publishedAtBasis?:string|null;otherPublishedAt?:string[]}[]; evidence:{text:string;sources:number[]}[]};
 type NewsProgress = {completed:number; total:number; stage:string};
-type ResearchFlow = {planned:number; completed:number; remaining:number; percent:number|null; missing:{scopeKind:string;scopeKey:string;start:number;end:number;status:string}[]};
-type NewsState = {research?:{flows:Record<string,ResearchFlow>};progress?:NewsProgress|null; canManage:boolean;configured:boolean; graph:NewsGraph|null; status:string; detail:string};
+type ResearchFlow = {planned:number; completed:number; remaining:number; percent:number|null; failed?:number; pending?:number; running?:number; lastSuccessfulAt?:number|null; latestCoveredEnd?:number|null; missing:{scopeKind:string;scopeKey:string;start:number;end:number;status:string}[]};
+type ResearchScope = ResearchFlow & {scopeKind:string; scopeKey:string; flow:string};
+type StartupGap = {scopeKind:string; scopeKey:string; start:number; end:number};
+type NewsStartup = {status:string; sessionDay:string; authorized:boolean; requiresConfirmation:boolean; decision:string|null; manualPaused:boolean; newsGateOpen:boolean; missing:StartupGap[]};
+type NewsState = {startup?:NewsStartup; research?:{flows:Record<string,ResearchFlow>; scopes?:ResearchScope[]};progress?:NewsProgress|null; canManage:boolean;configured:boolean; graph:NewsGraph|null; status:string; detail:string};
 type Status = {
   realEpoch:number;
   realAgenda:AgendaStep[];
@@ -820,6 +823,36 @@ const newsKinds: Record<string, {label:string; className:string}> = {
 function newsKind(kind:string) {
   return newsKinds[kind] || newsKinds.contexto;
 }
+const artDate = (ms:number) => new Date(ms).toLocaleString("es-AR",{timeZone:"America/Argentina/Buenos_Aires",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
+function StartupNotice({startup, context, refresh}: {startup:NewsStartup; context:string; refresh:()=>Promise<void>}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  if (startup.status === "complete") return null;
+  const scopes = [...new Set(startup.missing.map(m=>m.scopeKey))];
+  const gaps = Object.values(startup.missing.reduce<Record<string,{start:number;end:number;keys:string[]}>>((acc,m)=>{
+    const k=m.start+"-"+m.end; (acc[k]??={start:m.start,end:m.end,keys:[]}).keys.push(m.scopeKey); return acc;},{}));
+  async function answer(decision:"continue"|"stop") {
+    setBusy(true); setError("");
+    try {
+      await api("news/startup", {decision, missing:startup.missing}, context);
+      await refresh();
+    } catch { setError("La brecha cambió o no se pudo registrar. Revisá el aviso y respondé de nuevo."); await refresh(); }
+    finally { setBusy(false); }
+  }
+  return <div className={"news-startup "+(startup.authorized?"accepted":"")} role="alert">
+    <b>{startup.authorized ? "Jornada "+startup.sessionDay+": continúa con noticias incompletas" : "Faltan las noticias del día anterior"}</b>
+    <p>Sin cobertura verificada en {scopes.length} instrumento(s): {scopes.join(", ")||"universo desconocido"}. {startup.authorized ? "La respuesta vale solo para esta jornada y este faltante; se revalida si se recupera la cobertura." : "¿Querés continuar esta jornada con la información disponible?"}</p>
+    <ul>{gaps.map((g,i)=><li key={i}>{artDate(g.start)} – {artDate(g.end)} ART · {g.keys.join(", ")}</li>)}</ul>
+    {startup.manualPaused && <small>Broker sigue en pausa manual; esta respuesta no la levanta.</small>}
+    {!startup.authorized && <div className="news-startup-actions">
+      <button type="button" className="on" disabled={busy} onClick={()=>void answer("continue")}>Continuar</button>
+      <button type="button" disabled={busy} onClick={()=>void answer("stop")}>No continuar</button>
+    </div>}
+    {startup.decision==="stop" && !startup.authorized && <small>Respondiste «No continuar»: la operación no queda habilitada para esta jornada.</small>}
+    {error && <small className="warning">{error}</small>}
+  </div>;
+}
+
 function NewsPanel({status, refresh}: {status:Status; refresh:()=>Promise<void>}) {
   const [settings, setSettings] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -859,13 +892,15 @@ function NewsPanel({status, refresh}: {status:Status; refresh:()=>Promise<void>}
       <progress aria-label="Etapas completadas del grafo" max={progress.total} value={progress.completed}/>
       <small>{progress.completed} de {progress.total} etapas completadas. El tiempo de respuesta depende del proveedor.</small>
     </div> : (status.news.configured||!status.news.canManage)&&<p className={"news-result "+(status.news.status==="warning"?"warning":"")} role="status">{message || status.news.detail}</p>}
+    {status.news.startup && <StartupNotice startup={status.news.startup} context={status.accountContext} refresh={refresh}/>}
     {status.news.research && <div aria-label="Avance de investigación">
       {(["historical","incremental"] as const).map(flow=>{
         const r=status.news.research!.flows[flow];
         if(!r) return null;
         return <details key={flow}><summary>{flow==="historical"?"Carga histórica":"Actualización incremental"}: {r.planned ? r.completed+" de "+r.planned+" tareas" : "Sin planificación"}</summary>
           {r.planned>0 && <progress aria-label="Tareas completadas" max={r.planned} value={r.completed}/>}
-          <p className="sub">Avance de tareas registradas; no acredita cobertura total del universo.</p>
+          <p className="sub">Avance de tareas registradas; no acredita cobertura total del universo. {r.lastSuccessfulAt ? "Última cobertura exitosa: "+artDate(r.lastSuccessfulAt)+" ART." : "Sin cobertura exitosa todavía."}{r.failed ? " Fallidas: "+r.failed+"." : ""}</p>
+          <ul className="news-scopes">{(status.news.research!.scopes||[]).filter(sc=>sc.flow===flow).map(sc=><li key={sc.scopeKind+sc.scopeKey}>{sc.scopeKey}: {sc.completed} de {sc.planned}{sc.latestCoveredEnd ? " · cubierto hasta "+artDate(sc.latestCoveredEnd)+" ART" : " · sin cobertura"}</li>)}</ul>
           <ul>{r.missing.map((m,i)=><li key={i}>{m.scopeKind}: {m.scopeKey} · {new Date(m.start).toISOString()} – {new Date(m.end).toISOString()} · {m.status}</li>)}</ul>
         </details>;
       })}
@@ -896,12 +931,13 @@ function NewsPanel({status, refresh}: {status:Status; refresh:()=>Promise<void>}
             {related.length ? <ul className="graph-relations">{related.map((e,i)=>{const incoming=e.to===node.id;const target=incoming?e.from:e.to;return <li key={i}>
               <button type="button" onClick={()=>select(target)}>{nodeName(target)}</button>
               <p>{incoming?"← ":"→ "}{e.label}</p>
+              <small>Vigencia: {e.validFrom??"Desconocida"} — {e.validTo??"Desconocida"} · Confirmación: {e.confirmation??"No determinada"}</small>
               <div className="graph-source-links">{sourceLinks(e.sources)}</div>
             </li>;})}</ul> : <p className="sub">Este nodo no tiene relaciones directas.</p>}
           </> : <p className="sub">Seleccioná un nodo del grafo para ver su detalle, relaciones y fuentes.</p>}
         </aside>
       </div>
-      <details><summary>Relaciones y fuentes ({g.edges.length})</summary><ul>{g.edges.map((e,i)=><li key={i}>{nodeName(e.from)} → {e.label} → {nodeName(e.to)} <span className="graph-source-links">{sourceLinks(e.sources)}</span></li>)}</ul><ol>{g.sources.map((source,i)=><li key={i}><a href={source.url} target="_blank" rel="noreferrer">{source.title}</a> · Publicación: {source.publishedAt??"Desconocida"}</li>)}</ol></details>
+      <details><summary>Relaciones y fuentes ({g.edges.length})</summary><ul>{g.edges.map((e,i)=><li key={i}>{nodeName(e.from)} → {e.label} → {nodeName(e.to)} <span className="graph-source-links">{sourceLinks(e.sources)}</span></li>)}</ul><ol>{g.sources.map((source,i)=><li key={i}><a href={source.url} target="_blank" rel="noreferrer">{source.title}</a> · Publicación: {source.publishedAt ? source.publishedAt+(source.publishedAtBasis==="declared"?" (declarada por la fuente)":"") : "Desconocida"}{source.otherPublishedAt?.length ? " · otras fechas declaradas: "+source.otherPublishedAt.join(", ") : ""}</li>)}</ol></details>
     </> : null}
   </section>;
 }

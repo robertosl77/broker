@@ -4,7 +4,8 @@ import json
 import os
 import time
 import uuid
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
+from datetime import time as clock_time
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -30,6 +31,7 @@ from .store import (
     news_attempts,
     news_graph_versions,
     news_startup_confirmations,
+    state as state_table,
     news_config,
     news_connections,
     news_platform,
@@ -960,26 +962,69 @@ def startup_coverage(c, account, scopes, start, end):
             "requiresConfirmation": bool(missing), "missing": missing}
 
 
-def startup_decision(db, account, session_day, scopes, start, end,
-                     decision=None, acknowledged_missing=None):
+def startup_interval(now):
+    """Jornada local y día anterior completo, que I-040 exige cubierto al iniciar."""
+    day = now.astimezone(ZONE).date()
+    start = datetime.combine(day - timedelta(days=1), clock_time.min, ZONE)
+    end = datetime.combine(day, clock_time.min, ZONE)
+    return day.isoformat(), int(start.timestamp() * 1000), int(end.timestamp() * 1000)
+
+
+def _startup_evaluate(c, account, session_day, scopes, start, end):
+    coverage = startup_coverage(c, account, scopes, start, end)
+    table = news_startup_confirmations
+    previous = c.execute(table.select().where(
+        table.c.account_id == account, table.c.session_day == session_day,
+    ).order_by(table.c.at.desc(), table.c.id.desc()).limit(1)).mappings().first()
+    inherited = (coverage["status"] == "partial" and previous is not None
+                 and previous["decision"] == "continue"
+                 and previous["missing"] == coverage["missing"])
+    return coverage, previous, inherited
+
+
+def _startup_view(coverage, previous, authorized, paused, session_day):
+    return {**coverage, "sessionDay": session_day, "authorized": authorized,
+            "requiresConfirmation": not authorized,
+            "decision": previous["decision"] if previous else None,
+            "manualPaused": paused,
+            "newsGateOpen": authorized and not paused}
+
+
+def startup_state(c, account, now):
+    """Lectura sin efectos para el panel; no registra ni levanta ninguna pausa."""
+    scopes = [("instrument", s) for s in research_universe()[1]]
+    session_day, start, end = startup_interval(now)
+    coverage, previous, inherited = _startup_evaluate(
+        c, account, session_day, scopes, start, end)
+    paused = bool(c.scalar(sa.select(state_table.c.paused).where(
+        state_table.c.account_id == account)))
+    return _startup_view(coverage, previous,
+                         coverage["status"] == "complete" or inherited,
+                         paused, session_day)
+
+
+def startup_decision(db, account, now, decision=None, acknowledged_missing=None):
     """Registrar una respuesta explícita y revalidar la brecha bajo bloqueo."""
+    scopes = [("instrument", s) for s in research_universe()[1]]
+    session_day, start, end = startup_interval(now)
     with exclusive(db, account) as (c, control):
-        coverage = startup_coverage(c, account, scopes, start, end)
-        table = news_startup_confirmations
-        previous = c.execute(table.select().where(
-            table.c.account_id == account, table.c.session_day == session_day,
-        ).order_by(table.c.at.desc(), table.c.id.desc()).limit(1)).mappings().first()
+        coverage, previous, inherited = _startup_evaluate(
+            c, account, session_day, scopes, start, end)
         missing = coverage["missing"]
+        table = news_startup_confirmations
+
         def record(value):
             c.execute(table.insert().values(
                 id=uuid.uuid4().hex, account_id=account, session_day=session_day,
                 at=time.time_ns() // 1_000_000, decision=value, missing=missing,
             ))
-            audit(c, account, "Noticias", f"I-040 {session_day}: {value}")
+            audit(c, account, "Noticias",
+                  f"I-040 {session_day}: {value}; {len(missing)} intervalo(s) sin cobertura")
+
         authorized = False
         if coverage["status"] == "complete":
             if previous and previous["decision"] != "recovered":
-                record("recovered")
+                record("recovered")  # se recuperó la cobertura: revalidar sin respuesta
             authorized = True
         elif coverage["status"] == "partial":
             if decision is not None:
@@ -989,13 +1034,14 @@ def startup_decision(db, account, session_day, scopes, start, end,
                     raise ValueError("La brecha cambió; requiere nueva confirmación")
                 record(decision)
                 authorized = decision == "continue"
-            elif previous:
-                authorized = (previous["decision"] == "continue"
-                              and previous["missing"] == missing)
-        return {**coverage, "authorized": authorized,
-                "requiresConfirmation": not authorized,
-                "manualPaused": control["paused"],
-                "newsGateOpen": authorized and not control["paused"]}
+            else:
+                authorized = inherited
+        if decision is not None:
+            previous = c.execute(table.select().where(
+                table.c.account_id == account, table.c.session_day == session_day,
+            ).order_by(table.c.at.desc(), table.c.id.desc()).limit(1)).mappings().first()
+        return _startup_view(coverage, previous, authorized,
+                             bool(control["paused"]), session_day)
 
 
 def news_step(c, account, now, run=None):
@@ -1098,6 +1144,7 @@ def public_state(c, account):
     return {
         "progress": progress,
         "research": research_progress(c, account),
+        "startup": startup_state(c, account, datetime.now(ZONE)),
         "configured": enabled,
         "graph": row["data"],
         "status": status,

@@ -64,6 +64,11 @@ def configured_client():
     )
 
 
+class StartupDecision(BaseModel):
+    decision: str = Field(pattern="^(continue|stop)$")
+    missing: list[dict]
+
+
 class Control(BaseModel):
     paused: StrictBool
     revision: int = Field(ge=0)
@@ -379,6 +384,24 @@ def create_app(db=None, verifier=verify):
             raise HTTPException(403) from None
         with db.connect() as c:
             return news.public_state(c, session[0])
+
+    @app.get("/api/news/startup")
+    def news_startup(session: Annotated[tuple[str, str], Depends(scoped_user)]):
+        with db.connect() as c:
+            return news.startup_state(c, session[0], datetime.now(ZONE))
+
+    @app.post("/api/news/startup")
+    def news_startup_decision(
+        body: StartupDecision,
+        session: Annotated[tuple[str, str], Depends(scoped_user)],
+    ):
+        # La respuesta vale solo para esta jornada y la brecha que se mostró.
+        try:
+            return news.startup_decision(
+                db, session[0], datetime.now(ZONE), body.decision, body.missing
+            )
+        except ValueError:
+            raise HTTPException(409) from None
 
     @app.get("/api/cut")
     def cut(
