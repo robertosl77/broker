@@ -143,3 +143,53 @@ def coverage_gaps(c, account, kind, key, start, end):
     if cursor < end:
         gaps.append((cursor, end))
     return gaps
+
+
+def research_progress(c, account, scopes=None):
+    """Avance sobre tareas planificadas, separado por flujo y ámbito."""
+    query = tasks.select().where(tasks.c.account_id == account)
+    if scopes is not None:
+        scopes = sorted(set(scopes))
+        query = query.where(sa.or_(
+            sa.false(),
+            *(sa.and_(tasks.c.scope_kind == kind, tasks.c.scope_key == key)
+              for kind, key in scopes),
+        ))
+    def empty():
+        return dict(planned=0, completed=0, pending=0, running=0,
+                    failed=0, lastSuccessfulAt=None, latestCoveredEnd=None,
+                    missing=[], percent=None)
+    totals = {flow: empty() for flow in ("historical", "incremental")}
+    groups = {}
+    for row in c.execute(query.order_by(tasks.c.window_start)).mappings():
+        flow = row["flow"]
+        key = (row["scope_kind"], row["scope_key"], flow)
+        group = groups.setdefault(key, empty())
+        completed = (row["status"] == "completed"
+                     and row["graph_version"] is not None
+                     and row["completed_at"] is not None)
+        status = "completed" if completed else (
+            row["status"] if row["status"] in ("pending", "running", "failed")
+            else "pending")
+        for bucket in (totals[flow], group):
+            bucket["planned"] += 1
+            bucket[status] += 1
+            if completed:
+                for field, value in (("lastSuccessfulAt", row["completed_at"]),
+                                     ("latestCoveredEnd", row["window_end"])):
+                    previous = bucket[field]
+                    bucket[field] = value if previous is None else max(previous, value)
+            else:
+                bucket["missing"].append(dict(
+                    scopeKind=row["scope_kind"], scopeKey=row["scope_key"],
+                    start=row["window_start"], end=row["window_end"],
+                    status=status,
+                ))
+    for bucket in (*totals.values(), *groups.values()):
+        if bucket["planned"]:
+            bucket["percent"] = 100 * bucket["completed"] / bucket["planned"]
+        bucket["remaining"] = bucket["planned"] - bucket["completed"]
+    return dict(flows=totals, scopes=[
+        dict(scopeKind=kind, scopeKey=key, flow=flow, **bucket)
+        for (kind, key, flow), bucket in sorted(groups.items())
+    ])
