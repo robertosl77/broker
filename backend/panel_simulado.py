@@ -83,7 +83,7 @@ def vista(c, run_id, config, data, decisiones):
             "symbol": o["symbol"], "at": o["created_stamp"][11:16], "side": LADO[o["side"]],
             "kind": MODALIDAD.get(o["kind"], o["kind"]),
             "target": o["limit_price"] if o["limit_price"] is not None else (ejec[0]["price"] if ejec else None),
-            "lot": f"L{o['lot_id']}" if o["lot_id"] else "—",
+            "lot": f"L{o['lot_id']}" if o["lot_id"] else "—",  # id interno; el panel muestra el número del par
             "fill": _hora_barra(ejec[-1]["bar"]) if o["state"] == "EJECUTADA" and ejec else None,
             "reason": motivos.get(o["decision_id"]) or "Sin motivo registrado.",
             "net": neto_orden.get(o["id"]),
@@ -94,7 +94,8 @@ def vista(c, run_id, config, data, decisiones):
     abierto = 0
     assets = []
     for a in data["assets"]:
-        held = [{"id": f"L{x['id']}", "cost": round(x["cost_remaining"] / x["qty_remaining"]), "qty": x["qty_remaining"]}
+        held = [{"id": f"L{x['id']}", "cost": round(x["cost_remaining"] / x["qty_remaining"]), "qty": x["qty_remaining"],
+                 "pair": numero.get(x["order_id"])}
                 for x in lotes if x["symbol"] == a["symbol"] and x["qty_remaining"] > 0]
         abierto += sum((ultimo.get(a["symbol"], 0) - x["cost"]) * x["qty"] for x in held)
         assets.append({**a, "lots": held})

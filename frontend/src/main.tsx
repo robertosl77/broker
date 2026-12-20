@@ -6,7 +6,7 @@ type Asset = {
   symbol: string;
   name: string;
   kind: string;
-  lots: { id: string; cost: number }[];
+  lots: { id: string; cost: number; qty?: number; pair?: number | null }[];
   prices: number[];
   preopen?: boolean;
   volume: number[];
@@ -518,7 +518,7 @@ function CutEvidence({ stamp, previous, symbol, cut, orders, latest }: { stamp: 
         {decided.length ? <ul className="cut-decisions">{decided.map((o) => {
           const i = slot(o), price = asset.prices[i], mean = asset.average[i];
           return <li key={orderKey(o)}>
-            <b>{o.side} {o.kind.toLowerCase()}</b> · Lote {o.lot} · {o.at} · {o.fill ? "ejecutada " + o.fill : orderState(o).toLowerCase()} · objetivo {money(o.target)}
+            <b>{o.side} {o.kind.toLowerCase()}</b> · Lote {o.pair ?? o.lot} · {o.at} · {o.fill ? "ejecutada " + o.fill : orderState(o).toLowerCase()} · objetivo {money(o.target)}
             <div>{o.reason}</div>
             <small>Evidencia: precio {money(price)}{mean === null || mean === undefined ? "" : " " + (price >= mean ? "por encima" : "por debajo") + " de la media de 5 barras (" + money(mean) + ")"}.</small>
           </li>;
@@ -620,7 +620,7 @@ function Panel({ data, status }: { data: Cut; status: Status }) {
             <span className="detail">
               {o.reason}
               <small>
-                Lote {o.lot} · {o.qty ?? 1} {(o.qty ?? 1) === 1 ? "unidad" : "unidades"} ·{" "}
+                Lote {o.pair ?? o.lot}{(() => { const l = a.lots.find((x) => x.id === o.lot); return l ? " · costo " + money(l.cost) : ""; })()} · {o.qty ?? 1} {(o.qty ?? 1) === 1 ? "unidad" : "unidades"} ·{" "}
                 {o.fill ? "Ejecución simulada " + o.fill : o.filled ? orderState(o) : "Sin ejecución"}{" "}
                 {o.net !== null ? "· Neto " + money(o.net) : ""}
               </small>
@@ -748,9 +748,9 @@ function Panel({ data, status }: { data: Cut; status: Status }) {
               <div className="sep">
                 <h3>Decisiones del día</h3>
                 <div className="sub">
-                  {a.lots
-                    .map((l) => "Lote " + l.id + " · Costo " + money(l.cost))
-                    .join(" / ") || "Sin lotes abiertos"}
+                  {a.lots.length
+                    ? a.lots.length + (a.lots.length === 1 ? " lote abierto" : " lotes abiertos") + ". Tocá una orden para ver su costo y su motivo."
+                    : "Sin lotes abiertos"}
                 </div>
                 {rows(specific)}
               </div>

@@ -472,7 +472,7 @@ body {
   font-size: 12px;
 }
 #bkr .event {
-  grid-template-columns: 48px 25px 1fr auto;
+  grid-template-columns: 48px 36px 1fr auto;
 }
 #bkr .detail {
   padding-bottom: 5px;
