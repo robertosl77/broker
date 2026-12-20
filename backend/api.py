@@ -516,17 +516,16 @@ def create_app(db=None, verifier=verify):
     ):
         account_id, _ = session
         with exclusive(db, account_id) as (c, row):
-            if row["revision"] != body.revision or (
-                not row["paused"] and active_run(c, account_id)
-            ):
+            if row["revision"] != body.revision:
                 raise HTTPException(409)
+            # decisión 76: cambiar la hora no exige pausar; la nueva rueda conserva la pausa o la marcha actual
             run = start(
                 c, account_id, clock_time.fromisoformat(body.clock), datetime.now(ZONE)
             )
             c.execute(
                 state.update()
                 .where(state.c.account_id == account_id)
-                .values(revision=row["revision"] + 1, paused=True)
+                .values(revision=row["revision"] + 1)
             )
         return {"runId": run["id"]}
 

@@ -1403,14 +1403,14 @@ function App() {
   }, [stamp, status?.accountContext, status?.simulation?.runId]);
   async function startSimulation(e: React.FormEvent) {
     e.preventDefault();
-    if (!status || busy || (!status.paused && status.simulation)) return;
+    if (!status || busy) return;
     lock(true);
     try {
       await api("simulation/start", {clock:startTime, revision:status.revision}, status.accountContext);
       await refresh();
     } catch {
       await refresh();
-      msg("No se pudo iniciar la rueda ficticia. Verificá la hora y la pausa.");
+      msg("No se pudo iniciar la rueda ficticia. Verificá la hora y volvé a intentar.");
     } finally { lock(false); }
   }
   async function action(exit = false, confirmedPause = false) {
@@ -1496,10 +1496,10 @@ function App() {
                 <button aria-expanded={expanded==="news"} onClick={()=>setExpanded(expanded==="news"?null:"news")}>Grafo de noticias <span className={"state-dot "+newsIndicator(status.news).cls} title={newsIndicator(status.news).text} role="img" aria-label={newsIndicator(status.news).text}/> ⌄</button>
               </div>
               {expanded==="clock" && mode==="simulation" && <form className="toolbar-content clock-controls" onSubmit={startSimulation}>
-                <label>Hora inicial <input type="time" required value={startTime} onChange={e=>setStartTime(e.target.value)} disabled={busy||(!status.paused&&!!status.simulation)}/></label>
-                <input aria-label="Desplazar hora inicial" type="range" min={0} max={1439} step={1} value={Number(startTime.slice(0,2))*60+Number(startTime.slice(3))} disabled={busy||(!status.paused&&!!status.simulation)} onChange={e=>{const m=Number(e.target.value);setStartTime(String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0"));}}/>
-                <button type="submit" disabled={busy||(!status.paused&&!!status.simulation)}>{status.simulation?"Nueva simulación":"Iniciar simulación"}</button>
-                <small>{!status.paused&&status.simulation?"Pausá Broker para iniciar otra rueda.":"Reloj 1:1 · Hora de Argentina"}</small>
+                <label>Hora inicial <input type="time" required value={startTime} onChange={e=>setStartTime(e.target.value)} disabled={busy}/></label>
+                <input aria-label="Desplazar hora inicial" type="range" min={0} max={1439} step={1} value={Number(startTime.slice(0,2))*60+Number(startTime.slice(3))} disabled={busy} onChange={e=>{const m=Number(e.target.value);setStartTime(String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0"));}}/>
+                <button type="submit" disabled={busy}>{status.simulation?"Nueva simulación":"Iniciar simulación"}</button>
+                <small>{busy?"Iniciando la rueda… con Ollama el primer corte puede tardar un minuto.":status.simulation?"Reemplaza la rueda actual y sigue "+(status.paused?"en pausa":"en marcha")+". Reloj 1:1 · Hora de Argentina":"Reloj 1:1 · Hora de Argentina"}</small>
               </form>}
               {expanded==="agenda" && <div className="toolbar-content"><Agenda key={mode} steps={mode==="real"?status.realAgenda:status.agenda} real={mode==="real"}/></div>}
               {expanded==="settings" && <div className="toolbar-content"><SettingsPanel key={status.accountContext} context={status.accountContext}/></div>}

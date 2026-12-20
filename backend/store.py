@@ -95,12 +95,17 @@ def connect():
         or "sqlite:///"
         + (Path(__file__).resolve().parents[1] / "broker-demo.db").as_posix()
     )
-    db = sa.create_engine(url, pool_pre_ping=True)
+    # SQLite bloquea toda la base mientras un corte escribe; un corte con Ollama puede tardar más de un minuto.
+    # WAL deja leer durante ese tiempo y la espera larga evita «database is locked» en las escrituras (decisión 76).
+    args = {"timeout": 180} if url.startswith("sqlite") else {}
+    db = sa.create_engine(url, pool_pre_ping=True, connect_args=args)
     if db.dialect.name == "sqlite":
 
         @sa.event.listens_for(db, "connect")
         def foreign_keys(connection, _):
             connection.execute("PRAGMA foreign_keys=ON")
+            if ":memory:" not in url and url not in ("sqlite://", "sqlite:///"):
+                connection.execute("PRAGMA journal_mode=WAL")
 
     return db
 
