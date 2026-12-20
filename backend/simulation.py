@@ -136,7 +136,7 @@ def store_cut(c, run, now):
     data = snapshot(stamp, scripted=False)
     c.execute(sim_cuts.insert().values(run_id=run["id"], stamp=stamp, data=data))
     decisiones = cycle.run_cut(c, run["account_id"], stamp, data, strategies.active(c), run_id=run["id"])
-    vista = panel_simulado.vista(c, run["id"], settings.values(c), data, decisiones)
+    vista = panel_simulado.vista(c, run["id"], settings.values(c, run["account_id"]), data, decisiones)
     vista["cutSummary"] = cycle.resumen(decisiones, None) | {"omitidos": omitidos}
     # historial de decisiones de la rueda, para marcarlas en el gráfico sin abrir cada corte
     anterior = (c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp == previo))
@@ -144,6 +144,48 @@ def store_cut(c, run, now):
     vista["dayDecisions"] = anterior.get("dayDecisions", []) + [{**d, "stamp": stamp[11:]} for d in vista["decisions"]]
     c.execute(sim_cuts.update().where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp == stamp).values(data=vista))
     return True
+
+
+def corte_pendiente(c, run, real_now):
+    """Hora del corte que `advance` analizaría ahora, o None si no hay ninguno por analizar."""
+    now = virtual_now(run, real_now)
+    if not in_window(now):
+        return None
+    stamp = now.replace(minute=now.minute // 10 * 10, second=0, microsecond=0).strftime("%Y-%m-%d %H:%M")
+    existe = c.scalar(sa.select(sim_cuts.c.stamp).where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp >= stamp))
+    return None if existe else stamp
+
+
+def precalcular(db, account_id, stamp, run_id=None):
+    """Interpreta con Ollama las proyecciones del corte ANTES de abrir la transacción (decisión 77).
+
+    Con SQLite la transacción del corte bloquea toda la base; con Ollama cada consulta tarda decenas de segundos.
+    Solo lee la base. Devuelve {clave: (salida, motivo, código)} para `proyector.PRECALCULADAS`. Las ventas que
+    surjan de ejecuciones del propio corte (no previstas acá) se interpretan en el momento, como antes."""
+    from .nivel2 import proyector
+    from .simulation_inputs import ZONA, datos_nivel1, mercado_abierto
+    from .store import sim_lots, sim_orders
+    with db.connect() as c:
+        config = settings.values(c, account_id)
+        if config.get("nivel2.interprete") != "ollama" or not stamp or not mercado_abierto(stamp):
+            return {}
+        estrategia = strategies.active(c)
+        # ventas: lotes abiertos y también compras pendientes, que pueden ejecutarse al empezar el corte
+        con_lotes = (set(c.scalars(sa.select(sim_lots.c.symbol).where(
+            sim_lots.c.run_id == run_id, sim_lots.c.qty_remaining > 0)))
+            | set(c.scalars(sa.select(sim_orders.c.symbol).where(
+                sim_orders.c.run_id == run_id, sim_orders.c.side == "COMPRA",
+                sim_orders.c.state.in_(("PENDIENTE", "PARCIAL")))))) if run_id else set()
+    corte = f"{stamp[:10]}T{stamp[11:]}:00{ZONA}"
+    cache = {}
+    for asset in snapshot(stamp, scripted=False)["assets"]:
+        datos = datos_nivel1(asset, stamp)
+        for intencion in (("VENTA",) if asset["symbol"] in con_lotes else ()) + ("COMPRA",):
+            solicitud = {"intencion": intencion, "horizonte": "INTRADIA", "corte": corte,
+                         "instrumento": {"simbolo": asset["symbol"], "moneda": "ARS"}, "datos": datos,
+                         "estrategia": estrategia}
+            cache[proyector.clave(solicitud)] = proyector.calcular(solicitud, config)
+    return cache
 
 
 def cortes_omitidos(previo, stamp):

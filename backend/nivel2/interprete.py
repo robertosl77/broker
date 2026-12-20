@@ -44,7 +44,7 @@ INTERPRETES = {NOMBRE_PRUEBA: (prueba, VERSION_PRUEBA)}
 
 NOMBRE_OLLAMA, VERSION_OLLAMA = "ollama", "1"
 
-_PUNTO = {"type": "object", "properties": {"hora": {"type": "string"}, "precio": {"type": ["integer", "null"]},
+_PUNTO = {"type": "object", "properties": {"hora": {"type": "string"}, "precio": {"type": ["number", "null"]},
                                             "tipo": {"type": "string"}}, "required": ["hora", "precio", "tipo"]}
 ESQUEMA = {
     "type": "object",
@@ -55,7 +55,7 @@ ESQUEMA = {
             "id": {"type": "string"}, "principal": {"type": "boolean"},
             "direccion": {"type": "string", "enum": ["ALCISTA", "BAJISTA", "NEUTRA", "INDETERMINADA"]},
             "recorrido_temporal": {"type": "array", "items": _PUNTO},
-            "objetivo_precio": {"type": ["integer", "null"]}, "momento_objetivo": {"type": ["string", "null"]},
+            "objetivo_precio": {"type": ["number", "null"]}, "momento_objetivo": {"type": ["string", "null"]},
             "incertidumbre": {"type": "string"},
             "fundamentos": {"type": "array", "items": {"type": "string"}},
             "invalidacion": {"type": "array", "items": {"type": "string"}}},
@@ -69,7 +69,8 @@ SISTEMA = """Sos el proyector (nivel 2) de Broker, un sistema de análisis intra
 Interpretás resultados de técnicas ya calculadas por Python y la curva intradiaria reciente, y proyectás el
 recorrido probable del precio hasta el cierre de la rueda (16:30, hora de Buenos Aires).
 Reglas obligatorias:
-- Todos los precios son ENTEROS EN CENTAVOS de peso, igual que en los datos (12345 = $123,45).
+- Todos los precios están en PESOS, con hasta dos decimales (por ejemplo 1220.5). Respondé en la misma unidad
+  y con la misma cantidad de cifras que el último precio: si el último es 36214.54, un objetivo cercano es 36300.
 - Intención COMPRA: el objetivo_precio es el MÍNIMO futuro defendible del tramo que queda. Intención VENTA: el
   MÁXIMO futuro defendible. No combines extremos de escenarios distintos.
 - Exactamente un escenario con principal=true. Agregá alternativas solo si están sustentadas.
@@ -82,9 +83,32 @@ Reglas obligatorias:
 Respondé SOLO el objeto JSON pedido."""
 
 
+# Broker trabaja en centavos; al modelo se le habla en pesos porque con números de siete cifras se come dígitos
+# (visto con YPFD: 3.600.000 centavos → objetivo 362.500). Se convierte a la ida y a la vuelta.
+CLAVES_PRECIO = {"precio", "valor", "ultimo", "c", "objetivo_precio"}
+
+
+def a_pesos(x, clave=None):
+    if isinstance(x, dict):
+        return {k: a_pesos(v, k) for k, v in x.items()}
+    if isinstance(x, list):
+        return [a_pesos(v, clave) for v in x]
+    if clave in CLAVES_PRECIO and isinstance(x, int) and not isinstance(x, bool):
+        return x / 100
+    return x
+
+
+def a_centavos(x):
+    if isinstance(x, bool) or x is None:
+        return x
+    if isinstance(x, (int, float)):
+        return round(x * 100)
+    return x
+
+
 def _barras_recientes(datos, cantidad=36):
     barras = ((datos or {}).get("intradiaria") or {}).get("barras") or []
-    return [{"hora": b["t"][11:16], "precio": b["c"], "volumen": b.get("v")} for b in barras[-cantidad:]]
+    return [{"hora": b["t"][11:16], "precio": b["c"] / 100, "volumen": b.get("v")} for b in barras[-cantidad:]]
 
 
 def ollama(entrada, *, chat=None):
@@ -100,8 +124,8 @@ def ollama(entrada, *, chat=None):
     if reglas:
         sistema += "\nReglas de la estrategia vigente:\n" + "\n".join("- " + r for r in reglas)
     usuario = {"intencion": entrada["intencion"], "horizonte": entrada["horizonte"], "corte": entrada["corte"],
-               "instrumento": entrada["instrumento"], "ultimo": entrada["ultimo"],
-               "tecnicas": [{"tecnica": t["tecnica"], "marco": t["marco"], "resultado": t["resultado"]}
+               "instrumento": entrada["instrumento"], "ultimo": a_pesos(entrada["ultimo"]),
+               "tecnicas": [{"tecnica": t["tecnica"], "marco": t["marco"], "resultado": a_pesos(t["resultado"])}
                             for t in entrada["tecnicas"]],
                "curva_intradiaria_reciente": _barras_recientes(entrada.get("datos"))}
     salida, meta = chat(entrada["config"], sistema, usuario, ESQUEMA)
@@ -112,6 +136,10 @@ def ollama(entrada, *, chat=None):
         if not isinstance(e, dict):
             continue
         e.setdefault("referencias_evidencia", [{"tecnica": t["tecnica"], "marco": t["marco"]} for t in entrada["tecnicas"]])
+        e["objetivo_precio"] = a_centavos(e.get("objetivo_precio"))
+        for punto in e.get("recorrido_temporal") or []:
+            if isinstance(punto, dict):
+                punto["precio"] = a_centavos(punto.get("precio"))
         objetivo = e.get("objetivo_precio")
         # un objetivo a más de la mitad o el doble del precio casi seguro confunde pesos con centavos
         if isinstance(objetivo, int) and not isinstance(objetivo, bool) and not (ultimo / 2 <= objetivo <= ultimo * 2):

@@ -10,8 +10,8 @@ import time
 
 import sqlalchemy as sa
 
+from .store import account_settings, transaction
 from .store import settings as table
-from .store import transaction
 
 # clave, texto, unidad, tipo, valor inicial, ayuda
 DEFINITIONS = [
@@ -40,6 +40,13 @@ DEFINITIONS = [
      "ESTIMADO. Cuánto texto entra en cada consulta (técnicas, curva y reglas). Más contexto usa más memoria de video."),
 ]
 BY_KEY = {d[0]: d for d in DEFINITIONS}
+# decisión 78: lo que cada usuario decide para su operación. El resto es del sistema: solo el dueño
+# (administrador) lo ve y lo cambia, y rige para todos.
+USUARIO = ("nivel3.cantidad_maxima_compra", "nivel3.horizonte_intradia", "simulador.capital_inicial")
+
+
+def scope(key):
+    return "usuario" if key in USUARIO else "sistema"
 
 
 def _coerce(kind, value):
@@ -72,29 +79,43 @@ def _coerce(kind, value):
     raise ValueError("Tipo desconocido.")
 
 
-def values(c):
+def values(c, account_id=None):
+    """Parámetros vigentes. Con `account_id`, las preferencias de ese usuario reemplazan a las generales."""
     saved = {r.key: r.value for r in c.execute(sa.select(table.c.key, table.c.value))}
+    if account_id:
+        saved.update({r.key: r.value for r in c.execute(sa.select(account_settings.c.key, account_settings.c.value).where(
+            account_settings.c.account_id == account_id, account_settings.c.key.in_(USUARIO)))})
     return {key: saved[key] if key in saved else default for key, _, _, _, default, _ in DEFINITIONS}
 
 
-def get(c, key):
+def get(c, key, account_id=None):
     if key not in BY_KEY:
         raise KeyError(key)
-    return values(c)[key]
+    return values(c, account_id)[key]
 
 
-def state(c):
-    current = values(c)
-    return [{"key": k, "label": label, "unit": unit, "type": kind, "value": current[k],
-             "default": default, "help": help_} for k, label, unit, kind, default, help_ in DEFINITIONS]
+def state(c, account_id=None, admin=False):
+    """Lo que ve cada uno: el dueño, todo; un usuario común, solo sus preferencias."""
+    current = values(c, account_id)
+    return [{"key": k, "label": label, "unit": unit, "type": kind, "value": current[k], "scope": scope(k),
+             "default": default, "help": help_} for k, label, unit, kind, default, help_ in DEFINITIONS
+            if admin or scope(k) == "usuario"]
 
 
 def save(db, account, key, value, is_admin):
-    """Solo el administrador. `value=None` deja el parámetro sin definir."""
+    """Sistema: solo el administrador. Preferencia de usuario: cada uno la suya. `None` = sin definir."""
     if key not in BY_KEY:
         raise KeyError(key)
     value = _coerce(BY_KEY[key][3], value)
     now = time.time_ns() // 1_000_000
+    if scope(key) == "usuario":
+        with transaction(db) as c:
+            updated = c.execute(account_settings.update().where(
+                account_settings.c.account_id == account, account_settings.c.key == key).values(
+                value=value, updated_at=now)).rowcount
+            if not updated:
+                c.execute(account_settings.insert().values(account_id=account, key=key, value=value, updated_at=now))
+        return value
     with transaction(db) as c:
         if not is_admin(c, account):
             raise PermissionError

@@ -21,14 +21,16 @@ def run_cut(c, account_id, stamp, snapshot, strategy, mode="simulacion", run_id=
     day, clock = stamp.split()
     corte = f"{day}T{clock}:00{ZONA}"
     assets = snapshot["assets"]
-    config = settings.values(c)
+    config = settings.values(c, account_id)
     abierto = mercado_abierto(stamp)
     if run_id:
         simulado.procesar(c, account_id, run_id, stamp, {a["symbol"]: (a["prices"], a["volume"]) for a in assets}, config)
     carteras = {a["symbol"]: simulado.cartera(c, run_id, a["symbol"], config, abierto) if run_id
                 else {"saldo_disponible": snapshot["available"], "lotes": [], "mercado_abierto": abierto}
                 for a in assets}
-    pasos = [("VENTA", a) for a in assets if carteras[a["symbol"]]["lotes"]] + [("COMPRA", a) for a in assets]
+    # fuera de la ventana no se evalúan nuevas operaciones (orquestador §1); igual se ejecuta y se vence lo pendiente
+    pasos = ([("VENTA", a) for a in assets if carteras[a["symbol"]]["lotes"]] + [("COMPRA", a) for a in assets]
+             if abierto else [])
     datos = {a["symbol"]: datos_nivel1(a, stamp) for a in assets}
     decisiones = []
     for intencion, asset in pasos:

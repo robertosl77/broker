@@ -384,6 +384,15 @@ settings = sa.Table(
     sa.Column("updated_at", sa.BigInteger, nullable=False),
     sa.Column("updated_by", sa.ForeignKey(accounts.c.id), nullable=False),
 )
+# preferencias de operación de cada usuario (decisión 78); los parámetros del sistema siguen en broker_settings
+account_settings = sa.Table(
+    "broker_account_settings",
+    meta,
+    sa.Column("account_id", sa.ForeignKey(accounts.c.id), primary_key=True),
+    sa.Column("key", sa.String(80), primary_key=True),
+    sa.Column("value", sa.JSON().with_variant(JSONB, "postgresql"), nullable=True),
+    sa.Column("updated_at", sa.BigInteger, nullable=False),
+)
 strategy_terms = sa.Table(
     "broker_strategy_terms",
     meta,

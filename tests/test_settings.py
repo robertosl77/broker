@@ -26,7 +26,18 @@ def test_los_valores_iniciales_son_los_acordados_y_lo_no_definido_queda_vacio(se
 def test_solo_el_administrador_cambia_y_se_validan_los_tipos(setup, monkeypatch):
     db, account, provider, api = setup
     monkeypatch.setenv("BROKER_AI_ADMIN_EMAILS", "nobody@example.test")
-    assert api.post("/api/settings", json={"key": "nivel3.cantidad_maxima_compra", "value": 2}).status_code == 403
+    # decisión 78: un usuario común no cambia (ni ve) parámetros del sistema, pero sí sus preferencias
+    assert api.post("/api/settings", json={"key": "nivel3.comision_compra_pct", "value": 1}).status_code == 403
+    assert api.post("/api/settings", json={"key": "ollama.modelo", "value": "x"}).status_code == 403
+    visto = by_key(api.get("/api/settings").json())
+    assert "ollama.url" not in visto and "nivel3.comision_compra_pct" not in visto
+    assert set(visto) == {"nivel3.cantidad_maxima_compra", "nivel3.horizonte_intradia", "simulador.capital_inicial"}
+    propio = api.post("/api/settings", json={"key": "nivel3.cantidad_maxima_compra", "value": 3}).json()
+    assert by_key(propio)["nivel3.cantidad_maxima_compra"]["value"] == 3
+    with db.connect() as c:
+        from backend import settings as st
+        assert st.values(c, account)["nivel3.cantidad_maxima_compra"] == 3
+        assert st.values(c)["nivel3.cantidad_maxima_compra"] == 1  # no cambia la de los demás
     monkeypatch.setenv("BROKER_AI_ADMIN_EMAILS", "approved@example.test")
     assert api.post("/api/settings", json={"key": "nada", "value": 1}).status_code == 404
     assert api.post("/api/settings", json={"key": "nivel3.cantidad_maxima_compra", "value": -5}).status_code == 400

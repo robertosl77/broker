@@ -24,7 +24,8 @@ from requests.exceptions import RequestException
 
 from . import news, settings, strategies, version
 from .news_providers import list_models
-from .simulation import active_run, agenda, in_window, start, virtual_now
+from .nivel2.proyector import PRECALCULADAS
+from .simulation import active_run, agenda, in_window, precalcular, start, virtual_now
 from .store import (
     accounts,
     audit,
@@ -376,7 +377,8 @@ def create_app(db=None, verifier=verify):
     @app.get("/api/settings")
     def settings_state(session: Annotated[tuple[str, str], Depends(scoped_user)]):
         with db.connect() as c:
-            return {"items": settings.state(c), "admin": news.is_admin(c, session[0])}
+            admin = news.is_admin(c, session[0])
+            return {"items": settings.state(c, session[0], admin), "admin": admin}
 
     @app.post("/api/settings")
     def settings_save(
@@ -391,7 +393,8 @@ def create_app(db=None, verifier=verify):
         except ValueError as e:
             raise HTTPException(400, str(e)) from None
         with db.connect() as c:
-            return {"items": settings.state(c), "admin": True}
+            admin = news.is_admin(c, session[0])
+            return {"items": settings.state(c, session[0], admin), "admin": admin}
 
     @app.get("/api/strategies")
     def strategies_state(session: Annotated[tuple[str, str], Depends(scoped_user)]):
@@ -515,18 +518,24 @@ def create_app(db=None, verifier=verify):
         body: SimulationStart, session: Annotated[tuple[str, str], Depends(scoped_user)]
     ):
         account_id, _ = session
-        with exclusive(db, account_id) as (c, row):
-            if row["revision"] != body.revision:
-                raise HTTPException(409)
-            # decisión 76: cambiar la hora no exige pausar; la nueva rueda conserva la pausa o la marcha actual
-            run = start(
-                c, account_id, clock_time.fromisoformat(body.clock), datetime.now(ZONE)
-            )
-            c.execute(
-                state.update()
-                .where(state.c.account_id == account_id)
-                .values(revision=row["revision"] + 1)
-            )
+        real = datetime.now(ZONE)
+        hour = clock_time.fromisoformat(body.clock)
+        # decisión 77: con Ollama, el primer corte se interpreta antes de bloquear la base
+        stamp = datetime.combine(real.date(), hour, ZONE).strftime("%Y-%m-%d %H:%M")
+        token = PRECALCULADAS.set(precalcular(db, account_id, stamp))
+        try:
+            with exclusive(db, account_id) as (c, row):
+                if row["revision"] != body.revision:
+                    raise HTTPException(409)
+                # decisión 76: cambiar la hora no exige pausar; la nueva rueda conserva la pausa o la marcha
+                run = start(c, account_id, hour, real)
+                c.execute(
+                    state.update()
+                    .where(state.c.account_id == account_id)
+                    .values(revision=row["revision"] + 1)
+                )
+        finally:
+            PRECALCULADAS.reset(token)
         return {"runId": run["id"]}
 
     @app.post("/api/control")

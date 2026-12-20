@@ -23,8 +23,8 @@ def acc(db):
 
 
 def usar_ollama(db, acc, monkeypatch, respuesta):
-    monkeypatch.setattr(settings, "values", lambda c, _v=settings.values: {
-        **_v(c), "nivel2.interprete": "ollama", "ollama.modelo": "modelo-prueba"})
+    monkeypatch.setattr(settings, "values", lambda c, account_id=None, _v=settings.values: {
+        **_v(c, account_id), "nivel2.interprete": "ollama", "ollama.modelo": "modelo-prueba"})
     llamadas = []
 
     def chat(config, sistema, usuario, esquema):
@@ -36,9 +36,10 @@ def usar_ollama(db, acc, monkeypatch, respuesta):
     return llamadas
 
 
-def escenario(objetivo=1050, **extra):
+def escenario(objetivo=10.5, **extra):
+    """Como responde el modelo: en pesos (1000 centavos = 10 pesos)."""
     return {"id": "p", "principal": True, "direccion": "ALCISTA",
-            "recorrido_temporal": [{"hora": CORTE, "precio": 1000, "tipo": "CORTE"}],
+            "recorrido_temporal": [{"hora": CORTE, "precio": 10.0, "tipo": "CORTE"}],
             "objetivo_precio": objetivo, "momento_objetivo": None, "incertidumbre": "media",
             "fundamentos": ["medias móviles"], "invalidacion": ["cierre bajo 950"], **extra}
 
@@ -61,8 +62,10 @@ def test_proyeccion_con_ollama_cumple_el_contrato_y_deja_tiempos(db, acc, monkey
     assert r["escenarios"][0]["objetivo_precio"] == 1050 and r["escenarios"][0]["referencias_evidencia"]
     assert reg["detail"]["ollama"]["segundos"] == 1.5
     _, sistema, usuario, esquema = llamadas[0]
-    assert "CENTAVOS" in sistema and "Sin objetivo defendible" in sistema  # reglas de Murphy (PR3) incluidas
+    assert "PESOS" in sistema and "Sin objetivo defendible" in sistema  # reglas de Murphy (PR3) incluidas
     assert usuario["intencion"] == "COMPRA" and usuario["tecnicas"] and esquema["required"]
+    assert usuario["ultimo"]["precio"] == 10.0  # al modelo se le habla en pesos
+    assert r["escenarios"][0]["recorrido_temporal"][0]["precio"] == 1000  # y vuelve a centavos
 
 
 def test_falla_de_ollama_es_incidencia_critica(db, acc, monkeypatch):
@@ -74,7 +77,7 @@ def test_falla_de_ollama_es_incidencia_critica(db, acc, monkeypatch):
 
 
 def test_objetivo_en_pesos_en_vez_de_centavos_se_rechaza(db, acc, monkeypatch):
-    usar_ollama(db, acc, monkeypatch, {"estado": "COMPLETO", "motivo": None, "escenarios": [escenario(objetivo=10)]})
+    usar_ollama(db, acc, monkeypatch, {"estado": "COMPLETO", "motivo": None, "escenarios": [escenario(objetivo=1)]})
     with db.begin() as c:
         r = proyectar(c, acc, solicitud(datos(cierres(), ultimo=1000)), day="2026-12-18", mode="simulacion")
     assert r["estado"] == "ERROR" and "unidades" in r["motivo"]
@@ -144,3 +147,43 @@ def test_modelo_sin_razonamiento_reintenta_una_vez_sin_think():
         return Respuesta(200, {"message": {"content": "{}"}})
     out, _ = ollama_cliente.chat(config, "s", {}, {}, post=post)
     assert out == {} and len(cuerpos) == 2 and "think" not in cuerpos[1]
+
+
+def test_las_consultas_a_ollama_se_hacen_antes_de_bloquear_la_base(db, acc, monkeypatch):
+    """Decisión 77: con SQLite la transacción del corte bloquea la base; Ollama tarda. Se precalcula antes."""
+    from datetime import datetime, time
+
+    from backend import simulation
+    from backend.nivel2.proyector import PRECALCULADAS
+    from backend.store import state
+    from backend.worker import ZONE, preparar, tick
+
+    llamadas = usar_ollama(db, acc, monkeypatch, None)
+    def chat(config, sistema, usuario, esquema):
+        llamadas.append(usuario["instrumento"]["simbolo"])
+        p = usuario["ultimo"]["precio"]
+        return ({"estado": "COMPLETO", "motivo": None, "escenarios": [escenario(objetivo=p * 1.01)]},
+                {"modelo": "m", "segundos": 1, "tokens": {}})
+    monkeypatch.setattr(ollama_cliente, "chat", chat)
+    real = datetime(2026, 12, 18, 13, 0, tzinfo=ZONE)
+    cache = simulation.precalcular(db, acc, "2026-12-18 10:30")
+    assert len(cache) == 5 and len(llamadas) == 5
+    token = PRECALCULADAS.set(cache)
+    try:
+        with db.begin() as c:
+            simulation.start(c, acc, time(10, 30), real, day=datetime(2026, 12, 18).date())
+            c.execute(state.insert().values(account_id=acc, paused=False, revision=0))
+    finally:
+        PRECALCULADAS.reset(token)
+    assert len(llamadas) == 5  # dentro de la transacción no se consultó a Ollama
+    # el motor: prepara el corte siguiente fuera de la transacción y lo usa en tick
+    later = datetime(2026, 12, 18, 13, 10, tzinfo=ZONE)
+    preparado = preparar(db, later, acc)
+    antes = len(llamadas)
+    assert preparado and antes > 5
+    token = PRECALCULADAS.set(preparado)
+    try:
+        tick(db, later, acc)
+    finally:
+        PRECALCULADAS.reset(token)
+    assert len(llamadas) == antes  # el corte usó lo precalculado: ninguna consulta con la base bloqueada

@@ -7,8 +7,11 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
+import sqlalchemy as sa
+
 from .news import run_due, startup_authorized
-from .simulation import active_run, advance
+from .nivel2.proyector import PRECALCULADAS
+from .simulation import active_run, advance, corte_pendiente, precalcular
 from .store import accounts, connect, exclusive, state
 
 logger = logging.getLogger(__name__)
@@ -28,6 +31,17 @@ def slot(now):
     if not 630 <= minute < 990:
         return None
     return local.replace(minute=local.minute // 10 * 10).strftime("%Y-%m-%d %H:%M")
+
+
+def preparar(db, now, account_id, news_gate=None):
+    """Antes de bloquear la base: si toca un corte, interpreta con Ollama sus proyecciones (decisión 77)."""
+    if news_gate is False:
+        return {}
+    with db.connect() as c:
+        run = active_run(c, account_id)
+        paused = c.scalar(sa.select(state.c.paused).where(state.c.account_id == account_id))
+        stamp = corte_pendiente(c, run, now) if run and not paused else None
+    return precalcular(db, account_id, stamp, run["id"]) if stamp else {}
 
 
 def tick(db, now, account_id, news_gate=None):
@@ -60,7 +74,11 @@ def run():
                 try:
                     with db.connect() as c:
                         gate = startup_authorized(c, account_id, now)
-                    tick(db, now, account_id, news_gate=gate)
+                    token = PRECALCULADAS.set(preparar(db, now, account_id, news_gate=gate))
+                    try:
+                        tick(db, now, account_id, news_gate=gate)
+                    finally:
+                        PRECALCULADAS.reset(token)
                     if account_id not in jobs or jobs[account_id].done():
                         if account_id in jobs:
                             jobs[account_id].result()

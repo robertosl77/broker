@@ -1091,7 +1091,7 @@ function ScheduleNotice({schedule, canManage, context, refresh}: {schedule:NewsS
   </div>;
 }
 
-type SettingItem = {key:string;label:string;unit:string;type:string;value:number|boolean|string|null;default:number|boolean|string|null;help:string};
+type SettingItem = {key:string;label:string;unit:string;type:string;scope?:"sistema"|"usuario";value:number|boolean|string|null;default:number|boolean|string|null;help:string};
 function SettingRow({item, admin, context, onSaved}: {item:SettingItem; admin:boolean; context:string; onSaved:(items:SettingItem[])=>void}) {
   const show = (v:SettingItem["value"]) => v===null ? "" : typeof v==="boolean" ? (v?"si":"no") : String(v);
   const [text, setText] = useState(show(item.value));
@@ -1132,9 +1132,14 @@ function SettingsPanel({context}: {context:string}) {
   useEffect(()=>{ api<{items:SettingItem[];admin:boolean}>("settings", undefined, context).then(setData).catch(()=>setError("No se pudieron leer los parámetros.")); },[context]);
   if (!data) return <p>{error || "Cargando parámetros…"}</p>;
   return <div className="settings-panel" aria-label="Parámetros de funcionamiento">
-    <b>Parámetros de funcionamiento</b>
-    <small>{data.admin ? "Los cambios rigen desde el próximo corte." : "Solo el administrador puede cambiarlos."} Si un parámetro obligatorio está sin definir, Broker no opera con él.</small>
-    <ul>{data.items.map(i=><SettingRow key={i.key} item={i} admin={data.admin} context={context} onSaved={items=>setData({...data, items})}/>)}</ul>
+    <b>Mis preferencias de operación</b>
+    <small>Rigen solo para tu cuenta desde el próximo corte. Si un parámetro obligatorio está sin definir, Broker no opera con él.</small>
+    <ul>{data.items.filter(i=>i.scope==="usuario").map(i=><SettingRow key={i.key} item={i} admin={true} context={context} onSaved={items=>setData({...data, items})}/>)}</ul>
+    {data.admin && <>
+      <b>Sistema · solo el dueño de la aplicación</b>
+      <small>Rigen para todos los usuarios. Los demás no ven esta sección.</small>
+      <ul>{data.items.filter(i=>i.scope!=="usuario").map(i=><SettingRow key={i.key} item={i} admin={true} context={context} onSaved={items=>setData({...data, items})}/>)}</ul>
+    </>}
   </div>;
 }
 
