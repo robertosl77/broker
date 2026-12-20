@@ -780,7 +780,7 @@ function App() {
     [busy, lock] = useState(false);
   const [pendingPause, setPendingPause] = useState<{accountContext: string; revision: number}>();
   const [mode, setMode] = useState<"simulation" | "real">("simulation");
-  const [expanded, setExpanded] = useState<"clock"|"status"|"agenda"|"news"|null>(null);
+  const [expanded, setExpanded] = useState<"clock"|"agenda"|"news"|null>(null);
   const [startTime, setStartTime] = useState("10:00");
   const latest = useRef("");
   const runContext = useRef("");
@@ -939,10 +939,13 @@ function App() {
             <div className="session-toolbar panel">
               <div className="toolbar-line">
                 {mode === "simulation" ? <button aria-expanded={expanded==="clock"} onClick={()=>setExpanded(expanded==="clock"?null:"clock")}><span>Hora simulada</span> <SimulationClock simulation={status.simulation}/> <span>⌄</span></button> : <RealClock epoch={status.realEpoch}/>}
-                <button aria-expanded={expanded==="status"} onClick={()=>setExpanded(expanded==="status"?null:"status")}><span className={"state-dot "+(status.online?"connected":"")}/> {mode==="real"?"IOL desconectado":status.paused?"En pausa":"Agenda habilitada"} ⌄</button>
+                {mode === "simulation" && <button type="button" disabled={busy} className="status broker-control" data-state={status.paused?"paused":status.online?"enabled":"offline"}
+                  aria-label={status.paused?"Reanudar Broker":"Pausar Broker"} aria-describedby="broker-control-state" onClick={()=>action()}>
+                  <span id="broker-control-state" className="broker-control-state"><span className="state-dot" aria-hidden="true"/>{status.paused?"En pausa":status.online?"Habilitado":"Habilitado · Sin señal"}</span>
+                  <span className="broker-control-action"><span aria-hidden="true" className={status.paused?"control-play":"control-pause"}/>{status.paused?"Reanudar":"Pausar"}</span>
+                </button>}
                 <button aria-expanded={expanded==="agenda"} onClick={()=>setExpanded(expanded==="agenda"?null:"agenda")}>Agenda <span className="toolbar-summary">{latestStep ? latestStep.label+" · "+(latestStep.actual||latestStep.planned) : "Sin eventos"} · {agendaSteps.filter(x=>x.status==="warning"||x.status==="error").length} incid.</span> ⌄</button>
                 <button aria-expanded={expanded==="news"} onClick={()=>setExpanded(expanded==="news"?null:"news")}>Grafo de noticias <span className={"state-dot "+(status.news.status==="ok"?"connected":status.news.status==="warning"?"incident":"")}/> ⌄</button>
-                {mode==="simulation" && <button disabled={busy} className="end status" onClick={()=>action()}>{status.paused?"Reanudar Broker":"Pausar Broker"}</button>}
               </div>
               {expanded==="clock" && mode==="simulation" && <form className="toolbar-content clock-controls" onSubmit={startSimulation}>
                 <label>Hora inicial <input type="time" required value={startTime} onChange={e=>setStartTime(e.target.value)} disabled={busy||(!status.paused&&!!status.simulation)}/></label>
@@ -950,7 +953,6 @@ function App() {
                 <button type="submit" disabled={busy||(!status.paused&&!!status.simulation)}>{status.simulation?"Nueva simulación":"Iniciar simulación"}</button>
                 <small>{!status.paused&&status.simulation?"Pausá Broker para iniciar otra rueda.":"Reloj 1:1 · Hora de Argentina"}</small>
               </form>}
-              {expanded==="status" && <div className="toolbar-content sub">{status.online?"Motor conectado":"Sin señal del motor"} · {mode==="real"?"IOL y calendario real pendientes de integración.":status.inWindow?"En horario de prueba":"Fuera de horario"}{mode==="real" && status.simulation && " · Simulación independiente en segundo plano."}</div>}
               {expanded==="agenda" && <div className="toolbar-content"><Agenda key={mode} steps={mode==="real"?status.realAgenda:status.agenda} real={mode==="real"}/></div>}
               {expanded==="news" && <div className="toolbar-content"><NewsPanel key={status.accountContext} status={status} refresh={refresh}/></div>}
             </div>

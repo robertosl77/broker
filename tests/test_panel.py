@@ -86,10 +86,14 @@ def test_panel(tmp_path, monkeypatch):
                             dialog.dismiss(),
                         ),
                     )
+                    assert page.locator(".broker-control").count() == 1
+                    assert (
+                        page.locator(".broker-control").get_attribute("aria-expanded")
+                        is None
+                    )
                     if (
-                        page.locator("button.status")
-                        .inner_text()
-                        .startswith("Reanudar")
+                        page.locator(".broker-control").get_attribute("data-state")
+                        == "paused"
                     ):
                         page.locator("button.status").click()
                         page.get_by_role(
@@ -120,9 +124,15 @@ def test_panel(tmp_path, monkeypatch):
                         "button", name="Reanudar Broker", exact=True
                     ).wait_for()
                     assert not native_dialogs
+                    assert (
+                        page.locator(".broker-control").get_attribute("data-state")
+                        == "paused"
+                    )
+                    assert "En pausa" in page.locator(".broker-control").inner_text()
                     page.get_by_role("button", name="Real", exact=True).click()
                     page.get_by_text("Modo real", exact=True).wait_for()
                     assert page.get_by_text("Saldo disponible").count() == 0
+                    assert page.locator(".broker-control").count() == 0
                     page.get_by_role("button", name="Simulación", exact=True).click()
                     page.get_by_role(
                         "button", name="Hora simulada", exact=False

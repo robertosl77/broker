@@ -286,3 +286,7 @@ El titular aprueba conservar un ambiente de pruebas que pueda ejecutarse incluso
 ## I-060 · 2026-12-19 · Cabecera plegable y noticias reales en ambos modos
 
 El titular solicita reducir la ocupación vertical: una barra horizontal con reloj, estado, agenda, grafo y control de pausa/reanudación. Los detalles se abren bajo demanda; el stepper horizontal usa círculos y conectores, sin Bootstrap. El reloj virtual solo está disponible en simulación; la vista Real usa la hora argentina efectiva y una agenda independiente. Los precios y órdenes ficticios jamás se muestran como reales. La consulta de noticias sí es real en ambos modos: no marcar OK por el paso del reloj, ni mostrar un grafo inventado. La clave Gemini es privada por usuario; consultar y visualizar hechos, relaciones y fuentes con fecha de adquisición real. No usar una noticia obtenida después del instante simulado como evidencia histórica. Ver [manual](manuales/noticias.md) y [tarea #20](https://github.com/robertosl77/broker/issues/20). No implica activar IOL ni implementar el motor de decisión.
+
+### Ajuste de interfaz I-060
+
+A pedido de Roberto, convertir estado y acción de Broker en un único botón junto al reloj simulado. Amarillo en pausa, verde habilitado con señal y rojo habilitado sin señal. Eliminar el desplegable redundante y el botón duplicado al final de la fila. Mantener confirmación de pausa, revisión de estado y alcance por cuenta. El modo Real no ofrece control de ejecución antes de contar con IOL; no se cambia el comportamiento de arranque ni la lógica del motor.

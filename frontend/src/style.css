@@ -709,3 +709,32 @@ body {
   #bkr .toolbar-summary { display:none; }
   #bkr .graph-wrap { grid-template-columns:minmax(0,1fr); }
 }
+
+/* Estado y acción de Broker: un único control, junto al reloj. */
+#bkr .toolbar-line .broker-control {
+  gap:8px;
+  border:1px solid var(--edge);
+  color:var(--ink);
+  background:var(--paper);
+}
+#bkr .broker-control-state, #bkr .broker-control-action {
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+}
+#bkr .broker-control-action {
+  border-left:1px solid var(--edge);
+  padding-left:8px;
+  font-weight:650;
+  color:var(--blue);
+}
+#bkr .broker-control[data-state="paused"] .broker-control-state { color:var(--gold); }
+#bkr .broker-control[data-state="paused"] .state-dot { background:var(--gold); }
+#bkr .broker-control[data-state="enabled"] .broker-control-state { color:var(--teal); }
+#bkr .broker-control[data-state="enabled"] .state-dot { background:var(--teal); }
+#bkr .broker-control[data-state="offline"] .broker-control-state { color:var(--red); }
+#bkr .broker-control[data-state="offline"] .state-dot { background:var(--red); }
+#bkr .broker-control:hover:not(:disabled) { background:var(--wash); border-color:var(--blue); }
+#bkr .broker-control:focus-visible { outline:2px solid var(--blue); outline-offset:2px; }
+#bkr .control-play { width:0; height:0; border-top:4px solid transparent; border-bottom:4px solid transparent; border-left:6px solid currentColor; }
+#bkr .control-pause { width:7px; height:9px; border-left:2px solid currentColor; border-right:2px solid currentColor; }
