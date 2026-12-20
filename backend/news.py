@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 import sqlalchemy as sa
 from cryptography.fernet import Fernet, InvalidToken
 
-from .news_queue import claim_next, finish, fail
+from .news_queue import claim_next, finish, fail, sync_universe, plan_incremental, coverage_gaps
 from .news_providers import PROVIDERS, NewsError, request_model
 from .simulation import NEWS, PHASES, ZONE, active_run, clock_label, minute, virtual_now
 from .store import (
@@ -764,6 +764,29 @@ def execute_research(db, account, now, flow, active_scopes=None):
     if error and task is not None:
         fail(db, task, stamp, stamp + retry * 1000, error)
     return result is not None and error is None
+
+
+def run_research_cycle(db, account, now, holdings, watchlist, context_scopes,
+                       historical_start, incremental_start, window_ms):
+    """Entrada del orquestador con universo conciliado y cortes de calendario.
+
+    La agenda llama a este ciclo en una ventana autorizada. No genera órdenes
+    ni modifica la pausa. Prioriza novedades sin fijar cuotas no aprobadas.
+    """
+    cut = int(now.timestamp() * 1000)
+    scopes = sync_universe(db, account, holdings, watchlist, context_scopes,
+                           historical_start, cut, window_ms)
+    if incremental_start < cut:
+        for kind, key in scopes:
+            with db.connect() as c:
+                gaps = coverage_gaps(c, account, kind, key, incremental_start, cut)
+            for start, end in gaps:
+                plan_incremental(db, account, [(kind, key)], start, end, window_ms)
+    if execute_research(db, account, now, "incremental", active_scopes=scopes):
+        return "incremental"
+    if execute_research(db, account, now, "historical", active_scopes=scopes):
+        return "historical"
+    return None
 
 
 def run_due(db, account, now):
