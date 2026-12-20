@@ -30,20 +30,27 @@ npm.cmd --prefix frontend run build
 
 La creación inicial es repetible sin borrar la pausa ni duplicar el histórico. No ejecutar inicializaciones concurrentes. Para otra versión del esquema se necesitarán migraciones. Usar una base nueva para cada ensayo incompatible.
 
-## Configuración inicial de acceso
+## Configuración administrativa de Google (una vez por instalación)
 
-Tomar como referencia la [guía de LibreriaIngles](https://github.com/robertosl77/LibreriaIngles/blob/HEAD/docs/guia_mvp_funcional.md) y su [backend/.env.example](https://github.com/robertosl77/LibreriaIngles/blob/HEAD/backend/.env.example). Broker conserva la autenticación obligatoria.
+Se adopta el patrón de [LibreriaIngles](https://github.com/robertosl77/LibreriaIngles/blob/HEAD/backend/.env.example): un cliente OAuth común de la aplicación, separado de la identidad del usuario. El administrador del proyecto Google Cloud puede usar una cuenta distinta del usuario de Broker. No se incorpora el acceso sin Google de ese proyecto.
 
-1. Si ya instalaste una versión anterior, detené Broker y ejecutá nuevamente `instalar.ps1` para instalar python-dotenv y recompilar la pantalla.
-2. En [Google Cloud](https://console.cloud.google.com/auth/clients), configurá el consentimiento y creá un cliente OAuth de tipo aplicación web para Broker. En orígenes JavaScript autorizados agregá `http://localhost` y `http://localhost:8000`. Si Google exige usuarios de prueba, agregá tu propia cuenta al proyecto. Copiá el Client ID. No se requiere Client Secret para este flujo.
-3. Opcionalmente copiá [el archivo .env.example](../../.env.example) a `.env` en la raíz. Podés completar `BROKER_GOOGLE_CLIENT_ID` para que aparezca precargado. Conservá `BROKER_GOOGLE_SUB` vacío para usar el asistente. Las variables de entorno ya definidas tienen prioridad sobre el archivo.
-4. Ejecutá `scripts/iniciar.bat`. Cuando no hay titular, la consola muestra un código de alta aleatorio válido durante quince minutos. Abrí http://localhost:8000, ingresá el Client ID, tu correo y ese código. Seleccioná «Vincular cuenta» y elegí tu cuenta de Google.
-5. El servidor verifica el token, su audiencia y el nonce asociado al alta; exige correo verificado y coincidente. Registra una única identidad por su `sub` en la base de Broker. El código no se almacena. A continuación usá «Continuar con Google» para ingresar.
-6. Los próximos arranques usan la identidad registrada. No tenés que volver a introducir el código ni el Client ID. Si vence el código antes del alta, reiniciá el BAT.
+1. El administrador crea un cliente OAuth web exclusivo de Broker en [Google Cloud](https://console.cloud.google.com/auth/clients). Autoriza los orígenes JavaScript `http://localhost` y `http://localhost:8000` (sin rutas ni barra final). Si el proyecto está en pruebas, habilita al usuario de prueba según corresponda. No se requiere Client Secret.
+2. Copiar [`.env.example`](../../.env.example) a `.env` en la raíz si todavía no existe. Completar los valores privados una sola vez:
 
-La identidad guardada en la base tiene prioridad sobre la configuración manual anterior. Si todavía no hay registro, se admite la configuración legacy mediante BROKER_GOOGLE_CLIENT_ID y BROKER_GOOGLE_SUB ya verificado. No hay un endpoint de cambio o recuperación del titular: cualquier migración requiere una intervención administrativa privada y preservación de la base. No borres la base para resolver un problema de ingreso.
+   ```dotenv
+   BROKER_GOOGLE_CLIENT_ID=123-ejemplo.apps.googleusercontent.com
+   BROKER_GOOGLE_OWNER_EMAIL=usuario@example.com
+   BROKER_GOOGLE_SUB=
+   ```
 
-El asistente se habilita solo desde el lanzador local que genera el código, con la API vinculada a loopback. No habilitarlo en servidores remotos. Cerrar sesión no cambia la pausa ni la agenda. Nunca guardar `.env`, tokens ni códigos de alta en Git.
+   El correo de ejemplo es ficticio; para el alta usar la cuenta Gmail real autorizada (o una cuenta de Workspace con dominio verificado por Google). El correo es del usuario autorizado de Broker V1, no necesariamente del administrador de Google Cloud. No se solicita ninguno de estos valores en el navegador. Las variables del proceso tienen prioridad sobre el archivo.
+3. Si se actualiza una instalación anterior, detener Broker, obtener los cambios y recompilar el frontend con `npm.cmd --prefix frontend run build` (o ejecutar `instalar.ps1` si faltan dependencias). Reiniciar con `scripts/iniciar.bat`.
+4. Abrir http://localhost:8000 y pulsar **Acceder con Google**. Seleccionar la cuenta autorizada. El backend valida el token con el Client ID de la aplicación y verifica el correo autorizado antes del primer ingreso. En la misma transacción registra el identificador estable `sub` y crea la sesión. No hay código de alta, formulario de configuración ni segundo inicio de sesión.
+5. En ingresos posteriores se exige el `sub` persistido; si el correo autorizado está configurado también debe coincidir con el correo verificado. Si faltan el cliente o la autorización, el panel queda cerrado y se informa que se requiere configuración administrativa.
+
+El Client ID se obtiene exclusivamente de la configuración del servidor en cada arranque: el antiguo campo de base de datos se conserva solamente por compatibilidad de esquema y ya no se usa como fuente. Una identidad ya registrada se conserva; cambiar el correo no reemplaza el titular. El valor `BROKER_GOOGLE_SUB` queda como compatibilidad para una identidad previamente verificada de forma administrativa, normalmente vacío. No borrar la base ni cambiar una identidad para resolver un problema de acceso: cualquier transferencia exige un procedimiento administrativo privado. No guardar el `.env`, cuentas reales ni tokens en Git.
+
+V1 sigue siendo una instalación de titular único. En la futura versión multiusuario el administrador configurará el mismo cliente OAuth y los usuarios se limitarán a elegir su cuenta Google. El registro de las demás cuentas y el aislamiento de cartera, órdenes, secretos, configuración y procesos por usuario requieren implementación separada; no abrir el panel compartido a cualquier cuenta.
 
 ## Motor independiente
 
@@ -77,3 +84,7 @@ El test de navegador se omite si Playwright no está instalado. Para incluirlo, 
 ## Límites de esta entrega
 
 Los precios, volúmenes, órdenes, fundamentos, noticias de ejemplo y horarios son ficticios. Cada día es un escenario independiente. Las variaciones, medias, reservas y saldos sí se calculan. Los cortes nuevos solo registran observaciones sintéticas. No hay inferencia de Ollama, grafo de Gemini, ejecución de estrategias, calibración ni conexión con IOL. No activar Murphy mientras siga como borrador. Quedan pendientes la integración de proveedores, la conciliación de órdenes, el calendario oficial, la persistencia operativa con migraciones, el despliegue desatendido y las pruebas en la VM y con Google real.
+
+### Verificación de I-056
+
+Compilación TypeScript/Vite y 12 pruebas de backend correctas (incluye primer ingreso, cuenta no autorizada, correo no verificado, concurrencia, persistencia, sesión y Client ID ausente). Pruebas del navegador actualizadas para un solo clic sin formulario; no pudieron ejecutarse en el entorno de desarrollo por falta del binario Chromium. Pendiente validar Google real y Windows. No se habilitó el acceso de otras cuentas a datos compartidos.

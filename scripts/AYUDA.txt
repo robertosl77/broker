@@ -22,28 +22,27 @@ Para usar PostgreSQL en vez de la base SQLite local, configurá BROKER_DEMO_DB
 antes de instalar y usá el mismo valor al arrancar. Consultá el manual
 docs\manuales\version-1.md para instalación manual y acceso con Google.
 
-ACCESO PRIVADO | PRIMER INGRESO
+ACCESO PRIVADO | CONFIGURACIÓN ADMINISTRATIVA UNA SOLA VEZ
 
-Si ya instalaste Broker antes de este cambio, detenelo y ejecutá
-.\instalar.ps1 nuevamente para actualizar dependencias y compilar.
-
-1. Creá un cliente OAuth de tipo Web en Google Cloud:
-   https://console.cloud.google.com/auth/clients
+1. El administrador de Google Cloud crea un cliente OAuth Web exclusivo
+   de Broker: https://console.cloud.google.com/auth/clients
    Orígenes JavaScript: http://localhost y http://localhost:8000.
-   Si corresponde, agregá tu cuenta como usuario de prueba.
-2. Opcional: copiá .env.example a .env en la raíz; podés completar
-   BROKER_GOOGLE_CLIENT_ID. Dejá BROKER_GOOGLE_SUB vacío.
-3. Ejecutá scripts\iniciar.bat y abrí http://localhost:8000.
-4. En "Configurá tu acceso" ingresá el Client ID, tu correo y el
-   código temporal que aparece en la consola.
-5. Pulsá "Vincular cuenta" y elegí tu cuenta de Google.
-6. Una vez registrado el titular, continuá con Google para ingresar.
+   Si corresponde, agrega la cuenta autorizada como usuario de prueba.
+2. Copiá .env.example a .env si no existe. Completá en .env:
+   BROKER_GOOGLE_CLIENT_ID (cliente común de Broker)
+   BROKER_GOOGLE_OWNER_EMAIL (correo Gmail del usuario autorizado V1)
+   BROKER_GOOGLE_SUB (dejar vacío normalmente).
+3. Si actualizaste una versión anterior, detenela y recompilá:
+   npm.cmd --prefix frontend run build
+4. Ejecutá scripts\iniciar.bat y abrí http://localhost:8000.
+5. Pulsá Acceder con Google y elegí tu cuenta. No hay formulario,
+   código de alta ni segundo inicio de sesión.
 
-El código vence a los 15 minutos. Si vence, reiniciá el BAT.
-El titular queda guardado en la base; no hay que repetir el alta.
-No guardes credenciales ni .env en Git. No se necesita Client Secret.
-Sin titular habilitado, el panel continúa cerrado. No publiques el
-lanzador local en Internet. Ver docs\manuales\version-1.md.
+El identificador del titular queda vinculado a la base sin cambiar los datos.
+El administrador de Google Cloud puede ser una cuenta distinta del usuario.
+Si falta configurar el acceso, el panel permanece cerrado. No publiques
+el lanzador local ni compartas .env; no necesitamos Client Secret.
+V1 conserva un único titular. La apertura multiusuario requiere aislamiento.
 
 CÓMO DETENERLO
 Ctrl+C en la consola del BAT detiene la API, el panel y el motor que inició.

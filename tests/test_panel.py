@@ -20,8 +20,11 @@ def test_panel(tmp_path, monkeypatch):
         sock.bind(("127.0.0.1", 0))
         origin = f"http://127.0.0.1:{sock.getsockname()[1]}"
         monkeypatch.setenv("BROKER_DEMO_DB", "sqlite:///" + str(tmp_path / "panel.db"))
-        monkeypatch.setenv("BROKER_GOOGLE_CLIENT_ID", "example.test")
+        monkeypatch.setenv(
+            "BROKER_GOOGLE_CLIENT_ID", "123-test.apps.googleusercontent.com"
+        )
         monkeypatch.setenv("BROKER_GOOGLE_SUB", "test")
+        monkeypatch.setenv("BROKER_GOOGLE_OWNER_EMAIL", "")
         monkeypatch.setenv("BROKER_ORIGIN", origin)
         db = connect()
         initialize(db)
@@ -93,12 +96,13 @@ def test_panel(tmp_path, monkeypatch):
 def test_enrollment_panel(tmp_path, monkeypatch):
     playwright = pytest.importorskip("playwright.sync_api")
     client_id = "123-test.apps.googleusercontent.com"
-    email = "owner@example.test"
+    email = "owner@gmail.com"
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         origin = f"http://127.0.0.1:{sock.getsockname()[1]}"
         monkeypatch.setenv("BROKER_DEMO_DB", "sqlite:///" + str(tmp_path / "setup.db"))
-        monkeypatch.setenv("BROKER_GOOGLE_CLIENT_ID", "")
+        monkeypatch.setenv("BROKER_GOOGLE_CLIENT_ID", client_id)
+        monkeypatch.setenv("BROKER_GOOGLE_OWNER_EMAIL", email)
         monkeypatch.setenv("BROKER_GOOGLE_SUB", "")
         monkeypatch.setenv("BROKER_ORIGIN", origin)
         db = connect()
@@ -108,12 +112,11 @@ def test_enrollment_panel(tmp_path, monkeypatch):
             assert audience == client_id
             return {
                 "sub": "owner",
-                "nonce": token,
                 "email": email,
                 "email_verified": True,
             }
 
-        app = create_app(db, verifier, setup_code="local-test-code")
+        app = create_app(db, verifier)
         server = uvicorn.Server(uvicorn.Config(app, log_level="error", ws="none"))
         thread = threading.Thread(
             target=server.run, kwargs={"sockets": [sock]}, daemon=True
@@ -137,19 +140,14 @@ def test_enrollment_panel(tmp_path, monkeypatch):
                         body="""window.google={accounts:{id:{
                     initialize(o){window.mock=o},
                     renderButton(el){el.innerHTML="<button>Ingreso de prueba</button>";
-                    el.onclick=()=>mock.callback({credential:mock.nonce||"login"})}
+                    el.onclick=()=>mock.callback({credential:"login"})}
                     }}}""",
                     ),
                 )
                 page.goto(origin)
-                page.get_by_label("Client ID web").fill(client_id)
-                page.get_by_label("Correo del titular").fill(email)
-                page.get_by_label("Código de alta de la consola").fill(
-                    "local-test-code"
-                )
-                page.get_by_role("button", name="Vincular cuenta").click()
-                page.get_by_text("Ingreso de prueba").click()
-                page.get_by_text("Titular registrado.", exact=False).wait_for()
+                assert page.get_by_label("Client ID web").count() == 0
+                assert page.get_by_label("Correo del titular").count() == 0
+                assert page.get_by_label("Código de alta de la consola").count() == 0
                 page.get_by_text("Ingreso de prueba").click()
                 page.get_by_text("Decisiones del día").wait_for()
                 assert not errors

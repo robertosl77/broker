@@ -20,8 +20,9 @@ def now(day, h=10, m=30):
 @pytest.fixture
 def db(tmp_path, monkeypatch):
     monkeypatch.setenv("BROKER_DEMO_DB", "sqlite:///" + str(tmp_path / "db.sqlite"))
-    monkeypatch.setenv("BROKER_GOOGLE_CLIENT_ID", "client.test")
+    monkeypatch.setenv("BROKER_GOOGLE_CLIENT_ID", "123-test.apps.googleusercontent.com")
     monkeypatch.setenv("BROKER_GOOGLE_SUB", "approved")
+    monkeypatch.setenv("BROKER_GOOGLE_OWNER_EMAIL", "")
     monkeypatch.setenv("BROKER_ORIGIN", "http://localhost:8000")
     monkeypatch.delenv("BROKER_DEMO_HOLIDAYS", raising=False)
     engine = connect()
@@ -31,7 +32,7 @@ def db(tmp_path, monkeypatch):
 
 
 def identity(token, client):
-    assert client == "client.test"
+    assert client == "123-test.apps.googleusercontent.com"
     if token == "invalid":
         raise ValueError()
     return {"sub": token}
@@ -153,137 +154,144 @@ def test_indicator():
     }
 
 
-def test_local_enrollment_and_restart(db, monkeypatch):
-    from backend.api import create_setup_code
+def test_first_login_single_click_and_restart(db, monkeypatch):
     from backend.store import google_owner
 
-    monkeypatch.delenv("BROKER_GOOGLE_SUB")
-    monkeypatch.delenv("BROKER_GOOGLE_CLIENT_ID")
-    code = create_setup_code(db)
+    monkeypatch.setenv("BROKER_GOOGLE_SUB", "")
+    monkeypatch.setenv("BROKER_GOOGLE_OWNER_EMAIL", "owner@gmail.com")
     client_id = "123-test.apps.googleusercontent.com"
-    body = {"code": code, "clientId": client_id, "email": "owner@example.test"}
-    claims = {"sub": "real-subject", "email": body["email"], "email_verified": True}
 
     def verifier(token, audience):
         assert audience == client_id
         if token == "invalid":
             raise ValueError()
-        return {**claims, "sub": token}
+        return {
+            "sub": token,
+            "email": "other@gmail.com" if token == "other" else "owner@gmail.com",
+            "email_verified": token != "unverified",
+        }
 
     with TestClient(
-        create_app(db, verifier, setup_code=code),
-        base_url=HEADERS["Origin"],
-        headers=HEADERS,
-        client=("127.0.0.1", 1234),
+        create_app(db, verifier), base_url=HEADERS["Origin"], headers=HEADERS
     ) as c:
-        assert c.get("/api/auth/config").json()["setupAvailable"]
+        assert c.get("/api/auth/config").json() == {"clientId": client_id}
         assert c.get("/api/status").status_code == 401
-        assert (
-            c.post("/api/auth/setup/start", json={**body, "code": "wrong"}).status_code
-            == 403
-        )
+        for token, status in [("invalid", 401), ("other", 403), ("unverified", 403)]:
+            assert (
+                c.post("/api/auth/google", json={"credential": token}).status_code
+                == status
+            )
         assert (
             c.post(
-                "/api/auth/setup/start",
-                json=body,
+                "/api/auth/google",
+                json={"credential": "owner"},
                 headers={"Origin": "https://foreign.invalid"},
             ).status_code
             == 403
         )
-        nonce = c.post("/api/auth/setup/start", json=body).json()["nonce"]
-        finish = {**body, "credential": "real-subject"}
-        assert c.post("/api/auth/setup/finish", json=finish).status_code == 403
-        claims["nonce"] = nonce
+        with db.connect() as conn:
+            assert (
+                conn.scalar(sa.select(sa.func.count()).select_from(google_owner)) == 0
+            )
         assert (
-            c.post(
-                "/api/auth/setup/finish", json={**finish, "email": "other@example.test"}
-            ).status_code
-            == 403
+            c.post("/api/auth/google", json={"credential": "owner"}).status_code == 200
         )
-        claims["email_verified"] = False
-        assert c.post("/api/auth/setup/finish", json=finish).status_code == 403
-        claims["email_verified"] = True
-        assert (
-            c.post(
-                "/api/auth/setup/finish", json={**finish, "credential": "invalid"}
-            ).status_code
-            == 401
-        )
-        assert c.post("/api/auth/setup/finish", json=finish).status_code == 200
-        assert not c.get("/api/auth/config").json()["setupAvailable"]
-        assert (
-            c.post(
-                "/api/auth/setup/finish", json={**finish, "credential": "attacker"}
-            ).status_code
-            == 409
-        )
-        assert c.get("/api/status").status_code == 401
-    assert create_setup_code(db) is None
+        assert c.get("/api/status").status_code == 200
+        assert c.post("/api/logout").status_code == 200
     initialize(db)
     with TestClient(
         create_app(db, verifier), base_url=HEADERS["Origin"], headers=HEADERS
     ) as c:
-        assert c.get("/api/auth/config").json()["clientId"] == client_id
         assert (
-            c.post("/api/auth/google", json={"credential": "attacker"}).status_code
+            c.post("/api/auth/google", json={"credential": "different-sub"}).status_code
             == 403
         )
         assert (
-            c.post("/api/auth/google", json={"credential": "real-subject"}).status_code
-            == 200
+            c.post("/api/auth/google", json={"credential": "owner"}).status_code == 200
         )
         assert c.get("/api/status").json()["paused"]
     with db.connect() as conn:
-        assert (
-            conn.execute(google_owner.select()).mappings().one()["subject"]
-            == "real-subject"
-        )
+        row = conn.execute(google_owner.select()).mappings().one()
+        assert row["subject"] == "owner"
+        assert row["client_id"] == ""
 
 
-def test_setup_not_enabled_without_local_launcher(db, monkeypatch):
-    monkeypatch.delenv("BROKER_GOOGLE_SUB")
-    body = {
-        "code": "test-code",
-        "clientId": "123-test.apps.googleusercontent.com",
-        "email": "owner@example.test",
-    }
-    for code, host in [(None, "127.0.0.1"), ("test-code", "192.0.2.3")]:
+def test_first_login_rejects_untrusted_email_and_concurrent_claim(db, monkeypatch):
+    from backend.store import google_owner
+
+    monkeypatch.setenv("BROKER_GOOGLE_SUB", "")
+    monkeypatch.setenv("BROKER_GOOGLE_OWNER_EMAIL", "owner@example.test")
+
+    def verifier(token, audience):
+        return {
+            "sub": token,
+            "email": "owner@example.test",
+            "email_verified": True,
+            **({"hd": "example.test"} if token.startswith("workspace-") else {}),
+        }
+
+    app = create_app(db, verifier)
+
+    def attempt(token):
+        with TestClient(app, base_url=HEADERS["Origin"], headers=HEADERS) as c:
+            return c.post("/api/auth/google", json={"credential": token}).status_code
+
+    # A Google account with a third-party email isn't sufficient for enrollment.
+    assert attempt("untrusted") == 403
+    with ThreadPoolExecutor(2) as pool:
+        assert sorted(pool.map(attempt, ["workspace-a", "workspace-b"])) == [200, 403]
+    with db.connect() as c:
+        assert c.scalar(sa.select(sa.func.count()).select_from(google_owner)) == 1
+
+
+def test_missing_config_is_closed(db, monkeypatch):
+    monkeypatch.setenv("BROKER_GOOGLE_SUB", "")
+    monkeypatch.setenv("BROKER_GOOGLE_OWNER_EMAIL", "")
+    for client_id, email in [
+        ("", "owner@gmail.com"),
+        ("invalid", "owner@gmail.com"),
+        ("123-test.apps.googleusercontent.com", ""),
+    ]:
+        monkeypatch.setenv("BROKER_GOOGLE_CLIENT_ID", client_id)
+        monkeypatch.setenv("BROKER_GOOGLE_OWNER_EMAIL", email)
         with TestClient(
-            create_app(db, identity, setup_code=code),
-            base_url=HEADERS["Origin"],
-            headers=HEADERS,
-            client=(host, 1234),
+            create_app(db, identity), base_url=HEADERS["Origin"], headers=HEADERS
         ) as c:
-            assert c.post("/api/auth/setup/start", json=body).status_code == 403
+            assert c.get("/api/auth/config").json() == {"clientId": ""}
             assert (
-                c.post(
-                    "/api/auth/setup/finish", json={**body, "credential": "approved"}
-                ).status_code
-                == 403
+                c.post("/api/auth/google", json={"credential": "approved"}).status_code
+                == 503
             )
+            assert c.get("/api/status").status_code == 401
+            assert c.post("/api/auth/setup/start", json={}).status_code in (404, 405)
+            assert c.post("/api/auth/setup/finish", json={}).status_code in (404, 405)
 
 
-def test_expired_setup(db, monkeypatch):
-    import backend.api as module
+def test_saved_identity_uses_environment_client(db, monkeypatch):
+    from backend.store import google_owner
 
-    monkeypatch.delenv("BROKER_GOOGLE_SUB")
-    monkeypatch.setattr(module.time, "monotonic", lambda: 1000)
-    app = create_app(db, identity, setup_code="test-code")
-    monkeypatch.setattr(module.time, "monotonic", lambda: 1901)
+    with db.begin() as conn:
+        conn.execute(
+            google_owner.insert().values(
+                id=1, client_id="old.apps.googleusercontent.com", subject="approved"
+            )
+        )
+    monkeypatch.setenv("BROKER_GOOGLE_SUB", "")
     with TestClient(
-        app, base_url=HEADERS["Origin"], headers=HEADERS, client=("127.0.0.1", 1234)
+        create_app(db, identity), base_url=HEADERS["Origin"], headers=HEADERS
     ) as c:
-        assert not c.get("/api/auth/config").json()["setupAvailable"]
+        assert c.get("/api/auth/config").json() == {
+            "clientId": "123-test.apps.googleusercontent.com"
+        }
+        login(c)
+    monkeypatch.setenv("BROKER_GOOGLE_CLIENT_ID", "")
+    with TestClient(
+        create_app(db, identity), base_url=HEADERS["Origin"], headers=HEADERS
+    ) as c:
+        assert c.get("/api/auth/config").json() == {"clientId": ""}
         assert (
-            c.post(
-                "/api/auth/setup/start",
-                json={
-                    "code": "test-code",
-                    "clientId": "123-test.apps.googleusercontent.com",
-                    "email": "owner@example.test",
-                },
-            ).status_code
-            == 410
+            c.post("/api/auth/google", json={"credential": "approved"}).status_code
+            == 503
         )
 
 

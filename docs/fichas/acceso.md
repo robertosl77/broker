@@ -53,6 +53,12 @@ Referencias para desarrollo: [cliente web](https://developers.google.com/identit
 
 Registro funcional del 19/12/2026. Quedan para implementación el alta privada del titular, la configuración de entornos y las pruebas. El prototipo con datos ficticios no implementa autenticación.
 
-## I-055 · Alta inicial implementada
+## I-055 · Alta inicial implementada (antecedente sustituido por I-056)
 
-El [asistente local](../manuales/version-1.md) conserva el criterio de I-051: solo el titular habilitado puede acceder. El lanzador genera un código de alta temporal, disponible exclusivamente en la consola. La API verifica el token de Google y un nonce vinculado al Client ID y correo indicado. La identidad se persiste de forma exclusiva en la base y el alta se cierra. El registro no crea una sesión: se ingresa mediante la autenticación normal. No se utiliza login sin Google. El archivo [plantilla de entorno](../../.env.example) toma como referencia LibreriaIngles. El archivo privado .env está excluido de Git. Pruebas con identidades simuladas y Chromium; pendiente probar el proveedor real y Windows.
+El asistente anterior utilizaba un código temporal de consola y formulario de alta. Se conserva el antecedente en el historial Git.
+
+## I-056 · Configuración centralizada y acceso con un clic
+
+El administrador configura el Client ID exclusivo de Broker y la cuenta permitida de la instalación V1 en el `.env` privado. No se solicita Client ID, correo ni código en el navegador. La cuenta administradora de Google Cloud no necesita coincidir con la cuenta usuaria. Un único clic en el botón oficial de Google autentica y, en el primer ingreso del correo previamente autorizado y verificado, registra su `sub` y crea la sesión. La cuenta no autorizada no puede reclamar el panel. Se conserva el `sub` existente y se ignora el Client ID histórico almacenado en base. La configuración ausente mantiene cerrado el acceso. Los endpoints de alta anterior y el código de consola se retiran. Ver [manual](../manuales/version-1.md) y [tarea #18](https://github.com/robertosl77/broker/issues/18).
+
+En el futuro todos los usuarios usarán el mismo Client ID sin configuración técnica individual. La apertura efectiva a varias cuentas exige aislamiento previo de datos y permisos. No incorpora login sin Google ni amplía el alcance de V1.

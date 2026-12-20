@@ -7,24 +7,17 @@ from pathlib import Path
 
 import uvicorn
 
-from backend.api import create_app, create_setup_code
+from backend.api import create_app
 from backend.config import load_local_env
 from backend.store import connect, initialize
 
 
-async def supervise(server, setup_code):
+async def supervise(server):
     # Esperar el enlace real al puerto antes de iniciar un segundo proceso.
     while not server.started:
         await asyncio.sleep(0.1)
     if server.should_exit:
         return
-    if setup_code:
-        print(
-            "Configuración inicial de Google. Código de alta (válido 15 minutos):",
-            flush=True,
-        )
-        print(setup_code, flush=True)
-        print("Introducilo en http://localhost:8000. No lo compartas.", flush=True)
     worker = await asyncio.create_subprocess_exec(
         sys.executable, "-m", "backend.worker"
     )
@@ -63,18 +56,17 @@ async def main():
     db = connect()
     try:
         initialize(db)
-        setup_code = create_setup_code(db)
     finally:
         db.dispose()
     server = uvicorn.Server(
         uvicorn.Config(
-            create_app(setup_code=setup_code),
+            create_app(),
             host="127.0.0.1",
             port=8000,
             proxy_headers=False,
         )
     )
-    worker_task = asyncio.create_task(supervise(server, setup_code))
+    worker_task = asyncio.create_task(supervise(server))
     worker_task.add_done_callback(lambda _: setattr(server, "should_exit", True))
     try:
         await server.serve()

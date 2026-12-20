@@ -509,8 +509,3 @@ body {
     padding: 16px;
   }
 }
-
-#bkr .setup-form { display: grid; gap: 12px; }
-#bkr .setup-form label { display: grid; gap: 4px; font-size: 13px; }
-#bkr .setup-form input { margin-top: 0; width: 100%; }
-#bkr .setup-form a { color: var(--blue); }

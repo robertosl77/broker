@@ -266,3 +266,7 @@ El titular solicitó concentrar la ejecución y la ayuda en scripts desde la ra�
 ## I-055 · 2026-12-19 · Asistente de acceso y configuración local
 
 El titular solicitó resolver el primer ingreso y recuperar el patrón .env.example de LibreriaIngles. Se incorpora alta mediante un código temporal de consola, correo verificado por Google e identidad persistida. La autenticación permanece obligatoria. Ver [acceso](fichas/acceso.md) y [manual](manuales/version-1.md). No se vincula ninguna cuenta real durante las pruebas.
+
+## I-056 · 2026-12-19 · Separar configuración OAuth y acceso del usuario
+
+El titular confirma que el administrador de Google Cloud configura un único Client ID para Broker, como en LibreriaIngles, independiente de la cuenta usuaria. Se establece el `.env` como única fuente del cliente y de la autorización inicial de V1. El navegador solo presenta el botón de Google: sin duplicación del ID, formulario ni código de alta. Se reemplaza el mecanismo de I-055, conservando I-051: acceso privado, identificación Google verificada, un titular en V1 y agenda independiente. El primer ingreso verifica el correo preautorizado, vincula el `sub` y crea la sesión conjuntamente. La futura apertura a varias cuentas requiere aislamiento previo. Ver [acceso](fichas/acceso.md), [manual](manuales/version-1.md) y [tarea #18](https://github.com/robertosl77/broker/issues/18).
