@@ -191,6 +191,37 @@ def test_enrollment_panel(tmp_path, monkeypatch):
     playwright = pytest.importorskip("playwright.sync_api")
     client_id = "123-test.apps.googleusercontent.com"
     email = "owner@gmail.com"
+    from backend import news, news_providers
+
+    monkeypatch.setenv("BROKER_AI_ADMIN_EMAILS", email)
+    monkeypatch.setattr(news, "KEY_FILE", tmp_path / "test.key")
+    key = "AQ.fake_test_key_for_panel_0123456789"
+
+    class Reply:
+        status_code = 200
+
+        def json(self):
+            return {
+                "models": [
+                    {
+                        "name": "models/gemini-test",
+                        "displayName": "Gemini de prueba",
+                        "supportedGenerationMethods": ["generateContent"],
+                    }
+                ]
+            }
+
+    class Rejected:
+        status_code = 400
+
+        def json(self):
+            return {"error": {"details": [{"reason": "API_KEY_INVALID"}]}}
+
+    def get(url, **kwargs):
+        return Reply() if kwargs["headers"]["x-goog-api-key"] == key else Rejected()
+
+    monkeypatch.setattr(news_providers.requests, "get", get)
+
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         origin = f"http://127.0.0.1:{sock.getsockname()[1]}"
@@ -244,6 +275,37 @@ def test_enrollment_panel(tmp_path, monkeypatch):
                 page.get_by_text("Decisiones del día").wait_for()
                 assert not errors
                 assert page.evaluate("document.body.scrollWidth") <= 390
+                page.get_by_role(
+                    "button", name="Grafo de noticias", exact=False
+                ).first.click()
+                page.get_by_role("button", name="Configurar IA", exact=True).click()
+                provider = page.get_by_label("Proveedor", exact=True)
+                secret = page.get_by_label("API key", exact=True)
+                model = page.get_by_label("Modelo", exact=True)
+                provider.wait_for()
+                page.set_viewport_size({"width": 1150, "height": 850})
+                assert provider.bounding_box()["width"] <= 205
+                assert (
+                    secret.bounding_box()["width"]
+                    > provider.bounding_box()["width"] * 2
+                )
+                assert model.bounding_box()["width"] < 460
+                secret.fill("AQ.fake_invalid_key_for_panel_0123456789")
+                page.get_by_role("button", name="Buscar modelos").click()
+                page.get_by_role("alert").get_by_text(
+                    "Google Gemini rechazó la API key", exact=False
+                ).wait_for()
+                secret.fill(key)
+                page.get_by_role("button", name="Buscar modelos").click()
+                model.locator("option", has_text="Gemini de prueba").wait_for(
+                    state="attached"
+                )
+                model.select_option("gemini-test")
+                for width in (390, 320):
+                    page.set_viewport_size({"width": width, "height": 900})
+                    assert page.evaluate("document.body.scrollWidth") <= width
+                page.get_by_role("button", name="Guardar", exact=True).click()
+                page.get_by_role("button", name="Generar grafo", exact=True).wait_for()
                 page.get_by_text("Cerrar sesión").click()
                 page.get_by_text("Ingreso de prueba").wait_for()
                 assert page.get_by_text("Configurá tu acceso").count() == 0

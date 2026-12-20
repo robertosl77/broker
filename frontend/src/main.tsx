@@ -85,7 +85,16 @@ async function api<T>(path: string, body?: object, context?: string): Promise<T>
     },
     ...(body ? {method: "POST", body: JSON.stringify(body)} : {}),
   });
-  if (!r.ok) throw Error(String(r.status));
+  if (!r.ok) {
+    // Solo estas rutas devuelven mensajes de diagnóstico controlados del servidor.
+    if (path === "news/models" || path === "news/connections") {
+      const data = await r.json().catch(() => null);
+      if (typeof data?.detail === "string") throw Error(data.detail);
+      if (r.status === 401 || r.status === 403) throw Error("No tenés autorización para configurar la IA.");
+      if (r.status === 409) throw Error("La sesión cambió. Volvé a abrir la configuración.");
+    }
+    throw Error(String(r.status));
+  }
   return r.json();
 }
 const Brand = () => (
@@ -752,13 +761,13 @@ function ConnectionsManager({context, refresh, close}:{context:string;refresh:()
       setModels(data.models);
       setForm({...form,model:data.models.some(m=>m.id===form.model)?form.model:""});
       if(!data.models.length)setMessage("El proveedor no devolvió modelos de texto disponibles.");
-    } catch {setMessage("No se pudieron consultar los modelos. Revisá la clave y la conexión e intentá nuevamente.");}
+    } catch (error) {setMessage(error instanceof Error && !/^\d+$/.test(error.message) && error.message !== "Failed to fetch" ? error.message : "No se pudo conectar con Broker para consultar los modelos.");}
     finally {setSearching(false);}
   }
   async function save(data:AIForm) {
     setBusy(true);setMessage("");
     try {await api("news/connections",data,context);setForm(undefined);await refresh();close();}
-    catch {setMessage("No se pudo guardar. Revisá los datos o esperá a que termine la consulta en curso.");}
+    catch (error) {setMessage(error instanceof Error && !/^\d+$/.test(error.message) ? error.message : "No se pudo guardar la configuración.");}
     finally {setBusy(false);}
   }
   async function erase(row:AIConnection) {
@@ -772,7 +781,7 @@ function ConnectionsManager({context, refresh, close}:{context:string;refresh:()
   const locked=busy||searching;
   const needsCatalog=!!form&&(!saved||saved.provider!==form.provider||!!form.key);
   return <section className="ai-manager" aria-label="Configuración de IA">
-    {message&&<p role="alert" className="warn">{message}</p>}
+    {!form&&message&&<p role="alert" className="warn">{message}</p>}
     {!loaded&&<p>Cargando configuración…</p>}
     {rows.length>1&&<p role="status" className="warn">Hay conexiones de una versión anterior. Eliminá las que no uses hasta dejar una sola.</p>}
     {!form&&rows.map(row=><article className="ai-connection" key={row.id}>
@@ -794,7 +803,8 @@ function ConnectionsManager({context, refresh, close}:{context:string;refresh:()
         </select></label>
         <button type="button" disabled={locked||(!form.key.trim()&&saved?.provider!==form.provider)} onClick={()=>void searchModels()}>{searching?"Buscando…":models.length?"Actualizar modelos":"Buscar modelos"}</button>
       </div>
-      <p className="sub">Se guarda la clave cifrada. El catálogo no certifica que el modelo admita búsqueda web; se verifica al generar el grafo.</p>
+      {message&&<p role="alert" className="ai-error">{message}</p>}
+      <p className="sub">La clave se guarda cifrada. La búsqueda web se valida al generar el grafo.</p>
       <div className="ai-form-actions"><button type="button" disabled={locked} onClick={()=>{if(saved)setForm(undefined);else close();}}>Cancelar</button><button className="ai-primary" disabled={locked||!form.model||(needsCatalog&&!models.some(m=>m.id===form.model))} type="submit">{busy?"Guardando…":"Guardar"}</button></div>
     </form>}
   </section>;

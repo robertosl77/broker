@@ -69,6 +69,12 @@ class Control(BaseModel):
     revision: int = Field(ge=0)
 
 
+def valid_provider_key(key):
+    # Las claves son opacas; no asumir un formato fijo de un proveedor.
+    # Excluir espacios internos, caracteres de control y saltos de línea en cabeceras.
+    return 15 <= len(key) <= 4096 and all("!" <= char <= "~" for char in key)
+
+
 class NewsConnection(BaseModel):
     id: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
     revision: int = Field(default=0, ge=0)
@@ -312,7 +318,7 @@ def create_app(db=None, verifier=verify):
         body: NewsConnection, session: Annotated[tuple[str, str], Depends(scoped_user)]
     ):
         key = body.key.get_secret_value().strip() if body.key else ""
-        if key and not re.fullmatch(r"[A-Za-z0-9_-]{15,512}", key):
+        if key and not valid_provider_key(key):
             raise HTTPException(400, "Formato de clave inválido")
         try:
             news.save_connection(db, session[0], body.model_dump(exclude={"key"}), key)
@@ -341,12 +347,17 @@ def create_app(db=None, verifier=verify):
                     raise HTTPException(
                         400, "Ingresá la clave del proveedor."
                     ) from None
-        if not re.fullmatch(r"[A-Za-z0-9_-]{15,512}", key):
-            raise HTTPException(400, "Ingresá una API key válida.")
+        if not valid_provider_key(key):
+            raise HTTPException(
+                400,
+                "La clave está vacía, incompleta o contiene espacios internos o caracteres de control.",
+            )
         try:
             return {"models": list_models(body.provider, key)}
         except news.NewsError as exc:
-            raise HTTPException(400, str(exc)) from None
+            raise HTTPException(
+                {"credentials": 400, "quota": 429}.get(exc.code, 502), str(exc)
+            ) from None
 
     @app.post("/api/news/connections/delete")
     def remove_news_connection(

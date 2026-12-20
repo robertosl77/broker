@@ -565,12 +565,15 @@ def test_single_news_provider_permissions_and_private_graph(
     assert account != other
 
 
-def test_news_model_catalog(api, monkeypatch):
+@pytest.mark.parametrize(
+    "key",
+    ["fake_test_key_12345678901234567890", "AQ.fake_test_key_12345678901234567890"],
+)
+def test_news_model_catalog(api, monkeypatch, tmp_path, key):
     from backend import news_providers
 
     monkeypatch.setenv("BROKER_AI_ADMIN_EMAILS", "approved@example.test")
     login(api)
-    key = "fake_test_key_12345678901234567890"
     calls = []
 
     class Reply:
@@ -615,6 +618,54 @@ def test_news_model_catalog(api, monkeypatch):
         "gemini-next",
     }
     assert calls[1]["pageToken"] == "next"
+    assert key not in result.text
+    from backend import news
+
+    monkeypatch.setattr(news, "KEY_FILE", tmp_path / "private.key")
+    saved = api.post(
+        "/api/news/connections",
+        json={"provider": "GEMINI", "key": key, "model": "gemini-current"},
+    )
+    assert saved.status_code == 200
+    assert key not in saved.text
+    assert (
+        api.post(
+            "/api/news/models", json={"provider": "GEMINI", "key": key + " bad"}
+        ).status_code
+        == 400
+    )
+    assert (
+        api.post(
+            "/api/news/connections",
+            json={
+                "provider": "GEMINI",
+                "key": key + "\r\nInjected:yes",
+                "model": "gemini-current",
+            },
+        ).status_code
+        == 400
+    )
+
+
+def test_news_catalog_error_safe(api, monkeypatch):
+    from backend import news_providers
+
+    monkeypatch.setenv("BROKER_AI_ADMIN_EMAILS", "approved@example.test")
+    login(api)
+    key = "AQ.fake_secret_key_12345678901234567890"
+
+    class Reply:
+        status_code = 400
+
+        def json(self):
+            return {
+                "error": {"message": key, "details": [{"reason": "API_KEY_INVALID"}]}
+            }
+
+    monkeypatch.setattr(news_providers.requests, "get", lambda *a, **k: Reply())
+    result = api.post("/api/news/models", json={"provider": "GEMINI", "key": key})
+    assert result.status_code == 400
+    assert "rechazó la API key" in result.json()["detail"]
     assert key not in result.text
 
 

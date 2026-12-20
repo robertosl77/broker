@@ -38,6 +38,60 @@ def post(url, headers, body):
         ) from None
 
 
+def catalog_error(response, provider):
+    """Interpretar únicamente códigos conocidos; no devolver cuerpos ni cabeceras."""
+    status = response.status_code
+    label = PROVIDERS[provider]["label"]
+    try:
+        error = response.json().get("error", {})
+        reasons = {
+            item.get("reason")
+            for item in error.get("details", [])
+            if isinstance(item, dict) and isinstance(item.get("reason"), str)
+        }
+        if provider == "GEMINI":
+            if "API_KEY_INVALID" in reasons:
+                return NewsError(
+                    f"{label} rechazó la API key: verificá que esté completa y vigente.",
+                    "credentials",
+                )
+            if reasons & {
+                "API_KEY_SERVICE_BLOCKED",
+                "API_KEY_HTTP_REFERRER_BLOCKED",
+                "API_KEY_IP_ADDRESS_BLOCKED",
+                "SERVICE_DISABLED",
+            }:
+                return NewsError(
+                    f"{label} rechazó el acceso: revisá los permisos y restricciones de la Generative Language API.",
+                    "credentials",
+                )
+            if "ACCESS_TOKEN_TYPE_UNSUPPORTED" in reasons:
+                return NewsError(
+                    f"{label} no reconoció la credencial. Si es nueva, esperá un minuto y volvé a intentar.",
+                    "credentials",
+                )
+            if error.get("status") == "FAILED_PRECONDITION":
+                return NewsError(
+                    f"{label} exige una condición previa del proyecto; revisá el estado de la cuenta en AI Studio."
+                )
+    except (ValueError, TypeError, AttributeError):
+        pass
+    if status in (401, 403):
+        return NewsError(
+            f"{label} rechazó la credencial o sus permisos (HTTP {status}).",
+            "credentials",
+        )
+    if status == 429:
+        return NewsError(
+            f"{label}: límite de solicitudes alcanzado (HTTP 429).", "quota"
+        )
+    if status == 402:
+        return NewsError(
+            f"{label}: crédito o facturación insuficiente (HTTP 402).", "quota"
+        )
+    return NewsError(f"{label} no devolvió el catálogo (HTTP {status}).")
+
+
 def list_models(provider, key):
     """Catálogo en vivo; no ejecuta una generación ni expone la clave."""
     options = {
@@ -68,14 +122,8 @@ def list_models(provider, key):
                 timeout=(5, 15),
                 allow_redirects=False,
             )
-            if response.status_code in (401, 403):
-                raise NewsError("Clave inválida o sin permisos.", "credentials")
-            if response.status_code == 429:
-                raise NewsError("Límite de solicitudes alcanzado.", "quota")
             if response.status_code != 200:
-                raise NewsError(
-                    f"No se pudo consultar el catálogo (HTTP {response.status_code})."
-                )
+                raise catalog_error(response, provider)
             payload = response.json()
             for row in payload["models" if provider == "GEMINI" else "data"]:
                 if provider == "GEMINI":
@@ -135,9 +183,21 @@ def list_models(provider, key):
                 params["after_id"] = payload["last_id"]
             else:
                 break
-    except (requests.RequestException, ValueError, KeyError, TypeError, AttributeError):
+    except requests.exceptions.SSLError:
         raise NewsError(
-            "No se pudo obtener el catálogo del proveedor.", "network"
+            "No se pudo verificar el certificado TLS del proveedor. Revisá la configuración de confianza de la red.",
+            "network",
+        ) from None
+    except requests.exceptions.Timeout:
+        raise NewsError("El proveedor no respondió a tiempo.", "network") from None
+    except requests.RequestException:
+        raise NewsError(
+            "No se pudo conectar con el proveedor. Revisá la conexión a Internet.",
+            "network",
+        ) from None
+    except (ValueError, KeyError, TypeError, AttributeError):
+        raise NewsError(
+            "El proveedor devolvió un catálogo con formato inesperado."
         ) from None
     return sorted(result.values(), key=lambda x: x["label"].lower())
 
