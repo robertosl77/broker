@@ -828,12 +828,12 @@ function newsKind(kind:string) {
   return newsKinds[kind] || newsKinds.contexto;
 }
 const artDate = (ms:number) => new Date(ms).toLocaleString("es-AR",{timeZone:"America/Argentina/Buenos_Aires",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
-function FlowDetails({flow, news}: {flow:"historical"|"incremental"; news:NewsState}) {
+function FlowDetails({flow, news, bar=true}: {flow:"historical"|"incremental"; news:NewsState; bar?:boolean}) {
   const r=news.research?.flows[flow];
   if(!r) return null;
   return <details>
     <summary>{flow==="historical"?"Carga histórica":"Actualización incremental"}: {r.planned ? r.completed+" de "+r.planned+" tareas" : (flow==="incremental"&&news.schedule?.nextPlanning ? "se planifica "+artDate(news.schedule.nextPlanning)+" ART" : "aún sin tareas")}</summary>
-    {r.planned>0 && <progress aria-label="Tareas completadas" max={r.planned} value={r.completed}/>}
+    {bar && r.planned>0 && <progress aria-label="Tareas completadas" max={r.planned} value={r.completed}/>}
     <p className="sub">Avance de tareas registradas; no acredita cobertura total del universo. {r.lastSuccessfulAt ? "Última cobertura exitosa: "+artDate(r.lastSuccessfulAt)+" ART." : "Sin cobertura exitosa todavía."}{r.failed ? " Fallidas: "+r.failed+"." : ""}</p>
     <ul className="news-scopes">{(news.research!.scopes||[]).filter(sc=>sc.flow===flow).map(sc=><li key={sc.scopeKind+sc.scopeKey}>{sc.scopeKey}: {sc.completed} de {sc.planned}{sc.latestCoveredEnd ? " · cubierto hasta "+artDate(sc.latestCoveredEnd)+" ART" : " · sin cobertura"}</li>)}</ul>
     <ul>{r.missing.map((m,i)=><li key={i}>{m.scopeKind}: {m.scopeKey} · {new Date(m.start).toISOString()} – {new Date(m.end).toISOString()} · {m.status}</li>)}</ul>
@@ -861,7 +861,7 @@ function StartupNotice({startup, news, context, refresh}: {startup:NewsStartup; 
     <ul>{gaps.map((g,i)=><li key={i}>{artDate(g.start)} – {artDate(g.end)} ART · {g.keys.join(", ")}</li>)}</ul>
     {news.research?.flows.historical?.planned ? <>
       <progress aria-label="Avance de la carga histórica" max={news.research!.flows.historical.planned} value={news.research!.flows.historical.completed}/>
-      <FlowDetails flow="historical" news={news}/>
+      <FlowDetails flow="historical" news={news} bar={false}/>
       <small>La carga histórica cubre este faltante: cuando termina, el aviso desaparece solo.</small>
     </> : null}
     {startup.manualPaused && <small>Broker sigue en pausa manual; esta respuesta no la levanta.</small>}
