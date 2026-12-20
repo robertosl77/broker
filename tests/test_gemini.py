@@ -47,7 +47,7 @@ def test_cliente_sin_esquema_reintenta_una_vez_y_explica_errores():
         return respuestas.pop(0)
     salida, _ = gemini_cliente.chat({}, "s", {}, {"type": "object"}, post=post, credenciales=("k", "m"))
     assert salida == {"b": 2} and "responseJsonSchema" not in cuerpos[1]["generationConfig"]
-    for status, texto in ((429, "cuota"), (403, "clave"), (500, "500")):
+    for status, texto in ((429, "sin cuota"), (403, "clave"), (500, "500")):
         with pytest.raises(gemini_cliente.GeminiError, match=texto):
             gemini_cliente.chat({}, "s", {}, {}, post=lambda *a, s=status, **k: Respuesta(s), credenciales=("k", "m"))
     with pytest.raises(gemini_cliente.GeminiError, match="JSON"):
@@ -70,3 +70,24 @@ def test_nivel_3_con_gemini_usa_el_mismo_contrato(db, acc, monkeypatch):  # noqa
     r = decidir(db, acc, config={**CONFIG, "nivel3.proponente": "gemini"})
     assert (r["accion"], r["precio_limite"], r["proponente"]["nombre"]) == ("COMPRAR", 950, "gemini")
     assert r["propuesta_original"]["ollama"]["motor"] == "gemini"
+
+
+def test_429_dice_que_limite_se_agoto_y_cuando_reintentar():
+    cuerpo = {"error": {"code": 429, "details": [
+        {"@type": "type.googleapis.com/google.rpc.QuotaFailure",
+         "violations": [{"quotaId": "GenerateRequestsPerDayPerProjectPerModel-FreeTier"}]},
+        {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "37s"}]}}
+    with pytest.raises(gemini_cliente.GeminiError) as e:
+        gemini_cliente.chat({}, "s", {}, {}, post=lambda *a, **k: Respuesta(429, cuerpo), credenciales=("k", "m"))
+    assert str(e.value) == "Gemini sin cuota (429): se agotó el límite por día; Google indica reintentar en 37s."
+
+
+def test_corte_interrumpido_por_cuota_deja_un_aviso_visible():
+    from backend.simulation import aviso_ia
+    caida = {"estado": "INTERRUMPIDA", "instrumento": "EDN",
+             "motivo": "Falló el nivel 2: GeminiError: Gemini sin cuota (429): se agotó el límite por minuto."}
+    aviso = aviso_ia([{"estado": "DECIDIDA"}, caida], "2026-12-18 10:40")
+    assert aviso["kind"] == "cuota" and "10:40" in aviso["text"] and "Ollama" in aviso["text"]
+    assert aviso_ia([{"estado": "DECIDIDA"}], "2026-12-18 10:40") is None
+    otro = aviso_ia([{**caida, "motivo": "Falló el nivel 2: OllamaError: no responde"}], "2026-12-18 10:50")
+    assert otro["kind"] == "motor" and "EDN" in otro["text"]

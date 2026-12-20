@@ -117,6 +117,22 @@ def prepare(c, run, now):
         )
 
 
+def aviso_ia(decisiones, stamp):
+    """Aviso visible cuando el corte se interrumpió por el motor de IA. None si no hubo interrupción."""
+    caida = next((d for d in decisiones if d["estado"] == "INTERRUMPIDA"), None)
+    if not caida:
+        return None
+    motivo = caida.get("motivo") or ""
+    cuota = "sin cuota" in motivo or "(429)" in motivo
+    if cuota:
+        texto = (f"Gemini se quedó sin cuota en el corte de las {stamp[11:]}: el corte no tomó decisiones. "
+                 "Broker lo vuelve a intentar en el próximo corte. Para seguir ya, elegí Ollama en Parámetros. "
+                 "La cuota se comparte con las noticias.")
+    else:
+        texto = f"El corte de las {stamp[11:]} se interrumpió y no tomó decisiones ({caida['instrumento']}): {motivo}"
+    return {"kind": "cuota" if cuota else "motor", "text": texto, "detail": motivo, "stamp": stamp}
+
+
 def store_cut(c, run, now):
     stamp = now.strftime("%Y-%m-%d %H:%M")
     if c.scalar(
@@ -139,6 +155,10 @@ def store_cut(c, run, now):
     decisiones = cycle.run_cut(c, run["account_id"], stamp, data, strategies.active(c), run_id=run["id"])
     vista = panel_simulado.vista(c, run["id"], settings.values(c, run["account_id"]), data, decisiones)
     vista["cutSummary"] = cycle.resumen(decisiones, None) | {"omitidos": omitidos}
+    aviso = aviso_ia(decisiones, stamp)
+    if aviso:  # decisión 91: que el usuario vea por qué el corte no decidió (p. ej. Gemini sin cuota)
+        vista["iaAlert"] = aviso
+        vista["alerts"] = [*vista.get("alerts", []), aviso["text"]]
     # historial de decisiones de la rueda, para marcarlas en el gráfico sin abrir cada corte
     anterior = (c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp == previo))
                 if previo else None) or {}

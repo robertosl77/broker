@@ -33,6 +33,26 @@ def conexion():
         raise GeminiError("No se pudo leer la clave de Gemini guardada.") from e
 
 
+def detalle_cuota(r):
+    """Texto de una respuesta 429: qué límite se agotó (por minuto o por día) y cuándo reintentar, si Google lo
+    informa. Siempre empieza igual para que el panel lo reconozca como falta de cuota."""
+    texto, espera, periodo = "Gemini sin cuota (429)", None, None
+    try:
+        for d in (r.json().get("error") or {}).get("details") or []:
+            if d.get("retryDelay"):
+                espera = d["retryDelay"]
+            for v in d.get("violations") or []:
+                q = v.get("quotaId") or ""
+                periodo = periodo or ("por día" if "PerDay" in q else "por minuto" if "PerMinute" in q else None)
+    except (ValueError, AttributeError, TypeError):
+        pass
+    if periodo:
+        texto += f": se agotó el límite {periodo}"
+    if espera:
+        texto += f"; Google indica reintentar en {espera}"
+    return texto + "."
+
+
 def chat(config, sistema, usuario, esquema, *, post=requests.post, credenciales=None):
     key, modelo = credenciales or conexion()
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent"
@@ -58,7 +78,7 @@ def chat(config, sistema, usuario, esquema, *, post=requests.post, credenciales=
         cuerpo["systemInstruction"]["parts"][0]["text"] += "\nEsquema JSON de la respuesta:\n" + json.dumps(esquema)
         r = enviar()
     if r.status_code == 429:
-        raise GeminiError("Gemini rechazó la consulta por cuota agotada (429).")
+        raise GeminiError(detalle_cuota(r))
     if r.status_code in (401, 403):
         raise GeminiError(f"Gemini rechazó la clave ({r.status_code}).")
     if r.status_code != 200:

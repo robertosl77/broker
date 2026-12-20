@@ -53,6 +53,7 @@ type Cut = {
   assets: Asset[];
   orders: Order[];
   alerts: string[];
+  iaAlert?: {kind: "cuota" | "motor"; text: string; stamp: string};
   available: number;
   cash: number;
   fees: number;
@@ -1577,6 +1578,7 @@ function App() {
               <p>La integración con IOL todavía no está disponible. No se muestran precios simulados ni se envían órdenes reales desde este modo.</p>
               {status.simulation && <p className="sub">El reloj y el estado de la simulación continúan en segundo plano.</p>}
             </section> : <>
+            {data?.iaAlert && <div role="alert" className={"ia-alert "+data.iaAlert.kind}><b>{data.iaAlert.kind==="cuota"?"Sin cuota de Gemini":"Corte interrumpido"}</b> {data.iaAlert.text}</div>}
             <div className="row" style={{ margin: "10px 0" }}>
               <h2>Resumen de la jornada</h2>
               {loadedStamp && <span className="end sub" role="status">Actualizado al corte de las {loadedStamp.slice(11)} ART</span>}
