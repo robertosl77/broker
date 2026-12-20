@@ -1,5 +1,7 @@
 # Noticias nacionales e internacionales
 
+> **Auditoría V1 (19/12/2026):** consultar [revisión del grafo de noticias](revision_grafo_noticias_v1.md) para las brechas comprobadas entre I-011 y el código actual, el orden de implementación y las pruebas de aceptación.
+
 > **I-040 · Minuta 05 cerrada.** Aplicar la [política de información incompleta](informacion_incompleta.md) para fallas críticas, confirmación inicial, continuidad parcial y registro de incidencias. Prevalece sobre pautas anteriores incompatibles.
 
 [Mapa de ideas](../ideas.md#registro-de-ideas) · [ADI](ADI.md) · [REA](REA.md)

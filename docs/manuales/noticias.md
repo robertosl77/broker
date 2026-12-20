@@ -1,5 +1,7 @@
 # I-060 · Agenda compacta y grafo real de noticias
 
+> **Alcance y pendientes:** el visor actual no completa la investigación histórica ni el mantenimiento incremental de I-011. Ver la [auditoría funcional del grafo](../fichas/revision_grafo_noticias_v1.md).
+
 [Tarea #20](https://github.com/robertosl77/broker/issues/20) · [Simulador](simulacion.md)
 
 ## Actualización y uso
