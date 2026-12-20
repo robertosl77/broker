@@ -3,10 +3,11 @@
 import hashlib
 import json
 import unicodedata
-from datetime import datetime, timezone
+from datetime import datetime
 
 import sqlalchemy as sa
 
+from .simulation import ZONE
 from .store import news_graph_versions, news_research_tasks
 
 
@@ -85,7 +86,7 @@ def subgraph(c, account, instrument, entity_ids, scopes, start_ms, cutoff_ms,
         result["unresolvedEntityIds"] = sorted(seeds)
     else:
         result["resolution"]["matched"] = sorted(seeds)
-    day = datetime.fromtimestamp(cutoff_ms / 1000, timezone.utc).date().isoformat()
+    day = datetime.fromtimestamp(cutoff_ms / 1000, ZONE).date().isoformat()
     nodes = {n["id"]: n for n in data["nodes"]
              if not n.get("validTo") or n["validTo"] >= day}
     result["unresolvedEntityIds"] = sorted(seeds - nodes.keys())

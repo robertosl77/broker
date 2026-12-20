@@ -324,6 +324,26 @@ sa.Index("broker_news_research_pending_idx", news_research_tasks.c.account_id,
          news_research_tasks.c.retry_at)
 
 
+# Registro append-only de eventos corporativos: cada cambio de estado es una fila nueva.
+news_corporate_events = sa.Table(
+    "broker_news_corporate_events", meta,
+    sa.Column("account_id", sa.ForeignKey(accounts.c.id), primary_key=True),
+    sa.Column("identity", sa.String(40), primary_key=True),
+    sa.Column("seq", sa.Integer, primary_key=True),
+    sa.Column("at", sa.BigInteger, nullable=False),
+    sa.Column("status", sa.String(12), nullable=False),
+    sa.Column("instrument", sa.String(32), nullable=False),
+    sa.Column("kind", sa.String(16), nullable=False),
+    sa.Column("factor", sa.String(32), nullable=False),
+    sa.Column("announcement_date", sa.String(10), nullable=False),
+    sa.Column("effective_date", sa.String(10), nullable=False),
+    sa.Column("graph_version", sa.Integer),
+    sa.Column("verification", sa.JSON().with_variant(JSONB, "postgresql")),
+    sa.Column("sources", sa.JSON().with_variant(JSONB, "postgresql")),
+    sa.CheckConstraint("status IN ('pending', 'verified', 'conflict', 'unresolved')"),
+)
+
+
 news_startup_confirmations = sa.Table(
     "broker_news_startup_confirmations", meta,
     sa.Column("id", sa.String(32), primary_key=True),

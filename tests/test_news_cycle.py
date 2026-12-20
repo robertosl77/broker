@@ -10,7 +10,12 @@ from test_broker import api, db, login, now  # noqa: F401
 
 from backend import news
 from backend.news_providers import NewsError
-from backend.store import news_account_state, news_connections, news_research_tasks
+from backend.store import (
+    news_account_state,
+    news_connections,
+    news_corporate_events,
+    news_research_tasks,
+)
 from backend.worker import ZONE
 
 DAY = 86_400_000
@@ -251,6 +256,10 @@ def test_dates_validity_sources_and_corporate_candidates(setup):
     assert graph["sources"][0]["publishedAtBasis"] == "declared"
     assert graph["edges"][0]["validTo"] == "2027-01-31"
     assert [e["verification"] for e in graph["corporateEvents"]] == ["pending"]
+    # Llega al registro versionado como pendiente: ninguna serie se ajusta por ello.
+    with db.connect() as c:
+        rows = c.execute(news_corporate_events.select()).mappings().all()
+    assert [(r["instrument"], r["status"], r["seq"]) for r in rows] == [("EDN", "pending", 1)]
     # Una fecha de publicación futura se descarta: queda desconocida.
     provider.url = "https://example.test/other"
     provider.extra = {"sourceDates": [{"source": 0, "publishedAt": "2027-06-01"}]}

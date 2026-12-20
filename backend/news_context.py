@@ -1,7 +1,10 @@
 """Adaptador de noticias para el motor; no proyecta ni ejecuta órdenes."""
 import json
+from datetime import datetime
 
+from . import corporate_events
 from .news_subgraph import subgraph
+from .simulation import ZONE
 
 
 def prepare_projection(c, account, instrument, entity_ids, scopes,
@@ -39,7 +42,11 @@ def prepare_projection(c, account, instrument, entity_ids, scopes,
                         ("techniques", techniques)):
         if value is None:
             limitations.append("Información no disponible: " + name)
-    payload = dict(instrument=instrument, cutoff=cutoff_ms,
+    day = datetime.fromtimestamp(cutoff_ms / 1000, ZONE).date()
+    corporate = corporate_events.normalizer_input(c, account, instrument, cutoff_ms, day)
+    if not corporate["curveVerified"]:
+        limitations.append("Evento corporativo sin verificar: la curva no puede darse por normalizada")
+    payload = dict(instrument=instrument, cutoff=cutoff_ms, corporateEvents=corporate,
                    intention=intention, horizon=horizon, market=market,
                    history=history, strategy=strategy, techniques=techniques,
                    news=news, limitations=limitations)

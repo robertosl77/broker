@@ -7,7 +7,12 @@ import pytest
 import sqlalchemy as sa
 
 from backend import news_context, news_providers
-from backend.store import accounts, news_graph_versions, news_research_tasks
+from backend.store import (
+    accounts,
+    news_corporate_events,
+    news_graph_versions,
+    news_research_tasks,
+)
 
 DAY = 86_400_000
 CUT = int(datetime(2026, 12, 21, 13, 30, tzinfo=timezone.utc).timestamp() * 1000)
@@ -53,7 +58,8 @@ def graph(**changes):
 @pytest.fixture
 def c():
     engine = sa.create_engine("sqlite://")
-    for table in (accounts, news_graph_versions, news_research_tasks):
+    for table in (accounts, news_graph_versions, news_research_tasks,
+                  news_corporate_events):
         table.create(engine)
     conn = engine.connect()
     for who in ("a", "b"):
@@ -168,6 +174,21 @@ def test_contract_requires_intention_and_never_emits_orders(c):
     with pytest.raises(ValueError):
         context(c, horizon=None)
     payload = json.loads(context(c)["context"])
-    assert set(payload) == {"instrument", "cutoff", "intention", "horizon", "market",
-                            "history", "strategy", "techniques", "news", "limitations"}
+    assert set(payload) == {"instrument", "cutoff", "corporateEvents", "intention",
+                            "horizon", "market", "history", "strategy", "techniques",
+                            "news", "limitations"}
     assert date.fromisoformat(iso(0))
+
+
+def test_unverified_split_is_declared_to_level_two(c):
+    version(c, 1, CUT - DAY, graph())
+    c.execute(news_corporate_events.insert().values(
+        account_id="a", identity="x" * 40, seq=1, at=CUT - DAY, status="pending",
+        instrument="EDN", kind="split", factor="10",
+        announcement_date=iso(-20), effective_date=iso(-1), graph_version=1,
+        verification=None, sources=[0]))
+    result = context(c)
+    events = json.loads(result["context"])["corporateEvents"]
+    assert events["curveVerified"] is False and events["verified"] == []
+    assert events["unverified"][0]["status"] == "pending"
+    assert any("Evento corporativo sin verificar" in x for x in result["limitations"])

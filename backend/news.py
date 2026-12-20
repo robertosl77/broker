@@ -12,6 +12,7 @@ from urllib.parse import urlsplit
 import sqlalchemy as sa
 from cryptography.fernet import Fernet, InvalidToken
 
+from . import corporate_events
 from .news_queue import (
     claim_next,
     coverage_gaps,
@@ -849,6 +850,10 @@ def execute_research(db, account, now, flow, active_scopes=None, priority=()):
                 version = archive_graph(c, account, merged, stamp)
                 if not finish(c, task, stamp, version):
                     raise NewsError("Asignación de investigación vencida.")
+                # Candidatos de splits: quedan pendientes hasta una verificación independiente.
+                corporate_events.register_candidates(
+                    c, account, merged.get("corporateEvents"), version, stamp,
+                    set(research_universe()[1]))
                 # Sin hechos no se publica un grafo vacío: la cobertura consta en las tareas.
                 visible = merged if merged["nodes"] else previous
                 detail = ("Búsqueda completada sin novedades" if result.get("noNews")
@@ -899,6 +904,12 @@ def research_log(flow, task, now, row, outcome):
     )[:255]
 
 
+# Adaptador autenticado de cotizaciones (IOL): aún no integrado. Mientras sea None,
+# los eventos corporativos permanecen pendientes y no se ajusta ninguna serie.
+CORPORATE_RECORDS = None
+AUTHORIZED_SOURCES = frozenset()
+
+
 def research_universe():
     """I-062: hasta que exista el catálogo, los cinco instrumentos de prueba."""
     from .scenario import ASSETS
@@ -945,8 +956,16 @@ def run_due(db, account, now):
         return None  # respetar el ritmo del proveedor central
     allowed = now.weekday() < 5 and NEWS[0] <= minute(now) < NEWS[-1] + 60
     holdings, watchlist = research_universe()
-    return run_research_cycle(db, account, now, holdings, watchlist, [],
-                              incremental_allowed=allowed)
+    ran = run_research_cycle(db, account, now, holdings, watchlist, [],
+                             incremental_allowed=allowed)
+    if CORPORATE_RECORDS is not None:
+        with db.connect() as c:
+            version = c.scalar(sa.select(sa.func.max(news_graph_versions.c.version))
+                               .where(news_graph_versions.c.account_id == account))
+        corporate_events.verify_registry(
+            db, account, CORPORATE_RECORDS, AUTHORIZED_SOURCES,
+            int(now.timestamp() * 1000), version)
+    return ran
 
 
 def startup_coverage(c, account, scopes, start, end):
