@@ -13,3 +13,4 @@ Actualizá el manual en la misma rama que modifica la función.
 - [I-060 · Cabecera compacta y grafo real de noticias](noticias.md)
 - [Nivel 1 · Técnicas de análisis](nivel1.md)
 - [Estrategias y vigencias](estrategias.md)
+- [Nivel 2 · Proyector de precios](nivel2.md)

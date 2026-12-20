@@ -30,11 +30,24 @@ def record(c, account_id, *, day, mode, level, component, kind, cut=None, techni
     ).inserted_primary_key[0]
 
 
+def _already_notified(c, account_id, day, technique, code):
+    return c.scalar(sa.select(central_log.c.id).where(
+        central_log.c.account_id == account_id, central_log.c.day == day,
+        central_log.c.technique == technique, central_log.c.code == code,
+        central_log.c.kind == INCIDENCIA).limit(1)) is not None
+
+
 def record_level1(c, account_id, results, *, day, mode, cut, strategy=None, strategy_version=None):
     """Registra las respuestas del nivel 1: toda técnica deja un RESULTADO; las que no son VALIDO,
-    además, una INCIDENCIA enlazada al resultado. Devuelve los ids de las incidencias."""
+    además, una INCIDENCIA enlazada al resultado. Una técnica declarada y aún no desarrollada
+    (TECNICA_NO_REGISTRADA) se avisa una sola vez por jornada. Devuelve los ids de las incidencias."""
     incidents = []
+    seen = set()
     for r in results:
+        if r["codigo"] == "TECNICA_NO_REGISTRADA":
+            if (r["tecnica"] in seen) or _already_notified(c, account_id, day, r["tecnica"], r["codigo"]):
+                continue
+            seen.add(r["tecnica"])
         base = dict(day=day, mode=mode, level="1", component="nivel1", technique=r["tecnica"],
                     symbol=r["instrumento"], cut=cut, strategy=strategy,
                     strategy_version=strategy_version)
