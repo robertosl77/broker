@@ -53,3 +53,11 @@ Permitir seleccionar jornada y corte históricos incluso en días sin rueda. Sep
 ## I-051 · [Acceso privado con Google](acceso.md)
 
 Incorporar una pantalla previa con «Continuar con Google» y un menú de cuenta con cierre de sesión. Ocultar todos los datos hasta verificar el permiso. El bosquejo público de I-048 contiene únicamente datos ficticios.
+
+## I-058 · Diálogos integrados
+
+Usar diálogos visuales de Broker para confirmaciones de cambios relevantes, con acciones explícitas, navegación por teclado, Escape para cancelar y foco restaurado. No usar `window.alert`, `window.confirm` ni `window.prompt`. Los avisos de estado y errores no bloqueantes permanecen integrados en el panel. La pausa requiere confirmación y conserva su advertencia sobre órdenes externas; cancelar no cambia el estado. Ver [manual V1](../manuales/version-1.md#confirmación-de-pausa).
+
+## I-059 · Selector y agenda compacta
+
+El titular aprobó una sola página con selector Simulación/Real en la barra superior. La franja de agenda transversal es horizontal, compacta y desplazable en pantallas pequeñas; muestra círculos de estado, nombre y horas de los eventos; el detalle se abre al seleccionar. El reloj virtual 1:1 y la hora inicial se muestran en el modo de simulación. El modo real sin conexión se identifica y no muestra datos ficticios. Ver [manual](../manuales/simulacion.md).

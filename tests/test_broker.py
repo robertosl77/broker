@@ -1,16 +1,30 @@
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
+from datetime import datetime, time, timedelta
 
 import pytest
 import sqlalchemy as sa
 from fastapi.testclient import TestClient
 
 from backend.api import create_app
-from backend.scenario import indicators
-from backend.store import connect, initialize, sessions, snapshots, state
+from backend.scenario import historical, indicators
+from backend.simulation import start as sim_start
+from backend.simulation import virtual_now
+from backend.store import (
+    accounts,
+    connect,
+    events,
+    initialize,
+    sessions,
+    sim_cuts,
+    sim_events,
+    sim_runs,
+    snapshots,
+    state,
+)
 from backend.worker import ZONE, slot, tick
 
 HEADERS = {"Origin": "http://localhost:8000", "X-Broker": "panel"}
+CLIENT = "123-test.apps.googleusercontent.com"
 
 
 def now(day, h=10, m=30):
@@ -20,10 +34,12 @@ def now(day, h=10, m=30):
 @pytest.fixture
 def db(tmp_path, monkeypatch):
     monkeypatch.setenv("BROKER_DEMO_DB", "sqlite:///" + str(tmp_path / "db.sqlite"))
-    monkeypatch.setenv("BROKER_GOOGLE_CLIENT_ID", "client.test")
-    monkeypatch.setenv("BROKER_GOOGLE_SUB", "approved")
-    monkeypatch.setenv("BROKER_ORIGIN", "http://localhost:8000")
+    monkeypatch.setenv("BROKER_GOOGLE_CLIENT_ID", CLIENT)
+    monkeypatch.setenv("BROKER_ORIGIN", HEADERS["Origin"])
+    monkeypatch.delenv("BROKER_GOOGLE_OWNER_EMAIL", raising=False)
+    monkeypatch.delenv("BROKER_GOOGLE_SUB", raising=False)
     monkeypatch.delenv("BROKER_DEMO_HOLIDAYS", raising=False)
+    monkeypatch.delenv("BROKER_AI_ADMIN_EMAILS", raising=False)
     engine = connect()
     initialize(engine)
     yield engine
@@ -31,44 +47,50 @@ def db(tmp_path, monkeypatch):
 
 
 def identity(token, client):
-    assert client == "client.test"
+    assert client == CLIENT
     if token == "invalid":
         raise ValueError()
-    return {"sub": token}
+    return {
+        "sub": token,
+        "email": token + "@example.test",
+        "email_verified": token != "unverified",
+    }
+
+
+def browser(app):
+    return TestClient(app, base_url=HEADERS["Origin"], headers=HEADERS)
 
 
 @pytest.fixture
 def api(db):
-    with TestClient(
-        create_app(db, identity), base_url=HEADERS["Origin"], headers=HEADERS
-    ) as c:
+    with browser(create_app(db, identity)) as c:
         yield c
 
 
-def login(api):
-    r = api.post("/api/auth/google", json={"credential": "approved"})
+def login(api, subject="approved"):
+    r = api.post("/api/auth/google", json={"credential": subject})
     assert r.status_code == 200
     assert "httponly" in r.headers["set-cookie"].lower()
+    account = api.get("/api/status").json()["accountContext"]
+    api.headers["X-Broker-Account"] = account
+    return account
 
 
-def test_closed(api, db, monkeypatch):
+def test_closed(api, db):
+    assert api.get("/api/auth/config").json() == {"clientId": CLIENT}
     for path in ("/api/status", "/api/cut?stamp=test"):
         assert api.get(path).status_code == 401
     assert (
         api.post("/api/control", json={"paused": False, "revision": 0}).status_code
         == 401
     )
-    for who, status in [("invalid", 401), ("wrong", 403)]:
+    for who, status in [("invalid", 401), ("unverified", 403)]:
         assert (
             api.post("/api/auth/google", json={"credential": who}).status_code == status
         )
     assert api.get("/api/status").status_code == 401
-    monkeypatch.delenv("BROKER_GOOGLE_SUB")
-    client = TestClient(create_app(db, identity), headers=HEADERS)
-    assert (
-        client.post("/api/auth/google", json={"credential": "approved"}).status_code
-        == 503
-    )
+    with db.connect() as c:
+        assert c.scalar(sa.select(sa.func.count()).select_from(accounts)) == 0
 
 
 def test_logout_and_expiry(api, db):
@@ -84,9 +106,25 @@ def test_logout_and_expiry(api, db):
     assert api.get("/api/status").status_code == 401
 
 
+def seed_run(db, account, real=None):
+    real = real or now(19, 22, 4)
+    with db.begin() as c:
+        return sim_start(c, account, time(10, 0), real)
+
+
+def allow_news(client):
+    """Responder «Continuar» al aviso I-040 con la brecha que muestra el servidor."""
+    gap = client.get("/api/news/startup").json()["missing"]
+    response = client.post(
+        "/api/news/startup", json={"decision": "continue", "missing": gap}
+    )
+    assert response.status_code == 200
+
+
 def test_pause_and_resume(api, db):
-    assert not tick(db, now(21))
-    login(api)
+    account = login(api)
+    seed_run(db, account, now(21, 10, 0))
+    assert not tick(db, now(21), account)
     body = {"paused": False, "revision": 0}
     assert (
         api.post(
@@ -94,17 +132,20 @@ def test_pause_and_resume(api, db):
         ).status_code
         == 403
     )
+    # I-040: sin confirmar las noticias del día anterior la simulación no se reanuda.
+    assert api.post("/api/control", json=body).status_code == 409
+    allow_news(api)
     assert api.post("/api/control", json=body).status_code == 200
     assert api.post("/api/control", json=body).status_code == 409
     api.post("/api/logout")
-    assert tick(db, now(21))
-    login(api)
+    assert tick(db, now(21), account)
+    assert login(api) == account
     assert (
         api.post("/api/control", json={"paused": True, "revision": 1}).status_code
         == 200
     )
     initialize(db)
-    assert not tick(db, now(22))
+    assert not tick(db, now(22), account)
     assert api.get("/api/status").json()["paused"]
 
 
@@ -118,14 +159,18 @@ def test_calendar(monkeypatch):
     assert slot(now(21)) is None
 
 
-def test_same_cut(db):
+def test_same_cut(db, api):
+    account = login(api)
+    seed_run(db, account, now(21, 10, 0))
     with db.begin() as c:
-        c.execute(state.update().values(paused=False))
+        c.execute(
+            state.update().where(state.c.account_id == account).values(paused=False)
+        )
     with ThreadPoolExecutor(4) as pool:
-        assert sum(pool.map(lambda _: tick(db, now(21)), range(4))) == 1
-    assert tick(db, now(21, 11, 10))
+        assert sum(pool.map(lambda _: tick(db, now(21), account), range(4))) == 1
+    assert tick(db, now(21, 11, 10), account)
     with db.connect() as c:
-        assert c.scalar(sa.select(sa.func.count()).select_from(snapshots)) == 5
+        assert c.scalar(sa.select(sa.func.count()).select_from(sim_cuts)) == 3
 
 
 def test_history(api):
@@ -151,3 +196,574 @@ def test_indicator():
         "changes": [150, None, None],
         "average": [None] * 4 + [3],
     }
+
+
+def test_two_users_isolated(db, monkeypatch):
+    # Valores antiguos no intervienen: el cliente Google es la única configuración.
+    monkeypatch.setenv("BROKER_GOOGLE_OWNER_EMAIL", "unrelated@example.test")
+    monkeypatch.setenv("BROKER_GOOGLE_SUB", "legacy")
+    app = create_app(db, identity)
+    with browser(app) as a, browser(app) as b:
+        aid, bid = login(a, "alice"), login(b, "bob")
+        assert aid != bid
+        seed_run(db, aid, now(21, 10, 0))
+        assert a.get("/api/status").json()["email"] == "alice@example.test"
+        assert b.get("/api/status").json()["email"] == "bob@example.test"
+        allow_news(a)
+        assert (
+            a.post("/api/control", json={"paused": False, "revision": 0}).status_code
+            == 200
+        )
+        assert tick(db, now(21), aid)
+        assert not tick(db, now(21), bid)
+        a_status, b_status = a.get("/api/status").json(), b.get("/api/status").json()
+        assert not a_status["paused"] and b_status["paused"]
+        assert b_status["revision"] == 0
+        stamp = "2026-12-21 10:30"
+        assert stamp in a_status["stamps"] and stamp not in b_status["stamps"]
+        assert b.get("/api/cut", params={"stamp": stamp}).status_code == 404
+        assert any(e["source"] == "Simulación" for e in a_status["events"])
+        assert not any(e["source"] == "Simulación" for e in b_status["events"])
+        assert (
+            b.post(
+                "/api/control",
+                json={"paused": False, "revision": 0},
+                headers={"X-Broker-Account": aid},
+            ).status_code
+            == 409
+        )
+        assert (
+            b.get(
+                "/api/cut", params={"stamp": stamp}, headers={"X-Broker-Account": aid}
+            ).status_code
+            == 409
+        )
+        assert a.post("/api/logout").status_code == 200
+        assert b.get("/api/status").status_code == 200
+        assert login(a, "alice") == aid
+        assert stamp in a.get("/api/status").json()["stamps"]
+        assert len(b.get("/api/status").json()["stamps"]) == 3
+
+
+def test_same_sub_concurrent_registration_and_email_change(db):
+    def verifier(token, client):
+        return {
+            "sub": "stable",
+            "email": token + "@example.test",
+            "email_verified": True,
+        }
+
+    app = create_app(db, verifier)
+
+    def attempt(token):
+        with browser(app) as c:
+            return login(c, token)
+
+    with ThreadPoolExecutor(4) as pool:
+        ids = list(pool.map(attempt, ["email-a"] * 4))
+    assert len(set(ids)) == 1
+    with browser(app) as c:
+        assert login(c, "email-b") == ids[0]
+        assert c.get("/api/status").json()["email"] == "email-b@example.test"
+    with db.connect() as c:
+        assert c.scalar(sa.select(sa.func.count()).select_from(accounts)) == 1
+        assert c.scalar(sa.select(sa.func.count()).select_from(state)) == 1
+        assert c.scalar(sa.select(sa.func.count()).select_from(snapshots)) == 3
+
+
+def test_missing_config_is_closed(db, monkeypatch):
+    for client in ["", "invalid"]:
+        monkeypatch.setenv("BROKER_GOOGLE_CLIENT_ID", client)
+        with browser(create_app(db, identity)) as c:
+            assert c.get("/api/auth/config").json() == {"clientId": ""}
+            assert (
+                c.post("/api/auth/google", json={"credential": "approved"}).status_code
+                == 503
+            )
+            assert c.get("/api/status").status_code == 401
+            assert c.post("/api/auth/setup/start", json={}).status_code in (404, 405)
+
+
+def test_legacy_migration_isolated(db):
+    # Simular el esquema antiguo, con una identidad previamente registrada.
+    old = sa.MetaData()
+    owner = sa.Table(
+        "broker_google_owner",
+        old,
+        sa.Column("id", sa.Integer, primary_key=True),
+        sa.Column("subject", sa.String),
+        sa.Column("client_id", sa.String),
+    )
+    control = sa.Table(
+        "demo_control",
+        old,
+        sa.Column("id", sa.Integer, primary_key=True),
+        sa.Column("paused", sa.Boolean),
+        sa.Column("revision", sa.Integer),
+    )
+    cuts = sa.Table(
+        "demo_cuts",
+        old,
+        sa.Column("stamp", sa.String, primary_key=True),
+        sa.Column("data", sa.JSON),
+    )
+    log = sa.Table(
+        "demo_events",
+        old,
+        sa.Column("id", sa.Integer, primary_key=True),
+        sa.Column("at", sa.Integer),
+        sa.Column("source", sa.String),
+        sa.Column("text", sa.String),
+    )
+    old.create_all(db)
+    with db.begin() as c:
+        c.execute(owner.insert().values(id=1, subject="legacy-owner", client_id="old"))
+        c.execute(control.insert().values(id=1, paused=False, revision=5))
+        c.execute(
+            cuts.insert(),
+            [{"stamp": stamp, "data": data} for stamp, data in historical()],
+        )
+        c.execute(cuts.insert().values(stamp="2026-12-17 10:30", data={"old": True}))
+        c.execute(
+            log.insert().values(
+                id=1, at=1, source="Legacy", text="Solo del titular anterior"
+            )
+        )
+    app = create_app(db, identity)
+    with browser(app) as other, browser(app) as prior:
+        login(other, "other")
+        assert other.get("/api/status").json()["paused"]
+        assert other.get("/api/cut?stamp=2026-12-17%2010:30").status_code == 404
+        aid = login(prior, "legacy-owner")
+        s = prior.get("/api/status").json()
+        assert s["revision"] == 5 and not s["paused"]
+        assert prior.get("/api/cut?stamp=2026-12-17%2010:30").json() == {"old": True}
+        assert any(e["source"] == "Legacy" for e in s["events"])
+        assert not any(
+            e["source"] == "Legacy" for e in other.get("/api/status").json()["events"]
+        )
+        assert login(prior, "legacy-owner") == aid
+    with db.connect() as c:
+        assert (
+            c.scalar(
+                sa.select(sa.func.count())
+                .select_from(events)
+                .where(events.c.source == "Legacy")
+            )
+            == 1
+        )
+        assert c.scalar(sa.select(sa.func.count()).select_from(owner)) == 1
+
+
+def test_env_example_behavior(tmp_path, monkeypatch):
+    import os
+
+    from backend import config
+
+    monkeypatch.setattr(config, "__file__", str(tmp_path / "backend" / "config.py"))
+    monkeypatch.delenv("BROKER_GOOGLE_CLIENT_ID", raising=False)
+    monkeypatch.setenv("BROKER_ORIGIN", "http://localhost:9000")
+    (tmp_path / ".env").write_text(
+        "BROKER_GOOGLE_CLIENT_ID=example.apps.googleusercontent.com\nBROKER_ORIGIN=http://localhost:8000\n"
+    )
+    config.load_local_env()
+    assert os.environ["BROKER_GOOGLE_CLIENT_ID"] == "example.apps.googleusercontent.com"
+    assert os.environ["BROKER_ORIGIN"] == "http://localhost:9000"
+
+
+def test_virtual_clock_weekend_and_progress(api, db):
+    account = login(api)
+    real = now(19, 22, 4)
+    run = seed_run(db, account, real)
+    assert virtual_now(run, real + timedelta(minutes=3)).strftime("%H:%M") == "10:03"
+    current = api.get("/api/status").json()
+    assert current["simulation"]["runId"] == run["id"]
+    graph = current["agenda"][0]
+    assert graph["status"] == "warning" and graph["actual"] is None
+    assert "sin configurar" in graph["detail"]
+    assert current["news"]["graph"] is None
+    assert current["agenda"][1]["status"] == "pending"
+    first_stamp = "2026-12-19 10:00"
+    first = api.get(
+        "/api/cut", params={"stamp": first_stamp, "runId": run["id"]}
+    ).json()
+    assert all(x["preopen"] for x in first["assets"])
+    allow_news(api)
+    assert (
+        api.post("/api/control", json={"paused": False, "revision": 0}).status_code
+        == 200
+    )
+    assert not tick(db, real + timedelta(minutes=29), account)
+    assert tick(db, real + timedelta(minutes=30), account)
+    assert not tick(db, real + timedelta(minutes=39), account)
+    assert tick(db, real + timedelta(minutes=40), account)
+    earlier = api.get(
+        "/api/cut", params={"stamp": "2026-12-19 10:30", "runId": run["id"]}
+    ).json()
+    later = api.get(
+        "/api/cut", params={"stamp": "2026-12-19 10:40", "runId": run["id"]}
+    ).json()
+    assert len(earlier["assets"]) == len(later["assets"]) == 5
+    for a, b in zip(earlier["assets"], later["assets"], strict=True):
+        assert len(a["prices"]) == 1 and len(b["prices"]) == 3
+        assert a["prices"] == b["prices"][:1]
+    assert earlier["orders"] == later["orders"] == []
+    with db.connect() as c:
+        assert (
+            c.scalar(
+                sa.select(sa.func.count())
+                .select_from(sim_events)
+                .where(sim_events.c.phase == "cycle")
+            )
+            == 2
+        )
+    assert (
+        api.post("/api/control", json={"paused": True, "revision": 1}).status_code
+        == 200
+    )
+    assert not tick(db, real + timedelta(minutes=50), account)
+    initialize(db)
+    # Reanudar no reproduce un barrido atrasado.
+    assert (
+        api.post("/api/control", json={"paused": False, "revision": 2}).status_code
+        == 200
+    )
+    assert tick(db, real + timedelta(minutes=60), account)
+    assert "2026-12-19 10:50" not in api.get("/api/status").json()["stamps"]
+
+
+def test_start_endpoint_reset_and_access_scope(api, db):
+    login(api)
+    assert (
+        api.post(
+            "/api/simulation/start", json={"clock": "25:00", "revision": 0}
+        ).status_code
+        == 422
+    )
+    assert (
+        api.post(
+            "/api/simulation/start",
+            json={"clock": "10:00", "revision": 0},
+            headers={"X-Broker-Account": "other"},
+        ).status_code
+        == 409
+    )
+    first = api.post("/api/simulation/start", json={"clock": "10:00", "revision": 0})
+    assert first.status_code == 200
+    second = api.post("/api/simulation/start", json={"clock": "11:00", "revision": 1})
+    assert second.status_code == 200 and first.json()["runId"] != second.json()["runId"]
+    with db.connect() as c:
+        assert c.scalar(sa.select(sa.func.count()).select_from(sim_runs)) == 2
+        assert c.scalar(sa.select(sa.func.count()).select_from(sim_cuts)) == 2
+    stamp = api.get("/api/status").json()["stamps"][0]
+    assert stamp.endswith("11:00")
+    assert (
+        api.get(
+            "/api/cut", params={"stamp": stamp, "runId": first.json()["runId"]}
+        ).status_code
+        == 409
+    )
+
+
+def test_close_and_calibration_are_not_real_executions(api, db):
+    account = login(api)
+    real = now(20, 22, 0)
+    run = seed_run(db, account, real)
+    allow_news(api)
+    assert (
+        api.post("/api/control", json={"paused": False, "revision": 0}).status_code
+        == 200
+    )
+    assert tick(db, real + timedelta(hours=6, minutes=30), account)
+    assert not tick(db, real + timedelta(hours=6, minutes=40), account)
+    with db.connect() as c:
+        closed = c.execute(
+            sa.select(sim_events.c.status).where(
+                sim_events.c.run_id == run["id"], sim_events.c.phase == "close"
+            )
+        ).scalar_one()
+        calibration = c.execute(
+            sa.select(sim_events.c.status).where(
+                sim_events.c.run_id == run["id"], sim_events.c.phase == "calibration"
+            )
+        ).scalar_one()
+        assert closed == "ok" and calibration == "warning"
+        assert c.scalar(sa.select(sa.func.count()).select_from(sim_cuts)) == 2
+    cut = api.get("/api/cut", params={"stamp": "2026-12-20 16:30"}).json()
+    assert cut["orders"] == []
+    assert len(cut["assets"][0]["prices"]) == 73
+
+
+def test_single_news_provider_permissions_and_private_graph(
+    api, db, monkeypatch, tmp_path
+):
+    from backend import news
+    from backend.store import news_connections
+
+    monkeypatch.setattr(news, "KEY_FILE", tmp_path / "private.key")
+    monkeypatch.delenv("BROKER_SECRETS_KEY", raising=False)
+    monkeypatch.setenv("BROKER_AI_ADMIN_EMAILS", "approved@example.test")
+    secret = "fake_test_key_12345678901234567890"
+    body = {"provider": "GEMINI", "model": news.MODEL, "key": secret}
+    assert api.post("/api/news/connections", json=body).status_code == 401
+    other = login(api, "somebody-else")
+    assert api.post("/api/news/connections", json=body).status_code == 403
+    assert api.post("/api/news/models", json=body).status_code == 403
+    assert api.get("/api/news/connections").status_code == 403
+    assert api.post("/api/news/refresh").status_code == 403
+    account = login(api)
+    assert api.post("/api/news/connections", json=body).status_code == 200
+    assert api.post("/api/news/connections", json=body).status_code == 400
+    with db.connect() as c:
+        encrypted = c.scalars(sa.select(news_connections.c.secret)).all()
+        assert len(encrypted) == 1 and secret not in encrypted[0]
+    calls = []
+    progress_seen = []
+    active_account = account
+    original_state = news.set_account_state
+
+    def record_state(c, who, **values):
+        original_state(c, who, **values)
+        if who == active_account and values.get("detail") in news.NEWS_STAGES:
+            progress_seen.append(news.public_state(c, who)["progress"])
+
+    monkeypatch.setattr(news, "set_account_state", record_state)
+
+    def model(key, prompt, grounded=False, provider="GEMINI", model=None):
+        calls.append((provider, grounded))
+        assert key == secret
+        if grounded:
+            return "Evidencia de prueba", {
+                "groundingChunks": [
+                    {
+                        "web": {
+                            "uri": "https://example.test/news",
+                            "title": "Fuente de prueba",
+                        }
+                    }
+                ],
+                "groundingSupports": [
+                    {
+                        "segment": {"text": "Evidencia de prueba"},
+                        "groundingChunkIndices": [0],
+                    }
+                ],
+            }
+        return (
+            '{"nodes":[{"id":"a","label":"Hecho","kind":"noticia","detail":"Prueba","sources":[0]},{"id":"b","label":"Empresa","kind":"empresa","detail":"Prueba","sources":[0]}],"edges":[{"from":"a","to":"b","label":"relación","sources":[0]}]}',
+            {},
+        )
+
+    monkeypatch.setattr(news, "request_model", model)
+    result = api.post("/api/news/refresh").json()
+    assert calls == [("GEMINI", True), ("GEMINI", False)]
+    assert result["status"] == "ok" and result["graph"]["provider"] == "GEMINI"
+    assert result["progress"] is None
+    assert progress_seen == [
+        {"completed": i, "total": 3, "stage": stage}
+        for i, stage in enumerate(news.NEWS_STAGES)
+    ]
+    entries = api.get("/api/news/connections").json()["connections"]
+    assert len(entries) == 1 and entries[0]["status"] == "ok"
+    assert "secret" not in entries[0] and secret not in api.get("/api/status").text
+    assert secret not in api.get("/api/news/connections").text
+    login(api, "somebody-else")
+    state = api.get("/api/status").json()["news"]
+    assert state["configured"] and not state["canManage"] and state["graph"] is None
+    news.refresh(db, other, now(19), "sim:private:570")
+    assert len(calls) == 4
+    assert api.get("/api/status").json()["news"]["graph"] is not None
+    login(api)
+    assert api.get("/api/status").json()["news"]["graph"] == result["graph"]
+
+    def fail(*args, **kwargs):
+        raise news.NewsError("Sin conexión", "network")
+
+    monkeypatch.setattr(news, "request_model", fail)
+    response = api.post("/api/news/refresh").json()
+    assert response["status"] == "warning" and response["graph"] == result["graph"]
+    assert response["progress"] is None
+    edit = {
+        "id": entries[0]["id"],
+        "revision": 0,
+        "provider": "OPENAI",
+        "model": "gpt-5-mini",
+    }
+    assert api.post("/api/news/connections", json=edit).status_code == 400
+    edit["key"] = "another_fake_key_1234567890"
+    assert api.post("/api/news/connections", json=edit).status_code == 200
+    assert api.post("/api/news/connections", json=edit).status_code == 409
+    assert account != other
+
+
+@pytest.mark.parametrize(
+    "key",
+    ["fake_test_key_12345678901234567890", "AQ.fake_test_key_12345678901234567890"],
+)
+def test_news_model_catalog(api, monkeypatch, tmp_path, key):
+    from backend import news_providers
+
+    monkeypatch.setenv("BROKER_AI_ADMIN_EMAILS", "approved@example.test")
+    login(api)
+    calls = []
+
+    class Reply:
+        status_code = 200
+
+        def json(self):
+            if len(calls) == 1:
+                return {
+                    "models": [
+                        {
+                            "name": "models/gemini-current",
+                            "displayName": "Gemini actual",
+                            "supportedGenerationMethods": ["generateContent"],
+                        },
+                        {
+                            "name": "models/gemini-embedding",
+                            "supportedGenerationMethods": ["generateContent"],
+                        },
+                    ],
+                    "nextPageToken": "next",
+                }
+            return {
+                "models": [
+                    {
+                        "name": "models/gemini-next",
+                        "supportedGenerationMethods": ["generateContent"],
+                    }
+                ]
+            }
+
+    def get(url, **kwargs):
+        assert kwargs["headers"]["x-goog-api-key"] == key
+        assert kwargs["allow_redirects"] is False
+        calls.append(dict(kwargs["params"]))
+        return Reply()
+
+    monkeypatch.setattr(news_providers.requests, "get", get)
+    result = api.post("/api/news/models", json={"provider": "GEMINI", "key": key})
+    assert result.status_code == 200
+    assert {m["id"] for m in result.json()["models"]} == {
+        "gemini-current",
+        "gemini-next",
+    }
+    assert calls[1]["pageToken"] == "next"
+    assert key not in result.text
+    from backend import news
+
+    monkeypatch.setattr(news, "KEY_FILE", tmp_path / "private.key")
+    saved = api.post(
+        "/api/news/connections",
+        json={"provider": "GEMINI", "key": key, "model": "gemini-current"},
+    )
+    assert saved.status_code == 200
+    assert key not in saved.text
+    assert (
+        api.post(
+            "/api/news/models", json={"provider": "GEMINI", "key": key + " bad"}
+        ).status_code
+        == 400
+    )
+    assert (
+        api.post(
+            "/api/news/connections",
+            json={
+                "provider": "GEMINI",
+                "key": key + "\r\nInjected:yes",
+                "model": "gemini-current",
+            },
+        ).status_code
+        == 400
+    )
+
+
+def test_news_catalog_error_safe(api, monkeypatch):
+    from backend import news_providers
+
+    monkeypatch.setenv("BROKER_AI_ADMIN_EMAILS", "approved@example.test")
+    login(api)
+    key = "AQ.fake_secret_key_12345678901234567890"
+
+    class Reply:
+        status_code = 400
+
+        def json(self):
+            return {
+                "error": {"message": key, "details": [{"reason": "API_KEY_INVALID"}]}
+            }
+
+    monkeypatch.setattr(news_providers.requests, "get", lambda *a, **k: Reply())
+    result = api.post("/api/news/models", json={"provider": "GEMINI", "key": key})
+    assert result.status_code == 400
+    assert "rechazó la API key" in result.json()["detail"]
+    assert key not in result.text
+
+
+def test_news_does_not_accept_ungrounded_output(monkeypatch):
+    from backend import news
+
+    monkeypatch.setattr(news, "request_model", lambda *a, **k: ("noticias", {}))
+    with pytest.raises(news.NewsError):
+        news.fetch_graph("fake", now(19))
+
+
+def test_provider_grounding_adapters(monkeypatch):
+    from backend import news_providers as providers
+
+    calls = []
+
+    def post(url, headers, body):
+        calls.append((url, body))
+        if "openai.com" in url:
+            return {
+                "status": "completed",
+                "output": [
+                    {"type": "web_search_call", "status": "completed"},
+                    {
+                        "type": "message",
+                        "content": [
+                            {
+                                "type": "output_text",
+                                "text": "Hecho verificado",
+                                "annotations": [
+                                    {
+                                        "type": "url_citation",
+                                        "start_index": 0,
+                                        "end_index": 16,
+                                        "url": "https://example.test/a",
+                                        "title": "A",
+                                    }
+                                ],
+                            }
+                        ],
+                    },
+                ],
+            }
+        return {
+            "stop_reason": "end_turn",
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Hecho verificado",
+                    "citations": [
+                        {
+                            "type": "web_search_result_location",
+                            "url": "https://example.test/b",
+                            "title": "B",
+                        }
+                    ],
+                }
+            ],
+        }
+
+    monkeypatch.setattr(providers, "post", post)
+    for name in ("OPENAI", "ANTHROPIC"):
+        text, metadata = providers.request_model(
+            "fake", "Noticias", grounded=True, provider=name
+        )
+        assert text == "Hecho verificado"
+        assert metadata["groundingSupports"][0]["segment"]["text"] == text
+        assert metadata["groundingChunks"][0]["web"]["uri"].startswith("https://")
+    assert calls[0][1]["tools"][0]["type"] == "web_search"
+    assert calls[1][1]["tools"][0]["type"] == "web_search_20250305"

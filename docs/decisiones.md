@@ -231,6 +231,8 @@ El titular confirmó Windows 11 en la virtual de trabajo y precisó que la ampli
 
 ## I-047 · 2026-12-19 · Entregas hasta develop
 
+> Antecedente reemplazado por I-053. Se exige aprobación expresa de la rama.
+
 El titular delegó en el asistente la gestión de las entregas de tareas autorizadas hasta `develop`, incluida la apertura, reapertura y fusión de PR sin autorizaciones adicionales. Reemplaza la revisión previa obligatoria de la rama y la autorización separada para fusionar en desarrollo. Se conservan las ramas de trabajo, las pruebas y el [procedimiento de entrega](procedimientos/entrega.md). Solo a pedido expreso se prepara el PR de `develop` a `main`. El titular mantiene el control exclusivo de `main` y ejecuta su fusión.
 
 ## I-048 · 2026-12-19 · Inicio del maquetado visual
@@ -252,3 +254,163 @@ El titular requiere identificación con Google para proteger los datos y control
 ## I-052 · 2026-12-19 · Inicio del desarrollo de Broker V1
 
 El titular autorizó iniciar la aplicación en la rama version-1 desde develop. La primera entrega integra el panel y la agenda con datos ficticios para probar acceso, persistencia y navegación. La base SQLite de prueba es una facilidad local, con PostgreSQL disponible mediante configuración. No modifica la estrategia ni habilita envíos a IOL. El [manual de arranque](manuales/version-1.md) delimita lo implementado, pruebas y pendientes de integración.
+
+## I-053 · 2026-12-19 · Aprobación de la rama antes de integrar
+
+El titular aclaró que la autonomía para gestionar el pase a `develop` comienza cuando aprueba explícitamente la rama de trabajo. Autorizar el desarrollo, las pruebas o el registro de cambios no equivale a aprobar la rama. Hasta recibir esa instrucción, conservar los cambios en la rama y detenerse antes del PR. Esta decisión reemplaza I-047 y mantiene el control exclusivo del titular sobre `main`. Ver [procedimiento de entrega](procedimientos/entrega.md).
+
+## I-054 · 2026-12-19 · Arranque local unificado
+
+El titular solicitó concentrar la ejecución y la ayuda en scripts desde la raíz. [iniciar.bat](../scripts/iniciar.bat) usa el entorno de instalación y coordina el panel compilado, la API y el motor local. El [recordatorio](../scripts/AYUDA.txt) conserva las instrucciones para ejecutar por separado. La agenda sigue siendo independiente de la sesión del navegador. No cambia el modo de demostración.
+
+## I-055 · 2026-12-19 · Asistente de acceso y configuración local
+
+El titular solicitó resolver el primer ingreso y recuperar el patrón .env.example de LibreriaIngles. Se incorpora alta mediante un código temporal de consola, correo verificado por Google e identidad persistida. La autenticación permanece obligatoria. Ver [acceso](fichas/acceso.md) y [manual](manuales/version-1.md). No se vincula ninguna cuenta real durante las pruebas.
+
+## I-056 · 2026-12-19 · Separar configuración OAuth y acceso del usuario
+
+El titular confirma que el administrador de Google Cloud configura un único Client ID para Broker, como en LibreriaIngles, independiente de la cuenta usuaria. Se establece el `.env` como única fuente del cliente y de la autorización inicial de V1. El navegador solo presenta el botón de Google: sin duplicación del ID, formulario ni código de alta. Se reemplaza el mecanismo de I-055, conservando I-051: acceso privado, identificación Google verificada, un titular en V1 y agenda independiente. El primer ingreso verifica el correo preautorizado, vincula el `sub` y crea la sesión conjuntamente. La futura apertura a varias cuentas requiere aislamiento previo. Ver [acceso](fichas/acceso.md), [manual](manuales/version-1.md) y [tarea #18](https://github.com/robertosl77/broker/issues/18).
+
+## I-057 · 2026-12-19 · Registro automático de usuarios e independencia de datos
+
+El titular rechaza incluir cualquier correo individual o `sub` en el `.env`. El único parámetro de Google OAuth es el cliente central de Broker, administrado por una cuenta independiente de sus usuarios. Reemplaza la restricción de un único titular de I-051 e I-056 y el alta de I-055. Toda identidad de Google válida y con correo verificado se registra automáticamente por `sub`; el correo es un atributo de perfil, no una clave ni una autorización ambiental. Se mantiene obligatorio Google y se separan sesiones, estados, cortes, bitácora y ejecución de agenda por cuenta en la demostración. La pausa global de I-050 opera sobre todas las empresas de la cuenta, sin afectar otras cuentas. Las tablas antiguas se conservan y solo migran al titular persistido verificado. Futuras integraciones reales deberán respetar este ámbito. Ver [acceso](fichas/acceso.md), [manual](manuales/version-1.md) y [tarea #18](https://github.com/robertosl77/broker/issues/18).
+
+## I-058 · 2026-12-19 · Confirmaciones integradas al panel
+
+El titular solicita evitar las ventanas nativas del navegador. Se reemplaza la confirmación de pausa por un diálogo propio de Broker, accesible por teclado, con cancelación explícita, advertencia de órdenes externas y verificación del contexto de cuenta y revisión. Se mantiene el control de seguridad; no se elimina la confirmación. Aplicar el criterio de diálogos integrados a nuevas funciones. Ver [maquetado](fichas/maquetado.md) y [manual V1](manuales/version-1.md).
+
+## I-059 · 2026-12-19 · Simulador dinámico con reloj 1:1 y agenda horizontal
+
+El titular aprueba conservar un ambiente de pruebas que pueda ejecutarse incluso fuera de mercado, con reloj que comienza en la hora indicada y avanza al mismo ritmo que el real. Una página alterna Simulación/Real; el ambiente real desconectado no muestra datos ficticios. Agenda transversal horizontal compacta con estados y horario previsto/efectivo, detalle de incidencia y próxima ocurrencia. Se implementan cortes de curvas ficticias cada diez minutos de rueda, consulta histórica y persistencia por cuenta/rueda. Se aclara I-018: disponer de simulador para pruebas no obliga a simular antes de operar en producción ni autoriza envíos. La conexión real, el contrato equivalente de IOL, proyección, estrategias, decisiones/ejecuciones simuladas y calibración quedan para próximas entregas. Ver [manual](manuales/simulacion.md) y [tarea #19](https://github.com/robertosl77/broker/issues/19).
+
+## I-060 · 2026-12-19 · Cabecera plegable y noticias reales en ambos modos
+
+El titular solicita reducir la ocupación vertical: una barra horizontal con reloj, estado, agenda, grafo y control de pausa/reanudación. Los detalles se abren bajo demanda; el stepper horizontal usa círculos y conectores, sin Bootstrap. El reloj virtual solo está disponible en simulación; la vista Real usa la hora argentina efectiva y una agenda independiente. Los precios y órdenes ficticios jamás se muestran como reales. La consulta de noticias sí es real en ambos modos: no marcar OK por el paso del reloj, ni mostrar un grafo inventado. La clave Gemini es privada por usuario; consultar y visualizar hechos, relaciones y fuentes con fecha de adquisición real. No usar una noticia obtenida después del instante simulado como evidencia histórica. Ver [manual](manuales/noticias.md) y [tarea #20](https://github.com/robertosl77/broker/issues/20). No implica activar IOL ni implementar el motor de decisión.
+
+### Ajuste de interfaz I-060
+
+A pedido de Roberto, convertir estado y acción de Broker en un único botón junto al reloj simulado. Amarillo en pausa, verde habilitado con señal y rojo habilitado sin señal. Eliminar el desplegable redundante y el botón duplicado al final de la fila. Mantener confirmación de pausa, revisión de estado y alcance por cuenta. El modo Real no ofrece control de ejecución antes de contar con IOL; no se cambia el comportamiento de arranque ni la lógica del motor.
+
+### Ajuste de línea de tiempo I-060
+
+Renombrar Agenda a Línea de tiempo y mantener conectores visualmente continuos entre círculos independientemente del hover y selección. Diferenciar horario previsto de apertura ficticia (10:30) y registro efectivo del evento. La primera cotización nueva de IOL debe comprobarse en mercado abierto, distinguiendo cierre anterior, preapertura y operaciones; validar calendario y plazos antes de integrar la agenda real. No cambiar parámetros de simulación ni operatoria en este ajuste. Ver [manual](manuales/noticias.md).
+
+## I-061 · 2026-12-19 · IA central con proveedores y prioridad
+
+Roberto reemplaza el alta individual de Gemini de I-060 por conexiones centrales administradas siguiendo LibreriaIngles. Usuarios comunes no configuran API keys. El administrador identificado mediante correo Google verificado en BROKER_AI_ADMIN_EMAILS puede administrar conexiones con proveedor, modelo, prioridad, clave cifrada y activación. La lista no restringe acceso a Broker. Google Gemini, OpenAI y Claude implementan adaptadores independientes para búsqueda web fundamentada; el primer proveedor habilitado y disponible tiene prioridad, con failover y espera ante errores. Habilitar un proveedor autoriza su uso, no garantiza gratuidad. Se comparte grafo de noticias de alcance general y bloqueo de generación para no multiplicar consumo por usuario. No migrar claves individuales automáticamente. Sin cambios de OAuth, IOL ni infraestructura de órdenes. Ver [manual](manuales/noticias.md) y [tarea #21](https://github.com/robertosl77/broker/issues/21).
+
+
+## I-062 · 2026-12-19 · Una única IA; modelos dinámicos y grafos individuales
+
+El titular descarta la prioridad, el respaldo automático, la activación opcional y el nombre manual de conexiones de I-061. Broker configura un proveedor central a la vez mediante proveedor, API key cifrada y modelo elegido del catálogo del proveedor (patrón de LibreriaIngles). Cambiar significa reemplazar o eliminar la conexión existente. La configuración permanece en el administrador, no en cada usuario. Se revoca el concepto de grafo global: cada cuenta tiene grafo aislado, y su universo debe provenir de las empresas/sectores que siga; mientras no exista ese catálogo, el simulador consulta los cinco instrumentos de prueba. No se reutiliza el grafo histórico compartido. El bloqueo común controla concurrencia, no el contenido. Ver [manual](manuales/noticias.md).
+
+## I-011 · 2026-12-20 · Decisiones tomadas fuera de las bases durante la implementación del grafo
+
+La [auditoría](fichas/revision_grafo_noticias_v1.md) delega a desarrollo ventanas, relevancia, cuotas y vigencia, sin cambiar decisiones funcionales. Todo lo siguiente se decidió sin estar escrito en las bases. Se registra para validación; si el titular lo rechaza, se revierte. Ver [manual](manuales/noticias.md#i-011--investigación-histórica-e-incremental-cobertura-y-confirmación-de-inicio).
+
+### Confirmadas por el titular el 20/12/2026
+
+1. **La confirmación de inicio de I-040 también frena la simulación.** No se puede reanudar una simulación mientras falte confirmar el faltante de noticias del día anterior, y el worker no avanza cortes si la compuerta se cierra. La pausa manual sigue siendo independiente.
+2. **Los feriados de mercado se externalizan a IOL.** Broker no mantiene una lista propia. Hasta integrar IOL solo se excluyen sábados y domingos y se declara que los feriados no se conocen (`MARKET_CALENDAR`, vacío). El calendario ficticio del simulador (`BROKER_DEMO_HOLIDAYS`) queda solo para la demo.
+
+### Pendientes de validación
+
+**Cola y planificación**
+3. Ventanas históricas de un mes (13 por instrumento; 65 para los cinco de prueba), tomando el ejemplo de la base.
+4. El histórico se planifica una sola vez por instrumento al darlo de alta. El tiempo posterior lo cubre el flujo incremental, que planifica desde la última ventana ya planificada hasta el corte.
+5. Las novedades se planifican cuando transcurre el intervalo configurado (60 minutos, `BROKER_NEWS_INCREMENTAL_MINUTES`).
+6. Se ejecuta una tarea por vez, con 60 segundos mínimos entre consultas al proveedor (`BROKER_NEWS_TASK_GAP_SECONDS`). Las novedades van antes que el histórico. La proporción 70/30 sigue siendo ilustrativa.
+7. Las novedades se ejecutan solo en la ventana horaria de la agenda de noticias (días hábiles); el histórico avanza a cualquier hora, incluida la noche y el fin de semana. Los intervalos de fin de semana se planifican y se recuperan en la primera ventana hábil.
+8. Prioridad de ámbitos: posiciones, seguimiento y contexto. Hoy no hay posiciones reales: los cinco instrumentos de prueba son seguimiento y no hay ámbitos de contexto. Los sectores salen de las relaciones del resultado.
+9. Reintentos: cuota o credenciales 60 minutos; red o error 5 minutos; asignación vencida a los 15 minutos.
+10. La pausa global no detiene la investigación de noticias, porque no emite órdenes.
+
+**Cobertura**
+11. Una búsqueda sin hallazgos cubre su ventana solo si el proveedor prueba que la ejecutó (`webSearchQueries` en Gemini, `web_search_call` completado en OpenAI, `web_search_tool_result` sin error en Anthropic). Sin esa prueba cuenta como fallo.
+12. Un resultado sin hechos no publica un grafo vacío: la versión se archiva y la cobertura consta en las tareas.
+13. La agenda de noticias muestra OK solo con todas las ventanas planificadas completadas y cobertura reciente; «reciente» significa dentro de dos intervalos incrementales (120 minutos). Con fallidas muestra advertencia y con pendientes, en curso.
+14. La consulta manual del administrador sigue siendo general (sin ámbito) y no acredita cobertura.
+
+**Contrato de datos**
+15. Se amplió lo que se pide al modelo: `sourceDates` (fecha de publicación declarada por la fuente), vigencia y confirmación en relaciones, y `corporateEvents`. Todos son opcionales; si faltan quedan desconocidos.
+16. La fecha de publicación solo se registra si es válida y no futura. Una fecha distinta para la misma fuente se conserva como `otherPublishedAt`.
+17. Relaciones con vigencia o confirmación distintas no se fusionan.
+18. Los candidatos de eventos corporativos inválidos (factor, fechas o tipo) se descartan sin invalidar el resto del grafo. Solo se admiten split y contrasplit; los dividendos siguen sin regla.
+
+**I-040**
+19. El faltante exigido es el **día anterior completo** (00:00 a 00:00 hora de Argentina), por instrumento del universo activo.
+20. El estado de la confirmación se consulta sin efectos secundarios; solo la respuesta o la recuperación escriben. La respuesta debe incluir la brecha que se mostró; si cambió, se rechaza.
+21. El estado `newsGateOpen` queda para que lo consuma el motor, que todavía no existe.
+
+**Subgrafo y contexto para niveles 2 y 3**
+22. Identidad del instrumento: coincidencia de todas las palabras del nombre del catálogo de prueba, o del símbolo, con una entidad de tipo empresa. La inferencia se declara como limitación.
+23. El día del corte se calcula en hora de Argentina, no en UTC.
+24. Relaciones y nodos vencidos al corte no se entregan; los de vigencia futura ya conocida se marcan `notYetEffective`.
+25. Se agregó una huella del conocimiento entregado y `needs_recalculation`, que informa si una incorporación o corrección posterior lo cambió. No cancela nada: decide el nivel 3.
+26. El contexto declara como limitación los rumores, estimaciones e impactos, la ausencia de versión y los eventos sin verificar.
+
+**Eventos corporativos**
+27. Registro append-only, con estados pendiente, verificado, conflicto y sin resolver (instrumento fuera del catálogo).
+28. La curva no se da por normalizada mientras haya un evento sin verificar con fecha efectiva ya cumplida. Un evento futuro se informa pero no la bloquea.
+29. La verificación usa un proveedor de registros inyectable (`CORPORATE_RECORDS`) y fuentes autorizadas (`AUTHORIZED_SOURCES`). Mientras no exista el adaptador de IOL todo queda pendiente.
+
+**Registro y pantalla**
+30. Formato del log I-041 para investigación: flujo, ámbito, ventana, corte, proveedor y modelo, resultado. Sin credenciales.
+31. Interfaz: aviso de confirmación dentro del panel de Grafo de noticias, cobertura por instrumento dentro de cada flujo, y brechas agrupadas por intervalo. No se rediseñó el visor.
+
+### Versión en consola (propuesta del titular, 20/12/2026)
+
+32. **El versionado se imprime en la consola del navegador**, sin sistema complejo. Muestra el commit del panel compilado, del servidor en ejecución y del código en disco, con advertencias de desfase. Decisiones de implementación (pendientes de validación): se usa el commit corto de Git como versión, `GET /api/version` exige sesión, y si no hay repositorio Git no se afirma ningún desfase. Ver [manual](manuales/version-1.md#comprobar-qué-versión-se-levantó).
+
+### Regla de arranque (titular, 20/12/2026)
+
+33. **Todo paso de instalación o compilación necesario para ejecutar Broker se incorpora a `scripts\iniciar.bat`**, porque se ejecuta desde ahí. Hoy el BAT instala las dependencias de Python, instala las del panel si faltan y compila el panel en cada arranque. Cualquier cambio futuro que requiera un paso nuevo debe sumarlo al BAT y a `scripts/AYUDA.txt` en la misma rama. Decisión de implementación pendiente de validación: se compila siempre (no solo si cambió), a costa de unos segundos por arranque.
+
+
+### Correcciones de funcionamiento del grafo (20/12/2026)
+
+34. **Orden del histórico: la ventana más reciente primero.** Las bases no definen el orden. Antes se completaba cada instrumento de la ventana más antigua a la más nueva, por lo que el faltante exigido por I-040 (el día anterior completo) solo se cerraba tras las 65 tareas. Ahora el flujo histórico recorre primero la ventana más reciente de todos los instrumentos (desempata la prioridad de ámbito) y luego retrocede. El flujo incremental conserva el orden ascendente. Pendiente de validación.
+35. **Frecuencia del incremental configurable desde la pantalla (requisito del titular, 20/12/2026).** Las bases fijan una vez por hora; el titular pidió que sea configurable. Decisiones de implementación pendientes de validación: la edita solo el administrador, el valor es global (no por cuenta), se guarda en una tabla nueva de ajustes (no se altera ninguna tabla existente), el valor inicial es 60 minutos, los límites son 5 a 1440 minutos, y `BROKER_NEWS_INCREMENTAL_MINUTES` queda solo como valor por defecto.
+36. **El panel muestra cuándo se planifica y cuándo se ejecuta el incremental**, con la próxima ventana hábil, en lugar de «Sin planificación». Esto aclara que la planificación es automática y que solo corre con la bolsa activa (días hábiles y agenda). Fuera de agenda el panel lo dice con una leyenda: las novedades esperan a la próxima ventana hábil y la carga histórica sigue avanzando. Pendiente de validación.
+37. **La mejora estética del grafo y del panel de detalle se difiere a un segundo paso** (titular, 20/12/2026: primero corregir las funcionalidades). Queda abierta como issue aparte.
+38. **El aviso de información incompleta y la carga histórica se muestran como un solo proceso** (titular, 20/12/2026). El avance «n de N tareas», una barra y el detalle desplegable (pendientes, fallidas, cobertura por instrumento) van dentro del cuadro del aviso, con la leyenda de que la carga cubre ese faltante y el aviso desaparece solo al completarse. Fuera del aviso, la carga histórica se muestra aparte como antes. Queda **sin definir** la acción «Cancelar» de la carga (qué detiene, si queda detenida y qué muestra el aviso después): no se implementó hasta que el titular la defina. Continuar / No continuar se mantienen sin cambios.
+39. **Redacción y botones del aviso de información incompleta** (titular, 20/12/2026; reemplaza lo pendiente de la 38 sobre los botones). Las bases (I-040) fijan la regla: sin confirmación Broker no opera, «Continuar» autoriza solo esa jornada y ese faltante, y «No continuar» o no responder lo mantienen suspendido. Lo que cambia es la presentación. Si hay una carga histórica en marcha, el título dice «Se están obteniendo las noticias del día anterior», explica que el proceso corre solo y que Broker se habilita al terminar, y ofrece «Esperar a que termine» (equivale a «No continuar») u «Operar con las noticias disponibles» (equivale a «Continuar»). Si no hay carga en marcha (por ejemplo, IA sin configurar), el título es «Faltan las noticias del día anterior» y las opciones son «No operar por ahora» y «Operar con las noticias disponibles». Los valores registrados no cambian (`continue` / `stop`). «Cancelar» la carga sigue sin definirse.
+40. **Noticias viejas: se analiza en la versión 2** (titular, 20/12/2026). Las bases piden archivar información temporal vencida sin perder trazabilidad, conservar relaciones estructurales mientras sean válidas y seleccionar por relevancia y vigencia, pero dejan **pendiente la política concreta de vigencia**. Por ahora no se archiva nada y el visor muestra todo. El titular observa que una noticia de hace un año puede no ser válida para decidir; se evaluará en la versión 2 considerar solo noticias actualizadas, una vez visto cómo rinde el grafo con los niveles que lo consultan. Issue aparte.
+41. **Indicador de «Grafo de noticias» según el estado real** (titular, 20/12/2026). Las bases (I-042) proponen verde, amarillo y rojo y piden mostrar qué respuesta falta. Decisiones de implementación pendientes de validación: el punto es **ámbar** si la IA no está configurada, si falta cobertura del día anterior (con o sin respuesta), si la última consulta advirtió algo o si hay tareas fallidas; **azul parpadeante** si solo está cargando el histórico antiguo en segundo plano; **verde** si todo está al día. Al pasar el mouse muestra el motivo. No se usa rojo porque ningún caso del grafo es una interrupción crítica.
+42. **Mejora visual del grafo y del detalle** (titular, 20/12/2026; las bases no definen el aspecto). Decisiones de implementación pendientes de validación: los nodos se agrupan por tipo en cuatro zonas rotuladas con su cantidad, sin números dentro de los nodos; las etiquetas aparecen solo en el nodo elegido y sus vecinos; se agrega búsqueda por nombre; el detalle se divide en «Qué es», «Datos», «Fuentes» (con título y fecha) y relaciones separadas entre salientes y entrantes. No cambia el contrato de datos.
+43. **Descarga del grafo en JSON** (titular, 20/12/2026: para poder validar con una IA si el contenido sirve a los niveles). Las bases no la prevén. Decisiones de implementación pendientes de validación: `GET /api/news/export` descarga solo el grafo de la cuenta de la sesión (no el de otras), con el estado de la investigación y un resumen de completitud (porcentaje de nodos con fecha, vigencia y confirmación conocidas, impactos por dirección con intensidad y duración, nodos sin fuentes y posibles duplicados). No incluye claves, credenciales ni datos de otras cuentas. Botón «Descargar grafo (JSON)» en el panel de noticias.
+44. **Identidad de entidades distinta de la de hechos** (titular, 20/12/2026, tras revisar el grafo exportado: 112 nodos con duplicados como Javier Milei ×4 o Economía Argentina ×3). Las bases piden no fusionar *hechos* con descripciones distintas; no dicen nada de las entidades. Decisiones de implementación pendientes de validación:
+    - **Entidades** son los nodos de tipo `empresa`, `sector`, `institucion` y `persona`, y los de tipo `contexto` sin fecha ni vigencia. Su identidad es solo el nombre normalizado (sin mayúsculas, acentos, signos ni sufijos societarios como S.A.), sin descripción, fecha ni confirmación. Un mismo nombre en esos tipos es un único nodo.
+    - Al fusionar, el nodo conserva su primera descripción y guarda las otras en `otherDetails` (máximo 5), para no perder información. Completa fecha, vigencia y confirmación si faltaban.
+    - **Los hechos** (`noticia` y `contexto` con fecha) siguen con la regla conservadora.
+    - Se agregan los tipos `institucion` y `persona` a lo que se le pide a Gemini, con la indicación de que las entidades no llevan fechas de evento y los hechos van como `noticia`. En pantalla se agrupan en «Contexto / otros».
+    - La regla se aplica también a lo ya guardado: el grafo previo se vuelve a fusionar en la próxima incorporación, por lo que los duplicados actuales se consolidan solos. Los ids de las entidades cambian.
+    - Quedan fuera de este cambio, y abiertos: impactos cuyo «evento» es una entidad, intensidad en texto libre, sinónimos distintos (FMI / Fondo Monetario Internacional) y personas clasificadas como `noticia`.
+    - **Resultado medido** sobre la exportación del 20/12/2026: 112 nodos pasan a 100, las referencias de relaciones e impactos quedan íntegras. Siguen repetidos los nodos de tipo `contexto` con fecha (Economía Argentina ×3, FMI ×3) y Javier Milei ×4 (tipificado `noticia`), porque la regla los trata como hechos. Se espera que las próximas consultas, con los tipos `persona` e `institucion`, reduzcan este caso. Si no alcanza, decidir si todo nodo con el mismo nombre normalizado que una entidad existente se fusiona.
+
+### Observaciones del titular durante la simulación (20/12/2026, pendientes de resolver)
+
+45. El titular pidió registrar como pendiente todo lo que marque que no le gusta o no funciona bien mientras prueba la aplicación, para corregirlo después. Hasta ahora:
+    1. **Panel de hora simulada sin cerrar.** Al pulsar Pausar o Reanudar el panel de la hora simulada queda abierto; solo se cierra al tocar otro botón de la barra (Línea de tiempo, Grafo de noticias, Simulación o Real). Debería cerrarse con cualquier otro botón de la barra.
+    2. **Demasiados pasos para probar otra hora.** Probar una hora distinta exige pausar, cambiar la hora, activar la nueva simulación y reanudar. Simplificar el flujo.
+    3. **Dos reglas distintas para el estado de noticias.** El paso «Grafo de noticias» de la línea de tiempo (✓, !, … o ○) y el punto de color de la barra (ámbar, azul o verde) salen de reglas distintas y pueden decir cosas diferentes. Unificar el criterio.
+    4. **La respuesta al aviso de información incompleta no se puede revisar ni deshacer.** Una vez respondido «Operar con las noticias disponibles» o «Esperar a que termine», y cuando el aviso desaparece, no hay ningún lugar donde ver la decisión tomada ni volver atrás. Las bases (I-040) piden registrarla pero no definen cómo se revierte. Definir dónde se consulta, si puede cambiarse y con qué efecto.
+    5. **«0 de 5 tareas» en la actualización incremental fuera de agenda.** La actualización incremental muestra tareas planificadas que no corren hasta la próxima ventana hábil (lunes 09:30). Es el comportamiento previsto, pero se lee como estancado. Revisar el texto.
+    6. **Indicador de novedades por empresa en la lista.** Tras cada ciclo de análisis (el titular menciona uno cada 10 minutos; confirmar contra la agenda I-032) el panel muestra solo la empresa seleccionada. Para saber si otra (por ejemplo Pampa) tuvo operaciones, de compra o de venta, hay que ir a mirarla una por una. En la lista de empresas debería aparecer un contador, como el de mensajes sin leer de un correo, con la cantidad de operaciones realizadas mientras no se la miraba, y que se limpie al abrirla. Falta definir qué cuenta (órdenes enviadas, ejecutadas o ambas), cuándo se pone en cero y si aplica también a decisiones sin orden.
+    7. **Frecuencia del ciclo de análisis sin lugar donde configurarla.** Las bases (decisiones I-031 y orquestador) fijan ventas y compras cada 10 minutos configurables, con 15 como alternativa a comparar. En la aplicación el intervalo está fijo en el código y no hay pantalla donde cambiarlo. Definir dónde se configura (¿junto a la frecuencia del incremental?), quién puede hacerlo y los límites.
+    8. **Selector «Consultar corte» del Resumen de la jornada confunde.** Muestra horas técnicas (por ejemplo 10:25 y 10:30) sin explicar qué es un corte. El de 10:25 es el corte inicial, creado al activar la simulación a esa hora; los siguientes se crean cada 10 minutos (10:30, 10:40…) y la lista crece. Las bases piden consultar el último corte guardado sin lanzar un barrido y dejan el selector de cortes históricos para una etapa posterior, sin definirlo. Definir qué ve el usuario, cómo se nombra cada corte y si el corte inicial se muestra.
+
+### Parámetros configurables desde la aplicación (titular, 20/12/2026)
+
+46. **Todo parámetro de funcionamiento debe poder cambiarse desde una página de la aplicación, a nivel de usuario; no se admiten valores fijos en el código.** El titular indica que lo pidió varias veces y que no quedó asentado en las bases: las bases dicen «configurable» en varios puntos (barrido de 10 minutos, noticias cada 60, ventanas, antigüedad tolerada de cotización) pero no dicen dónde. Alcance inicial relevado en el código, pendiente de inventario completo: intervalo del ciclo de análisis (10 minutos), apertura y cierre de rueda (10:30 y 16:30), agenda de noticias, hora de calibración, ventana histórica de 12 meses y de 30 días, espera entre consultas a Gemini, tiempos de reintento y de asignación vencida. El titular menciona además un delta de ganancia y los tiempos de actualización; no los ubiqué todavía en el código. Forma de presentación a definir: página exclusiva de configuración o ajustes contextuales que no molesten. Ver decisión 35 (frecuencia del incremental, ya configurable) y los puntos 7 y 8 de la decisión 45.
+47. **Corte: el titular rechaza el selector desplegable** (puntos 8 de la decisión 45). Pide ver siempre el gráfico completo de la jornada, con una marca (por ejemplo una línea vertical) donde se hizo cada corte, en lugar de elegir de una lista que crece y recarga el gráfico. Abierto el diseño de qué muestra cada marca.
+48. **Vista del día: un solo gráfico con las operaciones y su evidencia breve** (titular, 20/12/2026; reemplaza al selector de cortes, decisión 47). Lo que el titular quiere ver a simple vista:
+    - Un único gráfico de la jornada, que se actualiza en cada ciclo (10 minutos, configurable; decisión 46), con una marca vertical por corte.
+    - Las operaciones del momento y las del día en ese mismo gráfico, distinguiendo compra inmediata, venta inmediata, compra programada y venta programada.
+    - Por cada decisión, una evidencia breve: líneas de tendencia y otras herramientas del nivel 1 aplicadas en ese corte, y el motivo corto de la decisión.
+    - El detalle completo de cada decisión queda en el log central, que se consulta al final del día.
+    - Contador de novedades por empresa en la lista (punto 6 de la decisión 45).
+    Limitación conocida: hoy los niveles 1 a 3 no están implementados (el ciclo de la simulación dice «decisiones pendientes de implementar»), así que la evidencia real todavía no existe. Las bases no listan las técnicas del nivel 1: las declara cada estrategia, aún por definir. Abierto: qué técnicas se dibujan, cuántas líneas por corte y cómo se resume el motivo.
+49. **Primer paso de la vista del día** (titular, 20/12/2026: «sacame esa lista horrible y dejame el gráfico armado completo»; aplica las decisiones 47 y 48). Hecho: se eliminó el selector «Consultar corte» y el botón «Ver último corte»; el resumen siempre muestra el último corte; el gráfico muestra la jornada completa con una línea vertical por corte; al tocar una línea se abre debajo la evidencia de ese corte para la empresa elegida, sin recargar el gráfico. La evidencia usa solo lo que existe hoy: precio, media de 5 barras, variaciones de 15, 30 y 60 minutos, volumen y las operaciones decididas entre el corte anterior y ese corte, con su motivo y una línea comparando el precio con la media. Decisiones de implementación pendientes de validación: el corte inicial anterior a la apertura se dibuja al comienzo del gráfico; sin una línea elegida se muestra el corte más reciente. Pendiente: líneas de tendencia y herramientas del nivel 1 (a medida que se implementen), contador de novedades por empresa (decisión 45, punto 6) y vista de las operaciones de todas las empresas en un solo lugar.
+50. **Cada corte debe mostrar la intención evaluada, incluida la espera** (titular, 20/12/2026). En cada corte Broker evalúa, por instrumento, primero una intención de venta (si hay tenencia) y después una de compra, y decide operar o esperar. El gráfico debe mostrar esas intenciones en cada corte, también cuando la decisión es esperar. Las bases piden registrar toda decisión, incluso esperar o no operar. Hoy no se ve nada porque los niveles 2 y 3 no están implementados: la simulación solo genera las curvas de precio y, en la jornada de ejemplo del 18/12, seis operaciones escritas a mano. Abierto: cómo se dibuja una espera sin saturar el gráfico (por ejemplo, una marca tenue por intención en la línea del corte). Dependencia: niveles 2 y 3. Además, el titular esperaba el primer corte a las 10:40 tras abrir a las 10:30; la aplicación crea uno a las 10:30 con la apertura y luego cada 10 minutos. A confirmar.
+

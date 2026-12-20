@@ -1,66 +1,134 @@
-"""Persistencia exclusiva del entorno de demostración."""
+"""Persistencia de demostración aislada por cuenta Google."""
 
 import os
 import time
+import uuid
 from contextlib import contextmanager
 from pathlib import Path
 
 import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+
+from .config import load_local_env
 
 meta = sa.MetaData()
-state = sa.Table(
-    "demo_control",
+accounts = sa.Table(
+    "broker_accounts",
     meta,
-    sa.Column("id", sa.Integer, primary_key=True),
+    sa.Column("id", sa.String(32), primary_key=True),
+    sa.Column("google_sub", sa.String(255), nullable=False, unique=True),
+    sa.Column("email", sa.String(254), nullable=False),
+)
+state = sa.Table(
+    "broker_account_control",
+    meta,
+    sa.Column("account_id", sa.ForeignKey(accounts.c.id), primary_key=True),
     sa.Column("paused", sa.Boolean, nullable=False),
     sa.Column("revision", sa.Integer, nullable=False),
     sa.Column("heartbeat", sa.BigInteger),
 )
 snapshots = sa.Table(
-    "demo_cuts",
+    "broker_account_cuts",
     meta,
+    sa.Column("account_id", sa.ForeignKey(accounts.c.id), primary_key=True),
     sa.Column("stamp", sa.String(16), primary_key=True),
     sa.Column("data", sa.JSON().with_variant(JSONB, "postgresql"), nullable=False),
 )
 sessions = sa.Table(
-    "demo_sessions",
+    "broker_account_sessions",
     meta,
     sa.Column("digest", sa.String(64), primary_key=True),
-    sa.Column("subject", sa.String(255), nullable=False),
+    sa.Column("account_id", sa.ForeignKey(accounts.c.id), nullable=False, index=True),
     sa.Column("expires", sa.BigInteger, nullable=False),
 )
 events = sa.Table(
-    "demo_events",
+    "broker_account_events",
     meta,
     sa.Column("id", sa.Integer, primary_key=True),
+    sa.Column("account_id", sa.ForeignKey(accounts.c.id), nullable=False, index=True),
     sa.Column("at", sa.BigInteger, nullable=False),
     sa.Column("source", sa.String(32), nullable=False),
     sa.Column("text", sa.String(255), nullable=False),
 )
 
+# Nuevas tablas; el catálogo histórico de ejemplo queda intacto.
+sim_runs = sa.Table(
+    "broker_sim_runs",
+    meta,
+    sa.Column("id", sa.String(32), primary_key=True),
+    sa.Column("account_id", sa.ForeignKey(accounts.c.id), nullable=False, index=True),
+    sa.Column("real_anchor", sa.BigInteger, nullable=False),
+    sa.Column("virtual_anchor", sa.BigInteger, nullable=False),
+)
+sim_active = sa.Table(
+    "broker_sim_active",
+    meta,
+    sa.Column("account_id", sa.ForeignKey(accounts.c.id), primary_key=True),
+    sa.Column("run_id", sa.ForeignKey(sim_runs.c.id), nullable=False),
+)
+sim_cuts = sa.Table(
+    "broker_sim_cuts",
+    meta,
+    sa.Column("run_id", sa.ForeignKey(sim_runs.c.id), primary_key=True),
+    sa.Column("stamp", sa.String(16), primary_key=True),
+    sa.Column("data", sa.JSON().with_variant(JSONB, "postgresql"), nullable=False),
+)
+sim_events = sa.Table(
+    "broker_sim_events",
+    meta,
+    sa.Column("run_id", sa.ForeignKey(sim_runs.c.id), primary_key=True),
+    sa.Column("key", sa.String(32), primary_key=True),
+    sa.Column("phase", sa.String(20), nullable=False),
+    sa.Column("planned", sa.String(5), nullable=False),
+    sa.Column("actual", sa.String(5), nullable=False),
+    sa.Column("status", sa.String(12), nullable=False),
+    sa.Column("detail", sa.String(255), nullable=False),
+)
+
 
 def connect():
+    load_local_env()
     url = (
         os.environ.get("BROKER_DEMO_DB")
         or "sqlite:///"
         + (Path(__file__).resolve().parents[1] / "broker-demo.db").as_posix()
     )
-    return sa.create_engine(url, pool_pre_ping=True)
+    db = sa.create_engine(url, pool_pre_ping=True)
+    if db.dialect.name == "sqlite":
+
+        @sa.event.listens_for(db, "connect")
+        def foreign_keys(connection, _):
+            connection.execute("PRAGMA foreign_keys=ON")
+
+    return db
 
 
-def audit(c, source, text):
-    c.execute(events.insert().values(at=int(time.time()), source=source, text=text))
+def audit(c, account_id, source, text):
+    c.execute(
+        events.insert().values(
+            account_id=account_id, at=int(time.time()), source=source, text=text
+        )
+    )
 
 
 @contextmanager
-def exclusive(db):
-    # La pausa y el ciclo comparten el mismo bloqueo entre procesos.
+def transaction(db):
     with db.begin() as c:
         if db.dialect.name == "sqlite":
             c.exec_driver_sql("BEGIN IMMEDIATE")
+        yield c
+
+
+@contextmanager
+def exclusive(db, account_id):
+    # La pausa y el ciclo comparten el bloqueo de la misma cuenta.
+    with transaction(db) as c:
         row = (
-            c.execute(state.select().where(state.c.id == 1).with_for_update())
+            c.execute(
+                state.select().where(state.c.account_id == account_id).with_for_update()
+            )
             .mappings()
             .one()
         )
@@ -68,15 +136,237 @@ def exclusive(db):
 
 
 def initialize(db):
+    # Las tablas antiguas no se borran ni se exponen a otras cuentas.
+    meta.create_all(db)
+    with transaction(db) as c:
+        insert = sqlite_insert if c.dialect.name == "sqlite" else pg_insert
+        c.execute(
+            insert(news_platform)
+            .values(id=1, status="pending", detail="Sin consultas registradas.", at=0)
+            .on_conflict_do_nothing(index_elements=[news_platform.c.id])
+        )
+
+
+def migrate_legacy(c, account_id, subject):
+    """Conservar los datos antiguos únicamente para el sub previamente registrado."""
+    inspector = sa.inspect(c)
+    names = {"broker_google_owner", "demo_control", "demo_cuts", "demo_events"}
+    if not names.issubset(inspector.get_table_names()):
+        return False
+    old = sa.MetaData()
+    owner, control, cuts, log = (
+        sa.Table(name, old, autoload_with=c)
+        for name in ("broker_google_owner", "demo_control", "demo_cuts", "demo_events")
+    )
+    if c.scalar(sa.select(owner.c.subject).where(owner.c.id == 1)) != subject:
+        return False
+    row = c.execute(control.select().where(control.c.id == 1)).mappings().first()
+    if not row:
+        return False
+    c.execute(
+        state.insert().values(
+            account_id=account_id, paused=row["paused"], revision=row["revision"]
+        )
+    )
+    for item in c.execute(cuts.select()).mappings():
+        c.execute(
+            snapshots.insert().values(
+                account_id=account_id, stamp=item["stamp"], data=item["data"]
+            )
+        )
+    for item in c.execute(log.select().order_by(log.c.id)).mappings():
+        c.execute(
+            events.insert().values(
+                account_id=account_id,
+                at=item["at"],
+                source=item["source"],
+                text=item["text"],
+            )
+        )
+    return True
+
+
+def register_account(c, subject, email):
+    """Alta idempotente; el sub de Google es la identidad, no el correo."""
     from .scenario import historical
 
-    meta.create_all(db)
-    with db.begin() as c:
-        if c.scalar(sa.select(state.c.id)) is None:
-            c.execute(state.insert().values(id=1, paused=True, revision=0))
+    insert = sqlite_insert if c.dialect.name == "sqlite" else pg_insert
+    candidate = uuid.uuid4().hex
+    c.execute(
+        insert(accounts)
+        .values(id=candidate, google_sub=subject, email=email)
+        .on_conflict_do_nothing(index_elements=[accounts.c.google_sub])
+    )
+    account_id = c.scalar(
+        sa.select(accounts.c.id)
+        .where(accounts.c.google_sub == subject)
+        .with_for_update()
+    )
+    c.execute(accounts.update().where(accounts.c.id == account_id).values(email=email))
+    if account_id == candidate:
+        if not migrate_legacy(c, account_id, subject):
+            c.execute(
+                state.insert().values(account_id=account_id, paused=True, revision=0)
+            )
             for stamp, data in historical():
-                c.execute(snapshots.insert().values(stamp=stamp, data=data))
-            audit(c, "Sistema", "Demostración inicializada en pausa")
+                c.execute(
+                    snapshots.insert().values(
+                        account_id=account_id, stamp=stamp, data=data
+                    )
+                )
+        audit(c, account_id, "Sistema", "Cuenta inicializada")
+    return account_id
+
+
+# Gemini: configuración cifrada, último resultado real e historial de intentos.
+news_config = sa.Table(
+    "broker_news_config",
+    meta,
+    sa.Column("account_id", sa.ForeignKey(accounts.c.id), primary_key=True),
+    sa.Column("secret", sa.Text, nullable=False),
+)
+news_graphs = sa.Table(
+    "broker_news_graphs",
+    meta,
+    sa.Column("account_id", sa.ForeignKey(accounts.c.id), primary_key=True),
+    sa.Column("data", sa.JSON().with_variant(JSONB, "postgresql"), nullable=False),
+)
+news_attempts = sa.Table(
+    "broker_news_attempts",
+    meta,
+    sa.Column("account_id", sa.ForeignKey(accounts.c.id), primary_key=True),
+    sa.Column("slot", sa.String(100), primary_key=True),
+    sa.Column("at", sa.BigInteger, nullable=False),
+    sa.Column("status", sa.String(12), nullable=False),
+    sa.Column("detail", sa.String(255), nullable=False),
+)
+
+# Configuración administrativa y resultado de noticias común (el prompt no contiene datos de cuenta).
+news_connections = sa.Table(
+    "broker_news_connections",
+    meta,
+    sa.Column("id", sa.String(32), primary_key=True),
+    sa.Column("name", sa.String(80), nullable=False),
+    sa.Column("provider", sa.String(20), nullable=False),
+    sa.Column("model", sa.String(100), nullable=False),
+    sa.Column("secret", sa.Text, nullable=False),
+    sa.Column("priority", sa.Integer, nullable=False),
+    sa.Column("active", sa.Boolean, nullable=False),
+    sa.Column("status", sa.String(24), nullable=False),
+    sa.Column("detail", sa.String(200), nullable=False),
+    sa.Column("retry_at", sa.BigInteger, nullable=False),
+    sa.Column("revision", sa.Integer, nullable=False),
+)
+news_platform = sa.Table(
+    "broker_news_platform",
+    meta,
+    sa.Column("id", sa.Integer, primary_key=True),
+    sa.Column("status", sa.String(12), nullable=False),
+    sa.Column("detail", sa.String(255), nullable=False),
+    sa.Column("at", sa.BigInteger, nullable=False),
+    sa.Column("claim", sa.String(32)),
+    sa.Column("data", sa.JSON().with_variant(JSONB, "postgresql")),
+)
+
+
+# Grafo e incidencias propios de cada cuenta. No se importa el antiguo grafo común.
+news_account_state = sa.Table(
+    "broker_news_account_state",
+    meta,
+    sa.Column("account_id", sa.ForeignKey(accounts.c.id), primary_key=True),
+    sa.Column("status", sa.String(12), nullable=False),
+    sa.Column("detail", sa.String(255), nullable=False),
+    sa.Column("at", sa.BigInteger, nullable=False),
+    sa.Column("data", sa.JSON().with_variant(JSONB, "postgresql")),
+)
+
+
+# Instantáneas inmutables por cuenta; no certifican cobertura de investigación.
+news_graph_versions = sa.Table(
+    "broker_news_graph_versions",
+    meta,
+    sa.Column("account_id", sa.ForeignKey(accounts.c.id), primary_key=True),
+    sa.Column("version", sa.Integer, primary_key=True),
+    sa.Column("incorporated_at", sa.BigInteger, nullable=False),
+    sa.Column("data", sa.JSON().with_variant(JSONB, "postgresql"), nullable=False),
+)
+
+
+# Cola de investigación por cuenta y ventana; independiente de los intentos de agenda.
+news_research_tasks = sa.Table(
+    "broker_news_research_tasks",
+    meta,
+    sa.Column("account_id", sa.ForeignKey(accounts.c.id), primary_key=True),
+    sa.Column("flow", sa.String(16), primary_key=True),
+    sa.Column("scope_kind", sa.String(24), primary_key=True),
+    sa.Column("scope_key", sa.String(255), primary_key=True),
+    sa.Column("window_start", sa.BigInteger, primary_key=True),
+    sa.Column("window_end", sa.BigInteger, primary_key=True),
+    sa.Column("status", sa.String(16), nullable=False, server_default="pending"),
+    sa.Column("attempts", sa.Integer, nullable=False, server_default="0"),
+    sa.Column("claim", sa.String(32)),
+    sa.Column("claimed_at", sa.BigInteger),
+    sa.Column("retry_at", sa.BigInteger),
+    sa.Column("completed_at", sa.BigInteger),
+    sa.Column("error", sa.Text),
+    sa.Column("graph_version", sa.Integer),
+    sa.CheckConstraint("flow IN ('historical', 'incremental')"),
+    sa.CheckConstraint("status IN ('pending', 'running', 'completed', 'failed')"),
+    sa.CheckConstraint("window_end > window_start"),
+    sa.CheckConstraint("attempts >= 0"),
+    sa.ForeignKeyConstraint(
+        ["account_id", "graph_version"],
+        ["broker_news_graph_versions.account_id", "broker_news_graph_versions.version"],
+    ),
+)
+sa.Index("broker_news_research_pending_idx", news_research_tasks.c.account_id,
+         news_research_tasks.c.flow, news_research_tasks.c.status,
+         news_research_tasks.c.retry_at)
+
+
+# Ajustes globales del grafo de noticias (decisión 35); tabla nueva, no altera las existentes.
+news_settings = sa.Table(
+    "broker_news_settings", meta,
+    sa.Column("key", sa.String(40), primary_key=True),
+    sa.Column("value", sa.BigInteger, nullable=False),
+    sa.Column("updated_at", sa.BigInteger, nullable=False),
+    sa.Column("updated_by", sa.ForeignKey(accounts.c.id)),
+)
+
+
+# Registro append-only de eventos corporativos: cada cambio de estado es una fila nueva.
+news_corporate_events = sa.Table(
+    "broker_news_corporate_events", meta,
+    sa.Column("account_id", sa.ForeignKey(accounts.c.id), primary_key=True),
+    sa.Column("identity", sa.String(40), primary_key=True),
+    sa.Column("seq", sa.Integer, primary_key=True),
+    sa.Column("at", sa.BigInteger, nullable=False),
+    sa.Column("status", sa.String(12), nullable=False),
+    sa.Column("instrument", sa.String(32), nullable=False),
+    sa.Column("kind", sa.String(16), nullable=False),
+    sa.Column("factor", sa.String(32), nullable=False),
+    sa.Column("announcement_date", sa.String(10), nullable=False),
+    sa.Column("effective_date", sa.String(10), nullable=False),
+    sa.Column("graph_version", sa.Integer),
+    sa.Column("verification", sa.JSON().with_variant(JSONB, "postgresql")),
+    sa.Column("sources", sa.JSON().with_variant(JSONB, "postgresql")),
+    sa.CheckConstraint("status IN ('pending', 'verified', 'conflict', 'unresolved')"),
+)
+
+
+news_startup_confirmations = sa.Table(
+    "broker_news_startup_confirmations", meta,
+    sa.Column("id", sa.String(32), primary_key=True),
+    sa.Column("account_id", sa.ForeignKey(accounts.c.id), nullable=False),
+    sa.Column("session_day", sa.String(10), nullable=False),
+    sa.Column("at", sa.BigInteger, nullable=False),
+    sa.Column("decision", sa.String(16), nullable=False),
+    sa.Column("missing", sa.JSON().with_variant(JSONB, "postgresql"), nullable=False),
+    sa.CheckConstraint("decision IN ('continue', 'stop', 'recovered')"),
+)
+sa.Index("broker_news_startup_account_day_idx",
+         news_startup_confirmations.c.account_id,
+         news_startup_confirmations.c.session_day)
 
 
 if __name__ == "__main__":

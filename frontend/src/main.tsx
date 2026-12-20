@@ -8,6 +8,7 @@ type Asset = {
   kind: string;
   lots: { id: string; cost: number }[];
   prices: number[];
+  preopen?: boolean;
   volume: number[];
   average: (number | null)[];
   annual: number[];
@@ -35,7 +36,26 @@ type Cut = {
   realized: number;
   openResult: number;
 };
+declare const __BROKER_BUILD__: {commit:string; dirty:boolean; builtAt:string};
+type CodeInfo = {commit:string; branch?:string; date?:string|null; dirty:boolean};
+type ServerVersion = {running:CodeInfo&{startedAt:number}; disk:CodeInfo; restartNeeded:boolean};
+type AgendaStep = {key: string; label: string; planned: string; actual: string | null; status: "ok" | "warning" | "error" | "pending" | "running"; detail: string; next: string | null};
+type NewsGraph = {generatedAt:number; model:string; provider?:string; nodes:{id:string; label:string; kind:string; detail:string; otherDetails?:string[]; sources:number[]; eventDate?:string|null; validFrom?:string|null; validTo?:string|null; confirmation?:string|null; incorporatedAt?:number}[]; edges:{from:string; to:string; label:string; sources:number[]; validFrom?:string|null; validTo?:string|null; confirmation?:string|null}[]; sources:{title:string;url:string;publishedAt?:string|null;publishedAtBasis?:string|null;otherPublishedAt?:string[]}[]; evidence:{text:string;sources:number[]}[]};
+type NewsProgress = {completed:number; total:number; stage:string};
+type ResearchFlow = {planned:number; completed:number; remaining:number; percent:number|null; failed?:number; pending?:number; running?:number; lastSuccessfulAt?:number|null; latestCoveredEnd?:number|null; missing:{scopeKind:string;scopeKey:string;start:number;end:number;status:string}[]};
+type ResearchScope = ResearchFlow & {scopeKind:string; scopeKey:string; flow:string};
+type StartupGap = {scopeKind:string; scopeKey:string; start:number; end:number};
+type NewsStartup = {status:string; sessionDay:string; authorized:boolean; requiresConfirmation:boolean; decision:string|null; manualPaused:boolean; newsGateOpen:boolean; missing:StartupGap[]};
+type NewsSchedule = {incrementalMinutes:number; minMinutes:number; maxMinutes:number; agenda:boolean; agendaWindow:string; nextPlanning:number|null; nextExecution:number|null; reason:string|null};
+type NewsState = {schedule?:NewsSchedule; startup?:NewsStartup; research?:{flows:Record<string,ResearchFlow>; scopes?:ResearchScope[]};progress?:NewsProgress|null; canManage:boolean;configured:boolean; graph:NewsGraph|null; status:string; detail:string};
 type Status = {
+  realEpoch:number;
+  realAgenda:AgendaStep[];
+  news:NewsState;
+  simulation: {runId: string; virtualEpoch: number} | null;
+  agenda: AgendaStep[];
+  accountContext: string;
+  email: string;
   stamps: string[];
   revision: number;
   paused: boolean;
@@ -65,18 +85,25 @@ const percent = (n: number | null) =>
   n === null ? "—" : (n > 0 ? "+" : "") + n.toFixed(2).replace(".", ",") + " %";
 const human = (s: string) =>
   s.slice(0, 10).split("-").reverse().join("/") + " · " + s.slice(11) + " ART";
-async function api<T>(path: string, body?: object): Promise<T> {
+async function api<T>(path: string, body?: object, context?: string): Promise<T> {
   const r = await fetch("/api/" + path, {
     cache: "no-store",
-    ...(body
-      ? {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "X-Broker": "panel" },
-          body: JSON.stringify(body),
-        }
-      : {}),
+    headers: {
+      ...(context ? {"X-Broker-Account": context} : {}),
+      ...(body ? {"Content-Type": "application/json", "X-Broker": "panel"} : {}),
+    },
+    ...(body ? {method: "POST", body: JSON.stringify(body)} : {}),
   });
-  if (!r.ok) throw Error(String(r.status));
+  if (!r.ok) {
+    // Solo estas rutas devuelven mensajes de diagnóstico controlados del servidor.
+    if (path === "news/models" || path === "news/connections") {
+      const data = await r.json().catch(() => null);
+      if (typeof data?.detail === "string") throw Error(data.detail);
+      if (r.status === 401 || r.status === 403) throw Error("No tenés autorización para configurar la IA.");
+      if (r.status === 409) throw Error("La sesión cambió. Volvé a abrir la configuración.");
+    }
+    throw Error(String(r.status));
+  }
   return r.json();
 }
 const Brand = () => (
@@ -85,67 +112,62 @@ const Brand = () => (
     Broker
   </div>
 );
+type AuthConfig = { clientId: string };
+let googleLoading: Promise<void> | undefined;
+function loadGoogle(): Promise<void> {
+  if (window.google) return Promise.resolve();
+  if (!googleLoading) googleLoading = new Promise<void>((resolve,reject) => {
+    const script = document.createElement("script");
+    script.src = "https://accounts.google.com/gsi/client";
+    script.onload = () => resolve();
+    script.onerror = () => { script.remove(); googleLoading = undefined; reject(Error("Google no disponible")); };
+    document.head.appendChild(script);
+  });
+  return googleLoading;
+}
 function Login({ refresh }: { refresh: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
-  const [message, msg] = useState("Acceso privado · Solo titular habilitado");
+  const [config, setConfig] = useState<AuthConfig>();
+  const [message, msg] = useState("Ingresá con tu cuenta de Google.");
   useEffect(() => {
     let live = true;
-    async function start() {
-      const { clientId } = await api<{ clientId: string }>("auth/config");
+    api<AuthConfig>("auth/config").then(c => {
       if (!live) return;
-      if (!clientId) {
-        msg("Acceso cerrado. Falta configurar Google y la cuenta del titular.");
-        return;
-      }
-      function ready() {
-        if (!ref.current || !window.google || !live) return;
-        const google = window.google.accounts.id;
-        google.initialize({
-          client_id: clientId,
-          callback: async (c) => {
-            try {
-              await api("auth/google", { credential: c.credential });
-              refresh();
-            } catch (e) {
-              msg(
-                String(e).includes("403")
-                  ? "Esta cuenta no tiene acceso a Broker. Probá con otra."
-                  : "No se pudo validar el acceso. Intentá nuevamente.",
-              );
-            }
-          },
-        });
-        google.renderButton(ref.current, {
-          theme: "outline",
-          size: "large",
-          text: "continue_with",
-          locale: "es",
-        });
-      }
-      if (window.google) ready();
-      else {
-        const s = document.createElement("script");
-        s.src = "https://accounts.google.com/gsi/client";
-        s.onload = ready;
-        s.onerror = () => msg("No se pudo conectar con Google.");
-        document.head.appendChild(s);
-      }
-    }
-    start().catch(() => msg("Sin conexión con el servidor."));
-    return () => {
-      live = false;
-    };
+      setConfig(c);
+      if (!c.clientId) msg("Acceso no configurado. Contactá al administrador de Broker.");
+    }).catch(() => msg("Sin conexión con el servidor."));
+    return () => { live = false; };
   }, []);
-  return (
-    <div className="wrap">
-      <div className="login panel">
-        <Brand />
-        <h2>Ingresá a tu panel</h2>
-        <div ref={ref} />
-        <p role="status">{message}</p>
-      </div>
-    </div>
-  );
+  useEffect(() => {
+    if (!config?.clientId) return;
+    let live = true;
+    let busy = false;
+    loadGoogle().then(() => {
+      if (!live || !ref.current || !window.google) return;
+      const google = window.google.accounts.id;
+      ref.current.replaceChildren();
+      google.initialize({
+        client_id: config.clientId,
+        callback: async c => {
+          if (!live || busy) return;
+          busy = true;
+          msg("Validando acceso…");
+          try {
+            await api("auth/google", {credential:c.credential});
+            if (live) refresh();
+          } catch(e) {
+            if (live) msg(String(e).includes("403") ? "Esta cuenta no tiene acceso a Broker. Probá con otra." : "No se pudo validar el acceso.");
+          } finally { busy = false; }
+        }
+      });
+      google.renderButton(ref.current,{theme:"outline",size:"large",text:"signin_with",locale:"es"});
+    }).catch(() => msg("No se pudo conectar con Google. Recargá la página."));
+    return () => { live=false; };
+  },[config?.clientId]);
+  return <div className="wrap"><div className="login panel">
+    <Brand/><h2>Ingresá a tu panel</h2>
+    <div ref={ref}/><p role="status">{message}</p>
+  </div></div>;
 }
 function Marker({ o }: { o: Order }) {
   return (
@@ -161,16 +183,24 @@ function Marker({ o }: { o: Order }) {
     </span>
   );
 }
+type CutMark = { stamp: string; i: number };
+const stampMinutes = (stamp: string) => Number(stamp.slice(11, 13)) * 60 + Number(stamp.slice(14, 16));
 function Chart({
   a,
   orders,
   picked,
   pick,
+  cuts = [],
+  cutStamp,
+  onCut,
 }: {
   a: Asset;
   orders: Order[];
   picked?: Order;
   pick: (o: Order) => void;
+  cuts?: CutMark[];
+  cutStamp?: string;
+  onCut?: (stamp: string) => void;
 }) {
   const [year, setYear] = useState(false),
     [avg, setAvg] = useState(true),
@@ -267,6 +297,17 @@ function Chart({
             r="3"
             fill="var(--teal)"
           />
+          {!year && cuts.filter((c) => c.i <= v.length - 1).map((c) => (
+            <g key={c.stamp} className={"cut-line " + (c.stamp === cutStamp ? "chosen" : "")}
+              role="button" tabIndex={0} aria-label={"Corte de las " + c.stamp.slice(11)}
+              onClick={() => onCut?.(c.stamp)}
+              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onCut?.(c.stamp); } }}>
+              <rect x={x(c.i) - 6} y={20} width={12} height={floor - 20} fill="transparent" />
+              <line x1={x(c.i)} x2={x(c.i)} y1={26} y2={floor} />
+              {c.stamp === cutStamp && <text x={x(c.i)} y={18} textAnchor="middle">{c.stamp.slice(11)}</text>}
+              <title>{"Corte " + c.stamp.slice(11)}</title>
+            </g>
+          ))}
           {!year && avg && (
             <polyline
               points={points(a.average)}
@@ -299,7 +340,7 @@ function Chart({
               ))}
           {showVolume &&
             a.volume.map((qty, i) => {
-              const height = (32 * qty) / Math.max(...a.volume);
+              const height = (32 * qty) / Math.max(1, ...a.volume);
               return (
                 <rect
                   key={i}
@@ -320,7 +361,7 @@ function Chart({
             <text key={i} x={x(i)} y={246} textAnchor="middle">
               {year
                 ? ["−1 año", "−6 m", "Corte"][j]
-                : new Date((630 + i * 5) * 60000).toISOString().slice(11, 16)}
+                : a.preopen ? "Referencia" : new Date((630 + i * 5) * 60000).toISOString().slice(11, 16)}
             </text>
           ))}
         </svg>
@@ -379,17 +420,63 @@ function Chart({
     </>
   );
 }
+function CutEvidence({ stamp, previous, symbol, cut, orders, latest }: { stamp: string; previous?: string; symbol: string; cut?: Cut; orders: Order[]; latest: boolean }) {
+  const asset = cut?.assets.find((x) => x.symbol === symbol);
+  const upTo = stampMinutes(stamp), from = previous ? stampMinutes(previous) : -1;
+  const decided = orders.filter((o) => { const t = Number(o.at.slice(0, 2)) * 60 + Number(o.at.slice(3)); return t > from && t <= upTo; });
+  const slot = (o: Order) => Math.max(0, Math.min((asset?.prices.length || 1) - 1, Math.round((Number(o.at.slice(0, 2)) * 60 + Number(o.at.slice(3)) - 630) / 5)));
+  const last = asset ? asset.prices.length - 1 : 0;
+  return (
+    <section className="cut-evidence" aria-label={"Evidencia del corte de las " + stamp.slice(11)}>
+      <div className="row">
+        <h3>Corte de las {stamp.slice(11)} ART{latest ? " · el más reciente" : ""}</h3>
+        <span className="sub end">Tocá otra línea del gráfico para ver otro corte</span>
+      </div>
+      {!asset ? <p className="sub">Cargando la evidencia del corte…</p> : <>
+        <ul className="cut-facts">
+          <li><span>Precio</span><b>{money(asset.prices[last])}</b></li>
+          <li><span>Media de 5 barras</span><b>{asset.average[last] === null ? "—" : money(asset.average[last]!)}</b></li>
+          {[15, 30, 60].map((m, k) => <li key={m}><span>Variación {m} min</span><b className={asset.changes[k] === null ? "" : asset.changes[k]! >= 0 ? "pos" : "neg"}>{percent(asset.changes[k])}</b></li>)}
+          <li><span>Volumen última barra</span><b>{asset.volume[last] ?? "—"}</b></li>
+        </ul>
+        {decided.length ? <ul className="cut-decisions">{decided.map((o) => {
+          const i = slot(o), price = asset.prices[i], mean = asset.average[i];
+          return <li key={o.at + o.lot}>
+            <b>{o.side} {o.kind.toLowerCase()}</b> · Lote {o.lot} · {o.at} · {o.fill ? "ejecutada " + o.fill : "pendiente"} · objetivo {money(o.target)}
+            <div>{o.reason}</div>
+            <small>Evidencia: precio {money(price)}{mean === null || mean === undefined ? "" : " " + (price >= mean ? "por encima" : "por debajo") + " de la media de 5 barras (" + money(mean) + ")"}.</small>
+          </li>;
+        })}</ul> : <p className="sub">Sin operaciones registradas en este corte.</p>}
+      </>}
+      <p className="sub">Evidencia con las herramientas disponibles hoy. Las técnicas del nivel 1 se suman a medida que se implementan; el detalle completo irá al log central.</p>
+    </section>
+  );
+}
 function Panel({ data, status }: { data: Cut; status: Status }) {
   const [page, go] = useState(0),
     [symbol, choose] = useState("EDN"),
     [filter, setFilter] = useState(0),
     [q, search] = useState(""),
     [orderFilter, of] = useState(0),
-    [selection, pick] = useState<Order>();
+    [selection, pick] = useState<Order>(),
+    [chosenCut, chooseCut] = useState<string>(),
+    [cache, setCache] = useState<Record<string, Cut>>({});
   const a = data.assets.find((x) => x.symbol === symbol)!;
+  const day = (status.stamps[0] || "").slice(0, 10);
+  const stampsOfDay = status.stamps.filter((t) => t.startsWith(day)).slice().reverse();
+  const cuts: CutMark[] = stampsOfDay.map((t) => ({ stamp: t, i: Math.max(0, (stampMinutes(t) - 630) / 5) }));
+  const cutStamp = chosenCut && stampsOfDay.includes(chosenCut) ? chosenCut : stampsOfDay.at(-1);
+  useEffect(() => {
+    if (!cutStamp || cache[cutStamp]) return;
+    let live = true;
+    api<Cut>("cut?stamp=" + encodeURIComponent(cutStamp) + "&runId=" + encodeURIComponent(status.simulation?.runId || ""), undefined, status.accountContext)
+      .then((x) => { if (live) setCache((old) => ({ ...old, [cutStamp]: x })); })
+      .catch(() => undefined);
+    return () => { live = false; };
+  }, [cutStamp]);
   const orders = data.orders.slice().reverse(),
     specific = orders.filter((o) => o.symbol === symbol),
-    selected = selection || specific[0];
+    selected = specific.find(o => o.at === selection?.at && o.lot === selection?.lot) || specific[0];
   const tabs = (labels: string[], i: number, set: (n: number) => void) =>
     labels.map((t, k) => (
       <button
@@ -568,7 +655,11 @@ function Panel({ data, status }: { data: Cut; status: Status }) {
                 orders={specific}
                 picked={selected}
                 pick={pick}
+                cuts={cuts}
+                cutStamp={cutStamp}
+                onCut={chooseCut}
               />
+              {cutStamp && <CutEvidence stamp={cutStamp} previous={stampsOfDay[stampsOfDay.indexOf(cutStamp) - 1]} symbol={symbol} cut={cache[cutStamp]} orders={specific} latest={cutStamp === stampsOfDay.at(-1)} />}
               <div className="sep">
                 <h3>Decisiones del día</h3>
                 <div className="sub">
@@ -638,26 +729,446 @@ function Panel({ data, status }: { data: Cut; status: Status }) {
     </>
   );
 }
+function PauseDialog({ cancel, confirmPause, busy }: {
+  cancel: () => void;
+  confirmPause: () => void;
+  busy: boolean;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const cancelButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const element = dialog.current;
+    const previous = document.activeElement;
+    if (!element) return;
+    element.showModal();
+    cancelButton.current?.focus();
+    return () => {
+      element.close();
+      if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
+    };
+  }, []);
+  return (
+    <dialog ref={dialog} className="confirmation" aria-labelledby="pause-title"
+      aria-describedby="pause-description" onCancel={event => { event.preventDefault(); cancel(); }}>
+      <div className="confirmation-heading">
+        <span className="pause-symbol" aria-hidden="true"><i/><i/></span>
+        <h2 id="pause-title">Pausar Broker</h2>
+      </div>
+      <p id="pause-description">Se detendrá la agenda de todas las empresas de tu cuenta.</p>
+      <p className="confirmation-warning">Las órdenes ya enviadas a IOL podrían seguir activas. Pausar Broker no las cancela.</p>
+      <div className="confirmation-actions">
+        <button ref={cancelButton} type="button" onClick={cancel}>Cancelar</button>
+        <button type="button" className="confirm-pause" disabled={busy} onClick={confirmPause}>Confirmar pausa</button>
+      </div>
+    </dialog>
+  );
+}
+function SimulationClock({ simulation }: {simulation: Status["simulation"]}) {
+  const [epoch, setEpoch] = useState(simulation?.virtualEpoch ?? 0);
+  useEffect(() => {
+    if (!simulation) return;
+    const base = simulation.virtualEpoch;
+    const start = performance.now();
+    const max = new Date(base * 1000);
+    // El servidor fija el reloj y su día. La animación local nunca cambia la agenda.
+    setEpoch(base);
+    const interval = window.setInterval(() => {
+      const elapsed = (performance.now() - start) / 1000;
+      const parts = new Intl.DateTimeFormat("es-AR", {timeZone:"America/Argentina/Buenos_Aires",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"}).format(max).split(":").map(Number);
+      setEpoch(base + Math.min(elapsed, 86399 - (parts[0]*3600+parts[1]*60+parts[2])));
+    }, 250);
+    return () => clearInterval(interval);
+  }, [simulation?.runId, simulation?.virtualEpoch]);
+  return <span className="sim-clock" aria-label="Hora simulada">{simulation ? new Date(epoch * 1000).toLocaleTimeString("es-AR", {timeZone:"America/Argentina/Buenos_Aires",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"}) : "—:—:—"}</span>;
+}
+function Agenda({ steps, real }: {steps: AgendaStep[]; real:boolean}) {
+  const [selected, select] = useState<string>();
+  const current = steps.find(s => s.key === selected);
+  return <section className="day-agenda" aria-label="Línea de tiempo de la jornada">
+    <div className="agenda-title"><h3>Línea de tiempo de la jornada</h3><span className="sub">{real ? "Horarios de referencia · IOL pendiente" : "Rueda ficticia · Noticias reales"}</span></div>
+    <ol className="agenda-track">{steps.map((step, index) => <li key={step.key} className={step.status === "ok" && steps[index + 1]?.status === "ok" ? "linked-complete" : ""}>
+      <button type="button" className={"agenda-step " + step.status} aria-expanded={selected === step.key}
+        aria-label={step.label + " · " + ({ok:"Completado",warning:"Con incidencias",error:"Error",pending:"Pendiente",running:"En curso"}[step.status])}
+        onClick={() => select(selected === step.key ? undefined : step.key)}>
+        <span className="agenda-dot" aria-hidden="true">{step.status === "ok" ? "✓" : step.status === "warning" || step.status === "error" ? "!" : step.status === "running" ? "…" : "○"}</span>
+        <span className="agenda-label">{step.label}</span>
+        <small>{step.key === "open" ? step.planned : step.actual || step.planned}</small>
+      </button>
+    </li>)}</ol>
+    {current && <p className="agenda-detail" role="status"><b>{current.label}:</b> {current.key === "open" && !real && current.status === "ok" ? "Apertura de referencia de la rueda simulada; no implica haber recibido datos de IOL." : current.detail} Horario previsto: {current.planned}.{current.actual && " Registrado: " + current.actual + "."}{current.next && " Próximo: " + current.next + "."}</p>}
+  </section>;
+}
+function RealClock({epoch}:{epoch:number}) {
+  const [now, setNow] = useState(epoch*1000);
+  useEffect(() => {const start=performance.now();setNow(epoch*1000);const id=setInterval(()=>setNow(epoch*1000+performance.now()-start),1000);return()=>clearInterval(id);}, [epoch]);
+  return <span className="toolbar-clock">{new Date(now).toLocaleTimeString("es-AR", {timeZone:"America/Argentina/Buenos_Aires",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"})} ART</span>;
+}
+type AIConnection = {id:string; revision:number; provider:string; model:string; status:string; detail:string; retry_at:number};
+type AIProviders = Record<string,{label:string}>;
+type AIForm = {id?:string;revision:number;provider:string;model:string;key:string};
+type AIModel = {id:string;label:string};
+function ConnectionsManager({context, refresh, close}:{context:string;refresh:()=>Promise<void>;close:()=>void}) {
+  const [rows,setRows] = useState<AIConnection[]>([]);
+  const [providers,setProviders] = useState<AIProviders>({});
+  const [form,setForm] = useState<AIForm>();
+  const [models,setModels] = useState<AIModel[]>([]);
+  const [remove,setRemove] = useState<string>();
+  const [busy,setBusy] = useState(false);
+  const [searching,setSearching] = useState(false);
+  const [message,setMessage] = useState("");
+  const [loaded,setLoaded] = useState(false);
+  const live = useRef(true);
+  async function load() {
+    try {
+      const data=await api<{connections:AIConnection[];providers:AIProviders}>("news/connections",undefined,context);
+      if(!live.current)return;
+      setRows(data.connections);setProviders(data.providers);setLoaded(true);
+      if(!data.connections.length)setForm({provider:Object.keys(data.providers)[0],model:"",key:"",revision:0});
+    } catch {if(live.current)setMessage("No se pudo obtener la configuración.");}
+  }
+  useEffect(()=>{live.current=true;void load();return()=>{live.current=false;};},[context]);
+  function edit(row:AIConnection) {
+    setModels([]);setForm({id:row.id,revision:row.revision,provider:row.provider,model:row.model,key:""});setMessage("");
+  }
+  async function searchModels() {
+    if(!form)return;
+    setSearching(true);setMessage("");setModels([]);
+    try {
+      const data=await api<{models:AIModel[]}>("news/models",{provider:form.provider,key:form.key||null,id:form.id},context);
+      if(!live.current)return;
+      setModels(data.models);
+      setForm({...form,model:data.models.some(m=>m.id===form.model)?form.model:""});
+      if(!data.models.length)setMessage("El proveedor no devolvió modelos de texto disponibles.");
+    } catch (error) {setMessage(error instanceof Error && !/^\d+$/.test(error.message) && error.message !== "Failed to fetch" ? error.message : "No se pudo conectar con Broker para consultar los modelos.");}
+    finally {setSearching(false);}
+  }
+  async function save(data:AIForm) {
+    setBusy(true);setMessage("");
+    try {await api("news/connections",data,context);setForm(undefined);await refresh();close();}
+    catch (error) {setMessage(error instanceof Error && !/^\d+$/.test(error.message) ? error.message : "No se pudo guardar la configuración.");}
+    finally {setBusy(false);}
+  }
+  async function erase(row:AIConnection) {
+    setBusy(true);setMessage("");
+    try {await api("news/connections/delete",{id:row.id,revision:row.revision},context);setRemove(undefined);setForm(undefined);setModels([]);await load();await refresh();}
+    catch {setMessage("No se pudo eliminar la conexión.");}
+    finally {setBusy(false);}
+  }
+  const statuses:Record<string,string>={pending:"Pendiente de primera consulta",ok:"Disponible",quota:"Cuota agotada / límite",credentials:"Credencial inválida",network:"Sin conexión",error:"Error"};
+  const saved=rows.find(r=>r.id===form?.id);
+  const locked=busy||searching;
+  const needsCatalog=!!form&&(!saved||saved.provider!==form.provider||!!form.key);
+  return <section className="ai-manager" aria-label="Configuración de IA">
+    {!form&&message&&<p role="alert" className="warn">{message}</p>}
+    {!loaded&&<p>Cargando configuración…</p>}
+    {rows.length>1&&<p role="status" className="warn">Hay conexiones de una versión anterior. Eliminá las que no uses hasta dejar una sola.</p>}
+    {!form&&rows.map(row=><article className="ai-connection" key={row.id}>
+      <div className="ai-connection-info"><b>{providers[row.provider]?.label||row.provider}</b><small>{row.model}</small><small className={"ai-connection-status "+row.status}>{statuses[row.status]||row.status}</small></div>
+      <div className="ai-connection-actions">{rows.length===1&&<button disabled={locked} type="button" onClick={()=>edit(row)}>Cambiar configuración</button>}<button disabled={locked} type="button" className="ai-danger" onClick={()=>setRemove(row.id)}>Eliminar</button></div>
+      {remove===row.id&&<div className="ai-delete" role="alert"><span>¿Eliminar este proveedor?</span><button type="button" onClick={()=>setRemove(undefined)}>Cancelar</button><button type="button" className="ai-danger" disabled={locked} onClick={()=>void erase(row)}>Confirmar</button></div>}
+    </article>)}
+    {form&&<form className="ai-form" onSubmit={e=>{e.preventDefault();void save(form);}}>
+      <h4>Configurar IA de noticias</h4>
+      <div className="ai-form-grid">
+        <label>Proveedor<select value={form.provider} disabled={locked} onChange={e=>{setModels([]);setMessage("");setForm({...form,provider:e.target.value,model:"",key:""});}}>{Object.entries(providers).map(([id,p])=><option key={id} value={id}>{p.label}</option>)}</select></label>
+        <label>API key<input type="password" disabled={locked} required={!saved||saved.provider!==form.provider} autoComplete="new-password" value={form.key} placeholder={saved?.provider===form.provider?"Conservar clave guardada":"Ingresá la clave del proveedor"} onChange={e=>{setModels([]);setMessage("");setForm({...form,key:e.target.value,model:""});}}/></label>
+      </div>
+      <div className="ai-model-field">
+        <label>Modelo<select required disabled={locked||(!models.length&&!form.model)} value={form.model} onChange={e=>setForm({...form,model:e.target.value})}>
+          <option value="">Elegí un modelo</option>
+          {form.model&&!models.some(m=>m.id===form.model)&&<option value={form.model}>{form.model} (guardado)</option>}
+          {models.map(m=><option value={m.id} key={m.id}>{m.label===m.id?m.id:m.label+" · "+m.id}</option>)}
+        </select></label>
+        <button type="button" disabled={locked||(!form.key.trim()&&saved?.provider!==form.provider)} onClick={()=>void searchModels()}>{searching?"Buscando…":models.length?"Actualizar modelos":"Buscar modelos"}</button>
+      </div>
+      {message&&<p role="alert" className="ai-error">{message}</p>}
+      <p className="sub">La clave se guarda cifrada. La búsqueda web se valida al generar el grafo.</p>
+      <div className="ai-form-actions"><button type="button" disabled={locked} onClick={()=>{if(saved)setForm(undefined);else close();}}>Cancelar</button><button className="ai-primary" disabled={locked||!form.model||(needsCatalog&&!models.some(m=>m.id===form.model))} type="submit">{busy?"Guardando…":"Guardar"}</button></div>
+    </form>}
+  </section>;
+}
+function newsIndicator(news:NewsState): {cls:string; text:string} {
+  const flows = Object.values(news.research?.flows||{});
+  const failed = flows.reduce((n,f)=>n+(f.failed||0),0);
+  const loading = !!news.configured && flows.some(f=>f.planned>f.completed);
+  const st = news.startup;
+  if(!news.configured) return {cls:"incident", text:"IA de noticias sin configurar."};
+  if(st && st.status!=="complete") return {cls:"incident", text: st.authorized ? "Se opera con noticias incompletas." : "Faltan las noticias del día anterior: hay una respuesta pendiente."};
+  if(news.status==="warning") return {cls:"incident", text:news.detail};
+  if(failed) return {cls:"incident", text:failed+" tarea(s) de investigación fallaron y se reintentan."};
+  if(loading) return {cls:"working", text:"Obteniendo noticias históricas en segundo plano."};
+  if(news.status==="ok") return {cls:"connected", text:"Noticias al día."};
+  return {cls:"", text:"Sin información de noticias todavía."};
+}
+const newsKinds: Record<string, {label:string; className:string}> = {
+  empresa:{label:"Empresa",className:"empresa"},
+  noticia:{label:"Noticia o hecho",className:"noticia"},
+  sector:{label:"Sector",className:"sector"},
+  contexto:{label:"Contexto / otros",className:"contexto"},
+};
+function newsKind(kind:string) {
+  return newsKinds[kind] || newsKinds.contexto;
+}
+const artDate = (ms:number) => new Date(ms).toLocaleString("es-AR",{timeZone:"America/Argentina/Buenos_Aires",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
+function FlowDetails({flow, news, bar=true}: {flow:"historical"|"incremental"; news:NewsState; bar?:boolean}) {
+  const r=news.research?.flows[flow];
+  if(!r) return null;
+  return <details>
+    <summary>{flow==="historical"?"Carga histórica":"Actualización incremental"}: {r.planned ? r.completed+" de "+r.planned+" tareas" : (flow==="incremental"&&news.schedule?.nextPlanning ? "se planifica "+artDate(news.schedule.nextPlanning)+" ART" : "aún sin tareas")}</summary>
+    {bar && r.planned>0 && <progress aria-label="Tareas completadas" max={r.planned} value={r.completed}/>}
+    <p className="sub">Avance de tareas registradas; no acredita cobertura total del universo. {r.lastSuccessfulAt ? "Última cobertura exitosa: "+artDate(r.lastSuccessfulAt)+" ART." : "Sin cobertura exitosa todavía."}{r.failed ? " Fallidas: "+r.failed+"." : ""}</p>
+    <ul className="news-scopes">{(news.research!.scopes||[]).filter(sc=>sc.flow===flow).map(sc=><li key={sc.scopeKind+sc.scopeKey}>{sc.scopeKey}: {sc.completed} de {sc.planned}{sc.latestCoveredEnd ? " · cubierto hasta "+artDate(sc.latestCoveredEnd)+" ART" : " · sin cobertura"}</li>)}</ul>
+    <ul>{r.missing.map((m,i)=><li key={i}>{m.scopeKind}: {m.scopeKey} · {new Date(m.start).toISOString()} – {new Date(m.end).toISOString()} · {m.status}</li>)}</ul>
+  </details>;
+}
+
+function StartupNotice({startup, news, context, refresh}: {startup:NewsStartup; news:NewsState; context:string; refresh:()=>Promise<void>}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  if (startup.status === "complete") return null;
+  const scopes = [...new Set(startup.missing.map(m=>m.scopeKey))];
+  const gaps = Object.values(startup.missing.reduce<Record<string,{start:number;end:number;keys:string[]}>>((acc,m)=>{
+    const k=m.start+"-"+m.end; (acc[k]??={start:m.start,end:m.end,keys:[]}).keys.push(m.scopeKey); return acc;},{}));
+  async function answer(decision:"continue"|"stop") {
+    setBusy(true); setError("");
+    try {
+      await api("news/startup", {decision, missing:startup.missing}, context);
+      await refresh();
+    } catch { setError("La brecha cambió o no se pudo registrar. Revisá el aviso y respondé de nuevo."); await refresh(); }
+    finally { setBusy(false); }
+  }
+  const hist = news.research?.flows.historical;
+  const loading = !!news.configured && !!hist && hist.planned>hist.completed;
+  const title = startup.authorized ? "Jornada "+startup.sessionDay+": se opera con noticias incompletas"
+    : loading ? "Se están obteniendo las noticias del día anterior" : "Faltan las noticias del día anterior";
+  return <div className={"news-startup "+(startup.authorized?"accepted":"")} role="alert">
+    <b>{title}</b>
+    <p>{startup.authorized
+      ? "Sin cobertura verificada en "+scopes.length+" instrumento(s): "+(scopes.join(", ")||"universo desconocido")+". La respuesta vale solo para esta jornada y este faltante; se revalida si se recupera la cobertura."
+      : loading
+        ? "El proceso corre solo y ya está buscando las noticias de "+scopes.length+" instrumento(s): "+scopes.join(", ")+". Mientras no terminen, Broker no opera. Cuando terminen, se habilita solo."
+        : "Sin cobertura verificada en "+scopes.length+" instrumento(s): "+(scopes.join(", ")||"universo desconocido")+". No hay una carga en marcha que lo resuelva. Broker no opera mientras falten."}</p>
+    <ul>{gaps.map((g,i)=><li key={i}>{artDate(g.start)} – {artDate(g.end)} ART · {g.keys.join(", ")}</li>)}</ul>
+    {hist?.planned ? <>
+      <progress aria-label="Avance de la carga histórica" max={hist.planned} value={hist.completed}/>
+      <FlowDetails flow="historical" news={news} bar={false}/>
+    </> : null}
+    {startup.manualPaused && <small>Broker sigue en pausa manual; esta respuesta no la levanta.</small>}
+    {!startup.authorized && <>
+      <p>{loading ? "¿Esperás a que termine o operás con las noticias que ya hay? Operar igual vale solo para hoy y para este faltante." : "¿Querés operar esta jornada con las noticias disponibles? Vale solo para hoy y para este faltante."}</p>
+      <div className="news-startup-actions">
+        <button type="button" className="on" disabled={busy} onClick={()=>void answer("continue")}>Operar con las noticias disponibles</button>
+        <button type="button" disabled={busy} onClick={()=>void answer("stop")}>{loading ? "Esperar a que termine" : "No operar por ahora"}</button>
+      </div>
+    </>}
+    {startup.decision==="stop" && !startup.authorized && <small>{loading ? "Elegiste esperar: Broker no opera hasta que termine la carga." : "Elegiste no operar: Broker queda sin operar mientras falte la cobertura."}</small>}
+    {error && <small className="warning">{error}</small>}
+  </div>;
+}
+
+function ScheduleNotice({schedule, canManage, context, refresh}: {schedule:NewsSchedule; canManage:boolean; context:string; refresh:()=>Promise<void>}) {
+  const [minutes, setMinutes] = useState(String(schedule.incrementalMinutes));
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(()=>setMinutes(String(schedule.incrementalMinutes)),[schedule.incrementalMinutes]);
+  const value = Number(minutes);
+  const valid = Number.isInteger(value) && value>=schedule.minMinutes && value<=schedule.maxMinutes;
+  async function save() {
+    setBusy(true); setError("");
+    try { await api("news/settings", {incrementalMinutes:value}, context); await refresh(); }
+    catch { setError("No se pudo guardar la frecuencia."); }
+    finally { setBusy(false); }
+  }
+  return <div className="news-schedule" aria-label="Agenda de actualización incremental">
+    <b>Actualización incremental automática</b>
+    <p>Se planifica sola cada {schedule.incrementalMinutes} min y se ejecuta con la bolsa activa ({schedule.agendaWindow}, días hábiles).</p>
+    <ul>
+      <li>Próxima planificación: {schedule.nextPlanning ? artDate(schedule.nextPlanning)+" ART" : "al incorporar instrumentos"}</li>
+      <li>Próxima ejecución: {schedule.nextExecution ? artDate(schedule.nextExecution)+" ART" : "sin fecha hábil próxima"}</li>
+    </ul>
+    {schedule.reason && <small>{schedule.reason}</small>}
+    {canManage && <div className="news-schedule-edit">
+      <label>Frecuencia (minutos, {schedule.minMinutes} a {schedule.maxMinutes})
+        <input type="number" min={schedule.minMinutes} max={schedule.maxMinutes} value={minutes} onChange={e=>setMinutes(e.target.value)}/>
+      </label>
+      <button type="button" disabled={busy||!valid||value===schedule.incrementalMinutes} onClick={()=>void save()}>Guardar</button>
+    </div>}
+    {error && <small className="warning">{error}</small>}
+  </div>;
+}
+
+function NewsPanel({status, refresh}: {status:Status; refresh:()=>Promise<void>}) {
+  const [settings, setSettings] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [selected, select] = useState<string>();
+  const g = status.news.graph;
+  useEffect(()=>select(undefined),[g?.generatedAt]);
+  const node = g?.nodes.find(n => n.id === selected);
+  const related = g?.edges.filter(e=>e.from===node?.id||e.to===node?.id) || [];
+  const neighbors = new Set(related.map(e=>e.from===node?.id?e.to:e.from));
+  const running = busy || status.news.status === "running";
+  const progress = status.news.progress || {completed:0,total:3,stage:"Consultando fuentes de noticias."};
+  async function submit() {
+    setBusy(true); setMessage("");
+    try {
+      await api("news/refresh", {}, status.accountContext);
+      await refresh();
+    } catch { setMessage("No se confirmó la operación. Revisá la configuración y el registro."); }
+    finally { setBusy(false); }
+  }
+  async function download() {
+    setMessage("");
+    try {
+      const r = await fetch("/api/news/export", {headers:{"X-Broker-Account":status.accountContext}, credentials:"same-origin"});
+      if(!r.ok) throw new Error();
+      const url = URL.createObjectURL(await r.blob());
+      const a = document.createElement("a");
+      a.href = url; a.download = "grafo-noticias-"+new Date().toISOString().slice(0,16).replace(/[:T]/g,"")+".json";
+      document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+    } catch { setMessage("No se pudo descargar el grafo."); }
+  }
+  const toggleNode=(id:string)=>select(current=>current===id?undefined:id);
+  const [query, setQuery] = useState("");
+  const clusters = ["empresa","noticia","sector","contexto"] as const;
+  const centers = [{x:225,y:175},{x:675,y:175},{x:225,y:475},{x:675,y:475}];
+  const degree = new Map<string,number>();
+  g?.edges.forEach(e=>{degree.set(e.from,(degree.get(e.from)||0)+1);degree.set(e.to,(degree.get(e.to)||0)+1);});
+  const placed = new Map<string,{x:number;y:number;r:number}>();
+  const groups = clusters.map((kind,ci)=>{
+    const list = (g?.nodes||[]).filter(n=>newsKind(n.kind).className===kind).sort((x,y)=>(degree.get(y.id)||0)-(degree.get(x.id)||0));
+    const step = Math.min(18, 128/Math.sqrt(Math.max(list.length,1)));
+    list.forEach((n,k)=>{const rad=step*Math.sqrt(k+.5), ang=k*2.39996;
+      placed.set(n.id,{x:centers[ci].x+Math.cos(ang)*rad,y:centers[ci].y+Math.sin(ang)*rad,r:Math.min(8,step*.42)});});
+    return {kind,count:list.length,center:centers[ci]};
+  });
+  const found = query.trim() ? (g?.nodes||[]).filter(n=>n.label.toLowerCase().includes(query.trim().toLowerCase())) : [];
+  const foundIds = new Set(found.map(n=>n.id));
+  const nodeName=(id:string)=>g?.nodes.find(n=>n.id===id)?.label || id;
+  const sourceLinks=(indices:number[])=>indices.map(i=><a key={i} href={g?.sources[i]?.url} target="_blank" rel="noreferrer" title={g?.sources[i]?.title}>[{i+1}]</a>);
+  return <section className="news-panel" aria-label="Grafo de noticias">
+    <div className="news-head"><div><h3>Grafo de noticias</h3><small>Noticias reales</small></div>
+      {status.news.canManage&&status.news.configured&&<><button type="button" onClick={()=>setSettings(!settings)} aria-expanded={settings}>Configurar IA</button>
+      <button type="button" className="on" disabled={running} onClick={()=>void submit()}>{running ? "Consultando…" : g?"Actualizar grafo":"Generar grafo"}</button></>}
+    </div>
+    {status.news.canManage&&!status.news.configured&&!settings&&<div className="ai-empty"><p>Configurá la IA para obtener noticias reales.</p><button type="button" className="ai-primary" onClick={()=>setSettings(true)}>Configurar IA</button></div>}
+    {settings&&status.news.canManage&&<ConnectionsManager context={status.accountContext} refresh={refresh} close={()=>setSettings(false)}/>}
+    {running ? <div className="news-progress" role="status" aria-live="polite">
+      <div><b>{progress.stage}</b><span>Etapa {Math.min(progress.completed+1,progress.total)} de {progress.total}</span></div>
+      <progress aria-label="Etapas completadas del grafo" max={progress.total} value={progress.completed}/>
+      <small>{progress.completed} de {progress.total} etapas completadas. El tiempo de respuesta depende del proveedor.</small>
+    </div> : (status.news.configured||!status.news.canManage)&&<p className={"news-result "+(status.news.status==="warning"?"warning":"")} role="status">{message || status.news.detail}</p>}
+    {status.news.startup && <StartupNotice startup={status.news.startup} news={status.news} context={status.accountContext} refresh={refresh}/>}
+    {status.news.schedule && <ScheduleNotice schedule={status.news.schedule} canManage={status.news.canManage} context={status.accountContext} refresh={refresh}/>}
+    {status.news.research && <div aria-label="Avance de investigación">
+      {(["historical","incremental"] as const).filter(f=>!(f==="historical"&&status.news.startup&&status.news.startup.status!=="complete")).map(f=><FlowDetails key={f} flow={f} news={status.news}/>)}
+    </div>}
+    {g ? <>
+      <p className="sub">Última adquisición real: {new Date(g.generatedAt*1000).toLocaleString("es-AR",{timeZone:"America/Argentina/Buenos_Aires"})} ART · {g.model}</p>
+      <div className="graph-legend" aria-label="Tipos de nodo">
+        {Object.values(newsKinds).map(k=><span key={k.className}><i className={"kind-"+k.className}/>{k.label}</span>)}
+      </div>
+      <div className="graph-tools"><button type="button" onClick={()=>void download()}>Descargar grafo (JSON)</button><small>Incluye el grafo completo y un resumen de completitud; no contiene claves.</small></div>
+      <div className="graph-search">
+        <label>Buscar nodo <input type="search" value={query} placeholder="Nombre de empresa, sector o hecho" onChange={e=>setQuery(e.target.value)}/></label>
+        {query.trim() && <ul aria-label="Resultados de búsqueda">{found.slice(0,8).map(n=><li key={n.id}><button type="button" onClick={()=>{select(n.id);setQuery("");}}><i className={"kind-"+newsKind(n.kind).className}/>{n.label}</button></li>)}{!found.length && <li className="sub">Sin coincidencias.</li>}{found.length>8 && <li className="sub">y {found.length-8} más; refiná la búsqueda.</li>}</ul>}
+      </div>
+      <div className="graph-wrap">
+        <svg viewBox="0 0 900 650" role="group" aria-label="Red de noticias, empresas y sectores">
+          {groups.map(gr=>gr.count>0 && <g key={gr.kind}><circle cx={gr.center.x} cy={gr.center.y} r={Math.min(150,Math.min(18,128/Math.sqrt(gr.count))*Math.sqrt(gr.count)+16)} className={"graph-zone kind-"+gr.kind}/><text className="graph-zone-title" x={gr.center.x} y={gr.center.y-Math.min(150,Math.min(18,128/Math.sqrt(gr.count))*Math.sqrt(gr.count)+16)-8} textAnchor="middle">{newsKinds[gr.kind].label} · {gr.count}</text></g>)}
+          {g.edges.map((edge,i)=>{const a=placed.get(edge.from), b=placed.get(edge.to);if(!a||!b)return null;return <line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} className={"graph-edge "+(node?(edge.from===node.id||edge.to===node.id?"related":"muted"):"")}><title>{edge.label}</title></line>;})}
+          {g.nodes.map(n=>{const p=placed.get(n.id);if(!p)return null;const label=n.id===node?.id||neighbors.has(n.id);return <g key={n.id} className={"graph-node "+(node?(n.id===node.id?"selected":neighbors.has(n.id)?"related":"muted"):"")+(foundIds.has(n.id)?" found":"")} onClick={()=>toggleNode(n.id)} role="button" tabIndex={0} aria-pressed={n.id===node?.id} aria-label={n.label+" · "+newsKind(n.kind).label} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();toggleNode(n.id);}else if(e.key==="Escape")select(undefined);}}>
+            <circle cx={p.x} cy={p.y} r={p.r} className={"kind-"+newsKind(n.kind).className}/>
+            {label && <text className="graph-label" x={p.x} y={p.y-p.r-5} textAnchor="middle">{n.label.length>34?n.label.slice(0,33)+"…":n.label}</text>}
+            <title>{n.label}</title>
+          </g>;})}
+        </svg>
+        <aside className="graph-details" aria-label="Detalle del nodo">
+          {node ? <>
+            <div className="graph-detail-head"><div><span className={"graph-badge kind-"+newsKind(node.kind).className}>{newsKind(node.kind).label}</span><h4>{node.label}</h4></div><button type="button" onClick={()=>select(undefined)}>Limpiar</button></div>
+            <section><h5>Qué es</h5><p>{node.detail||"Sin descripción."}</p>{node.otherDetails?.length ? <ul className="graph-sources">{node.otherDetails.map((d,i)=><li key={i}>{d}</li>)}</ul> : null}</section>
+            <section><h5>Datos</h5>
+              <dl className="graph-facts">
+                <dt>Fecha del hecho</dt><dd>{node.eventDate??"Desconocida"}</dd>
+                <dt>Vigencia</dt><dd>{node.validFrom??"Desconocida"} — {node.validTo??"Desconocida"}</dd>
+                <dt>Confirmación</dt><dd>{node.confirmation??"No determinada"}</dd>
+                <dt>Incorporado</dt><dd>{node.incorporatedAt ? new Date(node.incorporatedAt*1000).toLocaleString("es-AR",{timeZone:"America/Argentina/Buenos_Aires"})+" ART" : "Desconocida"}</dd>
+              </dl>
+            </section>
+            <section><h5>Fuentes ({node.sources.length})</h5>
+              {node.sources.length ? <ul className="graph-sources">{node.sources.map(i=>{const src=g.sources[i];return <li key={i}><a href={src?.url} target="_blank" rel="noreferrer">{src?.title||"Fuente "+(i+1)}</a>{src?.publishedAt && <small> · {src.publishedAt}</small>}</li>;})}</ul> : <p className="sub">Sin fuentes registradas.</p>}
+            </section>
+            {(["out","in"] as const).map(dir=>{
+              const list=related.filter(e=>dir==="out"?e.from===node.id:e.to===node.id);
+              return <section key={dir}><h5>{dir==="out"?"Se relaciona con":"Es afectado o referido por"} ({list.length})</h5>
+                {list.length ? <ul className="graph-relations">{list.map((e,i)=>{const target=dir==="out"?e.to:e.from;return <li key={i}>
+                  <button type="button" onClick={()=>select(target)}>{nodeName(target)}</button>
+                  <span className="graph-rel">{dir==="out"?"→ ":"← "}{e.label}</span>
+                  <small>Vigencia {e.validFrom??"desconocida"} — {e.validTo??"desconocida"} · {e.confirmation??"confirmación no determinada"}</small>
+                  <div className="graph-source-links">{sourceLinks(e.sources)}</div>
+                </li>;})}</ul> : <p className="sub">Ninguna.</p>}
+              </section>;})}
+          </> : <p className="sub">Seleccioná un nodo del grafo o buscalo por nombre para ver su detalle, relaciones y fuentes.</p>}
+        </aside>
+      </div>
+      <details><summary>Relaciones y fuentes ({g.edges.length})</summary><ul>{g.edges.map((e,i)=><li key={i}>{nodeName(e.from)} → {e.label} → {nodeName(e.to)} <span className="graph-source-links">{sourceLinks(e.sources)}</span></li>)}</ul><ol>{g.sources.map((source,i)=><li key={i}><a href={source.url} target="_blank" rel="noreferrer">{source.title}</a> · Publicación: {source.publishedAt ? source.publishedAt+(source.publishedAtBasis==="declared"?" (declarada por la fuente)":"") : "Desconocida"}{source.otherPublishedAt?.length ? " · otras fechas declaradas: "+source.otherPublishedAt.join(", ") : ""}</li>)}</ol></details>
+    </> : null}
+  </section>;
+}
+
 function App() {
   const [status, setStatus] = useState<Status>(),
     [stamp, setStamp] = useState(""),
     [data, save] = useState<Cut>(),
+    [loadedStamp, setLoadedStamp] = useState(""),
     [message, msg] = useState(""),
     [busy, lock] = useState(false);
+  const [pendingPause, setPendingPause] = useState<{accountContext: string; revision: number}>();
+  const [mode, setMode] = useState<"simulation" | "real">("simulation");
+  const [expanded, setExpanded] = useState<"clock"|"agenda"|"news"|null>(null);
+  const [startTime, setStartTime] = useState("10:00");
+  const latest = useRef("");
+  const runContext = useRef("");
   const generation = useRef(0);
+  const context = useRef("");
   function clear() {
     generation.current++;
+    context.current = "";
+    latest.current = "";
+    runContext.current = "";
+    setMode("simulation");
+    setExpanded(null);
+    setPendingPause(undefined);
     setStatus(undefined);
     save(undefined);
+    setLoadedStamp("");
     setStamp("");
   }
+  // Una vez por sesión: informar en la consola qué versión se está ejecutando.
+  const versionContext = status?.accountContext;
+  useEffect(() => {
+    if (!versionContext) return;
+    api<ServerVersion>("version").then(server => {
+      const web = __BROKER_BUILD__, fmt = (c:CodeInfo) => c.commit + (c.dirty ? "+cambios" : "");
+      console.info("[Broker] Panel compilado:", fmt(web), "·", web.builtAt, "\n[Broker] Servidor en ejecución:", fmt(server.running), "·", server.running.branch, "· iniciado", new Date(server.running.startedAt*1000).toLocaleString("es-AR"), "\n[Broker] Código en disco:", fmt(server.disk));
+      if (server.restartNeeded) console.warn("[Broker] El código en disco es posterior al servidor en ejecución: reiniciá Broker.");
+      if (web.commit !== "desconocida" && server.running.commit !== "desconocida" && web.commit !== server.running.commit) console.warn("[Broker] El panel compilado no coincide con el servidor: compilá el frontend (npm run build) y recargá.");
+    }).catch(() => console.warn("[Broker] No se pudo consultar la versión del servidor."));
+  }, [versionContext]);
   async function refresh() {
     const token = ++generation.current;
     try {
       const s = await api<Status>("status");
       if (token !== generation.current) return;
+      const run = s.simulation?.runId || "";
+      const changed = context.current !== s.accountContext || runContext.current !== run;
+      const previousLatest = latest.current;
+      latest.current = s.stamps[0] || "";
+      runContext.current = run;
+      context.current = s.accountContext;
+      if (changed) { save(undefined); setLoadedStamp(""); setPendingPause(undefined); }
       setStatus(s);
-      setStamp((old) => old || s.stamps[0]);
+      setStamp(s.stamps[0] || "");
       msg("");
     } catch (e) {
       if (token === generation.current) {
@@ -683,17 +1194,16 @@ function App() {
   }, []);
   useEffect(() => {
     if (status) {
-      const i = setInterval(refresh, 15000);
+      const i = setInterval(refresh, 5000);
       return () => clearInterval(i);
     }
   }, [!!status]);
   useEffect(() => {
-    if (!stamp) return;
+    if (!stamp || !status) return;
     let live = true;
-    save(undefined);
-    api<Cut>("cut?stamp=" + encodeURIComponent(stamp))
+    api<Cut>("cut?stamp=" + encodeURIComponent(stamp) + "&runId=" + encodeURIComponent(status.simulation?.runId || ""), undefined, status.accountContext)
       .then((x) => {
-        if (live) save(x);
+        if (live && context.current === status.accountContext && runContext.current === (status.simulation?.runId || "")) { save(x); setLoadedStamp(stamp); }
       })
       .catch(() => {
         if (live) {
@@ -704,27 +1214,39 @@ function App() {
     return () => {
       live = false;
     };
-  }, [stamp]);
-  async function action(exit = false) {
+  }, [stamp, status?.accountContext, status?.simulation?.runId]);
+  async function startSimulation(e: React.FormEvent) {
+    e.preventDefault();
+    if (!status || busy || (!status.paused && status.simulation)) return;
+    lock(true);
+    try {
+      await api("simulation/start", {clock:startTime, revision:status.revision}, status.accountContext);
+      await refresh();
+    } catch {
+      await refresh();
+      msg("No se pudo iniciar la rueda ficticia. Verificá la hora y la pausa.");
+    } finally { lock(false); }
+  }
+  async function action(exit = false, confirmedPause = false) {
     if (!status || busy) return;
-    if (
-      !exit &&
-      !status.paused &&
-      !confirm(
-        "¿Pausar Broker para todas las empresas? Las órdenes externas ya enviadas podrían seguir activas.",
-      )
-    )
+    if (!exit && !status.paused && !confirmedPause) {
+      setPendingPause({accountContext: status.accountContext, revision: status.revision});
       return;
+    }
     lock(true);
     try {
       if (exit) {
-        await api("logout", {});
+        await api("logout", {}, status.accountContext);
         clear();
       } else {
+        if (status.paused && status.simulation && status.news.startup && !status.news.startup.authorized) {
+          msg("Faltan las noticias del día anterior. Respondé el aviso en Grafo de noticias para reanudar.");
+          return;
+        }
         await api("control", {
           paused: !status.paused,
           revision: status.revision,
-        });
+        }, status.accountContext);
         await refresh();
       }
     } catch {
@@ -734,8 +1256,21 @@ function App() {
       lock(false);
     }
   }
+  const agendaSteps = status ? (mode==="real"?status.realAgenda:status.agenda) : [];
+  const latestStep = [...agendaSteps].filter(s=>s.status!=="pending").sort((a,b)=>(b.actual||b.planned).localeCompare(a.actual||a.planned))[0];
+  function confirmPause() {
+    if (!pendingPause || busy) return;
+    setPendingPause(undefined);
+    if (!status || status.paused || status.accountContext !== pendingPause.accountContext
+        || status.revision !== pendingPause.revision) {
+      msg("La agenda cambió. Revisá el estado antes de continuar.");
+      return;
+    }
+    void action(false, true);
+  }
   return (
     <div id="bkr">
+      {pendingPause && status && <PauseDialog cancel={() => setPendingPause(undefined)} confirmPause={confirmPause} busy={busy}/>}
       {message && (
         <div role="alert" className="warn pad">
           {message}
@@ -747,7 +1282,11 @@ function App() {
         <>
           <header className="bar">
             <Brand />
-            <span className="demo">SIMULACIÓN · Datos ficticios</span>
+            <div className="mode-switch" aria-label="Modo de Broker">
+              <button type="button" aria-pressed={mode === "simulation"} onClick={() => {setMode("simulation");setExpanded(null);}}>Simulación</button>
+              <button type="button" aria-pressed={mode === "real"} onClick={() => {setMode("real");setExpanded(null);}}>Real</button>
+            </div>
+            <span className="demo" title={status.email}>{mode === "simulation" ? "Datos ficticios" : "Sin conexión a IOL"}</span>
             <button
               disabled={busy}
               className="end"
@@ -757,48 +1296,41 @@ function App() {
             </button>
           </header>
           <div className="wrap">
-            <div className="row appstate">
-              <b>{status.paused ? "En pausa" : "Agenda habilitada"}</b>
-              <span className="sub">
-                {status.online ? "Motor conectado" : "Sin señal del motor"} ·{" "}
-                {status.inWindow ? "En horario de prueba" : "Fuera de horario"}
-              </span>
-              <button
-                disabled={busy}
-                className="end status"
-                onClick={() => action()}
-              >
-                {status.paused ? "Reanudar Broker" : "Pausar Broker"}
-              </button>
+            <div className="session-toolbar panel">
+              <div className="toolbar-line">
+                {mode === "simulation" ? <button aria-expanded={expanded==="clock"} onClick={()=>setExpanded(expanded==="clock"?null:"clock")}><span>Hora simulada</span> <SimulationClock simulation={status.simulation}/> <span>⌄</span></button> : <RealClock epoch={status.realEpoch}/>}
+                {mode === "simulation" && <button type="button" disabled={busy} className="status broker-control" data-state={status.paused?"paused":status.online?"enabled":"offline"}
+                  aria-label={status.paused?"Reanudar Broker":"Pausar Broker"} aria-describedby="broker-control-state" onClick={()=>action()}>
+                  <span id="broker-control-state" className="broker-control-state"><span className="state-dot" aria-hidden="true"/>{status.paused?"En pausa":status.online?"Habilitado":"Habilitado · Sin señal"}</span>
+                  <span className="broker-control-action"><span aria-hidden="true" className={status.paused?"control-play":"control-pause"}/>{status.paused?"Reanudar":"Pausar"}</span>
+                </button>}
+                <button aria-expanded={expanded==="agenda"} onClick={()=>setExpanded(expanded==="agenda"?null:"agenda")}>Línea de tiempo <span className="toolbar-summary">{latestStep ? latestStep.label+" · "+(latestStep.actual||latestStep.planned) : "Sin eventos"} · {agendaSteps.filter(x=>x.status==="warning"||x.status==="error").length} incid.</span> ⌄</button>
+                <button aria-expanded={expanded==="news"} onClick={()=>setExpanded(expanded==="news"?null:"news")}>Grafo de noticias <span className={"state-dot "+newsIndicator(status.news).cls} title={newsIndicator(status.news).text} role="img" aria-label={newsIndicator(status.news).text}/> ⌄</button>
+              </div>
+              {expanded==="clock" && mode==="simulation" && <form className="toolbar-content clock-controls" onSubmit={startSimulation}>
+                <label>Hora inicial <input type="time" required value={startTime} onChange={e=>setStartTime(e.target.value)} disabled={busy||(!status.paused&&!!status.simulation)}/></label>
+                <input aria-label="Desplazar hora inicial" type="range" min={0} max={1439} step={1} value={Number(startTime.slice(0,2))*60+Number(startTime.slice(3))} disabled={busy||(!status.paused&&!!status.simulation)} onChange={e=>{const m=Number(e.target.value);setStartTime(String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0"));}}/>
+                <button type="submit" disabled={busy||(!status.paused&&!!status.simulation)}>{status.simulation?"Nueva simulación":"Iniciar simulación"}</button>
+                <small>{!status.paused&&status.simulation?"Pausá Broker para iniciar otra rueda.":"Reloj 1:1 · Hora de Argentina"}</small>
+              </form>}
+              {expanded==="agenda" && <div className="toolbar-content"><Agenda key={mode} steps={mode==="real"?status.realAgenda:status.agenda} real={mode==="real"}/></div>}
+              {expanded==="news" && <div className="toolbar-content"><NewsPanel key={status.accountContext} status={status} refresh={refresh}/></div>}
             </div>
+            {mode === "real" ? <section className="panel pad real-unavailable">
+              <h2>Modo real</h2>
+              <p>La integración con IOL todavía no está disponible. No se muestran precios simulados ni se envían órdenes reales desde este modo.</p>
+              {status.simulation && <p className="sub">El reloj y el estado de la simulación continúan en segundo plano.</p>}
+            </section> : <>
             <div className="row" style={{ margin: "10px 0" }}>
               <h2>Resumen de la jornada</h2>
-              <select
-                className="end"
-                aria-label="Consultar corte"
-                value={stamp}
-                onChange={(e) => setStamp(e.target.value)}
-              >
-                {status.stamps.map((s) => (
-                  <option key={s} value={s}>
-                    {human(s)}
-                  </option>
-                ))}
-              </select>
+              {loadedStamp && <span className="end sub" role="status">Actualizado al corte de las {loadedStamp.slice(11)} ART</span>}
             </div>
-            {status.stamps[0] !== stamp && (
-              <button
-                className="flag"
-                onClick={() => setStamp(status.stamps[0])}
-              >
-                Histórico · Ver último corte
-              </button>
-            )}
-            {data && <Panel key={stamp} data={data} status={status} />}
+            {data && <Panel key={status.accountContext + (status.simulation?.runId || "preview")} data={data} status={status} />}
             <div className="foot">
               Importes en ARS · Escenarios independientes · Sin conexión a IOL ·
-              La pausa corresponde a la agenda actual
+              La pausa corresponde a tu cuenta
             </div>
+            </>}
           </div>
         </>
       )}

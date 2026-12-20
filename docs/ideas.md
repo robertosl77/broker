@@ -84,12 +84,19 @@ El REA también necesita datos de cuenta y ejecuciones verificadas. Una recomend
 | I-044 · 2026-12-19 | Pasar de PC personal a VM de trabajo y luego a servidor en Internet. | [Infraestructura](fichas/infraestructura.md) | Secuencia definida · I-043 | Validar viabilidad y capacidad por etapa en la [tarea #5](https://github.com/robertosl77/broker/issues/5). |
 | I-045 · 2026-12-19 | Mantener la portabilidad sin exigir Docker Desktop. | [Infraestructura](fichas/infraestructura.md) | Restricción confirmada · ver I-046 | Verificar ejecución nativa en la [tarea #5](https://github.com/robertosl77/broker/issues/5). |
 | I-046 · 2026-12-19 | Instalación nativa en VM Windows 11 sin servidor Linux. | [Infraestructura](fichas/infraestructura.md) | Cierre tentativo | Confirmar recursos asignados y rendimiento de Ollama. [Tarea #5](https://github.com/robertosl77/broker/issues/5). |
-| I-047 · 2026-12-19 | Delegar las entregas hasta develop. | [Procedimiento](procedimientos/entrega.md) | Vigente | Dejar la fusión a main al titular. |
+| I-047 · 2026-12-19 | Delegar las entregas hasta develop. | [Procedimiento](procedimientos/entrega.md) | Reemplazada por I-053 | Conservar como antecedente. |
 | I-048 · 2026-12-19 | Visualizar jornada, operaciones y decisiones por empresa. | [Maquetado](fichas/maquetado.md) | Bosquejo inicial aprobado | [Prototipo](maquetado/broker.html) · [Tarea #8](https://github.com/robertosl77/broker/issues/8). |
 | I-049 · 2026-12-19 | Alternar entre línea y velas por instrumento. | [Maquetado](fichas/maquetado.md) | Propuesta V2 · sin priorizar | Verificar cobertura OHLC y conservar marcas y corte. |
 | I-050 · 2026-12-19 | Automatizar la jornada sin sesión y permitir pausa global. | [Orquestador](fichas/orquestador.md) | Definición funcional registrada | [Tarea #11](https://github.com/robertosl77/broker/issues/11) · Probar calendario, pausa y recuperación al implementar. |
 | I-051 · 2026-12-19 | Restringir el acceso por cuenta de Google y prever conexiones individuales. | [Acceso](fichas/acceso.md) | Requisito V1 · multiusuario futuro | [Tarea #13](https://github.com/robertosl77/broker/issues/13) · Validar permisos y autonomía. |
 | I-052 · 2026-12-19 | Comenzar el desarrollo de Broker V1 desde develop. | [Primer arranque](manuales/version-1.md) | Inicio autorizado · primera entrega | [Tarea #15](https://github.com/robertosl77/broker/issues/15) · Integrar proveedores en etapas posteriores. |
+| I-053 · 2026-12-19 | Esperar la aprobación explícita de cada rama antes del pase a develop. | [Entrega](procedimientos/entrega.md) | Vigente | Presentar la rama al titular antes del PR. |
+| I-054 · 2026-12-19 | Unificar el arranque local en Windows. | [Ayuda](../scripts/AYUDA.txt) | Implementado en version-1 | [Tarea #17](https://github.com/robertosl77/broker/issues/17) · Verificar doble clic en Windows 11. |
+| I-055 · 2026-12-19 | Configurar acceso inicial con Google y registrar titular. | [Acceso](fichas/acceso.md) | Antecedente sustituido por I-056 | [Tarea #18](https://github.com/robertosl77/broker/issues/18). |
+| I-056 · 2026-12-19 | Un cliente OAuth común configurado en el servidor; usuario accede con Google sin alta técnica. | [Acceso](fichas/acceso.md) | Antecedente sustituido por I-057 | Ver registro automático por cuenta. |
+| I-057 · 2026-12-19 | Registro automático de cualquier usuario Google sin correo en entorno; aislamiento de cuenta. | [Acceso](fichas/acceso.md) | Aprobada · V1 | Verificar Google real y preservar aislamiento en futuras integraciones. |
+| I-058 · 2026-12-19 | Reemplazar confirmaciones nativas por diálogos integrados. | [Maquetado](fichas/maquetado.md) | Aprobada · V1 | Aplicar confirmaciones accesibles a la pausa y futuros controles. |
+| I-059 · 2026-12-19 | Selector Simulación/Real, reloj 1:1 y agenda horizontal. | [Simulación](manuales/simulacion.md) | Aprobada · V1 | Validar recorrido y futura integración de IOL y estrategias. |
 
 Agregá las ideas nuevas acá aunque todavía no tengan bloque. Conservá su identificador al agruparlas. La prioridad de trabajo se acuerda por separado del horario de los controles.
 
@@ -125,3 +132,11 @@ Aprobada por Roberto el 19/12/2026. Fuente normativa: [contrato funcional de est
 ## I-040 · 2026-12-19 · Minuta 05 cerrada — información incompleta
 
 Roberto definió la [política de continuidad y detención](fichas/informacion_incompleta.md) para evitar que un faltante complementario paralice la jornada y que una falla crítica permita emitir órdenes. Cierra el punto E de la revisión posterior de I-035. Cualquier falla de IOL u Ollama interrumpe el ciclo. Se reemplaza la pauta de continuar el barrido ante fallas del modelo. La falta de noticias del día anterior al iniciar requiere confirmación. Una interrupción intradiaria de Gemini admite usar el grafo previo. Registrar fallas de técnicas y huecos del histórico, aplicar los requisitos de la estrategia global y respetar los controles comunes. Mantener visibles las incidencias y conciliar envíos inciertos sin repetirlos. La recuperación automática se describe como propuesta técnica. Las alertas y los reportes se registran por separado en I-041 e I-042. Sin implementación ni habilitación operativa.
+
+## I-060 · Compactación de cabecera y grafo real
+
+Solicitado por Roberto el 19/12/2026 y en implementación en version-1. Reloj ajustable mediante hora y deslizador, agenda y estado desplegables, acceso directo al grafo real. Noticias reales con Gemini, clave individual y fuentes visibles. No simular cumplimiento de procesos que pueden ejecutarse efectivamente. Ver [decisión I-060](decisiones.md) y [manual](manuales/noticias.md).
+
+## I-061 · Conexiones de IA de plataforma
+
+A pedido de Roberto, sustituir configuración por cuenta y exclusividad Gemini por selección administrativa central de proveedores, modelos y prioridades, con fallback, estados de cuota, grafo compartido y formularios ordenados. Referencia LibreriaIngles. [Manual](manuales/noticias.md), [tarea #21](https://github.com/robertosl77/broker/issues/21).

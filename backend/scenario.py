@@ -116,10 +116,10 @@ def curve(day, symbol, start, count):
     return points
 
 
-def snapshot(stamp):
+def snapshot(stamp, *, scripted=True):
     day, clock = stamp.split()
-    count = (int(clock[:2]) * 60 + int(clock[3:]) - 630) // 5
-    sample = day == "2026-12-18"
+    count = max(0, (min(990, int(clock[:2]) * 60 + int(clock[3:])) - 630) // 5)
+    sample = scripted and day == "2026-12-18"
     lots = {"A": ("EDN", 112000), "D": ("YPFD", 3520000)} if sample else {}
     cash = 10000000
     reserved = net = fees = 0
@@ -175,7 +175,10 @@ def snapshot(stamp):
                 lots=held,
                 annual=annual,
                 prices=prices,
-                volume=[volume_rng.randint(100, 2400) for _ in prices],
+                preopen=clock < "10:30",
+                volume=[volume_rng.randint(100, 2400) for _ in prices]
+                if clock >= "10:30"
+                else [0],
                 **indicators(prices),
             )
         )
