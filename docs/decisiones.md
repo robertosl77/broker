@@ -366,3 +366,10 @@ La [auditoría](fichas/revision_grafo_noticias_v1.md) delega a desarrollo ventan
 
 33. **Todo paso de instalación o compilación necesario para ejecutar Broker se incorpora a `scripts\iniciar.bat`**, porque se ejecuta desde ahí. Hoy el BAT instala las dependencias de Python, instala las del panel si faltan y compila el panel en cada arranque. Cualquier cambio futuro que requiera un paso nuevo debe sumarlo al BAT y a `scripts/AYUDA.txt` en la misma rama. Decisión de implementación pendiente de validación: se compila siempre (no solo si cambió), a costa de unos segundos por arranque.
 
+
+### Correcciones de funcionamiento del grafo (20/12/2026)
+
+34. **Orden del histórico: la ventana más reciente primero.** Las bases no definen el orden. Antes se completaba cada instrumento de la ventana más antigua a la más nueva, por lo que el faltante exigido por I-040 (el día anterior completo) solo se cerraba tras las 65 tareas. Ahora el flujo histórico recorre primero la ventana más reciente de todos los instrumentos (desempata la prioridad de ámbito) y luego retrocede. El flujo incremental conserva el orden ascendente. Pendiente de validación.
+35. **Frecuencia del incremental configurable desde la pantalla (requisito del titular, 20/12/2026).** Las bases fijan una vez por hora; el titular pidió que sea configurable. Decisiones de implementación pendientes de validación: la edita solo el administrador, el valor es global (no por cuenta), se guarda en una tabla nueva de ajustes (no se altera ninguna tabla existente), el valor inicial es 60 minutos, los límites son 5 a 1440 minutos, y `BROKER_NEWS_INCREMENTAL_MINUTES` queda solo como valor por defecto.
+36. **El panel muestra cuándo se planifica y cuándo se ejecuta el incremental**, con la próxima ventana hábil, en lugar de «Sin planificación». Esto aclara que la planificación es automática y que solo corre con la bolsa activa (días hábiles y agenda). Pendiente de validación.
+37. **La mejora estética del grafo y del panel de detalle se difiere a un segundo paso** (titular, 20/12/2026: primero corregir las funcionalidades). Queda abierta como issue aparte.
