@@ -37,9 +37,10 @@ type Cut = {
   openResult: number;
 };
 type AgendaStep = {key: string; label: string; planned: string; actual: string | null; status: "ok" | "warning" | "error" | "pending" | "running"; detail: string; next: string | null};
-type NewsGraph = {generatedAt:number; model:string; provider?:string; nodes:{id:string; label:string; kind:string; detail:string; sources:number[]}[]; edges:{from:string; to:string; label:string; sources:number[]}[]; sources:{title:string;url:string}[]; evidence:{text:string;sources:number[]}[]};
+type NewsGraph = {generatedAt:number; model:string; provider?:string; nodes:{id:string; label:string; kind:string; detail:string; sources:number[]; eventDate?:string|null; validFrom?:string|null; validTo?:string|null; confirmation?:string|null; incorporatedAt?:number}[]; edges:{from:string; to:string; label:string; sources:number[]}[]; sources:{title:string;url:string;publishedAt?:string|null}[]; evidence:{text:string;sources:number[]}[]};
 type NewsProgress = {completed:number; total:number; stage:string};
-type NewsState = {progress?:NewsProgress|null; canManage:boolean;configured:boolean; graph:NewsGraph|null; status:string; detail:string};
+type ResearchFlow = {planned:number; completed:number; remaining:number; percent:number|null; missing:{scopeKind:string;scopeKey:string;start:number;end:number;status:string}[]};
+type NewsState = {research?:{flows:Record<string,ResearchFlow>};progress?:NewsProgress|null; canManage:boolean;configured:boolean; graph:NewsGraph|null; status:string; detail:string};
 type Status = {
   realEpoch:number;
   realAgenda:AgendaStep[];
@@ -858,8 +859,19 @@ function NewsPanel({status, refresh}: {status:Status; refresh:()=>Promise<void>}
       <progress aria-label="Etapas completadas del grafo" max={progress.total} value={progress.completed}/>
       <small>{progress.completed} de {progress.total} etapas completadas. El tiempo de respuesta depende del proveedor.</small>
     </div> : (status.news.configured||!status.news.canManage)&&<p className={"news-result "+(status.news.status==="warning"?"warning":"")} role="status">{message || status.news.detail}</p>}
+    {status.news.research && <div aria-label="Avance de investigación">
+      {(["historical","incremental"] as const).map(flow=>{
+        const r=status.news.research!.flows[flow];
+        if(!r) return null;
+        return <details key={flow}><summary>{flow==="historical"?"Carga histórica":"Actualización incremental"}: {r.planned ? r.completed+" de "+r.planned+" tareas" : "Sin planificación"}</summary>
+          {r.planned>0 && <progress aria-label="Tareas completadas" max={r.planned} value={r.completed}/>}
+          <p className="sub">Avance de tareas registradas; no acredita cobertura total del universo.</p>
+          <ul>{r.missing.map((m,i)=><li key={i}>{m.scopeKind}: {m.scopeKey} · {new Date(m.start).toISOString()} – {new Date(m.end).toISOString()} · {m.status}</li>)}</ul>
+        </details>;
+      })}
+    </div>}
     {g ? <>
-      <p className="sub">Última actualización: {new Date(g.generatedAt*1000).toLocaleString("es-AR",{timeZone:"America/Argentina/Buenos_Aires"})} ART · {g.model}</p>
+      <p className="sub">Última adquisición real: {new Date(g.generatedAt*1000).toLocaleString("es-AR",{timeZone:"America/Argentina/Buenos_Aires"})} ART · {g.model}</p>
       <div className="graph-legend" aria-label="Tipos de nodo">
         {Object.values(newsKinds).map(k=><span key={k.className}><i className={"kind-"+k.className}/>{k.label}</span>)}
       </div>
@@ -874,6 +886,11 @@ function NewsPanel({status, refresh}: {status:Status; refresh:()=>Promise<void>}
           {node ? <>
             <div className="graph-detail-head"><div><small>{newsKind(node.kind).label}</small><h4>{node.label}</h4></div><button type="button" onClick={()=>select(undefined)}>Limpiar</button></div>
             <p>{node.detail}</p>
+            <dl><dt>Fecha del hecho</dt><dd>{node.eventDate??"Desconocida"}</dd>
+              <dt>Vigencia</dt><dd>{node.validFrom??"Desconocida"} — {node.validTo??"Desconocida"}</dd>
+              <dt>Confirmación</dt><dd>{node.confirmation??"No determinada"}</dd>
+              <dt>Incorporación real</dt><dd>{node.incorporatedAt ? new Date(node.incorporatedAt*1000).toLocaleString("es-AR",{timeZone:"America/Argentina/Buenos_Aires"})+" ART" : "Desconocida"}</dd>
+            </dl>
             <div className="graph-source-links">Fuentes {sourceLinks(node.sources)}</div>
             <h4>Relaciones directas ({related.length})</h4>
             {related.length ? <ul className="graph-relations">{related.map((e,i)=>{const incoming=e.to===node.id;const target=incoming?e.from:e.to;return <li key={i}>
@@ -884,7 +901,7 @@ function NewsPanel({status, refresh}: {status:Status; refresh:()=>Promise<void>}
           </> : <p className="sub">Seleccioná un nodo del grafo para ver su detalle, relaciones y fuentes.</p>}
         </aside>
       </div>
-      <details><summary>Relaciones y fuentes ({g.edges.length})</summary><ul>{g.edges.map((e,i)=><li key={i}>{nodeName(e.from)} → {e.label} → {nodeName(e.to)} <span className="graph-source-links">{sourceLinks(e.sources)}</span></li>)}</ul><ol>{g.sources.map((source,i)=><li key={i}><a href={source.url} target="_blank" rel="noreferrer">{source.title}</a></li>)}</ol></details>
+      <details><summary>Relaciones y fuentes ({g.edges.length})</summary><ul>{g.edges.map((e,i)=><li key={i}>{nodeName(e.from)} → {e.label} → {nodeName(e.to)} <span className="graph-source-links">{sourceLinks(e.sources)}</span></li>)}</ul><ol>{g.sources.map((source,i)=><li key={i}><a href={source.url} target="_blank" rel="noreferrer">{source.title}</a> · Publicación: {source.publishedAt??"Desconocida"}</li>)}</ol></details>
     </> : null}
   </section>;
 }
