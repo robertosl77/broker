@@ -187,3 +187,23 @@ def test_las_consultas_a_ollama_se_hacen_antes_de_bloquear_la_base(db, acc, monk
     finally:
         PRECALCULADAS.reset(token)
     assert len(llamadas) == antes  # el corte usó lo precalculado: ninguna consulta con la base bloqueada
+
+
+def test_latido_de_todas_las_cuentas_en_hilo_propio(db, acc):
+    """Con Ollama una cuenta puede tardar minutos en preparar su corte: las demás no deben quedar «Sin señal»."""
+    import time as reloj
+
+    from backend import worker
+    from backend.store import state
+    with db.begin() as c:
+        c.execute(accounts.insert().values(id="acc2", google_sub="acc2", email="b@example.test"))
+        c.execute(state.insert().values(account_id=acc, paused=False, revision=0))
+        c.execute(state.insert().values(account_id="acc2", paused=False, revision=0))
+    worker.latir_siempre(db, cada=60)
+    for _ in range(50):
+        with db.connect() as c:
+            latidos = c.execute(state.select().with_only_columns(state.c.heartbeat)).scalars().all()
+        if all(latidos):
+            break
+        reloj.sleep(0.05)
+    assert len(latidos) == 2 and all(latidos)

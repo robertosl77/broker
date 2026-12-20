@@ -177,6 +177,7 @@ def precalcular(db, account_id, stamp, run_id=None):
                 sim_orders.c.run_id == run_id, sim_orders.c.side == "COMPRA",
                 sim_orders.c.state.in_(("PENDIENTE", "PARCIAL")))))) if run_id else set()
     corte = f"{stamp[:10]}T{stamp[11:]}:00{ZONA}"
+    print(f"Ollama: preparando el corte {stamp[11:]}; tarda unos segundos por empresa.", flush=True)
     cache = {}
     for asset in snapshot(stamp, scripted=False)["assets"]:
         datos = datos_nivel1(asset, stamp)

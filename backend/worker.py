@@ -72,8 +72,13 @@ def preparar(db, now, account_id, news_gate=None):
     if not stamp:
         return {}
     latido(db, account_id)
+    inicio = time.monotonic()
     with latiendo(db, account_id):
-        return precalcular(db, account_id, stamp, run["id"])
+        resultado = precalcular(db, account_id, stamp, run["id"])
+    if resultado:
+        print(f"Ollama: corte {stamp[11:]} preparado, {len(resultado)} consultas en "
+              f"{time.monotonic() - inicio:.0f} s.", flush=True)
+    return resultado
 
 
 def tick(db, now, account_id, news_gate=None):
@@ -91,8 +96,25 @@ def tick(db, now, account_id, news_gate=None):
         return advance(c, run, now)
 
 
+def latir_siempre(db, cada=15):
+    """Latido de todas las cuentas desde un hilo propio: el ciclo recorre las cuentas de a una y, con
+    Ollama, preparar el corte de una puede tardar minutos; sin esto las demás quedaban en «Sin señal»."""
+    def latir():
+        while True:
+            try:
+                with db.begin() as c:
+                    c.execute(state.update().values(heartbeat=int(time.time())))
+            except Exception as exc:  # noqa: BLE001 - un latido perdido no debe frenar el motor
+                logger.warning("Latido no registrado (%s)", type(exc).__name__)
+            time.sleep(cada)
+    hilo = threading.Thread(target=latir, daemon=True, name="latido")
+    hilo.start()
+    return hilo
+
+
 def run():
     db = connect()
+    latir_siempre(db)
     pool = ThreadPoolExecutor(max_workers=4)
     jobs = {}
     while True:
