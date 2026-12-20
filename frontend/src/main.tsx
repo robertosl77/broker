@@ -996,7 +996,7 @@ function newsIndicator(news:NewsState): {cls:string; text:string} {
   const failed = flows.reduce((n,f)=>n+(f.failed||0),0);
   const loading = !!news.configured && flows.some(f=>f.planned>f.completed);
   const st = news.startup;
-  if(!news.configured) return {cls:"incident", text:"IA de noticias sin configurar."};
+  if(!news.configured) return {cls:"", text:"IA de noticias sin configurar."};  // gris: inactivo (decisión 95)
   if(st && st.status!=="complete") return {cls:"incident", text: st.authorized ? "Se opera con noticias incompletas." : "Faltan las noticias del día anterior: hay una respuesta pendiente."};
   if(news.status==="warning") return {cls:"incident", text:news.detail};
   if(failed) return {cls:"incident", text:failed+" tarea(s) de investigación fallaron y se reintentan."};
