@@ -1153,19 +1153,50 @@ function SettingRow({item, admin, context, onSaved}: {item:SettingItem; admin:bo
     {error && <small className="warning">{error}</small>}
   </li>;
 }
+// Agrupación de los parámetros por tema, en acordeón (pedido del titular, decisión 80)
+const SETTING_GROUPS: {title:string; hint:string; match:(k:string)=>boolean}[] = [
+  {title:"Mis operaciones", hint:"Cuánto compra Broker y en qué horizonte", match:k=>k.startsWith("nivel3.cantidad")||k.startsWith("nivel3.horizonte")},
+  {title:"Mi simulación", hint:"Con qué saldo arranca cada rueda ficticia", match:k=>k.startsWith("simulador.capital")},
+  {title:"Costos de IOL", hint:"Comisiones de compra y de venta", match:k=>k.startsWith("nivel3.comision")},
+  {title:"Ritmo y ejecución", hint:"Espera tras la apertura y cuánto se ejecuta por barra", match:k=>k.startsWith("nivel4.")||k.startsWith("simulador.participacion")},
+  {title:"Inteligencia local (Ollama)", hint:"Intérprete, dirección, modelo y tiempos", match:k=>k.startsWith("nivel2.")||k.startsWith("ollama.")},
+];
+function SettingGroup({title, hint, items, context, onSaved, open}: {title:string; hint:string; items:SettingItem[]; context:string; onSaved:(items:SettingItem[])=>void; open:boolean}) {
+  const estimated = items.filter(i=>/ESTIMADO/.test(i.help)).length;
+  const missing = items.filter(i=>i.value===null).length;
+  return <details className="accordion" open={open}>
+    <summary>
+      <span className="accordion-title"><b>{title}</b><small>{hint}</small></span>
+      <span className="accordion-badges">
+        {missing>0 && <span className="pill bad">{missing} sin definir</span>}
+        {estimated>0 && <span className="pill warn">{estimated} estimado{estimated>1?"s":""}</span>}
+        <span className="pill">{items.length}</span>
+      </span>
+    </summary>
+    <ul className="card-grid">{items.map(i=><SettingRow key={i.key} item={i} admin={true} context={context} onSaved={onSaved}/>)}</ul>
+  </details>;
+}
 function SettingsPanel({context}: {context:string}) {
   const [data, setData] = useState<{items:SettingItem[];admin:boolean}>();
   const [error, setError] = useState("");
   useEffect(()=>{ api<{items:SettingItem[];admin:boolean}>("settings", undefined, context).then(setData).catch(()=>setError("No se pudieron leer los parámetros.")); },[context]);
   if (!data) return error ? <p className="warning">{error}</p> : <Spinner label="Cargando parámetros…"/>;
+  const onSaved = (items:SettingItem[]) => setData({...data, items});
+  const groups = (scope:"usuario"|"sistema") => {
+    const items = data.items.filter(i=>(i.scope==="usuario")===(scope==="usuario"));
+    const used = new Set<string>();
+    const out = SETTING_GROUPS.map(g=>{const list=items.filter(i=>!used.has(i.key)&&g.match(i.key)); list.forEach(i=>used.add(i.key)); return {...g, items:list};}).filter(g=>g.items.length);
+    const rest = items.filter(i=>!used.has(i.key));
+    return rest.length ? [...out, {title:"Otros", hint:"Parámetros sin tema asignado", match:()=>true, items:rest}] : out;
+  };
   return <div className="settings-panel" aria-label="Parámetros de funcionamiento">
-    <header className="section-head"><h4>Mis preferencias de operación</h4>
+    <header className="section-head"><h4>Mis preferencias</h4>
     <small>Rigen solo para tu cuenta desde el próximo corte. Si un parámetro obligatorio está sin definir, Broker no opera con él.</small></header>
-    <ul className="card-grid">{data.items.filter(i=>i.scope==="usuario").map(i=><SettingRow key={i.key} item={i} admin={true} context={context} onSaved={items=>setData({...data, items})}/>)}</ul>
+    {groups("usuario").map((g,i)=><SettingGroup key={g.title} {...g} context={context} onSaved={onSaved} open={i===0}/>)}
     {data.admin && <>
       <header className="section-head"><h4>Sistema <span className="pill">Solo el dueño</span></h4>
       <small>Rigen para todos los usuarios. Los demás no ven esta sección.</small></header>
-      <ul className="card-grid">{data.items.filter(i=>i.scope!=="usuario").map(i=><SettingRow key={i.key} item={i} admin={true} context={context} onSaved={items=>setData({...data, items})}/>)}</ul>
+      {groups("sistema").map(g=><SettingGroup key={g.title} {...g} context={context} onSaved={onSaved} open={false}/>)}
     </>}
   </div>;
 }

@@ -968,3 +968,16 @@ body {
 #bkr .graph-badge.kind-noticia { background:#087a69; }
 #bkr .graph-badge.kind-sector { background:#9b692a; }
 #bkr .graph-badge.kind-contexto { background:#62588d; }
+
+/* Acordeón de parámetros por tema. */
+#bkr .accordion { border:1px solid var(--edge); border-radius:10px; background:var(--paper); overflow:hidden; }
+#bkr .accordion + .accordion { margin-top:-4px; }
+#bkr .accordion summary { list-style:none; cursor:pointer; display:flex; align-items:center; gap:12px; padding:12px 14px; }
+#bkr .accordion summary::-webkit-details-marker { display:none; }
+#bkr .accordion summary::after { content:""; width:8px; height:8px; border-right:2px solid var(--mut); border-bottom:2px solid var(--mut); transform:rotate(45deg); transition:transform .15s; margin-left:4px; flex:none; }
+#bkr .accordion[open] summary::after { transform:rotate(-135deg); }
+#bkr .accordion summary:hover { background:var(--wash); }
+#bkr .accordion[open] summary { border-bottom:1px solid var(--edge); background:light-dark(#f7f9fb,#17263a); }
+#bkr .accordion-title { display:grid; gap:1px; margin-right:auto; }
+#bkr .accordion-badges { display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end; }
+#bkr .accordion > .card-grid { padding:12px 14px 14px; }
