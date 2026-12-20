@@ -43,6 +43,9 @@ type Decision = {
   orden: number | null;
   estimado?: number | null;  // valor estimado por el nivel 2 para la intención (decisión 83)
   direccion?: string | null;
+  momento?: string | null;  // cuándo estima el nivel 2 que se alcanza el valor
+  incertidumbre?: string | null;
+  fundamentos?: string[] | null;
   stamp?: string;
 };
 type CutSummary = { resultado: string; evaluadas: number; por_tipo: Record<string, number>; ordenes_enviadas: number; omitidos?: string[] };
@@ -243,6 +246,7 @@ function Chart({
   cutStamp,
   onCut,
   decisions = [],
+  highlight,
 }: {
   a: Asset;
   orders: Order[];
@@ -252,6 +256,7 @@ function Chart({
   cutStamp?: string;
   onCut?: (stamp: string) => void;
   decisions?: Decision[];
+  highlight?: (o: Order) => boolean;
 }) {
   const [year, setYear] = useState(false),
     [trend, setTrend] = useState(true),
@@ -446,7 +451,7 @@ function Chart({
           orders.map((o) => (
             <button
               key={orderKey(o)}
-              className={"marker " + (o === picked ? "chosen" : "")}
+              className={"marker " + (o === picked || highlight?.(o) ? "chosen" : "")}
               style={{ left: x(at(o)), top: y(v[at(o)]) + lift(o) }}
               aria-label={o.side + (o.pair ? " lote " + o.pair : "") + " " + o.at}
               onClick={() => pick(o)}
@@ -481,10 +486,15 @@ function CutEvidence({ stamp, symbol, cut, close }: { stamp: string; symbol: str
       <div className="cut-note-head"><b>Corte de las {stamp.slice(11)}</b><button type="button" className="btn-ghost" onClick={close}>Cerrar</button></div>
       {!cut ? <Spinner label="Cargando el corte…"/> : decisions.length ? <ul>{decisions.map((d) => {
         const l = decisionLabel(d);
-        return <li key={d.intencion}><b className={"decision-text " + l.tone}>{d.intencion === "VENTA" ? "Venta" : "Compra"} · {l.text}</b>
-          {d.estimado != null && <span className="chip" title={d.intencion === "VENTA" ? "Máximo que el nivel 2 considera defendible para vender" : "Mínimo que el nivel 2 considera defendible para comprar"}>
-            Valor estimado <b>{money(d.estimado)}</b>{d.direccion ? " · " + d.direccion.toLowerCase() : ""}</span>}
-          {" "}<span className="sub">{d.motivo || "Sin motivo registrado."}</span></li>;
+        const when = d.momento ? (/T\d\d:\d\d/.test(d.momento) ? d.momento.slice(11, 16) : d.momento) : null;
+        return <li key={d.intencion}>
+          <div className="cut-line-head"><b className={"decision-text " + l.tone}>{d.intencion === "VENTA" ? "Venta" : "Compra"} · {l.text}</b>
+            {d.estimado != null ? <span className="chip" title={d.intencion === "VENTA" ? "Máximo que el nivel 2 considera defendible para vender" : "Mínimo que el nivel 2 considera defendible para comprar"}>
+              Nivel 2 estima <b>{money(d.estimado)}</b>{when ? " hacia las " + when : ""}{d.direccion ? " · " + d.direccion.toLowerCase() : ""}{d.incertidumbre ? " · incertidumbre " + d.incertidumbre.toLowerCase() : ""}</span>
+              : <span className="chip">Nivel 2 sin valor estimado</span>}</div>
+          <div className="sub">{d.motivo || "Sin motivo registrado."}</div>
+          {d.fundamentos?.length ? <ul className="sub fundamentos">{d.fundamentos.map((f, i) => <li key={i}>{f}</li>)}</ul> : null}
+        </li>;
       })}</ul> : <p className="sub">En este corte no se evaluó esta empresa.</p>}
     </section>
   );
@@ -513,7 +523,13 @@ function Panel({ data, status }: { data: Cut; status: Status }) {
   }, [cutStamp, chosenCut]);
   const orders = data.orders.slice().reverse(),
     specific = orders.filter((o) => o.symbol === symbol),
-    selected = specific.find(o => o.at === selection?.at && o.lot === selection?.lot) || specific[0];
+    selected = specific.find(o => o.at === selection?.at && o.lot === selection?.lot);
+  // órdenes enviadas en el corte elegido (entre el corte anterior y este)
+  const inCut = (o: Order) => {
+    if (!chosenCut) return false;
+    const k = stampsOfDay.indexOf(chosenCut), t = Number(o.at.slice(0, 2)) * 60 + Number(o.at.slice(3));
+    return t > (k > 0 ? stampMinutes(stampsOfDay[k - 1]) : -1) && t <= stampMinutes(chosenCut);
+  };
   const tabs = (labels: string[], i: number, set: (n: number) => void) =>
     labels.map((t, k) => (
       <button
@@ -552,8 +568,8 @@ function Panel({ data, status }: { data: Cut; status: Status }) {
       items.map((o) => (
         <button
           key={orderKey(o)}
-          className={"event " + (!page && selected === o ? "on" : "")}
-          onClick={() => open(o)}
+          className={"event " + (!page && selected === o ? "on" : !page && inCut(o) ? "in-cut" : "")}
+          onClick={() => { chooseCut(undefined); open(o); }}
         >
           <span>{o.at}</span>
           <Marker o={o} />
@@ -691,10 +707,11 @@ function Panel({ data, status }: { data: Cut; status: Status }) {
                 a={a}
                 orders={specific}
                 picked={selected}
+                highlight={inCut}
                 pick={pick}
                 cuts={cuts}
                 cutStamp={chosenCut}
-                onCut={(t) => chooseCut((c) => (c === t ? undefined : t))}
+                onCut={(t) => { pick(undefined); chooseCut((c) => (c === t ? undefined : t)); }}
                 decisions={(data.dayDecisions || []).filter((d) => d.symbol === symbol)}
               />
               {chosenCut && cutStamp === chosenCut && <CutEvidence stamp={cutStamp} symbol={symbol} cut={cache[cutStamp]} close={() => chooseCut(undefined)} />}

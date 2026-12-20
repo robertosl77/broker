@@ -32,7 +32,7 @@ def resumen_decisiones(decisiones):
              "motivo": d["motivo"], "limite": d.get("precio_limite"), "cantidad": d.get("cantidad_validada"),
              "veto": d["vetos"][0]["codigo"] if d.get("vetos") else None, "orden": d.get("orden_id"),
              "estimado": (d.get("proyeccion") or {}).get("objetivo"),
-             "direccion": (d.get("proyeccion") or {}).get("direccion")}
+             **{k: (d.get("proyeccion") or {}).get(k) for k in ("direccion", "momento", "incertidumbre", "fundamentos")}}
             for d in decisiones]
 
 

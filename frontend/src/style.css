@@ -1045,3 +1045,8 @@ body {
 #bkr .cut-note-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
 #bkr .cut-note-head .btn-ghost { padding:3px 10px; font-size:12px; }
 #bkr .cut-note ul { margin:0; padding-left:18px; display:grid; gap:4px; }
+
+#bkr .cut-note > ul > li { display:grid; gap:3px; }
+#bkr .cut-line-head { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+#bkr .fundamentos { margin:0; padding-left:16px; }
+#bkr .event.in-cut { background:var(--wash); }

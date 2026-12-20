@@ -54,7 +54,10 @@ def decidir(c, account_id, *, intencion, instrumento, corte, datos, cartera, est
                           "interprete": proy["interprete"],
                           # valor estimado de la acción para esta intención (se muestra en el corte, decisión 83)
                           "objetivo": principal.get("objetivo_precio") if principal else None,
-                          "direccion": principal.get("direccion") if principal else None}
+                          "direccion": principal.get("direccion") if principal else None,
+                          "momento": principal.get("momento_objetivo") if principal else None,
+                          "incertidumbre": principal.get("incertidumbre") if principal else None,
+                          "fundamentos": (principal.get("fundamentos") or [])[:3] if principal else []}
     if proy["estado"] == "ERROR":
         base.update(estado="INTERRUMPIDA", motivo="Falló el nivel 2: " + (proy["motivo"] or ""),
                     incidencia_id=proy.get("incidencia_id"))
