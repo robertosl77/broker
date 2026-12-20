@@ -24,6 +24,15 @@ def enqueue(db, account, flow, scope_kind, scope_key, start, end):
         ).on_conflict_do_nothing(index_elements=[tasks.c[k] for k in KEYS]))
 
 
+def order(flow, rank, tasks):
+    """Histórico: ventana más reciente primero (decisión 34); incremental: más antigua."""
+    if flow == "historical":
+        return (tasks.c.window_end.desc(), tasks.c.window_start.desc(), rank,
+                tasks.c.scope_kind, tasks.c.scope_key)
+    return (rank, tasks.c.window_start, tasks.c.window_end,
+            tasks.c.scope_kind, tasks.c.scope_key)
+
+
 def claim_next(db, account, flow, now, lease_ms, active_scopes=None, priority=()):
     """Asignar una tarea del flujo indicado; recuperar asignaciones vencidas.
 
@@ -52,8 +61,7 @@ def claim_next(db, account, flow, now, lease_ms, active_scopes=None, priority=()
             scope, eligible,
             sa.or_(tasks.c.status == "pending",
                    sa.and_(tasks.c.status == "failed", tasks.c.retry_at <= now)),
-        ).order_by(rank, tasks.c.window_start, tasks.c.window_end,
-                   tasks.c.scope_kind, tasks.c.scope_key).limit(1)
+        ).order_by(*order(flow, rank, tasks)).limit(1)
         .with_for_update()).mappings().first()
         if row is None:
             return None

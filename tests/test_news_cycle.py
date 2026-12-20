@@ -108,6 +108,25 @@ def test_new_account_plans_scoped_history_not_a_general_search(setup):
     assert flows(db, account)["historical"]["planned"] == 65
 
 
+def test_history_runs_most_recent_window_first_for_every_instrument(setup):
+    db, account, provider, _ = setup
+    at = now(16, 10, 0)
+    for i in range(5):
+        assert cycle(db, account, at + timedelta(minutes=i)) == "historical"
+    with db.connect() as c:
+        rows = c.execute(news_research_tasks.select()).mappings().all()
+    newest = max(r["window_end"] for r in rows)
+    done = [r for r in rows if r["status"] == "completed"]
+    # Cinco tareas: la ventana más reciente de cada instrumento, antes de retroceder.
+    assert {r["scope_key"] for r in done} == set(SYMBOLS)
+    assert {r["window_end"] for r in done} == {newest}
+    assert flows(db, account)["historical"]["completed"] == 5
+    # Con esas cinco tareas el día anterior queda cubierto y el aviso I-040 se cierra.
+    with db.connect() as c:
+        view = news.startup_state(c, account, at + timedelta(minutes=5))
+    assert view["missing"] == [] and not view["requiresConfirmation"]
+
+
 def test_current_news_do_not_wait_for_history_and_queue_is_kept(setup):
     db, account, provider, _ = setup
     at = now(16, 10, 0)
