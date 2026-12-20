@@ -21,6 +21,7 @@ from .store import (
     news_account_state,
     news_attempts,
     news_graph_versions,
+    news_startup_confirmations,
     news_config,
     news_connections,
     news_platform,
@@ -811,6 +812,44 @@ def startup_coverage(c, account, scopes, start, end):
     ]
     return {"status": "partial" if missing else "complete",
             "requiresConfirmation": bool(missing), "missing": missing}
+
+
+def startup_decision(db, account, session_day, scopes, start, end,
+                     decision=None, acknowledged_missing=None):
+    """Registrar una respuesta explícita y revalidar la brecha bajo bloqueo."""
+    with exclusive(db, account) as (c, control):
+        coverage = startup_coverage(c, account, scopes, start, end)
+        table = news_startup_confirmations
+        previous = c.execute(table.select().where(
+            table.c.account_id == account, table.c.session_day == session_day,
+        ).order_by(table.c.at.desc(), table.c.id.desc()).limit(1)).mappings().first()
+        missing = coverage["missing"]
+        def record(value):
+            c.execute(table.insert().values(
+                id=uuid.uuid4().hex, account_id=account, session_day=session_day,
+                at=time.time_ns() // 1_000_000, decision=value, missing=missing,
+            ))
+            audit(c, account, "Noticias", f"I-040 {session_day}: {value}")
+        authorized = False
+        if coverage["status"] == "complete":
+            if previous and previous["decision"] != "recovered":
+                record("recovered")
+            authorized = True
+        elif coverage["status"] == "partial":
+            if decision is not None:
+                if decision not in ("continue", "stop"):
+                    raise ValueError("Respuesta inválida")
+                if acknowledged_missing != missing:
+                    raise ValueError("La brecha cambió; requiere nueva confirmación")
+                record(decision)
+                authorized = decision == "continue"
+            elif previous:
+                authorized = (previous["decision"] == "continue"
+                              and previous["missing"] == missing)
+        return {**coverage, "authorized": authorized,
+                "requiresConfirmation": not authorized,
+                "manualPaused": control["paused"],
+                "newsGateOpen": authorized and not control["paused"]}
 
 
 def news_step(c, account, now, run=None):
