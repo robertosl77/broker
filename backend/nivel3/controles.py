@@ -43,10 +43,16 @@ def controlar(propuesta, contexto, config):
                     "saldo_disponible": contexto["saldo"]}
         if contexto["saldo"] < monto + costo_entrada:
             return _veto("SALDO_INSUFICIENTE", "El saldo disponible no alcanza para la compra y sus costos.", cantidad, calculos)
-        if delta_unidad is not None and neto is None:
+        # decisión 87: control común de compra; con el delta de la estrategia (I-034) rige el mayor
+        minimo_compra = config.get("nivel3.ganancia_minima_compra")
+        delta_compra = delta_unidad if minimo_compra is None else max(delta_unidad or 0, minimo_compra)
+        calculos["delta_minimo"] = None if delta_compra is None else delta_compra * cantidad
+        if delta_compra is not None and neto is None:
             return _veto("SIN_SALIDA_PREVISTA", "El nivel 2 no prevé un precio de salida: no se puede medir la ganancia mínima.", cantidad, calculos)
-        if delta_unidad is not None and neto < delta_unidad * cantidad:
-            return _veto("DELTA_INSUFICIENTE", "La ganancia neta esperada no alcanza el mínimo de la estrategia.", cantidad, calculos)
+        if minimo_compra is not None and neto <= 0:
+            return _veto("GANANCIA_NO_POSITIVA", "La suba prevista no cubre los costos de compra y venta: la compra daría pérdida.", cantidad, calculos)
+        if delta_compra is not None and neto < delta_compra * cantidad:
+            return _veto("DELTA_INSUFICIENTE", "La ganancia neta esperada no alcanza el mínimo configurado.", cantidad, calculos)
     else:
         lote = next((x for x in contexto["lotes"] if x["id"] == propuesta["lote"]), None)
         if lote is None:

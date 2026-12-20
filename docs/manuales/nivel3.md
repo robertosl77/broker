@@ -26,7 +26,7 @@ Validación de una propuesta: APROBADA, AJUSTADA (se redujo la cantidad al máxi
 1. Parámetros definidos en la pantalla «Parámetros» (ganancia neta mínima y costos). Sin ellos no se opera.
 2. Cantidad máxima por compra.
 3. Saldo disponible para la compra y sus costos.
-4. Ganancia neta mínima esperada (compra: objetivo menos precio, menos costos de entrada y de salida; venta: precio menos costo del lote y costos).
+4. Ganancia neta esperada. Compra: salida prevista menos precio, menos los costos de entrada y de salida. Debe ser positiva y llegar a «Ganancia neta mínima para comprar», que es una preferencia del usuario (decisión 87), o al delta de la estrategia si es mayor. Venta: precio menos el costo del lote y los costos; solo se exige el delta de la estrategia (I-034).
 5. Lote existente para vender.
 
 ## Cómo probar

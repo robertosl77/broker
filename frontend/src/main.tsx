@@ -1099,7 +1099,7 @@ function SettingRow({item, admin, context, onSaved}: {item:SettingItem; admin:bo
 }
 // Agrupación de los parámetros por tema, en acordeón (pedido del titular, decisión 80)
 const SETTING_GROUPS: {title:string; hint:string; match:(k:string)=>boolean}[] = [
-  {title:"Mis operaciones", hint:"Cuánto compra Broker y en qué horizonte", match:k=>k.startsWith("nivel3.cantidad")||k.startsWith("nivel3.horizonte")},
+  {title:"Mis operaciones", hint:"Cuánto compra Broker, con qué ganancia mínima y en qué horizonte", match:k=>k.startsWith("nivel3.cantidad")||k.startsWith("nivel3.horizonte")||k.startsWith("nivel3.ganancia")},
   {title:"Mi simulación", hint:"Con qué saldo arranca cada rueda ficticia", match:k=>k.startsWith("simulador.capital")},
   {title:"Costos de IOL", hint:"Comisiones de compra y de venta", match:k=>k.startsWith("nivel3.comision")},
   {title:"Ritmo y ejecución", hint:"Espera tras la apertura y cuánto se ejecuta por barra", match:k=>k.startsWith("nivel4.")||k.startsWith("simulador.participacion")},

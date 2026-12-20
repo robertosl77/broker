@@ -81,7 +81,7 @@ def test_veto_por_delta_saldo_o_parametro_no_definido_deja_esperar_y_conserva_la
     nivel2(monkeypatch, objetivo=1000, salida=1010)
     r = decidir(db, acc, estrategia=con_delta())
     assert r["accion"] == "ESPERAR" and r["validacion"] == "VETADA" and r["vetos"][0]["codigo"] == "DELTA_INSUFICIENTE"
-    r = decidir(db, acc)  # Murphy no declara delta: no hay veto por ganancia mínima (I-034)
+    r = decidir(db, acc)  # Murphy no declara delta y el control común (decisión 87) no está configurado
     assert r["accion"] == "COMPRAR" and r["validacion"] == "APROBADA"
     assert r["propuesta_original"]["accion"] == "COMPRAR" and r["estado"] == "DECIDIDA"
     nivel2(monkeypatch, objetivo=1000, salida=1100)
@@ -143,3 +143,17 @@ def test_fuera_de_horario_y_orden_pendiente_vetan(db, acc, monkeypatch):
     pend = [{"id": 1, "lado": "COMPRA", "tipo": "PROGRAMADA", "cantidad": 1, "limite": 900}]
     r = decidir(db, acc, cartera={**CARTERA, "ordenes_pendientes": pend})
     assert r["vetos"][0]["codigo"] == "ORDEN_PENDIENTE"
+
+
+def test_control_comun_de_ganancia_minima_para_comprar(db, acc, monkeypatch):
+    """Decisión 87: sube 10 centavos, los costos son 11: la compra daría pérdida y se veta aun sin delta de estrategia."""
+    nivel2(monkeypatch, objetivo=1000, salida=1010)
+    r = decidir(db, acc, config={**CONFIG, "nivel3.ganancia_minima_compra": 0})
+    assert (r["accion"], r["vetos"][0]["codigo"]) == ("ESPERAR", "GANANCIA_NO_POSITIVA")
+    nivel2(monkeypatch, objetivo=1000, salida=1100)  # neto 89
+    assert decidir(db, acc, config={**CONFIG, "nivel3.ganancia_minima_compra": 0})["accion"] == "COMPRAR"
+    r = decidir(db, acc, config={**CONFIG, "nivel3.ganancia_minima_compra": 90})
+    assert r["vetos"][0]["codigo"] == "DELTA_INSUFICIENTE" and r["calculos"]["delta_minimo"] == 90
+    # rige el mayor entre la estrategia y la configuración
+    r = decidir(db, acc, config={**CONFIG, "nivel3.ganancia_minima_compra": 10}, estrategia=con_delta(95))
+    assert r["calculos"]["delta_minimo"] == 95 and r["accion"] == "ESPERAR"
