@@ -142,7 +142,7 @@ def test_precalculo_del_motor_incluye_el_nivel_3(db, acc, monkeypatch):
             return ({"estado": "COMPLETO", "motivo": None, "escenarios": [{
                 "id": "p", "principal": True, "direccion": "ALCISTA", "objetivo_precio": p,
                 "recorrido_temporal": [{"hora": CORTE, "precio": p, "tipo": "CORTE"},
-                                       {"hora": CORTE, "precio": round(p * 1.05, 2), "tipo": "EXTREMO"}],
+                                       {"hora": CORTE, "precio": round(p * 1.2, 2), "tipo": "EXTREMO"}],
                 "momento_objetivo": None, "incertidumbre": "media", "fundamentos": [], "invalidacion": []}]}, {})
         llamadas.append("n3")
         return ({"accion": "COMPRAR", "modalidad": "INMEDIATA", "precio": None, "cantidad": 1, "lote": None,
