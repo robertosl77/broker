@@ -110,9 +110,9 @@ Se muestran dos advertencias:
 La ruta `GET /api/version` exige sesión y devuelve lo mismo.
 
 Procedimiento de prueba:
-1. Detener Broker, ejecutar `git pull origin version-1` y `npm.cmd --prefix frontend run build`.
-2. Iniciar con `scripts\iniciar.bat` e ingresar.
+1. Detener Broker (cerrar la consola) y ejecutar `git pull origin version-1`.
+2. Iniciar con `scripts\iniciar.bat` (instala y compila lo necesario) e ingresar.
 3. Abrir la consola del navegador (F12) y filtrar por `Broker`.
 4. Comprobar que los tres commits coinciden con el último de la rama y que no hay advertencias.
 5. Sin reiniciar Broker, hacer `git pull` de un commit nuevo y recargar la página: aparece el aviso de reinicio.
-6. Compilar sin reiniciar el servidor tras otro commit: aparece que el panel compilado no coincide.
+6. Si se compiló a mano sin reiniciar el servidor tras otro commit, aparece que el panel compilado no coincide. Con el BAT no debería ocurrir.

@@ -112,8 +112,8 @@ Los splits y contrasplits anunciados en las noticias entran a un registro versio
 
 ### Procedimiento de prueba
 
-1. Detener Broker, ejecutar `git pull origin version-1`, `.\.venv\Scripts\python.exe -m pip install -r requirements.txt` y `npm.cmd --prefix frontend run build`.
-2. Iniciar con `scripts\iniciar.bat` e ingresar con la cuenta administradora (`BROKER_AI_ADMIN_EMAILS`).
+1. Detener Broker (cerrar la consola) y ejecutar `git pull origin version-1`.
+2. Iniciar con `scripts\iniciar.bat`, que instala dependencias y compila el panel, e ingresar con la cuenta administradora (`BROKER_AI_ADMIN_EMAILS`).
 3. En **Grafo de noticias → Configurar IA**, guardar proveedor, clave y modelo si todavía no están.
 4. Abrir **Grafo de noticias**. Con una cuenta sin cobertura aparece «Faltan las noticias del día anterior» con los cinco instrumentos.
 5. Esperar unos minutos con Broker en ejecución. En **Carga histórica** el contador sube («n de 65 tareas») y cada instrumento muestra hasta dónde está cubierto.

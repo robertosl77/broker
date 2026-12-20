@@ -9,7 +9,11 @@ ARRANQUE DIARIO
 El BAT ubica la raíz del proyecto, verifica la instalación, inicializa la base
 si hace falta y conserva la pausa y el historial. Inicia la API, el frontend
 compilado y el motor. FastAPI sirve la web y la API por el mismo puerto.
-No hace falta ejecutar npm en cada arranque. No hay órdenes reales.
+El BAT también instala las dependencias de Python, instala las del panel si
+faltan y compila el panel en cada arranque, de modo que siempre se sirve la
+última versión descargada. No hace falta ejecutar pip ni npm a mano. Tras un
+git pull alcanza con cerrar la consola y volver a abrir el BAT. No hay órdenes
+reales.
 
 PRIMERA VEZ
 Instalá Python 3.12 con el lanzador py y Node.js 24 con npm.

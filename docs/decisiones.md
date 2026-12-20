@@ -362,3 +362,7 @@ La [auditoría](fichas/revision_grafo_noticias_v1.md) delega a desarrollo ventan
 
 32. **El versionado se imprime en la consola del navegador**, sin sistema complejo. Muestra el commit del panel compilado, del servidor en ejecución y del código en disco, con advertencias de desfase. Decisiones de implementación (pendientes de validación): se usa el commit corto de Git como versión, `GET /api/version` exige sesión, y si no hay repositorio Git no se afirma ningún desfase. Ver [manual](manuales/version-1.md#comprobar-qué-versión-se-levantó).
 
+### Regla de arranque (titular, 20/12/2026)
+
+33. **Todo paso de instalación o compilación necesario para ejecutar Broker se incorpora a `scripts\iniciar.bat`**, porque se ejecuta desde ahí. Hoy el BAT instala las dependencias de Python, instala las del panel si faltan y compila el panel en cada arranque. Cualquier cambio futuro que requiera un paso nuevo debe sumarlo al BAT y a `scripts/AYUDA.txt` en la misma rama. Decisión de implementación pendiente de validación: se compila siempre (no solo si cambió), a costa de unos segundos por arranque.
+
