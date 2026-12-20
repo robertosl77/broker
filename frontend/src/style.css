@@ -509,3 +509,78 @@ body {
     padding: 16px;
   }
 }
+
+#bkr .confirmation {
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--edge);
+  border-radius: 16px;
+  padding: 24px;
+  width: min(440px, calc(100vw - 32px));
+  max-width: none;
+  box-shadow: 0 20px 60px #08152540;
+}
+#bkr .confirmation::backdrop {
+  background: #0b182e80;
+  backdrop-filter: blur(2px);
+}
+#bkr .confirmation-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+#bkr .pause-symbol {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: light-dark(#fff3dc, #49351c);
+  color: var(--gold);
+  flex: 0 0 auto;
+}
+#bkr .pause-symbol i {
+  display: block;
+  height: 16px;
+  width: 4px;
+  border-radius: 2px;
+  background: currentColor;
+}
+#bkr .confirmation-warning {
+  background: light-dark(#fff7e9, #34291e);
+  color: var(--gold);
+  border: 1px solid light-dark(#f1dfbc, #624b2e);
+  border-radius: 8px;
+  margin-top: 14px;
+  padding: 12px;
+  font-size: 13px;
+}
+#bkr .confirmation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 22px;
+}
+#bkr .confirmation-actions button {
+  padding: 10px 15px;
+  font-weight: 600;
+  border: 1px solid var(--edge);
+  text-align: center;
+}
+#bkr .confirmation-actions .confirm-pause {
+  color: white;
+  background: #10243c;
+  border-color: #10243c;
+}
+#bkr .confirmation-actions .confirm-pause:hover {
+  background: #28425e;
+  color: white;
+}
+#bkr .confirmation-actions button:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}

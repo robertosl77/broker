@@ -95,6 +95,7 @@ El REA también necesita datos de cuenta y ejecuciones verificadas. Una recomend
 | I-055 · 2026-12-19 | Configurar acceso inicial con Google y registrar titular. | [Acceso](fichas/acceso.md) | Antecedente sustituido por I-056 | [Tarea #18](https://github.com/robertosl77/broker/issues/18). |
 | I-056 · 2026-12-19 | Un cliente OAuth común configurado en el servidor; usuario accede con Google sin alta técnica. | [Acceso](fichas/acceso.md) | Antecedente sustituido por I-057 | Ver registro automático por cuenta. |
 | I-057 · 2026-12-19 | Registro automático de cualquier usuario Google sin correo en entorno; aislamiento de cuenta. | [Acceso](fichas/acceso.md) | Aprobada · V1 | Verificar Google real y preservar aislamiento en futuras integraciones. |
+| I-058 · 2026-12-19 | Reemplazar confirmaciones nativas por diálogos integrados. | [Maquetado](fichas/maquetado.md) | Aprobada · V1 | Aplicar confirmaciones accesibles a la pausa y futuros controles. |
 
 Agregá las ideas nuevas acá aunque todavía no tengan bloque. Conservá su identificador al agruparlas. La prioridad de trabajo se acuerda por separado del horario de los controles.
 

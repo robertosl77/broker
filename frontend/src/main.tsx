@@ -633,17 +633,53 @@ function Panel({ data, status }: { data: Cut; status: Status }) {
     </>
   );
 }
+function PauseDialog({ cancel, confirmPause, busy }: {
+  cancel: () => void;
+  confirmPause: () => void;
+  busy: boolean;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const cancelButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const element = dialog.current;
+    const previous = document.activeElement;
+    if (!element) return;
+    element.showModal();
+    cancelButton.current?.focus();
+    return () => {
+      element.close();
+      if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
+    };
+  }, []);
+  return (
+    <dialog ref={dialog} className="confirmation" aria-labelledby="pause-title"
+      aria-describedby="pause-description" onCancel={event => { event.preventDefault(); cancel(); }}>
+      <div className="confirmation-heading">
+        <span className="pause-symbol" aria-hidden="true"><i/><i/></span>
+        <h2 id="pause-title">Pausar Broker</h2>
+      </div>
+      <p id="pause-description">Se detendrá la agenda de todas las empresas de tu cuenta.</p>
+      <p className="confirmation-warning">Las órdenes ya enviadas a IOL podrían seguir activas. Pausar Broker no las cancela.</p>
+      <div className="confirmation-actions">
+        <button ref={cancelButton} type="button" onClick={cancel}>Cancelar</button>
+        <button type="button" className="confirm-pause" disabled={busy} onClick={confirmPause}>Confirmar pausa</button>
+      </div>
+    </dialog>
+  );
+}
 function App() {
   const [status, setStatus] = useState<Status>(),
     [stamp, setStamp] = useState(""),
     [data, save] = useState<Cut>(),
     [message, msg] = useState(""),
     [busy, lock] = useState(false);
+  const [pendingPause, setPendingPause] = useState<{accountContext: string; revision: number}>();
   const generation = useRef(0);
   const context = useRef("");
   function clear() {
     generation.current++;
     context.current = "";
+    setPendingPause(undefined);
     setStatus(undefined);
     save(undefined);
     setStamp("");
@@ -655,7 +691,7 @@ function App() {
       if (token !== generation.current) return;
       const changed = context.current !== s.accountContext;
       context.current = s.accountContext;
-      if (changed) save(undefined);
+      if (changed) { save(undefined); setPendingPause(undefined); }
       setStatus(s);
       setStamp((old) => !changed && s.stamps.includes(old) ? old : s.stamps[0]);
       msg("");
@@ -705,16 +741,12 @@ function App() {
       live = false;
     };
   }, [stamp, status?.accountContext]);
-  async function action(exit = false) {
+  async function action(exit = false, confirmedPause = false) {
     if (!status || busy) return;
-    if (
-      !exit &&
-      !status.paused &&
-      !confirm(
-        "¿Pausar Broker para todas las empresas de tu cuenta? Las órdenes externas ya enviadas podrían seguir activas.",
-      )
-    )
+    if (!exit && !status.paused && !confirmedPause) {
+      setPendingPause({accountContext: status.accountContext, revision: status.revision});
       return;
+    }
     lock(true);
     try {
       if (exit) {
@@ -734,8 +766,19 @@ function App() {
       lock(false);
     }
   }
+  function confirmPause() {
+    if (!pendingPause || busy) return;
+    setPendingPause(undefined);
+    if (!status || status.paused || status.accountContext !== pendingPause.accountContext
+        || status.revision !== pendingPause.revision) {
+      msg("La agenda cambió. Revisá el estado antes de continuar.");
+      return;
+    }
+    void action(false, true);
+  }
   return (
     <div id="bkr">
+      {pendingPause && status && <PauseDialog cancel={() => setPendingPause(undefined)} confirmPause={confirmPause} busy={busy}/>}
       {message && (
         <div role="alert" className="warn pad">
           {message}

@@ -53,3 +53,7 @@ Permitir seleccionar jornada y corte históricos incluso en días sin rueda. Sep
 ## I-051 · [Acceso privado con Google](acceso.md)
 
 Incorporar una pantalla previa con «Continuar con Google» y un menú de cuenta con cierre de sesión. Ocultar todos los datos hasta verificar el permiso. El bosquejo público de I-048 contiene únicamente datos ficticios.
+
+## I-058 · Diálogos integrados
+
+Usar diálogos visuales de Broker para confirmaciones de cambios relevantes, con acciones explícitas, navegación por teclado, Escape para cancelar y foco restaurado. No usar `window.alert`, `window.confirm` ni `window.prompt`. Los avisos de estado y errores no bloqueantes permanecen integrados en el panel. La pausa requiere confirmación y conserva su advertencia sobre órdenes externas; cancelar no cambia el estado. Ver [manual V1](../manuales/version-1.md#confirmación-de-pausa).

@@ -78,15 +78,48 @@ def test_panel(tmp_path, monkeypatch):
                     page.locator(".event").last.click()
                     page.locator("select").select_option(index=1)
                     page.get_by_text("Histórico", exact=False).first.wait_for()
-                    page.on("dialog", lambda dialog: dialog.accept())
-                    before = page.locator("button.status").inner_text()
+                    native_dialogs = []
+                    page.on(
+                        "dialog",
+                        lambda dialog, target=native_dialogs: (
+                            target.append(dialog.type),
+                            dialog.dismiss(),
+                        ),
+                    )
+                    if (
+                        page.locator("button.status")
+                        .inner_text()
+                        .startswith("Reanudar")
+                    ):
+                        page.locator("button.status").click()
+                        page.get_by_role(
+                            "button", name="Pausar Broker", exact=True
+                        ).wait_for()
                     page.locator("button.status").click()
-                    page.get_by_text(
-                        "Pausar Broker"
-                        if before.startswith("Reanudar")
-                        else "Reanudar Broker",
-                        exact=True,
+                    modal = page.get_by_role("dialog", name="Pausar Broker")
+                    modal.wait_for()
+                    assert modal.get_by_role("button", name="Cancelar").evaluate(
+                        "el => el === document.activeElement"
+                    )
+                    assert page.evaluate("document.body.scrollWidth") <= width
+                    modal.get_by_role("button", name="Cancelar").click()
+                    modal.wait_for(state="hidden")
+                    page.get_by_role(
+                        "button", name="Pausar Broker", exact=True
                     ).wait_for()
+                    page.locator("button.status").click()
+                    modal.wait_for()
+                    page.keyboard.press("Escape")
+                    modal.wait_for(state="hidden")
+                    page.get_by_role(
+                        "button", name="Pausar Broker", exact=True
+                    ).wait_for()
+                    page.locator("button.status").click()
+                    modal.get_by_role("button", name="Confirmar pausa").click()
+                    page.get_by_role(
+                        "button", name="Reanudar Broker", exact=True
+                    ).wait_for()
+                    assert not native_dialogs
                     page.get_by_text("Cerrar sesión").click()
                     page.get_by_text("Ingreso de prueba").wait_for()
                     assert not errors

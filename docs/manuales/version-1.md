@@ -83,6 +83,10 @@ Para probar feriados se puede definir BROKER_DEMO_HOLIDAYS en ambas consolas con
 
 El test de navegador se omite si Playwright no está instalado. Para incluirlo, instalar playwright con pip, ejecutar python -m playwright install chromium dentro del entorno y repetir pytest con el frontend compilado. También se puede indicar un ejecutable mediante CHROMIUM_BIN. Las pruebas reemplazan la identidad de Google solo dentro del servidor efímero de prueba.
 
+## Confirmación de pausa
+
+Al pulsar **Pausar Broker**, se abre un diálogo integrado a la interfaz. Explica que se detiene la agenda de todas las empresas de la cuenta actual y que no cancela órdenes ya enviadas a IOL. **Cancelar** (también con Escape) cierra el diálogo sin cambiar el estado. **Confirmar pausa** envía la solicitud utilizando el contexto de cuenta y revisión vigentes; si cambiaron, se pide revisar el estado. El foco inicial de teclado está en Cancelar y se restaura al cerrar. Reanudar sigue siendo inmediato. No usar alertas o confirmaciones nativas de JavaScript en la interfaz.
+
 ## Límites de esta entrega
 
 Los precios, volúmenes, órdenes, fundamentos, noticias de ejemplo y horarios son ficticios. Cada día es un escenario independiente. Las variaciones, medias, reservas y saldos sí se calculan. Los cortes nuevos solo registran observaciones sintéticas. No hay inferencia de Ollama, grafo de Gemini, ejecución de estrategias, calibración ni conexión con IOL. No activar Murphy mientras siga como borrador. Quedan pendientes la integración de proveedores, la conciliación de órdenes, el calendario oficial, la persistencia operativa con migraciones, el despliegue desatendido y las pruebas en la VM y con Google real.
