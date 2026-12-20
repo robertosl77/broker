@@ -144,15 +144,35 @@ def test_panel(tmp_path, monkeypatch):
                         .inner_text()
                         .startswith("10:00")
                     )
-                    page.get_by_role("button", name="Agenda ", exact=False).click()
+                    page.get_by_role(
+                        "button", name="Línea de tiempo ", exact=False
+                    ).click()
                     graph = page.get_by_role(
                         "button", name="Grafo de noticias · Con incidencias"
                     )
                     graph.click()
                     page.get_by_text("Gemini sin configurar", exact=False).wait_for()
-                    page.get_by_role(
+                    opening = page.get_by_role(
                         "button", name="Inicio de rueda · Pendiente"
-                    ).wait_for()
+                    )
+                    opening.wait_for()
+                    opening.hover()
+                    # El conector atraviesa toda la distancia entre centros incluso con hover.
+                    assert page.locator(".agenda-track").evaluate("""track => {
+                        const items = [...track.children];
+                        return items.slice(0, -1).every((li, i) => {
+                            const line = getComputedStyle(li, "::after");
+                            const dot = li.querySelector(".agenda-dot");
+                            const nextDot = items[i+1].querySelector(".agenda-dot");
+                            const bounds = li.getBoundingClientRect();
+                            const start = bounds.x + parseFloat(line.left);
+                            const end = start + parseFloat(line.width);
+                            const center = el => {const r = el.getBoundingClientRect(); return r.x + r.width / 2;};
+                            return Math.abs(start-center(dot)) < 2 && Math.abs(end-center(nextDot)) < 2
+                                && Number(line.zIndex) < Number(getComputedStyle(dot).zIndex);
+                        });
+                    }""")
+                    assert opening.locator("small").inner_text() == "10:30"
                     assert page.evaluate("document.body.scrollWidth") <= width
                     page.get_by_text("Cerrar sesión").click()
                     page.get_by_text("Ingreso de prueba").wait_for()

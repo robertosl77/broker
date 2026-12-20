@@ -626,25 +626,43 @@ body {
   display: flex;
   align-items: stretch;
   list-style: none;
-  padding: 3px 0 0;
+  padding: 7px 0 2px;
   margin: 0;
   overflow-x: auto;
+  isolation: isolate;
+  --timeline-dot: 25px;
+  --timeline-top: 3px;
 }
-#bkr .agenda-track li { flex: 1 0 115px; position: relative; }
+#bkr .agenda-track li { flex: 1 0 128px; position: relative; }
+/* Conector de centro a centro, independiente del botón y su hover.
+   Los círculos opacos quedan por encima, sin huecos ni solapamientos visibles. */
 #bkr .agenda-track li:not(:last-child)::after {
   content: "";
   position: absolute;
-  height: 1px;
+  height: 2px;
   background: var(--edge);
-  top: 16px;
-  left: calc(50% + 11px);
-  width: calc(100% - 22px);
+  top: calc(var(--timeline-top) + var(--timeline-dot) / 2 - 1px);
+  left: 50%;
+  width: 100%;
   pointer-events: none;
+  z-index: 1;
 }
-#bkr .agenda-step { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; padding: 3px 2px; }
+#bkr .agenda-track li.linked-complete::after { background: var(--teal); }
+#bkr .agenda-step {
+  width: 100%; display: flex; flex-direction: column; align-items: center;
+  gap: 2px; text-align: center; padding: var(--timeline-top) 2px;
+}
+#bkr .agenda-step:hover, #bkr .agenda-step[aria-expanded="true"] {
+  background: transparent; color: var(--blue);
+}
+#bkr .agenda-step:hover .agenda-label, #bkr .agenda-step[aria-expanded="true"] .agenda-label {
+  text-decoration: underline; text-underline-offset: 3px;
+}
+#bkr .agenda-step:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
 #bkr .agenda-dot {
-  width: 25px; height: 25px; border-radius: 50%; line-height: 23px;
+  width: var(--timeline-dot); height: var(--timeline-dot); border-radius: 50%; line-height: 23px;
   background: var(--paper); border: 1px solid var(--edge); color: var(--mut); font-weight: 750;
+  position: relative; z-index: 2;
 }
 #bkr .agenda-step.ok .agenda-dot { color: var(--teal); border-color: var(--teal); }
 #bkr .agenda-step.warning .agenda-dot { color: var(--gold); border-color: var(--gold); }
@@ -672,10 +690,6 @@ body {
 #bkr .clock-controls input[type="time"] { width:auto; margin:0; }
 #bkr .clock-controls input[type="range"] { width:min(230px,100%); margin:0; accent-color:var(--teal); }
 #bkr .day-agenda { margin:0; padding:0; }
-#bkr .agenda-track { padding:7px 0 2px; }
-#bkr .agenda-track li { flex-basis:128px; }
-#bkr .agenda-track li:not(:last-child)::after { top:19px; height:2px; left:calc(50% + 13px); width:calc(100% - 26px); }
-#bkr .agenda-track li:has(.agenda-step.ok)::after { background:var(--teal); }
 #bkr .agenda-step.ok .agenda-dot { background:var(--teal); color:white; }
 #bkr .agenda-step.running .agenda-dot { border-color:var(--blue); color:var(--blue); }
 #bkr .agenda-label { white-space:nowrap; }

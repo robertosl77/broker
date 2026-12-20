@@ -697,18 +697,18 @@ function SimulationClock({ simulation }: {simulation: Status["simulation"]}) {
 function Agenda({ steps, real }: {steps: AgendaStep[]; real:boolean}) {
   const [selected, select] = useState<string>();
   const current = steps.find(s => s.key === selected);
-  return <section className="day-agenda" aria-label="Agenda de la jornada">
-    <div className="agenda-title"><h3>Agenda de la jornada</h3><span className="sub">{real ? "Horarios de referencia · IOL pendiente" : "Rueda ficticia · Noticias reales"}</span></div>
-    <ol className="agenda-track">{steps.map(step => <li key={step.key}>
+  return <section className="day-agenda" aria-label="Línea de tiempo de la jornada">
+    <div className="agenda-title"><h3>Línea de tiempo de la jornada</h3><span className="sub">{real ? "Horarios de referencia · IOL pendiente" : "Rueda ficticia · Noticias reales"}</span></div>
+    <ol className="agenda-track">{steps.map((step, index) => <li key={step.key} className={step.status === "ok" && steps[index + 1]?.status === "ok" ? "linked-complete" : ""}>
       <button type="button" className={"agenda-step " + step.status} aria-expanded={selected === step.key}
         aria-label={step.label + " · " + ({ok:"Completado",warning:"Con incidencias",error:"Error",pending:"Pendiente",running:"En curso"}[step.status])}
         onClick={() => select(selected === step.key ? undefined : step.key)}>
         <span className="agenda-dot" aria-hidden="true">{step.status === "ok" ? "✓" : step.status === "warning" || step.status === "error" ? "!" : step.status === "running" ? "…" : "○"}</span>
         <span className="agenda-label">{step.label}</span>
-        <small>{step.actual || step.planned}</small>
+        <small>{step.key === "open" ? step.planned : step.actual || step.planned}</small>
       </button>
     </li>)}</ol>
-    {current && <p className="agenda-detail" role="status"><b>{current.label}:</b> {current.detail} Horario: {current.planned}.{current.next && " Próximo: " + current.next + "."}</p>}
+    {current && <p className="agenda-detail" role="status"><b>{current.label}:</b> {current.key === "open" && !real && current.status === "ok" ? "Apertura de referencia de la rueda simulada; no implica haber recibido datos de IOL." : current.detail} Horario previsto: {current.planned}.{current.actual && " Registrado: " + current.actual + "."}{current.next && " Próximo: " + current.next + "."}</p>}
   </section>;
 }
 function RealClock({epoch}:{epoch:number}) {
@@ -944,7 +944,7 @@ function App() {
                   <span id="broker-control-state" className="broker-control-state"><span className="state-dot" aria-hidden="true"/>{status.paused?"En pausa":status.online?"Habilitado":"Habilitado · Sin señal"}</span>
                   <span className="broker-control-action"><span aria-hidden="true" className={status.paused?"control-play":"control-pause"}/>{status.paused?"Reanudar":"Pausar"}</span>
                 </button>}
-                <button aria-expanded={expanded==="agenda"} onClick={()=>setExpanded(expanded==="agenda"?null:"agenda")}>Agenda <span className="toolbar-summary">{latestStep ? latestStep.label+" · "+(latestStep.actual||latestStep.planned) : "Sin eventos"} · {agendaSteps.filter(x=>x.status==="warning"||x.status==="error").length} incid.</span> ⌄</button>
+                <button aria-expanded={expanded==="agenda"} onClick={()=>setExpanded(expanded==="agenda"?null:"agenda")}>Línea de tiempo <span className="toolbar-summary">{latestStep ? latestStep.label+" · "+(latestStep.actual||latestStep.planned) : "Sin eventos"} · {agendaSteps.filter(x=>x.status==="warning"||x.status==="error").length} incid.</span> ⌄</button>
                 <button aria-expanded={expanded==="news"} onClick={()=>setExpanded(expanded==="news"?null:"news")}>Grafo de noticias <span className={"state-dot "+(status.news.status==="ok"?"connected":status.news.status==="warning"?"incident":"")}/> ⌄</button>
               </div>
               {expanded==="clock" && mode==="simulation" && <form className="toolbar-content clock-controls" onSubmit={startSimulation}>

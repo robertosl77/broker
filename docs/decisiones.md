@@ -290,3 +290,7 @@ El titular solicita reducir la ocupación vertical: una barra horizontal con rel
 ### Ajuste de interfaz I-060
 
 A pedido de Roberto, convertir estado y acción de Broker en un único botón junto al reloj simulado. Amarillo en pausa, verde habilitado con señal y rojo habilitado sin señal. Eliminar el desplegable redundante y el botón duplicado al final de la fila. Mantener confirmación de pausa, revisión de estado y alcance por cuenta. El modo Real no ofrece control de ejecución antes de contar con IOL; no se cambia el comportamiento de arranque ni la lógica del motor.
+
+### Ajuste de línea de tiempo I-060
+
+Renombrar Agenda a Línea de tiempo y mantener conectores visualmente continuos entre círculos independientemente del hover y selección. Diferenciar horario previsto de apertura ficticia (10:30) y registro efectivo del evento. La primera cotización nueva de IOL debe comprobarse en mercado abierto, distinguiendo cierre anterior, preapertura y operaciones; validar calendario y plazos antes de integrar la agenda real. No cambiar parámetros de simulación ni operatoria en este ajuste. Ver [manual](manuales/noticias.md).
