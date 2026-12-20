@@ -9,8 +9,10 @@ Solicitud (misma forma con datos simulados o reales; importes en centavos):
              "grafo": {"referencia": ...} | None}}
 Respuesta:
   {"tecnica", "version", "marco", "parametros", "corte", "instrumento",
-   "estado": VALIDO | OMITIDO | FALLIDO, "motivo", "cobertura", "resultado",
-   "referencias_evidencia"}
+   "estado": VALIDO | OMITIDO | FALLIDO, "incidencia": bool, "codigo", "motivo",
+   "cobertura", "resultado", "referencias_evidencia"}
+Todo estado distinto de VALIDO es una incidencia para el log central. La gravedad no la decide la técnica:
+depende de si la estrategia la declara obligatoria o complementaria (docs/fichas/informacion_incompleta.md).
 """
 
 from datetime import datetime
@@ -22,10 +24,11 @@ MARCO_DATOS = {"1D": "anual", "5min": "intradiaria"}
 class Omitida(Exception):
     """La técnica no pudo calcularse con lo disponible; el motivo se informa, nunca se inventa."""
 
-    def __init__(self, motivo, cobertura=None):
+    def __init__(self, motivo, cobertura=None, codigo="DATOS_AUSENTES"):
         super().__init__(motivo)
         self.motivo = motivo
         self.cobertura = cobertura
+        self.codigo = codigo
 
 
 def instante(texto):
@@ -39,7 +42,7 @@ def serie(datos, marco, corte):
     """
     bloque = (datos or {}).get(MARCO_DATOS.get(marco, ""))
     if not bloque or bloque.get("marco") != marco:
-        raise Omitida(f"No hay datos en el marco {marco}.")
+        raise Omitida(f"No hay datos en el marco {marco}.", codigo="DATOS_AUSENTES")
     limite = instante(corte)
     barras = bloque.get("barras") or []
     if marco == "1D":
@@ -57,7 +60,7 @@ def cobertura(marco, requeridas, barras):
     }
 
 
-def respuesta(solicitud, version, marco, estado, motivo=None, cob=None, resultado=None):
+def respuesta(solicitud, version, marco, estado, motivo=None, cob=None, resultado=None, codigo=None):
     return {
         "tecnica": solicitud.get("tecnica"),
         "version": version,
@@ -66,6 +69,8 @@ def respuesta(solicitud, version, marco, estado, motivo=None, cob=None, resultad
         "corte": solicitud.get("corte"),
         "instrumento": (solicitud.get("instrumento") or {}).get("simbolo"),
         "estado": estado,
+        "incidencia": estado != VALIDO,
+        "codigo": codigo,
         "motivo": motivo,
         "cobertura": cob,
         "resultado": resultado,

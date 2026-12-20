@@ -31,6 +31,7 @@ def pedir(parametros, d, marco="1D", tecnica="medias_moviles"):
 def test_medias_moviles_calcula_posicion_y_orden():
     r = pedir({"periodos": [2, 4]}, datos([100, 200, 300, 400], ultimo=1000))
     assert r["estado"] == "VALIDO" and r["motivo"] is None
+    assert r["incidencia"] is False and r["codigo"] is None
     assert r["resultado"]["medias"] == [{"periodo": 2, "valor": 350}, {"periodo": 4, "valor": 250}]
     assert r["resultado"]["posicion"][0] == {"periodo": 2, "relacion": "ARRIBA", "distancia_pct": 185.71}
     assert r["resultado"]["orden"] == "CORTA_SOBRE_LARGA"
@@ -41,12 +42,14 @@ def test_medias_moviles_calcula_posicion_y_orden():
 def test_sin_parametro_se_omite_sin_inventar_valor_por_defecto():
     r = pedir({}, datos([100] * 60))
     assert r["estado"] == "OMITIDO" and "periodos" in r["motivo"] and r["resultado"] is None
+    assert r["incidencia"] and r["codigo"] == "PARAMETRO_AUSENTE"
 
 
 def test_cobertura_insuficiente_se_omite_con_motivo_y_cobertura():
     r = pedir({"periodos": [20, 50]}, datos([100] * 30))
     assert r["estado"] == "OMITIDO" and "50" in r["motivo"] and "30" in r["motivo"]
     assert r["cobertura"]["disponibles"] == 30 and r["cobertura"]["requeridas"] == 50
+    assert r["incidencia"] and r["codigo"] == "COBERTURA_INSUFICIENTE"
 
 
 def test_nunca_usa_informacion_posterior_al_corte():
@@ -64,7 +67,8 @@ def test_sin_ultimo_valor_se_omite():
 
 
 def test_tecnica_no_registrada_y_marco_no_admitido_se_omiten():
-    assert pedir({}, datos([1]), tecnica="rsi")["estado"] == "OMITIDO"
+    r = pedir({}, datos([1]), tecnica="rsi")
+    assert r["estado"] == "OMITIDO" and r["codigo"] == "TECNICA_NO_REGISTRADA"
     r = pedir({"periodos": [2]}, datos([1, 2]), marco="5min")
     assert r["estado"] == "OMITIDO" and "marco" in r["motivo"]
 
@@ -76,6 +80,7 @@ def test_fallo_interno_no_detiene_y_se_informa(monkeypatch):
     monkeypatch.setattr(registro.TECNICAS["medias_moviles"], "calcular", roto)
     r = pedir({"periodos": [2]}, datos([1, 2]))
     assert r["estado"] == "FALLIDO" and "ZeroDivisionError" in r["motivo"]
+    assert r["incidencia"] and r["codigo"] == "ERROR_INTERNO"
 
 
 def test_estrategia_murphy_ejecuta_lo_que_declara():

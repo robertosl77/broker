@@ -7,15 +7,15 @@ from .registro import TECNICAS
 def ejecutar(solicitud, marco):
     modulo = TECNICAS.get(solicitud.get("tecnica"))
     if modulo is None:
-        return c.respuesta(solicitud, None, marco, c.OMITIDO, "Técnica no registrada en el catálogo.")
+        return c.respuesta(solicitud, None, marco, c.OMITIDO, "Técnica no registrada en el catálogo.", codigo="TECNICA_NO_REGISTRADA")
     if marco not in modulo.MARCOS:
-        return c.respuesta(solicitud, modulo.VERSION, marco, c.OMITIDO, f"La técnica no admite el marco {marco}.")
+        return c.respuesta(solicitud, modulo.VERSION, marco, c.OMITIDO, f"La técnica no admite el marco {marco}.", codigo="MARCO_NO_ADMITIDO")
     try:
         resultado, cob = modulo.calcular(solicitud.get("parametros"), solicitud.get("datos"), solicitud["corte"], marco)
     except c.Omitida as e:
-        return c.respuesta(solicitud, modulo.VERSION, marco, c.OMITIDO, e.motivo, e.cobertura)
+        return c.respuesta(solicitud, modulo.VERSION, marco, c.OMITIDO, e.motivo, e.cobertura, codigo=e.codigo)
     except Exception as e:  # el fallo de una técnica no detiene a las demás
-        return c.respuesta(solicitud, modulo.VERSION, marco, c.FALLIDO, f"{type(e).__name__}: {e}")
+        return c.respuesta(solicitud, modulo.VERSION, marco, c.FALLIDO, f"{type(e).__name__}: {e}", codigo="ERROR_INTERNO")
     return c.respuesta(solicitud, modulo.VERSION, marco, c.VALIDO, None, cob, resultado)
 
 

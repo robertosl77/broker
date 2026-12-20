@@ -24,7 +24,7 @@ backend/simulation_inputs.py   traduce el escenario simulado al formato de entra
 ## Salida
 ```
 {tecnica, version, marco, parametros, corte, instrumento,
- estado: VALIDO | OMITIDO | FALLIDO, motivo, cobertura{marco,requeridas,disponibles,desde,hasta},
+ estado: VALIDO | OMITIDO | FALLIDO, incidencia, codigo, motivo, cobertura{marco,requeridas,disponibles,desde,hasta},
  resultado, referencias_evidencia}
 ```
 
@@ -34,6 +34,7 @@ backend/simulation_inputs.py   traduce el escenario simulado al formato de entra
 3. Solo se usa información disponible al corte: en 1D, días cerrados anteriores al del corte.
 4. Lo declarado que aún no existe en el catálogo se omite con motivo.
 5. Un fallo en una técnica no detiene las demás.
+6. Todo resultado distinto de VALIDO es una incidencia (`incidencia: true`) con `codigo` (PARAMETRO_AUSENTE, DATOS_AUSENTES, COBERTURA_INSUFICIENTE, ULTIMO_AUSENTE, TECNICA_NO_REGISTRADA, MARCO_NO_ADMITIDO, ERROR_INTERNO) y motivo. La gravedad no la decide la técnica sino la estrategia (obligatoria o complementaria). Registro central: #50.
 
 ## Técnicas disponibles
 | Técnica | Marco | Parámetros | Resultado |

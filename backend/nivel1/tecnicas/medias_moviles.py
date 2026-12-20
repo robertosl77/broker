@@ -14,16 +14,20 @@ def calcular(parametros, datos, corte, marco):
         or not periodos
         or not all(isinstance(p, int) and not isinstance(p, bool) and p > 0 for p in periodos)
     ):
-        raise Omitida("Falta el parámetro 'periodos' o no es una lista de enteros positivos.")
+        raise Omitida(
+            "Falta el parámetro 'periodos' o no es una lista de enteros positivos.", codigo="PARAMETRO_AUSENTE"
+        )
     barras = serie(datos, marco, corte)
     cob = cobertura(marco, max(periodos), barras)
     if len(barras) < max(periodos):
         raise Omitida(
-            f"Hacen falta {max(periodos)} cierres diarios y hay {len(barras)}.", cob
+            f"Hacen falta {max(periodos)} cierres diarios y hay {len(barras)}.",
+            cob,
+            "COBERTURA_INSUFICIENTE",
         )
     precio = ((datos or {}).get("ultimo") or {}).get("precio")
     if precio is None:
-        raise Omitida("No hay último valor de la acción.", cob)
+        raise Omitida("No hay último valor de la acción.", cob, "ULTIMO_AUSENTE")
     cierres = [b["c"] for b in barras]
     medias = [{"periodo": p, "valor": round(mean(cierres[-p:]))} for p in sorted(set(periodos))]
     posicion = []
