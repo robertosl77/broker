@@ -95,7 +95,7 @@ class NewsSettings(BaseModel):
 
 class SettingChange(BaseModel):
     key: str = Field(min_length=1, max_length=80)
-    value: int | float | bool | None = None
+    value: int | float | bool | str | None = None
 
 
 class StrategyChoice(BaseModel):

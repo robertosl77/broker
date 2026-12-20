@@ -24,3 +24,14 @@ Para un instrumento, una intención (COMPRA o VENTA) y un corte: pide las técni
 1. Ejecutar `python3 -m pytest -q tests/test_nivel2.py tests/test_cycle.py`.
 2. Verificar que pasan los casos de proyección parcial, dirección alcista, bajista y neutra, indeterminado, salida inválida, fallo del intérprete y ciclo con ventas antes que compras.
 3. Para ver el registro de un corte real de la simulación: iniciar la simulación y consultar `broker_central_log` filtrando `level = '2'`.
+
+
+## Intérprete con Ollama (decisión 75)
+
+1. Instalar Ollama en la PC (ollama.com/download, instalador de Windows) y comprobar con `ollama --version`.
+2. Descargar el modelo elegido con `ollama pull <modelo>` y verificar que figure en `ollama list`.
+3. En Broker, abrir **Parámetros** y cargar: **Modelo de Ollama** con el nombre exacto de `ollama list`; **Dirección de Ollama** si no corre en la misma PC; y **Intérprete del nivel 2** = `ollama`.
+4. Iniciar una rueda simulada y reanudar. En la consola del servidor, cada línea `N2 ... RESULTADO` trae la proyección; el detalle en el log incluye `ollama.segundos` de cada consulta.
+5. Si Ollama no está encendido, falta el modelo o tarda más que el tiempo máximo, el corte se interrumpe con una incidencia crítica que explica la causa (por ejemplo «Descargarlo con ollama pull …»). Para volver atrás, poner el intérprete en `prueba`.
+
+Qué recibe el modelo: técnicas válidas del nivel 1, las últimas 36 barras de 5 minutos y las reglas de nivel 2 de la estrategia vigente. Qué devuelve: el mismo contrato que el intérprete de prueba, revisado por el validador de Python. Pruebas: `tests/test_ollama.py` (sin un Ollama real).

@@ -216,8 +216,11 @@ def _detalle_ciclo(c, run, stamp):
     if r.get("omitidos"):
         texto += f" Se omitieron {len(r['omitidos'])} cortes anteriores."
     # amarillo mientras el nivel 2 sea el intérprete de prueba (#55): la cañería funciona, la proyección no es real
-    estado = "error" if r["resultado"] == "INTERRUMPIDO" else "warning"
-    return estado, texto + " Intérprete de prueba: falta conectar Ollama."
+    if r["resultado"] == "INTERRUMPIDO":
+        return "error", texto
+    if settings.values(c).get("nivel2.interprete") == "ollama":
+        return "ok", texto
+    return "warning", texto + " Intérprete de prueba: falta conectar Ollama."
 
 
 def agenda(c, run, now):

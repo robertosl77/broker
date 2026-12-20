@@ -1091,16 +1091,18 @@ function ScheduleNotice({schedule, canManage, context, refresh}: {schedule:NewsS
   </div>;
 }
 
-type SettingItem = {key:string;label:string;unit:string;type:"int"|"float"|"bool";value:number|boolean|null;default:number|boolean|null;help:string};
+type SettingItem = {key:string;label:string;unit:string;type:string;value:number|boolean|string|null;default:number|boolean|string|null;help:string};
 function SettingRow({item, admin, context, onSaved}: {item:SettingItem; admin:boolean; context:string; onSaved:(items:SettingItem[])=>void}) {
   const show = (v:SettingItem["value"]) => v===null ? "" : typeof v==="boolean" ? (v?"si":"no") : String(v);
   const [text, setText] = useState(show(item.value));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(()=>setText(show(item.value)),[item.value]);
-  const parsed = (): number|boolean|null|undefined => {
+  const textual = item.type==="url" || item.type==="model" || item.type.startsWith("choice:");
+  const parsed = (): number|boolean|string|null|undefined => {
     if (item.type==="bool") return text==="si" ? true : text==="no" ? false : undefined;
     if (text.trim()==="") return null;
+    if (textual) return text.trim();
     const n = Number(text.replace(",","."));
     return Number.isFinite(n) ? n : undefined;
   };
@@ -1115,7 +1117,9 @@ function SettingRow({item, admin, context, onSaved}: {item:SettingItem; admin:bo
     <label><b>{item.label}</b> <small>({item.unit})</small>
       {item.type==="bool"
         ? <select value={text} disabled={!admin} onChange={e=>setText(e.target.value)}><option value="si">si</option><option value="no">no</option></select>
-        : <input value={text} inputMode="decimal" disabled={!admin} placeholder="sin definir" onChange={e=>setText(e.target.value)}/>}
+        : item.type.startsWith("choice:")
+        ? <select value={text} disabled={!admin} onChange={e=>setText(e.target.value)}>{item.type.slice(7).split("|").map(o=><option key={o} value={o}>{o}</option>)}</select>
+        : <input value={text} inputMode={textual ? "text" : "decimal"} disabled={!admin} placeholder="sin definir" onChange={e=>setText(e.target.value)}/>}
     </label>
     {admin && <button type="button" disabled={busy||value===undefined||value===item.value} onClick={()=>void save()}>Guardar</button>}
     <small>{item.help}{item.value===null ? " Hoy: sin definir." : ""}</small>

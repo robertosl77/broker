@@ -36,3 +36,89 @@ def prueba(entrada):
 
 
 INTERPRETES = {NOMBRE_PRUEBA: (prueba, VERSION_PRUEBA)}
+
+
+# ---------------------------------------------------------------------------------------------------------
+# Ollama (decisión 75, #55). Recibe lo mismo que el de prueba más la curva intradiaria reciente, las reglas de
+# la estrategia y los parámetros. Devuelve el mismo contrato; el validador de Python lo revisa después.
+
+NOMBRE_OLLAMA, VERSION_OLLAMA = "ollama", "1"
+
+_PUNTO = {"type": "object", "properties": {"hora": {"type": "string"}, "precio": {"type": ["integer", "null"]},
+                                            "tipo": {"type": "string"}}, "required": ["hora", "precio", "tipo"]}
+ESQUEMA = {
+    "type": "object",
+    "properties": {
+        "estado": {"type": "string", "enum": ["COMPLETO", "PARCIAL", "INDETERMINADO"]},
+        "motivo": {"type": ["string", "null"]},
+        "escenarios": {"type": "array", "items": {"type": "object", "properties": {
+            "id": {"type": "string"}, "principal": {"type": "boolean"},
+            "direccion": {"type": "string", "enum": ["ALCISTA", "BAJISTA", "NEUTRA", "INDETERMINADA"]},
+            "recorrido_temporal": {"type": "array", "items": _PUNTO},
+            "objetivo_precio": {"type": ["integer", "null"]}, "momento_objetivo": {"type": ["string", "null"]},
+            "incertidumbre": {"type": "string"},
+            "fundamentos": {"type": "array", "items": {"type": "string"}},
+            "invalidacion": {"type": "array", "items": {"type": "string"}}},
+            "required": ["id", "principal", "direccion", "recorrido_temporal", "objetivo_precio",
+                         "momento_objetivo", "incertidumbre", "fundamentos", "invalidacion"]}},
+    },
+    "required": ["estado", "motivo", "escenarios"],
+}
+
+SISTEMA = """Sos el proyector (nivel 2) de Broker, un sistema de análisis intradiario de acciones argentinas.
+Interpretás resultados de técnicas ya calculadas por Python y la curva intradiaria reciente, y proyectás el
+recorrido probable del precio hasta el cierre de la rueda (16:30, hora de Buenos Aires).
+Reglas obligatorias:
+- Todos los precios son ENTEROS EN CENTAVOS de peso, igual que en los datos (12345 = $123,45).
+- Intención COMPRA: el objetivo_precio es el MÍNIMO futuro defendible del tramo que queda. Intención VENTA: el
+  MÁXIMO futuro defendible. No combines extremos de escenarios distintos.
+- Exactamente un escenario con principal=true. Agregá alternativas solo si están sustentadas.
+- recorrido_temporal: puntos en orden cronológico; el primero es el corte con el último precio (tipo "CORTE").
+  Las horas en formato ISO con zona -03:00, del mismo día y no después de las 16:30.
+- No inventes indicadores, datos, horarios ni probabilidades. Si no hay un objetivo defendible, objetivo_precio
+  null y estado PARCIAL; si la evidencia no alcanza para proyectar, estado INDETERMINADO sin escenarios.
+- fundamentos: citá las técnicas o barras que usaste. invalidacion: qué precio o hecho invalida el escenario.
+- No emitas órdenes ni recomendaciones de compra o venta: eso lo decide otro nivel.
+Respondé SOLO el objeto JSON pedido."""
+
+
+def _barras_recientes(datos, cantidad=36):
+    barras = ((datos or {}).get("intradiaria") or {}).get("barras") or []
+    return [{"hora": b["t"][11:16], "precio": b["c"], "volumen": b.get("v")} for b in barras[-cantidad:]]
+
+
+def ollama(entrada, *, chat=None):
+    """Igual contrato que `prueba`. `entrada` trae además config, datos (para la curva) y reglas."""
+    from .. import ollama_cliente
+    chat = chat or ollama_cliente.chat
+    ultimo = (entrada.get("ultimo") or {}).get("precio")
+    if ultimo is None or not entrada["tecnicas"]:
+        return {"estado": "INDETERMINADO", "motivo": "No hay precio o técnicas válidas que interpretar.",
+                "intencion": entrada["intencion"], "horizonte": entrada["horizonte"], "escenarios": []}
+    sistema = SISTEMA
+    reglas = [r for r in (entrada.get("reglas") or []) if r] + [i for i in (entrada.get("instrucciones") or []) if i]
+    if reglas:
+        sistema += "\nReglas de la estrategia vigente:\n" + "\n".join("- " + r for r in reglas)
+    usuario = {"intencion": entrada["intencion"], "horizonte": entrada["horizonte"], "corte": entrada["corte"],
+               "instrumento": entrada["instrumento"], "ultimo": entrada["ultimo"],
+               "tecnicas": [{"tecnica": t["tecnica"], "marco": t["marco"], "resultado": t["resultado"]}
+                            for t in entrada["tecnicas"]],
+               "curva_intradiaria_reciente": _barras_recientes(entrada.get("datos"))}
+    salida, meta = chat(entrada["config"], sistema, usuario, ESQUEMA)
+    if not isinstance(salida, dict):
+        raise TypeError("Ollama no devolvió un objeto.")
+    escenarios = salida.get("escenarios") or []
+    for e in escenarios:
+        if not isinstance(e, dict):
+            continue
+        e.setdefault("referencias_evidencia", [{"tecnica": t["tecnica"], "marco": t["marco"]} for t in entrada["tecnicas"]])
+        objetivo = e.get("objetivo_precio")
+        # un objetivo a más de la mitad o el doble del precio casi seguro confunde pesos con centavos
+        if isinstance(objetivo, int) and not isinstance(objetivo, bool) and not (ultimo / 2 <= objetivo <= ultimo * 2):
+            raise ValueError(f"Objetivo {objetivo} fuera de rango para el precio {ultimo}: posible error de unidades.")
+    # la intención y el horizonte son los pedidos; el modelo no los elige
+    return {"estado": salida.get("estado"), "motivo": salida.get("motivo"), "intencion": entrada["intencion"],
+            "horizonte": entrada["horizonte"], "escenarios": escenarios, "ollama": meta}
+
+
+INTERPRETES[NOMBRE_OLLAMA] = (ollama, VERSION_OLLAMA)

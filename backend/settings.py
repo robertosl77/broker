@@ -5,6 +5,7 @@ None cuando las bases no definen uno: mientras falte, los controles de Python lo
 Los valores marcados ESTIMADO los pidió el titular como punto de partida y se ajustan desde la pantalla.
 El delta mínimo no está acá: pertenece a la estrategia (I-034) y se declara en su JSON."""
 
+import re
 import time
 
 import sqlalchemy as sa
@@ -26,6 +27,15 @@ DEFINITIONS = [
      "Saldo con el que arranca cada rueda simulada: 100.000 pesos, confirmado por el titular (decisión 74)."),
     ("simulador.participacion_volumen_pct", "Parte del volumen de una barra que se puede ejecutar", "% del volumen", "float", 10,
      "ESTIMADO. Limita cuánto de una orden se ejecuta en cada barra de 5 minutos; con una unidad por orden casi nunca hay ejecución parcial."),
+    # Ollama (decisión 75, #55): dirección y modelo configurables para pasar de la PC a la VM sin tocar código
+    ("nivel2.interprete", "Intérprete del nivel 2", "prueba / ollama", "choice:prueba|ollama", "prueba",
+     "«prueba» no estima objetivos; «ollama» usa el modelo configurado abajo. Si Ollama falla, el corte se interrumpe (I-040)."),
+    ("ollama.url", "Dirección de Ollama", "URL", "url", "http://127.0.0.1:11434",
+     "En la misma PC que Broker es http://127.0.0.1:11434. En la VM o en otro equipo, su dirección."),
+    ("ollama.modelo", "Modelo de Ollama", "nombre", "model", None,
+     "Nombre exacto como figura en «ollama list», por ejemplo el que se elija según la PC. Sin definir, el intérprete ollama no opera."),
+    ("ollama.tiempo_maximo_s", "Tiempo máximo por consulta a Ollama", "segundos", "int", 120,
+     "ESTIMADO. Pasado ese tiempo la consulta se da por fallida (incidencia crítica). Ajustar al medir en la PC."),
 ]
 BY_KEY = {d[0]: d for d in DEFINITIONS}
 
@@ -45,6 +55,18 @@ def _coerce(kind, value):
         if isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0 or value > 100:
             raise ValueError("Se esperaba un porcentaje entre 0 y 100.")
         return float(value)
+    if kind.startswith("choice:"):
+        if value not in kind[7:].split("|"):
+            raise ValueError("Opción inválida.")
+        return value
+    if kind == "url":
+        if not isinstance(value, str) or not re.fullmatch(r"https?://[A-Za-z0-9.\-]+(:\d{1,5})?/?", value.strip()):
+            raise ValueError("Se esperaba una dirección como http://127.0.0.1:11434.")
+        return value.strip().rstrip("/")
+    if kind == "model":
+        if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9._:/\-]{1,100}", value.strip()):
+            raise ValueError("Nombre de modelo inválido.")
+        return value.strip()
     raise ValueError("Tipo desconocido.")
 
 
