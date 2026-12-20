@@ -323,7 +323,8 @@ def fetch_graph(key, now, provider="GEMINI", model=MODEL, on_stage=None, task=No
     if task is None:
         scope_prompt = (
             "Busca noticias recientes verificables de Argentina y economía global "
-            "relevantes para EDN, GGAL, YPFD, PAMP y AAPL. "
+            "de relevancia sectorial, económica y política. No presupongas empresas "
+            "en cartera ni instrumentos en seguimiento. "
         )
     else:
         start = datetime.fromtimestamp(task["window_start"] / 1000, timezone.utc)
