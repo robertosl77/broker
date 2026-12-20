@@ -857,7 +857,23 @@ function SimulationClock({ simulation }: {simulation: Status["simulation"]}) {
   return <span className="sim-clock" aria-label="Hora simulada">{simulation ? new Date(epoch * 1000).toLocaleTimeString("es-AR", {timeZone:"America/Argentina/Buenos_Aires",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"}) : "—:—:—"}</span>;
 }
 function PendingCut({status}: {status:Status}) {
-  // El motor arma cada corte (con Ollama puede tardar minutos): mientras tanto, un aviso discreto.
+  const clock = pendingCutClock(status);
+  return clock ? <span className="pending-cut"><Spinner label={"Preparando el corte de las "+clock+"…"}/></span> : null;
+}
+// Estado de la línea de tiempo en un punto, como el del grafo de noticias (decisión 94)
+function agendaIndicator(steps: AgendaStep[], status: Status, real: boolean): {cls:string; text:string} {
+  const errors = steps.filter(s=>s.status==="error").length, warnings = steps.filter(s=>s.status==="warning").length;
+  const last = [...steps].filter(s=>s.status!=="pending").sort((a,b)=>(b.actual||b.planned).localeCompare(a.actual||a.planned))[0];
+  const lastText = last ? " Último: "+last.label+" · "+(last.actual||last.planned)+"." : "";
+  if (errors) return {cls:"error", text:errors+(errors===1?" problema":" problemas")+" en la jornada."+lastText};
+  if (warnings) return {cls:"incident", text:warnings+(warnings===1?" aviso":" avisos")+" en la jornada."+lastText};
+  const preparing = !real && pendingCutClock(status);
+  if (preparing || steps.some(s=>s.status==="running")) return {cls:"working", text:(preparing?"Preparando el corte de las "+preparing+".":"Trabajando.")+lastText};
+  if (!last || (!real && status.paused)) return {cls:"", text:(last ? "En pausa." : "Sin eventos todavía.")+lastText};
+  return {cls:"connected", text:"Todo en orden."+lastText};
+}
+function pendingCutClock(status: Status): string | null {
+  // El motor arma cada corte (con IA puede tardar): mientras tanto, un aviso discreto.
   if (!status.simulation || status.paused) return null;
   const parts = new Intl.DateTimeFormat("en-CA",{timeZone:"America/Argentina/Buenos_Aires",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(new Date(status.simulation.virtualEpoch*1000));
   const get = (t:string) => parts.find(p=>p.type===t)?.value || "";
@@ -867,7 +883,7 @@ function PendingCut({status}: {status:Status}) {
   const clock = String(Math.floor(floor/60)).padStart(2,"0")+":"+String(floor%60).padStart(2,"0");
   const stamp = get("year")+"-"+get("month")+"-"+get("day")+" "+clock;
   if (status.stamps.some(t => t >= stamp)) return null;
-  return <span className="pending-cut"><Spinner label={"Preparando el corte de las "+clock+"…"}/></span>;
+  return clock;
 }
 function Agenda({ steps, real }: {steps: AgendaStep[]; real:boolean}) {
   const [selected, select] = useState<string>();
@@ -1533,7 +1549,6 @@ function App() {
     }
   }
   const agendaSteps = status ? (mode==="real"?status.realAgenda:status.agenda) : [];
-  const latestStep = [...agendaSteps].filter(s=>s.status!=="pending").sort((a,b)=>(b.actual||b.planned).localeCompare(a.actual||a.planned))[0];
   function confirmPause() {
     if (!pendingPause || busy) return;
     setPendingPause(undefined);
@@ -1585,7 +1600,7 @@ function App() {
                   <span className="broker-control-action"><span aria-hidden="true" className={status.paused?"control-play":"control-pause"}/>{status.paused?"Reanudar":"Pausar"}</span>
                 </button>}
                 {mode === "simulation" && <PendingCut status={status}/>}
-                <button aria-expanded={expanded==="agenda"} onClick={()=>setExpanded(expanded==="agenda"?null:"agenda")}>Línea de tiempo <span className="toolbar-summary">{latestStep ? latestStep.label+" · "+(latestStep.actual||latestStep.planned) : "Sin eventos"} · {agendaSteps.filter(x=>x.status==="warning"||x.status==="error").length} incid.</span> ⌄</button>
+                {(()=>{const ind=agendaIndicator(agendaSteps, status, mode==="real"); return <button aria-expanded={expanded==="agenda"} title={ind.text} onClick={()=>setExpanded(expanded==="agenda"?null:"agenda")}>Línea de tiempo <span className={"state-dot "+ind.cls} role="img" aria-label={ind.text}/> ⌄</button>;})()}
                 <button aria-expanded={expanded==="settings"} onClick={()=>setExpanded(expanded==="settings"?null:"settings")}>Parámetros ⌄</button>
                 <button aria-expanded={expanded==="strategy"} onClick={()=>setExpanded(expanded==="strategy"?null:"strategy")}>Estrategia ⌄</button>
                 <button aria-expanded={expanded==="news"} onClick={()=>setExpanded(expanded==="news"?null:"news")}>Grafo de noticias <span className={"state-dot "+newsIndicator(status.news).cls} title={newsIndicator(status.news).text} role="img" aria-label={newsIndicator(status.news).text}/> ⌄</button>

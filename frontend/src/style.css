@@ -1063,3 +1063,4 @@ body {
 #bkr .veto-box b.neg { color:var(--red); }
 #bkr .engine-box { display:flex; gap:8px; align-items:baseline; margin:0 14px 14px; padding:8px 12px; border-radius:8px; background:var(--paper); border:1px solid var(--edge); font-size:13px; color:var(--mut); }
 #bkr .engine-box b { color:var(--ink); }
+#bkr .state-dot.error { background:var(--red); }
