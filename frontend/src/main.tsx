@@ -1317,11 +1317,10 @@ function NewsPanel({status, refresh, openSettings}: {status:Status; refresh:()=>
       </div>
       <div className="news-actions">
         {g && <button type="button" className="btn-ghost" onClick={()=>void download()} title="Grafo completo y resumen de completitud, sin claves">Descargar JSON</button>}
-        {status.news.canManage&&status.news.configured&&<button type="button" className="btn-ghost" onClick={openSettings} title="Parámetros › Sistema › Inteligencia artificial">Configurar IA</button>}
         {status.news.canManage&&status.news.configured&&<button type="button" className="btn-primary" disabled={running} onClick={()=>void submit()}>{running ? <Spinner label="Consultando…"/> : g?"Actualizar grafo":"Generar grafo"}</button>}
       </div>
     </header>
-    {status.news.canManage&&!status.news.configured&&<div className="ai-empty"><p>Configurá la IA en Parámetros para obtener noticias reales.</p><button type="button" className="btn-primary" onClick={openSettings}>Configurar IA</button></div>}
+    {status.news.canManage&&!status.news.configured&&<div className="ai-empty"><p>Configurá la IA en Parámetros para obtener noticias reales.</p><button type="button" className="btn-primary" onClick={openSettings}>Ir a Parámetros</button></div>}
     {running && <div className="news-progress" role="status" aria-live="polite">
       <div><b>{progress.stage}</b><span>Etapa {Math.min(progress.completed+1,progress.total)} de {progress.total}</span></div>
       <progress aria-label="Etapas completadas del grafo" max={progress.total} value={progress.completed}/>
