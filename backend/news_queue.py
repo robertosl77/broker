@@ -72,3 +72,45 @@ def fail(db, task, now, retry_at, error):
             tasks.c.claim == task["claim"],
         ).values(status="failed", claim=None, claimed_at=None,
                  retry_at=retry_at, error=error)).rowcount == 1
+
+
+def plan_historical(db, account, scopes, start, end, window_ms):
+    """Planificar los ámbitos solicitados, descontando ventanas ya registradas.
+
+    El llamador proporciona el corte inicial de doce meses y la granularidad.
+    Los intervalos son semiabiertos [inicio, fin); no certifican cobertura.
+    """
+    if start >= end or window_ms <= 0:
+        raise ValueError("Intervalo de investigación inválido")
+    created = 0
+    with exclusive(db, account) as (c, _):
+        insert = sqlite_insert if c.dialect.name == "sqlite" else pg_insert
+        for kind, key in sorted(set(scopes)):
+            if not kind or not key:
+                raise ValueError("Ámbito vacío")
+            existing = c.execute(sa.select(
+                tasks.c.window_start, tasks.c.window_end,
+            ).where(
+                tasks.c.account_id == account, tasks.c.flow == "historical",
+                tasks.c.scope_kind == kind, tasks.c.scope_key == key,
+                tasks.c.window_end > start, tasks.c.window_start < end,
+            ).order_by(tasks.c.window_start)).all()
+            gaps = []
+            cursor = start
+            for left, right in existing:
+                if left > cursor:
+                    gaps.append((cursor, min(left, end)))
+                cursor = max(cursor, right)
+            if cursor < end:
+                gaps.append((cursor, end))
+            for left, right in gaps:
+                while left < right:
+                    stop = min(left + window_ms, right)
+                    created += c.execute(insert(tasks).values(
+                        account_id=account, flow="historical", scope_kind=kind,
+                        scope_key=key, window_start=left, window_end=stop,
+                    ).on_conflict_do_nothing(
+                        index_elements=[tasks.c[k] for k in KEYS]
+                    )).rowcount
+                    left = stop
+    return created
