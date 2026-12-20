@@ -127,17 +127,25 @@ def test_history_runs_most_recent_window_first_for_every_instrument(setup):
     assert view["missing"] == [] and not view["requiresConfirmation"]
 
 
-def test_current_news_do_not_wait_for_history_and_queue_is_kept(setup):
+def test_incremental_waits_for_complete_history_and_does_not_accumulate(setup):
     db, account, provider, _ = setup
     at = now(16, 10, 0)
-    cycle(db, account, at)
-    assert cycle(db, account, at + timedelta(minutes=30)) == "historical"  # aún no vence
-    assert flows(db, account)["incremental"]["planned"] == 0
-    assert cycle(db, account, at + timedelta(minutes=61)) == "incremental"
-    state = flows(db, account)
-    assert state["incremental"]["planned"] == 5 and state["incremental"]["completed"] == 1
-    assert state["historical"]["planned"] == 65 and state["historical"]["completed"] == 2
+    for i in range(5):
+        assert cycle(db, account, at + timedelta(minutes=61*i),
+                     history_ms=30*DAY) == "historical"
+        assert flows(db, account)["incremental"]["planned"] == 0
+    assert flows(db, account)["historical"]["completed"] == 5
+    assert cycle(db, account, at + timedelta(minutes=245)) == "incremental"
+    assert flows(db, account)["incremental"]["planned"] == 5
+    # Otra hora vence mientras continúa el mismo lote: no se acumula otra ronda.
+    assert cycle(db, account, at + timedelta(minutes=306)) == "incremental"
+    assert flows(db, account)["incremental"]["planned"] == 5
+    assert flows(db, account)["incremental"]["completed"] == 2
     assert '"flow": "incremental"' in provider.prompts[-1]
+    for i in range(3):
+        assert cycle(db, account, at + timedelta(minutes=307+i)) == "incremental"
+    assert cycle(db, account, at + timedelta(minutes=310)) == "incremental"
+    assert flows(db, account)["incremental"]["planned"] == 10
 
 
 def test_quota_failure_leaves_gap_and_resumes_the_same_task(setup):
@@ -212,33 +220,34 @@ def test_accounts_do_not_share_queue_or_graph(setup):
         assert news.graph(c, account) is not None
 
 
-def test_weekend_interval_is_recovered_on_first_business_window(setup):
+def test_weekend_and_holiday_run_inside_daily_window_only(setup, monkeypatch):
     db, account, provider, _ = setup
+    monkeypatch.setattr(news, "MARKET_CALENDAR", lambda day: False)
     friday = now(18, 17, 0)
-    cycle(db, account, friday, incremental_allowed=True)
+    for _ in range(5):
+        assert cycle(db, account, friday, history_ms=30*DAY) == "historical"
+    assert flows(db, account)["incremental"]["planned"] == 0
     saturday = now(19, 12, 0)
-    # Sábado: se planifican los intervalos pero no se ejecutan novedades.
-    assert cycle(db, account, saturday, incremental_allowed=False) == "historical"
-    assert flows(db, account)["incremental"]["completed"] == 0
+    for _ in range(5):
+        assert news.run_due(db, account, saturday) == "incremental"
+    assert flows(db, account)["incremental"]["completed"] == 5
+    calls = len(provider.prompts)
+    assert news.run_due(db, account, now(19, 20, 0)) is None
+    assert len(provider.prompts) == calls
     assert flows(db, account)["incremental"]["planned"] == 5
-    monday = datetime(2026, 12, 21, 9, 35, tzinfo=ZONE)
-    assert news.run_due(db, account, monday) == "incremental"
+    sunday = now(20, 9, 30)
+    assert news.run_due(db, account, sunday) == "incremental"
     with db.connect() as c:
-        done = c.execute(news_research_tasks.select().where(
-            news_research_tasks.c.flow == "incremental",
-            news_research_tasks.c.status == "completed")).mappings().all()
         windows = c.execute(sa.select(
             news_research_tasks.c.window_start, news_research_tasks.c.window_end,
         ).where(
             news_research_tasks.c.flow == "incremental",
             news_research_tasks.c.scope_key == "EDN",
         ).order_by(news_research_tasks.c.window_start)).all()
-    # Se retoma primero el intervalo más antiguo, que arranca en el último corte.
-    assert len(done) == 1 and done[0]["window_start"] == int(friday.timestamp() * 1000)
-    # Sábado y domingo quedan planificados sin huecos hasta el lunes.
-    assert windows[0][0] == done[0]["window_start"]
-    assert all(a[1] == b[0] for a, b in zip(windows, windows[1:], strict=False))
-    assert windows[-1][1] >= int(datetime(2026, 12, 21, 9, 35, tzinfo=ZONE).timestamp() * 1000) - 1
+    assert len(windows) == 2
+    assert windows[0][0] == int(friday.timestamp() * 1000)
+    assert windows[0][1] == windows[1][0]
+    assert windows[1][1] == int(sunday.timestamp() * 1000)
 
 
 def test_run_due_respects_provider_pacing_and_requires_configuration(setup, monkeypatch):
@@ -340,9 +349,10 @@ def test_old_fact_is_kept_when_new_information_arrives(setup):
     assert {n["detail"] for n in json.loads(first)["nodes"]} >= {"Hecho de prueba"}
 
 
-def test_agenda_never_reports_ok_without_real_coverage(setup):
+def test_agenda_never_reports_ok_without_real_coverage(setup, monkeypatch):
     db, account, provider, _ = setup
     at = datetime.now(ZONE)
+    monkeypatch.setattr(news, "research_universe", lambda: ([], ["EDN"]))
     with db.connect() as c:
         assert news.news_step(c, account, at)["status"] == "pending"
     provider.error = NewsError("Sin conexión", "network")
@@ -387,23 +397,104 @@ def test_incremental_frequency_is_configurable_by_admin_only(setup, monkeypatch)
     monkeypatch.setenv("BROKER_AI_ADMIN_EMAILS", "approved@example.test")
     assert news.set_incremental_minutes(db, account, 30) == 30
     at = now(16, 10, 0)
-    cycle(db, account, at)
-    # Con 30 minutos el incremental se planifica antes que con el valor inicial.
+    for _ in range(5):
+        cycle(db, account, at, history_ms=30*DAY)
+    # Con 30 minutos el incremental se habilita antes que con el valor inicial.
     assert cycle(db, account, at + timedelta(minutes=31)) == "incremental"
     with db.connect() as c:
         assert news.schedule_state(c, account, at)["incrementalMinutes"] == 30
 
 
-def test_schedule_shows_next_planning_and_next_execution(setup):
+def test_schedule_waits_for_history_then_reports_next_daily_update(setup):
     db, account, provider, _ = setup
     friday = now(18, 20, 0)
-    cycle(db, account, friday)
+    cycle(db, account, friday, history_ms=30*DAY)
     with db.connect() as c:
         view = news.schedule_state(c, account, friday)
-    assert not view["agenda"] and "histórica sigue avanzando" in view["reason"]
+    assert not view["agenda"] and "completar el histórico" in view["reason"]
+    assert view["nextExecution"] is None
+    for _ in range(4):
+        cycle(db, account, friday, history_ms=30*DAY)
+    with db.connect() as c:
+        view = news.schedule_state(c, account, friday)
     start = datetime.fromtimestamp(view["nextExecution"] / 1000, ZONE)
-    assert start.weekday() == 0 and (start.hour, start.minute) == (9, 30)
-    assert view["nextPlanning"] == int(friday.timestamp() * 1000) + 60 * 60_000
+    assert start.weekday() == 5 and (start.hour, start.minute) == (9, 30)
+
+
+def test_daily_hours_settings_permissions_and_midnight(setup, monkeypatch):
+    db, account, provider, api = setup
+    keys = ("noticias.hora_inicio_incremental", "noticias.hora_fin_incremental")
+    with db.connect() as c:
+        assert news.news_window(c) == (news.clock_time(9, 30), news.clock_time(16, 30))
+    def save(key, value):
+        return api.post("/api/settings", json={"key": key, "value": value})
+    monkeypatch.setenv("BROKER_AI_ADMIN_EMAILS", "nobody@example.test")
+    assert save(keys[0], "20:00").status_code == 403
+    monkeypatch.setenv("BROKER_AI_ADMIN_EMAILS", "approved@example.test")
+    for invalid in ("24:00", "9:00", "12:60", "", None, 900):
+        assert save(keys[0], invalid).status_code == 400
+    assert save(keys[0], "20:00").status_code == 200
+    assert save(keys[1], "02:00").status_code == 200
+    with db.connect() as c:
+        start, end = news.news_window(c)
+    assert news.in_agenda(now(19, 20, 0), start, end)
+    assert news.in_agenda(now(20, 1, 59), start, end)
+    assert not news.in_agenda(now(20, 2, 0), start, end)
+    assert news.next_agenda(now(20, 2, 0), start, end) == now(20, 20, 0)
+    for _ in range(5):
+        assert cycle(db, account, now(19, 10, 0), history_ms=30*DAY) == "historical"
+    assert news.run_due(db, account, now(19, 19, 59)) is None
+    assert news.run_due(db, account, now(19, 20, 0)) == "incremental"
+    assert save(keys[1], "20:00").status_code == 200
+    with db.connect() as c:
+        start, end = news.news_window(c)
+    assert news.in_agenda(now(20, 12, 0), start, end)
+
+
+def test_indicator_historical_complete_incremental_pending_or_running(setup):
+    db, account, provider, api = setup
+    at = now(16, 10, 0)
+    for _ in range(65):
+        assert cycle(db, account, at) == "historical"
+    # Reproduce la situación de una base anterior: lote incremental pendiente.
+    from backend.news_queue import plan_due_incremental
+    from backend.store import news_platform
+    import time
+    next_at = at + timedelta(hours=7)
+    for hour in range(1, 8):
+        cut = int((at + timedelta(hours=hour)).timestamp()*1000)
+        plan_due_incremental(db, account, news.research_scopes(), cut, 60*60_000, 30*DAY)
+    # El estado se consulta dentro de horario, con 35 pendientes de la versión anterior.
+    next_at = now(17, 10, 0)
+    with db.connect() as c:
+        v = news.public_state(c, account, next_at)
+        assert v["research"]["flows"]["historical"]["completed"] == 65
+        assert v["research"]["flows"]["incremental"]["completed"] == 0
+        assert v["research"]["flows"]["incremental"]["planned"] == 35
+        assert v["activity"] == {"status":"warning", "detail":"Actualización incremental pendiente."}
+        assert news.news_step(c, account, next_at)["status"] == "warning"
+    epoch = time.time_ns()//1_000_000
+    with db.begin() as c:
+        c.execute(news_research_tasks.update().where(
+            news_research_tasks.c.flow=="incremental").values(status="running", claimed_at=epoch))
+        c.execute(news_platform.update().values(status="running", at=epoch))
+    with db.connect() as c:
+        v = news.public_state(c, account, next_at)
+        assert v["activity"] == {"status":"running", "detail":"Obteniendo noticias incrementales en segundo plano."}
+        assert news.real_agenda(c, account, next_at, view=v)[0]["status"] == "running"
+    # Una tarea abandonada no se considera una consulta viva, incluso si otro
+    # proceso tiene el bloqueo central.
+    with db.begin() as c:
+        c.execute(news_research_tasks.update().where(
+            news_research_tasks.c.flow=="incremental").values(claimed_at=1))
+    with db.connect() as c:
+        assert news.public_state(c, account, next_at)["activity"]["status"] != "running"
+    with db.begin() as c:
+        c.execute(news_platform.update().values(status="ok"))
+        c.execute(news_research_tasks.update().where(
+            news_research_tasks.c.flow=="incremental").values(status="pending"))
+    with db.connect() as c:
+        assert news.public_state(c, account, now(16, 20, 0))["activity"]["status"] == "pending"
 
 
 def test_settings_endpoint_requires_admin_and_validates_range(setup, monkeypatch):

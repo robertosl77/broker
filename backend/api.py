@@ -271,9 +271,9 @@ def create_app(db=None, verifier=verify):
             run = active_run(c, account_id)
             simulated = virtual_now(run, now) if run else None
             schedule = agenda(c, run, simulated)
-            schedule[0] = news.news_step(c, account_id, simulated, run)
-            real_schedule = news.real_agenda(c, account_id, now)
-            news_state = news.public_state(c, account_id)
+            news_state = news.public_state(c, account_id, now)
+            schedule[0] = news.news_step(c, account_id, now, view=news_state)
+            real_schedule = news.real_agenda(c, account_id, now, view=news_state)
             if run:
                 stamps = c.scalars(
                     sa.select(sim_cuts.c.stamp)

@@ -379,7 +379,7 @@ def test_virtual_clock_weekend_and_progress(api, db):
     current = api.get("/api/status").json()
     assert current["simulation"]["runId"] == run["id"]
     graph = current["agenda"][0]
-    assert graph["status"] == "warning" and graph["actual"] is None
+    assert graph["status"] == "pending" and graph["actual"] is None
     assert "sin configurar" in graph["detail"]
     assert current["news"]["graph"] is None
     assert current["agenda"][1]["status"] == "pending"

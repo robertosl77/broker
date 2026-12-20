@@ -33,7 +33,11 @@ DEFINITIONS = [
      "ESTIMADO (decisión 79). Al abrir el mercado no hay historia del día: hasta que pase este tiempo los cortes solo observan. Con 10 minutos el primer corte con decisiones es el de las 10:40."),
     # Noticias (decisión 81): antes se configuraban dentro del grafo de noticias
     ("noticias.frecuencia_incremental_min", "Frecuencia de la actualización incremental", "minutos", "range:5:1440", 60,
-     "Cada cuánto se planifica la búsqueda de noticias nuevas, con la bolsa activa y en días hábiles (entre 5 y 1440)."),
+     "Cada cuánto se buscan noticias nuevas, una vez terminado el histórico y dentro del horario configurado (todos los días; entre 5 y 1440)."),
+    ("noticias.hora_inicio_incremental", "Desde", "hora ART", "time", "09:30",
+     "Inicio diario de la actualización incremental, incluidos fines de semana y feriados. Si ambas horas son iguales, funciona las 24 horas."),
+    ("noticias.hora_fin_incremental", "Hasta", "hora ART", "time", "16:30",
+     "Fin diario de la actualización incremental (no inicia consultas nuevas a partir de esta hora). Si es anterior al inicio, el rango atraviesa la medianoche."),
     ("noticias.si_faltan", "Si faltan noticias del día anterior", "preguntar / esperar / operar", "choice:preguntar|esperar|operar", "preguntar",
      "«preguntar»: Broker no opera y te pide confirmar cada jornada (I-040). «esperar»: no opera hasta que termine la carga, sin preguntar. «operar»: opera con las noticias disponibles, sin preguntar."),
     # Ollama (decisión 75, #55): dirección y modelo configurables para pasar de la PC a la VM sin tocar código
@@ -61,6 +65,10 @@ def scope(key):
 
 
 def _coerce(kind, value):
+    if kind == "time":
+        if not isinstance(value, str) or not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", value):
+            raise ValueError("Se esperaba una hora válida en formato HH:MM (00:00 a 23:59).")
+        return value
     if value is None:
         return None
     if kind == "bool":

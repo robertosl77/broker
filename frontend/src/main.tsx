@@ -100,8 +100,8 @@ type ResearchFlow = {planned:number; completed:number; remaining:number; percent
 type ResearchScope = ResearchFlow & {scopeKind:string; scopeKey:string; flow:string};
 type StartupGap = {scopeKind:string; scopeKey:string; start:number; end:number};
 type NewsStartup = {status:string; sessionDay:string; authorized:boolean; requiresConfirmation:boolean; decision:string|null; manualPaused:boolean; newsGateOpen:boolean; missing:StartupGap[]; policy?:"preguntar"|"esperar"|"operar"};
-type NewsSchedule = {incrementalMinutes:number; minMinutes:number; maxMinutes:number; agenda:boolean; agendaWindow:string; nextPlanning:number|null; nextExecution:number|null; reason:string|null};
-type NewsState = {schedule?:NewsSchedule; startup?:NewsStartup; research?:{flows:Record<string,ResearchFlow>; scopes?:ResearchScope[]};progress?:NewsProgress|null; canManage:boolean;configured:boolean; graph:NewsGraph|null; status:string; detail:string};
+type NewsSchedule = {incrementalMinutes:number; minMinutes:number; maxMinutes:number; agenda:boolean; agendaWindow:string; nextExecution:number|null; reason:string|null};
+type NewsState = {activity?:{status:string;detail:string};schedule?:NewsSchedule; startup?:NewsStartup; research?:{flows:Record<string,ResearchFlow>; scopes?:ResearchScope[]};progress?:NewsProgress|null; canManage:boolean;configured:boolean; graph:NewsGraph|null; status:string; detail:string};
 type Status = {
   realEpoch:number;
   realAgenda:AgendaStep[];
@@ -992,17 +992,10 @@ function ConnectionsManager({context, refresh, close}:{context:string;refresh:()
   </section>;
 }
 function newsIndicator(news:NewsState): {cls:string; text:string} {
-  const flows = Object.values(news.research?.flows||{});
-  const failed = flows.reduce((n,f)=>n+(f.failed||0),0);
-  const loading = !!news.configured && flows.some(f=>f.planned>f.completed);
-  const st = news.startup;
-  if(!news.configured) return {cls:"", text:"IA de noticias sin configurar."};  // gris: inactivo (decisión 95)
-  if(st && st.status!=="complete") return {cls:"incident", text: st.authorized ? "Se opera con noticias incompletas." : "Faltan las noticias del día anterior: hay una respuesta pendiente."};
-  if(news.status==="warning") return {cls:"incident", text:news.detail};
-  if(failed) return {cls:"incident", text:failed+" tarea(s) de investigación fallaron y se reintentan."};
-  if(loading) return {cls:"working", text:"Obteniendo noticias históricas en segundo plano."};
-  if(news.status==="ok") return {cls:"connected", text:"Noticias al día."};
-  return {cls:"", text:"Sin información de noticias todavía."};
+  const activity = news.activity;
+  if(!news.configured) return {cls:"", text:"IA de noticias sin configurar."};
+  if(activity) return {cls:activity.status==="running"?"working":activity.status==="warning"?"incident":activity.status==="ok"?"connected":"", text:activity.detail};
+  return {cls:"", text:news.detail};
 }
 const newsKinds: Record<string, {label:string; className:string}> = {
   empresa:{label:"Empresa",className:"empresa"},
@@ -1018,7 +1011,7 @@ function FlowDetails({flow, news, bar=true}: {flow:"historical"|"incremental"; n
   const r=news.research?.flows[flow];
   if(!r) return null;
   return <details>
-    <summary>{flow==="historical"?"Carga histórica":"Actualización incremental"}: {r.planned ? r.completed+" de "+r.planned+" tareas" : (flow==="incremental"&&news.schedule?.nextPlanning ? "se planifica "+artDate(news.schedule.nextPlanning)+" ART" : "aún sin tareas")}</summary>
+    <summary>{flow==="historical"?"Carga histórica":"Actualización incremental"}: {r.planned ? r.completed+" de "+r.planned+" tareas" : (flow==="incremental"&&news.schedule?.nextExecution ? "próxima actualización "+artDate(news.schedule.nextExecution)+" ART" : "aún sin tareas")}</summary>
     {bar && r.planned>0 && <progress aria-label="Tareas completadas" max={r.planned} value={r.completed}/>}
     <p className="sub">Avance de tareas registradas; no acredita cobertura total del universo. {r.lastSuccessfulAt ? "Última cobertura exitosa: "+artDate(r.lastSuccessfulAt)+" ART." : "Sin cobertura exitosa todavía."}{r.failed ? " Fallidas: "+r.failed+"." : ""}</p>
     <ul className="news-scopes">{(news.research!.scopes||[]).filter(sc=>sc.flow===flow).map(sc=><li key={sc.scopeKind+sc.scopeKey}>{sc.scopeKey}: {sc.completed} de {sc.planned}{sc.latestCoveredEnd ? " · cubierto hasta "+artDate(sc.latestCoveredEnd)+" ART" : " · sin cobertura"}</li>)}</ul>
@@ -1044,14 +1037,14 @@ function StartupNotice({startup, news, context, refresh}: {startup:NewsStartup; 
   const hist = news.research?.flows.historical;
   const loading = !!news.configured && !!hist && hist.planned>hist.completed;
   const title = startup.authorized ? "Jornada "+startup.sessionDay+": se opera con noticias incompletas"
-    : loading ? "Se están obteniendo las noticias del día anterior" : "Faltan las noticias del día anterior";
+    : news.activity?.status==="running" ? "Se están obteniendo las noticias del día anterior" : "Faltan las noticias del día anterior";
   return <div className={"news-startup "+(startup.authorized?"accepted":"")} role="alert">
     <b>{title}</b>
     <p>{startup.authorized
       ? "Sin cobertura verificada en "+scopes.length+" instrumento(s): "+(scopes.join(", ")||"universo desconocido")+". La respuesta vale solo para esta jornada y este faltante; se revalida si se recupera la cobertura."
       : loading
-        ? "El proceso corre solo y ya está buscando las noticias de "+scopes.length+" instrumento(s): "+scopes.join(", ")+". Mientras no terminen, Broker no opera. Cuando terminen, se habilita solo."
-        : "Sin cobertura verificada en "+scopes.length+" instrumento(s): "+(scopes.join(", ")||"universo desconocido")+". No hay una carga en marcha que lo resuelva. Broker no opera mientras falten."}</p>
+        ? "La investigación automática tiene pendientes las noticias de "+scopes.length+" instrumento(s): "+scopes.join(", ")+". Mientras no terminen, Broker no opera. Cuando terminen, se habilita solo."
+        : "Sin cobertura verificada en "+scopes.length+" instrumento(s): "+(scopes.join(", ")||"universo desconocido")+". Broker no opera mientras falten. La actualización automática se realiza según el horario configurado."}</p>
     <ul>{gaps.map((g,i)=><li key={i}>{artDate(g.start)} – {artDate(g.end)} ART · {g.keys.join(", ")}</li>)}</ul>
     {hist?.planned ? <>
       <progress aria-label="Avance de la carga histórica" max={hist.planned} value={hist.completed}/>
@@ -1075,9 +1068,8 @@ function StartupNotice({startup, news, context, refresh}: {startup:NewsStartup; 
 function ScheduleInfo({schedule}: {schedule:NewsSchedule}) {
   // La frecuencia se edita en Parámetros › Noticias (decisión 81); acá solo se informa.
   return <dl className="facts">
-    <dt>Frecuencia</dt><dd>cada {schedule.incrementalMinutes} min, con la bolsa activa ({schedule.agendaWindow}, días hábiles)</dd>
-    <dt>Próxima planificación</dt><dd>{schedule.nextPlanning ? artDate(schedule.nextPlanning)+" ART" : "al incorporar instrumentos"}</dd>
-    <dt>Próxima ejecución</dt><dd>{schedule.nextExecution ? artDate(schedule.nextExecution)+" ART" : "sin fecha hábil próxima"}</dd>
+    <dt>Frecuencia</dt><dd>cada {schedule.incrementalMinutes} min, todos los días ({schedule.agendaWindow} ART)</dd>
+    <dt>Próxima actualización</dt><dd>{schedule.nextExecution ? artDate(schedule.nextExecution)+" ART" : "Aún no habilitada"}</dd>
     {schedule.reason && <><dt>Nota</dt><dd className="sub">{schedule.reason}</dd></>}
   </dl>;
 }
@@ -1092,10 +1084,10 @@ function SettingRow({item, admin, context, onSaved}: {item:SettingItem; admin:bo
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(()=>setText(show(item.value)),[item.value]);
-  const textual = item.type==="url" || item.type==="model" || item.type.startsWith("choice:");
+  const textual = item.type==="url" || item.type==="model" || item.type==="time" || item.type.startsWith("choice:");
   const parsed = (): number|boolean|string|null|undefined => {
     if (item.type==="bool") return text==="si" ? true : text==="no" ? false : undefined;
-    if (text.trim()==="") return null;
+    if (text.trim()==="") return item.type==="time" ? undefined : null;
     if (textual) return text.trim();
     const n = Number(text.replace(",","."));
     return Number.isFinite(n) ? n : undefined;
@@ -1111,7 +1103,7 @@ function SettingRow({item, admin, context, onSaved}: {item:SettingItem; admin:bo
     ? <select value={text} disabled={!admin} onChange={e=>setText(e.target.value)}><option value="si">Sí</option><option value="no">No</option></select>
     : item.type.startsWith("choice:")
     ? <select value={text} disabled={!admin} onChange={e=>setText(e.target.value)}>{item.type.slice(7).split("|").map(o=><option key={o} value={o}>{o}</option>)}</select>
-    : <input id={"set-"+item.key} className={textual?"wide":""} value={text} inputMode={textual ? "text" : "decimal"} disabled={!admin} placeholder="sin definir" onChange={e=>setText(e.target.value)}/>;
+    : <input id={"set-"+item.key} type={item.type==="time"?"time":"text"} className={textual?"wide":""} value={text} inputMode={textual ? "text" : "decimal"} disabled={!admin} placeholder="sin definir" onChange={e=>setText(e.target.value)}/>;
   const estimated = /ESTIMADO/.test(item.help);
   return <li className="setting-card">
     <div className="setting-head">
@@ -1307,6 +1299,7 @@ function NewsPanel({status, refresh}: {status:Status; refresh:()=>Promise<void>}
       <small>{title}</small>
       <b>{r?.planned ? r.completed+" de "+r.planned : "0"}</b>
       {r?.planned ? <progress max={r.planned} value={r.completed} aria-label={title}/> : <span className="sub">{key==="incremental"&&status.news.schedule?.nextExecution ? "Próxima: "+artDate(status.news.schedule.nextExecution) : "Sin tareas"}</span>}
+      {key==="incremental" && !!r?.remaining && !status.news.schedule?.agenda && status.news.schedule?.nextExecution && <span className="sub">Se retoma: {artDate(status.news.schedule.nextExecution)} ART</span>}
       {r?.failed ? <span className="pill bad">{r.failed} fallidas</span> : null}
     </div>;
   };
