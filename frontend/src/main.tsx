@@ -1141,7 +1141,8 @@ const SETTING_GROUPS: {title:string; hint:string; match:(k:string)=>boolean}[] =
 function aiVisible(items:SettingItem[]) {
   const motors = items.filter(i=>i.key==="nivel2.interprete"||i.key==="nivel3.proponente").map(i=>String(i.value));
   const ollama = motors.includes("ollama"), gemini = motors.includes("gemini");
-  return {motors, ollama, gemini, shown: items.filter(i=>!i.key.startsWith("ollama.") || ollama)};
+  const levels = (m:string) => ["nivel 2","nivel 3"].filter((_,k)=>motors[k]===m).join(" y ");
+  return {motors, ollama, gemini, levels, shown: items.filter(i=>!i.key.startsWith("ollama.") || ollama)};
 }
 function SettingGroup({title, hint, items: all, context, onSaved, open, owner=false}: {title:string; hint:string; items:SettingItem[]; context:string; onSaved:(items:SettingItem[])=>void; open:boolean; owner?:boolean}) {
   const ai = title === AI_TITLE ? aiVisible(all) : null;
@@ -1159,8 +1160,8 @@ function SettingGroup({title, hint, items: all, context, onSaved, open, owner=fa
     </summary>
     {ai ? <>
       <ul className="card-grid">{items.filter(i=>!i.key.startsWith("ollama.")).map(i=><SettingRow key={i.key} item={i} admin={true} context={context} onSaved={onSaved}/>)}</ul>
-      {ai.gemini && <div className="engine-box"><b>Gemini</b><span>Usa la conexión de IA del dueño, configurada en «Grafo de noticias» (clave y modelo). Comparte la cuota con las noticias.</span></div>}
-      {ai.ollama && <div className="engine-box"><b>Ollama</b><span>Modelo local en esta PC o en la VM.</span></div>}
+      {ai.gemini && <div className="engine-box"><b>Gemini · {ai.levels("gemini")}</b><span>Usa la conexión de IA del dueño, configurada en «Grafo de noticias» (clave y modelo). Comparte la cuota con las noticias.</span></div>}
+      {ai.ollama && <div className="engine-box"><b>Ollama · {ai.levels("ollama")}</b><span>Modelo local en esta PC o en la VM.</span></div>}
       {ai.ollama && <ul className="card-grid">{items.filter(i=>i.key.startsWith("ollama.")).map(i=><SettingRow key={i.key} item={i} admin={true} context={context} onSaved={onSaved}/>)}</ul>}
       {ai.motors.every(m=>m==="prueba") && <div className="engine-box"><b>Prueba</b><span>Sin IA: Python con reglas fijas. Sirve para probar el recorrido; no estima objetivos reales.</span></div>}
     </> : <ul className="card-grid">{items.map(i=><SettingRow key={i.key} item={i} admin={true} context={context} onSaved={onSaved}/>)}</ul>}
