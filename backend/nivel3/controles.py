@@ -23,7 +23,7 @@ def controlar(propuesta, contexto, config):
         return _veto("PARAMETRO_NO_DEFINIDO", "Falta definir en la aplicación: " + ", ".join(faltan) + ".")
     c_compra, c_venta = (config[k] for k in REQUERIDOS)
     delta_unidad = contexto.get("delta_por_unidad")
-    precio, objetivo = propuesta["precio"], contexto["objetivo"]
+    precio, objetivo = propuesta["precio"], contexto.get("objetivo")
     propuesta_cant = propuesta["cantidad"]
     if propuesta_cant <= 0:
         return _veto("CANTIDAD_INVALIDA", "La cantidad propuesta debe ser mayor que cero.")
@@ -35,13 +35,16 @@ def controlar(propuesta, contexto, config):
             return _veto("CANTIDAD_INVALIDA", "La cantidad máxima configurada es cero.")
         monto = precio * cantidad
         costo_entrada = _costo(monto, c_compra)
-        costo_salida = _costo(objetivo * cantidad, c_venta)
-        neto = (objetivo - precio) * cantidad - costo_entrada - costo_salida
+        # objetivo = salida prevista por el nivel 2 (decisión 85); sin ella no se puede estimar la ganancia
+        costo_salida = None if objetivo is None else _costo(objetivo * cantidad, c_venta)
+        neto = None if objetivo is None else (objetivo - precio) * cantidad - costo_entrada - costo_salida
         calculos = {"monto": monto, "costo_compra": costo_entrada, "costo_venta_previsto": costo_salida,
                     "neto_esperado": neto, "delta_minimo": None if delta_unidad is None else delta_unidad * cantidad,
                     "saldo_disponible": contexto["saldo"]}
         if contexto["saldo"] < monto + costo_entrada:
             return _veto("SALDO_INSUFICIENTE", "El saldo disponible no alcanza para la compra y sus costos.", cantidad, calculos)
+        if delta_unidad is not None and neto is None:
+            return _veto("SIN_SALIDA_PREVISTA", "El nivel 2 no prevé un precio de salida: no se puede medir la ganancia mínima.", cantidad, calculos)
         if delta_unidad is not None and neto < delta_unidad * cantidad:
             return _veto("DELTA_INSUFICIENTE", "La ganancia neta esperada no alcanza el mínimo de la estrategia.", cantidad, calculos)
     else:

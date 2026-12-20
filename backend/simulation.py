@@ -186,7 +186,30 @@ def precalcular(db, account_id, stamp, run_id=None):
                          "instrumento": {"simbolo": asset["symbol"], "moneda": "ARS"}, "datos": datos,
                          "estrategia": estrategia}
             cache[proyector.clave(solicitud)] = proyector.calcular(solicitud, config)
+            if config.get("nivel3.proponente") == "ollama" and run_id:
+                _precalcular_nivel3(db, cache, solicitud, config, estrategia, stamp, run_id)
     return cache
+
+
+def _precalcular_nivel3(db, cache, solicitud, config, estrategia, stamp, run_id):
+    """Propuesta del nivel 3 con Ollama, también fuera de la transacción (decisión 85). Se calcula con la
+    cartera de ahora; el decisor la reutiliza solo si lotes y órdenes pendientes siguen iguales."""
+    from .intermediario import simulado
+    from .nivel2 import proyector
+    from .nivel3 import decisor
+    from .simulation_inputs import mercado_abierto
+    salida, motivo, _ = cache[proyector.clave(solicitud)]
+    if motivo or not salida or salida.get("estado") == "INDETERMINADO":
+        return  # sin proyección utilizable el decisor no llega a pedir propuesta
+    simbolo, intencion = solicitud["instrumento"]["simbolo"], solicitud["intencion"]
+    with db.connect() as c:
+        cartera = simulado.cartera(c, run_id, simbolo, config, mercado_abierto(stamp))
+    if intencion == "VENTA" and not cartera["lotes"]:
+        return  # el lote saldría de una compra que se ejecute en el corte: se decide en el momento
+    entrada = decisor.entrada_proponente(intencion, solicitud["instrumento"], solicitud["corte"], solicitud["datos"],
+                                         salida, cartera, estrategia, config)
+    propuesta, error = decisor.proponer("ollama", entrada)
+    cache[decisor.clave(simbolo, intencion, solicitud["corte"])] = (decisor.firma(cartera), propuesta, error)
 
 
 def cortes_omitidos(previo, stamp):

@@ -135,8 +135,10 @@ def test_ciclo_de_punta_a_punta_una_compra_por_corte_y_empresa(ctx, monkeypatch)
     def interprete(entrada):
         return {"estado": "COMPLETO", "motivo": None, "intencion": entrada["intencion"], "horizonte": entrada["horizonte"],
                 "escenarios": [{"id": "p", "principal": True, "direccion": "ALCISTA",
-                                "recorrido_temporal": [{"hora": entrada["corte"], "precio": entrada["ultimo"]["precio"], "tipo": "CORTE"}],
-                                "objetivo_precio": entrada["ultimo"]["precio"] * 2, "momento_objetivo": None,
+                                "recorrido_temporal": [{"hora": entrada["corte"], "precio": entrada["ultimo"]["precio"], "tipo": "CORTE"},
+                                                       {"hora": "2026-12-18T16:00:00-03:00", "precio": entrada["ultimo"]["precio"] * 2, "tipo": "EXTREMO"}],
+                                # COMPRA: el mínimo es el precio actual (compra inmediata); VENTA: el máximo, el doble
+                                "objetivo_precio": entrada["ultimo"]["precio"] * (1 if entrada["intencion"] == "COMPRA" else 2), "momento_objetivo": None,
                                 "incertidumbre": "x", "fundamentos": [], "invalidacion": [], "referencias_evidencia": []}]}
 
     monkeypatch.setitem(INTERPRETES, "prueba", (interprete, "t"))

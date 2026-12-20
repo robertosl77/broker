@@ -8,12 +8,41 @@ Estado de la decisión (se registran por separado, como piden las bases):
 Este nivel todavía no envía órdenes: no hay intermediario conectado."""
 
 from .. import central_log as log
-from ..nivel2.proyector import proyectar
+from ..nivel2.proyector import PRECALCULADAS, proyectar
 from ..strategies import label
 from . import controles
-from .proponente import PROPONENTES
+from .proponente import PROPONENTES, salida_prevista
+from .proponente import principal as escenario_principal
 
-PROPONENTE_ACTIVO = "prueba"  # pendiente (#38, #55): elegirlo desde la aplicación junto con Ollama
+PROPONENTE_ACTIVO = "prueba"  # valor por defecto; el vigente sale del parámetro `nivel3.proponente`
+
+
+def clave(simbolo, intencion, corte):
+    """Clave de una propuesta precalculada fuera de la transacción (misma idea que el nivel 2, decisión 77)."""
+    return ("nivel3", simbolo, intencion, corte)
+
+
+def firma(cartera):
+    """Lo que tiene que seguir igual para reutilizar una propuesta precalculada: lotes y órdenes pendientes.
+    El saldo puede cambiar (otra compra del corte lo reservó): eso lo vuelven a controlar los controles."""
+    return (tuple(sorted((str(x["id"]), x["cantidad"]) for x in cartera.get("lotes") or [])),
+            tuple(sorted(str(o.get("id")) for o in cartera.get("ordenes_pendientes") or [])))
+
+
+def entrada_proponente(intencion, instrumento, corte, datos, proyeccion, cartera, estrategia, config):
+    return {"intencion": intencion, "ultimo": (datos.get("ultimo") or {}).get("precio"), "proyeccion": proyeccion,
+            "lotes": cartera["lotes"], "salida_prevista": salida_prevista(escenario_principal(proyeccion)),
+            "cartera": cartera, "config": config, "estrategia": estrategia, "datos": datos, "corte": corte,
+            "instrumento": instrumento}
+
+
+def proponer(nombre, entrada):
+    """Llama al proponente sin tocar la base. Devuelve (propuesta, error o None)."""
+    funcion, _ = PROPONENTES[nombre]
+    try:
+        return funcion(entrada), None
+    except Exception as e:  # noqa: BLE001 - se informa como incidencia crítica (I-040)
+        return None, f"{type(e).__name__}: {e}"
 
 
 def _delta_por_unidad(estrategia):
@@ -23,8 +52,8 @@ def _delta_por_unidad(estrategia):
 
 def decidir(c, account_id, *, intencion, instrumento, corte, datos, cartera, estrategia, config,
             day, mode, proponente=None, intermediario=None, run_id=None):
-    nombre = proponente or PROPONENTE_ACTIVO
-    funcion, version = PROPONENTES[nombre]
+    nombre = proponente or config.get("nivel3.proponente") or PROPONENTE_ACTIVO
+    _, version = PROPONENTES[nombre]
     ident, ver = label(estrategia)
     simbolo = instrumento["simbolo"]
     base = {"intencion": intencion, "instrumento": simbolo, "corte": corte,
@@ -66,22 +95,30 @@ def decidir(c, account_id, *, intencion, instrumento, corte, datos, cartera, est
         base.update(estado="NO_EVALUABLE", motivo="El nivel 2 no pudo proyectar: " + (proy["motivo"] or "evidencia insuficiente."))
         return cerrar(base, proy)
     ultimo = (datos.get("ultimo") or {}).get("precio")
-    try:
-        propuesta = funcion({"intencion": intencion, "ultimo": ultimo, "proyeccion": proy, "lotes": cartera["lotes"]})
-    except Exception as e:  # el proponente falló: crítico, igual que el nivel 2 (I-040)
+    previa = (PRECALCULADAS.get() or {}).get(clave(simbolo, intencion, corte)) if not proponente else None
+    if previa and previa[0] == firma(cartera):
+        propuesta, error = previa[1], previa[2]
+    else:  # sin precálculo, o la cartera cambió durante el corte: se propone en el momento
+        propuesta, error = proponer(nombre, entrada_proponente(intencion, instrumento, corte, datos, proy, cartera,
+                                                               estrategia, config))
+    if error:  # el proponente falló o devolvió algo inadmisible: crítico, igual que el nivel 2 (I-040)
         incidencia = log.record(c, account_id, day=day, mode=mode, level="3", component="nivel3", kind=log.INCIDENCIA,
                                 cut=corte, symbol=simbolo, result="ERROR", code="PROPONENTE_FALLO", severity="CRITICA",
-                                reason=f"{type(e).__name__}: {e}", strategy=ident, strategy_version=ver,
+                                reason=error, strategy=ident, strategy_version=ver,
                                 origin_id=proy.get("registro_id"))
-        base.update(estado="INTERRUMPIDA", motivo=f"Falló el proponente: {type(e).__name__}: {e}", incidencia_id=incidencia)
+        base.update(estado="INTERRUMPIDA", motivo=f"Falló el proponente: {error}", incidencia_id=incidencia)
         return cerrar(base, proy)
     base["propuesta_original"] = propuesta
     if not propuesta.get("evaluable"):
         base.update(estado="NO_EVALUABLE", motivo=propuesta["motivo"])
         return cerrar(base, proy)
-    escenario = next(e for e in proy["escenarios"] if e["principal"])
+    escenario = escenario_principal(proy)
+    # decisión 85: el objetivo de COMPRA es el mínimo; la ganancia de una compra se mide contra la salida
+    # prevista (el mayor precio del recorrido del nivel 2), no contra ese mínimo
+    salida = escenario["objetivo_precio"] if intencion == "VENTA" else salida_prevista(escenario)
+    base["proyeccion"]["salida_prevista"] = salida if intencion == "COMPRA" else None
     veredicto = controles.controlar(
-        propuesta, {"objetivo": escenario["objetivo_precio"], "saldo": cartera["saldo_disponible"],
+        propuesta, {"objetivo": salida, "saldo": cartera["saldo_disponible"],
                     "lotes": cartera["lotes"], "delta_por_unidad": _delta_por_unidad(estrategia),
                     "mercado_abierto": cartera.get("mercado_abierto", True),
                     "ordenes_pendientes": cartera.get("ordenes_pendientes", [])}, config)

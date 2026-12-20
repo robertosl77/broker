@@ -30,12 +30,14 @@ def acc(db):
     return "acc1"
 
 
-def nivel2(monkeypatch, direccion="ALCISTA", objetivo=1100):
+def nivel2(monkeypatch, direccion="ALCISTA", objetivo=1100, salida=None):
+    """objetivo: mínimo (COMPRA) o máximo (VENTA) defendible; salida: el mayor precio del recorrido posterior."""
     def interprete(entrada):
         return {"estado": "COMPLETO", "motivo": None, "intencion": entrada["intencion"],
                 "horizonte": entrada["horizonte"], "escenarios": [{
                     "id": "principal", "principal": True, "direccion": direccion,
-                    "recorrido_temporal": [{"hora": entrada["corte"], "precio": entrada["ultimo"]["precio"], "tipo": "CORTE"}],
+                    "recorrido_temporal": [{"hora": entrada["corte"], "precio": entrada["ultimo"]["precio"], "tipo": "CORTE"},
+                                           {"hora": "2026-12-18T15:00:00-03:00", "precio": salida or objetivo, "tipo": "EXTREMO"}],
                     "objetivo_precio": objetivo, "momento_objetivo": None, "incertidumbre": "x",
                     "fundamentos": [], "invalidacion": [], "referencias_evidencia": []}]}
     monkeypatch.setitem(INTERPRETES, "prueba", (interprete, "t"))
@@ -56,7 +58,7 @@ def registro(db, acc, **filtros):
 
 
 def test_compra_viable_se_aprueba_y_queda_registrada_con_su_proyeccion(db, acc, monkeypatch):
-    nivel2(monkeypatch)
+    nivel2(monkeypatch, objetivo=1000, salida=1100)  # el precio (1000) ya está en el mínimo previsto
     r = decidir(db, acc, estrategia=con_delta())
     assert r["estado"] == "DECIDIDA" and r["accion"] == "COMPRAR" and r["validacion"] == "APROBADA"
     assert r["cantidad_validada"] == 1 and r["calculos"]["neto_esperado"] == 100 - 5 - 6 and r["vetos"] == []
@@ -76,13 +78,13 @@ def test_python_ajusta_el_exceso_de_cantidad_y_revalida(db, acc, monkeypatch):
 
 
 def test_veto_por_delta_saldo_o_parametro_no_definido_deja_esperar_y_conserva_la_propuesta(db, acc, monkeypatch):
-    nivel2(monkeypatch, objetivo=1010)
+    nivel2(monkeypatch, objetivo=1000, salida=1010)
     r = decidir(db, acc, estrategia=con_delta())
     assert r["accion"] == "ESPERAR" and r["validacion"] == "VETADA" and r["vetos"][0]["codigo"] == "DELTA_INSUFICIENTE"
     r = decidir(db, acc)  # Murphy no declara delta: no hay veto por ganancia mínima (I-034)
     assert r["accion"] == "COMPRAR" and r["validacion"] == "APROBADA"
     assert r["propuesta_original"]["accion"] == "COMPRAR" and r["estado"] == "DECIDIDA"
-    nivel2(monkeypatch)
+    nivel2(monkeypatch, objetivo=1000, salida=1100)
     r = decidir(db, acc, cartera={"saldo_disponible": 500, "lotes": []})
     assert r["vetos"][0]["codigo"] == "SALDO_INSUFICIENTE" and r["accion"] == "ESPERAR"
     r = decidir(db, acc, config={**CONFIG, "nivel3.comision_compra_pct": None})
@@ -135,7 +137,7 @@ def test_falla_del_nivel_2_o_del_proponente_interrumpe(db, acc, monkeypatch):
 
 
 def test_fuera_de_horario_y_orden_pendiente_vetan(db, acc, monkeypatch):
-    nivel2(monkeypatch)
+    nivel2(monkeypatch, objetivo=1000, salida=1100)
     r = decidir(db, acc, cartera={**CARTERA, "mercado_abierto": False})
     assert r["vetos"][0]["codigo"] == "FUERA_DE_HORARIO" and r["accion"] == "ESPERAR"
     pend = [{"id": 1, "lado": "COMPRA", "tipo": "PROGRAMADA", "cantidad": 1, "limite": 900}]

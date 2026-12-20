@@ -37,6 +37,8 @@ DEFINITIONS = [
     # Ollama (decisión 75, #55): dirección y modelo configurables para pasar de la PC a la VM sin tocar código
     ("nivel2.interprete", "Intérprete del nivel 2", "prueba / ollama", "choice:prueba|ollama", "prueba",
      "«prueba» no estima objetivos; «ollama» usa el modelo configurado abajo. Si Ollama falla, el corte se interrumpe (I-040)."),
+    ("nivel3.proponente", "Quién propone en el nivel 3", "prueba / ollama", "choice:prueba|ollama", "prueba",
+     "«prueba» es un proponente fijo de Python; «ollama» usa el mismo modelo que el nivel 2 para proponer comprar, vender o esperar (decisión 85). Python siempre controla y puede vetar. Si Ollama falla, el corte se interrumpe (I-040)."),
     ("ollama.url", "Dirección de Ollama", "URL", "url", "http://127.0.0.1:11434",
      "En la misma PC que Broker es http://127.0.0.1:11434. En la VM o en otro equipo, su dirección."),
     ("ollama.modelo", "Modelo de Ollama", "nombre", "model", None,
