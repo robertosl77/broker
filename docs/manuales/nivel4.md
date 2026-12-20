@@ -20,6 +20,7 @@ Con una rueda simulada iniciada, el panel ya no usa el escenario escrito a mano:
 
 - **Saldo, reservado, neto realizado, resultado abierto y gastos** salen del simulador. «Inicio» es el parámetro `simulador.capital_inicial`.
 - **Órdenes**: cada orden enviada, con su estado real (Pendiente, Parcial «x de y», Ejecutada, Vencida), su lote y el motivo del nivel 3.
+- **Resultado de la empresa**: debajo del nombre, el neto realizado (ventas ejecutadas, ya descontados los costos), el resultado abierto (lotes en cartera al último precio, antes de los costos de salida) y el total.
 - **Objetivos**: debajo del gráfico hay un objetivo por cada orden pendiente, con su lote («Objetivo V3 · $ …»): una compra pendiente como máximo por empresa y una venta por lote abierto. Al elegir uno (o la orden en la lista) se resalta su línea y las demás quedan tenues.
 - **Lotes numerados**: cada compra se marca C1, C2… dentro de la empresa y la venta de ese lote lleva el mismo número (V1…). Una línea punteada une la compra con su venta: verde con ganancia neta, roja con pérdida, gris si la venta no se ejecutó todavía (decisión 74).
 - **Gráfico**: sobre cada línea de corte aparece la decisión para la empresa elegida: **C** compra enviada, **V** venta enviada, **E** esperar, **?** no evaluable, **!** interrumpido. Al pasar el mouse se ven las dos intenciones del corte.

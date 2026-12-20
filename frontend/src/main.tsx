@@ -7,6 +7,8 @@ type Asset = {
   name: string;
   kind: string;
   lots: { id: string; cost: number; qty?: number; pair?: number | null }[];
+  realized?: number;
+  openResult?: number;
   prices: number[];
   preopen?: boolean;
   volume: number[];
@@ -284,6 +286,13 @@ function Chart({
           <h2>
             {a.name}　{money(v[v.length - 1])}
           </h2>
+          {a.realized !== undefined && (
+            <div className="sub company-result">
+              Neto realizado <b className={a.realized < 0 ? "neg" : "pos"}>{money(a.realized)}</b>
+              {" · "}Resultado abierto <b className={(a.openResult ?? 0) < 0 ? "neg" : "pos"}>{money(a.openResult ?? 0)}</b>
+              {" · "}Total <b className={a.realized + (a.openResult ?? 0) < 0 ? "neg" : "pos"}>{money(a.realized + (a.openResult ?? 0))}</b>
+            </div>
+          )}
         </div>
         <div className="tabs end">
           <button className={!year ? "on" : ""} onClick={() => setYear(false)}>

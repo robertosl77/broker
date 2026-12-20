@@ -56,13 +56,15 @@ def vista(c, run_id, config, data, decisiones):
     for o in ordenes:
         if o["side"] == "VENTA":
             ventas.setdefault(o["lot_id"], []).append(o)
-    realizado, neto_orden = 0, {}
+    realizado, neto_orden, realizado_simbolo = 0, {}, {}
     for lot in lotes:
         vendido = costo_lote[lot["id"]] - lot["cost_remaining"]  # costo de lo ya vendido
         cobrado = {o["id"]: sum(f["price"] * f["qty"] - f["fee"] for f in por_orden.get(o["id"], []))
                    for o in ventas.get(lot["id"], [])}
         total = sum(cobrado.values())
-        realizado += total - vendido if total else 0
+        neto_lote = total - vendido if total else 0
+        realizado += neto_lote
+        realizado_simbolo[lot["symbol"]] = realizado_simbolo.get(lot["symbol"], 0) + neto_lote
         unidades = {o["id"]: sum(f["qty"] for f in por_orden.get(o["id"], [])) for o in ventas.get(lot["id"], [])}
         vendidas = sum(unidades.values())
         for oid, monto in cobrado.items():
@@ -97,8 +99,10 @@ def vista(c, run_id, config, data, decisiones):
         held = [{"id": f"L{x['id']}", "cost": round(x["cost_remaining"] / x["qty_remaining"]), "qty": x["qty_remaining"],
                  "pair": numero.get(x["order_id"])}
                 for x in lotes if x["symbol"] == a["symbol"] and x["qty_remaining"] > 0]
-        abierto += sum((ultimo.get(a["symbol"], 0) - x["cost"]) * x["qty"] for x in held)
-        assets.append({**a, "lots": held})
+        abierto_simbolo = sum((ultimo.get(a["symbol"], 0) - x["cost"]) * x["qty"] for x in held)
+        abierto += abierto_simbolo
+        # resultado de la empresa: lo ya realizado (neto de costos) y lo abierto (antes de los costos de salida)
+        assets.append({**a, "lots": held, "realized": realizado_simbolo.get(a["symbol"], 0), "openResult": abierto_simbolo})
     return {**data, "assets": assets, "orders": filas, "cash": efectivo, "reserved": reservado,
             "available": disponible, "realized": realizado, "openResult": abierto, "fees": gastos,
             "decisions": resumen_decisiones(decisiones), "source": "simulador",
