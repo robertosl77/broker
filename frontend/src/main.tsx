@@ -36,6 +36,9 @@ type Cut = {
   realized: number;
   openResult: number;
 };
+declare const __BROKER_BUILD__: {commit:string; dirty:boolean; builtAt:string};
+type CodeInfo = {commit:string; branch?:string; date?:string|null; dirty:boolean};
+type ServerVersion = {running:CodeInfo&{startedAt:number}; disk:CodeInfo; restartNeeded:boolean};
 type AgendaStep = {key: string; label: string; planned: string; actual: string | null; status: "ok" | "warning" | "error" | "pending" | "running"; detail: string; next: string | null};
 type NewsGraph = {generatedAt:number; model:string; provider?:string; nodes:{id:string; label:string; kind:string; detail:string; sources:number[]; eventDate?:string|null; validFrom?:string|null; validTo?:string|null; confirmation?:string|null; incorporatedAt?:number}[]; edges:{from:string; to:string; label:string; sources:number[]; validFrom?:string|null; validTo?:string|null; confirmation?:string|null}[]; sources:{title:string;url:string;publishedAt?:string|null;publishedAtBasis?:string|null;otherPublishedAt?:string[]}[]; evidence:{text:string;sources:number[]}[]};
 type NewsProgress = {completed:number; total:number; stage:string};
@@ -970,6 +973,17 @@ function App() {
     setLoadedStamp("");
     setStamp("");
   }
+  // Una vez por sesión: informar en la consola qué versión se está ejecutando.
+  const versionContext = status?.accountContext;
+  useEffect(() => {
+    if (!versionContext) return;
+    api<ServerVersion>("version").then(server => {
+      const web = __BROKER_BUILD__, fmt = (c:CodeInfo) => c.commit + (c.dirty ? "+cambios" : "");
+      console.info("[Broker] Panel compilado:", fmt(web), "·", web.builtAt, "\n[Broker] Servidor en ejecución:", fmt(server.running), "·", server.running.branch, "· iniciado", new Date(server.running.startedAt*1000).toLocaleString("es-AR"), "\n[Broker] Código en disco:", fmt(server.disk));
+      if (server.restartNeeded) console.warn("[Broker] El código en disco es posterior al servidor en ejecución: reiniciá Broker.");
+      if (web.commit !== "desconocida" && server.running.commit !== "desconocida" && web.commit !== server.running.commit) console.warn("[Broker] El panel compilado no coincide con el servidor: compilá el frontend (npm run build) y recargá.");
+    }).catch(() => console.warn("[Broker] No se pudo consultar la versión del servidor."));
+  }, [versionContext]);
   async function refresh() {
     const token = ++generation.current;
     try {

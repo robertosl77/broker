@@ -98,3 +98,21 @@ Los precios, volúmenes, órdenes, fundamentos, noticias de ejemplo y horarios s
 ### Verificación de I-057
 
 TypeScript/Vite y 12 pruebas de backend correctas: alta automática sin correo ambiental, dos usuarios independientes, sesiones, acceso cruzado rechazado, contexto de pestaña, concurrencia y migración exclusiva del antiguo titular. Se actualizaron las pruebas de navegador; Chromium no está instalado funcionalmente en el entorno. Pendiente comprobar Google real en Windows y PostgreSQL. Sin inversiones reales.
+
+## Comprobar qué versión se levantó
+
+Al ingresar, el panel escribe en la consola del navegador (F12 → Console) tres líneas que empiezan con `[Broker]`: el commit del **panel compilado**, el del **servidor en ejecución** y el del **código en disco**. Un `+cambios` indica archivos modificados sin commitear.
+
+Se muestran dos advertencias:
+- «El código en disco es posterior al servidor en ejecución»: falta reiniciar Broker.
+- «El panel compilado no coincide con el servidor»: falta compilar el frontend y recargar.
+
+La ruta `GET /api/version` exige sesión y devuelve lo mismo.
+
+Procedimiento de prueba:
+1. Detener Broker, ejecutar `git pull origin version-1` y `npm.cmd --prefix frontend run build`.
+2. Iniciar con `scripts\iniciar.bat` e ingresar.
+3. Abrir la consola del navegador (F12) y filtrar por `Broker`.
+4. Comprobar que los tres commits coinciden con el último de la rama y que no hay advertencias.
+5. Sin reiniciar Broker, hacer `git pull` de un commit nuevo y recargar la página: aparece el aviso de reinicio.
+6. Compilar sin reiniciar el servidor tras otro commit: aparece que el panel compilado no coincide.

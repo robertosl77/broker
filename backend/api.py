@@ -21,7 +21,7 @@ from google.oauth2.id_token import verify_oauth2_token
 from pydantic import BaseModel, Field, SecretStr, StrictBool
 from requests.exceptions import RequestException
 
-from . import news
+from . import news, version
 from .news_providers import list_models
 from .simulation import active_run, agenda, in_window, start, virtual_now
 from .store import (
@@ -384,6 +384,10 @@ def create_app(db=None, verifier=verify):
             raise HTTPException(403) from None
         with db.connect() as c:
             return news.public_state(c, session[0])
+
+    @app.get("/api/version")
+    def code_version(session: Annotated[tuple[str, str], Depends(user)]):
+        return version.info()
 
     @app.get("/api/news/startup")
     def news_startup(session: Annotated[tuple[str, str], Depends(scoped_user)]):

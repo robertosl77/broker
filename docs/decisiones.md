@@ -357,3 +357,8 @@ La [auditoría](fichas/revision_grafo_noticias_v1.md) delega a desarrollo ventan
 **Registro y pantalla**
 30. Formato del log I-041 para investigación: flujo, ámbito, ventana, corte, proveedor y modelo, resultado. Sin credenciales.
 31. Interfaz: aviso de confirmación dentro del panel de Grafo de noticias, cobertura por instrumento dentro de cada flujo, y brechas agrupadas por intervalo. No se rediseñó el visor.
+
+### Versión en consola (propuesta del titular, 20/12/2026)
+
+32. **El versionado se imprime en la consola del navegador**, sin sistema complejo. Muestra el commit del panel compilado, del servidor en ejecución y del código en disco, con advertencias de desfase. Decisiones de implementación (pendientes de validación): se usa el commit corto de Git como versión, `GET /api/version` exige sesión, y si no hay repositorio Git no se afirma ningún desfase. Ver [manual](manuales/version-1.md#comprobar-qué-versión-se-levantó).
+
