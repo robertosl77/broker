@@ -76,8 +76,14 @@ def test_panel(tmp_path, monkeypatch):
                     page.get_by_text("Pendientes", exact=True).click()
                     assert page.locator(".event").count() == 2
                     page.locator(".event").last.click()
-                    page.locator("select").select_option(index=1)
-                    page.get_by_text("Histórico", exact=False).first.wait_for()
+                    # El selector de cortes se eliminó (decisión 47): el gráfico completo
+                    # muestra una línea por corte y al tocarla se abre su evidencia.
+                    assert page.locator('select[aria-label="Consultar corte"]').count() == 0
+                    page.get_by_text("Jornada", exact=True).first.click()
+                    page.get_by_text("Decisiones del día").wait_for()
+                    assert page.locator(".cut-line").count() >= 1
+                    page.locator(".cut-line").first.dispatch_event("click")
+                    page.get_by_text("Evidencia con las herramientas disponibles hoy", exact=False).wait_for()
                     native_dialogs = []
                     page.on(
                         "dialog",

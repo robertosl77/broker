@@ -183,16 +183,24 @@ function Marker({ o }: { o: Order }) {
     </span>
   );
 }
+type CutMark = { stamp: string; i: number };
+const stampMinutes = (stamp: string) => Number(stamp.slice(11, 13)) * 60 + Number(stamp.slice(14, 16));
 function Chart({
   a,
   orders,
   picked,
   pick,
+  cuts = [],
+  cutStamp,
+  onCut,
 }: {
   a: Asset;
   orders: Order[];
   picked?: Order;
   pick: (o: Order) => void;
+  cuts?: CutMark[];
+  cutStamp?: string;
+  onCut?: (stamp: string) => void;
 }) {
   const [year, setYear] = useState(false),
     [avg, setAvg] = useState(true),
@@ -289,6 +297,17 @@ function Chart({
             r="3"
             fill="var(--teal)"
           />
+          {!year && cuts.filter((c) => c.i <= v.length - 1).map((c) => (
+            <g key={c.stamp} className={"cut-line " + (c.stamp === cutStamp ? "chosen" : "")}
+              role="button" tabIndex={0} aria-label={"Corte de las " + c.stamp.slice(11)}
+              onClick={() => onCut?.(c.stamp)}
+              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onCut?.(c.stamp); } }}>
+              <rect x={x(c.i) - 6} y={20} width={12} height={floor - 20} fill="transparent" />
+              <line x1={x(c.i)} x2={x(c.i)} y1={26} y2={floor} />
+              {c.stamp === cutStamp && <text x={x(c.i)} y={18} textAnchor="middle">{c.stamp.slice(11)}</text>}
+              <title>{"Corte " + c.stamp.slice(11)}</title>
+            </g>
+          ))}
           {!year && avg && (
             <polyline
               points={points(a.average)}
@@ -401,14 +420,60 @@ function Chart({
     </>
   );
 }
+function CutEvidence({ stamp, previous, symbol, cut, orders, latest }: { stamp: string; previous?: string; symbol: string; cut?: Cut; orders: Order[]; latest: boolean }) {
+  const asset = cut?.assets.find((x) => x.symbol === symbol);
+  const upTo = stampMinutes(stamp), from = previous ? stampMinutes(previous) : -1;
+  const decided = orders.filter((o) => { const t = Number(o.at.slice(0, 2)) * 60 + Number(o.at.slice(3)); return t > from && t <= upTo; });
+  const slot = (o: Order) => Math.max(0, Math.min((asset?.prices.length || 1) - 1, Math.round((Number(o.at.slice(0, 2)) * 60 + Number(o.at.slice(3)) - 630) / 5)));
+  const last = asset ? asset.prices.length - 1 : 0;
+  return (
+    <section className="cut-evidence" aria-label={"Evidencia del corte de las " + stamp.slice(11)}>
+      <div className="row">
+        <h3>Corte de las {stamp.slice(11)} ART{latest ? " · el más reciente" : ""}</h3>
+        <span className="sub end">Tocá otra línea del gráfico para ver otro corte</span>
+      </div>
+      {!asset ? <p className="sub">Cargando la evidencia del corte…</p> : <>
+        <ul className="cut-facts">
+          <li><span>Precio</span><b>{money(asset.prices[last])}</b></li>
+          <li><span>Media de 5 barras</span><b>{asset.average[last] === null ? "—" : money(asset.average[last]!)}</b></li>
+          {[15, 30, 60].map((m, k) => <li key={m}><span>Variación {m} min</span><b className={asset.changes[k] === null ? "" : asset.changes[k]! >= 0 ? "pos" : "neg"}>{percent(asset.changes[k])}</b></li>)}
+          <li><span>Volumen última barra</span><b>{asset.volume[last] ?? "—"}</b></li>
+        </ul>
+        {decided.length ? <ul className="cut-decisions">{decided.map((o) => {
+          const i = slot(o), price = asset.prices[i], mean = asset.average[i];
+          return <li key={o.at + o.lot}>
+            <b>{o.side} {o.kind.toLowerCase()}</b> · Lote {o.lot} · {o.at} · {o.fill ? "ejecutada " + o.fill : "pendiente"} · objetivo {money(o.target)}
+            <div>{o.reason}</div>
+            <small>Evidencia: precio {money(price)}{mean === null || mean === undefined ? "" : " " + (price >= mean ? "por encima" : "por debajo") + " de la media de 5 barras (" + money(mean) + ")"}.</small>
+          </li>;
+        })}</ul> : <p className="sub">Sin operaciones registradas en este corte.</p>}
+      </>}
+      <p className="sub">Evidencia con las herramientas disponibles hoy. Las técnicas del nivel 1 se suman a medida que se implementan; el detalle completo irá al log central.</p>
+    </section>
+  );
+}
 function Panel({ data, status }: { data: Cut; status: Status }) {
   const [page, go] = useState(0),
     [symbol, choose] = useState("EDN"),
     [filter, setFilter] = useState(0),
     [q, search] = useState(""),
     [orderFilter, of] = useState(0),
-    [selection, pick] = useState<Order>();
+    [selection, pick] = useState<Order>(),
+    [chosenCut, chooseCut] = useState<string>(),
+    [cache, setCache] = useState<Record<string, Cut>>({});
   const a = data.assets.find((x) => x.symbol === symbol)!;
+  const day = (status.stamps[0] || "").slice(0, 10);
+  const stampsOfDay = status.stamps.filter((t) => t.startsWith(day)).slice().reverse();
+  const cuts: CutMark[] = stampsOfDay.map((t) => ({ stamp: t, i: Math.max(0, (stampMinutes(t) - 630) / 5) }));
+  const cutStamp = chosenCut && stampsOfDay.includes(chosenCut) ? chosenCut : stampsOfDay.at(-1);
+  useEffect(() => {
+    if (!cutStamp || cache[cutStamp]) return;
+    let live = true;
+    api<Cut>("cut?stamp=" + encodeURIComponent(cutStamp) + "&runId=" + encodeURIComponent(status.simulation?.runId || ""), undefined, status.accountContext)
+      .then((x) => { if (live) setCache((old) => ({ ...old, [cutStamp]: x })); })
+      .catch(() => undefined);
+    return () => { live = false; };
+  }, [cutStamp]);
   const orders = data.orders.slice().reverse(),
     specific = orders.filter((o) => o.symbol === symbol),
     selected = specific.find(o => o.at === selection?.at && o.lot === selection?.lot) || specific[0];
@@ -590,7 +655,11 @@ function Panel({ data, status }: { data: Cut; status: Status }) {
                 orders={specific}
                 picked={selected}
                 pick={pick}
+                cuts={cuts}
+                cutStamp={cutStamp}
+                onCut={chooseCut}
               />
+              {cutStamp && <CutEvidence stamp={cutStamp} previous={stampsOfDay[stampsOfDay.indexOf(cutStamp) - 1]} symbol={symbol} cut={cache[cutStamp]} orders={specific} latest={cutStamp === stampsOfDay.at(-1)} />}
               <div className="sep">
                 <h3>Decisiones del día</h3>
                 <div className="sub">
@@ -1099,7 +1168,7 @@ function App() {
       context.current = s.accountContext;
       if (changed) { save(undefined); setLoadedStamp(""); setPendingPause(undefined); }
       setStatus(s);
-      setStamp((old) => !changed && old !== previousLatest && s.stamps.includes(old) ? old : (s.stamps[0] || ""));
+      setStamp(s.stamps[0] || "");
       msg("");
     } catch (e) {
       if (token === generation.current) {
@@ -1254,28 +1323,8 @@ function App() {
             </section> : <>
             <div className="row" style={{ margin: "10px 0" }}>
               <h2>Resumen de la jornada</h2>
-              <select
-                className="end"
-                aria-label="Consultar corte"
-                value={stamp}
-                onChange={(e) => setStamp(e.target.value)}
-              >
-                {status.stamps.map((s) => (
-                  <option key={s} value={s}>
-                    {human(s)}
-                  </option>
-                ))}
-              </select>
+              {loadedStamp && <span className="end sub" role="status">Actualizado al corte de las {loadedStamp.slice(11)} ART</span>}
             </div>
-            {status.stamps[0] !== stamp && (
-              <button
-                className="flag"
-                onClick={() => setStamp(status.stamps[0])}
-              >
-                Histórico · Ver último corte
-              </button>
-            )}
-            {data && loadedStamp !== stamp && <p className="sub" role="status">Actualizando corte. Mostrando {human(loadedStamp)}.</p>}
             {data && <Panel key={status.accountContext + (status.simulation?.runId || "preview")} data={data} status={status} />}
             <div className="foot">
               Importes en ARS · Escenarios independientes · Sin conexión a IOL ·

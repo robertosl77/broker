@@ -875,3 +875,16 @@ body {
 
 #bkr .graph-tools { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
 #bkr .graph-tools small { color:var(--mut); }
+
+#bkr .cut-line line { stroke:var(--mut); stroke-width:1; stroke-dasharray:2 4; opacity:.5; }
+#bkr .cut-line { cursor:pointer; outline:none; }
+#bkr .cut-line:hover line, #bkr .cut-line:focus line { opacity:1; stroke:var(--blue); }
+#bkr .cut-line.chosen line { stroke:var(--blue); stroke-width:2; stroke-dasharray:none; opacity:1; }
+#bkr .cut-line text { fill:var(--blue); font-size:11px; font-weight:700; }
+#bkr .cut-evidence { display:grid; gap:8px; border-top:1px solid var(--edge); padding-top:10px; margin-top:6px; }
+#bkr .cut-evidence h3 { margin:0; }
+#bkr .cut-facts { list-style:none; margin:0; padding:0; display:flex; flex-wrap:wrap; gap:6px 18px; font-size:13px; }
+#bkr .cut-facts li { display:grid; }
+#bkr .cut-facts span { color:var(--mut); font-size:11px; }
+#bkr .cut-decisions { margin:0; padding-left:18px; display:grid; gap:8px; font-size:13px; }
+#bkr .cut-decisions small { color:var(--mut); }
