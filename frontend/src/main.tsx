@@ -90,7 +90,7 @@ type NewsProgress = {completed:number; total:number; stage:string};
 type ResearchFlow = {planned:number; completed:number; remaining:number; percent:number|null; failed?:number; pending?:number; running?:number; lastSuccessfulAt?:number|null; latestCoveredEnd?:number|null; missing:{scopeKind:string;scopeKey:string;start:number;end:number;status:string}[]};
 type ResearchScope = ResearchFlow & {scopeKind:string; scopeKey:string; flow:string};
 type StartupGap = {scopeKind:string; scopeKey:string; start:number; end:number};
-type NewsStartup = {status:string; sessionDay:string; authorized:boolean; requiresConfirmation:boolean; decision:string|null; manualPaused:boolean; newsGateOpen:boolean; missing:StartupGap[]};
+type NewsStartup = {status:string; sessionDay:string; authorized:boolean; requiresConfirmation:boolean; decision:string|null; manualPaused:boolean; newsGateOpen:boolean; missing:StartupGap[]; policy?:"preguntar"|"esperar"|"operar"};
 type NewsSchedule = {incrementalMinutes:number; minMinutes:number; maxMinutes:number; agenda:boolean; agendaWindow:string; nextPlanning:number|null; nextExecution:number|null; reason:string|null};
 type NewsState = {schedule?:NewsSchedule; startup?:NewsStartup; research?:{flows:Record<string,ResearchFlow>; scopes?:ResearchScope[]};progress?:NewsProgress|null; canManage:boolean;configured:boolean; graph:NewsGraph|null; status:string; detail:string};
 type Status = {
@@ -1065,47 +1065,28 @@ function StartupNotice({startup, news, context, refresh}: {startup:NewsStartup; 
       <FlowDetails flow="historical" news={news} bar={false}/>
     </> : null}
     {startup.manualPaused && <small>Broker sigue en pausa manual; esta respuesta no la levanta.</small>}
-    {!startup.authorized && <>
+    {!startup.authorized && startup.policy==="esperar" && <small>Según tus Parámetros, Broker espera a que termine la carga sin preguntar.</small>}
+    {!startup.authorized && startup.policy!=="esperar" && <>
       <p>{loading ? "¿Esperás a que termine o operás con las noticias que ya hay? Operar igual vale solo para hoy y para este faltante." : "¿Querés operar esta jornada con las noticias disponibles? Vale solo para hoy y para este faltante."}</p>
       <div className="news-startup-actions">
-        <button type="button" className="on" disabled={busy} onClick={()=>void answer("continue")}>Operar con las noticias disponibles</button>
-        <button type="button" disabled={busy} onClick={()=>void answer("stop")}>{loading ? "Esperar a que termine" : "No operar por ahora"}</button>
+        <button type="button" className="btn-primary" disabled={busy} onClick={()=>void answer("continue")}>Operar con las noticias disponibles</button>
+        <button type="button" className="btn-ghost" disabled={busy} onClick={()=>void answer("stop")}>{loading ? "Esperar a que termine" : "No operar por ahora"}</button>
       </div>
     </>}
+    {startup.policy!=="esperar" && !startup.authorized && <small>Para no tener que responder cada jornada, elegí qué hacer siempre en Parámetros › Noticias.</small>}
     {startup.decision==="stop" && !startup.authorized && <small>{loading ? "Elegiste esperar: Broker no opera hasta que termine la carga." : "Elegiste no operar: Broker queda sin operar mientras falte la cobertura."}</small>}
     {error && <small className="warning">{error}</small>}
   </div>;
 }
 
-function ScheduleNotice({schedule, canManage, context, refresh}: {schedule:NewsSchedule; canManage:boolean; context:string; refresh:()=>Promise<void>}) {
-  const [minutes, setMinutes] = useState(String(schedule.incrementalMinutes));
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  useEffect(()=>setMinutes(String(schedule.incrementalMinutes)),[schedule.incrementalMinutes]);
-  const value = Number(minutes);
-  const valid = Number.isInteger(value) && value>=schedule.minMinutes && value<=schedule.maxMinutes;
-  async function save() {
-    setBusy(true); setError("");
-    try { await api("news/settings", {incrementalMinutes:value}, context); await refresh(); }
-    catch { setError("No se pudo guardar la frecuencia."); }
-    finally { setBusy(false); }
-  }
-  return <div className="news-schedule" aria-label="Agenda de actualización incremental">
-    <b>Actualización incremental automática</b>
-    <p>Se planifica sola cada {schedule.incrementalMinutes} min y se ejecuta con la bolsa activa ({schedule.agendaWindow}, días hábiles).</p>
-    <ul>
-      <li>Próxima planificación: {schedule.nextPlanning ? artDate(schedule.nextPlanning)+" ART" : "al incorporar instrumentos"}</li>
-      <li>Próxima ejecución: {schedule.nextExecution ? artDate(schedule.nextExecution)+" ART" : "sin fecha hábil próxima"}</li>
-    </ul>
-    {schedule.reason && <small>{schedule.reason}</small>}
-    {canManage && <div className="news-schedule-edit">
-      <label>Frecuencia (minutos, {schedule.minMinutes} a {schedule.maxMinutes})
-        <input type="number" min={schedule.minMinutes} max={schedule.maxMinutes} value={minutes} onChange={e=>setMinutes(e.target.value)}/>
-      </label>
-      <button type="button" disabled={busy||!valid||value===schedule.incrementalMinutes} onClick={()=>void save()}>Guardar</button>
-    </div>}
-    {error && <small className="warning">{error}</small>}
-  </div>;
+function ScheduleInfo({schedule}: {schedule:NewsSchedule}) {
+  // La frecuencia se edita en Parámetros › Noticias (decisión 81); acá solo se informa.
+  return <dl className="facts">
+    <dt>Frecuencia</dt><dd>cada {schedule.incrementalMinutes} min, con la bolsa activa ({schedule.agendaWindow}, días hábiles)</dd>
+    <dt>Próxima planificación</dt><dd>{schedule.nextPlanning ? artDate(schedule.nextPlanning)+" ART" : "al incorporar instrumentos"}</dd>
+    <dt>Próxima ejecución</dt><dd>{schedule.nextExecution ? artDate(schedule.nextExecution)+" ART" : "sin fecha hábil próxima"}</dd>
+    {schedule.reason && <><dt>Nota</dt><dd className="sub">{schedule.reason}</dd></>}
+  </dl>;
 }
 
 type SettingItem = {key:string;label:string;unit:string;type:string;scope?:"sistema"|"usuario";value:number|boolean|string|null;default:number|boolean|string|null;help:string};
@@ -1159,12 +1140,13 @@ const SETTING_GROUPS: {title:string; hint:string; match:(k:string)=>boolean}[] =
   {title:"Mi simulación", hint:"Con qué saldo arranca cada rueda ficticia", match:k=>k.startsWith("simulador.capital")},
   {title:"Costos de IOL", hint:"Comisiones de compra y de venta", match:k=>k.startsWith("nivel3.comision")},
   {title:"Ritmo y ejecución", hint:"Espera tras la apertura y cuánto se ejecuta por barra", match:k=>k.startsWith("nivel4.")||k.startsWith("simulador.participacion")},
+  {title:"Noticias", hint:"Noticias del día anterior y búsqueda de novedades", match:k=>k.startsWith("noticias.")},
   {title:"Inteligencia local (Ollama)", hint:"Intérprete, dirección, modelo y tiempos", match:k=>k.startsWith("nivel2.")||k.startsWith("ollama.")},
 ];
-function SettingGroup({title, hint, items, context, onSaved, open}: {title:string; hint:string; items:SettingItem[]; context:string; onSaved:(items:SettingItem[])=>void; open:boolean}) {
+function SettingGroup({title, hint, items, context, onSaved, open, owner=false}: {title:string; hint:string; items:SettingItem[]; context:string; onSaved:(items:SettingItem[])=>void; open:boolean; owner?:boolean}) {
   const estimated = items.filter(i=>/ESTIMADO/.test(i.help)).length;
   const missing = items.filter(i=>i.value===null).length;
-  return <details className="accordion" open={open}>
+  return <details className={"accordion"+(owner?" owner":"")} open={open}>
     <summary>
       <span className="accordion-title"><b>{title}</b><small>{hint}</small></span>
       <span className="accordion-badges">
@@ -1194,9 +1176,8 @@ function SettingsPanel({context}: {context:string}) {
     <small>Rigen solo para tu cuenta desde el próximo corte. Si un parámetro obligatorio está sin definir, Broker no opera con él.</small></header>
     {groups("usuario").map((g,i)=><SettingGroup key={g.title} {...g} context={context} onSaved={onSaved} open={i===0}/>)}
     {data.admin && <>
-      <header className="section-head"><h4>Sistema <span className="pill">Solo el dueño</span></h4>
-      <small>Rigen para todos los usuarios. Los demás no ven esta sección.</small></header>
-      {groups("sistema").map(g=><SettingGroup key={g.title} {...g} context={context} onSaved={onSaved} open={false}/>)}
+      <header className="section-head"><h4>Sistema</h4></header>
+      {groups("sistema").map(g=><SettingGroup key={g.title} {...g} context={context} onSaved={onSaved} open={false} owner/>)}
     </>}
   </div>;
 }
@@ -1308,32 +1289,61 @@ function NewsPanel({status, refresh}: {status:Status; refresh:()=>Promise<void>}
   const foundIds = new Set(found.map(n=>n.id));
   const nodeName=(id:string)=>g?.nodes.find(n=>n.id===id)?.label || id;
   const sourceLinks=(indices:number[])=>indices.map(i=><a key={i} href={g?.sources[i]?.url} target="_blank" rel="noreferrer" title={g?.sources[i]?.title}>[{i+1}]</a>);
+  const indicator = newsIndicator(status.news);
+  const tone = indicator.cls==="connected" ? "ok" : indicator.cls==="incident" ? "warn" : "";
+  const flows = status.news.research?.flows || {};
+  const flowTile = (key:"historical"|"incremental", title:string) => {
+    const r = flows[key];
+    return <div className="news-tile">
+      <small>{title}</small>
+      <b>{r?.planned ? r.completed+" de "+r.planned : "0"}</b>
+      {r?.planned ? <progress max={r.planned} value={r.completed} aria-label={title}/> : <span className="sub">{key==="incremental"&&status.news.schedule?.nextExecution ? "Próxima: "+artDate(status.news.schedule.nextExecution) : "Sin tareas"}</span>}
+      {r?.failed ? <span className="pill bad">{r.failed} fallidas</span> : null}
+    </div>;
+  };
+  const kindCount = (k:string) => (g?.nodes||[]).filter(n=>newsKind(n.kind).className===k).length;
   return <section className="news-panel" aria-label="Grafo de noticias">
-    <div className="news-head"><div><h3>Grafo de noticias</h3><small>Noticias reales</small></div>
-      {status.news.canManage&&status.news.configured&&<><button type="button" onClick={()=>setSettings(!settings)} aria-expanded={settings}>Configurar IA</button>
-      <button type="button" className="on" disabled={running} onClick={()=>void submit()}>{running ? <Spinner label="Consultando…"/> : g?"Actualizar grafo":"Generar grafo"}</button></>}
-    </div>
-    {status.news.canManage&&!status.news.configured&&!settings&&<div className="ai-empty"><p>Configurá la IA para obtener noticias reales.</p><button type="button" className="ai-primary" onClick={()=>setSettings(true)}>Configurar IA</button></div>}
+    <header className="news-toolbar">
+      <div className="news-title">
+        <h3>Grafo de noticias <span className={"pill "+tone}>{indicator.text}</span></h3>
+        <small>{g ? "Noticias reales · actualizado "+new Date(g.generatedAt*1000).toLocaleString("es-AR",{timeZone:"America/Argentina/Buenos_Aires",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})+" ART · "+g.model : "Noticias reales"}</small>
+      </div>
+      <div className="news-actions">
+        {g && <button type="button" className="btn-ghost" onClick={()=>void download()} title="Grafo completo y resumen de completitud, sin claves">Descargar JSON</button>}
+        {status.news.canManage&&status.news.configured&&<button type="button" className="btn-ghost" onClick={()=>setSettings(!settings)} aria-expanded={settings}>Configurar IA</button>}
+        {status.news.canManage&&status.news.configured&&<button type="button" className="btn-primary" disabled={running} onClick={()=>void submit()}>{running ? <Spinner label="Consultando…"/> : g?"Actualizar grafo":"Generar grafo"}</button>}
+      </div>
+    </header>
+    {status.news.canManage&&!status.news.configured&&!settings&&<div className="ai-empty"><p>Configurá la IA para obtener noticias reales.</p><button type="button" className="btn-primary" onClick={()=>setSettings(true)}>Configurar IA</button></div>}
     {settings&&status.news.canManage&&<ConnectionsManager context={status.accountContext} refresh={refresh} close={()=>setSettings(false)}/>}
-    {running ? <div className="news-progress" role="status" aria-live="polite">
+    {running && <div className="news-progress" role="status" aria-live="polite">
       <div><b>{progress.stage}</b><span>Etapa {Math.min(progress.completed+1,progress.total)} de {progress.total}</span></div>
       <progress aria-label="Etapas completadas del grafo" max={progress.total} value={progress.completed}/>
-      <small>{progress.completed} de {progress.total} etapas completadas. El tiempo de respuesta depende del proveedor.</small>
-    </div> : (status.news.configured||!status.news.canManage)&&<p className={"news-result "+(status.news.status==="warning"?"warning":"")} role="status">{message || status.news.detail}</p>}
-    {status.news.startup && <StartupNotice startup={status.news.startup} news={status.news} context={status.accountContext} refresh={refresh}/>}
-    {status.news.schedule && <ScheduleNotice schedule={status.news.schedule} canManage={status.news.canManage} context={status.accountContext} refresh={refresh}/>}
-    {status.news.research && <div aria-label="Avance de investigación">
-      {(["historical","incremental"] as const).filter(f=>!(f==="historical"&&status.news.startup&&status.news.startup.status!=="complete")).map(f=><FlowDetails key={f} flow={f} news={status.news}/>)}
     </div>}
-    {g ? <>
-      <p className="sub">Última adquisición real: {new Date(g.generatedAt*1000).toLocaleString("es-AR",{timeZone:"America/Argentina/Buenos_Aires"})} ART · {g.model}</p>
-      <div className="graph-legend" aria-label="Tipos de nodo">
-        {Object.values(newsKinds).map(k=><span key={k.className}><i className={"kind-"+k.className}/>{k.label}</span>)}
+    {!running && (message || (status.news.status==="warning" && status.news.configured)) && <p className="news-result warning" role="status">{message || status.news.detail}</p>}
+    {status.news.startup && <StartupNotice startup={status.news.startup} news={status.news} context={status.accountContext} refresh={refresh}/>}
+    <div className="news-tiles">
+      {flowTile("historical","Carga histórica")}
+      {flowTile("incremental","Actualización incremental")}
+      <div className="news-tile"><small>Nodos</small><b>{g?.nodes.length ?? 0}</b><span className="sub">{kindCount("empresa")} empresas · {kindCount("noticia")} noticias</span></div>
+      <div className="news-tile"><small>Relaciones</small><b>{g?.edges.length ?? 0}</b><span className="sub">{g?.sources.length ?? 0} fuentes</span></div>
+    </div>
+    {(status.news.research || status.news.schedule) && <details className="accordion">
+      <summary><span className="accordion-title"><b>Detalle de la investigación</b><small>Avance por instrumento, faltantes y próxima ejecución</small></span></summary>
+      <div className="accordion-body">
+        {status.news.schedule && <ScheduleInfo schedule={status.news.schedule}/>}
+        {status.news.research && (["historical","incremental"] as const).map(f=><FlowDetails key={f} flow={f} news={status.news}/>)}
       </div>
-      <div className="graph-tools"><button type="button" onClick={()=>void download()}>Descargar grafo (JSON)</button><small>Incluye el grafo completo y un resumen de completitud; no contiene claves.</small></div>
-      <div className="graph-search">
-        <label>Buscar nodo <input type="search" value={query} placeholder="Nombre de empresa, sector o hecho" onChange={e=>setQuery(e.target.value)}/></label>
-        {query.trim() && <ul aria-label="Resultados de búsqueda">{found.slice(0,8).map(n=><li key={n.id}><button type="button" onClick={()=>{select(n.id);setQuery("");}}><i className={"kind-"+newsKind(n.kind).className}/>{n.label}</button></li>)}{!found.length && <li className="sub">Sin coincidencias.</li>}{found.length>8 && <li className="sub">y {found.length-8} más; refiná la búsqueda.</li>}</ul>}
+    </details>}
+    {g ? <>
+      <div className="graph-toolbar">
+        <div className="graph-legend" aria-label="Tipos de nodo">
+          {Object.values(newsKinds).map(k=><span key={k.className}><i className={"kind-"+k.className}/>{k.label}</span>)}
+        </div>
+        <div className="graph-search">
+          <input type="search" aria-label="Buscar nodo" value={query} placeholder="Buscar empresa, sector o hecho" onChange={e=>setQuery(e.target.value)}/>
+          {query.trim() && <ul aria-label="Resultados de búsqueda">{found.slice(0,8).map(n=><li key={n.id}><button type="button" onClick={()=>{select(n.id);setQuery("");}}><i className={"kind-"+newsKind(n.kind).className}/>{n.label}</button></li>)}{!found.length && <li className="sub">Sin coincidencias.</li>}{found.length>8 && <li className="sub">y {found.length-8} más; refiná la búsqueda.</li>}</ul>}
+        </div>
       </div>
       <div className="graph-wrap">
         <svg viewBox="0 0 900 650" role="group" aria-label="Red de noticias, empresas y sectores">
@@ -1373,7 +1383,19 @@ function NewsPanel({status, refresh}: {status:Status; refresh:()=>Promise<void>}
           </> : <p className="sub">Seleccioná un nodo del grafo o buscalo por nombre para ver su detalle, relaciones y fuentes.</p>}
         </aside>
       </div>
-      <details><summary>Relaciones y fuentes ({g.edges.length})</summary><ul>{g.edges.map((e,i)=><li key={i}>{nodeName(e.from)} → {e.label} → {nodeName(e.to)} <span className="graph-source-links">{sourceLinks(e.sources)}</span></li>)}</ul><ol>{g.sources.map((source,i)=><li key={i}><a href={source.url} target="_blank" rel="noreferrer">{source.title}</a> · Publicación: {source.publishedAt ? source.publishedAt+(source.publishedAtBasis==="declared"?" (declarada por la fuente)":"") : "Desconocida"}{source.otherPublishedAt?.length ? " · otras fechas declaradas: "+source.otherPublishedAt.join(", ") : ""}</li>)}</ol></details>
+      <details className="accordion">
+        <summary><span className="accordion-title"><b>Relaciones y fuentes</b><small>Listado completo, con enlaces a cada fuente</small></span><span className="accordion-badges"><span className="pill">{g.edges.length} relaciones</span><span className="pill">{g.sources.length} fuentes</span></span></summary>
+        <div className="accordion-body relations">
+          <div className="scroll-box">
+            <table className="mini-table"><thead><tr><th>Desde</th><th>Relación</th><th>Hacia</th><th>Fuentes</th></tr></thead>
+              <tbody>{g.edges.map((e,i)=><tr key={i}><td><button type="button" className="link" onClick={()=>select(e.from)}>{nodeName(e.from)}</button></td><td className="sub">{e.label}</td><td><button type="button" className="link" onClick={()=>select(e.to)}>{nodeName(e.to)}</button></td><td><span className="graph-source-links">{sourceLinks(e.sources)}</span></td></tr>)}</tbody></table>
+          </div>
+          <div className="scroll-box">
+            <table className="mini-table"><thead><tr><th>#</th><th>Fuente</th><th>Publicación</th></tr></thead>
+              <tbody>{g.sources.map((source,i)=><tr key={i}><td className="sub">{i+1}</td><td><a href={source.url} target="_blank" rel="noreferrer">{source.title}</a></td><td className="sub">{source.publishedAt ? source.publishedAt+(source.publishedAtBasis==="declared"?" (declarada)":"") : "Desconocida"}{source.otherPublishedAt?.length ? " · otras: "+source.otherPublishedAt.join(", ") : ""}</td></tr>)}</tbody></table>
+          </div>
+        </div>
+      </details>
     </> : null}
   </section>;
 }

@@ -29,6 +29,11 @@ DEFINITIONS = [
      "ESTIMADO. Limita cuánto de una orden se ejecuta en cada barra de 5 minutos; con una unidad por orden casi nunca hay ejecución parcial."),
     ("nivel4.espera_apertura_min", "Espera tras la apertura antes de decidir", "minutos", "int", 10,
      "ESTIMADO (decisión 79). Al abrir el mercado no hay historia del día: hasta que pase este tiempo los cortes solo observan. Con 10 minutos el primer corte con decisiones es el de las 10:40."),
+    # Noticias (decisión 81): antes se configuraban dentro del grafo de noticias
+    ("noticias.frecuencia_incremental_min", "Frecuencia de la actualización incremental", "minutos", "range:5:1440", 60,
+     "Cada cuánto se planifica la búsqueda de noticias nuevas, con la bolsa activa y en días hábiles (entre 5 y 1440)."),
+    ("noticias.si_faltan", "Si faltan noticias del día anterior", "preguntar / esperar / operar", "choice:preguntar|esperar|operar", "preguntar",
+     "«preguntar»: Broker no opera y te pide confirmar cada jornada (I-040). «esperar»: no opera hasta que termine la carga, sin preguntar. «operar»: opera con las noticias disponibles, sin preguntar."),
     # Ollama (decisión 75, #55): dirección y modelo configurables para pasar de la PC a la VM sin tocar código
     ("nivel2.interprete", "Intérprete del nivel 2", "prueba / ollama", "choice:prueba|ollama", "prueba",
      "«prueba» no estima objetivos; «ollama» usa el modelo configurado abajo. Si Ollama falla, el corte se interrumpe (I-040)."),
@@ -44,7 +49,7 @@ DEFINITIONS = [
 BY_KEY = {d[0]: d for d in DEFINITIONS}
 # decisión 78: lo que cada usuario decide para su operación. El resto es del sistema: solo el dueño
 # (administrador) lo ve y lo cambia, y rige para todos.
-USUARIO = ("nivel3.cantidad_maxima_compra", "nivel3.horizonte_intradia", "simulador.capital_inicial")
+USUARIO = ("nivel3.cantidad_maxima_compra", "nivel3.horizonte_intradia", "simulador.capital_inicial", "noticias.si_faltan")
 
 
 def scope(key):
@@ -66,6 +71,11 @@ def _coerce(kind, value):
         if isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0 or value > 100:
             raise ValueError("Se esperaba un porcentaje entre 0 y 100.")
         return float(value)
+    if kind.startswith("range:"):
+        low, high = (int(x) for x in kind.split(":")[1:])
+        if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
+            raise ValueError(f"Se esperaba un entero entre {low} y {high}.")
+        return value
     if kind.startswith("choice:"):
         if value not in kind[7:].split("|"):
             raise ValueError("Opción inválida.")

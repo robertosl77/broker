@@ -31,7 +31,8 @@ def test_solo_el_administrador_cambia_y_se_validan_los_tipos(setup, monkeypatch)
     assert api.post("/api/settings", json={"key": "ollama.modelo", "value": "x"}).status_code == 403
     visto = by_key(api.get("/api/settings").json())
     assert "ollama.url" not in visto and "nivel3.comision_compra_pct" not in visto
-    assert set(visto) == {"nivel3.cantidad_maxima_compra", "nivel3.horizonte_intradia", "simulador.capital_inicial"}
+    assert set(visto) == {"nivel3.cantidad_maxima_compra", "nivel3.horizonte_intradia", "simulador.capital_inicial",
+                          "noticias.si_faltan"}
     propio = api.post("/api/settings", json={"key": "nivel3.cantidad_maxima_compra", "value": 3}).json()
     assert by_key(propio)["nivel3.cantidad_maxima_compra"]["value"] == 3
     with db.connect() as c:
@@ -47,3 +48,18 @@ def test_solo_el_administrador_cambia_y_se_validan_los_tipos(setup, monkeypatch)
     assert by_key(body)["nivel3.cantidad_maxima_compra"]["value"] == 2
     body = api.post("/api/settings", json={"key": "nivel3.comision_compra_pct", "value": None}).json()
     assert by_key(body)["nivel3.comision_compra_pct"]["value"] is None
+
+
+def test_las_opciones_de_noticias_viven_en_parametros(setup, monkeypatch):
+    """Decisión 81: frecuencia del incremental (dueño) y qué hacer si faltan noticias (cada usuario)."""
+    db, account, provider, api = setup
+    monkeypatch.setenv("BROKER_AI_ADMIN_EMAILS", "approved@example.test")
+    from backend import news
+    assert api.post("/api/settings", json={"key": "noticias.frecuencia_incremental_min", "value": 2}).status_code == 400
+    assert api.post("/api/settings", json={"key": "noticias.frecuencia_incremental_min", "value": 30}).status_code == 200
+    with db.connect() as c:
+        assert news.incremental_minutes(c) == 30
+    assert api.post("/api/settings", json={"key": "noticias.si_faltan", "value": "nunca"}).status_code == 400
+    assert api.post("/api/settings", json={"key": "noticias.si_faltan", "value": "operar"}).status_code == 200
+    with db.connect() as c:
+        assert news.politica(c, account) == "operar"

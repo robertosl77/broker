@@ -982,3 +982,48 @@ body {
 #bkr .accordion-title { display:grid; gap:1px; margin-right:auto; }
 #bkr .accordion-badges { display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end; }
 #bkr .accordion > .card-grid { padding:12px 14px 14px; }
+
+/* Parámetros del dueño: fondo levemente distinto, sin carteles (pedido del titular). */
+#bkr .accordion.owner { background:light-dark(#f6f4fb,#1b1a2e); border-color:light-dark(#e2dcf0,#34304f); }
+#bkr .accordion.owner[open] summary { background:light-dark(#efebf8,#221f3a); }
+#bkr .accordion-body { padding:12px 14px 14px; display:grid; gap:10px; font-size:13px; }
+#bkr .accordion-body details summary { cursor:pointer; }
+/* Grafo de noticias: barra superior compacta, indicadores y listados con desplazamiento propio. */
+#bkr .news-panel { gap:12px; }
+#bkr .news-toolbar { display:flex; align-items:center; gap:12px; flex-wrap:wrap; padding-bottom:10px; border-bottom:1px solid var(--edge); }
+#bkr .news-title { margin-right:auto; display:grid; gap:2px; }
+#bkr .news-title h3 { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+#bkr .news-actions { display:flex; gap:8px; flex-wrap:wrap; }
+#bkr .btn-ghost { border:1px solid var(--edge) !important; background:var(--paper); font-weight:600; white-space:nowrap; }
+#bkr .news-tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:10px; }
+#bkr .news-tile { background:var(--paper); border:1px solid var(--edge); border-radius:10px; padding:10px 12px; display:grid; gap:4px; align-content:start; }
+#bkr .news-tile small { text-transform:uppercase; letter-spacing:.5px; font-size:11px; font-weight:650; }
+#bkr .news-tile b { font-size:20px; letter-spacing:-.4px; }
+#bkr .news-tile progress { width:100%; height:6px; accent-color:var(--teal); }
+#bkr .news-tile .pill { width:fit-content; }
+#bkr .graph-toolbar { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+#bkr .graph-search { position:relative; }
+#bkr .graph-search ul { position:absolute; right:0; top:calc(100% + 4px); z-index:5; min-width:280px; margin:0; padding:6px; list-style:none; background:var(--paper); border:1px solid var(--edge); border-radius:10px; box-shadow:0 8px 24px light-dark(#14253b22,#00000066); }
+#bkr .graph-search ul button { width:100%; display:flex; gap:8px; align-items:center; }
+#bkr .graph-search ul i { width:9px; height:9px; border-radius:50%; background:#2d6990; flex:none; }
+#bkr .graph-search ul .kind-noticia { background:#087a69; }
+#bkr .graph-search ul .kind-sector { background:#9b692a; }
+#bkr .graph-search ul .kind-contexto { background:#62588d; }
+#bkr .graph-wrap svg { background:radial-gradient(circle at 30% 20%, light-dark(#ffffff,#1a3048), light-dark(#eef3f8,#122233)); }
+#bkr .graph-zone { fill:light-dark(#ffffff99,#ffffff08); stroke:var(--edge); stroke-dasharray:3 4; }
+#bkr .graph-zone-title { fill:var(--mut); font-size:12px; font-weight:700; letter-spacing:.3px; }
+#bkr .graph-details { box-shadow:0 1px 2px light-dark(#14253b10,#00000040); max-height:640px; overflow:auto; }
+#bkr .graph-details section { border-top:1px solid var(--edge); padding-top:8px; }
+#bkr .relations { grid-template-columns:repeat(auto-fit,minmax(360px,1fr)); }
+#bkr .scroll-box { max-height:360px; overflow:auto; border:1px solid var(--edge); border-radius:8px; }
+#bkr .scroll-box thead th { position:sticky; top:0; background:var(--paper); }
+#bkr .mini-table .link { padding:0; color:var(--blue); font-weight:600; text-align:left; }
+#bkr .mini-table a { color:var(--blue); }
+#bkr .news-startup { border-radius:10px; }
+
+#bkr .news-startup { background:light-dark(#fffaf0,#2a2214); border:1px solid light-dark(#f0d9b0,#5a4423); border-left:4px solid var(--gold); padding:12px 14px; gap:8px; }
+#bkr .news-startup.accepted { border-left-color:var(--teal); background:var(--paper); }
+#bkr .news-startup ul { color:var(--mut); }
+#bkr .news-tile { padding:8px 12px; }
+#bkr .news-tile b { font-size:18px; }
+#bkr .ai-empty { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; padding:10px 14px; border:1px dashed var(--edge); border-radius:10px; }
