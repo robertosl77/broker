@@ -120,6 +120,28 @@ def test_panel(tmp_path, monkeypatch):
                         "button", name="Reanudar Broker", exact=True
                     ).wait_for()
                     assert not native_dialogs
+                    page.get_by_role("button", name="Real", exact=True).click()
+                    page.get_by_text("Modo real", exact=True).wait_for()
+                    assert page.get_by_text("Saldo disponible").count() == 0
+                    page.get_by_role("button", name="Simulación", exact=True).click()
+                    page.get_by_role("button", name="Iniciar simulación").click()
+                    page.get_by_role("button", name="Nueva simulación").wait_for()
+                    assert (
+                        page.get_by_label("Hora simulada")
+                        .inner_text()
+                        .startswith("10:00")
+                    )
+                    graph = page.get_by_role(
+                        "button", name="Grafo de noticias · Completado"
+                    )
+                    graph.click()
+                    page.get_by_text(
+                        "Grafo de noticias de prueba disponible", exact=False
+                    ).wait_for()
+                    page.get_by_role(
+                        "button", name="Inicio de rueda · Pendiente"
+                    ).wait_for()
+                    assert page.evaluate("document.body.scrollWidth") <= width
                     page.get_by_text("Cerrar sesión").click()
                     page.get_by_text("Ingreso de prueba").wait_for()
                     assert not errors

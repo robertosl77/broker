@@ -144,3 +144,7 @@ Aprobada por Roberto el 19/12/2026. Fuente normativa: [contrato funcional de est
 ## I-051 · [Acceso privado con Google](acceso.md)
 
 El motor conserva su agenda o pausa aunque se cierre o expire la sesión web. Iniciar sesión no genera un corte ni habilita la operatoria. Las órdenes de pausa y reanudación desde el panel requieren autorización del servidor.
+
+## I-059 · Reloj virtual separado de la operación real
+
+Se incorpora un ambiente de prueba persistente por cuenta con fecha y hora ficticias y ritmo real 1:1, sin depender del calendario efectivo. La selección de horas de la simulación no cambia la agenda de producción. Los eventos horizontales de prueba reflejan fases transversales y cortes de diez minutos; no ejecutan Gemini, proyección, estrategia ni órdenes. Ver [manual](../manuales/simulacion.md). Los horarios de IOL real siguen pendientes de validación.

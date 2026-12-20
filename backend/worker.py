@@ -6,8 +6,8 @@ import time
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
-from .scenario import snapshot
-from .store import accounts, audit, connect, exclusive, snapshots, state
+from .simulation import active_run, advance
+from .store import accounts, connect, exclusive, state
 
 logger = logging.getLogger(__name__)
 ZONE = ZoneInfo("America/Argentina/Buenos_Aires")
@@ -35,27 +35,10 @@ def tick(db, now, account_id):
             .where(state.c.account_id == account_id)
             .values(heartbeat=int(time.time()))
         )
-        if row["paused"]:
+        run = active_run(c, account_id)
+        if row["paused"] or not run:
             return False
-        stamp = slot(now)
-        if not stamp or c.scalar(
-            snapshots.select()
-            .with_only_columns(snapshots.c.stamp)
-            .where(snapshots.c.account_id == account_id, snapshots.c.stamp == stamp)
-        ):
-            return False
-        c.execute(
-            snapshots.insert().values(
-                account_id=account_id, stamp=stamp, data=snapshot(stamp)
-            )
-        )
-        audit(
-            c,
-            account_id,
-            "Nivel 4",
-            stamp + " · Corte sintético · 5 instrumentos · Sin envíos",
-        )
-        return True
+        return advance(c, run, now)
 
 
 def run():
@@ -76,7 +59,7 @@ def run():
                     )
         except Exception as exc:  # noqa: BLE001 - keep the scheduler alive on failure
             logger.error("Ciclo interrumpido (%s)", type(exc).__name__)
-        time.sleep(15)
+        time.sleep(5)
 
 
 if __name__ == "__main__":

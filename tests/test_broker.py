@@ -1,5 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
+from datetime import datetime, time, timedelta
 
 import pytest
 import sqlalchemy as sa
@@ -7,12 +7,17 @@ from fastapi.testclient import TestClient
 
 from backend.api import create_app
 from backend.scenario import historical, indicators
+from backend.simulation import start as sim_start
+from backend.simulation import virtual_now
 from backend.store import (
     accounts,
     connect,
     events,
     initialize,
     sessions,
+    sim_cuts,
+    sim_events,
+    sim_runs,
     snapshots,
     state,
 )
@@ -100,8 +105,15 @@ def test_logout_and_expiry(api, db):
     assert api.get("/api/status").status_code == 401
 
 
+def seed_run(db, account, real=None):
+    real = real or now(19, 22, 4)
+    with db.begin() as c:
+        return sim_start(c, account, time(10, 0), real)
+
+
 def test_pause_and_resume(api, db):
     account = login(api)
+    seed_run(db, account, now(21, 10, 0))
     assert not tick(db, now(21), account)
     body = {"paused": False, "revision": 0}
     assert (
@@ -136,6 +148,7 @@ def test_calendar(monkeypatch):
 
 def test_same_cut(db, api):
     account = login(api)
+    seed_run(db, account, now(21, 10, 0))
     with db.begin() as c:
         c.execute(
             state.update().where(state.c.account_id == account).values(paused=False)
@@ -144,7 +157,7 @@ def test_same_cut(db, api):
         assert sum(pool.map(lambda _: tick(db, now(21), account), range(4))) == 1
     assert tick(db, now(21, 11, 10), account)
     with db.connect() as c:
-        assert c.scalar(sa.select(sa.func.count()).select_from(snapshots)) == 5
+        assert c.scalar(sa.select(sa.func.count()).select_from(sim_cuts)) == 3
 
 
 def test_history(api):
@@ -180,6 +193,7 @@ def test_two_users_isolated(db, monkeypatch):
     with browser(app) as a, browser(app) as b:
         aid, bid = login(a, "alice"), login(b, "bob")
         assert aid != bid
+        seed_run(db, aid, now(21, 10, 0))
         assert a.get("/api/status").json()["email"] == "alice@example.test"
         assert b.get("/api/status").json()["email"] == "bob@example.test"
         assert (
@@ -194,8 +208,8 @@ def test_two_users_isolated(db, monkeypatch):
         stamp = "2026-12-21 10:30"
         assert stamp in a_status["stamps"] and stamp not in b_status["stamps"]
         assert b.get("/api/cut", params={"stamp": stamp}).status_code == 404
-        assert any(e["source"] == "Nivel 4" for e in a_status["events"])
-        assert not any(e["source"] == "Nivel 4" for e in b_status["events"])
+        assert any(e["source"] == "Simulación" for e in a_status["events"])
+        assert not any(e["source"] == "Simulación" for e in b_status["events"])
         assert (
             b.post(
                 "/api/control",
@@ -341,3 +355,122 @@ def test_env_example_behavior(tmp_path, monkeypatch):
     config.load_local_env()
     assert os.environ["BROKER_GOOGLE_CLIENT_ID"] == "example.apps.googleusercontent.com"
     assert os.environ["BROKER_ORIGIN"] == "http://localhost:9000"
+
+
+def test_virtual_clock_weekend_and_progress(api, db):
+    account = login(api)
+    real = now(19, 22, 4)
+    run = seed_run(db, account, real)
+    assert virtual_now(run, real + timedelta(minutes=3)).strftime("%H:%M") == "10:03"
+    current = api.get("/api/status").json()
+    assert current["simulation"]["runId"] == run["id"]
+    graph = current["agenda"][0]
+    assert graph["status"] == "ok" and graph["actual"] == "10:00"
+    assert current["agenda"][1]["status"] == "pending"
+    first_stamp = "2026-12-19 10:00"
+    first = api.get(
+        "/api/cut", params={"stamp": first_stamp, "runId": run["id"]}
+    ).json()
+    assert all(x["preopen"] for x in first["assets"])
+    assert (
+        api.post("/api/control", json={"paused": False, "revision": 0}).status_code
+        == 200
+    )
+    assert not tick(db, real + timedelta(minutes=29), account)
+    assert tick(db, real + timedelta(minutes=30), account)
+    assert not tick(db, real + timedelta(minutes=39), account)
+    assert tick(db, real + timedelta(minutes=40), account)
+    earlier = api.get(
+        "/api/cut", params={"stamp": "2026-12-19 10:30", "runId": run["id"]}
+    ).json()
+    later = api.get(
+        "/api/cut", params={"stamp": "2026-12-19 10:40", "runId": run["id"]}
+    ).json()
+    assert len(earlier["assets"]) == len(later["assets"]) == 5
+    for a, b in zip(earlier["assets"], later["assets"], strict=True):
+        assert len(a["prices"]) == 1 and len(b["prices"]) == 3
+        assert a["prices"] == b["prices"][:1]
+    assert earlier["orders"] == later["orders"] == []
+    with db.connect() as c:
+        assert (
+            c.scalar(
+                sa.select(sa.func.count())
+                .select_from(sim_events)
+                .where(sim_events.c.phase == "cycle")
+            )
+            == 2
+        )
+    assert (
+        api.post("/api/control", json={"paused": True, "revision": 1}).status_code
+        == 200
+    )
+    assert not tick(db, real + timedelta(minutes=50), account)
+    initialize(db)
+    # Reanudar no reproduce un barrido atrasado.
+    assert (
+        api.post("/api/control", json={"paused": False, "revision": 2}).status_code
+        == 200
+    )
+    assert tick(db, real + timedelta(minutes=60), account)
+    assert "2026-12-19 10:50" not in api.get("/api/status").json()["stamps"]
+
+
+def test_start_endpoint_reset_and_access_scope(api, db):
+    login(api)
+    assert (
+        api.post(
+            "/api/simulation/start", json={"clock": "25:00", "revision": 0}
+        ).status_code
+        == 422
+    )
+    assert (
+        api.post(
+            "/api/simulation/start",
+            json={"clock": "10:00", "revision": 0},
+            headers={"X-Broker-Account": "other"},
+        ).status_code
+        == 409
+    )
+    first = api.post("/api/simulation/start", json={"clock": "10:00", "revision": 0})
+    assert first.status_code == 200
+    second = api.post("/api/simulation/start", json={"clock": "11:00", "revision": 1})
+    assert second.status_code == 200 and first.json()["runId"] != second.json()["runId"]
+    with db.connect() as c:
+        assert c.scalar(sa.select(sa.func.count()).select_from(sim_runs)) == 2
+        assert c.scalar(sa.select(sa.func.count()).select_from(sim_cuts)) == 2
+    stamp = api.get("/api/status").json()["stamps"][0]
+    assert stamp.endswith("11:00")
+    assert (
+        api.get(
+            "/api/cut", params={"stamp": stamp, "runId": first.json()["runId"]}
+        ).status_code
+        == 409
+    )
+
+
+def test_close_and_calibration_are_not_real_executions(api, db):
+    account = login(api)
+    real = now(20, 22, 0)
+    run = seed_run(db, account, real)
+    assert (
+        api.post("/api/control", json={"paused": False, "revision": 0}).status_code
+        == 200
+    )
+    assert tick(db, real + timedelta(hours=6, minutes=30), account)
+    assert not tick(db, real + timedelta(hours=6, minutes=40), account)
+    with db.connect() as c:
+        closed = c.execute(
+            sa.select(sim_events.c.status).where(
+                sim_events.c.run_id == run["id"], sim_events.c.phase == "close"
+            )
+        ).scalar_one()
+        calibration = c.execute(
+            sa.select(sim_events.c.status).where(
+                sim_events.c.run_id == run["id"], sim_events.c.phase == "calibration"
+            )
+        ).scalar_one()
+        assert closed == "ok" and calibration == "warning"
+        assert c.scalar(sa.select(sa.func.count()).select_from(sim_cuts)) == 2
+    cut = api.get("/api/cut", params={"stamp": "2026-12-20 16:30"}).json()
+    assert cut["orders"] == []
+    assert len(cut["assets"][0]["prices"]) == 73

@@ -96,6 +96,7 @@ El REA también necesita datos de cuenta y ejecuciones verificadas. Una recomend
 | I-056 · 2026-12-19 | Un cliente OAuth común configurado en el servidor; usuario accede con Google sin alta técnica. | [Acceso](fichas/acceso.md) | Antecedente sustituido por I-057 | Ver registro automático por cuenta. |
 | I-057 · 2026-12-19 | Registro automático de cualquier usuario Google sin correo en entorno; aislamiento de cuenta. | [Acceso](fichas/acceso.md) | Aprobada · V1 | Verificar Google real y preservar aislamiento en futuras integraciones. |
 | I-058 · 2026-12-19 | Reemplazar confirmaciones nativas por diálogos integrados. | [Maquetado](fichas/maquetado.md) | Aprobada · V1 | Aplicar confirmaciones accesibles a la pausa y futuros controles. |
+| I-059 · 2026-12-19 | Selector Simulación/Real, reloj 1:1 y agenda horizontal. | [Simulación](manuales/simulacion.md) | Aprobada · V1 | Validar recorrido y futura integración de IOL y estrategias. |
 
 Agregá las ideas nuevas acá aunque todavía no tengan bloque. Conservá su identificador al agruparlas. La prioridad de trabajo se acuerda por separado del horario de los controles.
 

@@ -584,3 +584,73 @@ body {
   outline: 2px solid var(--blue);
   outline-offset: 3px;
 }
+
+#bkr .mode-switch {
+  display: flex;
+  gap: 3px;
+  border: 1px solid #4b607a;
+  border-radius: 9px;
+  padding: 3px;
+}
+#bkr .mode-switch button { padding: 5px 10px; }
+#bkr .mode-switch button[aria-pressed="true"] {
+  background: #e5edf6;
+  color: #10243c;
+  font-weight: 650;
+}
+#bkr .simulation-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  margin-bottom: 8px;
+}
+#bkr .sim-clock {
+  display: block;
+  font-size: 22px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+#bkr .time-entry {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  margin-left: auto;
+}
+#bkr .time-entry input { width: auto; margin: 0; }
+#bkr .day-agenda { padding: 10px 12px 8px; margin: 8px 0; }
+#bkr .agenda-title { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
+#bkr .agenda-track {
+  display: flex;
+  align-items: stretch;
+  list-style: none;
+  padding: 3px 0 0;
+  margin: 0;
+  overflow-x: auto;
+}
+#bkr .agenda-track li { flex: 1 0 115px; position: relative; }
+#bkr .agenda-track li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  height: 1px;
+  background: var(--edge);
+  top: 16px;
+  left: calc(50% + 11px);
+  width: calc(100% - 22px);
+  pointer-events: none;
+}
+#bkr .agenda-step { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; padding: 3px 2px; }
+#bkr .agenda-dot {
+  width: 25px; height: 25px; border-radius: 50%; line-height: 23px;
+  background: var(--paper); border: 1px solid var(--edge); color: var(--mut); font-weight: 750;
+}
+#bkr .agenda-step.ok .agenda-dot { color: var(--teal); border-color: var(--teal); }
+#bkr .agenda-step.warning .agenda-dot { color: var(--gold); border-color: var(--gold); }
+#bkr .agenda-step.error .agenda-dot { color: var(--red); border-color: var(--red); }
+#bkr .agenda-label { font-size: 12px; font-weight: 650; }
+#bkr .agenda-step small { font-size: 10px; }
+#bkr .agenda-detail { padding: 8px 5px 0; font-size: 12px; }
+#bkr .real-unavailable { display: grid; gap: 14px; max-width: 640px; margin: 18px auto; }
+#bkr .real-unavailable button { justify-self: start; }

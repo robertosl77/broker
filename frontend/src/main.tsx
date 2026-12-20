@@ -8,6 +8,7 @@ type Asset = {
   kind: string;
   lots: { id: string; cost: number }[];
   prices: number[];
+  preopen?: boolean;
   volume: number[];
   average: (number | null)[];
   annual: number[];
@@ -35,7 +36,10 @@ type Cut = {
   realized: number;
   openResult: number;
 };
+type AgendaStep = {key: string; label: string; planned: string; actual: string | null; status: "ok" | "warning" | "error" | "pending"; detail: string; next: string | null};
 type Status = {
+  simulation: {runId: string; virtualEpoch: number} | null;
+  agenda: AgendaStep[];
   accountContext: string;
   email: string;
   stamps: string[];
@@ -294,7 +298,7 @@ function Chart({
               ))}
           {showVolume &&
             a.volume.map((qty, i) => {
-              const height = (32 * qty) / Math.max(...a.volume);
+              const height = (32 * qty) / Math.max(1, ...a.volume);
               return (
                 <rect
                   key={i}
@@ -315,7 +319,7 @@ function Chart({
             <text key={i} x={x(i)} y={246} textAnchor="middle">
               {year
                 ? ["−1 año", "−6 m", "Corte"][j]
-                : new Date((630 + i * 5) * 60000).toISOString().slice(11, 16)}
+                : a.preopen ? "Referencia" : new Date((630 + i * 5) * 60000).toISOString().slice(11, 16)}
             </text>
           ))}
         </svg>
@@ -384,7 +388,7 @@ function Panel({ data, status }: { data: Cut; status: Status }) {
   const a = data.assets.find((x) => x.symbol === symbol)!;
   const orders = data.orders.slice().reverse(),
     specific = orders.filter((o) => o.symbol === symbol),
-    selected = selection || specific[0];
+    selected = specific.find(o => o.at === selection?.at && o.lot === selection?.lot) || specific[0];
   const tabs = (labels: string[], i: number, set: (n: number) => void) =>
     labels.map((t, k) => (
       <button
@@ -667,21 +671,65 @@ function PauseDialog({ cancel, confirmPause, busy }: {
     </dialog>
   );
 }
+function SimulationClock({ simulation }: {simulation: Status["simulation"]}) {
+  const [epoch, setEpoch] = useState(simulation?.virtualEpoch ?? 0);
+  useEffect(() => {
+    if (!simulation) return;
+    const base = simulation.virtualEpoch;
+    const start = performance.now();
+    const max = new Date(base * 1000);
+    // El servidor fija el reloj y su día. La animación local nunca cambia la agenda.
+    setEpoch(base);
+    const interval = window.setInterval(() => {
+      const elapsed = (performance.now() - start) / 1000;
+      const parts = new Intl.DateTimeFormat("es-AR", {timeZone:"America/Argentina/Buenos_Aires",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"}).format(max).split(":").map(Number);
+      setEpoch(base + Math.min(elapsed, 86399 - (parts[0]*3600+parts[1]*60+parts[2])));
+    }, 250);
+    return () => clearInterval(interval);
+  }, [simulation?.runId, simulation?.virtualEpoch]);
+  return <span className="sim-clock" aria-label="Hora simulada">{simulation ? new Date(epoch * 1000).toLocaleTimeString("es-AR", {timeZone:"America/Argentina/Buenos_Aires",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"}) : "—:—:—"}</span>;
+}
+function Agenda({ steps }: {steps: AgendaStep[]}) {
+  const [selected, select] = useState<string>();
+  const current = steps.find(s => s.key === selected);
+  return <section className="day-agenda panel" aria-label="Agenda de la jornada">
+    <div className="agenda-title"><h3>Agenda de la jornada</h3><span className="sub">Eventos simulados</span></div>
+    <ol className="agenda-track">{steps.map(step => <li key={step.key}>
+      <button type="button" className={"agenda-step " + step.status} aria-expanded={selected === step.key}
+        aria-label={step.label + " · " + ({ok:"Completado",warning:"Con incidencias",error:"Error",pending:"Pendiente"}[step.status])}
+        onClick={() => select(selected === step.key ? undefined : step.key)}>
+        <span className="agenda-dot" aria-hidden="true">{step.status === "ok" ? "✓" : step.status === "warning" || step.status === "error" ? "!" : "○"}</span>
+        <span className="agenda-label">{step.label}</span>
+        <small>{step.actual ? step.actual + " · " + (step.next ? "Próx. "+step.next : "Hecho") : step.planned}</small>
+      </button>
+    </li>)}</ol>
+    {current && <p className="agenda-detail" role="status"><b>{current.label}:</b> {current.detail} Previsto: {current.planned}.{current.next && " Próximo: " + current.next + "."}</p>}
+  </section>;
+}
 function App() {
   const [status, setStatus] = useState<Status>(),
     [stamp, setStamp] = useState(""),
     [data, save] = useState<Cut>(),
+    [loadedStamp, setLoadedStamp] = useState(""),
     [message, msg] = useState(""),
     [busy, lock] = useState(false);
   const [pendingPause, setPendingPause] = useState<{accountContext: string; revision: number}>();
+  const [mode, setMode] = useState<"simulation" | "real">("simulation");
+  const [startTime, setStartTime] = useState("10:00");
+  const latest = useRef("");
+  const runContext = useRef("");
   const generation = useRef(0);
   const context = useRef("");
   function clear() {
     generation.current++;
     context.current = "";
+    latest.current = "";
+    runContext.current = "";
+    setMode("simulation");
     setPendingPause(undefined);
     setStatus(undefined);
     save(undefined);
+    setLoadedStamp("");
     setStamp("");
   }
   async function refresh() {
@@ -689,11 +737,15 @@ function App() {
     try {
       const s = await api<Status>("status");
       if (token !== generation.current) return;
-      const changed = context.current !== s.accountContext;
+      const run = s.simulation?.runId || "";
+      const changed = context.current !== s.accountContext || runContext.current !== run;
+      const previousLatest = latest.current;
+      latest.current = s.stamps[0] || "";
+      runContext.current = run;
       context.current = s.accountContext;
-      if (changed) { save(undefined); setPendingPause(undefined); }
+      if (changed) { save(undefined); setLoadedStamp(""); setPendingPause(undefined); }
       setStatus(s);
-      setStamp((old) => !changed && s.stamps.includes(old) ? old : s.stamps[0]);
+      setStamp((old) => !changed && old !== previousLatest && s.stamps.includes(old) ? old : (s.stamps[0] || ""));
       msg("");
     } catch (e) {
       if (token === generation.current) {
@@ -719,17 +771,16 @@ function App() {
   }, []);
   useEffect(() => {
     if (status) {
-      const i = setInterval(refresh, 15000);
+      const i = setInterval(refresh, 5000);
       return () => clearInterval(i);
     }
   }, [!!status]);
   useEffect(() => {
     if (!stamp || !status) return;
     let live = true;
-    save(undefined);
-    api<Cut>("cut?stamp=" + encodeURIComponent(stamp), undefined, status.accountContext)
+    api<Cut>("cut?stamp=" + encodeURIComponent(stamp) + "&runId=" + encodeURIComponent(status.simulation?.runId || ""), undefined, status.accountContext)
       .then((x) => {
-        if (live) save(x);
+        if (live && context.current === status.accountContext && runContext.current === (status.simulation?.runId || "")) { save(x); setLoadedStamp(stamp); }
       })
       .catch(() => {
         if (live) {
@@ -740,7 +791,19 @@ function App() {
     return () => {
       live = false;
     };
-  }, [stamp, status?.accountContext]);
+  }, [stamp, status?.accountContext, status?.simulation?.runId]);
+  async function startSimulation(e: React.FormEvent) {
+    e.preventDefault();
+    if (!status || busy || (!status.paused && status.simulation)) return;
+    lock(true);
+    try {
+      await api("simulation/start", {clock:startTime, revision:status.revision}, status.accountContext);
+      await refresh();
+    } catch {
+      await refresh();
+      msg("No se pudo iniciar la rueda ficticia. Verificá la hora y la pausa.");
+    } finally { lock(false); }
+  }
   async function action(exit = false, confirmedPause = false) {
     if (!status || busy) return;
     if (!exit && !status.paused && !confirmedPause) {
@@ -790,7 +853,11 @@ function App() {
         <>
           <header className="bar">
             <Brand />
-            <span className="demo" title={status.email}>SIMULACIÓN · Datos ficticios</span>
+            <div className="mode-switch" aria-label="Modo de Broker">
+              <button type="button" aria-pressed={mode === "simulation"} onClick={() => setMode("simulation")}>Simulación</button>
+              <button type="button" aria-pressed={mode === "real"} onClick={() => setMode("real")}>Real</button>
+            </div>
+            <span className="demo" title={status.email}>{mode === "simulation" ? "Datos ficticios" : "Sin conexión a IOL"}</span>
             <button
               disabled={busy}
               className="end"
@@ -800,6 +867,20 @@ function App() {
             </button>
           </header>
           <div className="wrap">
+            {mode === "real" ? <section className="panel pad real-unavailable">
+              <h2>Modo real</h2>
+              <p>La integración con IOL todavía no está disponible. No se muestran datos simulados ni se envían órdenes reales desde este modo.</p>
+              <button type="button" className="on" onClick={() => setMode("simulation")}>Volver a simulación</button>
+              {status.simulation && <p className="sub">El reloj y el estado de la simulación continúan en segundo plano.</p>}
+            </section> : <>
+            <form className="simulation-controls panel" onSubmit={startSimulation}>
+              <div><span className="sub">Hora simulada · ART</span><SimulationClock simulation={status.simulation}/></div>
+              <label className="time-entry">Hora inicial<input type="time" required value={startTime} onChange={e => setStartTime(e.target.value)} disabled={busy || (!status.paused && !!status.simulation)}/></label>
+              <button type="submit" className="status" disabled={busy || (!status.paused && !!status.simulation)}>{status.simulation ? "Nueva simulación" : "Iniciar simulación"}</button>
+              {!status.paused && status.simulation && <small>Pausá Broker para iniciar otra rueda.</small>}
+              {!status.simulation && <small>Vista de ejemplo; elegí una hora para iniciar el reloj.</small>}
+              {status.simulation && <small>Precios ficticios · Motor de decisiones pendiente</small>}
+            </form>
             <div className="row appstate">
               <b>{status.paused ? "En pausa" : "Agenda habilitada"}</b>
               <span className="sub">
@@ -814,6 +895,7 @@ function App() {
                 {status.paused ? "Reanudar Broker" : "Pausar Broker"}
               </button>
             </div>
+            <Agenda steps={status.agenda}/>
             <div className="row" style={{ margin: "10px 0" }}>
               <h2>Resumen de la jornada</h2>
               <select
@@ -837,11 +919,13 @@ function App() {
                 Histórico · Ver último corte
               </button>
             )}
-            {data && <Panel key={stamp} data={data} status={status} />}
+            {data && loadedStamp !== stamp && <p className="sub" role="status">Actualizando corte. Mostrando {human(loadedStamp)}.</p>}
+            {data && <Panel key={status.accountContext + (status.simulation?.runId || "preview")} data={data} status={status} />}
             <div className="foot">
               Importes en ARS · Escenarios independientes · Sin conexión a IOL ·
               La pausa corresponde a tu cuenta
             </div>
+            </>}
           </div>
         </>
       )}

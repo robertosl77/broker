@@ -53,6 +53,40 @@ events = sa.Table(
     sa.Column("text", sa.String(255), nullable=False),
 )
 
+# Nuevas tablas; el catálogo histórico de ejemplo queda intacto.
+sim_runs = sa.Table(
+    "broker_sim_runs",
+    meta,
+    sa.Column("id", sa.String(32), primary_key=True),
+    sa.Column("account_id", sa.ForeignKey(accounts.c.id), nullable=False, index=True),
+    sa.Column("real_anchor", sa.BigInteger, nullable=False),
+    sa.Column("virtual_anchor", sa.BigInteger, nullable=False),
+)
+sim_active = sa.Table(
+    "broker_sim_active",
+    meta,
+    sa.Column("account_id", sa.ForeignKey(accounts.c.id), primary_key=True),
+    sa.Column("run_id", sa.ForeignKey(sim_runs.c.id), nullable=False),
+)
+sim_cuts = sa.Table(
+    "broker_sim_cuts",
+    meta,
+    sa.Column("run_id", sa.ForeignKey(sim_runs.c.id), primary_key=True),
+    sa.Column("stamp", sa.String(16), primary_key=True),
+    sa.Column("data", sa.JSON().with_variant(JSONB, "postgresql"), nullable=False),
+)
+sim_events = sa.Table(
+    "broker_sim_events",
+    meta,
+    sa.Column("run_id", sa.ForeignKey(sim_runs.c.id), primary_key=True),
+    sa.Column("key", sa.String(32), primary_key=True),
+    sa.Column("phase", sa.String(20), nullable=False),
+    sa.Column("planned", sa.String(5), nullable=False),
+    sa.Column("actual", sa.String(5), nullable=False),
+    sa.Column("status", sa.String(12), nullable=False),
+    sa.Column("detail", sa.String(255), nullable=False),
+)
+
 
 def connect():
     load_local_env()

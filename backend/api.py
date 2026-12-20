@@ -7,6 +7,7 @@ import re
 import secrets
 import time
 from datetime import datetime
+from datetime import time as clock_time
 from pathlib import Path
 from typing import Annotated
 from urllib.parse import urlsplit
@@ -20,6 +21,7 @@ from google.oauth2.id_token import verify_oauth2_token
 from pydantic import BaseModel, Field, StrictBool
 from requests.exceptions import RequestException
 
+from .simulation import active_run, agenda, in_window, start, virtual_now
 from .store import (
     accounts,
     audit,
@@ -28,11 +30,12 @@ from .store import (
     exclusive,
     register_account,
     sessions,
+    sim_cuts,
     snapshots,
     state,
     transaction,
 )
-from .worker import ZONE, slot
+from .worker import ZONE
 
 
 def digest(value):
@@ -61,6 +64,11 @@ def configured_client():
 
 class Control(BaseModel):
     paused: StrictBool
+    revision: int = Field(ge=0)
+
+
+class SimulationStart(BaseModel):
+    clock: str = Field(pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
     revision: int = Field(ge=0)
 
 
@@ -213,11 +221,22 @@ def create_app(db=None, verifier=verify):
             email = c.scalar(
                 sa.select(accounts.c.email).where(accounts.c.id == account_id)
             )
-            stamps = c.scalars(
-                sa.select(snapshots.c.stamp)
-                .where(snapshots.c.account_id == account_id)
-                .order_by(snapshots.c.stamp.desc())
-            ).all()
+            now = datetime.now(ZONE)
+            run = active_run(c, account_id)
+            simulated = virtual_now(run, now) if run else None
+            schedule = agenda(c, run, simulated)
+            if run:
+                stamps = c.scalars(
+                    sa.select(sim_cuts.c.stamp)
+                    .where(sim_cuts.c.run_id == run["id"])
+                    .order_by(sim_cuts.c.stamp.desc())
+                ).all()
+            else:
+                stamps = c.scalars(
+                    sa.select(snapshots.c.stamp)
+                    .where(snapshots.c.account_id == account_id)
+                    .order_by(snapshots.c.stamp.desc())
+                ).all()
             recent = (
                 c.execute(
                     events.select()
@@ -228,7 +247,6 @@ def create_app(db=None, verifier=verify):
                 .mappings()
                 .all()
             )
-        now = datetime.now(ZONE)
         return dict(
             **current,
             accountContext=account_id,
@@ -237,24 +255,62 @@ def create_app(db=None, verifier=verify):
             events=[
                 {k: v for k, v in row.items() if k != "account_id"} for row in recent
             ],
-            inWindow=bool(slot(now)),
+            inWindow=in_window(simulated) if simulated else False,
+            simulation={"runId": run["id"], "virtualEpoch": simulated.timestamp()}
+            if run
+            else None,
+            agenda=schedule,
             online=bool(
                 current["heartbeat"] and time.time() - current["heartbeat"] < 50
             ),
         )
 
     @app.get("/api/cut")
-    def cut(stamp: str, session: Annotated[tuple[str, str], Depends(scoped_user)]):
+    def cut(
+        stamp: str,
+        session: Annotated[tuple[str, str], Depends(scoped_user)],
+        runId: str | None = None,
+    ):
         account_id, _ = session
         with db.connect() as c:
-            data = c.scalar(
-                sa.select(snapshots.c.data).where(
-                    snapshots.c.account_id == account_id, snapshots.c.stamp == stamp
+            run = active_run(c, account_id)
+            if runId is not None and runId != (run["id"] if run else ""):
+                raise HTTPException(409)
+            if run:
+                data = c.scalar(
+                    sa.select(sim_cuts.c.data).where(
+                        sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp == stamp
+                    )
                 )
-            )
+            else:
+                data = c.scalar(
+                    sa.select(snapshots.c.data).where(
+                        snapshots.c.account_id == account_id, snapshots.c.stamp == stamp
+                    )
+                )
         if data is None:
             raise HTTPException(404)
         return data
+
+    @app.post("/api/simulation/start")
+    def start_simulation(
+        body: SimulationStart, session: Annotated[tuple[str, str], Depends(scoped_user)]
+    ):
+        account_id, _ = session
+        with exclusive(db, account_id) as (c, row):
+            if row["revision"] != body.revision or (
+                not row["paused"] and active_run(c, account_id)
+            ):
+                raise HTTPException(409)
+            run = start(
+                c, account_id, clock_time.fromisoformat(body.clock), datetime.now(ZONE)
+            )
+            c.execute(
+                state.update()
+                .where(state.c.account_id == account_id)
+                .values(revision=row["revision"] + 1, paused=True)
+            )
+        return {"runId": run["id"]}
 
     @app.post("/api/control")
     def control(

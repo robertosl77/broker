@@ -41,6 +41,15 @@ La base anterior se conserva; solo migra datos a su titular verificado
 si existía un vínculo persistido. Una cuenta nueva recibe datos ficticios.
 No se necesita Client Secret. Nunca subir .env a Git.
 
+SIMULACIÓN DINÁMICA
+
+En la barra superior elegí Simulación. Indicá la hora inicial y pulsá
+Iniciar simulación (por ejemplo 10:00). El reloj virtual avanza 1:1.
+Reanudá Broker para generar cortes cada diez minutos de rueda ficticia.
+La agenda horizontal muestra fases transversales; los precios son sintéticos.
+Para otra rueda, pausá y elegí Nueva simulación. Real aún no conecta IOL
+y no muestra datos ficticios. Ver docs\manuales\simulacion.md.
+
 CÓMO DETENERLO
 Ctrl+C en la consola del BAT detiene la API, el panel y el motor que inició.
 Si Windows pregunta si querés terminar el proceso por lotes, confirmá.
