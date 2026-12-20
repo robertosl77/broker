@@ -696,7 +696,7 @@ def refresh(db, account, now, slot=None):
         audit(c, account, "Noticias", detail)
 
 
-def execute_research(db, account, now, flow):
+def execute_research(db, account, now, flow, active_scopes=None):
     """Ejecutar una tarea con el bloqueo central y publicar resultado atómicamente."""
     epoch = time.time_ns() // 1_000_000
     claim = uuid.uuid4().hex
@@ -716,7 +716,7 @@ def execute_research(db, account, now, flow):
     error = None
     retry = 300
     try:
-        task = claim_next(db, account, flow, epoch, LEASE_MS)
+        task = claim_next(db, account, flow, epoch, LEASE_MS, active_scopes=active_scopes)
         if task is not None:
             key = cipher().decrypt(row["secret"].encode()).decode()
             result = fetch_graph(key, now, row["provider"], row["model"], task=task)
