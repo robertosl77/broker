@@ -1112,15 +1112,24 @@ function SettingRow({item, admin, context, onSaved}: {item:SettingItem; admin:bo
   </li>;
 }
 // Agrupación de los parámetros por tema, en acordeón (pedido del titular, decisión 80)
+const AI_TITLE = "Inteligencia artificial (Ollama o Gemini)";
 const SETTING_GROUPS: {title:string; hint:string; match:(k:string)=>boolean}[] = [
   {title:"Mis operaciones", hint:"Cuánto compra Broker, con qué ganancia mínima y en qué horizonte", match:k=>k.startsWith("nivel3.cantidad")||k.startsWith("nivel3.horizonte")||k.startsWith("nivel3.ganancia")},
   {title:"Mi simulación", hint:"Con qué saldo arranca cada rueda ficticia", match:k=>k.startsWith("simulador.capital")},
   {title:"Costos de IOL", hint:"Comisiones de compra y de venta", match:k=>k.startsWith("nivel3.comision")},
   {title:"Ritmo y ejecución", hint:"Espera tras la apertura y cuánto se ejecuta por barra", match:k=>k.startsWith("nivel4.")||k.startsWith("simulador.participacion")},
   {title:"Noticias", hint:"Noticias del día anterior y búsqueda de novedades", match:k=>k.startsWith("noticias.")},
-  {title:"Inteligencia artificial (Ollama o Gemini)", hint:"Motor de los niveles 2 y 3; dirección, modelo y tiempos de Ollama", match:k=>k.startsWith("nivel2.")||k.startsWith("nivel3.proponente")||k.startsWith("ollama.")},
+  {title:AI_TITLE, hint:"Qué motor usan los niveles 2 y 3, y su configuración", match:k=>k.startsWith("nivel2.")||k.startsWith("nivel3.proponente")||k.startsWith("ollama.")},
 ];
-function SettingGroup({title, hint, items, context, onSaved, open, owner=false}: {title:string; hint:string; items:SettingItem[]; context:string; onSaved:(items:SettingItem[])=>void; open:boolean; owner?:boolean}) {
+// decisión 93: en el grupo de IA solo se ve la configuración del motor elegido (Ollama, Gemini o prueba)
+function aiVisible(items:SettingItem[]) {
+  const motors = items.filter(i=>i.key==="nivel2.interprete"||i.key==="nivel3.proponente").map(i=>String(i.value));
+  const ollama = motors.includes("ollama"), gemini = motors.includes("gemini");
+  return {motors, ollama, gemini, shown: items.filter(i=>!i.key.startsWith("ollama.") || ollama)};
+}
+function SettingGroup({title, hint, items: all, context, onSaved, open, owner=false}: {title:string; hint:string; items:SettingItem[]; context:string; onSaved:(items:SettingItem[])=>void; open:boolean; owner?:boolean}) {
+  const ai = title === AI_TITLE ? aiVisible(all) : null;
+  const items = ai ? ai.shown : all;
   const estimated = items.filter(i=>/ESTIMADO/.test(i.help)).length;
   const missing = items.filter(i=>i.value===null).length;
   return <details className={"accordion"+(owner?" owner":"")} open={open}>
@@ -1132,7 +1141,13 @@ function SettingGroup({title, hint, items, context, onSaved, open, owner=false}:
         <span className="pill">{items.length}</span>
       </span>
     </summary>
-    <ul className="card-grid">{items.map(i=><SettingRow key={i.key} item={i} admin={true} context={context} onSaved={onSaved}/>)}</ul>
+    {ai ? <>
+      <ul className="card-grid">{items.filter(i=>!i.key.startsWith("ollama.")).map(i=><SettingRow key={i.key} item={i} admin={true} context={context} onSaved={onSaved}/>)}</ul>
+      {ai.gemini && <div className="engine-box"><b>Gemini</b><span>Usa la conexión de IA del dueño, configurada en «Grafo de noticias» (clave y modelo). Comparte la cuota con las noticias.</span></div>}
+      {ai.ollama && <div className="engine-box"><b>Ollama</b><span>Modelo local en esta PC o en la VM.</span></div>}
+      {ai.ollama && <ul className="card-grid">{items.filter(i=>i.key.startsWith("ollama.")).map(i=><SettingRow key={i.key} item={i} admin={true} context={context} onSaved={onSaved}/>)}</ul>}
+      {ai.motors.every(m=>m==="prueba") && <div className="engine-box"><b>Prueba</b><span>Sin IA: Python con reglas fijas. Sirve para probar el recorrido; no estima objetivos reales.</span></div>}
+    </> : <ul className="card-grid">{items.map(i=><SettingRow key={i.key} item={i} admin={true} context={context} onSaved={onSaved}/>)}</ul>}
   </details>;
 }
 function SettingsPanel({context}: {context:string}) {
