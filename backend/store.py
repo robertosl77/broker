@@ -292,5 +292,37 @@ news_graph_versions = sa.Table(
 )
 
 
+# Cola de investigación por cuenta y ventana; independiente de los intentos de agenda.
+news_research_tasks = sa.Table(
+    "broker_news_research_tasks",
+    meta,
+    sa.Column("account_id", sa.ForeignKey(accounts.c.id), primary_key=True),
+    sa.Column("flow", sa.String(16), primary_key=True),
+    sa.Column("scope_kind", sa.String(24), primary_key=True),
+    sa.Column("scope_key", sa.String(255), primary_key=True),
+    sa.Column("window_start", sa.BigInteger, primary_key=True),
+    sa.Column("window_end", sa.BigInteger, primary_key=True),
+    sa.Column("status", sa.String(16), nullable=False, server_default="pending"),
+    sa.Column("attempts", sa.Integer, nullable=False, server_default="0"),
+    sa.Column("claim", sa.String(32)),
+    sa.Column("claimed_at", sa.BigInteger),
+    sa.Column("retry_at", sa.BigInteger),
+    sa.Column("completed_at", sa.BigInteger),
+    sa.Column("error", sa.Text),
+    sa.Column("graph_version", sa.Integer),
+    sa.CheckConstraint("flow IN ('historical', 'incremental')"),
+    sa.CheckConstraint("status IN ('pending', 'running', 'completed', 'failed')"),
+    sa.CheckConstraint("window_end > window_start"),
+    sa.CheckConstraint("attempts >= 0"),
+    sa.ForeignKeyConstraint(
+        ["account_id", "graph_version"],
+        ["broker_news_graph_versions.account_id", "broker_news_graph_versions.version"],
+    ),
+)
+sa.Index("broker_news_research_pending_idx", news_research_tasks.c.account_id,
+         news_research_tasks.c.flow, news_research_tasks.c.status,
+         news_research_tasks.c.retry_at)
+
+
 if __name__ == "__main__":
     initialize(connect())
