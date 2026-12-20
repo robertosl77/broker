@@ -13,6 +13,7 @@ from typing import Annotated
 from urllib.parse import urlsplit
 
 import sqlalchemy as sa
+from fastapi.responses import JSONResponse
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.staticfiles import StaticFiles
 from google.auth.exceptions import GoogleAuthError
@@ -340,6 +341,16 @@ def create_app(db=None, verifier=verify):
                 400, "Configuración inválida o cifrado no disponible"
             ) from None
         return {"ok": True}
+
+    @app.get("/api/news/export")
+    def news_export(session: Annotated[tuple[str, str], Depends(scoped_user)]):
+        with db.connect() as c:
+            data = news.export_graph(c, session[0])
+        return JSONResponse(
+            data,
+            headers={"Content-Disposition": 'attachment; filename="grafo-noticias.json"',
+                     "Cache-Control": "no-store"},
+        )
 
     @app.post("/api/news/settings")
     def news_settings_save(

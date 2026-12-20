@@ -948,6 +948,17 @@ function NewsPanel({status, refresh}: {status:Status; refresh:()=>Promise<void>}
     } catch { setMessage("No se confirmó la operación. Revisá la configuración y el registro."); }
     finally { setBusy(false); }
   }
+  async function download() {
+    setMessage("");
+    try {
+      const r = await fetch("/api/news/export", {headers:{"X-Broker-Account":status.accountContext}, credentials:"same-origin"});
+      if(!r.ok) throw new Error();
+      const url = URL.createObjectURL(await r.blob());
+      const a = document.createElement("a");
+      a.href = url; a.download = "grafo-noticias-"+new Date().toISOString().slice(0,16).replace(/[:T]/g,"")+".json";
+      document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+    } catch { setMessage("No se pudo descargar el grafo."); }
+  }
   const toggleNode=(id:string)=>select(current=>current===id?undefined:id);
   const [query, setQuery] = useState("");
   const clusters = ["empresa","noticia","sector","contexto"] as const;
@@ -988,6 +999,7 @@ function NewsPanel({status, refresh}: {status:Status; refresh:()=>Promise<void>}
       <div className="graph-legend" aria-label="Tipos de nodo">
         {Object.values(newsKinds).map(k=><span key={k.className}><i className={"kind-"+k.className}/>{k.label}</span>)}
       </div>
+      <div className="graph-tools"><button type="button" onClick={()=>void download()}>Descargar grafo (JSON)</button><small>Incluye el grafo completo y un resumen de completitud; no contiene claves.</small></div>
       <div className="graph-search">
         <label>Buscar nodo <input type="search" value={query} placeholder="Nombre de empresa, sector o hecho" onChange={e=>setQuery(e.target.value)}/></label>
         {query.trim() && <ul aria-label="Resultados de búsqueda">{found.slice(0,8).map(n=><li key={n.id}><button type="button" onClick={()=>{select(n.id);setQuery("");}}><i className={"kind-"+newsKind(n.kind).className}/>{n.label}</button></li>)}{!found.length && <li className="sub">Sin coincidencias.</li>}{found.length>8 && <li className="sub">y {found.length-8} más; refiná la búsqueda.</li>}</ul>}

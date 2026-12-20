@@ -415,3 +415,20 @@ def test_settings_endpoint_requires_admin_and_validates_range(setup, monkeypatch
     assert api.post("/api/news/settings", json={"incrementalMinutes": 45}).json() == {
         "incrementalMinutes": 45}
     assert api.get("/api/status").json()["news"]["schedule"]["incrementalMinutes"] == 45
+
+
+def test_graph_export_is_scoped_and_reports_completeness(setup):
+    db, account, provider, api = setup
+    cycle(db, account, now(16, 10, 0))
+    body = api.get("/api/news/export")
+    assert body.status_code == 200
+    assert "attachment" in body.headers["content-disposition"]
+    data = body.json()
+    assert data["graph"]["nodes"] and data["quality"]["nodes"] == len(data["graph"]["nodes"])
+    assert data["quality"]["percentEventDateKnown"] == 0  # el proveedor de prueba no informa fechas
+    assert "fake_test_key" not in body.text
+    other = login(api, "someone-else")
+    api.headers["X-Broker-Account"] = other
+    assert api.get("/api/news/export").json()["graph"] is None
+    api.headers["X-Broker-Account"] = "otra-cuenta"
+    assert api.get("/api/news/export").status_code == 409

@@ -872,3 +872,6 @@ body {
 #bkr .state-dot.working { background:var(--blue); animation:pulse 1.4s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity:.35; } }
 @media (prefers-reduced-motion: reduce) { #bkr .state-dot.working { animation:none; } }
+
+#bkr .graph-tools { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+#bkr .graph-tools small { color:var(--mut); }
