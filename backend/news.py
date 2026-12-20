@@ -800,6 +800,19 @@ def run_due(db, account, now):
         refresh(db, account, now, due_slot(virtual, run))
 
 
+def startup_coverage(c, account, scopes, start, end):
+    """I-040: evaluar la brecha exigida por el calendario, sin levantar pausas."""
+    if scopes is None:
+        return {"status": "unknown", "requiresConfirmation": True, "missing": []}
+    missing = [
+        {"scopeKind": kind, "scopeKey": key, "start": left, "end": right}
+        for kind, key in sorted(set(scopes))
+        for left, right in coverage_gaps(c, account, kind, key, start, end)
+    ]
+    return {"status": "partial" if missing else "complete",
+            "requiresConfirmation": bool(missing), "missing": missing}
+
+
 def news_step(c, account, now, run=None):
     slot = due_slot(now, run) if now else None
     attempt = last_attempt(c, account, slot) if slot else None
@@ -808,17 +821,12 @@ def news_step(c, account, now, run=None):
     planned = slot.rsplit(":", 1)[-1] if slot else str(NEWS[0])
     if attempt:
         status, detail = attempt["status"], attempt["detail"]
-        # Una consulta manual posterior puede resolver una incidencia anterior.
-        if (
-            current_graph
-            and current_graph["generatedAt"] >= attempt["at"] / 1000
-            and status != "running"
-        ):
-            status, detail = "ok", "Grafo real disponible."
+        if status == "ok":
+            status, detail = "warning", detail + " Cobertura del turno no acreditada."
     elif slot and not configured(c):
         status, detail = "warning", "IA de noticias sin configurar."
-    elif slot and current_graph and time.time() - current_graph["generatedAt"] < 3300:
-        status, detail = "ok", "Grafo real reciente disponible."
+    elif slot and current_graph:
+        status, detail = "warning", "Grafo disponible; cobertura del turno no acreditada."
     else:
         status, detail = "pending", "Pendiente de consulta real al proveedor de IA."
     if current_graph:
