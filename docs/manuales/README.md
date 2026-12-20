@@ -11,3 +11,4 @@ Actualizá el manual en la misma rama que modifica la función.
 - [Simulación dinámica, reloj virtual y agenda de la jornada (I-059)](simulacion.md)
 
 - [I-060 · Cabecera compacta y grafo real de noticias](noticias.md)
+- [Nivel 1 · Técnicas de análisis](nivel1.md)
