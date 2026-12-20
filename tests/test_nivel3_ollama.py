@@ -4,6 +4,7 @@ objetivo de COMPRA (mínimo defendible). Sin un Ollama real. Datos ficticios."""
 from datetime import datetime, time
 
 import pytest
+import sqlalchemy as sa
 from test_nivel1 import CORTE, INSTRUMENTO, datos
 from test_nivel3 import CARTERA, CONFIG, nivel2
 
@@ -162,3 +163,21 @@ def test_precalculo_del_motor_incluye_el_nivel_3(db, acc, monkeypatch):
     with db.begin() as c:
         compras = [d for d in log.query(c, acc, level="3", kind="DECISION") if d["detail"]["accion"] == "COMPRAR"]
     assert len(compras) == 5
+
+
+def test_rueda_nueva_no_espera_la_preparacion_de_la_vieja(db, acc, monkeypatch):
+    """Roberto (20/12): tras «Nueva simulación» a las 10:35 la pantalla quedó vacía varios minutos."""
+    from backend import simulation
+    from backend.store import sim_cuts, state
+    settings.save(db, acc, "nivel4.espera_apertura_min", 10, lambda *_: True)
+    monkeypatch.setattr(settings, "values", lambda c, account_id=None, _v=settings.values: {
+        **_v(c, account_id), "nivel2.interprete": "ollama", "ollama.modelo": "m"})
+    real = datetime(2026, 12, 18, 13, 0, tzinfo=simulation.ZONE)
+    with db.begin() as c:
+        c.execute(state.insert().values(account_id=acc, paused=False, revision=0))
+        vieja = simulation.start(c, acc, time(11, 0), real, day=datetime(2026, 12, 18).date())
+        nueva = simulation.start(c, acc, time(10, 35), real, day=datetime(2026, 12, 18).date())
+        # antes de las 10:40 no se decide: el primer corte se arma al instante, sin Ollama
+        assert c.scalar(sa.select(sim_cuts.c.stamp).where(sim_cuts.c.run_id == nueva["id"])) == "2026-12-18 10:35"
+    monkeypatch.setattr(ollama_cliente, "chat", lambda *a: pytest.fail("no debe consultar para una rueda vieja"))
+    assert simulation.precalcular(db, acc, "2026-12-18 11:10", vieja["id"]) == {}

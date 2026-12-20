@@ -156,6 +156,17 @@ def corte_pendiente(c, run, real_now):
     return None if existe else stamp
 
 
+def vigente(db, account_id, run_id):
+    """La rueda sigue activa y sin pausa (sin rueda indicada no hay nada que verificar)."""
+    if run_id is None:
+        return True
+    from .store import state
+    with db.connect() as c:
+        run = active_run(c, account_id)
+        paused = c.scalar(sa.select(state.c.paused).where(state.c.account_id == account_id))
+    return bool(run) and run["id"] == run_id and not paused
+
+
 def precalcular(db, account_id, stamp, run_id=None):
     """Interpreta con Ollama las proyecciones del corte ANTES de abrir la transacción (decisión 77).
 
@@ -181,6 +192,11 @@ def precalcular(db, account_id, stamp, run_id=None):
     cache = {}
     for asset in snapshot(stamp, scripted=False)["assets"]:
         datos = datos_nivel1(asset, stamp)
+        if not vigente(db, account_id, run_id):
+            # «Nueva simulación» o pausa a mitad de la preparación: no se sigue consultando para una rueda
+            # que ya no corre (si no, la rueda nueva esperaba a que terminara la vieja)
+            print("Ollama: preparación cancelada, la rueda cambió o se pausó.", flush=True)
+            return {}
         for intencion in (("VENTA",) if asset["symbol"] in con_lotes else ()) + ("COMPRA",):
             solicitud = {"intencion": intencion, "horizonte": "INTRADIA", "corte": corte,
                          "instrumento": {"simbolo": asset["symbol"], "moneda": "ARS"}, "datos": datos,
@@ -233,7 +249,12 @@ def start(c, account_id, hour, real_now, day: date | None = None):
     c.execute(sim_active.insert().values(account_id=account_id, run_id=run["id"]))
     # decisión 79: con Ollama, «Nueva simulación» no consulta al modelo; el primer corte lo arma el motor
     # (fuera del bloqueo de la base, con el latido activo), igual que todos los demás
-    if not (in_window(virtual) and settings.values(c, account_id).get("nivel2.interprete") == "ollama"):
+    # pero si a esa hora todavía no se decide (espera tras la apertura), el primer corte no consulta a Ollama y
+    # se arma enseguida: así la pantalla no queda vacía hasta el corte siguiente
+    from .simulation_inputs import decide
+    config = settings.values(c, account_id)
+    if not (in_window(virtual) and config.get("nivel2.interprete") == "ollama"
+            and decide(virtual.strftime("%Y-%m-%d %H:%M"), config)):
         store_cut(c, run, virtual)
     prepare(c, run, virtual)
     audit(
