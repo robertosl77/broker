@@ -324,5 +324,20 @@ sa.Index("broker_news_research_pending_idx", news_research_tasks.c.account_id,
          news_research_tasks.c.retry_at)
 
 
+news_startup_confirmations = sa.Table(
+    "broker_news_startup_confirmations", meta,
+    sa.Column("id", sa.String(32), primary_key=True),
+    sa.Column("account_id", sa.ForeignKey(accounts.c.id), nullable=False),
+    sa.Column("session_day", sa.String(10), nullable=False),
+    sa.Column("at", sa.BigInteger, nullable=False),
+    sa.Column("decision", sa.String(16), nullable=False),
+    sa.Column("missing", sa.JSON().with_variant(JSONB, "postgresql"), nullable=False),
+    sa.CheckConstraint("decision IN ('continue', 'stop', 'recovered')"),
+)
+sa.Index("broker_news_startup_account_day_idx",
+         news_startup_confirmations.c.account_id,
+         news_startup_confirmations.c.session_day)
+
+
 if __name__ == "__main__":
     initialize(connect())
