@@ -9,7 +9,7 @@ Para un instrumento y una intención (VENTA o COMPRA) en un corte: pide la proye
 | Proponente | Qué hace |
 |---|---|
 | prueba | Fijo, de Python. Compra en el mínimo previsto por el nivel 2 (inmediata si el precio ya está ahí, programada si no) y vende en el máximo. Espera si después del mínimo no se prevé una suba. |
-| ollama | El modelo configurado en «Inteligencia local (Ollama)» propone acción, modalidad, precio, cantidad y lote con un motivo breve. Se precalcula antes de bloquear la base, como el nivel 2. Una respuesta inadmisible interrumpe el corte (I-040). |
+| ollama / gemini | El modelo local (Ollama) o la conexión de IA del dueño (Gemini, decisión 90), con las mismas instrucciones. El modelo configurado en «Inteligencia local (Ollama)» propone acción, modalidad, precio, cantidad y lote con un motivo breve. Se precalcula antes de bloquear la base, como el nivel 2. Una respuesta inadmisible interrumpe el corte (I-040). |
 
 El objetivo del nivel 2 es el mínimo defendible para COMPRA y el máximo para VENTA. La ganancia de una compra se mide contra la salida prevista: el mayor precio del recorrido del nivel 2 después del corte (decisión 85).
 
@@ -32,6 +32,6 @@ Validación de una propuesta: APROBADA, AJUSTADA (se redujo la cantidad al máxi
 ## Cómo probar
 1. Ejecutar `python3 -m pytest -q tests/test_nivel3.py tests/test_nivel3_ollama.py tests/test_settings.py`.
 2. Iniciar sesión como dueño y abrir «Parámetros › Inteligencia local (Ollama)».
-3. Elegir `ollama` en «Intérprete del nivel 2» y en «Quién propone en el nivel 3», con el modelo definido.
-4. Iniciar una simulación y mirar la consola donde corre Broker: «Ollama: corte HH:MM preparado, N consultas» cuenta las del nivel 2 y las del nivel 3.
+3. Elegir `ollama` o `gemini` en «Intérprete del nivel 2» y en «Quién propone en el nivel 3». Ollama necesita el modelo definido; Gemini, la conexión de IA activa en «Grafo de noticias».
+4. Iniciar una simulación y mirar la consola donde corre Broker: «IA: corte HH:MM preparado, N consultas» cuenta las del nivel 2 y las del nivel 3.
 5. Tocar un corte en el gráfico de una empresa: el recuadro muestra la decisión, el valor estimado por el nivel 2 y el motivo que escribió el modelo.

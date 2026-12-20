@@ -153,3 +153,15 @@ def ollama(entrada, *, chat=None):
 
 
 INTERPRETES[NOMBRE_OLLAMA] = (ollama, VERSION_OLLAMA)
+
+
+# Gemini (decisión 90): mismo intérprete, mismo contrato y mismas validaciones; cambia solo a quién se consulta.
+NOMBRE_GEMINI, VERSION_GEMINI = "gemini", "1"
+
+
+def gemini(entrada):
+    from .. import gemini_cliente
+    return ollama(entrada, chat=gemini_cliente.chat)
+
+
+INTERPRETES[NOMBRE_GEMINI] = (gemini, VERSION_GEMINI)

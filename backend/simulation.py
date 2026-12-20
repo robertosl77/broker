@@ -8,6 +8,7 @@ import sqlalchemy as sa
 
 from . import central_log as log
 from . import cycle, panel_simulado, settings, strategies
+from .nivel3.proponente import MOTORES_IA
 from .scenario import snapshot
 from .simulation_inputs import APERTURA, CIERRE
 from .store import audit, sim_active, sim_cuts, sim_events, sim_runs
@@ -178,7 +179,7 @@ def precalcular(db, account_id, stamp, run_id=None):
     from .store import sim_lots, sim_orders
     with db.connect() as c:
         config = settings.values(c, account_id)
-        if config.get("nivel2.interprete") != "ollama" or not stamp or not decide(stamp, config):
+        if config.get("nivel2.interprete") not in MOTORES_IA or not stamp or not decide(stamp, config):
             return {}
         estrategia = strategies.active(c)
         # ventas: lotes abiertos y también compras pendientes, que pueden ejecutarse al empezar el corte
@@ -188,21 +189,22 @@ def precalcular(db, account_id, stamp, run_id=None):
                 sim_orders.c.run_id == run_id, sim_orders.c.side == "COMPRA",
                 sim_orders.c.state.in_(("PENDIENTE", "PARCIAL")))))) if run_id else set()
     corte = f"{stamp[:10]}T{stamp[11:]}:00{ZONA}"
-    print(f"Ollama: preparando el corte {stamp[11:]}; tarda unos segundos por empresa.", flush=True)
+    motores = "/".join(sorted({config.get("nivel2.interprete"), config.get("nivel3.proponente")} & set(MOTORES_IA)))
+    print(f"IA ({motores}): preparando el corte {stamp[11:]}; tarda unos segundos por empresa.", flush=True)
     cache = {}
     for asset in snapshot(stamp, scripted=False)["assets"]:
         datos = datos_nivel1(asset, stamp)
         if not vigente(db, account_id, run_id):
             # «Nueva simulación» o pausa a mitad de la preparación: no se sigue consultando para una rueda
             # que ya no corre (si no, la rueda nueva esperaba a que terminara la vieja)
-            print("Ollama: preparación cancelada, la rueda cambió o se pausó.", flush=True)
+            print("IA: preparación cancelada, la rueda cambió o se pausó.", flush=True)
             return {}
         for intencion in (("VENTA",) if asset["symbol"] in con_lotes else ()) + ("COMPRA",):
             solicitud = {"intencion": intencion, "horizonte": "INTRADIA", "corte": corte,
                          "instrumento": {"simbolo": asset["symbol"], "moneda": "ARS"}, "datos": datos,
                          "estrategia": estrategia}
             cache[proyector.clave(solicitud)] = proyector.calcular(solicitud, config)
-            if config.get("nivel3.proponente") == "ollama" and run_id:
+            if config.get("nivel3.proponente") in MOTORES_IA and run_id:
                 _precalcular_nivel3(db, cache, solicitud, config, estrategia, stamp, run_id)
     return cache
 
@@ -224,7 +226,7 @@ def _precalcular_nivel3(db, cache, solicitud, config, estrategia, stamp, run_id)
         return  # el lote saldría de una compra que se ejecute en el corte: se decide en el momento
     entrada = decisor.entrada_proponente(intencion, solicitud["instrumento"], solicitud["corte"], solicitud["datos"],
                                          salida, cartera, estrategia, config)
-    propuesta, error = decisor.proponer("ollama", entrada)
+    propuesta, error = decisor.proponer(config["nivel3.proponente"], entrada)
     cache[decisor.clave(simbolo, intencion, solicitud["corte"])] = (decisor.firma(cartera), propuesta, error)
 
 
@@ -253,7 +255,7 @@ def start(c, account_id, hour, real_now, day: date | None = None):
     # se arma enseguida: así la pantalla no queda vacía hasta el corte siguiente
     from .simulation_inputs import decide
     config = settings.values(c, account_id)
-    if not (in_window(virtual) and config.get("nivel2.interprete") == "ollama"
+    if not (in_window(virtual) and config.get("nivel2.interprete") in MOTORES_IA
             and decide(virtual.strftime("%Y-%m-%d %H:%M"), config)):
         store_cut(c, run, virtual)
     prepare(c, run, virtual)
@@ -308,9 +310,9 @@ def _detalle_ciclo(c, run, stamp):
     # amarillo mientras el nivel 2 sea el intérprete de prueba (#55): la cañería funciona, la proyección no es real
     if r["resultado"] == "INTERRUMPIDO":
         return "error", texto
-    if settings.values(c).get("nivel2.interprete") == "ollama":
+    if settings.values(c).get("nivel2.interprete") in MOTORES_IA:
         return "ok", texto
-    return "warning", texto + " Intérprete de prueba: falta conectar Ollama."
+    return "warning", texto + " Intérprete de prueba: elegí Ollama o Gemini en Parámetros."
 
 
 def agenda(c, run, now):

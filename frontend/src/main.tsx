@@ -1104,7 +1104,7 @@ const SETTING_GROUPS: {title:string; hint:string; match:(k:string)=>boolean}[] =
   {title:"Costos de IOL", hint:"Comisiones de compra y de venta", match:k=>k.startsWith("nivel3.comision")},
   {title:"Ritmo y ejecución", hint:"Espera tras la apertura y cuánto se ejecuta por barra", match:k=>k.startsWith("nivel4.")||k.startsWith("simulador.participacion")},
   {title:"Noticias", hint:"Noticias del día anterior y búsqueda de novedades", match:k=>k.startsWith("noticias.")},
-  {title:"Inteligencia local (Ollama)", hint:"Intérprete, proponente, dirección, modelo y tiempos", match:k=>k.startsWith("nivel2.")||k.startsWith("nivel3.proponente")||k.startsWith("ollama.")},
+  {title:"Inteligencia artificial (Ollama o Gemini)", hint:"Motor de los niveles 2 y 3; dirección, modelo y tiempos de Ollama", match:k=>k.startsWith("nivel2.")||k.startsWith("nivel3.proponente")||k.startsWith("ollama.")},
 ];
 function SettingGroup({title, hint, items, context, onSaved, open, owner=false}: {title:string; hint:string; items:SettingItem[]; context:string; onSaved:(items:SettingItem[])=>void; open:boolean; owner?:boolean}) {
   const estimated = items.filter(i=>/ESTIMADO/.test(i.help)).length;

@@ -204,4 +204,13 @@ def ollama(entrada, *, chat=None):
     return {**validar(salida, entrada), "ollama": meta}
 
 
-PROPONENTES = {NOMBRE_PRUEBA: (prueba, VERSION_PRUEBA), NOMBRE_OLLAMA: (ollama, VERSION_OLLAMA)}
+def gemini(entrada):
+    """Decisión 90: la misma propuesta que con Ollama, consultada a Gemini."""
+    from .. import gemini_cliente
+    return ollama(entrada, chat=gemini_cliente.chat)
+
+
+NOMBRE_GEMINI, VERSION_GEMINI = "gemini", "1"
+PROPONENTES = {NOMBRE_PRUEBA: (prueba, VERSION_PRUEBA), NOMBRE_OLLAMA: (ollama, VERSION_OLLAMA),
+               NOMBRE_GEMINI: (gemini, VERSION_GEMINI)}
+MOTORES_IA = ("ollama", "gemini")  # los que tardan: se precalculan fuera de la transacción

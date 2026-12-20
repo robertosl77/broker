@@ -76,7 +76,7 @@ def preparar(db, now, account_id, news_gate=None):
     with latiendo(db, account_id):
         resultado = precalcular(db, account_id, stamp, run["id"])
     if resultado:
-        print(f"Ollama: corte {stamp[11:]} preparado, {len(resultado)} consultas en "
+        print(f"IA: corte {stamp[11:]} preparado, {len(resultado)} consultas en "
               f"{time.monotonic() - inicio:.0f} s.", flush=True)
     return resultado
 

@@ -35,3 +35,9 @@ Para un instrumento, una intención (COMPRA o VENTA) y un corte: pide las técni
 5. Si Ollama no está encendido, falta el modelo o tarda más que el tiempo máximo, el corte se interrumpe con una incidencia crítica que explica la causa (por ejemplo «Descargarlo con ollama pull …»). Para volver atrás, poner el intérprete en `prueba`.
 
 Qué recibe el modelo: técnicas válidas del nivel 1, las últimas 36 barras de 5 minutos y las reglas de nivel 2 de la estrategia vigente. Qué devuelve: el mismo contrato que el intérprete de prueba, revisado por el validador de Python. Pruebas: `tests/test_ollama.py` (sin un Ollama real).
+
+## Con Gemini (decisión 90)
+1. Verificar que el dueño tenga una conexión de Gemini activa en «Grafo de noticias».
+2. En **Parámetros › Inteligencia artificial**, poner **Intérprete del nivel 2** = `gemini` (y, si se quiere, **Quién propone en el nivel 3** = `gemini`).
+3. Iniciar una rueda simulada. Las mismas instrucciones, esquema y validaciones que con Ollama; en la prueba del 20/12 cada consulta tardó unos 2,5 s (Ollama, unos 29 s en la PC).
+4. Si la cuota se agota (429), la clave es rechazada o no hay internet, el corte se interrumpe con una incidencia crítica. Para volver atrás, elegir `ollama` o `prueba`.
