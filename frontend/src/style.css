@@ -912,3 +912,5 @@ body {
 #bkr .lot-link.gain { stroke:var(--teal); }
 #bkr .lot-link.loss { stroke:var(--red); }
 #bkr .lot-link.open { stroke:var(--mut); opacity:.7; }
+#bkr .labels .target-tag { background:none; border:0; padding:0 4px; color:var(--gold); cursor:pointer; }
+#bkr .labels .target-tag.on { font-weight:700; text-decoration:underline; }

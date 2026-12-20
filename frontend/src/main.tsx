@@ -378,6 +378,8 @@ function Chart({
               .map((o) => (
                 <path
                   key={orderKey(o)}
+                  opacity={!picked || picked === o || !orders.includes(picked) ? 1 : 0.25}
+                  strokeWidth={picked === o ? 2 : 1}
                   d={
                     "M" +
                     x(at(o)) +
@@ -466,11 +468,14 @@ function Chart({
               ▥ Volumen
             </button>
             {decisions.length > 0 && <span className="sub">Decisión por corte: C compra · V venta · E esperar · ? no evaluable · ! interrumpido</span>}
-            {targets.map((t) => (
-              <span key={t} className="warn">
-                Objetivo {money(t)}
-              </span>
-            ))}
+            {orders
+              .filter(isPending)
+              .sort((p, q) => (p.side === q.side ? (p.pair ?? 0) - (q.pair ?? 0) : p.side === "Compra" ? -1 : 1))
+              .map((o) => (
+                <button key={orderKey(o)} className={"warn target-tag " + (o === picked ? "on" : "")} onClick={() => pick(o)}>
+                  Objetivo {o.side[0]}{o.pair ?? ""} · {money(o.target)}
+                </button>
+              ))}
           </>
         )}
       </div>
