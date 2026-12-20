@@ -11,7 +11,15 @@ from urllib.parse import urlsplit
 import sqlalchemy as sa
 from cryptography.fernet import Fernet, InvalidToken
 
-from .news_queue import claim_next, finish, fail, sync_universe, plan_incremental, coverage_gaps, research_progress
+from .news_queue import (
+    claim_next,
+    coverage_gaps,
+    fail,
+    finish,
+    plan_due_incremental,
+    research_progress,
+    sync_universe,
+)
 from .news_providers import PROVIDERS, NewsError, request_model
 from .simulation import NEWS, PHASES, ZONE, active_run, clock_label, minute, virtual_now
 from .store import (
@@ -98,13 +106,14 @@ def merge_graph(previous, incoming):
     def normalized(value):
         return " ".join(unicodedata.normalize("NFC", value).split())
 
-    result = {**incoming, "nodes": [], "edges": [], "sources": [], "evidence": [], "impacts": []}
+    result = {**incoming, "nodes": [], "edges": [], "sources": [], "evidence": [], "impacts": [],
+              "corporateEvents": []}
     source_ids, node_ids, edge_ids, evidence_ids = {}, {}, {}, set()
 
     def stable_id(key):
         return hashlib.sha256(json.dumps(key, ensure_ascii=False).encode()).hexdigest()[:32]
 
-    impact_ids = {}
+    impact_ids, corporate_ids = {}, {}
     for batch in (previous, incoming):
         if not batch:
             continue
@@ -125,6 +134,17 @@ def merge_graph(previous, incoming):
             if url not in source_ids:
                 source_ids[url] = len(result["sources"])
                 result["sources"].append(dict(source))
+            else:
+                # Misma fuente: completar fecha faltante y conservar discrepancias.
+                known = result["sources"][source_ids[url]]
+                declared = source.get("publishedAt")
+                if declared and not known.get("publishedAt"):
+                    known["publishedAt"] = declared
+                    known["publishedAtBasis"] = source.get("publishedAtBasis")
+                elif declared and declared != known.get("publishedAt"):
+                    others = known.setdefault("otherPublishedAt", [])
+                    if declared not in others:
+                        others.append(declared)
             source_map[index] = source_ids[url]
 
         def refs(item):
@@ -143,7 +163,8 @@ def merge_graph(previous, incoming):
             node_map[node["id"]] = item["id"]
 
         for edge in batch["edges"]:
-            key = (node_map[edge["from"]], node_map[edge["to"]], edge["label"])
+            key = (node_map[edge["from"]], node_map[edge["to"]], edge["label"],
+                   edge.get("validFrom"), edge.get("validTo"), edge.get("confirmation"))
             if key not in edge_ids:
                 item = {**edge, "from": key[0], "to": key[1], "sources": refs(edge)}
                 edge_ids[key] = item
@@ -160,6 +181,16 @@ def merge_graph(previous, incoming):
                 result["impacts"].append(item)
             item = impact_ids[key]
             item["sources"] = sorted(set(item["sources"]) | set(refs(impact)))
+
+        for event in batch.get("corporateEvents", []):
+            key = (event["instrument"], event["kind"], event["announcementDate"],
+                   event["effectiveDate"], str(event["factor"]))
+            if key not in corporate_ids:
+                item = {**event, "sources": refs(event)}
+                corporate_ids[key] = item
+                result["corporateEvents"].append(item)
+            item = corporate_ids[key]
+            item["sources"] = sorted(set(item["sources"]) | set(refs(event)))
 
         for evidence in batch.get("evidence", []):
             item = {**evidence, "sources": refs(evidence)}
@@ -391,6 +422,16 @@ def fetch_graph(key, now, provider="GEMINI", model=MODEL, on_stage=None, task=No
         if ids and segment:
             evidence.append({"text": str(segment)[:900], "sources": ids})
     if not sources or not evidence or not text:
+        if task is not None and metadata.get("searched") and not sources:
+            # Búsqueda comprobada sin resultados: cubre la ventana sin inventar hechos.
+            return {
+                "generatedAt": time.time(),
+                "researchScope": {k: task[k] for k in (
+                    "flow", "scope_kind", "scope_key", "window_start", "window_end")},
+                "model": model, "provider": provider, "noNews": True,
+                "nodes": [], "edges": [], "impacts": [], "corporateEvents": [],
+                "sources": [], "evidence": [],
+            }
         raise NewsError(
             "El proveedor no devolvió evidencia vinculada a fuentes de búsqueda."
         )
@@ -406,6 +447,12 @@ def fetch_graph(key, now, provider="GEMINI", model=MODEL, on_stage=None, task=No
             "al menos una fuente válida del texto; indica potencialidad si no es un hecho. "
             "Para cada nodo agrega eventDate, validFrom, validTo (YYYY-MM-DD o null), "
             "confirmation (hecho, rumor, estimacion, declaracion o null). "
+            "Cada relación puede agregar validFrom, validTo y confirmation con el mismo criterio. "
+            "Agrega sourceDates [{source:índice de fuente,publishedAt:YYYY-MM-DD o null}] solo con la "
+            "fecha de publicación que la propia fuente declare; null si no consta. "
+            "Agrega corporateEvents [{instrument,kind:split o reverse_split,announcementDate,"
+            "effectiveDate,factor,sources}] únicamente si la evidencia anuncia explícitamente "
+            "un split o contrasplit; no los deduzcas de variaciones de precio. "
             "Usa null cuando la evidencia no lo permita; no confundas publicación con fecha del hecho. "
             "Agrega impacts [{event,affected,direction,intensity,duration,sources}], "
             "event y affected son IDs de nodos; direction positiva/negativa/incierta; "
@@ -499,6 +546,9 @@ def fetch_graph(key, now, provider="GEMINI", model=MODEL, on_stage=None, task=No
                 "from": field(e, "from", 32),
                 "to": field(e, "to", 32),
                 "label": field(e, "label", 100),
+                "validFrom": optional_date(e, "validFrom"),
+                "validTo": optional_date(e, "validTo"),
+                "confirmation": confirmation(e),
                 "sources": citations(e),
             }
             for e in edges
@@ -508,6 +558,38 @@ def fetch_graph(key, now, provider="GEMINI", model=MODEL, on_stage=None, task=No
             for e in clean_edges
         ):
             raise ValueError()
+        # Fecha de publicación: solo la declarada por la fuente y nunca futura.
+        # Si falta, permanece desconocida; jamás se sustituye por la consulta.
+        today = now.date().isoformat()
+        for item in parsed.get("sourceDates") or []:
+            try:
+                index, published = item["source"], optional_date(item, "publishedAt")
+                if (type(index) is int and 0 <= index < len(sources)
+                        and published and published <= today):
+                    sources[index]["publishedAt"] = published
+                    sources[index]["publishedAtBasis"] = "declared"
+            except (KeyError, TypeError, AttributeError):
+                continue
+        corporate = []
+        for item in parsed.get("corporateEvents") or []:
+            # Candidato no verificado: un registro defectuoso no invalida el grafo.
+            try:
+                kind = item["kind"]
+                factor = str(item["factor"]).strip()
+                announced = optional_date(item, "announcementDate")
+                effective = optional_date(item, "effectiveDate")
+                instrument = field(item, "instrument", 32)
+                if kind not in ("split", "reverse_split") or not announced or not effective:
+                    continue
+                if float(factor) <= 0:
+                    continue
+                corporate.append({
+                    "instrument": instrument, "kind": kind, "factor": factor,
+                    "announcementDate": announced, "effectiveDate": effective,
+                    "sources": citations(item), "verification": "pending",
+                })
+            except (KeyError, TypeError, ValueError, AttributeError):
+                continue
     except (ValueError, KeyError, TypeError, AttributeError):
         raise NewsError(
             "El proveedor devolvió un grafo incompleto o sin referencias válidas."
@@ -520,6 +602,7 @@ def fetch_graph(key, now, provider="GEMINI", model=MODEL, on_stage=None, task=No
         "nodes": clean_nodes,
         "edges": clean_edges,
         "impacts": clean_impacts,
+        "corporateEvents": corporate,
         "sources": sources,
         "evidence": evidence,
     }
@@ -712,7 +795,7 @@ def refresh(db, account, now, slot=None):
         audit(c, account, "Noticias", detail)
 
 
-def execute_research(db, account, now, flow, active_scopes=None):
+def execute_research(db, account, now, flow, active_scopes=None, priority=()):
     """Ejecutar una tarea con el bloqueo central y publicar resultado atómicamente."""
     epoch = time.time_ns() // 1_000_000
     claim = uuid.uuid4().hex
@@ -724,6 +807,7 @@ def execute_research(db, account, now, flow, active_scopes=None):
         if current["status"] == "running" and epoch - current["at"] < LEASE_MS:
             return False
         row = dict(rows[0])
+        before = dict(status=current["status"], detail=current["detail"], at=current["at"])
         c.execute(news_platform.update().where(news_platform.c.id == 1).values(
             status="running", detail="Investigación por ámbito", at=epoch, claim=claim,
         ))
@@ -732,7 +816,8 @@ def execute_research(db, account, now, flow, active_scopes=None):
     error = None
     retry = 300
     try:
-        task = claim_next(db, account, flow, epoch, LEASE_MS, active_scopes=active_scopes)
+        task = claim_next(db, account, flow, epoch, LEASE_MS,
+                          active_scopes=active_scopes, priority=priority)
         if task is not None:
             key = cipher().decrypt(row["secret"].encode()).decode()
             result = fetch_graph(key, now, row["provider"], row["model"], task=task)
@@ -744,17 +829,30 @@ def execute_research(db, account, now, flow, active_scopes=None):
     except Exception:
         error = "Investigación no completada"
     stamp = time.time_ns() // 1_000_000
+    if task is None and error is None:
+        # Nada que investigar: liberar el bloqueo sin simular actividad ni cobertura.
+        with transaction(db) as c:
+            if platform(c, lock=True)["claim"] == claim:
+                c.execute(news_platform.update().where(news_platform.c.id == 1).values(
+                    claim=None, **before))
+        return False
     try:
         with exclusive(db, account) as (c, _):
             if platform(c, lock=True)["claim"] != claim:
                 return False
             if result is not None and task is not None:
-                merged = merge_graph(graph(c, account), result)
+                previous = graph(c, account)
+                merged = merge_graph(previous, result)
+                merged.pop("noNews", None)
                 version = archive_graph(c, account, merged, stamp)
                 if not finish(c, task, stamp, version):
                     raise NewsError("Asignación de investigación vencida.")
-                set_account_state(c, account, data=merged, status="ok",
-                                  detail="Investigación incorporada", at=stamp)
+                # Sin hechos no se publica un grafo vacío: la cobertura consta en las tareas.
+                visible = merged if merged["nodes"] else previous
+                detail = ("Búsqueda completada sin novedades" if result.get("noNews")
+                          else "Investigación incorporada")
+                set_account_state(c, account, data=visible, status="ok",
+                                  detail=detail, at=stamp)
             if error:
                 c.execute(news_connections.update().where(
                     news_connections.c.id == row["id"],
@@ -765,10 +863,8 @@ def execute_research(db, account, now, flow, active_scopes=None):
                 detail=error or "Investigación finalizada", at=stamp, claim=None,
             ))
             if task is not None:
-                audit(c, account, "Noticias", (
-                    f"{flow} {task['scope_key']} {task['window_start']}–"
-                    f"{task['window_end']}: {error or 'incorporada'}"
-                )[:255])
+                audit(c, account, "Noticias", research_log(
+                    flow, task, now, row, error or "incorporada"))
     except Exception:
         # La transacción revierte tanto el grafo como la cobertura.
         error = "No se pudo persistir la investigación"
@@ -782,38 +878,73 @@ def execute_research(db, account, now, flow, active_scopes=None):
     return result is not None and error is None
 
 
-def run_research_cycle(db, account, now, holdings, watchlist, context_scopes,
-                       historical_start, incremental_start, window_ms):
-    """Entrada del orquestador con universo conciliado y cortes de calendario.
+HISTORY_MS = 365 * 86_400_000   # I-011: 12 meses de referencia
+WINDOW_MS = 30 * 86_400_000      # granularidad técnica: un mes (ejemplo de la base)
+INCREMENTAL_MS = int(os.getenv("BROKER_NEWS_INCREMENTAL_MINUTES", "60")) * 60_000
+TASK_GAP_MS = int(os.getenv("BROKER_NEWS_TASK_GAP_SECONDS", "60")) * 1000
 
-    La agenda llama a este ciclo en una ventana autorizada. No genera órdenes
-    ni modifica la pausa. Prioriza novedades sin fijar cuotas no aprobadas.
+
+def stamp_label(ms):
+    return datetime.fromtimestamp(ms / 1000, ZONE).strftime("%Y-%m-%d %H:%M")
+
+
+def research_log(flow, task, now, row, outcome):
+    """Entrada I-041: etapa, alcance, ventana, corte, proveedor, estado y causa."""
+    return (
+        f"[{flow}] {task['scope_kind']}:{task['scope_key']} "
+        f"{stamp_label(task['window_start'])}→{stamp_label(task['window_end'])} "
+        f"corte {now:%Y-%m-%d %H:%M} {row['provider']}/{row['model']}: {outcome}"
+    )[:255]
+
+
+def research_universe():
+    """I-062: hasta que exista el catálogo, los cinco instrumentos de prueba."""
+    from .scenario import ASSETS
+
+    return [], [symbol for symbol, *_ in ASSETS]
+
+
+def run_research_cycle(db, account, now, holdings, watchlist, context_scopes,
+                       history_ms=HISTORY_MS, window_ms=WINDOW_MS,
+                       incremental_ms=INCREMENTAL_MS, incremental_allowed=True):
+    """Entrada del orquestador con universo conciliado.
+
+    Planifica el histórico de ámbitos nuevos y los intervalos incrementales
+    vencidos, y ejecuta una sola tarea: primero las novedades, luego el histórico.
+    No genera órdenes ni modifica la pausa manual.
     """
     cut = int(now.timestamp() * 1000)
-    scopes = sync_universe(db, account, holdings, watchlist, context_scopes,
-                           historical_start, cut, window_ms)
-    if incremental_start < cut:
-        for kind, key in scopes:
-            with db.connect() as c:
-                gaps = coverage_gaps(c, account, kind, key, incremental_start, cut)
-            for start, end in gaps:
-                plan_incremental(db, account, [(kind, key)], start, end, window_ms)
-    if execute_research(db, account, now, "incremental", active_scopes=scopes):
+    scopes, priority = sync_universe(db, account, holdings, watchlist,
+                                     context_scopes, history_ms, cut, window_ms)
+    plan_due_incremental(db, account, scopes, cut, incremental_ms, window_ms)
+    if incremental_allowed and execute_research(
+            db, account, now, "incremental", active_scopes=scopes, priority=priority):
         return "incremental"
-    if execute_research(db, account, now, "historical", active_scopes=scopes):
+    if execute_research(db, account, now, "historical",
+                        active_scopes=scopes, priority=priority):
         return "historical"
     return None
 
 
 def run_due(db, account, now):
+    """Agenda autónoma del grafo: no depende del navegador ni de IOL.
+
+    Las novedades se ejecutan en la ventana ya definida por la agenda de
+    noticias; el histórico avanza fuera de rueda. Los fines de semana se
+    recuperan como intervalo pendiente en la primera ventana hábil.
+    """
     with db.connect() as c:
-        run = active_run(c, account)
-        virtual = virtual_now(run, now) if run else None
-    # La agenda real de noticias es independiente de IOL. No hacer barridos atrasados por la noche.
-    if now.weekday() < 5 and NEWS[0] <= minute(now) < NEWS[-1] + 60:
-        refresh(db, account, now, due_slot(now))
-    if virtual and due_slot(virtual, run):
-        refresh(db, account, now, due_slot(virtual, run))
+        if not configured(c):
+            return None
+        current = platform(c)
+    # El ritmo se mide con el reloj real, el mismo con que se registra cada consulta.
+    real = time.time_ns() // 1_000_000
+    if current["status"] != "running" and 0 <= real - current["at"] < TASK_GAP_MS:
+        return None  # respetar el ritmo del proveedor central
+    allowed = now.weekday() < 5 and NEWS[0] <= minute(now) < NEWS[-1] + 60
+    holdings, watchlist = research_universe()
+    return run_research_cycle(db, account, now, holdings, watchlist, [],
+                              incremental_allowed=allowed)
 
 
 def startup_coverage(c, account, scopes, start, end):
@@ -869,23 +1000,31 @@ def startup_decision(db, account, session_day, scopes, start, end,
 
 def news_step(c, account, now, run=None):
     slot = due_slot(now, run) if now else None
-    attempt = last_attempt(c, account, slot) if slot else None
-    current_graph = graph(c, account)
     future = [n for n in NEWS if not now or n > minute(now)]
     planned = slot.rsplit(":", 1)[-1] if slot else str(NEWS[0])
-    if attempt:
-        status, detail = attempt["status"], attempt["detail"]
-        if status == "ok":
-            status, detail = "warning", detail + " Cobertura del turno no acreditada."
-    elif slot and not configured(c):
+    current_graph = graph(c, account)
+    progress = research_progress(c, account)["flows"]
+    planned_total = sum(f["planned"] for f in progress.values())
+    failed = sum(f["failed"] for f in progress.values())
+    remaining = sum(f["planned"] - f["completed"] for f in progress.values())
+    covered = [f["latestCoveredEnd"] for f in progress.values() if f["latestCoveredEnd"]]
+    if not configured(c):
         status, detail = "warning", "IA de noticias sin configurar."
-    elif slot and current_graph:
-        status, detail = "warning", "Grafo disponible; cobertura del turno no acreditada."
+    elif not planned_total:
+        status, detail = "pending", "Investigación aún no planificada para el universo."
+    elif failed:
+        status, detail = "warning", (
+            f"{failed} ventana(s) fallida(s) en espera de reintento; "
+            "la cobertura de esos intervalos es desconocida.")
+    elif remaining:
+        status, detail = "running", f"Investigación en curso: {remaining} ventana(s) pendientes."
+    elif covered and time.time_ns() // 1_000_000 - max(covered) > 2 * INCREMENTAL_MS:
+        status, detail = "warning", (
+            "Cobertura completa hasta " + stamp_label(max(covered)) +
+            " ART; faltan intervalos recientes.")
     else:
-        status, detail = "pending", "Pendiente de consulta real al proveedor de IA."
+        status, detail = "ok", "Cobertura planificada completa hasta " + stamp_label(max(covered)) + " ART."
     if current_graph:
-        from datetime import datetime
-
         acquired = datetime.fromtimestamp(current_graph["generatedAt"], ZONE)
         detail += f" Último grafo real: {acquired:%d/%m %H:%M} ART."
     return {

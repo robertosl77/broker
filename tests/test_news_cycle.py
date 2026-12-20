@@ -1,0 +1,278 @@
+"""Aceptación I-011 del ciclo de investigación con proveedor simulado y sin cuota real."""
+
+import json
+from datetime import datetime, timedelta
+
+import pytest
+import sqlalchemy as sa
+from cryptography.fernet import Fernet
+from test_broker import api, db, login, now  # noqa: F401
+
+from backend import news
+from backend.news_providers import NewsError
+from backend.store import news_account_state, news_connections, news_research_tasks
+from backend.worker import ZONE
+
+DAY = 86_400_000
+SYMBOLS = ["EDN", "GGAL", "YPFD", "PAMP", "AAPL"]
+
+
+class Provider:
+    """Sustituye al proveedor: registra consultas y devuelve respuestas controladas."""
+
+    def __init__(self):
+        self.prompts = []
+        self.error = None
+        self.searched = True
+        self.url = "https://example.test/news"
+        self.detail = "Hecho de prueba"
+        self.extra = {}
+        self.dates = None
+        self.empty = False
+
+    def __call__(self, key, prompt, grounded=False, provider="GEMINI", model=None):
+        if self.error:
+            raise self.error
+        if grounded:
+            self.prompts.append(prompt)
+            if self.empty:
+                return "Sin hechos relevantes", {"searched": self.searched}
+            return "Evidencia", {
+                "searched": self.searched,
+                "groundingChunks": [{"web": {"uri": self.url, "title": "Fuente"}}],
+                "groundingSupports": [
+                    {"segment": {"text": "Evidencia"}, "groundingChunkIndices": [0]}
+                ],
+            }
+        body = {
+            "nodes": [
+                {"id": "a", "label": "Hecho", "kind": "noticia",
+                 "detail": self.detail, "sources": [0]},
+                {"id": "b", "label": "Empresa", "kind": "empresa",
+                 "detail": "Empresa de prueba", "sources": [0]},
+            ],
+            "edges": [{"from": "a", "to": "b", "label": "afecta", "sources": [0]}],
+        }
+        body.update(self.extra)
+        return json.dumps(body), {}
+
+
+@pytest.fixture
+def setup(api, db, monkeypatch, tmp_path):  # noqa: F811
+    monkeypatch.setattr(news, "KEY_FILE", tmp_path / "k.key")
+    monkeypatch.setenv("BROKER_SECRETS_KEY", Fernet.generate_key().decode())
+    monkeypatch.setenv("BROKER_AI_ADMIN_EMAILS", "approved@example.test")
+    monkeypatch.setattr(news, "TASK_GAP_MS", 0)
+    account = login(api)
+    news.save_connection(
+        db, account,
+        dict(id=None, revision=None, provider="GEMINI", model=news.MODEL),
+        "fake_test_key_12345678901234567890",
+    )
+    provider = Provider()
+    monkeypatch.setattr(news, "request_model", provider)
+    return db, account, provider, api
+
+
+def flows(db, account):
+    with db.connect() as c:
+        return news.research_progress(c, account)["flows"]
+
+
+def cycle(db, account, at, watchlist=SYMBOLS, **kw):
+    return news.run_research_cycle(db, account, at, [], watchlist, [], **kw)
+
+
+def test_new_account_plans_scoped_history_not_a_general_search(setup):
+    db, account, provider, _ = setup
+    at = now(16, 10, 0)
+    assert cycle(db, account, at) == "historical"
+    history = flows(db, account)["historical"]
+    # 5 instrumentos x 13 ventanas mensuales cubren los 12 meses de referencia.
+    assert history["planned"] == 65 and history["completed"] == 1
+    assert history["percent"] == pytest.approx(100 / 65)
+    assert flows(db, account)["incremental"]["planned"] == 0
+    assert '"key": "EDN"' in provider.prompts[0] and '"flow": "historical"' in provider.prompts[0]
+    with db.connect() as c:
+        rows = c.execute(news_research_tasks.select()).mappings().all()
+    assert len({(r["scope_key"], r["window_start"]) for r in rows}) == 65
+    assert all(0 < r["window_end"] - r["window_start"] <= 30 * DAY for r in rows)
+    # El histórico fijo del alta no se vuelve a planificar en cada ciclo.
+    cycle(db, account, at + timedelta(minutes=5))
+    assert flows(db, account)["historical"]["planned"] == 65
+
+
+def test_current_news_do_not_wait_for_history_and_queue_is_kept(setup):
+    db, account, provider, _ = setup
+    at = now(16, 10, 0)
+    cycle(db, account, at)
+    assert cycle(db, account, at + timedelta(minutes=30)) == "historical"  # aún no vence
+    assert flows(db, account)["incremental"]["planned"] == 0
+    assert cycle(db, account, at + timedelta(minutes=61)) == "incremental"
+    state = flows(db, account)
+    assert state["incremental"]["planned"] == 5 and state["incremental"]["completed"] == 1
+    assert state["historical"]["planned"] == 65 and state["historical"]["completed"] == 2
+    assert '"flow": "incremental"' in provider.prompts[-1]
+
+
+def test_quota_failure_leaves_gap_and_resumes_the_same_task(setup):
+    db, account, provider, _ = setup
+    at = now(16, 10, 0)
+    provider.error = NewsError("Cuota agotada", "quota")
+    assert cycle(db, account, at) is None
+    state = flows(db, account)["historical"]
+    assert state["failed"] == 1 and state["completed"] == 0 and state["percent"] == 0
+    calls = len(provider.prompts)
+    provider.error = None
+    assert cycle(db, account, at) is None  # el proveedor está en espera por cuota
+    assert len(provider.prompts) == calls
+    with db.begin() as c:
+        c.execute(news_connections.update().values(retry_at=0))
+        c.execute(news_research_tasks.update().values(retry_at=0))
+    assert cycle(db, account, at) == "historical"
+    with db.connect() as c:
+        done = c.execute(news_research_tasks.select().where(
+            news_research_tasks.c.status == "completed")).mappings().all()
+    assert len(done) == 1 and done[0]["attempts"] == 2
+    assert flows(db, account)["historical"]["planned"] == 65
+
+
+def test_valid_search_without_news_covers_window_but_failed_search_does_not(setup):
+    db, account, provider, _ = setup
+    at = now(16, 10, 0)
+    provider.empty = True
+    assert cycle(db, account, at) == "historical"
+    state = flows(db, account)["historical"]
+    assert state["completed"] == 1
+    with db.connect() as c:
+        assert news.graph(c, account) is None  # no se publica un grafo vacío
+        task = c.execute(news_research_tasks.select().where(
+            news_research_tasks.c.status == "completed")).mappings().one()
+        assert task["graph_version"] is not None
+    provider.searched = False  # sin prueba de búsqueda, no hay cobertura
+    assert cycle(db, account, at) is None
+    assert flows(db, account)["historical"]["completed"] == 1
+    assert flows(db, account)["historical"]["failed"] == 1
+
+
+def test_scope_changes_keep_knowledge_and_stop_specific_research(setup):
+    db, account, provider, _ = setup
+    at = now(16, 10, 0)
+    cycle(db, account, at, ["EDN", "GGAL"])
+    assert flows(db, account)["historical"]["planned"] == 26
+    with db.connect() as c:
+        before = news.graph(c, account)
+    asked = len(provider.prompts)
+    # Baja de EDN: no se investiga más, pero nada se borra.
+    cycle(db, account, at, ["GGAL"])
+    assert '"key": "GGAL"' in provider.prompts[asked]
+    assert flows(db, account)["historical"]["planned"] == 26
+    with db.connect() as c:
+        assert news.graph(c, account)["nodes"] == before["nodes"] + [
+            n for n in news.graph(c, account)["nodes"] if n not in before["nodes"]]
+        assert news.graph(c, account)["nodes"]
+    # Alta posterior: se reanuda el alcance faltante sin replanificarlo.
+    cycle(db, account, at, ["EDN", "GGAL"])
+    assert flows(db, account)["historical"]["planned"] == 26
+
+
+def test_accounts_do_not_share_queue_or_graph(setup):
+    db, account, provider, api = setup
+    cycle(db, account, now(16, 10, 0))
+    other = login(api, "somebody-else")
+    assert other != account
+    assert flows(db, other)["historical"]["planned"] == 0
+    with db.connect() as c:
+        assert news.graph(c, other) is None
+        assert news.graph(c, account) is not None
+
+
+def test_weekend_interval_is_recovered_on_first_business_window(setup):
+    db, account, provider, _ = setup
+    friday = now(18, 17, 0)
+    cycle(db, account, friday, incremental_allowed=True)
+    saturday = now(19, 12, 0)
+    # Sábado: se planifican los intervalos pero no se ejecutan novedades.
+    assert cycle(db, account, saturday, incremental_allowed=False) == "historical"
+    assert flows(db, account)["incremental"]["completed"] == 0
+    assert flows(db, account)["incremental"]["planned"] == 5
+    monday = datetime(2026, 12, 21, 9, 35, tzinfo=ZONE)
+    assert news.run_due(db, account, monday) == "incremental"
+    with db.connect() as c:
+        done = c.execute(news_research_tasks.select().where(
+            news_research_tasks.c.flow == "incremental",
+            news_research_tasks.c.status == "completed")).mappings().all()
+        windows = c.execute(sa.select(
+            news_research_tasks.c.window_start, news_research_tasks.c.window_end,
+        ).where(
+            news_research_tasks.c.flow == "incremental",
+            news_research_tasks.c.scope_key == "EDN",
+        ).order_by(news_research_tasks.c.window_start)).all()
+    # Se retoma primero el intervalo más antiguo, que arranca en el último corte.
+    assert len(done) == 1 and done[0]["window_start"] == int(friday.timestamp() * 1000)
+    # Sábado y domingo quedan planificados sin huecos hasta el lunes.
+    assert windows[0][0] == done[0]["window_start"]
+    assert all(a[1] == b[0] for a, b in zip(windows, windows[1:], strict=False))
+    assert windows[-1][1] >= int(datetime(2026, 12, 21, 9, 35, tzinfo=ZONE).timestamp() * 1000) - 1
+
+
+def test_run_due_respects_provider_pacing_and_requires_configuration(setup, monkeypatch):
+    db, account, provider, _ = setup
+    at = now(16, 10, 0)
+    monkeypatch.setattr(news, "TASK_GAP_MS", 10 * 60_000)
+    assert news.run_due(db, account, at) == "historical"
+    assert news.run_due(db, account, at + timedelta(minutes=1)) is None
+    assert len(provider.prompts) == 1
+    with db.begin() as c:
+        c.execute(news_connections.delete())
+    assert news.run_due(db, account, at + timedelta(minutes=30)) is None
+
+
+def test_dates_validity_sources_and_corporate_candidates(setup):
+    db, account, provider, _ = setup
+    provider.extra = {
+        "sourceDates": [{"source": 0, "publishedAt": "2026-12-10"}],
+        "edges": [{"from": "a", "to": "b", "label": "afecta", "sources": [0],
+                   "validFrom": "2026-12-01", "validTo": "2027-01-31",
+                   "confirmation": "declaracion"}],
+        "corporateEvents": [
+            {"instrument": "EDN", "kind": "split", "factor": "10",
+             "announcementDate": "2026-12-01", "effectiveDate": "2027-01-15",
+             "sources": [0]},
+            {"instrument": "EDN", "kind": "split", "factor": "abc",
+             "announcementDate": "2026-12-01", "effectiveDate": "2027-01-15",
+             "sources": [0]},
+        ],
+    }
+    cycle(db, account, now(16, 10, 0))
+    with db.connect() as c:
+        graph = news.graph(c, account)
+    assert graph["sources"][0]["publishedAt"] == "2026-12-10"
+    assert graph["sources"][0]["publishedAtBasis"] == "declared"
+    assert graph["edges"][0]["validTo"] == "2027-01-31"
+    assert [e["verification"] for e in graph["corporateEvents"]] == ["pending"]
+    # Una fecha de publicación futura se descarta: queda desconocida.
+    provider.url = "https://example.test/other"
+    provider.extra = {"sourceDates": [{"source": 0, "publishedAt": "2027-06-01"}]}
+    cycle(db, account, now(16, 10, 5))
+    with db.connect() as c:
+        graph = news.graph(c, account)
+    other = next(s for s in graph["sources"] if s["url"].endswith("/other"))
+    assert other["publishedAt"] is None and "publishedAtBasis" not in other
+
+
+def test_repeated_fact_with_new_source_is_one_event_with_two_sources(setup):
+    db, account, provider, _ = setup
+    cycle(db, account, now(16, 10, 0))
+    provider.url = "https://example.test/second-outlet"
+    cycle(db, account, now(16, 10, 5))
+    with db.connect() as c:
+        graph = news.graph(c, account)
+    facts = [n for n in graph["nodes"] if n["label"] == "Hecho"]
+    assert len(facts) == 1 and len(facts[0]["sources"]) == 2
+    with db.connect() as c:
+        versions = c.scalar(sa.select(sa.func.count()).select_from(
+            sa.table("broker_news_graph_versions")))
+    assert versions == 2  # cada incorporación conserva su versión anterior
+    with db.connect() as c:
+        assert c.scalar(sa.select(news_account_state.c.status)) == "ok"

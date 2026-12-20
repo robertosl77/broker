@@ -24,8 +24,11 @@ def enqueue(db, account, flow, scope_kind, scope_key, start, end):
         ).on_conflict_do_nothing(index_elements=[tasks.c[k] for k in KEYS]))
 
 
-def claim_next(db, account, flow, now, lease_ms, active_scopes=None):
-    """Asignar una tarea del flujo indicado; recuperar asignaciones vencidas."""
+def claim_next(db, account, flow, now, lease_ms, active_scopes=None, priority=()):
+    """Asignar una tarea del flujo indicado; recuperar asignaciones vencidas.
+
+    priority: ámbitos (tipo, clave) en orden; los no listados quedan después.
+    """
     if lease_ms <= 0:
         raise ValueError("Lease inválido")
     with exclusive(db, account) as (c, _):
@@ -39,11 +42,17 @@ def claim_next(db, account, flow, now, lease_ms, active_scopes=None):
             sa.false(), *(sa.and_(tasks.c.scope_kind == kind, tasks.c.scope_key == key)
                           for kind, key in set(active_scopes)),
         )
+        listed = list(dict.fromkeys(priority))
+        rank = sa.case(
+            *((sa.and_(tasks.c.scope_kind == kind, tasks.c.scope_key == key), i)
+              for i, (kind, key) in enumerate(listed)),
+            else_=len(listed),
+        )
         row = c.execute(tasks.select().where(
             scope, eligible,
             sa.or_(tasks.c.status == "pending",
                    sa.and_(tasks.c.status == "failed", tasks.c.retry_at <= now)),
-        ).order_by(tasks.c.window_start, tasks.c.window_end,
+        ).order_by(rank, tasks.c.window_start, tasks.c.window_end,
                    tasks.c.scope_kind, tasks.c.scope_key).limit(1)
         .with_for_update()).mappings().first()
         if row is None:
@@ -199,16 +208,45 @@ def research_progress(c, account, scopes=None):
     ])
 
 
+def frontier(c, account, kind, key):
+    """Fin de la última ventana planificada del ámbito; None si nunca se planificó.
+
+    Es un límite de planificación, no de cobertura: las ventanas pendientes o
+    fallidas anteriores siguen en la cola y no se vuelven a planificar.
+    """
+    return c.scalar(sa.select(sa.func.max(tasks.c.window_end)).where(
+        tasks.c.account_id == account,
+        tasks.c.scope_kind == kind, tasks.c.scope_key == key))
+
+
 def sync_universe(db, account, holdings, watchlist, context_scopes,
-                  historical_start, cut, window_ms):
-    """Planificar ámbitos activos desde entradas autorizadas, sin borrar los anteriores.
+                  history_ms, cut, window_ms):
+    """Planificar el histórico de los ámbitos nuevos, sin borrar los anteriores.
 
     Holdings y watchlist contienen identificadores de instrumentos ya conciliados.
-    El consumidor debe pasar los ámbitos devueltos a claim_next en cada ejecución.
+    El histórico se planifica una sola vez por ámbito (al darlo de alta); el
+    tiempo posterior lo cubre el flujo incremental. Devuelve (ámbitos activos,
+    ámbitos en orden de prioridad): posiciones, seguimiento y contexto.
     """
     if holdings is None or watchlist is None or context_scopes is None:
         raise ValueError("Universo de investigación no disponible")
-    scopes = {("instrument", key) for key in set(holdings) | set(watchlist)}
-    scopes.update(tuple(scope) for scope in context_scopes)
-    plan_historical(db, account, scopes, historical_start, cut, window_ms)
-    return sorted(scopes)
+    ordered = list(dict.fromkeys(
+        [("instrument", key) for key in holdings]
+        + [("instrument", key) for key in watchlist]
+        + [tuple(scope) for scope in context_scopes]))
+    with db.connect() as c:
+        new = [scope for scope in ordered if frontier(c, account, *scope) is None]
+    if new:
+        plan_historical(db, account, new, cut - history_ms, cut, window_ms)
+    return sorted(ordered), ordered
+
+
+def plan_due_incremental(db, account, scopes, cut, interval_ms, window_ms):
+    """Planificar [frontera, corte) por ámbito cuando transcurrió el intervalo."""
+    created = 0
+    for kind, key in scopes:
+        with db.connect() as c:
+            start = frontier(c, account, kind, key)
+        if start is not None and cut - start >= interval_ms:
+            created += plan_incremental(db, account, [(kind, key)], start, cut, window_ms)
+    return created

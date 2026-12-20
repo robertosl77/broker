@@ -220,11 +220,14 @@ def request_model(key, prompt, grounded=False, provider="GEMINI", model=None):
             candidate = payload["candidates"][0]
             if candidate.get("finishReason") != "STOP":
                 raise NewsError("El proveedor no completó la respuesta.")
+            meta = dict(candidate.get("groundingMetadata") or {})
+            # Prueba de que la búsqueda se ejecutó, aunque no haya resultados.
+            meta["searched"] = bool(grounded and meta.get("webSearchQueries"))
             return "".join(
                 p.get("text", "")
                 for p in candidate["content"]["parts"]
                 if not p.get("thought")
-            ), candidate.get("groundingMetadata", {})
+            ), meta
         if provider == "OPENAI":
             body = {
                 "model": model,
@@ -256,7 +259,9 @@ def request_model(key, prompt, grounded=False, provider="GEMINI", model=None):
                 for item in payload["output"]
             ):
                 raise NewsError("No se confirmó una búsqueda real.")
-            return normalize(parts, "annotations", "url_citation", offsets=True)
+            text, meta = normalize(parts, "annotations", "url_citation", offsets=True)
+            meta["searched"] = bool(grounded)  # ya se exigió web_search_call completado
+            return text, meta
         if provider == "ANTHROPIC":
             body = {
                 "model": model,
@@ -275,7 +280,14 @@ def request_model(key, prompt, grounded=False, provider="GEMINI", model=None):
             if payload.get("stop_reason") != "end_turn":
                 raise NewsError("El proveedor no completó la respuesta.")
             parts = [p for p in payload["content"] if p["type"] == "text"]
-            return normalize(parts, "citations", "web_search_result_location")
+            text, meta = normalize(parts, "citations", "web_search_result_location")
+            meta["searched"] = bool(grounded) and any(
+                p["type"] == "web_search_tool_result"
+                and not (isinstance(p.get("content"), dict)
+                         and p["content"].get("type") == "web_search_tool_result_error")
+                for p in payload["content"]
+            )
+            return text, meta
         raise NewsError("Proveedor no admitido.")
     except (ValueError, KeyError, IndexError, TypeError, AttributeError):
         raise NewsError("Formato de respuesta inesperado del proveedor.") from None
