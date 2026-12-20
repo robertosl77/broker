@@ -1027,3 +1027,21 @@ body {
 #bkr .news-tile { padding:8px 12px; }
 #bkr .news-tile b { font-size:18px; }
 #bkr .ai-empty { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; padding:10px 14px; border:1px dashed var(--edge); border-radius:10px; }
+
+/* Ficha de la empresa y gráfico (decisión 82). */
+#bkr .mark.scheduled { border-radius:4px; }
+#bkr .trend-line { stroke:var(--mut); stroke-width:1.4; stroke-dasharray:6 4; opacity:.8; }
+#bkr .ma-line line, #bkr polyline.ma-line { stroke:var(--gold); stroke-width:1.3; stroke-dasharray:2 3; fill:none; }
+#bkr .ma-line.ma1 line, #bkr polyline.ma-line.ma1 { stroke:#62588d; }
+#bkr .ma-line text { fill:var(--gold); font-size:10px; font-weight:700; }
+#bkr .ma-line.ma1 text { fill:#62588d; }
+#bkr .company-result { display:flex; gap:8px; flex-wrap:wrap; margin-top:4px; }
+#bkr .chip { display:inline-flex; gap:6px; align-items:center; padding:3px 10px; border-radius:999px; background:var(--bg); border:1px solid var(--edge); font-size:12px; color:var(--mut); }
+#bkr .chip b { color:var(--ink); }
+#bkr .chip b.neg { color:var(--red); } #bkr .chip b.pos { color:var(--teal); }
+#bkr .labels .hint { display:inline-grid; place-items:center; width:20px; height:20px; border-radius:50%; color:var(--mut); cursor:help; font-size:13px; }
+#bkr .labels .hint:hover, #bkr .labels .hint:focus { background:var(--wash); color:var(--blue); }
+#bkr .cut-note { margin-top:10px; padding:10px 12px; border:1px solid var(--edge); border-left:3px solid var(--blue); border-radius:8px; background:var(--paper); display:grid; gap:6px; font-size:13px; }
+#bkr .cut-note-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+#bkr .cut-note-head .btn-ghost { padding:3px 10px; font-size:12px; }
+#bkr .cut-note ul { margin:0; padding-left:18px; display:grid; gap:4px; }

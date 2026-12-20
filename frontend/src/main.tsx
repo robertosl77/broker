@@ -222,13 +222,15 @@ function Marker({ o }: { o: Order }) {
           "--c": o.side === "Compra" ? "var(--teal)" : "var(--blue)",
         } as React.CSSProperties
       }
-      className={"mark " + (isPending(o) ? "pending" : o.fill ? "" : "expired")}
+      className={"mark " + (o.kind === "Programada" ? "scheduled " : "") + (isPending(o) ? "pending" : o.fill ? "" : "expired")}
+      title={o.side + " " + o.kind.toLowerCase() + " · " + orderState(o).toLowerCase()}
     >
       {o.side[0]}{o.pair ?? ""}
     </span>
   );
 }
 type CutMark = { stamp: string; i: number };
+const MA_PERIODS = [20, 50];  // periodos de medias_moviles en la estrategia vigente (Murphy 0.1.0)
 const stampMinutes = (stamp: string) => Number(stamp.slice(11, 13)) * 60 + Number(stamp.slice(14, 16));
 function Chart({
   a,
@@ -250,7 +252,9 @@ function Chart({
   decisions?: Decision[];
 }) {
   const [year, setYear] = useState(false),
-    [avg, setAvg] = useState(true),
+    [trend, setTrend] = useState(true),
+    [averages, setAverages] = useState(false),
+    [showOrders, setShowOrders] = useState(true),
     [volume, setVolume] = useState(true),
     [w, width] = useState(400);
   const ref = useRef<HTMLDivElement>(null);
@@ -262,7 +266,7 @@ function Chart({
     return () => r.disconnect();
   }, []);
   const v = year ? a.annual : a.prices,
-    targets = year ? [] : orders.filter(isPending).filter(hasTarget).map((o) => o.target);
+    targets: number[] = [];
   const showVolume = !year && volume;
   const floor = showVolume ? 176 : 212;
   const lo = Math.min(...v, ...targets),
@@ -278,6 +282,23 @@ function Chart({
     p.map((n, i) => (n === null ? "" : x(i) + "," + y(n))).join(" ");
   const ticks =
     v.length === 1 ? [0] : [0, Math.floor((v.length - 1) / 2), v.length - 1];
+  // Línea de tendencia: recta de mínimos cuadrados sobre los precios que se ven
+  const fit = (() => {
+    const n = v.length;
+    if (n < 2) return null;
+    const mx = (n - 1) / 2, my = v.reduce((t, p) => t + p, 0) / n;
+    let num = 0, den = 0;
+    v.forEach((p, i) => { num += (i - mx) * (p - my); den += (i - mx) ** 2; });
+    const slope = den ? num / den : 0;
+    return { a: my - slope * mx, b: slope };
+  })();
+  // Medias móviles del nivel 1: sobre cierres diarios, con los periodos de la estrategia vigente (Murphy 0.1.0: 20 y 50)
+  const closes = a.annual.slice(0, -1);
+  const movingAverages = MA_PERIODS.map((p) => ({
+    p,
+    now: closes.length >= p ? closes.slice(-p).reduce((t, c) => t + c, 0) / p : null,
+    series: a.annual.map((_, i) => (i >= p ? a.annual.slice(i - p, i).reduce((t, c) => t + c, 0) / p : null)),
+  }));
   return (
     <>
       <div className="row">
@@ -288,11 +309,12 @@ function Chart({
           <h2>
             {a.name}　{money(v[v.length - 1])}
           </h2>
-          {a.realized !== undefined && (
-            <div className="sub company-result">
-              Neto realizado <b className={a.realized < 0 ? "neg" : "pos"}>{money(a.realized)}</b>
-              {" · "}Resultado abierto <b className={(a.openResult ?? 0) < 0 ? "neg" : "pos"}>{money(a.openResult ?? 0)}</b>
-              {" · "}Total <b className={a.realized + (a.openResult ?? 0) < 0 ? "neg" : "pos"}>{money(a.realized + (a.openResult ?? 0))}</b>
+          {(a.lots.length > 0 || (a.realized ?? 0) !== 0) && (
+            <div className="company-result">
+              {a.lots.length > 0 && <span className="chip" title="Lo que ganarías o perderías si vendieras ahora lo que tenés, antes de los gastos de la venta">
+                Tenés {a.lots.length} {a.lots.length === 1 ? "lote" : "lotes"} · si vendieras ahora <b className={(a.openResult ?? 0) < 0 ? "neg" : "pos"}>{money(a.openResult ?? 0)}</b></span>}
+              {(a.realized ?? 0) !== 0 && <span className="chip" title="Ganancia o pérdida de las ventas ya hechas hoy, con todos los gastos descontados">
+                Ventas de hoy <b className={(a.realized ?? 0) < 0 ? "neg" : "pos"}>{money(a.realized ?? 0)}</b></span>}
             </div>
           )}
         </div>
@@ -374,53 +396,23 @@ function Chart({
               <title>{"Corte " + c.stamp.slice(11) + decisions.filter((d) => d.stamp === c.stamp.slice(11)).map((d) => "\n" + d.intencion.toLowerCase() + ": " + decisionLabel(d).text).join("")}</title>
             </g>
           ))}
-          {!year && avg && (
-            <polyline
-              points={points(a.average)}
-              stroke="var(--blue)"
-              strokeDasharray="5 3"
-              strokeWidth="1.6"
-              fill="none"
-            />
+          {trend && fit && (
+            <line className="trend-line" x1={x(0)} y1={y(fit.a)} x2={x(v.length - 1)} y2={y(fit.a + fit.b * (v.length - 1))}>
+              <title>{"Tendencia " + (fit.b > 0 ? "alcista" : fit.b < 0 ? "bajista" : "lateral")}</title>
+            </line>
           )}
-          {!year &&
-            orders
-              .filter(isPending)
-              .filter(hasTarget)
-              .map((o) => (
-                <path
-                  key={orderKey(o)}
-                  opacity={!picked || picked === o || !orders.includes(picked) ? 1 : 0.25}
-                  strokeWidth={picked === o ? 2 : 1}
-                  d={
-                    "M" +
-                    x(at(o)) +
-                    " " +
-                    y(v[at(o)]) +
-                    " V" +
-                    y(o.target) +
-                    " H" +
-                    (w - 80)
-                  }
-                  stroke="var(--gold)"
-                  strokeDasharray="5 4"
-                  fill="none"
-                />
-              ))}
-          {!year &&
-            orders
-              .filter((o) => o.side === "Venta" && o.pair)
-              .map((s) => {
-                const b = orders.find((o) => o.side === "Compra" && o.pair === s.pair);
-                if (!b || at(b) > v.length - 1 || at(s) > v.length - 1) return null;
-                const tone = s.net === null || s.net === undefined ? "open" : s.net >= 0 ? "gain" : "loss";
-                return (
-                  <line key={"par" + orderKey(s)} className={"lot-link " + tone}
-                    x1={x(at(b))} y1={y(v[at(b)]) + lift(b)} x2={x(at(s))} y2={y(v[at(s)]) + lift(s)}>
-                    <title>{"Lote " + s.pair + ": compra " + b.at + " → venta " + s.at + (s.net !== null && s.net !== undefined ? " · neto " + money(s.net) : " · venta sin ejecutar")}</title>
-                  </line>
-                );
-              })}
+          {averages && movingAverages.map((m, k) => year
+            ? <polyline key={m.p} className={"ma-line ma" + k} points={points(m.series)} fill="none"><title>{"Media móvil de " + m.p + " días"}</title></polyline>
+            : m.now !== null && (() => {
+                // fuera de la escala del día: se marca en el borde con una flecha, sin estirar el gráfico
+                const out = m.now > hi ? "↑" : m.now < lo ? "↓" : "";
+                const yy = y(Math.min(hi, Math.max(lo, m.now)));
+                return <g key={m.p} className={"ma-line ma" + k + (out ? " out" : "")}>
+                  {!out && <line x1={x(0)} x2={x(v.length - 1)} y1={yy} y2={yy} />}
+                  <text x={x(0) + 2 + k * 120} y={out === "↓" ? yy - 4 : out ? yy + 12 : yy - 4}>MM{m.p} {money(m.now)} {out}</text>
+                  <title>{"Media móvil de " + m.p + " días: " + money(m.now) + (out ? " (fuera de la escala del día)" : "")}</title>
+                </g>;
+              })())}
           {showVolume &&
             a.volume.map((qty, i) => {
               const height = (32 * qty) / Math.max(1, ...a.volume);
@@ -448,7 +440,7 @@ function Chart({
             </text>
           ))}
         </svg>
-        {!year &&
+        {!year && showOrders &&
           orders.map((o) => (
             <button
               key={orderKey(o)}
@@ -463,89 +455,32 @@ function Chart({
       </div>
       <div className="labels">
         <span className="pos">━ Precio</span>
+        <button className={trend ? "" : "off"} aria-pressed={trend} onClick={() => setTrend(!trend)}>╱ Tendencia</button>
+        <button className={averages ? "" : "off"} aria-pressed={averages} onClick={() => setAverages(!averages)}
+          title={movingAverages.some((m) => m.now === null) ? "Faltan cierres diarios para alguna media" : "Técnica del nivel 1: medias móviles sobre cierres diarios"}>
+          ┄ Medias móviles {MA_PERIODS.join(" y ")} días
+        </button>
         {!year && (
           <>
-            <button
-              className={avg ? "" : "off"}
-              aria-pressed={avg}
-              onClick={() => setAvg(!avg)}
-            >
-              ┄ Media de 5 barras
-            </button>
-            <button
-              className={volume ? "" : "off"}
-              aria-pressed={volume}
-              onClick={() => setVolume(!volume)}
-            >
-              ▥ Volumen
-            </button>
-            {decisions.length > 0 && <span className="sub">Decisión por corte: C compra · V venta · E esperar · ? no evaluable · ! interrumpido</span>}
-            {orders
-              .filter(isPending)
-              .filter(hasTarget)
-              .sort((p, q) => (p.side === q.side ? (p.pair ?? 0) - (q.pair ?? 0) : p.side === "Compra" ? -1 : 1))
-              .map((o) => (
-                <button key={orderKey(o)} className={"warn target-tag " + (o === picked ? "on" : "")} onClick={() => pick(o)}>
-                  Objetivo {o.side[0]}{o.pair ?? ""} · {money(o.target)}
-                </button>
-              ))}
+            <button className={showOrders ? "" : "off"} aria-pressed={showOrders} onClick={() => setShowOrders(!showOrders)}>● Operaciones</button>
+            <button className={volume ? "" : "off"} aria-pressed={volume} onClick={() => setVolume(!volume)}>▥ Volumen</button>
+            {decisions.length > 0 && <span className="hint" tabIndex={0} title={"Arriba de cada corte: C compra · V venta · E esperar · ? no evaluable · ! interrumpido.\nEn el gráfico: redonda = inmediata, cuadrada = programada; borde punteado = pendiente."}>ⓘ</span>}
           </>
         )}
       </div>
-      {!year && (
-        <div className="row sub sep">
-          Variación{" "}
-          {a.changes.map((n, i) => (
-            <span key={i}>
-              {[15, 30, 60][i]} min{" "}
-              <b className={n === null ? "" : n >= 0 ? "pos" : "neg"}>
-                {percent(n)}
-              </b>
-            </span>
-          ))}
-        </div>
-      )}
     </>
   );
 }
-function CutEvidence({ stamp, previous, symbol, cut, orders, latest }: { stamp: string; previous?: string; symbol: string; cut?: Cut; orders: Order[]; latest: boolean }) {
-  const asset = cut?.assets.find((x) => x.symbol === symbol);
-  const upTo = stampMinutes(stamp), from = previous ? stampMinutes(previous) : -1;
-  const decided = orders.filter((o) => { const t = Number(o.at.slice(0, 2)) * 60 + Number(o.at.slice(3)); return t > from && t <= upTo; });
-  const slot = (o: Order) => Math.max(0, Math.min((asset?.prices.length || 1) - 1, Math.round((Number(o.at.slice(0, 2)) * 60 + Number(o.at.slice(3)) - 630) / 5)));
-  const last = asset ? asset.prices.length - 1 : 0;
+function CutEvidence({ stamp, symbol, cut, close }: { stamp: string; symbol: string; cut?: Cut; close: () => void }) {
+  // Solo lo que decidió el nivel 3 en ese corte; las órdenes ya están en «Decisiones del día».
   const decisions = (cut?.decisions || []).filter((d) => d.symbol === symbol);
   return (
-    <section className="cut-evidence" aria-label={"Evidencia del corte de las " + stamp.slice(11)}>
-      <div className="row">
-        <h3>Corte de las {stamp.slice(11)} ART{latest ? " · el más reciente" : ""}</h3>
-        <span className="sub end">Tocá otra línea del gráfico para ver otro corte</span>
-      </div>
-      {!asset ? <Spinner label="Cargando la evidencia del corte…"/> : <>
-        <ul className="cut-facts">
-          <li><span>Precio</span><b>{money(asset.prices[last])}</b></li>
-          <li><span>Media de 5 barras</span><b>{asset.average[last] === null ? "—" : money(asset.average[last]!)}</b></li>
-          {[15, 30, 60].map((m, k) => <li key={m}><span>Variación {m} min</span><b className={asset.changes[k] === null ? "" : asset.changes[k]! >= 0 ? "pos" : "neg"}>{percent(asset.changes[k])}</b></li>)}
-          <li><span>Volumen última barra</span><b>{asset.volume[last] ?? "—"}</b></li>
-        </ul>
-        {decided.length ? <ul className="cut-decisions">{decided.map((o) => {
-          const i = slot(o), price = asset.prices[i], mean = asset.average[i];
-          return <li key={orderKey(o)}>
-            <b>{o.side} {o.kind.toLowerCase()}</b> · Lote {o.pair ?? o.lot} · {o.at} · {o.fill ? "ejecutada " + o.fill : orderState(o).toLowerCase()}{hasTarget(o) ? " · objetivo " + money(o.target) : " · al precio de mercado"}
-            <div>{o.reason}</div>
-            <small>Evidencia: precio {money(price)}{mean === null || mean === undefined ? "" : " " + (price >= mean ? "por encima" : "por debajo") + " de la media de 5 barras (" + money(mean) + ")"}.</small>
-          </li>;
-        })}</ul> : <p className="sub">Sin operaciones registradas en este corte.</p>}
-        {decisions.length > 0 && <>
-          <h4>Decisiones del nivel 3</h4>
-          <ul className="cut-decisions">{decisions.map((d) => {
-            const l = decisionLabel(d);
-            return <li key={d.intencion}><b className={"decision-text " + l.tone}>{d.intencion === "VENTA" ? "Venta" : "Compra"} · {l.text}</b><div>{d.motivo || "Sin motivo registrado."}</div></li>;
-          })}</ul>
-        </>}
-        {cut?.cutSummary && <p className="sub">Barrido {cut.cutSummary.resultado.toLowerCase()} · {cut.cutSummary.evaluadas} evaluaciones · {cut.cutSummary.ordenes_enviadas} órdenes enviadas{cut.cutSummary.omitidos?.length ? " · " + cut.cutSummary.omitidos.length + " cortes anteriores omitidos" : ""}.</p>}
-      </>}
-      <p className="sub">Evidencia con las herramientas disponibles hoy. Las técnicas del nivel 1 se suman a medida que se implementan; el detalle completo irá al log central.</p>
+    <section className="cut-note" aria-label={"Corte de las " + stamp.slice(11)}>
+      <div className="cut-note-head"><b>Corte de las {stamp.slice(11)}</b><button type="button" className="btn-ghost" onClick={close}>Cerrar</button></div>
+      {!cut ? <Spinner label="Cargando el corte…"/> : decisions.length ? <ul>{decisions.map((d) => {
+        const l = decisionLabel(d);
+        return <li key={d.intencion}><b className={"decision-text " + l.tone}>{d.intencion === "VENTA" ? "Venta" : "Compra"} · {l.text}</b> <span className="sub">{d.motivo || "Sin motivo registrado."}</span></li>;
+      })}</ul> : <p className="sub">En este corte no se evaluó esta empresa.</p>}
     </section>
   );
 }
@@ -564,13 +499,13 @@ function Panel({ data, status }: { data: Cut; status: Status }) {
   const cuts: CutMark[] = stampsOfDay.map((t) => ({ stamp: t, i: Math.max(0, Math.min(Math.max(0, a.prices.length - 1), (stampMinutes(t) - 630) / 5)) }));
   const cutStamp = chosenCut && stampsOfDay.includes(chosenCut) ? chosenCut : stampsOfDay.at(-1);
   useEffect(() => {
-    if (!cutStamp || cache[cutStamp]) return;
+    if (!chosenCut || !cutStamp || cache[cutStamp]) return;
     let live = true;
     api<Cut>("cut?stamp=" + encodeURIComponent(cutStamp) + "&runId=" + encodeURIComponent(status.simulation?.runId || ""), undefined, status.accountContext)
       .then((x) => { if (live) setCache((old) => ({ ...old, [cutStamp]: x })); })
       .catch(() => undefined);
     return () => { live = false; };
-  }, [cutStamp]);
+  }, [cutStamp, chosenCut]);
   const orders = data.orders.slice().reverse(),
     specific = orders.filter((o) => o.symbol === symbol),
     selected = specific.find(o => o.at === selection?.at && o.lot === selection?.lot) || specific[0];
@@ -664,14 +599,14 @@ function Panel({ data, status }: { data: Cut; status: Status }) {
                 "Inicio " + money(data.initial ?? 10000000),
               ],
               [
-                "Neto realizado",
+                "Ganancia de ventas",
                 money(data.realized),
-                "Gastos " + money(data.fees),
+                "Ya descontados los gastos (" + money(data.fees) + ")",
               ],
               [
-                "Resultado abierto",
+                "Si vendieras ahora",
                 money(data.openResult),
-                "Antes de gastos de salida",
+                "Lo que tenés en cartera, antes de gastos",
               ],
               [
                 "Órdenes ejecutadas",
@@ -753,11 +688,11 @@ function Panel({ data, status }: { data: Cut; status: Status }) {
                 picked={selected}
                 pick={pick}
                 cuts={cuts}
-                cutStamp={cutStamp}
-                onCut={chooseCut}
+                cutStamp={chosenCut}
+                onCut={(t) => chooseCut((c) => (c === t ? undefined : t))}
                 decisions={(data.dayDecisions || []).filter((d) => d.symbol === symbol)}
               />
-              {cutStamp && <CutEvidence stamp={cutStamp} previous={stampsOfDay[stampsOfDay.indexOf(cutStamp) - 1]} symbol={symbol} cut={cache[cutStamp]} orders={specific} latest={cutStamp === stampsOfDay.at(-1)} />}
+              {chosenCut && cutStamp === chosenCut && <CutEvidence stamp={cutStamp} symbol={symbol} cut={cache[cutStamp]} close={() => chooseCut(undefined)} />}
               <div className="sep">
                 <h3>Decisiones del día</h3>
                 <div className="sub">
