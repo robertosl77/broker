@@ -4,9 +4,14 @@ import json
 import shutil
 
 import pytest
-from test_news_cycle import setup  # noqa: F401
+from test_news_cycle import setup as news_setup  # noqa: F401
 
 from backend import strategies
+
+
+@pytest.fixture
+def setup(news_setup):
+    return news_setup
 
 
 @pytest.fixture
