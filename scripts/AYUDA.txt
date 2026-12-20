@@ -93,3 +93,10 @@ Decisiones y resultados en la consola
 Cada resultado de las tecnicas, cada proyeccion, cada decision y cada incidencia se muestran como una linea
 en la ventana donde corre Broker, ademas de guardarse en el registro central. Para apagarlo, definir
 BROKER_LOG_CONSOLE=0 en el archivo .env.
+
+Prueba de Gemini como alternativa a Ollama (idea I-065, para la versión 2)
+scripts\probar_gemini.bat manda a Gemini la misma consulta de los niveles 2 y 3 que recibe Ollama, para las
+5 empresas de un corte simulado (por defecto 11:00), y muestra la respuesta y los segundos de cada una. Usa
+la clave de Gemini ya cargada en «Grafo de noticias». No cambia nada de Broker. Gasta unas 10 consultas de
+la cuota de Gemini, que es por proyecto de Google (no por clave) y se comparte con las noticias.
+Para comparar con Ollama en la misma corrida: scripts\probar_gemini.bat 11:00 --ollama
