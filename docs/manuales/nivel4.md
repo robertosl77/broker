@@ -1,0 +1,39 @@
+# Nivel 4 · Barrido del corte y panel de la simulación
+
+[Decisión 73](../decisiones.md) · [Orquestador](../fichas/orquestador.md) · [Issue #54](https://github.com/robertosl77/broker/issues/54) · [Simulador de operaciones](intermediario.md)
+
+## Qué hace
+
+En cada corte de 10 minutos el nivel 4 (`backend/cycle.py`):
+
+1. Le pide al intermediario simulado que ejecute lo que el mercado permitió desde el corte anterior.
+2. Recorre primero las ventas (empresas con lotes libres) y después las compras de las cinco empresas. Por cada una el nivel 3 decide.
+3. Si falla algo crítico, interrumpe el corte y anota lo que quedó sin evaluar (I-040).
+4. Al cierre vence lo pendiente.
+5. Registra el **resumen del corte** en el log central (nivel 4, tipo RESULTADO).
+
+Si el motor estuvo detenido y se saltearon cortes, no los reproduce: anota una incidencia `CORTES_OMITIDOS` con la lista y sigue con el corte vigente.
+
+## Qué se ve en el panel
+
+Con una rueda simulada iniciada, el panel ya no usa el escenario escrito a mano:
+
+- **Saldo, reservado, neto realizado, resultado abierto y gastos** salen del simulador. «Inicio» es el parámetro `simulador.capital_inicial`.
+- **Órdenes**: cada orden enviada, con su estado real (Pendiente, Parcial «x de y», Ejecutada, Vencida), su lote y el motivo del nivel 3.
+- **Resultado de la empresa**: debajo del nombre, el neto realizado (ventas ejecutadas, ya descontados los costos), el resultado abierto (lotes en cartera al último precio, antes de los costos de salida) y el total.
+- **Objetivos**: debajo del gráfico hay un objetivo por cada orden pendiente, con su lote («Objetivo V3 · $ …»): una compra pendiente como máximo por empresa y una venta por lote abierto. Al elegir uno (o la orden en la lista) se resalta su línea y las demás quedan tenues.
+- **Lotes numerados**: cada compra se marca C1, C2… dentro de la empresa y la venta de ese lote lleva el mismo número (V1…). Una línea punteada une la compra con su venta: verde con ganancia neta, roja con pérdida, gris si la venta no se ejecutó todavía (decisión 74).
+- **Gráfico**: sobre cada línea de corte aparece la decisión para la empresa elegida: **C** compra enviada, **V** venta enviada, **E** esperar, **?** no evaluable, **!** interrumpido. Al pasar el mouse se ven las dos intenciones del corte.
+- **Evidencia del corte** (tocar una línea): además de precio y variaciones, las decisiones del nivel 3 con su motivo y el resumen del barrido.
+- **Agenda**: el ciclo de análisis muestra el resumen del barrido. Queda en amarillo mientras el nivel 2 sea el intérprete de prueba.
+
+## Cómo probarlo
+
+1. Actualizar `version-1`, recompilar con `npm.cmd --prefix frontend run build` y arrancar con `scripts/iniciar.bat`.
+2. Entrar en **Simulación**, iniciar una rueda a las 10:30 y pulsar **Reanudar Broker**. El corte de las 10:30 solo observa: las decisiones empiezan a las 10:40 (parámetro «Espera tras la apertura antes de decidir», ESTIMADO 10 minutos, decisión 79).
+3. Esperar dos o tres cortes. Con el intérprete de prueba las marcas van a ser **?** (no evaluable): el nivel 2 todavía no estima objetivos. Es lo esperado hasta conectar Ollama (#55).
+4. En la consola del servidor aparece una línea `N4 RESULTADO` por corte.
+
+## Pruebas automáticas
+
+`tests/test_nivel4.py`: resumen en log y panel, cortes omitidos sin reproducción, panel con órdenes, lotes y saldo del simulador (con un nivel 2 falso que da objetivos), neto de una venta y acumulación del historial de decisiones.

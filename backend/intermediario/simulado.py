@@ -1,0 +1,164 @@
+"""Intermediario simulado (decisión 68).
+
+Modela lo que dicen las bases: una orden de compra con ejecución confirmada origina un lote; las órdenes
+programadas pueden no ejecutarse nunca y quedar pendientes; compras y ventas del mismo instrumento coexisten;
+las ejecuciones pueden ser parciales y llegar en barras distintas; las compras pendientes reservan saldo y las
+ventas pendientes reservan unidades del lote; al cierre lo pendiente vence. Importes en centavos.
+
+Ejecución sobre la curva de barras de 5 minutos del escenario: una orden enviada en la barra i se evalúa
+desde la barra i+1 (no se ejecuta a precios ya vistos). Inmediata: al precio de la primera barra siguiente.
+Programada: cuando una barra cierra en el límite o mejor (compra <= límite, venta >= límite), a ese precio de
+barra. Que una barra toque el límite no garantiza ejecución completa: se ejecuta como máximo una parte del
+volumen de la barra (parámetro). No se rellenan barras faltantes."""
+
+import sqlalchemy as sa
+
+from .. import central_log as log
+from ..simulation_inputs import indice_barra
+from ..store import sim_fills, sim_lots, sim_orders
+
+PENDIENTES = ("PENDIENTE", "PARCIAL")
+
+
+def _costo(monto, pct):
+    return round(monto * pct / 100)
+
+
+def _filas(c, query):
+    return [dict(r) for r in c.execute(query).mappings()]
+
+
+def saldo(c, run_id, config):
+    """(efectivo, reservado, disponible). Efectivo = capital + ventas - compras - costos."""
+    efectivo = config["simulador.capital_inicial"]
+    for f in c.execute(sa.select(sim_fills).where(sim_fills.c.run_id == run_id)).mappings():
+        monto = f["price"] * f["qty"]
+        efectivo += (monto - f["fee"]) if f["side"] == "VENTA" else -(monto + f["fee"])
+    reservado = c.scalar(sa.select(sa.func.coalesce(sa.func.sum(sim_orders.c.reserved), 0)).where(
+        sim_orders.c.run_id == run_id, sim_orders.c.side == "COMPRA", sim_orders.c.state.in_(PENDIENTES))) or 0
+    return efectivo, reservado, efectivo - reservado
+
+
+def pendientes(c, run_id, symbol=None):
+    q = sa.select(sim_orders).where(sim_orders.c.run_id == run_id, sim_orders.c.state.in_(PENDIENTES))
+    if symbol:
+        q = q.where(sim_orders.c.symbol == symbol)
+    return _filas(c, q.order_by(sim_orders.c.id))
+
+
+def cartera(c, run_id, symbol, config, mercado_abierto):
+    """Lo que el nivel 3 necesita saber: saldo disponible, lotes con unidades libres y órdenes pendientes."""
+    _, _, disponible = saldo(c, run_id, config)
+    lotes = []
+    for lot in _filas(c, sa.select(sim_lots).where(sim_lots.c.run_id == run_id, sim_lots.c.symbol == symbol,
+                                                    sim_lots.c.qty_remaining > 0).order_by(sim_lots.c.id)):
+        reservadas = c.scalar(sa.select(sa.func.coalesce(sa.func.sum(sim_orders.c.qty - sim_orders.c.filled_qty), 0)).where(
+            sim_orders.c.lot_id == lot["id"], sim_orders.c.side == "VENTA", sim_orders.c.state.in_(PENDIENTES))) or 0
+        libres = lot["qty_remaining"] - reservadas
+        if libres > 0:
+            lotes.append({"id": lot["id"], "cantidad": libres,
+                          "costo": round(lot["cost_remaining"] * libres / lot["qty_remaining"])})
+    return {"saldo_disponible": disponible, "lotes": lotes, "mercado_abierto": mercado_abierto,
+            "ordenes_pendientes": [{"id": o["id"], "lado": o["side"], "tipo": o["kind"], "cantidad": o["qty"] - o["filled_qty"],
+                                    "limite": o["limit_price"]} for o in pendientes(c, run_id, symbol)]}
+
+
+def enviar(c, account_id, run_id, orden, config):
+    """orden: {symbol, side COMPRA|VENTA, kind INMEDIATA|PROGRAMADA, limit_price, qty, lot_id, decision_id,
+    stamp, precio_referencia}. Reserva saldo (compra) y devuelve el id. Los controles previos son del nivel 3."""
+    reservado = 0
+    if orden["side"] == "COMPRA":
+        precio = orden["limit_price"] if orden["limit_price"] is not None else orden["precio_referencia"]
+        reservado = precio * orden["qty"] + _costo(precio * orden["qty"], config["nivel3.comision_compra_pct"])
+    idx = indice_barra(orden["stamp"])
+    result = c.execute(sim_orders.insert().values(
+        run_id=run_id, account_id=account_id, symbol=orden["symbol"], side=orden["side"], kind=orden["kind"],
+        limit_price=orden["limit_price"] if orden["kind"] == "PROGRAMADA" else None, qty=orden["qty"],
+        filled_qty=0, reserved=reservado, state="PENDIENTE", lot_id=orden.get("lot_id"),
+        decision_id=orden.get("decision_id"), created_stamp=orden["stamp"], created_index=idx, processed_index=idx))
+    return result.inserted_primary_key[0]
+
+
+def _evento(c, account_id, order, stamp, kind, result, reason, detail):
+    log.record(c, account_id, day=stamp[:10], mode="simulacion", level="T", component="intermediario_simulado",
+               cut=f"{stamp[:10]}T{stamp[11:16]}:00-03:00", symbol=order["symbol"], kind=kind, result=result,
+               reason=reason, origin_id=order["decision_id"], detail=detail)
+
+
+def procesar(c, account_id, run_id, stamp, asset_prices, config):
+    """Ejecuta lo que el mercado permitió desde el último corte. asset_prices: {symbol: (precios, volúmenes)}."""
+    hasta = indice_barra(stamp)
+    for order in pendientes(c, run_id):
+        precios, volumenes = asset_prices[order["symbol"]]
+        restante = order["qty"] - order["filled_qty"]
+        for i in range(order["processed_index"] + 1, min(hasta, len(precios) - 1) + 1):
+            if restante <= 0:
+                break
+            precio = precios[i]
+            if order["kind"] == "PROGRAMADA":
+                ok = precio <= order["limit_price"] if order["side"] == "COMPRA" else precio >= order["limit_price"]
+                if not ok:
+                    continue
+            cuota = int((volumenes[i] if i < len(volumenes) and volumenes[i] else 0) * config["simulador.participacion_volumen_pct"] / 100)
+            cantidad = min(restante, cuota)
+            if cantidad <= 0:
+                continue
+            restante -= cantidad
+            _ejecutar(c, account_id, run_id, order, stamp, i, cantidad, precio, config)
+            order["filled_qty"] += cantidad
+        c.execute(sim_orders.update().where(sim_orders.c.id == order["id"]).values(processed_index=max(order["processed_index"], hasta)))
+
+
+def _ejecutar(c, account_id, run_id, order, stamp, bar, cantidad, precio, config):
+    monto = precio * cantidad
+    pct = config["nivel3.comision_compra_pct"] if order["side"] == "COMPRA" else config["nivel3.comision_venta_pct"]
+    fee = _costo(monto, pct)
+    c.execute(sim_fills.insert().values(run_id=run_id, order_id=order["id"], stamp=stamp, bar=bar,
+                                        side=order["side"], qty=cantidad, price=precio, fee=fee))
+    llena = order["filled_qty"] + cantidad >= order["qty"]
+    estado = "EJECUTADA" if llena else "PARCIAL"
+    lot_id = order["lot_id"]
+    if order["side"] == "COMPRA":
+        costo = monto + fee
+        if lot_id is None:  # una orden de compra con ejecución confirmada = un lote
+            lot_id = c.execute(sim_lots.insert().values(
+                run_id=run_id, symbol=order["symbol"], qty=cantidad, qty_remaining=cantidad, cost_remaining=costo,
+                state="ABIERTO", order_id=order["id"], opened_stamp=stamp)).inserted_primary_key[0]
+        else:
+            c.execute(sim_lots.update().where(sim_lots.c.id == lot_id).values(
+                qty=sim_lots.c.qty + cantidad, qty_remaining=sim_lots.c.qty_remaining + cantidad,
+                cost_remaining=sim_lots.c.cost_remaining + costo))
+        reservado = 0 if llena else max(0, order["reserved"] - costo)
+        order["reserved"] = reservado
+        detalle_lote = {"lote": lot_id}
+    else:
+        lot = c.execute(sa.select(sim_lots).where(sim_lots.c.id == lot_id)).mappings().first()
+        quitar = round(lot["cost_remaining"] * cantidad / lot["qty_remaining"])
+        resto = lot["qty_remaining"] - cantidad
+        c.execute(sim_lots.update().where(sim_lots.c.id == lot_id).values(
+            qty_remaining=resto, cost_remaining=lot["cost_remaining"] - quitar,
+            state="CERRADO" if resto == 0 else "PARCIALMENTE_VENDIDO"))
+        reservado = 0
+        detalle_lote = {"lote": lot_id, "resultado_neto": monto - fee - quitar}
+    c.execute(sim_orders.update().where(sim_orders.c.id == order["id"]).values(
+        filled_qty=sim_orders.c.filled_qty + cantidad, state=estado, lot_id=lot_id, reserved=reservado))
+    order["lot_id"] = lot_id
+    _evento(c, account_id, order, stamp, "EJECUCION", estado,
+            f"{order['side']} {cantidad} de {order['qty']} a {precio} (costo {fee})",
+            {"orden": order["id"], "cantidad": cantidad, "precio": precio, "costo": fee, "barra": bar, **detalle_lote})
+
+
+def cerrar_rueda(c, account_id, run_id, stamp):
+    """Al cierre lo pendiente vence (se libera lo reservado). Lo ya ejecutado se conserva."""
+    for order in pendientes(c, run_id):
+        c.execute(sim_orders.update().where(sim_orders.c.id == order["id"]).values(state="VENCIDA", reserved=0))
+        _evento(c, account_id, order, stamp, "ORDEN", "VENCIDA",
+                f"Venció al cierre sin ejecutarse por completo ({order['filled_qty']} de {order['qty']})",
+                {"orden": order["id"], "ejecutada": order["filled_qty"], "cantidad": order["qty"]})
+
+
+def resumen(c, run_id, config):
+    efectivo, reservado, disponible = saldo(c, run_id, config)
+    return {"efectivo": efectivo, "reservado": reservado, "disponible": disponible,
+            "lotes": _filas(c, sa.select(sim_lots).where(sim_lots.c.run_id == run_id).order_by(sim_lots.c.id)),
+            "ordenes": _filas(c, sa.select(sim_orders).where(sim_orders.c.run_id == run_id).order_by(sim_orders.c.id))}

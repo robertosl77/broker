@@ -13,8 +13,8 @@ from typing import Annotated
 from urllib.parse import urlsplit
 
 import sqlalchemy as sa
-from fastapi.responses import JSONResponse
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from google.auth.exceptions import GoogleAuthError
 from google.auth.transport.requests import Request as GoogleRequest
@@ -22,7 +22,7 @@ from google.oauth2.id_token import verify_oauth2_token
 from pydantic import BaseModel, Field, SecretStr, StrictBool
 from requests.exceptions import RequestException
 
-from . import news, version
+from . import news, panel_simulado, settings, strategies, version
 from .news_providers import list_models
 from .simulation import active_run, agenda, in_window, start, virtual_now
 from .store import (
@@ -91,6 +91,15 @@ class NewsConnection(BaseModel):
 
 class NewsSettings(BaseModel):
     incrementalMinutes: int = Field(ge=5, le=1440)
+
+
+class SettingChange(BaseModel):
+    key: str = Field(min_length=1, max_length=80)
+    value: int | float | bool | str | None = None
+
+
+class StrategyChoice(BaseModel):
+    id: str = Field(min_length=1, max_length=64)
 
 
 class NewsModels(BaseModel):
@@ -364,6 +373,48 @@ def create_app(db=None, verifier=verify):
             raise HTTPException(400, "Frecuencia fuera de rango") from None
         return {"incrementalMinutes": minutes}
 
+    @app.get("/api/settings")
+    def settings_state(session: Annotated[tuple[str, str], Depends(scoped_user)]):
+        with db.connect() as c:
+            admin = news.is_admin(c, session[0])
+            return {"items": settings.state(c, session[0], admin), "admin": admin}
+
+    @app.post("/api/settings")
+    def settings_save(
+        body: SettingChange, session: Annotated[tuple[str, str], Depends(scoped_user)]
+    ):
+        try:
+            settings.save(db, session[0], body.key, body.value, news.is_admin)
+        except PermissionError:
+            raise HTTPException(403) from None
+        except KeyError:
+            raise HTTPException(404, "Parámetro inexistente") from None
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+        with db.connect() as c:
+            admin = news.is_admin(c, session[0])
+            return {"items": settings.state(c, session[0], admin), "admin": admin}
+
+    @app.get("/api/strategies")
+    def strategies_state(session: Annotated[tuple[str, str], Depends(scoped_user)]):
+        with db.connect() as c:
+            return {**strategies.state(c), "admin": news.is_admin(c, session[0])}
+
+    @app.post("/api/strategies/activate")
+    def strategies_activate(
+        body: StrategyChoice, session: Annotated[tuple[str, str], Depends(scoped_user)]
+    ):
+        try:
+            strategies.activate(db, session[0], body.id, news.is_admin)
+        except PermissionError:
+            raise HTTPException(403) from None
+        except ValueError:
+            raise HTTPException(400, "Estrategia inexistente") from None
+        except FileExistsError:
+            raise HTTPException(409, "Esa estrategia ya está vigente") from None
+        with db.connect() as c:
+            return strategies.state(c)
+
     @app.post("/api/news/models")
     def news_models(
         body: NewsModels, session: Annotated[tuple[str, str], Depends(scoped_user)]
@@ -457,6 +508,8 @@ def create_app(db=None, verifier=verify):
                         snapshots.c.account_id == account_id, snapshots.c.stamp == stamp
                     )
                 )
+            if data is not None:
+                data = panel_simulado.completar_estimados(c, account_id, stamp, data)
         if data is None:
             raise HTTPException(404)
         return data
@@ -466,18 +519,18 @@ def create_app(db=None, verifier=verify):
         body: SimulationStart, session: Annotated[tuple[str, str], Depends(scoped_user)]
     ):
         account_id, _ = session
+        real = datetime.now(ZONE)
+        hour = clock_time.fromisoformat(body.clock)
         with exclusive(db, account_id) as (c, row):
-            if row["revision"] != body.revision or (
-                not row["paused"] and active_run(c, account_id)
-            ):
+            if row["revision"] != body.revision:
                 raise HTTPException(409)
-            run = start(
-                c, account_id, clock_time.fromisoformat(body.clock), datetime.now(ZONE)
-            )
+            # decisión 76: cambiar la hora no exige pausar; la nueva rueda conserva la pausa o la marcha
+            # decisión 79: no consulta a Ollama; el primer corte lo arma el motor
+            run = start(c, account_id, hour, real)
             c.execute(
                 state.update()
                 .where(state.c.account_id == account_id)
-                .values(revision=row["revision"] + 1, paused=True)
+                .values(revision=row["revision"] + 1)
             )
         return {"runId": run["id"]}
 

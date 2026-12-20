@@ -1006,28 +1006,23 @@ def run_research_cycle(db, account, now, holdings, watchlist, context_scopes,
 
 
 def incremental_minutes(c):
-    """Frecuencia del incremental: ajuste de pantalla; si no existe, entorno o 60."""
-    value = c.scalar(sa.select(news_settings.c.value)
-                     .where(news_settings.c.key == "incremental_minutes"))
+    """Frecuencia del incremental: parámetro del sistema (decisión 81); si no se definió, el ajuste anterior
+    del grafo, el entorno o 60."""
+    from .store import settings as settings_table
+    value = c.scalar(sa.select(settings_table.c.value)
+                     .where(settings_table.c.key == "noticias.frecuencia_incremental_min"))
+    if value is None:
+        value = c.scalar(sa.select(news_settings.c.value)
+                         .where(news_settings.c.key == "incremental_minutes"))
     return int(value) if value else INCREMENTAL_MS // 60_000
 
 
 def set_incremental_minutes(db, account, minutes):
-    """Solo el administrador; valor global dentro de límites (decisión 35)."""
+    """Solo el administrador; valor global dentro de límites (decisión 35). Se guarda en Parámetros (decisión 81)."""
+    from . import settings
     if not MIN_INCREMENTAL_MINUTES <= minutes <= MAX_INCREMENTAL_MINUTES:
         raise ValueError("Frecuencia fuera de rango")
-    now = time.time_ns() // 1_000_000
-    with transaction(db) as c:
-        if not is_admin(c, account):
-            raise PermissionError
-        updated = c.execute(news_settings.update().where(
-            news_settings.c.key == "incremental_minutes",
-        ).values(value=minutes, updated_at=now, updated_by=account)).rowcount
-        if not updated:
-            c.execute(news_settings.insert().values(
-                key="incremental_minutes", value=minutes,
-                updated_at=now, updated_by=account))
-    return minutes
+    return settings.save(db, account, "noticias.frecuencia_incremental_min", minutes, is_admin)
 
 
 def in_agenda(at):
@@ -1156,9 +1151,18 @@ def startup_state(c, account, now):
         c, account, session_day, scopes, start, end)
     paused = bool(c.scalar(sa.select(state_table.c.paused).where(
         state_table.c.account_id == account)))
-    return _startup_view(coverage, previous,
-                         coverage["status"] == "complete" or inherited,
+    view = _startup_view(coverage, previous,
+                         coverage["status"] == "complete" or inherited or politica(c, account) == "operar",
                          paused, session_day)
+    view["policy"] = politica(c, account)
+    view["requiresConfirmation"] = not view["authorized"] and view["policy"] == "preguntar"
+    return view
+
+
+def politica(c, account):
+    """Qué hacer si faltan noticias del día anterior (decisión 81): preguntar, esperar u operar."""
+    from . import settings
+    return settings.values(c, account).get("noticias.si_faltan") or "preguntar"
 
 
 def startup_authorized(c, account, now):

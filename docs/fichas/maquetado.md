@@ -61,3 +61,17 @@ Usar diálogos visuales de Broker para confirmaciones de cambios relevantes, con
 ## I-059 · Selector y agenda compacta
 
 El titular aprobó una sola página con selector Simulación/Real en la barra superior. La franja de agenda transversal es horizontal, compacta y desplazable en pantallas pequeñas; muestra círculos de estado, nombre y horas de los eventos; el detalle se abre al seleccionar. El reloj virtual 1:1 y la hora inicial se muestran en el modo de simulación. El modo real sin conexión se identifica y no muestra datos ficticios. Ver [manual](../manuales/simulacion.md).
+
+## Código de colores de estado (transversal, decisión 95)
+
+Aprobado por el titular el 20/12/2026: «que sea transversal a todas las herramientas… así todos entendemos lo mismo cuando vemos un color». Todo indicador de estado de Broker (puntos, círculos, avisos, textos de estado) usa estos colores y nada más:
+
+| Color | Significa | Ejemplos |
+| --- | --- | --- |
+| Verde | Funcionando, todo en orden. | Broker habilitado; noticias al día; paso de la agenda cumplido. |
+| Azul titilante | Trabajando en este momento. | Preparando un corte; carga de noticias en curso; paso en ejecución. |
+| Ámbar | Aviso: necesita atención, pero no frenó nada o se reintenta solo. | Falta responder el aviso de noticias; Gemini sin cuota; tareas que se reintentan. |
+| Rojo | Problema: algo falló o se interrumpió. | Corte interrumpido; clave rechazada; sin señal del motor. |
+| Gris | Inactivo: en pausa, sin configurar o sin datos todavía. | Broker en pausa; IA de noticias sin configurar; sin eventos. |
+
+Una herramienta nueva no inventa colores de estado: usa esta tabla. Si un caso no encaja, se consulta al titular y se agrega acá.

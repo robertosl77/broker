@@ -95,12 +95,17 @@ def connect():
         or "sqlite:///"
         + (Path(__file__).resolve().parents[1] / "broker-demo.db").as_posix()
     )
-    db = sa.create_engine(url, pool_pre_ping=True)
+    # SQLite bloquea toda la base mientras un corte escribe; un corte con Ollama puede tardar más de un minuto.
+    # WAL deja leer durante ese tiempo y la espera larga evita «database is locked» en las escrituras (decisión 76).
+    args = {"timeout": 180} if url.startswith("sqlite") else {}
+    db = sa.create_engine(url, pool_pre_ping=True, connect_args=args)
     if db.dialect.name == "sqlite":
 
         @sa.event.listens_for(db, "connect")
         def foreign_keys(connection, _):
             connection.execute("PRAGMA foreign_keys=ON")
+            if ":memory:" not in url and url not in ("sqlite://", "sqlite:///"):
+                connection.execute("PRAGMA journal_mode=WAL")
 
     return db
 
@@ -325,6 +330,103 @@ sa.Index("broker_news_research_pending_idx", news_research_tasks.c.account_id,
 
 
 # Ajustes globales del grafo de noticias (decisión 35); tabla nueva, no altera las existentes.
+sim_orders = sa.Table(
+    "broker_sim_orders",
+    meta,
+    sa.Column("id", sa.Integer, primary_key=True),
+    sa.Column("run_id", sa.ForeignKey(sim_runs.c.id), nullable=False, index=True),
+    sa.Column("account_id", sa.ForeignKey(accounts.c.id), nullable=False, index=True),
+    sa.Column("symbol", sa.String(16), nullable=False),
+    sa.Column("side", sa.String(8), nullable=False),
+    sa.Column("kind", sa.String(12), nullable=False),
+    sa.Column("limit_price", sa.Integer, nullable=True),
+    sa.Column("qty", sa.Integer, nullable=False),
+    sa.Column("filled_qty", sa.Integer, nullable=False),
+    sa.Column("reserved", sa.Integer, nullable=False),
+    sa.Column("state", sa.String(12), nullable=False),
+    sa.Column("lot_id", sa.Integer, nullable=True),
+    sa.Column("decision_id", sa.Integer, nullable=True),
+    sa.Column("created_stamp", sa.String(16), nullable=False),
+    sa.Column("created_index", sa.Integer, nullable=False),
+    sa.Column("processed_index", sa.Integer, nullable=False),
+)
+sim_lots = sa.Table(
+    "broker_sim_lots",
+    meta,
+    sa.Column("id", sa.Integer, primary_key=True),
+    sa.Column("run_id", sa.ForeignKey(sim_runs.c.id), nullable=False, index=True),
+    sa.Column("symbol", sa.String(16), nullable=False),
+    sa.Column("qty", sa.Integer, nullable=False),
+    sa.Column("qty_remaining", sa.Integer, nullable=False),
+    sa.Column("cost_remaining", sa.Integer, nullable=False),
+    sa.Column("state", sa.String(20), nullable=False),
+    sa.Column("order_id", sa.Integer, nullable=False),
+    sa.Column("opened_stamp", sa.String(16), nullable=False),
+)
+sim_fills = sa.Table(
+    "broker_sim_fills",
+    meta,
+    sa.Column("id", sa.Integer, primary_key=True),
+    sa.Column("run_id", sa.ForeignKey(sim_runs.c.id), nullable=False, index=True),
+    sa.Column("order_id", sa.Integer, nullable=False, index=True),
+    sa.Column("stamp", sa.String(16), nullable=False),
+    sa.Column("bar", sa.Integer, nullable=False),
+    sa.Column("side", sa.String(8), nullable=False),
+    sa.Column("qty", sa.Integer, nullable=False),
+    sa.Column("price", sa.Integer, nullable=False),
+    sa.Column("fee", sa.Integer, nullable=False),
+)
+settings = sa.Table(
+    "broker_settings",
+    meta,
+    sa.Column("key", sa.String(80), primary_key=True),
+    sa.Column("value", sa.JSON().with_variant(JSONB, "postgresql"), nullable=True),
+    sa.Column("updated_at", sa.BigInteger, nullable=False),
+    sa.Column("updated_by", sa.ForeignKey(accounts.c.id), nullable=False),
+)
+# preferencias de operación de cada usuario (decisión 78); los parámetros del sistema siguen en broker_settings
+account_settings = sa.Table(
+    "broker_account_settings",
+    meta,
+    sa.Column("account_id", sa.ForeignKey(accounts.c.id), primary_key=True),
+    sa.Column("key", sa.String(80), primary_key=True),
+    sa.Column("value", sa.JSON().with_variant(JSONB, "postgresql"), nullable=True),
+    sa.Column("updated_at", sa.BigInteger, nullable=False),
+)
+strategy_terms = sa.Table(
+    "broker_strategy_terms",
+    meta,
+    sa.Column("id", sa.Integer, primary_key=True),
+    sa.Column("strategy_id", sa.String(64), nullable=False),
+    sa.Column("version", sa.String(32), nullable=True),
+    sa.Column("start_at", sa.BigInteger, nullable=False),
+    sa.Column("end_at", sa.BigInteger, nullable=True),
+    sa.Column("changed_by", sa.ForeignKey(accounts.c.id), nullable=False),
+)
+central_log = sa.Table(
+    "broker_central_log",
+    meta,
+    sa.Column("id", sa.Integer, primary_key=True),
+    sa.Column("account_id", sa.ForeignKey(accounts.c.id), nullable=False, index=True),
+    sa.Column("at", sa.BigInteger, nullable=False),
+    sa.Column("day", sa.String(10), nullable=False, index=True),
+    sa.Column("cut", sa.String(32), nullable=True),
+    sa.Column("mode", sa.String(12), nullable=False),
+    sa.Column("level", sa.String(12), nullable=False),
+    sa.Column("component", sa.String(40), nullable=False),
+    sa.Column("technique", sa.String(40), nullable=True),
+    sa.Column("symbol", sa.String(16), nullable=True),
+    sa.Column("kind", sa.String(16), nullable=False),
+    sa.Column("result", sa.String(16), nullable=True),
+    sa.Column("severity", sa.String(12), nullable=True),
+    sa.Column("followup", sa.String(12), nullable=True),
+    sa.Column("code", sa.String(40), nullable=True),
+    sa.Column("reason", sa.String(255), nullable=True),
+    sa.Column("strategy", sa.String(64), nullable=True),
+    sa.Column("strategy_version", sa.String(32), nullable=True),
+    sa.Column("origin_id", sa.Integer, nullable=True, index=True),
+    sa.Column("detail", sa.JSON().with_variant(JSONB, "postgresql"), nullable=True),
+)
 news_settings = sa.Table(
     "broker_news_settings", meta,
     sa.Column("key", sa.String(40), primary_key=True),

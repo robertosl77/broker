@@ -11,3 +11,9 @@ Actualizá el manual en la misma rama que modifica la función.
 - [Simulación dinámica, reloj virtual y agenda de la jornada (I-059)](simulacion.md)
 
 - [I-060 · Cabecera compacta y grafo real de noticias](noticias.md)
+- [Nivel 1 · Técnicas de análisis](nivel1.md)
+- [Estrategias y vigencias](estrategias.md)
+- [Nivel 2 · Proyector de precios](nivel2.md)
+- [Nivel 3 · Motor de decisiones](nivel3.md)
+- [Simulador de operaciones (intermediario simulado)](intermediario.md)
+- [Nivel 4 · Barrido del corte y panel de la simulación](nivel4.md)

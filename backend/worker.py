@@ -2,13 +2,18 @@
 
 import logging
 import os
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
+import sqlalchemy as sa
+
 from .news import run_due, startup_authorized
-from .simulation import active_run, advance
+from .nivel2.proyector import PRECALCULADAS
+from .simulation import active_run, advance, corte_pendiente, precalcular
 from .store import accounts, connect, exclusive, state
 
 logger = logging.getLogger(__name__)
@@ -30,6 +35,52 @@ def slot(now):
     return local.replace(minute=local.minute // 10 * 10).strftime("%Y-%m-%d %H:%M")
 
 
+def latido(db, account_id):
+    with db.begin() as c:
+        c.execute(state.update().where(state.c.account_id == account_id).values(heartbeat=int(time.time())))
+
+
+@contextmanager
+def latiendo(db, account_id, cada=15):
+    """Mantiene el «Habilitado» del panel mientras Ollama piensa (minutos): sin esto el panel decía
+    «Sin señal» aunque el motor estuviera trabajando (decisión 77)."""
+    fin = threading.Event()
+
+    def latir():
+        while not fin.wait(cada):
+            try:
+                latido(db, account_id)
+            except Exception as exc:  # noqa: BLE001 - un latido perdido no debe cortar el corte
+                logger.warning("Latido no registrado (%s)", type(exc).__name__)
+    hilo = threading.Thread(target=latir, daemon=True)
+    hilo.start()
+    try:
+        yield
+    finally:
+        fin.set()
+        hilo.join()
+
+
+def preparar(db, now, account_id, news_gate=None):
+    """Antes de bloquear la base: si toca un corte, interpreta con Ollama sus proyecciones (decisión 77)."""
+    if news_gate is False:
+        return {}
+    with db.connect() as c:
+        run = active_run(c, account_id)
+        paused = c.scalar(sa.select(state.c.paused).where(state.c.account_id == account_id))
+        stamp = corte_pendiente(c, run, now) if run and not paused else None
+    if not stamp:
+        return {}
+    latido(db, account_id)
+    inicio = time.monotonic()
+    with latiendo(db, account_id):
+        resultado = precalcular(db, account_id, stamp, run["id"])
+    if resultado:
+        print(f"IA: corte {stamp[11:]} preparado, {len(resultado)} consultas en "
+              f"{time.monotonic() - inicio:.0f} s.", flush=True)
+    return resultado
+
+
 def tick(db, now, account_id, news_gate=None):
     with exclusive(db, account_id) as (c, row):
         c.execute(
@@ -45,8 +96,25 @@ def tick(db, now, account_id, news_gate=None):
         return advance(c, run, now)
 
 
+def latir_siempre(db, cada=15):
+    """Latido de todas las cuentas desde un hilo propio: el ciclo recorre las cuentas de a una y, con
+    Ollama, preparar el corte de una puede tardar minutos; sin esto las demás quedaban en «Sin señal»."""
+    def latir():
+        while True:
+            try:
+                with db.begin() as c:
+                    c.execute(state.update().values(heartbeat=int(time.time())))
+            except Exception as exc:  # noqa: BLE001 - un latido perdido no debe frenar el motor
+                logger.warning("Latido no registrado (%s)", type(exc).__name__)
+            time.sleep(cada)
+    hilo = threading.Thread(target=latir, daemon=True, name="latido")
+    hilo.start()
+    return hilo
+
+
 def run():
     db = connect()
+    latir_siempre(db)
     pool = ThreadPoolExecutor(max_workers=4)
     jobs = {}
     while True:
@@ -60,7 +128,11 @@ def run():
                 try:
                     with db.connect() as c:
                         gate = startup_authorized(c, account_id, now)
-                    tick(db, now, account_id, news_gate=gate)
+                    token = PRECALCULADAS.set(preparar(db, now, account_id, news_gate=gate))
+                    try:
+                        tick(db, now, account_id, news_gate=gate)
+                    finally:
+                        PRECALCULADAS.reset(token)
                     if account_id not in jobs or jobs[account_id].done():
                         if account_id in jobs:
                             jobs[account_id].result()
