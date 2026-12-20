@@ -211,5 +211,29 @@ def register_account(c, subject, email):
     return account_id
 
 
+# Gemini: configuración cifrada, último resultado real e historial de intentos.
+news_config = sa.Table(
+    "broker_news_config",
+    meta,
+    sa.Column("account_id", sa.ForeignKey(accounts.c.id), primary_key=True),
+    sa.Column("secret", sa.Text, nullable=False),
+)
+news_graphs = sa.Table(
+    "broker_news_graphs",
+    meta,
+    sa.Column("account_id", sa.ForeignKey(accounts.c.id), primary_key=True),
+    sa.Column("data", sa.JSON().with_variant(JSONB, "postgresql"), nullable=False),
+)
+news_attempts = sa.Table(
+    "broker_news_attempts",
+    meta,
+    sa.Column("account_id", sa.ForeignKey(accounts.c.id), primary_key=True),
+    sa.Column("slot", sa.String(100), primary_key=True),
+    sa.Column("at", sa.BigInteger, nullable=False),
+    sa.Column("status", sa.String(12), nullable=False),
+    sa.Column("detail", sa.String(255), nullable=False),
+)
+
+
 if __name__ == "__main__":
     initialize(connect())

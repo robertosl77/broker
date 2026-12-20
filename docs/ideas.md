@@ -132,3 +132,7 @@ Aprobada por Roberto el 19/12/2026. Fuente normativa: [contrato funcional de est
 ## I-040 · 2026-12-19 · Minuta 05 cerrada — información incompleta
 
 Roberto definió la [política de continuidad y detención](fichas/informacion_incompleta.md) para evitar que un faltante complementario paralice la jornada y que una falla crítica permita emitir órdenes. Cierra el punto E de la revisión posterior de I-035. Cualquier falla de IOL u Ollama interrumpe el ciclo. Se reemplaza la pauta de continuar el barrido ante fallas del modelo. La falta de noticias del día anterior al iniciar requiere confirmación. Una interrupción intradiaria de Gemini admite usar el grafo previo. Registrar fallas de técnicas y huecos del histórico, aplicar los requisitos de la estrategia global y respetar los controles comunes. Mantener visibles las incidencias y conciliar envíos inciertos sin repetirlos. La recuperación automática se describe como propuesta técnica. Las alertas y los reportes se registran por separado en I-041 e I-042. Sin implementación ni habilitación operativa.
+
+## I-060 · Compactación de cabecera y grafo real
+
+Solicitado por Roberto el 19/12/2026 y en implementación en version-1. Reloj ajustable mediante hora y deslizador, agenda y estado desplegables, acceso directo al grafo real. Noticias reales con Gemini, clave individual y fuentes visibles. No simular cumplimiento de procesos que pueden ejecutarse efectivamente. Ver [decisión I-060](decisiones.md) y [manual](manuales/noticias.md).

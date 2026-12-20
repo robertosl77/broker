@@ -36,8 +36,13 @@ type Cut = {
   realized: number;
   openResult: number;
 };
-type AgendaStep = {key: string; label: string; planned: string; actual: string | null; status: "ok" | "warning" | "error" | "pending"; detail: string; next: string | null};
+type AgendaStep = {key: string; label: string; planned: string; actual: string | null; status: "ok" | "warning" | "error" | "pending" | "running"; detail: string; next: string | null};
+type NewsGraph = {generatedAt:number; model:string; nodes:{id:string; label:string; kind:string; detail:string; sources:number[]}[]; edges:{from:string; to:string; label:string; sources:number[]}[]; sources:{title:string;url:string}[]; evidence:{text:string;sources:number[]}[]};
+type NewsState = {configured:boolean; graph:NewsGraph|null; status:string; detail:string};
 type Status = {
+  realEpoch:number;
+  realAgenda:AgendaStep[];
+  news:NewsState;
   simulation: {runId: string; virtualEpoch: number} | null;
   agenda: AgendaStep[];
   accountContext: string;
@@ -689,21 +694,81 @@ function SimulationClock({ simulation }: {simulation: Status["simulation"]}) {
   }, [simulation?.runId, simulation?.virtualEpoch]);
   return <span className="sim-clock" aria-label="Hora simulada">{simulation ? new Date(epoch * 1000).toLocaleTimeString("es-AR", {timeZone:"America/Argentina/Buenos_Aires",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"}) : "—:—:—"}</span>;
 }
-function Agenda({ steps }: {steps: AgendaStep[]}) {
+function Agenda({ steps, real }: {steps: AgendaStep[]; real:boolean}) {
   const [selected, select] = useState<string>();
   const current = steps.find(s => s.key === selected);
-  return <section className="day-agenda panel" aria-label="Agenda de la jornada">
-    <div className="agenda-title"><h3>Agenda de la jornada</h3><span className="sub">Eventos simulados</span></div>
+  return <section className="day-agenda" aria-label="Agenda de la jornada">
+    <div className="agenda-title"><h3>Agenda de la jornada</h3><span className="sub">{real ? "Horarios de referencia · IOL pendiente" : "Rueda ficticia · Noticias reales"}</span></div>
     <ol className="agenda-track">{steps.map(step => <li key={step.key}>
       <button type="button" className={"agenda-step " + step.status} aria-expanded={selected === step.key}
-        aria-label={step.label + " · " + ({ok:"Completado",warning:"Con incidencias",error:"Error",pending:"Pendiente"}[step.status])}
+        aria-label={step.label + " · " + ({ok:"Completado",warning:"Con incidencias",error:"Error",pending:"Pendiente",running:"En curso"}[step.status])}
         onClick={() => select(selected === step.key ? undefined : step.key)}>
-        <span className="agenda-dot" aria-hidden="true">{step.status === "ok" ? "✓" : step.status === "warning" || step.status === "error" ? "!" : "○"}</span>
+        <span className="agenda-dot" aria-hidden="true">{step.status === "ok" ? "✓" : step.status === "warning" || step.status === "error" ? "!" : step.status === "running" ? "…" : "○"}</span>
         <span className="agenda-label">{step.label}</span>
-        <small>{step.actual ? step.actual + " · " + (step.next ? "Próx. "+step.next : "Hecho") : step.planned}</small>
+        <small>{step.actual || step.planned}</small>
       </button>
     </li>)}</ol>
-    {current && <p className="agenda-detail" role="status"><b>{current.label}:</b> {current.detail} Previsto: {current.planned}.{current.next && " Próximo: " + current.next + "."}</p>}
+    {current && <p className="agenda-detail" role="status"><b>{current.label}:</b> {current.detail} Horario: {current.planned}.{current.next && " Próximo: " + current.next + "."}</p>}
+  </section>;
+}
+function RealClock({epoch}:{epoch:number}) {
+  const [now, setNow] = useState(epoch*1000);
+  useEffect(() => {const start=performance.now();setNow(epoch*1000);const id=setInterval(()=>setNow(epoch*1000+performance.now()-start),1000);return()=>clearInterval(id);}, [epoch]);
+  return <span className="toolbar-clock">{new Date(now).toLocaleTimeString("es-AR", {timeZone:"America/Argentina/Buenos_Aires",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"})} ART</span>;
+}
+function NewsPanel({status, refresh}: {status:Status; refresh:()=>Promise<void>}) {
+  const [key, setKey] = useState("");
+  const [settings, setSettings] = useState(!status.news.configured);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [selected, select] = useState<string>();
+  const g = status.news.graph;
+  const node = g?.nodes.find(n => n.id === selected);
+  async function submit(save:boolean) {
+    setBusy(true); setMessage("");
+    try {
+      if (save) {
+        await api("news/config", {key}, status.accountContext);
+        setKey(""); setSettings(false);
+      }
+      await api("news/refresh", {}, status.accountContext);
+      await refresh();
+    } catch { setMessage("No se confirmó la operación. Revisá la configuración y el registro."); }
+    finally { setBusy(false); }
+  }
+  const pos = (index:number, total:number) => {
+    const angle = index * 2 * Math.PI / total - Math.PI / 2;
+    return {x:360 + Math.cos(angle)*250, y:195 + Math.sin(angle)*145};
+  };
+  return <section className="news-panel" aria-label="Grafo de noticias">
+    <div className="news-head"><div><h3>Grafo de noticias</h3><small>Noticias reales · Gemini + Google Search</small></div>
+      <button type="button" onClick={()=>setSettings(!settings)} aria-expanded={settings}>Configurar Gemini</button>
+      <button type="button" className="on" disabled={busy || !status.news.configured || status.news.status === "running"} onClick={()=>void submit(false)}>{busy || status.news.status === "running" ? "Consultando…" : "Actualizar grafo"}</button>
+    </div>
+    {settings && <form className="news-settings" onSubmit={e=>{e.preventDefault();void submit(true);}}>
+      <label>API key de Gemini<input type="password" autoComplete="off" required value={key} onChange={e=>setKey(e.target.value)} placeholder={status.news.configured ? "Reemplazar clave" : "Ingresá tu clave"}/></label>
+      <button type="submit" disabled={busy}>Guardar y consultar</button>
+      <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">Obtener clave</a>
+      <small>La clave se guarda cifrada por cuenta. La búsqueda puede consumir cuota.</small>
+    </form>}
+    <p className={"news-result "+(status.news.status==="warning"?"warning":"")} role="status">{message || (busy ? "Consultando Gemini…" : status.news.detail)}</p>
+    {!g ? <p className="sub">Todavía no hay un grafo real disponible. No se generarán noticias ficticias.</p> : <>
+      <p className="sub">Último grafo real: {new Date(g.generatedAt*1000).toLocaleString("es-AR",{timeZone:"America/Argentina/Buenos_Aires"})} ART · {g.model}. No se utiliza como evidencia histórica de la simulación.</p>
+      <div className="graph-wrap">
+        <svg viewBox="0 0 720 390" role="img" aria-label="Red de noticias, empresas y sectores">
+          {g.edges.map((edge,i)=>{const a=pos(g.nodes.findIndex(n=>n.id===edge.from),g.nodes.length), b=pos(g.nodes.findIndex(n=>n.id===edge.to),g.nodes.length);return <line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} className="graph-edge"><title>{edge.label}</title></line>;})}
+          {g.nodes.map((n,i)=>{const p=pos(i,g.nodes.length);return <g key={n.id} className={"graph-node "+(n.id===selected?"selected":"")} onClick={()=>select(n.id)} role="button" tabIndex={0} aria-label={n.label} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();select(n.id);}}}>
+            <circle cx={p.x} cy={p.y} r="23" className={"kind-"+n.kind}/><text x={p.x} y={p.y+4} textAnchor="middle">{i+1}</text><text className="graph-label" x={p.x} y={p.y+38} textAnchor="middle">{n.label.length>25?n.label.slice(0,24)+"…":n.label}</text><title>{n.label}</title>
+          </g>;})}
+        </svg>
+        <div className="graph-details">
+          <h4>{node?.label || "Explorá los nodos"}</h4>
+          {node ? <><p>{node.detail}</p><p>{node.sources.map(i=><a key={i} href={g.sources[i].url} target="_blank" rel="noreferrer">Fuente {i+1} · </a>)}</p></> : <small>Seleccioná un nodo para ver sus relaciones y fuentes.</small>}
+          <div className="graph-node-list">{g.nodes.map((n,i)=><button type="button" key={n.id} aria-pressed={selected===n.id} onClick={()=>select(n.id)}>{i+1}. {n.label}</button>)}</div>
+        </div>
+      </div>
+      <details><summary>Relaciones y fuentes ({g.edges.length})</summary><ul>{g.edges.map((e,i)=><li key={i}>{g.nodes.find(n=>n.id===e.from)?.label} → {e.label} → {g.nodes.find(n=>n.id===e.to)?.label} {e.sources.map(j=><a key={j} href={g.sources[j].url} target="_blank" rel="noreferrer">[{j+1}] </a>)}</li>)}</ul><ol>{g.sources.map((source,i)=><li key={i}><a href={source.url} target="_blank" rel="noreferrer">{source.title}</a></li>)}</ol></details>
+    </>}
   </section>;
 }
 function App() {
@@ -715,6 +780,7 @@ function App() {
     [busy, lock] = useState(false);
   const [pendingPause, setPendingPause] = useState<{accountContext: string; revision: number}>();
   const [mode, setMode] = useState<"simulation" | "real">("simulation");
+  const [expanded, setExpanded] = useState<"clock"|"status"|"agenda"|"news"|null>(null);
   const [startTime, setStartTime] = useState("10:00");
   const latest = useRef("");
   const runContext = useRef("");
@@ -726,6 +792,7 @@ function App() {
     latest.current = "";
     runContext.current = "";
     setMode("simulation");
+    setExpanded(null);
     setPendingPause(undefined);
     setStatus(undefined);
     save(undefined);
@@ -829,6 +896,8 @@ function App() {
       lock(false);
     }
   }
+  const agendaSteps = status ? (mode==="real"?status.realAgenda:status.agenda) : [];
+  const latestStep = [...agendaSteps].filter(s=>s.status!=="pending").sort((a,b)=>(b.actual||b.planned).localeCompare(a.actual||a.planned))[0];
   function confirmPause() {
     if (!pendingPause || busy) return;
     setPendingPause(undefined);
@@ -854,8 +923,8 @@ function App() {
           <header className="bar">
             <Brand />
             <div className="mode-switch" aria-label="Modo de Broker">
-              <button type="button" aria-pressed={mode === "simulation"} onClick={() => setMode("simulation")}>Simulación</button>
-              <button type="button" aria-pressed={mode === "real"} onClick={() => setMode("real")}>Real</button>
+              <button type="button" aria-pressed={mode === "simulation"} onClick={() => {setMode("simulation");setExpanded(null);}}>Simulación</button>
+              <button type="button" aria-pressed={mode === "real"} onClick={() => {setMode("real");setExpanded(null);}}>Real</button>
             </div>
             <span className="demo" title={status.email}>{mode === "simulation" ? "Datos ficticios" : "Sin conexión a IOL"}</span>
             <button
@@ -867,35 +936,29 @@ function App() {
             </button>
           </header>
           <div className="wrap">
+            <div className="session-toolbar panel">
+              <div className="toolbar-line">
+                {mode === "simulation" ? <button aria-expanded={expanded==="clock"} onClick={()=>setExpanded(expanded==="clock"?null:"clock")}><span>Hora simulada</span> <SimulationClock simulation={status.simulation}/> <span>⌄</span></button> : <RealClock epoch={status.realEpoch}/>}
+                <button aria-expanded={expanded==="status"} onClick={()=>setExpanded(expanded==="status"?null:"status")}><span className={"state-dot "+(status.online?"connected":"")}/> {mode==="real"?"IOL desconectado":status.paused?"En pausa":"Agenda habilitada"} ⌄</button>
+                <button aria-expanded={expanded==="agenda"} onClick={()=>setExpanded(expanded==="agenda"?null:"agenda")}>Agenda <span className="toolbar-summary">{latestStep ? latestStep.label+" · "+(latestStep.actual||latestStep.planned) : "Sin eventos"} · {agendaSteps.filter(x=>x.status==="warning"||x.status==="error").length} incid.</span> ⌄</button>
+                <button aria-expanded={expanded==="news"} onClick={()=>setExpanded(expanded==="news"?null:"news")}>Grafo de noticias <span className={"state-dot "+(status.news.status==="ok"?"connected":status.news.status==="warning"?"incident":"")}/> ⌄</button>
+                {mode==="simulation" && <button disabled={busy} className="end status" onClick={()=>action()}>{status.paused?"Reanudar Broker":"Pausar Broker"}</button>}
+              </div>
+              {expanded==="clock" && mode==="simulation" && <form className="toolbar-content clock-controls" onSubmit={startSimulation}>
+                <label>Hora inicial <input type="time" required value={startTime} onChange={e=>setStartTime(e.target.value)} disabled={busy||(!status.paused&&!!status.simulation)}/></label>
+                <input aria-label="Desplazar hora inicial" type="range" min={0} max={1439} step={1} value={Number(startTime.slice(0,2))*60+Number(startTime.slice(3))} disabled={busy||(!status.paused&&!!status.simulation)} onChange={e=>{const m=Number(e.target.value);setStartTime(String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0"));}}/>
+                <button type="submit" disabled={busy||(!status.paused&&!!status.simulation)}>{status.simulation?"Nueva simulación":"Iniciar simulación"}</button>
+                <small>{!status.paused&&status.simulation?"Pausá Broker para iniciar otra rueda.":"Reloj 1:1 · Hora de Argentina"}</small>
+              </form>}
+              {expanded==="status" && <div className="toolbar-content sub">{status.online?"Motor conectado":"Sin señal del motor"} · {mode==="real"?"IOL y calendario real pendientes de integración.":status.inWindow?"En horario de prueba":"Fuera de horario"}{mode==="real" && status.simulation && " · Simulación independiente en segundo plano."}</div>}
+              {expanded==="agenda" && <div className="toolbar-content"><Agenda key={mode} steps={mode==="real"?status.realAgenda:status.agenda} real={mode==="real"}/></div>}
+              {expanded==="news" && <div className="toolbar-content"><NewsPanel key={status.accountContext} status={status} refresh={refresh}/></div>}
+            </div>
             {mode === "real" ? <section className="panel pad real-unavailable">
               <h2>Modo real</h2>
-              <p>La integración con IOL todavía no está disponible. No se muestran datos simulados ni se envían órdenes reales desde este modo.</p>
-              <button type="button" className="on" onClick={() => setMode("simulation")}>Volver a simulación</button>
+              <p>La integración con IOL todavía no está disponible. No se muestran precios simulados ni se envían órdenes reales desde este modo.</p>
               {status.simulation && <p className="sub">El reloj y el estado de la simulación continúan en segundo plano.</p>}
             </section> : <>
-            <form className="simulation-controls panel" onSubmit={startSimulation}>
-              <div><span className="sub">Hora simulada · ART</span><SimulationClock simulation={status.simulation}/></div>
-              <label className="time-entry">Hora inicial<input type="time" required value={startTime} onChange={e => setStartTime(e.target.value)} disabled={busy || (!status.paused && !!status.simulation)}/></label>
-              <button type="submit" className="status" disabled={busy || (!status.paused && !!status.simulation)}>{status.simulation ? "Nueva simulación" : "Iniciar simulación"}</button>
-              {!status.paused && status.simulation && <small>Pausá Broker para iniciar otra rueda.</small>}
-              {!status.simulation && <small>Vista de ejemplo; elegí una hora para iniciar el reloj.</small>}
-              {status.simulation && <small>Precios ficticios · Motor de decisiones pendiente</small>}
-            </form>
-            <div className="row appstate">
-              <b>{status.paused ? "En pausa" : "Agenda habilitada"}</b>
-              <span className="sub">
-                {status.online ? "Motor conectado" : "Sin señal del motor"} ·{" "}
-                {status.inWindow ? "En horario de prueba" : "Fuera de horario"}
-              </span>
-              <button
-                disabled={busy}
-                className="end status"
-                onClick={() => action()}
-              >
-                {status.paused ? "Reanudar Broker" : "Pausar Broker"}
-              </button>
-            </div>
-            <Agenda steps={status.agenda}/>
             <div className="row" style={{ margin: "10px 0" }}>
               <h2>Resumen de la jornada</h2>
               <select

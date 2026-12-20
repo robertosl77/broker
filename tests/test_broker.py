@@ -365,7 +365,9 @@ def test_virtual_clock_weekend_and_progress(api, db):
     current = api.get("/api/status").json()
     assert current["simulation"]["runId"] == run["id"]
     graph = current["agenda"][0]
-    assert graph["status"] == "ok" and graph["actual"] == "10:00"
+    assert graph["status"] == "warning" and graph["actual"] is None
+    assert "sin configurar" in graph["detail"]
+    assert current["news"]["graph"] is None
     assert current["agenda"][1]["status"] == "pending"
     first_stamp = "2026-12-19 10:00"
     first = api.get(
@@ -474,3 +476,69 @@ def test_close_and_calibration_are_not_real_executions(api, db):
     cut = api.get("/api/cut", params={"stamp": "2026-12-20 16:30"}).json()
     assert cut["orders"] == []
     assert len(cut["assets"][0]["prices"]) == 73
+
+
+def test_real_news_is_private_and_grounded(api, db, monkeypatch, tmp_path):
+    from backend import news
+
+    monkeypatch.setattr(news, "KEY_FILE", tmp_path / "private.key")
+    monkeypatch.delenv("BROKER_SECRETS_KEY", raising=False)
+    secret = "fake_test_key_12345678901234567890"
+    assert api.post("/api/news/config", json={"key": secret}).status_code == 401
+    account = login(api)
+    assert api.post("/api/news/config", json={"key": secret}).status_code == 200
+    with db.connect() as c:
+        assert secret not in news.config(c, account)
+    calls = []
+
+    def model(key, prompt, grounded=False):
+        assert key == secret
+        calls.append(grounded)
+        if grounded:
+            return "Evidencia de prueba", {
+                "groundingChunks": [
+                    {
+                        "web": {
+                            "uri": "https://example.test/news",
+                            "title": "Fuente de prueba",
+                        }
+                    }
+                ],
+                "groundingSupports": [
+                    {
+                        "segment": {"text": "Evidencia de prueba"},
+                        "groundingChunkIndices": [0],
+                    }
+                ],
+            }
+        return (
+            '{"nodes":[{"id":"a","label":"Hecho","kind":"noticia","detail":"Prueba","sources":[0]},{"id":"b","label":"Empresa","kind":"empresa","detail":"Prueba","sources":[0]}],"edges":[{"from":"a","to":"b","label":"relación","sources":[0]}]}',
+            {},
+        )
+
+    monkeypatch.setattr(news, "request_model", model)
+    result = api.post("/api/news/refresh").json()
+    assert calls == [True, False]
+    assert result["status"] == "ok" and result["graph"]["nodes"][0]["id"] == "a"
+    assert secret not in api.get("/api/status").text
+    assert api.get("/api/status").json()["realAgenda"]
+    login(api, "somebody-else")
+    assert not api.get("/api/status").json()["news"]["configured"]
+    assert api.get("/api/status").json()["news"]["graph"] is None
+    login(api)
+
+    def fail(*args, **kwargs):
+        raise news.NewsError("Cuota agotada")
+
+    monkeypatch.setattr(news, "request_model", fail)
+    response = api.post("/api/news/refresh").json()
+    assert response["status"] == "warning"
+    assert response["graph"] == result["graph"]
+
+
+def test_news_does_not_accept_ungrounded_output(monkeypatch):
+    from backend import news
+
+    monkeypatch.setattr(news, "request_model", lambda *a, **k: ("noticias", {}))
+    with pytest.raises(news.NewsError):
+        news.fetch_graph("fake", now(19))

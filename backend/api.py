@@ -18,9 +18,10 @@ from fastapi.staticfiles import StaticFiles
 from google.auth.exceptions import GoogleAuthError
 from google.auth.transport.requests import Request as GoogleRequest
 from google.oauth2.id_token import verify_oauth2_token
-from pydantic import BaseModel, Field, StrictBool
+from pydantic import BaseModel, Field, SecretStr, StrictBool
 from requests.exceptions import RequestException
 
+from . import news
 from .simulation import active_run, agenda, in_window, start, virtual_now
 from .store import (
     accounts,
@@ -65,6 +66,10 @@ def configured_client():
 class Control(BaseModel):
     paused: StrictBool
     revision: int = Field(ge=0)
+
+
+class NewsConfig(BaseModel):
+    key: SecretStr
 
 
 class SimulationStart(BaseModel):
@@ -225,6 +230,9 @@ def create_app(db=None, verifier=verify):
             run = active_run(c, account_id)
             simulated = virtual_now(run, now) if run else None
             schedule = agenda(c, run, simulated)
+            schedule[0] = news.news_step(c, account_id, simulated, run)
+            real_schedule = news.real_agenda(c, account_id, now)
+            news_state = news.public_state(c, account_id)
             if run:
                 stamps = c.scalars(
                     sa.select(sim_cuts.c.stamp)
@@ -260,10 +268,32 @@ def create_app(db=None, verifier=verify):
             if run
             else None,
             agenda=schedule,
+            realAgenda=real_schedule,
+            realEpoch=now.timestamp(),
+            news=news_state,
             online=bool(
                 current["heartbeat"] and time.time() - current["heartbeat"] < 50
             ),
         )
+
+    @app.post("/api/news/config")
+    def configure_news(
+        body: NewsConfig, session: Annotated[tuple[str, str], Depends(scoped_user)]
+    ):
+        key = body.key.get_secret_value().strip()
+        if not re.fullmatch(r"[A-Za-z0-9_-]{20,200}", key):
+            raise HTTPException(400, "Clave de Gemini inválida")
+        try:
+            news.save_key(db, session[0], key)
+        except (OSError, ValueError):
+            raise HTTPException(503, "No se pudo proteger la clave") from None
+        return {"configured": True}
+
+    @app.post("/api/news/refresh")
+    def refresh_news(session: Annotated[tuple[str, str], Depends(scoped_user)]):
+        news.refresh(db, session[0], datetime.now(ZONE))
+        with db.connect() as c:
+            return news.public_state(c, session[0])
 
     @app.get("/api/cut")
     def cut(

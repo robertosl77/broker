@@ -124,6 +124,9 @@ def test_panel(tmp_path, monkeypatch):
                     page.get_by_text("Modo real", exact=True).wait_for()
                     assert page.get_by_text("Saldo disponible").count() == 0
                     page.get_by_role("button", name="Simulación", exact=True).click()
+                    page.get_by_role(
+                        "button", name="Hora simulada", exact=False
+                    ).click()
                     page.get_by_role("button", name="Iniciar simulación").click()
                     page.get_by_role("button", name="Nueva simulación").wait_for()
                     assert (
@@ -131,13 +134,12 @@ def test_panel(tmp_path, monkeypatch):
                         .inner_text()
                         .startswith("10:00")
                     )
+                    page.get_by_role("button", name="Agenda ", exact=False).click()
                     graph = page.get_by_role(
-                        "button", name="Grafo de noticias · Completado"
+                        "button", name="Grafo de noticias · Con incidencias"
                     )
                     graph.click()
-                    page.get_by_text(
-                        "Grafo de noticias de prueba disponible", exact=False
-                    ).wait_for()
+                    page.get_by_text("Gemini sin configurar", exact=False).wait_for()
                     page.get_by_role(
                         "button", name="Inicio de rueda · Pendiente"
                     ).wait_for()

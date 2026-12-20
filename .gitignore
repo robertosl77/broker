@@ -9,4 +9,4 @@ __pycache__/
 .venv/
 node_modules/
 dist/
-/secrets
+.broker-secrets.key*

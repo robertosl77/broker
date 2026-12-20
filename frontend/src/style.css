@@ -654,3 +654,58 @@ body {
 #bkr .agenda-detail { padding: 8px 5px 0; font-size: 12px; }
 #bkr .real-unavailable { display: grid; gap: 14px; max-width: 640px; margin: 18px auto; }
 #bkr .real-unavailable button { justify-self: start; }
+
+/* Una sola franja de trabajo; detalles bajo demanda. */
+#bkr .session-toolbar { margin: 0 0 12px; padding: 5px 8px; }
+#bkr .toolbar-line { display:flex; align-items:center; gap:5px; flex-wrap:wrap; }
+#bkr .toolbar-line button { display:inline-flex; align-items:center; gap:6px; white-space:nowrap; padding:7px 9px; font-size:12px; }
+#bkr .toolbar-line button[aria-expanded="true"] { background:light-dark(#e6edf8,#243b54); color:var(--blue); }
+#bkr .toolbar-line .sim-clock, #bkr .toolbar-clock { display:inline; font-size:14px; font-weight:750; font-variant-numeric:tabular-nums; }
+#bkr .toolbar-clock { padding:7px 9px; }
+#bkr .state-dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--mut); flex-shrink:0; }
+#bkr .state-dot.connected { background:var(--teal); }
+#bkr .state-dot.incident { background:var(--gold); }
+#bkr .toolbar-summary { color:var(--mut); font-size:11px; }
+#bkr .toolbar-content { border-top:1px solid var(--edge); margin-top:5px; padding:9px 6px 3px; min-width:0; }
+#bkr .clock-controls { display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
+#bkr .clock-controls label { display:flex; align-items:center; gap:6px; font-size:12px; }
+#bkr .clock-controls input[type="time"] { width:auto; margin:0; }
+#bkr .clock-controls input[type="range"] { width:min(230px,100%); margin:0; accent-color:var(--teal); }
+#bkr .day-agenda { margin:0; padding:0; }
+#bkr .agenda-track { padding:7px 0 2px; }
+#bkr .agenda-track li { flex-basis:128px; }
+#bkr .agenda-track li:not(:last-child)::after { top:19px; height:2px; left:calc(50% + 13px); width:calc(100% - 26px); }
+#bkr .agenda-track li:has(.agenda-step.ok)::after { background:var(--teal); }
+#bkr .agenda-step.ok .agenda-dot { background:var(--teal); color:white; }
+#bkr .agenda-step.running .agenda-dot { border-color:var(--blue); color:var(--blue); }
+#bkr .agenda-label { white-space:nowrap; }
+#bkr .agenda-detail { margin:0; overflow-wrap:anywhere; }
+#bkr .news-panel { display:grid; gap:9px; }
+#bkr .news-head { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+#bkr .news-head > div { margin-right:auto; }
+#bkr .news-head small { color:var(--mut); }
+#bkr .news-settings { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+#bkr .news-settings label { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+#bkr .news-settings input { width: min(270px,100%); margin:0; }
+#bkr .news-result { font-size:13px; }
+#bkr .news-result.warning { color:var(--gold); }
+#bkr .graph-wrap { display:grid; grid-template-columns:minmax(0,2fr) minmax(0,1fr); gap:12px; }
+#bkr .graph-wrap svg { width:100%; background:light-dark(#f5f8fb,#15283c); border-radius:10px; }
+#bkr .graph-edge { stroke:var(--mut); stroke-width:1.5; opacity:.65; }
+#bkr .graph-node { cursor:pointer; outline:none; }
+#bkr .graph-node circle { fill:#2d6990; stroke:var(--paper); stroke-width:2; }
+#bkr .graph-node .kind-noticia { fill:#087a69; }
+#bkr .graph-node .kind-sector { fill:#9b692a; }
+#bkr .graph-node.selected circle, #bkr .graph-node:focus circle { stroke:#e1a32d; stroke-width:5; }
+#bkr .graph-node text { fill:white; font-size:13px; font-weight:700; }
+#bkr .graph-node .graph-label { fill:var(--ink); font-size:10px; }
+#bkr .graph-details { display:grid; align-content:start; gap:7px; overflow-wrap:anywhere; }
+#bkr .graph-node-list { display:flex; flex-wrap:wrap; max-height:165px; overflow:auto; gap:3px; }
+#bkr .graph-node-list button { font-size:11px; border:1px solid var(--edge); text-align:left; }
+#bkr .graph-node-list button[aria-pressed=true] { border-color:var(--blue); color:var(--blue); }
+#bkr .news-panel details { font-size:12px; overflow-wrap:anywhere; }
+@media(max-width:650px) {
+  #bkr .toolbar-line .end { margin-left:0; }
+  #bkr .toolbar-summary { display:none; }
+  #bkr .graph-wrap { grid-template-columns:minmax(0,1fr); }
+}

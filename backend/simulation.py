@@ -86,20 +86,6 @@ def event(c, run, key, phase, planned, now, status, detail):
 def prepare(c, run, now):
     """Actualizar fases transversales ficticias, una sola vez por evento."""
     current = minute(now)
-    # Una actualización al último horario vencido, sin repetir llamadas atrasadas.
-    due_news = [n for n in NEWS if n <= min(current, CLOSE - 1)]
-    if due_news:
-        planned = due_news[-1]
-        event(
-            c,
-            run,
-            f"news-{planned}",
-            "news",
-            planned,
-            now,
-            "ok",
-            "Grafo de noticias de prueba disponible; no se consultó Gemini.",
-        )
     if current >= OPEN:
         event(c, run, "open", "open", OPEN, now, "ok", "Rueda ficticia iniciada.")
         event(
@@ -211,7 +197,7 @@ def agenda(c, run, now):
     current = minute(now) if now else 0
     result = []
     for key, label, planned in PHASES:
-        records = [x for x in completed if x["phase"] == key]
+        records = [x for x in completed if x["phase"] == key and key != "news"]
         last = records[-1] if records else None
         next_time = None
         if key in ("news", "cycle"):

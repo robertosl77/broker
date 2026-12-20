@@ -9,3 +9,5 @@ Actualizá el manual en la misma rama que modifica la función.
 - [Broker V1 · Primer arranque, acceso, panel y agenda de demostración](version-1.md)
 
 - [Simulación dinámica, reloj virtual y agenda de la jornada (I-059)](simulacion.md)
+
+- [I-060 · Cabecera compacta y grafo real de noticias](noticias.md)

@@ -8,7 +8,7 @@ El titular aprobó una aplicación con una única pantalla y selector Simulació
 
 1. Actualizar la rama version-1. Detener la aplicación, recompilar con `npm.cmd --prefix frontend run build` y ejecutar `scripts/iniciar.bat`. El arranque crea las tablas nuevas sin borrar las anteriores.
 2. Ingresar con Google y seleccionar **Simulación**. Antes de iniciar una rueda se conserva la vista histórica ficticia anterior; ya no genera cortes con el reloj real.
-3. Elegir **Hora inicial**, por ejemplo 10:00, y pulsar **Iniciar simulación**. Se crea una rueda con fecha local argentina del inicio (se permite fin de semana o feriado ficticio), una referencia de precio por instrumento si aún no hay rueda, y la agenda simulada vencida hasta ese instante. El reloj comienza a avanzar inmediatamente. El motor queda en pausa; pulsar **Reanudar Broker** para activar los cortes.
+3. Abrir **Hora simulada** y elegir **Hora inicial**, por ejemplo 10:00, y pulsar **Iniciar simulación**. Se crea una rueda con fecha local argentina del inicio (se permite fin de semana o feriado ficticio), una referencia de precio por instrumento si aún no hay rueda, y la agenda simulada vencida hasta ese instante. El reloj comienza a avanzar inmediatamente. El motor queda en pausa; pulsar **Reanudar Broker** para activar los cortes.
 4. Si la hora real de inicio es 22:04, a las 22:05 el reloj virtual marca 10:01. La fórmula es ancla virtual + tiempo transcurrido desde ancla real, sin aceleración, persistida en el servidor. No depende de la pestaña; continúa aunque se cierre sesión, se cierre el navegador o se reinicie la aplicación. Se usa la zona America/Argentina/Buenos_Aires. Una rueda es de un solo día: el reloj se limita a las 23:59:59 de ese día. Para otra jornada, pausar y elegir Nueva simulación.
 5. Durante la ventana de prueba se publica un corte de los cinco instrumentos cada diez minutos virtuales completos. Las barras de las curvas son de cinco minutos y solo se exponen barras hasta el corte. El worker revisa cada cinco segundos reales y el panel consulta cada cinco segundos. Cuando se visualiza el último corte, el panel avanza automáticamente; si se selecciona un corte anterior se mantiene esa selección. El cambio de cuenta o de rueda invalida la selección y consulta anteriores.
 6. Para iniciar otra rueda mientras existe una anterior, primero pausar; el botón Nueva simulación crea otro identificador y conserva la ejecución previa en base. En esta versión se consultan los cortes de la rueda actual desde la interfaz; el selector de ruedas archivadas queda pendiente. En caso de pausa o suspensión del proceso, el reloj continúa y al reanudar no se reproducen barridos omitidos; se utiliza el último corte vigente sin duplicar registros.
@@ -19,14 +19,14 @@ Los horarios son datos de prueba, derivados del ejemplo de [orquestador](../fich
 
 | Evento | Horario virtual de prueba | Qué se hace realmente en esta entrega |
 | --- | --- | --- |
-| Grafo de noticias | 09:30 y cada 60 minutos hasta antes de cierre | Evento sintético persistido y registrado como tal; no se consulta Gemini ni se genera un grafo de conocimiento real. Al iniciar a las 10:00 se consigna prevista 09:30 y efectiva 10:00. |
+| Grafo de noticias | 09:30 y cada 60 minutos hasta antes de cierre | Consulta real de Gemini según I-060; amarillo sin clave o ante fallo. Los grafos anteriores ficticios no cuentan como evidencia. Ver [noticias](noticias.md). |
 | Inicio de rueda | 10:30 | Habilitación de ventana ficticia. |
 | Históricos | 10:30 (o arranque posterior) | Curvas anuales sintéticas para los instrumentos de prueba. |
 | Ciclo de análisis | 10:30–16:20, cada 10 minutos | Actualización de curvas/volúmenes e indicadores existentes. Amarillo: proyección, estrategia, decisión y ejecución simulada aún no implementadas. No se inventa una operación bajo una estrategia inexistente. |
 | Cierre de rueda | 16:30 | Último corte de cierre; cesan nuevos cortes. |
 | Calibración | 16:40 (referencia ficticia) | Amarillo: calibración pendiente; no se representa como ejecutada. |
 
-Estados de agenda: pendiente, OK simulado, con incidencias/pendientes y error. El log registra el identificador abreviado de la rueda y la hora virtual; el timestamp del log corresponde al instante efectivo real. Los estados son persistidos por rueda, no inferidos únicamente por hora. Las tareas vencidas en el inicio se preparan como escenario de arranque, y durante una pausa no se simulan nuevos ciclos. No hay consulta API ni envío real.
+Estados de agenda: pendiente, OK simulado, con incidencias/pendientes y error. El log registra el identificador abreviado de la rueda y la hora virtual; el timestamp del log corresponde al instante efectivo real. Los estados son persistidos por rueda, no inferidos únicamente por hora. Las tareas vencidas en el inicio se preparan como escenario de arranque, y durante una pausa no se simulan nuevos ciclos. No hay consulta ni envío a IOL. Gemini sí se consulta de forma real según I-060.
 
 ## Persistencia y aislamiento
 
@@ -34,7 +34,7 @@ Estados de agenda: pendiente, OK simulado, con incidencias/pendientes y error. E
 
 ## Pendientes de desarrollo
 
-Integrar el contrato de IOL real y un proveedor simulado equivalente, modelar órdenes, ejecuciones, reservas y saldos simulados bajo el mismo motor real de proyección/estrategia/decisión; no usar el guion estático histórico como motor. Integrar grafo, históricos normalizados, Ollama, políticas de fallos, calendario y calibración reales, con sus frecuencias configurables. Sin órdenes reales hasta contar con controles y autorización. Añadir consulta de ruedas archivadas, más escenarios y pruebas de fallos. Esta entrega solo implementa el reloj 1:1, serie sintética dinámica y agenda visual.
+Integrar el contrato de IOL real y un proveedor simulado equivalente, modelar órdenes, ejecuciones, reservas y saldos simulados bajo el mismo motor real de proyección/estrategia/decisión; no usar el guion estático histórico como motor. Versionar grafo para calibración, integrar históricos normalizados, Ollama, políticas de fallos, calendario y calibración reales, con sus frecuencias configurables. Sin órdenes reales hasta contar con controles y autorización. Añadir consulta de ruedas archivadas, más escenarios y pruebas de fallos. La entrega I-059 implementó el reloj 1:1, serie sintética dinámica y agenda visual; I-060 añade noticias reales y barra plegable.
 
 ## Pruebas
 

@@ -3,9 +3,11 @@
 import logging
 import os
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
+from .news import run_due
 from .simulation import active_run, advance
 from .store import accounts, connect, exclusive, state
 
@@ -43,6 +45,8 @@ def tick(db, now, account_id):
 
 def run():
     db = connect()
+    pool = ThreadPoolExecutor(max_workers=4)
+    jobs = {}
     while True:
         try:
             with db.connect() as c:
@@ -53,6 +57,10 @@ def run():
             for account_id in ids:
                 try:
                     tick(db, now, account_id)
+                    if account_id not in jobs or jobs[account_id].done():
+                        if account_id in jobs:
+                            jobs[account_id].result()
+                        jobs[account_id] = pool.submit(run_due, db, account_id, now)
                 except Exception as exc:  # noqa: BLE001 - aislamos fallos de una cuenta
                     logger.error(
                         "Ciclo de cuenta interrumpido (%s)", type(exc).__name__
