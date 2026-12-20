@@ -100,9 +100,10 @@ type ResearchFlow = {planned:number; completed:number; remaining:number; percent
 type ResearchScope = ResearchFlow & {scopeKind:string; scopeKey:string; flow:string};
 type StartupGap = {scopeKind:string; scopeKey:string; start:number; end:number};
 type NewsStartup = {status:string; sessionDay:string; authorized:boolean; requiresConfirmation:boolean; decision:string|null; manualPaused:boolean; newsGateOpen:boolean; missing:StartupGap[]; policy?:"preguntar"|"esperar"|"operar"};
-type NewsSchedule = {incrementalMinutes:number; minMinutes:number; maxMinutes:number; agenda:boolean; agendaWindow:string; nextExecution:number|null; reason:string|null};
+type NewsSchedule = {clock:"simulation"|"real";clockAt:number;incrementalMinutes:number; minMinutes:number; maxMinutes:number; agenda:boolean; agendaWindow:string; nextExecution:number|null; reason:string|null};
 type NewsState = {activity?:{status:string;detail:string};schedule?:NewsSchedule; startup?:NewsStartup; research?:{flows:Record<string,ResearchFlow>; scopes?:ResearchScope[]};progress?:NewsProgress|null; canManage:boolean;configured:boolean; graph:NewsGraph|null; status:string; detail:string};
 type Status = {
+  mode:"simulation"|"real";
   realEpoch:number;
   realAgenda:AgendaStep[];
   news:NewsState;
@@ -1007,11 +1008,12 @@ function newsKind(kind:string) {
   return newsKinds[kind] || newsKinds.contexto;
 }
 const artDate = (ms:number) => new Date(ms).toLocaleString("es-AR",{timeZone:"America/Argentina/Buenos_Aires",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
+const scheduleDate = (ms:number, schedule:NewsSchedule) => artDate(ms)+(schedule.clock==="simulation"?" (hora simulada)":" ART");
 function FlowDetails({flow, news, bar=true}: {flow:"historical"|"incremental"; news:NewsState; bar?:boolean}) {
   const r=news.research?.flows[flow];
   if(!r) return null;
   return <details>
-    <summary>{flow==="historical"?"Carga histórica":"Actualización incremental"}: {r.planned ? r.completed+" de "+r.planned+" tareas" : (flow==="incremental"&&news.schedule?.nextExecution ? "próxima actualización "+artDate(news.schedule.nextExecution)+" ART" : "aún sin tareas")}</summary>
+    <summary>{flow==="historical"?"Carga histórica":"Actualización incremental"}: {r.planned ? r.completed+" de "+r.planned+" tareas" : (flow==="incremental"&&news.schedule?.nextExecution ? "próxima actualización "+scheduleDate(news.schedule.nextExecution,news.schedule) : "aún sin tareas")}</summary>
     {bar && r.planned>0 && <progress aria-label="Tareas completadas" max={r.planned} value={r.completed}/>}
     <p className="sub">Avance de tareas registradas; no acredita cobertura total del universo. {r.lastSuccessfulAt ? "Última cobertura exitosa: "+artDate(r.lastSuccessfulAt)+" ART." : "Sin cobertura exitosa todavía."}{r.failed ? " Fallidas: "+r.failed+"." : ""}</p>
     <ul className="news-scopes">{(news.research!.scopes||[]).filter(sc=>sc.flow===flow).map(sc=><li key={sc.scopeKind+sc.scopeKey}>{sc.scopeKey}: {sc.completed} de {sc.planned}{sc.latestCoveredEnd ? " · cubierto hasta "+artDate(sc.latestCoveredEnd)+" ART" : " · sin cobertura"}</li>)}</ul>
@@ -1068,8 +1070,9 @@ function StartupNotice({startup, news, context, refresh}: {startup:NewsStartup; 
 function ScheduleInfo({schedule}: {schedule:NewsSchedule}) {
   // La frecuencia se edita en Parámetros › Noticias (decisión 81); acá solo se informa.
   return <dl className="facts">
-    <dt>Frecuencia</dt><dd>cada {schedule.incrementalMinutes} min, todos los días ({schedule.agendaWindow} ART)</dd>
-    <dt>Próxima actualización</dt><dd>{schedule.nextExecution ? artDate(schedule.nextExecution)+" ART" : "Aún no habilitada"}</dd>
+    <dt>Reloj de ejecución</dt><dd>{schedule.clock==="simulation"?"Hora simulada":"Hora real ART"}</dd>
+    <dt>Frecuencia</dt><dd>cada {schedule.incrementalMinutes} min, todos los días ({schedule.agendaWindow})</dd>
+    <dt>Próxima actualización</dt><dd>{schedule.nextExecution ? scheduleDate(schedule.nextExecution,schedule) : "Sin próxima actualización en este momento"}</dd>
     {schedule.reason && <><dt>Nota</dt><dd className="sub">{schedule.reason}</dd></>}
   </dl>;
 }
@@ -1298,8 +1301,8 @@ function NewsPanel({status, refresh}: {status:Status; refresh:()=>Promise<void>}
     return <div className="news-tile">
       <small>{title}</small>
       <b>{r?.planned ? r.completed+" de "+r.planned : "0"}</b>
-      {r?.planned ? <progress max={r.planned} value={r.completed} aria-label={title}/> : <span className="sub">{key==="incremental"&&status.news.schedule?.nextExecution ? "Próxima: "+artDate(status.news.schedule.nextExecution) : "Sin tareas"}</span>}
-      {key==="incremental" && !!r?.remaining && !status.news.schedule?.agenda && status.news.schedule?.nextExecution && <span className="sub">Se retoma: {artDate(status.news.schedule.nextExecution)} ART</span>}
+      {r?.planned ? <progress max={r.planned} value={r.completed} aria-label={title}/> : <span className="sub">{key==="incremental"&&status.news.schedule?.nextExecution ? "Próxima: "+scheduleDate(status.news.schedule.nextExecution,status.news.schedule) : "Sin tareas"}</span>}
+      {key==="incremental" && !!r?.remaining && !status.news.schedule?.agenda && status.news.schedule?.nextExecution && <span className="sub">Se retoma: {scheduleDate(status.news.schedule.nextExecution,status.news.schedule)}</span>}
       {r?.failed ? <span className="pill bad">{r.failed} fallidas</span> : null}
     </div>;
   };
@@ -1410,7 +1413,7 @@ function App() {
     [message, msg] = useState(""),
     [busy, lock] = useState(false);
   const [pendingPause, setPendingPause] = useState<{accountContext: string; revision: number}>();
-  const [mode, setMode] = useState<"simulation" | "real">("simulation");
+  const mode = status?.mode ?? "simulation";
   const [expanded, setExpanded] = useState<"clock"|"agenda"|"news"|"strategy"|"settings"|null>(null);
   const [startTime, setStartTime] = useState("10:00");
   const latest = useRef("");
@@ -1422,7 +1425,6 @@ function App() {
     context.current = "";
     latest.current = "";
     runContext.current = "";
-    setMode("simulation");
     setExpanded(null);
     setPendingPause(undefined);
     setStatus(undefined);
@@ -1501,6 +1503,18 @@ function App() {
       live = false;
     };
   }, [stamp, status?.accountContext, status?.simulation?.runId]);
+  async function changeMode(next:"simulation"|"real") {
+    if (!status || busy || next===mode) return;
+    lock(true);
+    try {
+      await api("mode", {mode:next}, status.accountContext);
+      setExpanded(null);
+      await refresh();
+    } catch {
+      await refresh();
+      msg("No se pudo cambiar el modo. Volvé a intentar.");
+    } finally { lock(false); }
+  }
   async function startSimulation(e: React.FormEvent) {
     e.preventDefault();
     if (!status || busy) return;
@@ -1568,8 +1582,8 @@ function App() {
           <header className="bar">
             <Brand />
             <div className="mode-switch" aria-label="Modo de Broker">
-              <button type="button" aria-pressed={mode === "simulation"} onClick={() => {setMode("simulation");setExpanded(null);}}>Simulación</button>
-              <button type="button" aria-pressed={mode === "real"} onClick={() => {setMode("real");setExpanded(null);}}>Real</button>
+              <button type="button" aria-pressed={mode === "simulation"} disabled={busy} onClick={()=>void changeMode("simulation")}>Simulación</button>
+              <button type="button" aria-pressed={mode === "real"} disabled={busy} onClick={()=>void changeMode("real")}>Real</button>
             </div>
             <span className="demo" title={status.email}>{mode === "simulation" ? "Datos ficticios" : "Sin conexión a IOL"}</span>
             <span className="user-chip end" title={status.news.canManage ? "Dueño de la aplicación" : "Usuario"}>

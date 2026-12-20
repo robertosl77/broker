@@ -26,9 +26,10 @@ from .news_queue import (
     sync_universe,
 )
 from .news_providers import PROVIDERS, NewsError, request_model
-from .simulation import PHASES, ZONE, clock_label
+from .simulation import PHASES, ZONE, active_run, clock_label, virtual_now
 from .store import (
     accounts,
+    account_settings,
     audit,
     exclusive,
     news_account_state,
@@ -975,6 +976,37 @@ def research_universe():
     return [], [symbol for symbol, *_ in ASSETS]
 
 
+# Preferencia interna de cuenta, no un parámetro editable por el dueño.
+MODE_KEY = "noticias.modo_reloj"
+
+
+def selected_mode(c, account):
+    value = c.scalar(sa.select(account_settings.c.value).where(
+        account_settings.c.account_id == account, account_settings.c.key == MODE_KEY))
+    return "real" if value == "real" else "simulation"
+
+
+def select_mode(c, account, mode):
+    """Guardar el modo elegido dentro del bloqueo de la cuenta existente."""
+    if mode not in ("simulation", "real"):
+        raise ValueError("Modo inválido")
+    predicate = (account_settings.c.account_id == account,
+                 account_settings.c.key == MODE_KEY)
+    stamp = time.time_ns() // 1_000_000
+    if not c.execute(account_settings.update().where(*predicate).values(
+            value=mode, updated_at=stamp)).rowcount:
+        c.execute(account_settings.insert().values(
+            account_id=account, key=MODE_KEY, value=mode, updated_at=stamp))
+
+
+def agenda_clock(c, account, real_now):
+    """Reloj de disparo; las ventanas consultadas siempre usan real_now."""
+    run = active_run(c, account) if selected_mode(c, account) == "simulation" else None
+    if run:
+        return "simulation", virtual_now(run, real_now)
+    return "real", real_now.astimezone(ZONE)
+
+
 def run_research_cycle(db, account, now, holdings, watchlist, context_scopes,
                        history_ms=HISTORY_MS, window_ms=WINDOW_MS,
                        incremental_ms=None, incremental_allowed=True):
@@ -987,7 +1019,8 @@ def run_research_cycle(db, account, now, holdings, watchlist, context_scopes,
     with db.connect() as c:
         if incremental_ms is None:
             incremental_ms = incremental_minutes(c) * 60_000
-        allowed = incremental_allowed and in_agenda(now, *news_window(c))
+        _, trigger_at = agenda_clock(c, account, now)
+        allowed = incremental_allowed and in_agenda(trigger_at, *news_window(c))
     scopes, priority = sync_universe(db, account, holdings, watchlist,
                                      context_scopes, history_ms, cut, window_ms)
     if not scopes:
@@ -1065,7 +1098,8 @@ def schedule_state(c, account, at, progress=None):
     progress = progress if progress is not None else research_progress(c, account, scopes)
     minutes = incremental_minutes(c)
     start, end = news_window(c)
-    inside = in_agenda(at, start, end)
+    clock, trigger_at = agenda_clock(c, account, at)
+    inside = in_agenda(trigger_at, start, end)
     execution = None
     reason = None
     if not configured(c):
@@ -1076,10 +1110,17 @@ def schedule_state(c, account, at, progress=None):
         fronts = [f for kind, key in sorted(set(scopes))
                   if (f := frontier(c, account, kind, key)) is not None]
         due = min(fronts) + minutes * 60_000
-        earliest = at if progress["flows"]["incremental"]["remaining"] else max(
-            at, datetime.fromtimestamp(due / 1000, ZONE))
+        # La frontera de cobertura es real. Proyectar la espera restante al
+        # reloj elegido (el simulado avanza 1:1), sin trasladar fechas de noticias.
+        wait = 0 if progress["flows"]["incremental"]["remaining"] else max(
+            0, due - int(at.timestamp() * 1000))
+        earliest = trigger_at + timedelta(milliseconds=wait)
         execution = next_agenda(earliest, start, end)
-        if not inside:
+        if clock == "simulation" and execution.date() != trigger_at.date():
+            # La rueda no cruza la medianoche: no anunciar una hora inalcanzable.
+            execution = None
+            reason = "No queda otro horario en esta jornada simulada. Iniciá otra simulación o elegí Real."
+        elif not inside:
             reason = "Fuera del horario diario; se retoma en la próxima actualización."
         elif progress["flows"]["incremental"]["remaining"]:
             reason = "Se completa la actualización pendiente antes de iniciar otra."
@@ -1088,6 +1129,8 @@ def schedule_state(c, account, at, progress=None):
         "minMinutes": MIN_INCREMENTAL_MINUTES,
         "maxMinutes": MAX_INCREMENTAL_MINUTES,
         "agenda": inside,
+        "clock": clock,
+        "clockAt": int(trigger_at.timestamp() * 1000),
         "agendaWindow": ("24 horas" if start == end else f"{start:%H:%M}–{end:%H:%M}"),
         "nextExecution": int(execution.timestamp() * 1000) if execution else None,
         "reason": reason,
@@ -1099,12 +1142,13 @@ def research_scopes():
     return [("instrument", s) for s in [*holdings, *watchlist]]
 
 
-def run_due(db, account, now):
+def run_due(db, account, now=None):
     """Agenda autónoma del grafo: no depende del navegador ni de IOL.
 
-    El histórico avanza sin restricción horaria; las novedades esperan a que
-    termine y respetan el horario diario configurable, aun sin rueda.
+    El histórico avanza sin restricción horaria; las novedades respetan
+    el horario diario del reloj elegido y los cortes de evidencia reales.
     """
+    now = now or datetime.now(ZONE)
     with db.connect() as c:
         if not configured(c):
             return None
@@ -1257,10 +1301,11 @@ def research_activity(c, account, progress, schedule, enabled, status, detail, s
     if incremental["remaining"]:
         return dict(status="pending" if not schedule["agenda"] else "warning", detail=(
             "Actualización incremental pendiente."
-            if schedule["agenda"] else "Histórico completo. Incremental pendiente hasta el próximo horario."))
+            if schedule["agenda"] else "Histórico completo. Incremental pendiente hasta el próximo horario."
+            if schedule["nextExecution"] is not None else "Histórico completo. Incremental pendiente; no queda horario en esta jornada simulada."))
     if startup["status"] != "complete":
         return dict(status="warning", detail="Faltan noticias del día anterior; cobertura incompleta.")
-    if schedule["agenda"] and schedule["nextExecution"] is not None and schedule["nextExecution"] <= int(now.timestamp()*1000):
+    if schedule["agenda"] and schedule["nextExecution"] is not None and schedule["nextExecution"] <= schedule["clockAt"]:
         return dict(status="warning", detail="Actualización incremental pendiente.")
     covered = [g["latestCoveredEnd"] for g in progress["scopes"] if g["latestCoveredEnd"]]
     return dict(status="ok", detail=(
@@ -1284,7 +1329,8 @@ def news_step(c, account, now, run=None, view=None):
         "actual": None,
         "status": activity["status"],
         "detail": detail,
-        "next": datetime.fromtimestamp(next_at / 1000, ZONE).strftime("%d/%m %H:%M") if next_at else None,
+        "next": (datetime.fromtimestamp(next_at / 1000, ZONE).strftime("%d/%m %H:%M") +
+                 (" sim." if schedule["clock"] == "simulation" else " ART")) if next_at else None,
     }
 
 

@@ -77,3 +77,5 @@ Aprobado por el titular el 20/12/2026: «que sea transversal a todas las herrami
 Una herramienta nueva no inventa colores de estado: usa esta tabla. Si un caso no encaja, se consulta al titular y se agrega acá.
 
 **Grafo de noticias (decisión 97):** utilizar el mismo estado del backend para el encabezado, el punto de la barra y la agenda. El azul requiere una consulta real activa, con texto del flujo correcto; el pendiente no debe titilar. Si el histórico finalizó, nunca anunciar su carga por pendientes incrementales. Mostrar una sola próxima actualización dentro del horario diario.
+
+**Reloj del grafo (decisión 98):** junto a la frecuencia y próxima actualización, indicar si se usa hora simulada o real ART. Conservar la fecha de adquisición del grafo en hora real, aunque se esté simulando.

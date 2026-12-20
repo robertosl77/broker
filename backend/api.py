@@ -70,6 +70,10 @@ class StartupDecision(BaseModel):
     missing: list[dict]
 
 
+class ModeChange(BaseModel):
+    mode: str = Field(pattern="^(simulation|real)$")
+
+
 class Control(BaseModel):
     paused: StrictBool
     revision: int = Field(ge=0)
@@ -271,6 +275,7 @@ def create_app(db=None, verifier=verify):
             run = active_run(c, account_id)
             simulated = virtual_now(run, now) if run else None
             schedule = agenda(c, run, simulated)
+            mode = news.selected_mode(c, account_id)
             news_state = news.public_state(c, account_id, now)
             schedule[0] = news.news_step(c, account_id, now, view=news_state)
             real_schedule = news.real_agenda(c, account_id, now, view=news_state)
@@ -311,6 +316,7 @@ def create_app(db=None, verifier=verify):
             agenda=schedule,
             realAgenda=real_schedule,
             realEpoch=now.timestamp(),
+            mode=mode,
             news=news_state,
             online=bool(
                 current["heartbeat"] and time.time() - current["heartbeat"] < 50
@@ -514,6 +520,14 @@ def create_app(db=None, verifier=verify):
             raise HTTPException(404)
         return data
 
+    @app.post("/api/mode")
+    def change_mode(
+        body: ModeChange, session: Annotated[tuple[str, str], Depends(scoped_user)]
+    ):
+        with exclusive(db, session[0]) as (c, _):
+            news.select_mode(c, session[0], body.mode)
+        return {"mode": body.mode}
+
     @app.post("/api/simulation/start")
     def start_simulation(
         body: SimulationStart, session: Annotated[tuple[str, str], Depends(scoped_user)]
@@ -527,6 +541,7 @@ def create_app(db=None, verifier=verify):
             # decisión 76: cambiar la hora no exige pausar; la nueva rueda conserva la pausa o la marcha
             # decisión 79: no consulta a Ollama; el primer corte lo arma el motor
             run = start(c, account_id, hour, real)
+            news.select_mode(c, account_id, "simulation")
             c.execute(
                 state.update()
                 .where(state.c.account_id == account_id)

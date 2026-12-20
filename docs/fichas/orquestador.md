@@ -65,7 +65,7 @@ La agenda de la aplicación reemplaza la pauta tentativa de I-013 para el barrid
 | Zona, calendario, apertura y cierre por mercado y clase de instrumento | Resolver por fecha, feriados, sesiones reducidas, interrupciones y restricciones del instrumento. Las horas configuradas solo pueden acotar la ventana válida. |
 | Inicio y fin globales | Mínimo de aperturas y máximo de cierres efectivos de los instrumentos habilitados. Sin sesión válida, solo tareas fuera de rueda. |
 | Barrido de precios | 10 minutos de inicio a inicio. Comparar con 15. Configurar aparte duración de barras, ventanas de indicadores y antigüedad tolerada de cotización. |
-| Noticias | Todos los días, histórico primero; incremental cada 60 minutos (configurable), solo dentro del rango diario Desde/Hasta ART (decisión 96), sin relación con la apertura. |
+| Noticias | Todos los días, histórico primero; incremental cada 60 minutos (configurable), solo dentro del rango diario Desde/Hasta (decisiones 96 y 98), sin relación con la apertura. En Simulación se usa el reloj virtual; en Real, el efectivo. Los cortes de cobertura y fechas de noticias son reales. |
 | Calibración | Diaria tras cierre y disponibilidad de datos. Se admiten pasadas adicionales para horizontes ya vencidos. |
 | Alertas y tablero | Frecuencia independiente del cálculo. Registrar cada corte, avisar de incidentes críticos al detectarlos. Interfaz a definir con infraestructura. |
 

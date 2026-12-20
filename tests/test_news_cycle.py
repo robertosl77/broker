@@ -523,3 +523,99 @@ def test_graph_export_is_scoped_and_reports_completeness(setup):
     assert api.get("/api/news/export").json()["graph"] is None
     api.headers["X-Broker-Account"] = "otra-cuenta"
     assert api.get("/api/news/export").status_code == 409
+
+
+def test_simulated_clock_controls_incremental_but_data_cut_is_real(setup):
+    """Real fuera de horario, simulación entra a las 09:30: consulta real y una sola ronda."""
+    from datetime import time
+    from backend.simulation import start
+
+    db, account, provider, api = setup
+    history_at = now(20, 19, 0)
+    for _ in range(5):
+        assert cycle(db, account, history_at, history_ms=30*DAY) == "historical"
+    real = now(20, 20, 0)
+    with db.begin() as c:
+        start(c, account, time(9, 29), real)
+    with db.connect() as c:
+        view = news.public_state(c, account, real)
+        assert view["schedule"]["clock"] == "simulation"
+        assert not view["schedule"]["agenda"]
+        assert view["schedule"]["nextExecution"] == int(now(20, 9, 30).timestamp()*1000)
+    assert news.run_due(db, account, real) is None
+    assert flows(db, account)["incremental"]["planned"] == 0
+    cut = real + timedelta(minutes=1)
+    for _ in range(5):
+        assert news.run_due(db, account, cut) == "incremental"
+    assert flows(db, account)["incremental"]["completed"] == 5
+    assert "Fecha real 2026-12-20 20:01" in provider.prompts[-1]
+    with db.connect() as c:
+        windows = c.execute(sa.select(
+            news_research_tasks.c.window_start, news_research_tasks.c.window_end,
+        ).where(news_research_tasks.c.flow == "incremental")).all()
+        assert set(windows) == {(int(history_at.timestamp()*1000), int(cut.timestamp()*1000))}
+        schedule = news.schedule_state(c, account, cut)
+        assert schedule["agenda"]
+        assert schedule["nextExecution"] == int(now(20, 10, 30).timestamp()*1000)
+    assert news.run_due(db, account, cut + timedelta(minutes=59)) is None
+    assert news.run_due(db, account, cut + timedelta(minutes=60)) == "incremental"
+    assert flows(db, account)["incremental"]["planned"] == 10
+
+    # Cambiar a Real fuera de horario suspende los pendientes, sin borrarlos.
+    assert api.post("/api/mode", json={"mode":"real"}).status_code == 200
+    assert api.get("/api/status").json()["mode"] == "real"
+    with db.connect() as c:
+        assert news.schedule_state(c, account, cut)["clock"] == "real"
+        assert not news.schedule_state(c, account, cut)["agenda"]
+    assert news.run_due(db, account, cut + timedelta(minutes=61)) is None
+    assert flows(db, account)["incremental"]["completed"] == 6
+
+
+def test_simulation_outside_window_does_not_use_real_clock(setup):
+    from datetime import time
+    from backend.simulation import start
+
+    db, account, provider, api = setup
+    real = now(20, 11, 0)
+    # Histórico independiente del horario, aun con hora simulada fuera del rango.
+    with db.begin() as c:
+        start(c, account, time(17, 59), real)
+    for _ in range(5):
+        assert cycle(db, account, real, history_ms=30*DAY) == "historical"
+    due = real + timedelta(hours=1)
+    assert news.run_due(db, account, due) is None
+    assert flows(db, account)["incremental"]["planned"] == 0
+    with db.connect() as c:
+        schedule = news.schedule_state(c, account, due)
+        assert not schedule["agenda"]
+        assert schedule["clock"] == "simulation"
+        assert schedule["nextExecution"] is None
+        assert "otra simulación" in schedule["reason"]
+    # Vista real vuelve a seguir el horario real, sin una segunda cola.
+    assert api.post("/api/mode", json={"mode":"real"}).status_code == 200
+    assert news.run_due(db, account, due) == "incremental"
+    # Si se reinicia la rueda desde la pantalla, se selecciona Simulación otra vez.
+    status = api.get("/api/status").json()
+    assert api.post("/api/simulation/start", json={"clock":"09:00","revision":status["revision"]}).status_code == 200
+    status = api.get("/api/status").json()
+    assert status["mode"] == "simulation" and status["news"]["schedule"]["clock"] == "simulation"
+
+
+def test_mode_is_persisted_per_account_and_no_simulation_uses_real_clock(setup):
+    db, account, provider, api = setup
+    assert api.get("/api/status").json()["mode"] == "simulation"
+    assert api.get("/api/status").json()["news"]["schedule"]["clock"] == "real"
+    assert api.post("/api/mode", json={"mode":"oops"}).status_code == 422
+    assert api.post("/api/mode", json={"mode":"real"}, headers={"X-Broker-Account":"wrong"}).status_code == 409
+    assert api.post("/api/mode", json={"mode":"real"}).status_code == 200
+    other = login(api, "other")
+    assert other != account and api.get("/api/status").json()["mode"] == "simulation"
+    assert login(api) == account
+    assert api.get("/api/status").json()["mode"] == "real"
+
+
+def test_worker_job_samples_real_clock_when_it_starts(setup):
+    db, account, provider, _ = setup
+    # El worker ya no proporciona un timestamp que pudo quedar viejo mientras preparaba un corte.
+    assert news.run_due(db, account) == "historical"
+    assert flows(db, account)["historical"]["completed"] == 1
