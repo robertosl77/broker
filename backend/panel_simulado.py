@@ -30,7 +30,9 @@ def resumen_decisiones(decisiones):
     """Lo mínimo de cada decisión del nivel 3 para verla en el gráfico y en la evidencia del corte."""
     return [{"symbol": d["instrumento"], "intencion": d["intencion"], "estado": d["estado"], "accion": d["accion"],
              "motivo": d["motivo"], "limite": d.get("precio_limite"), "cantidad": d.get("cantidad_validada"),
-             "veto": d["vetos"][0]["codigo"] if d.get("vetos") else None, "orden": d.get("orden_id")}
+             "veto": d["vetos"][0]["codigo"] if d.get("vetos") else None, "orden": d.get("orden_id"),
+             "estimado": (d.get("proyeccion") or {}).get("objetivo"),
+             "direccion": (d.get("proyeccion") or {}).get("direccion")}
             for d in decisiones]
 
 

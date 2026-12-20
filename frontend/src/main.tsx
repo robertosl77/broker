@@ -41,6 +41,8 @@ type Decision = {
   cantidad: number | null;
   veto: string | null;
   orden: number | null;
+  estimado?: number | null;  // valor estimado por el nivel 2 para la intención (decisión 83)
+  direccion?: string | null;
   stamp?: string;
 };
 type CutSummary = { resultado: string; evaluadas: number; por_tipo: Record<string, number>; ordenes_enviadas: number; omitidos?: string[] };
@@ -479,7 +481,10 @@ function CutEvidence({ stamp, symbol, cut, close }: { stamp: string; symbol: str
       <div className="cut-note-head"><b>Corte de las {stamp.slice(11)}</b><button type="button" className="btn-ghost" onClick={close}>Cerrar</button></div>
       {!cut ? <Spinner label="Cargando el corte…"/> : decisions.length ? <ul>{decisions.map((d) => {
         const l = decisionLabel(d);
-        return <li key={d.intencion}><b className={"decision-text " + l.tone}>{d.intencion === "VENTA" ? "Venta" : "Compra"} · {l.text}</b> <span className="sub">{d.motivo || "Sin motivo registrado."}</span></li>;
+        return <li key={d.intencion}><b className={"decision-text " + l.tone}>{d.intencion === "VENTA" ? "Venta" : "Compra"} · {l.text}</b>
+          {d.estimado != null && <span className="chip" title={d.intencion === "VENTA" ? "Máximo que el nivel 2 considera defendible para vender" : "Mínimo que el nivel 2 considera defendible para comprar"}>
+            Valor estimado <b>{money(d.estimado)}</b>{d.direccion ? " · " + d.direccion.toLowerCase() : ""}</span>}
+          {" "}<span className="sub">{d.motivo || "Sin motivo registrado."}</span></li>;
       })}</ul> : <p className="sub">En este corte no se evaluó esta empresa.</p>}
     </section>
   );

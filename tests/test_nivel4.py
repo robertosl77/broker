@@ -134,3 +134,12 @@ def test_tras_la_apertura_se_espera_historia_antes_de_decidir(db, acc):
     assert not decide("2026-12-18 10:30", config)
     assert decide("2026-12-18 10:40", config)
     assert not decide("2026-12-18 16:30", config)
+
+
+def test_la_decision_del_corte_lleva_el_valor_estimado_del_nivel_2():
+    """Decisión 83: el recuadro del corte muestra el valor estimado de la acción para cada intención."""
+    d = {"instrumento": "EDN", "intencion": "COMPRA", "estado": "APROBADA", "accion": "COMPRAR", "motivo": "m",
+         "vetos": [], "proyeccion": {"objetivo": 122650, "direccion": "ALCISTA"}}
+    fila = panel_simulado.resumen_decisiones([d])[0]
+    assert fila["estimado"] == 122650 and fila["direccion"] == "ALCISTA"
+    assert panel_simulado.resumen_decisiones([{**d, "proyeccion": None}])[0]["estimado"] is None

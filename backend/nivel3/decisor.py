@@ -49,8 +49,12 @@ def decidir(c, account_id, *, intencion, instrumento, corte, datos, cartera, est
     proy = proyectar(c, account_id, {"intencion": intencion, "horizonte": "INTRADIA", "corte": corte,
                                      "instrumento": instrumento, "datos": datos, "estrategia": estrategia},
                      day=day, mode=mode)
+    principal = next((e for e in proy.get("escenarios") or [] if e.get("principal")), None)
     base["proyeccion"] = {"registro_id": proy.get("registro_id"), "estado": proy["estado"],
-                          "interprete": proy["interprete"]}
+                          "interprete": proy["interprete"],
+                          # valor estimado de la acción para esta intención (se muestra en el corte, decisión 83)
+                          "objetivo": principal.get("objetivo_precio") if principal else None,
+                          "direccion": principal.get("direccion") if principal else None}
     if proy["estado"] == "ERROR":
         base.update(estado="INTERRUMPIDA", motivo="Falló el nivel 2: " + (proy["motivo"] or ""),
                     incidencia_id=proy.get("incidencia_id"))
