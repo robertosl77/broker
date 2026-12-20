@@ -92,12 +92,13 @@ def merge_graph(previous, incoming):
     """Acumular evidencia sin equiparar hechos solamente por similitud."""
     import hashlib
 
-    result = {**incoming, "nodes": [], "edges": [], "sources": [], "evidence": []}
+    result = {**incoming, "nodes": [], "edges": [], "sources": [], "evidence": [], "impacts": []}
     source_ids, node_ids, edge_ids, evidence_ids = {}, {}, {}, set()
 
     def stable_id(key):
         return hashlib.sha256(json.dumps(key, ensure_ascii=False).encode()).hexdigest()[:32]
 
+    impact_ids = {}
     for batch in (previous, incoming):
         if not batch:
             continue
@@ -132,6 +133,16 @@ def merge_graph(previous, incoming):
                 result["edges"].append(item)
             item = edge_ids[key]
             item["sources"] = sorted(set(item["sources"]) | set(refs(edge)))
+
+        for impact in batch.get("impacts", []):
+            key = (node_map[impact["event"]], node_map[impact["affected"]],
+                   impact["direction"], impact.get("intensity"), impact.get("duration"))
+            if key not in impact_ids:
+                item = {**impact, "event": key[0], "affected": key[1], "sources": refs(impact)}
+                impact_ids[key] = item
+                result["impacts"].append(item)
+            item = impact_ids[key]
+            item["sources"] = sorted(set(item["sources"]) | set(refs(impact)))
 
         for evidence in batch.get("evidence", []):
             item = {**evidence, "sources": refs(evidence)}
@@ -358,6 +369,10 @@ def fetch_graph(key, now, provider="GEMINI", model=MODEL, on_stage=None):
             "Para cada nodo agrega eventDate, validFrom, validTo (YYYY-MM-DD o null), "
             "confirmation (hecho, rumor, estimacion, declaracion o null). "
             "Usa null cuando la evidencia no lo permita; no confundas publicación con fecha del hecho. "
+            "Agrega impacts [{event,affected,direction,intensity,duration,sources}], "
+            "event y affected son IDs de nodos; direction positiva/negativa/incierta; "
+            "intensity y duration son texto sustentado o null. Todos son estimaciones, "
+            "no hechos ni recomendaciones. Si no hay evidencia suficiente devuelve impacts vacío. "
             "No inventes fuentes, hechos ni precios. Evidencia: "
             + json.dumps(evidence, ensure_ascii=False)
         ),
@@ -422,6 +437,25 @@ def fetch_graph(key, now, provider="GEMINI", model=MODEL, on_stage=None):
         ids = {n["id"] for n in clean_nodes}
         if len(ids) != len(nodes):
             raise ValueError()
+        clean_impacts = []
+        for impact in parsed.get("impacts", []):
+            event = impact["event"]
+            affected = impact["affected"]
+            direction = impact["direction"]
+            if event not in ids or affected not in ids or event == affected:
+                raise ValueError()
+            if direction not in ("positiva", "negativa", "incierta"):
+                raise ValueError()
+            clean_impacts.append({
+                "event": event,
+                "affected": affected,
+                "direction": direction,
+                "intensity": field(impact, "intensity", 200) if impact.get("intensity") is not None else None,
+                "duration": field(impact, "duration", 200) if impact.get("duration") is not None else None,
+                "sources": citations(impact),
+                "confirmation": "estimacion",
+                "incorporatedAt": incorporated,
+            })
         clean_edges = [
             {
                 "from": field(e, "from", 32),
@@ -446,6 +480,7 @@ def fetch_graph(key, now, provider="GEMINI", model=MODEL, on_stage=None):
         "provider": provider,
         "nodes": clean_nodes,
         "edges": clean_edges,
+        "impacts": clean_impacts,
         "sources": sources,
         "evidence": evidence,
     }
