@@ -97,6 +97,7 @@ El REA también necesita datos de cuenta y ejecuciones verificadas. Una recomend
 | I-057 · 2026-12-19 | Registro automático de cualquier usuario Google sin correo en entorno; aislamiento de cuenta. | [Acceso](fichas/acceso.md) | Aprobada · V1 | Verificar Google real y preservar aislamiento en futuras integraciones. |
 | I-058 · 2026-12-19 | Reemplazar confirmaciones nativas por diálogos integrados. | [Maquetado](fichas/maquetado.md) | Aprobada · V1 | Aplicar confirmaciones accesibles a la pausa y futuros controles. |
 | I-059 · 2026-12-19 | Selector Simulación/Real, reloj 1:1 y agenda horizontal. | [Simulación](manuales/simulacion.md) | Aprobada · V1 | Validar recorrido y futura integración de IOL y estrategias. |
+| I-063 · 2026-12-20 | Tiempo de Ollama con más empresas en seguimiento: con 5 empresas el corte entra en 10 minutos, pero cada empresa hace dos consultas (nivel 2 y nivel 3); con 20 no entraría. Opciones a evaluar: una sola proyección del nivel 2 para ambas intenciones; no consultar al nivel 3 cuando Python ya sabe que corresponde esperar; reutilizar la proyección si el precio no se movió; consultas en paralelo en Ollama; modelo más chico; equipo más potente (VM). | [Motor de decisiones](fichas/motor_decisiones.md) | Propuesta · V2 (titular) | Medir tiempos por consulta en la PC y elegir con el titular. |
 
 Agregá las ideas nuevas acá aunque todavía no tengan bloque. Conservá su identificador al agruparlas. La prioridad de trabajo se acuerda por separado del horario de los controles.
 
