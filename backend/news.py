@@ -23,7 +23,7 @@ from .news_queue import (
     sync_universe,
 )
 from .news_providers import PROVIDERS, NewsError, request_model
-from .simulation import NEWS, PHASES, ZONE, active_run, clock_label, minute, virtual_now
+from .simulation import NEWS, PHASES, ZONE, clock_label, minute
 from .store import (
     accounts,
     audit,

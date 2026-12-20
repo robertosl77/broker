@@ -4,7 +4,7 @@ from datetime import timedelta
 
 import pytest
 import sqlalchemy as sa
-from test_broker import api, db, login, now  # noqa: F401
+from test_broker import login, now
 
 from backend import news
 from backend.store import (
@@ -18,7 +18,7 @@ SYMBOLS = news.research_universe()[1]
 
 
 @pytest.fixture
-def account(api, db):  # noqa: F811
+def account(api, db):
     return login(api)
 
 

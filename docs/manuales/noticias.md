@@ -1,6 +1,6 @@
 # I-060 · Agenda compacta y grafo real de noticias
 
-> **Alcance y pendientes:** el visor actual no completa la investigación histórica ni el mantenimiento incremental de I-011. Ver la [auditoría funcional del grafo](../fichas/revision_grafo_noticias_v1.md).
+> **Alcance y pendientes:** la investigación histórica e incremental, la cobertura, la confirmación de inicio I-040, el subgrafo por instrumento y el registro de eventos corporativos están implementados (ver la sección [I-011](#i-011--investigación-histórica-e-incremental-cobertura-y-confirmación-de-inicio)). Siguen pendientes la integración con Ollama/nivel 3, el adaptador autenticado de IOL y el normalizador anual. Ver la [auditoría funcional del grafo](../fichas/revision_grafo_noticias_v1.md).
 
 [Tarea #20](https://github.com/robertosl77/broker/issues/20) · [Simulador](simulacion.md)
 
@@ -37,7 +37,7 @@ La primera generación debe devolver segmentos con referencias reales; la segund
 ### Grafo individual y tratamiento de fallos
 
 - `broker_news_account_state` almacena el grafo y estado por cuenta autenticada. No se lee ni distribuye el antiguo grafo global. Se conserva el bloqueo común únicamente para serializar las consultas al proveedor y proteger cambios de configuración; se reutiliza por hasta 55 minutos solo un grafo de la misma cuenta y modelo en consultas automáticas. No se comparten carteras, grafos ni noticias resultantes entre usuarios.
-- En V1 actual, la consulta utiliza el universo fijo ficticio de cinco instrumentos del simulador; aún no hay catálogo editable por usuario ni integración del universo de IOL. Pendiente alimentar el prompt con instrumentos y sectores de la cuenta cuando estén disponibles. La fecha de adquisición siempre es real; no usar evidencia posterior a un instante simulado como si hubiese estado disponible antes.
+- En V1 actual, la investigación utiliza el universo fijo ficticio de cinco instrumentos del simulador (I-062); aún no hay catálogo editable por usuario ni integración del universo de IOL. Cada tarea investiga un instrumento y una ventana, no una búsqueda general. Los sectores y relaciones se obtienen del propio resultado. La fecha de adquisición siempre es real; no usar evidencia posterior a un instante simulado como si hubiese estado disponible antes.
 - Ante error de cuota/credenciales, esperar 60 minutos; red/error, 5 minutos. Conservar último grafo propio válido y mostrar incidencia. No probar otros proveedores. La consulta manual permanece restringida al administrador y opera únicamente sobre su propio grafo.
 - Rutas administrativas autenticadas: `GET/POST /api/news/connections`, `POST /api/news/models`, `POST /api/news/connections/delete`, `POST /api/news/refresh`. `GET /api/status` entrega el grafo de la cuenta de la sesión. Se conservan las tablas anteriores sin eliminar datos; no se migra automáticamente el grafo global ni claves individuales. Nombre/prioridad/activación quedan como columnas internas de compatibilidad, sin controles para el usuario.
 
@@ -67,3 +67,62 @@ Referencia: https://ai.google.dev/gemini-api/docs/api-key y https://ai.google.de
 La actualización muestra tres etapas comprobables por el backend: consulta de fuentes, construcción de nodos y relaciones, y validación. La barra cuenta etapas terminadas, no porcentaje de tiempo ni una estimación inventada del proveedor. El estado se consulta con el refresco periódico existente; si la consulta falla se informa la incidencia y se conserva el grafo anterior. No requiere migración de base.
 
 La fecha de actualización real y el modelo quedan visibles, sin referencias a simulación en el visor. El mismo grafo actual de la cuenta se muestra en ambos modos; eso no autoriza usar información futura como evidencia en una calibración de instantes anteriores. Los colores representan categorías y no recomendaciones: azul empresa, verde noticia/hecho, marrón sector y violeta contexto/otros. Al seleccionar un nodo se destacan únicamente las relaciones directas entrantes y salientes y sus vecinos, sin alterar los colores de categoría. El panel lateral muestra detalle, fuentes y vínculos directos navegables; se elimina la lista duplicada y su área de desplazamiento. La lista global de relaciones y fuentes permanece plegable. No se incorporan reglas de decisión ni se modifican credenciales, estrategias u operaciones.
+
+## I-011 · Investigación histórica e incremental, cobertura y confirmación de inicio
+
+Tareas [#22](https://github.com/robertosl77/broker/issues/22) a [#33](https://github.com/robertosl77/broker/issues/33). Todo funciona sin navegador, con proveedores simulados en las pruebas y sin emitir órdenes. Una cuenta solo ve y modifica su propio grafo y su propia cola.
+
+### Cómo funciona
+
+1. **Alta del universo.** Por cada instrumento nuevo se planifica una sola vez el histórico de 12 meses en ventanas de un mes (13 por instrumento; 65 para los cinco de prueba). Esa planificación no se repite y no se reconstruye lo ya investigado.
+2. **Novedades.** Cuando transcurre el intervalo configurado (60 minutos) se planifica por instrumento la ventana desde su última ventana planificada hasta ahora. Las novedades se ejecutan primero, dentro de la ventana de la agenda de noticias de días hábiles, y no esperan al histórico. Los fines de semana no inventan un horario: el intervalo queda planificado y se recupera en la primera ventana hábil. Los feriados de mercado todavía no se distinguen (el calendario real depende de IOL).
+3. **Histórico.** Avanza de a una tarea, fuera de rueda también, respetando una espera mínima entre consultas al proveedor central. Una cuota agotada espera 60 minutos, una falla de red 5 minutos; la tarea fallida vuelve a la cola sin duplicarse y sin contarse como cubierta.
+4. **Cobertura.** Solo una tarea completada con su versión del grafo cubre su ventana. Una búsqueda cuya ejecución comprobó el proveedor y no halló novedades cubre la ventana; una consulta fallida o sin prueba de búsqueda deja el intervalo desconocido. Reutilizar un grafo nunca acredita cobertura.
+5. **Baja y alta.** Dar de baja un instrumento detiene su investigación pero conserva todo lo aprendido. Si vuelve, se retoma lo pendiente.
+6. **Versiones.** Cada incorporación genera una versión inmutable. Un hecho se identifica por su contenido; si otro medio lo repite, suma una fuente al mismo hecho. Las fechas desconocidas quedan en «Desconocida»: nunca se reemplazan por la fecha de consulta. La fecha de publicación solo se registra si la fuente la declara y no es futura.
+
+### Confirmación de inicio (I-040)
+
+Al iniciar la jornada se verifica que el **día anterior completo** tenga cobertura de noticias para cada instrumento. Si falta, el panel de **Grafo de noticias** muestra el faltante y pregunta si se continúa con la información disponible.
+
+- **Continuar** vale solo para esa jornada y ese faltante. Si el faltante cambia o llega otra jornada, se vuelve a preguntar.
+- **No continuar**, o no responder, no habilita nada.
+- Si la cobertura se recupera, la jornada se revalida sola y queda registrado.
+- Responder nunca levanta la **pausa manual**.
+- Rutas: `GET /api/news/startup` y `POST /api/news/startup` (la respuesta incluye la brecha mostrada).
+
+Mientras no exista el motor de decisiones, el estado `newsGateOpen` queda disponible para que lo consuma el nivel 3; hoy no bloquea la simulación.
+
+### Consulta para los niveles 2 y 3
+
+`prepare_projection` entrega un JSON con el subgrafo del instrumento al corte pedido, **sin contactar a la IA de noticias**: relaciones directas e indirectas por distancia, vigencia al corte (las vencidas no se entregan; las futuras ya conocidas se marcan), impactos como estimaciones, fuentes, versión del grafo, cobertura, omisiones y eventos corporativos con su estado. Un corte anterior a la primera versión informa ausencia de evidencia. `needs_recalculation` indica si una incorporación o corrección posterior cambió el conocimiento usado por una decisión aún no enviada. El grafo no decide ni emite órdenes.
+
+### Eventos corporativos (I-012)
+
+Los splits y contrasplits anunciados en las noticias entran a un registro versionado como **pendientes**. Solo un registro independiente de un proveedor de cotizaciones autorizado los verifica; el modelo de noticias nunca lo es y un split no se deduce de una caída de precio. Mientras haya un evento sin verificar ya efectivo, la curva no puede darse por normalizada. El adaptador autenticado de IOL y el normalizador aún no existen: hasta entonces todo permanece pendiente y ninguna serie se ajusta. Dividendos: sin regla definida.
+
+### Configuración opcional
+
+| Variable | Valor inicial | Uso |
+| --- | --- | --- |
+| `BROKER_NEWS_INCREMENTAL_MINUTES` | 60 | Frecuencia de las novedades |
+| `BROKER_NEWS_TASK_GAP_SECONDS` | 60 | Espera mínima entre consultas al proveedor |
+
+### Procedimiento de prueba
+
+1. Detener Broker, ejecutar `git pull origin version-1`, `.\.venv\Scripts\python.exe -m pip install -r requirements.txt` y `npm.cmd --prefix frontend run build`.
+2. Iniciar con `scripts\iniciar.bat` e ingresar con la cuenta administradora (`BROKER_AI_ADMIN_EMAILS`).
+3. En **Grafo de noticias → Configurar IA**, guardar proveedor, clave y modelo si todavía no están.
+4. Abrir **Grafo de noticias**. Con una cuenta sin cobertura aparece «Faltan las noticias del día anterior» con los cinco instrumentos.
+5. Esperar unos minutos con Broker en ejecución. En **Carga histórica** el contador sube («n de 65 tareas») y cada instrumento muestra hasta dónde está cubierto.
+6. Pulsar **Continuar** en el aviso. Cambia a «continúa con noticias incompletas» y la pausa manual no cambia.
+7. Repetir con otra jornada o cuenta usando **No continuar**: el aviso permanece y no se habilita nada.
+8. Seleccionar un nodo del grafo. Verificar fecha del hecho, vigencia, confirmación, fuentes y la publicación declarada o «Desconocida».
+9. Forzar una falla (clave inválida o sin conexión): la agenda muestra «ventanas fallidas» y no «OK».
+10. Ejecutar `python -m pytest -q`; los casos de aceptación están en `tests/test_news_cycle.py`, `test_news_startup.py`, `test_news_context.py` y `test_corporate_registry.py`.
+
+### Límites conocidos
+
+- La consulta real con grounding de cada proveedor y su comportamiento con el modelo elegido requieren una prueba controlada con clave real (ninguna prueba automática consume cuota).
+- El motor Ollama, el adaptador de IOL y el normalizador anual no existen todavía; sus contratos de entrada están listos.
+- `tests/test_panel.py` falla en este entorno antes y después de estos cambios (cantidad de marcadores del gráfico de precios); no está relacionado con noticias.

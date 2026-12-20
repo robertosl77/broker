@@ -303,3 +303,19 @@ Roberto reemplaza el alta individual de Gemini de I-060 por conexiones centrales
 ## I-062 · 2026-12-19 · Una única IA; modelos dinámicos y grafos individuales
 
 El titular descarta la prioridad, el respaldo automático, la activación opcional y el nombre manual de conexiones de I-061. Broker configura un proveedor central a la vez mediante proveedor, API key cifrada y modelo elegido del catálogo del proveedor (patrón de LibreriaIngles). Cambiar significa reemplazar o eliminar la conexión existente. La configuración permanece en el administrador, no en cada usuario. Se revoca el concepto de grafo global: cada cuenta tiene grafo aislado, y su universo debe provenir de las empresas/sectores que siga; mientras no exista ese catálogo, el simulador consulta los cinco instrumentos de prueba. No se reutiliza el grafo histórico compartido. El bloqueo común controla concurrencia, no el contenido. Ver [manual](manuales/noticias.md).
+
+## I-011 · 2026-12-20 · Detalles técnicos resueltos en desarrollo (pendientes de validación)
+
+La [auditoría](fichas/revision_grafo_noticias_v1.md) delega a desarrollo las ventanas, la relevancia, las cuotas y la vigencia sin cambiar decisiones funcionales. Se resolvieron así, a la espera de la validación del titular; ninguno altera una regla funcional previa:
+
+- **Ventanas históricas de un mes**, como el ejemplo de la base. Las novedades se agrupan por intervalo desde la última ventana planificada de cada instrumento.
+- **El histórico se planifica una sola vez por instrumento** al darlo de alta; el tiempo posterior lo cubre el flujo incremental. Así no se duplican consultas.
+- **Ritmo:** una tarea por vez, con 60 s mínimos entre consultas al proveedor central. Las novedades van antes que el histórico. La proporción 70/30 sigue siendo solo ilustrativa.
+- **Búsqueda sin novedades:** cubre su ventana solo si el proveedor comprobó que ejecutó la búsqueda; sin esa prueba cuenta como fallo.
+- **Confirmación de inicio:** el faltante exigido es el día anterior completo, por instrumento del universo activo.
+- **Identidad del instrumento:** hasta que exista el catálogo, se resuelve por coincidencia del nombre del catálogo de prueba con el de una entidad empresa, y la inferencia se declara como limitación.
+- **Eventos corporativos:** registro append-only; solo un proveedor autorizado independiente verifica. Dividendos siguen sin regla.
+- La pausa global no detiene la investigación de noticias, porque no emite órdenes.
+
+Ver [manual](manuales/noticias.md#i-011--investigación-histórica-e-incremental-cobertura-y-confirmación-de-inicio).
+

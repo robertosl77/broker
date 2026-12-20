@@ -4,8 +4,6 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 from urllib.parse import urlsplit
 
-import sqlalchemy as sa
-
 from .store import news_corporate_events as registry
 
 

@@ -6,11 +6,12 @@ from datetime import datetime, timedelta
 import pytest
 import sqlalchemy as sa
 from cryptography.fernet import Fernet
-from test_broker import api, db, login, now  # noqa: F401
+from test_broker import login, now
 
 from backend import news
 from backend.news_providers import NewsError
 from backend.store import (
+    events,
     news_account_state,
     news_connections,
     news_corporate_events,
@@ -63,7 +64,7 @@ class Provider:
 
 
 @pytest.fixture
-def setup(api, db, monkeypatch, tmp_path):  # noqa: F811
+def setup(api, db, monkeypatch, tmp_path):
     monkeypatch.setattr(news, "KEY_FILE", tmp_path / "k.key")
     monkeypatch.setenv("BROKER_SECRETS_KEY", Fernet.generate_key().decode())
     monkeypatch.setenv("BROKER_AI_ADMIN_EMAILS", "approved@example.test")
@@ -285,3 +286,71 @@ def test_repeated_fact_with_new_source_is_one_event_with_two_sources(setup):
     assert versions == 2  # cada incorporación conserva su versión anterior
     with db.connect() as c:
         assert c.scalar(sa.select(news_account_state.c.status)) == "ok"
+
+
+def test_restart_in_the_middle_recovers_the_task_without_duplicates(setup):
+    db, account, provider, _ = setup
+    at = now(16, 10, 0)
+    cycle(db, account, at)
+    with db.begin() as c:
+        # Simula una caída: la tarea quedó asignada y nunca terminó.
+        c.execute(news_research_tasks.update().where(
+            news_research_tasks.c.status == "completed").values(
+            status="running", claim="dead", claimed_at=1, completed_at=None,
+            graph_version=None))
+    assert flows(db, account)["historical"]["completed"] == 0
+    assert cycle(db, account, at) == "historical"
+    with db.connect() as c:
+        rows = c.execute(news_research_tasks.select().where(
+            news_research_tasks.c.status == "completed")).mappings().all()
+    assert len(rows) == 1 and rows[0]["attempts"] == 2
+    assert flows(db, account)["historical"]["planned"] == 65
+
+
+def test_old_fact_is_kept_when_new_information_arrives(setup):
+    db, account, provider, _ = setup
+    cycle(db, account, now(16, 10, 0))
+    provider.detail = "Hecho nuevo de otra jornada"
+    cycle(db, account, now(16, 10, 5))
+    with db.connect() as c:
+        current = news.graph(c, account)
+        first = c.scalar(sa.select(sa.text("data")).select_from(
+            sa.table("broker_news_graph_versions")).where(sa.text("version = 1")))
+    details = {n["detail"] for n in current["nodes"]}
+    assert {"Hecho de prueba", "Hecho nuevo de otra jornada"} <= details
+    assert {n["detail"] for n in json.loads(first)["nodes"]} >= {"Hecho de prueba"}
+
+
+def test_agenda_never_reports_ok_without_real_coverage(setup):
+    db, account, provider, _ = setup
+    at = datetime.now(ZONE)
+    with db.connect() as c:
+        assert news.news_step(c, account, at)["status"] == "pending"
+    provider.error = NewsError("Sin conexión", "network")
+    cycle(db, account, at, ["EDN"], history_ms=30 * DAY)
+    with db.connect() as c:
+        step = news.news_step(c, account, at)
+    assert step["status"] == "warning" and "fallida" in step["detail"]
+    provider.error = None
+    with db.begin() as c:
+        c.execute(news_research_tasks.update().values(retry_at=0))
+        c.execute(news_connections.update().values(retry_at=0))
+    # Un solo ámbito con un único mes de histórico: al completarse hay cobertura real.
+    assert cycle(db, account, at, ["EDN"], history_ms=30 * DAY) == "historical"
+    with db.connect() as c:
+        step = news.news_step(c, account, at)
+    assert step["status"] == "ok" and "Cobertura planificada completa" in step["detail"]
+    # El último grafo se conserva y se declara aunque una actualización posterior falle.
+    assert "Último grafo real" in step["detail"]
+
+
+def test_log_records_provider_window_and_cut_without_secrets(setup):
+    db, account, provider, api = setup
+    cycle(db, account, now(16, 10, 0))
+    with db.connect() as c:
+        lines = c.scalars(sa.select(events.c.text).where(
+            events.c.account_id == account, events.c.source == "Noticias")).all()
+    text = " ".join(lines)
+    assert "[historical] instrument:EDN" in text and "GEMINI/" in text
+    assert "corte 2026-12-16 10:00" in text
+    assert "fake_test_key" not in text
