@@ -6,8 +6,9 @@ from zoneinfo import ZoneInfo
 
 import sqlalchemy as sa
 
+from . import central_log as log
+from . import cycle, panel_simulado, settings, strategies
 from .scenario import snapshot
-from . import cycle, strategies
 from .simulation_inputs import APERTURA, CIERRE
 from .store import audit, sim_active, sim_cuts, sim_events, sim_runs
 
@@ -123,10 +124,34 @@ def store_cut(c, run, now):
         )
     ):
         return False
+    previo = c.scalar(sa.select(sa.func.max(sim_cuts.c.stamp)).where(sim_cuts.c.run_id == run["id"]))
+    omitidos = cortes_omitidos(previo, stamp)
+    if omitidos:
+        # orquestador §1: si el barrido se demoró o el motor estuvo pausado, no se reproducen cortes atrasados
+        log.record(c, run["account_id"], day=stamp[:10], mode="simulacion", level="4", component="nivel4",
+                   cut=f"{stamp[:10]}T{stamp[11:]}:00-03:00", kind=log.INCIDENCIA, result="OMITIDO",
+                   code="CORTES_OMITIDOS", severity="ADVERTENCIA",
+                   reason=f"Se omitieron {len(omitidos)} cortes sin reproducirlos; se retoma con datos vigentes.",
+                   detail={"omitidos": omitidos, "anterior": previo})
     data = snapshot(stamp, scripted=False)
     c.execute(sim_cuts.insert().values(run_id=run["id"], stamp=stamp, data=data))
-    cycle.run_cut(c, run["account_id"], stamp, data, strategies.active(c), run_id=run["id"])
+    decisiones = cycle.run_cut(c, run["account_id"], stamp, data, strategies.active(c), run_id=run["id"])
+    vista = panel_simulado.vista(c, run["id"], settings.values(c), data, decisiones)
+    vista["cutSummary"] = cycle.resumen(decisiones, None) | {"omitidos": omitidos}
+    # historial de decisiones de la rueda, para marcarlas en el gráfico sin abrir cada corte
+    anterior = (c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp == previo))
+                if previo else None) or {}
+    vista["dayDecisions"] = anterior.get("dayDecisions", []) + [{**d, "stamp": stamp[11:]} for d in vista["decisions"]]
+    c.execute(sim_cuts.update().where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp == stamp).values(data=vista))
     return True
+
+
+def cortes_omitidos(previo, stamp):
+    """Cortes de 10 minutos de la ventana que quedaron entre el anterior y este (sin contar el cierre)."""
+    if not previo or previo[:10] != stamp[:10]:
+        return []
+    desde, hasta = (int(x[11:13]) * 60 + int(x[14:16]) for x in (previo, stamp))
+    return [f"{stamp[:10]} {clock_label(m)}" for m in range(OPEN, CLOSE, 10) if desde < m < hasta]
 
 
 def start(c, account_id, hour, real_now, day: date | None = None):
@@ -176,10 +201,23 @@ def advance(c, run, real_now):
         "cycle",
         minute(cut),
         now,
-        "warning",
-        "Precios e indicadores de cinco instrumentos actualizados. Decisiones pendientes de implementar.",
+        *_detalle_ciclo(c, run, cut.strftime("%Y-%m-%d %H:%M")),
     )
     return created
+
+
+def _detalle_ciclo(c, run, stamp):
+    data = c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp == stamp)) or {}
+    r = data.get("cutSummary")
+    if not r:
+        return "warning", "Precios e indicadores actualizados; sin resumen de decisiones."
+    tipos = ", ".join(f"{k.lower().replace('_', ' ')} {v}" for k, v in sorted(r["por_tipo"].items())) or "sin decisiones"
+    texto = f"Barrido {r['resultado'].lower()}: {r['evaluadas']} evaluaciones ({tipos}); {r['ordenes_enviadas']} órdenes enviadas."
+    if r.get("omitidos"):
+        texto += f" Se omitieron {len(r['omitidos'])} cortes anteriores."
+    # amarillo mientras el nivel 2 sea el intérprete de prueba (#55): la cañería funciona, la proyección no es real
+    estado = "error" if r["resultado"] == "INTERRUMPIDO" else "warning"
+    return estado, texto + " Intérprete de prueba: falta conectar Ollama."
 
 
 def agenda(c, run, now):

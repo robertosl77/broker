@@ -1,0 +1,96 @@
+"""Traduce el estado del intermediario simulado al formato que muestra el panel (decisión 73).
+
+El panel ya sabe mostrar órdenes, lotes, saldo, reservado, resultados y gastos. Hasta ahora esos datos venían
+del escenario escrito a mano; en una rueda simulada salen de las tablas del simulador y de las decisiones del
+nivel 3 de cada corte. Importes en centavos. No inventa nada: lo que no ocurrió no aparece."""
+
+import sqlalchemy as sa
+
+from .intermediario import simulado
+from .simulation_inputs import APERTURA
+from .store import central_log, sim_fills, sim_lots, sim_orders
+
+LADO = {"COMPRA": "Compra", "VENTA": "Venta"}
+MODALIDAD = {"INMEDIATA": "Inmediata", "PROGRAMADA": "Programada"}
+
+
+def _hora_barra(bar):
+    m = APERTURA + 5 * bar
+    return f"{m // 60:02d}:{m % 60:02d}"
+
+
+def _motivos(c, ids):
+    ids = [i for i in ids if i]
+    if not ids:
+        return {}
+    return dict(c.execute(sa.select(central_log.c.id, central_log.c.reason).where(central_log.c.id.in_(ids))).all())
+
+
+def resumen_decisiones(decisiones):
+    """Lo mínimo de cada decisión del nivel 3 para verla en el gráfico y en la evidencia del corte."""
+    return [{"symbol": d["instrumento"], "intencion": d["intencion"], "estado": d["estado"], "accion": d["accion"],
+             "motivo": d["motivo"], "limite": d.get("precio_limite"), "cantidad": d.get("cantidad_validada"),
+             "veto": d["vetos"][0]["codigo"] if d.get("vetos") else None, "orden": d.get("orden_id")}
+            for d in decisiones]
+
+
+def vista(c, run_id, config, data, decisiones):
+    """Devuelve `data` (snapshot del corte) con cartera, órdenes y decisiones del simulador."""
+    efectivo, reservado, disponible = simulado.saldo(c, run_id, config)
+    ordenes = [dict(r) for r in c.execute(sa.select(sim_orders).where(sim_orders.c.run_id == run_id)
+                                          .order_by(sim_orders.c.id)).mappings()]
+    fills = [dict(r) for r in c.execute(sa.select(sim_fills).where(sim_fills.c.run_id == run_id)
+                                        .order_by(sim_fills.c.id)).mappings()]
+    lotes = [dict(r) for r in c.execute(sa.select(sim_lots).where(sim_lots.c.run_id == run_id)
+                                        .order_by(sim_lots.c.id)).mappings()]
+    motivos = _motivos(c, [o["decision_id"] for o in ordenes])
+    por_orden = {}
+    for f in fills:
+        por_orden.setdefault(f["order_id"], []).append(f)
+    # costo total de cada lote = compras ejecutadas de su orden (precio × cantidad + comisión)
+    costo_lote = {}
+    for lot in lotes:
+        costo_lote[lot["id"]] = sum(f["price"] * f["qty"] + f["fee"] for f in por_orden.get(lot["order_id"], []))
+    gastos = sum(f["fee"] for f in fills)
+    ventas = {}
+    for o in ordenes:
+        if o["side"] == "VENTA":
+            ventas.setdefault(o["lot_id"], []).append(o)
+    realizado, neto_orden = 0, {}
+    for lot in lotes:
+        vendido = costo_lote[lot["id"]] - lot["cost_remaining"]  # costo de lo ya vendido
+        cobrado = {o["id"]: sum(f["price"] * f["qty"] - f["fee"] for f in por_orden.get(o["id"], []))
+                   for o in ventas.get(lot["id"], [])}
+        total = sum(cobrado.values())
+        realizado += total - vendido if total else 0
+        unidades = {o["id"]: sum(f["qty"] for f in por_orden.get(o["id"], [])) for o in ventas.get(lot["id"], [])}
+        vendidas = sum(unidades.values())
+        for oid, monto in cobrado.items():
+            if unidades[oid]:
+                neto_orden[oid] = monto - round(vendido * unidades[oid] / vendidas)
+
+    filas = []
+    for o in ordenes:
+        ejec = por_orden.get(o["id"], [])
+        filas.append({
+            "symbol": o["symbol"], "at": o["created_stamp"][11:16], "side": LADO[o["side"]],
+            "kind": MODALIDAD.get(o["kind"], o["kind"]),
+            "target": o["limit_price"] if o["limit_price"] is not None else (ejec[0]["price"] if ejec else None),
+            "lot": f"L{o['lot_id']}" if o["lot_id"] else "—",
+            "fill": _hora_barra(ejec[-1]["bar"]) if o["state"] == "EJECUTADA" and ejec else None,
+            "reason": motivos.get(o["decision_id"]) or "Sin motivo registrado.",
+            "net": neto_orden.get(o["id"]),
+            "state": o["state"], "qty": o["qty"], "filled": o["filled_qty"],
+        })
+    ultimo = {a["symbol"]: a["prices"][-1] for a in data["assets"] if a["prices"]}
+    abierto = 0
+    assets = []
+    for a in data["assets"]:
+        held = [{"id": f"L{x['id']}", "cost": round(x["cost_remaining"] / x["qty_remaining"]), "qty": x["qty_remaining"]}
+                for x in lotes if x["symbol"] == a["symbol"] and x["qty_remaining"] > 0]
+        abierto += sum((ultimo.get(a["symbol"], 0) - x["cost"]) * x["qty"] for x in held)
+        assets.append({**a, "lots": held})
+    return {**data, "assets": assets, "orders": filas, "cash": efectivo, "reserved": reservado,
+            "available": disponible, "realized": realizado, "openResult": abierto, "fees": gastos,
+            "decisions": resumen_decisiones(decisiones), "source": "simulador",
+            "initial": config["simulador.capital_inicial"]}

@@ -50,4 +50,31 @@ def run_cut(c, account_id, stamp, snapshot, strategy, mode="simulacion", run_id=
             break
     if run_id and minutos(stamp) >= CIERRE:
         simulado.cerrar_rueda(c, account_id, run_id, stamp)
+    _registrar_resumen(c, account_id, day, corte, mode, strategy, decisiones, len(pasos), run_id, config)
     return decisiones
+
+
+def resumen(decisiones, previstos):
+    """Consolidación del corte (paso 4 de la secuencia del orquestador): cuántas decisiones de cada tipo."""
+    cuenta = {}
+    for d in decisiones:
+        clave = d["accion"] if d["estado"] == "DECIDIDA" else d["estado"]
+        cuenta[clave] = cuenta.get(clave, 0) + 1
+    interrumpido = any(d["estado"] == "INTERRUMPIDA" for d in decisiones)
+    return {"resultado": "INTERRUMPIDO" if interrumpido else "COMPLETO", "previstas": previstos,
+            "evaluadas": len(decisiones), "por_tipo": cuenta,
+            "ordenes_enviadas": sum(1 for d in decisiones if d.get("orden_id"))}
+
+
+def _registrar_resumen(c, account_id, day, corte, mode, strategy, decisiones, previstos, run_id, config):
+    r = resumen(decisiones, previstos)
+    if run_id:
+        efectivo, reservado, disponible = simulado.saldo(c, run_id, config)
+        r["saldo"] = {"efectivo": efectivo, "reservado": reservado, "disponible": disponible}
+        r["pendientes"] = len(simulado.pendientes(c, run_id))
+    name, version = label(strategy)
+    tipos = ", ".join(f"{k} {v}" for k, v in sorted(r["por_tipo"].items())) or "sin decisiones"
+    log.record(c, account_id, day=day, mode=mode, level="4", component="nivel4", cut=corte, kind=log.RESULTADO,
+               result=r["resultado"], strategy=name, strategy_version=version, detail=r,
+               reason=f"Corte {r['resultado'].lower()}: {r['evaluadas']} de {previstos} evaluaciones ({tipos}); "
+                      f"{r['ordenes_enviadas']} órdenes enviadas.")

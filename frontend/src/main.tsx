@@ -24,7 +24,23 @@ type Order = {
   target: number;
   reason: string;
   net: number | null;
+  state?: string;
+  qty?: number;
+  filled?: number;
 };
+type Decision = {
+  symbol: string;
+  intencion: string;
+  estado: string;
+  accion: string | null;
+  motivo: string | null;
+  limite: number | null;
+  cantidad: number | null;
+  veto: string | null;
+  orden: number | null;
+  stamp?: string;
+};
+type CutSummary = { resultado: string; evaluadas: number; por_tipo: Record<string, number>; ordenes_enviadas: number; omitidos?: string[] };
 type Cut = {
   assets: Asset[];
   orders: Order[];
@@ -35,7 +51,32 @@ type Cut = {
   reserved: number;
   realized: number;
   openResult: number;
+  decisions?: Decision[];
+  dayDecisions?: Decision[];
+  cutSummary?: CutSummary;
+  source?: string;
+  initial?: number;
 };
+// Estado de una orden: el simulador informa el estado exacto; el escenario escrito a mano solo la hora de ejecución.
+const isPending = (o: Order) => (o.state ? o.state === "PENDIENTE" || o.state === "PARCIAL" : !o.fill);
+const orderState = (o: Order) =>
+  o.state === "PARCIAL" ? "Parcial " + o.filled + " de " + o.qty
+  : o.state === "VENCIDA" ? "Vencida"
+  : o.fill ? "Ejecutada" : "Pendiente";
+const orderKey = (o: Order) => o.at + o.side + o.lot + o.symbol;
+// Una decisión del nivel 3 en palabras, con su símbolo y color para el gráfico.
+function decisionLabel(d: Decision) {
+  if (d.estado === "INTERRUMPIDA") return { glyph: "!", tone: "neg", text: "Corte interrumpido" };
+  if (d.estado === "NO_EVALUABLE") return { glyph: "?", tone: "muted", text: "No evaluable" };
+  if (d.accion === "COMPRAR") return { glyph: "C", tone: "buy", text: "Compra enviada" + (d.limite ? " a " + money(d.limite) : "") };
+  if (d.accion === "VENDER") return { glyph: "V", tone: "sell", text: "Venta enviada" + (d.limite ? " a " + money(d.limite) : "") };
+  return { glyph: "E", tone: "wait", text: "Esperar" + (d.veto ? " (" + d.veto.toLowerCase().replace(/_/g, " ") + ")" : "") };
+}
+const DECISION_RANK = ["!", "C", "V", "E", "?"];
+function cutGlyph(ds: Decision[]) {
+  const labels = ds.map(decisionLabel);
+  return labels.sort((a, b) => DECISION_RANK.indexOf(a.glyph) - DECISION_RANK.indexOf(b.glyph))[0];
+}
 declare const __BROKER_BUILD__: {commit:string; dirty:boolean; builtAt:string};
 type CodeInfo = {commit:string; branch?:string; date?:string|null; dirty:boolean};
 type ServerVersion = {running:CodeInfo&{startedAt:number}; disk:CodeInfo; restartNeeded:boolean};
@@ -177,7 +218,7 @@ function Marker({ o }: { o: Order }) {
           "--c": o.side === "Compra" ? "var(--teal)" : "var(--blue)",
         } as React.CSSProperties
       }
-      className={"mark " + (o.fill ? "" : "pending")}
+      className={"mark " + (isPending(o) ? "pending" : o.fill ? "" : "expired")}
     >
       {o.side[0]}
     </span>
@@ -193,6 +234,7 @@ function Chart({
   cuts = [],
   cutStamp,
   onCut,
+  decisions = [],
 }: {
   a: Asset;
   orders: Order[];
@@ -201,6 +243,7 @@ function Chart({
   cuts?: CutMark[];
   cutStamp?: string;
   onCut?: (stamp: string) => void;
+  decisions?: Decision[];
 }) {
   const [year, setYear] = useState(false),
     [avg, setAvg] = useState(true),
@@ -215,7 +258,7 @@ function Chart({
     return () => r.disconnect();
   }, []);
   const v = year ? a.annual : a.prices,
-    targets = year ? [] : orders.filter((o) => !o.fill).map((o) => o.target);
+    targets = year ? [] : orders.filter(isPending).map((o) => o.target);
   const showVolume = !year && volume;
   const floor = showVolume ? 176 : 212;
   const lo = Math.min(...v, ...targets),
@@ -305,7 +348,16 @@ function Chart({
               <rect x={x(c.i) - 6} y={20} width={12} height={floor - 20} fill="transparent" />
               <line x1={x(c.i)} x2={x(c.i)} y1={26} y2={floor} />
               {c.stamp === cutStamp && <text x={x(c.i)} y={18} textAnchor="middle">{c.stamp.slice(11)}</text>}
-              <title>{"Corte " + c.stamp.slice(11)}</title>
+              {(() => {
+                const ds = decisions.filter((d) => d.stamp === c.stamp.slice(11));
+                if (!ds.length) return null;
+                const g = cutGlyph(ds);
+                return <g className={"decision-glyph " + g.tone}>
+                  <circle cx={x(c.i)} cy={34} r={6} />
+                  <text x={x(c.i)} y={37} textAnchor="middle">{g.glyph}</text>
+                </g>;
+              })()}
+              <title>{"Corte " + c.stamp.slice(11) + decisions.filter((d) => d.stamp === c.stamp.slice(11)).map((d) => "\n" + d.intencion.toLowerCase() + ": " + decisionLabel(d).text).join("")}</title>
             </g>
           ))}
           {!year && avg && (
@@ -319,10 +371,10 @@ function Chart({
           )}
           {!year &&
             orders
-              .filter((o) => !o.fill)
+              .filter(isPending)
               .map((o) => (
                 <path
-                  key={o.at}
+                  key={orderKey(o)}
                   d={
                     "M" +
                     x(at(o)) +
@@ -368,7 +420,7 @@ function Chart({
         {!year &&
           orders.map((o) => (
             <button
-              key={o.at}
+              key={orderKey(o)}
               className={"marker " + (o === picked ? "chosen" : "")}
               style={{ left: x(at(o)), top: y(v[at(o)]) }}
               aria-label={o.side + " " + o.at}
@@ -396,6 +448,7 @@ function Chart({
             >
               ▥ Volumen
             </button>
+            {decisions.length > 0 && <span className="sub">Decisión por corte: C compra · V venta · E esperar · ? no evaluable · ! interrumpido</span>}
             {targets.map((t) => (
               <span key={t} className="warn">
                 Objetivo {money(t)}
@@ -426,6 +479,7 @@ function CutEvidence({ stamp, previous, symbol, cut, orders, latest }: { stamp: 
   const decided = orders.filter((o) => { const t = Number(o.at.slice(0, 2)) * 60 + Number(o.at.slice(3)); return t > from && t <= upTo; });
   const slot = (o: Order) => Math.max(0, Math.min((asset?.prices.length || 1) - 1, Math.round((Number(o.at.slice(0, 2)) * 60 + Number(o.at.slice(3)) - 630) / 5)));
   const last = asset ? asset.prices.length - 1 : 0;
+  const decisions = (cut?.decisions || []).filter((d) => d.symbol === symbol);
   return (
     <section className="cut-evidence" aria-label={"Evidencia del corte de las " + stamp.slice(11)}>
       <div className="row">
@@ -441,12 +495,20 @@ function CutEvidence({ stamp, previous, symbol, cut, orders, latest }: { stamp: 
         </ul>
         {decided.length ? <ul className="cut-decisions">{decided.map((o) => {
           const i = slot(o), price = asset.prices[i], mean = asset.average[i];
-          return <li key={o.at + o.lot}>
-            <b>{o.side} {o.kind.toLowerCase()}</b> · Lote {o.lot} · {o.at} · {o.fill ? "ejecutada " + o.fill : "pendiente"} · objetivo {money(o.target)}
+          return <li key={orderKey(o)}>
+            <b>{o.side} {o.kind.toLowerCase()}</b> · Lote {o.lot} · {o.at} · {o.fill ? "ejecutada " + o.fill : orderState(o).toLowerCase()} · objetivo {money(o.target)}
             <div>{o.reason}</div>
             <small>Evidencia: precio {money(price)}{mean === null || mean === undefined ? "" : " " + (price >= mean ? "por encima" : "por debajo") + " de la media de 5 barras (" + money(mean) + ")"}.</small>
           </li>;
         })}</ul> : <p className="sub">Sin operaciones registradas en este corte.</p>}
+        {decisions.length > 0 && <>
+          <h4>Decisiones del nivel 3</h4>
+          <ul className="cut-decisions">{decisions.map((d) => {
+            const l = decisionLabel(d);
+            return <li key={d.intencion}><b className={"decision-text " + l.tone}>{d.intencion === "VENTA" ? "Venta" : "Compra"} · {l.text}</b><div>{d.motivo || "Sin motivo registrado."}</div></li>;
+          })}</ul>
+        </>}
+        {cut?.cutSummary && <p className="sub">Barrido {cut.cutSummary.resultado.toLowerCase()} · {cut.cutSummary.evaluadas} evaluaciones · {cut.cutSummary.ordenes_enviadas} órdenes enviadas{cut.cutSummary.omitidos?.length ? " · " + cut.cutSummary.omitidos.length + " cortes anteriores omitidos" : ""}.</p>}
       </>}
       <p className="sub">Evidencia con las herramientas disponibles hoy. Las técnicas del nivel 1 se suman a medida que se implementan; el detalle completo irá al log central.</p>
     </section>
@@ -498,7 +560,7 @@ function Panel({ data, status }: { data: Cut; status: Status }) {
         (filter === 2 && !x.lots.length) ||
         (filter === 3 &&
           orders.some(
-            (o) => o.symbol === x.symbol && !o.fill && o.side === "Compra",
+            (o) => o.symbol === x.symbol && isPending(o) && o.side === "Compra",
           ))),
   );
   const counts = (side: string) =>
@@ -514,7 +576,7 @@ function Panel({ data, status }: { data: Cut; status: Status }) {
     return items.length ? (
       items.map((o) => (
         <button
-          key={o.at}
+          key={orderKey(o)}
           className={"event " + (!page && selected === o ? "on" : "")}
           onClick={() => open(o)}
         >
@@ -529,15 +591,15 @@ function Panel({ data, status }: { data: Cut; status: Status }) {
               : ""}
             {o.side} {o.kind.toLowerCase()} · {money(o.target)}
           </span>
-          <span className={"state " + (o.fill ? "pos" : "warn")}>
-            {o.fill ? "Ejecutada" : "Pendiente"}
+          <span className={"state " + (o.fill ? "pos" : isPending(o) ? "warn" : "sub")}>
+            {orderState(o)}
           </span>
           {!page && selected === o && (
             <span className="detail">
               {o.reason}
               <small>
-                Lote {o.lot} · 1 unidad ·{" "}
-                {o.fill ? "Ejecución simulada " + o.fill : "Sin ejecución"}{" "}
+                Lote {o.lot} · {o.qty ?? 1} {(o.qty ?? 1) === 1 ? "unidad" : "unidades"} ·{" "}
+                {o.fill ? "Ejecución simulada " + o.fill : o.filled ? orderState(o) : "Sin ejecución"}{" "}
                 {o.net !== null ? "· Neto " + money(o.net) : ""}
               </small>
             </span>
@@ -564,7 +626,7 @@ function Panel({ data, status }: { data: Cut; status: Status }) {
               [
                 "Saldo disponible",
                 money(data.available),
-                "Inicio " + money(10000000),
+                "Inicio " + money(data.initial ?? 10000000),
               ],
               [
                 "Neto realizado",
@@ -579,7 +641,7 @@ function Panel({ data, status }: { data: Cut; status: Status }) {
               [
                 "Órdenes ejecutadas",
                 counts("Compra") + " C · " + counts("Venta") + " V",
-                orders.filter((o) => !o.fill).length + " pendientes",
+                orders.filter(isPending).length + " pendientes",
               ],
             ].map(([title, n, sub], i) => (
               <div key={title} className="stat">
@@ -658,6 +720,7 @@ function Panel({ data, status }: { data: Cut; status: Status }) {
                 cuts={cuts}
                 cutStamp={cutStamp}
                 onCut={chooseCut}
+                decisions={(data.dayDecisions || []).filter((d) => d.symbol === symbol)}
               />
               {cutStamp && <CutEvidence stamp={cutStamp} previous={stampsOfDay[stampsOfDay.indexOf(cutStamp) - 1]} symbol={symbol} cut={cache[cutStamp]} orders={specific} latest={cutStamp === stampsOfDay.at(-1)} />}
               <div className="sep">
@@ -688,7 +751,7 @@ function Panel({ data, status }: { data: Cut; status: Status }) {
                 [
                   true,
                   !!o.fill,
-                  !o.fill,
+                  isPending(o),
                   o.side === "Compra",
                   o.side === "Venta",
                 ][orderFilter],

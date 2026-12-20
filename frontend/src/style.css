@@ -897,3 +897,12 @@ body {
 #bkr .settings-panel ul { margin:0; padding:0; list-style:none; display:grid; gap:10px; }
 #bkr .setting-row { display:grid; gap:4px; }
 #bkr .setting-row label { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+/* Decisión del nivel 3 por corte en el gráfico (decisión 73) */
+#bkr .decision-glyph circle { fill:var(--paper); stroke:currentColor; stroke-width:1.5; }
+#bkr .decision-glyph text { fill:currentColor; font-size:8px; font-weight:700; }
+#bkr .decision-glyph.buy, #bkr .decision-text.buy { color:var(--teal); }
+#bkr .decision-glyph.sell, #bkr .decision-text.sell { color:var(--blue); }
+#bkr .decision-glyph.wait, #bkr .decision-text.wait { color:var(--gold); }
+#bkr .decision-glyph.muted, #bkr .decision-text.muted { color:var(--mut); }
+#bkr .decision-glyph.neg, #bkr .decision-text.neg { color:var(--red); }
+#bkr .mark.expired { opacity:.45; text-decoration:line-through; }
