@@ -8,6 +8,8 @@ from pathlib import Path
 import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import JSONB
 
+from .config import load_local_env
+
 meta = sa.MetaData()
 state = sa.Table(
     "demo_control",
@@ -30,6 +32,13 @@ sessions = sa.Table(
     sa.Column("subject", sa.String(255), nullable=False),
     sa.Column("expires", sa.BigInteger, nullable=False),
 )
+google_owner = sa.Table(
+    "broker_google_owner",
+    meta,
+    sa.Column("id", sa.Integer, primary_key=True),
+    sa.Column("client_id", sa.String(255), nullable=False),
+    sa.Column("subject", sa.String(255), nullable=False),
+)
 events = sa.Table(
     "demo_events",
     meta,
@@ -41,6 +50,7 @@ events = sa.Table(
 
 
 def connect():
+    load_local_env()
     url = (
         os.environ.get("BROKER_DEMO_DB")
         or "sqlite:///"

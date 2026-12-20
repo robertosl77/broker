@@ -52,3 +52,7 @@ Antecedente interno: [LibreriaIngles](https://github.com/robertosl77/LibreriaIng
 Referencias para desarrollo: [cliente web](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid), [validación de identidad en el servidor](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token) y [gestión de sesiones](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html).
 
 Registro funcional del 19/12/2026. Quedan para implementación el alta privada del titular, la configuración de entornos y las pruebas. El prototipo con datos ficticios no implementa autenticación.
+
+## I-055 · Alta inicial implementada
+
+El [asistente local](../manuales/version-1.md) conserva el criterio de I-051: solo el titular habilitado puede acceder. El lanzador genera un código de alta temporal, disponible exclusivamente en la consola. La API verifica el token de Google y un nonce vinculado al Client ID y correo indicado. La identidad se persiste de forma exclusiva en la base y el alta se cierra. El registro no crea una sesión: se ingresa mediante la autenticación normal. No se utiliza login sin Google. El archivo [plantilla de entorno](../../.env.example) toma como referencia LibreriaIngles. El archivo privado .env está excluido de Git. Pruebas con identidades simuladas y Chromium; pendiente probar el proveedor real y Windows.

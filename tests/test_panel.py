@@ -88,3 +88,77 @@ def test_panel(tmp_path, monkeypatch):
             server.should_exit = True
             thread.join(timeout=5)
             db.dispose()
+
+
+def test_enrollment_panel(tmp_path, monkeypatch):
+    playwright = pytest.importorskip("playwright.sync_api")
+    client_id = "123-test.apps.googleusercontent.com"
+    email = "owner@example.test"
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        origin = f"http://127.0.0.1:{sock.getsockname()[1]}"
+        monkeypatch.setenv("BROKER_DEMO_DB", "sqlite:///" + str(tmp_path / "setup.db"))
+        monkeypatch.setenv("BROKER_GOOGLE_CLIENT_ID", "")
+        monkeypatch.setenv("BROKER_GOOGLE_SUB", "")
+        monkeypatch.setenv("BROKER_ORIGIN", origin)
+        db = connect()
+        initialize(db)
+
+        def verifier(token, audience):
+            assert audience == client_id
+            return {
+                "sub": "owner",
+                "nonce": token,
+                "email": email,
+                "email_verified": True,
+            }
+
+        app = create_app(db, verifier, setup_code="local-test-code")
+        server = uvicorn.Server(uvicorn.Config(app, log_level="error", ws="none"))
+        thread = threading.Thread(
+            target=server.run, kwargs={"sockets": [sock]}, daemon=True
+        )
+        thread.start()
+        try:
+            for _ in range(100):
+                if server.started:
+                    break
+                time.sleep(0.05)
+            assert server.started
+            with playwright.sync_playwright() as p:
+                browser = p.chromium.launch(executable_path=os.getenv("CHROMIUM_BIN"))
+                page = browser.new_page(viewport={"width": 390, "height": 900})
+                errors = []
+                page.on("pageerror", lambda error: errors.append(error))
+                page.route(
+                    "https://accounts.google.com/**",
+                    lambda route: route.fulfill(
+                        content_type="application/javascript",
+                        body="""window.google={accounts:{id:{
+                    initialize(o){window.mock=o},
+                    renderButton(el){el.innerHTML="<button>Ingreso de prueba</button>";
+                    el.onclick=()=>mock.callback({credential:mock.nonce||"login"})}
+                    }}}""",
+                    ),
+                )
+                page.goto(origin)
+                page.get_by_label("Client ID web").fill(client_id)
+                page.get_by_label("Correo del titular").fill(email)
+                page.get_by_label("Código de alta de la consola").fill(
+                    "local-test-code"
+                )
+                page.get_by_role("button", name="Vincular cuenta").click()
+                page.get_by_text("Ingreso de prueba").click()
+                page.get_by_text("Titular registrado.", exact=False).wait_for()
+                page.get_by_text("Ingreso de prueba").click()
+                page.get_by_text("Decisiones del día").wait_for()
+                assert not errors
+                assert page.evaluate("document.body.scrollWidth") <= 390
+                page.get_by_text("Cerrar sesión").click()
+                page.get_by_text("Ingreso de prueba").wait_for()
+                assert page.get_by_text("Configurá tu acceso").count() == 0
+                browser.close()
+        finally:
+            server.should_exit = True
+            thread.join(timeout=5)
+            db.dispose()

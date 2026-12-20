@@ -30,18 +30,20 @@ npm.cmd --prefix frontend run build
 
 La creación inicial es repetible sin borrar la pausa ni duplicar el histórico. No ejecutar inicializaciones concurrentes. Para otra versión del esquema se necesitarán migraciones. Usar una base nueva para cada ensayo incompatible.
 
-## Configuración de acceso
+## Configuración inicial de acceso
 
-Registrar un cliente web propio de Broker en [Google Identity](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid) con los orígenes locales http://localhost y http://localhost:8000. Configurar en el proceso web el ID del cliente y el identificador estable sub de la cuenta del titular comprobado por un canal privado. No usar el correo como sub. El alta inicial asistida todavía no está implementada. Nunca pegar tokens de identidad, contraseñas o claves en el repositorio.
+Tomar como referencia la [guía de LibreriaIngles](https://github.com/robertosl77/LibreriaIngles/blob/HEAD/docs/guia_mvp_funcional.md) y su [backend/.env.example](https://github.com/robertosl77/LibreriaIngles/blob/HEAD/backend/.env.example). Broker conserva la autenticación obligatoria.
 
-```powershell
-$env:BROKER_GOOGLE_CLIENT_ID = Read-Host 'ID de cliente web'
-$env:BROKER_GOOGLE_SUB = Read-Host 'Identificador verificado del titular'
-$env:BROKER_ORIGIN = 'http://localhost:8000'
-.\.venv\Scripts\python.exe -m uvicorn backend.api:create_app --factory --host 127.0.0.1 --port 8000
-```
+1. Si ya instalaste una versión anterior, detené Broker y ejecutá nuevamente `instalar.ps1` para instalar python-dotenv y recompilar la pantalla.
+2. En [Google Cloud](https://console.cloud.google.com/auth/clients), configurá el consentimiento y creá un cliente OAuth de tipo aplicación web para Broker. En orígenes JavaScript autorizados agregá `http://localhost` y `http://localhost:8000`. Si Google exige usuarios de prueba, agregá tu propia cuenta al proyecto. Copiá el Client ID. No se requiere Client Secret para este flujo.
+3. Opcionalmente copiá [el archivo .env.example](../../.env.example) a `.env` en la raíz. Podés completar `BROKER_GOOGLE_CLIENT_ID` para que aparezca precargado. Conservá `BROKER_GOOGLE_SUB` vacío para usar el asistente. Las variables de entorno ya definidas tienen prioridad sobre el archivo.
+4. Ejecutá `scripts/iniciar.bat`. Cuando no hay titular, la consola muestra un código de alta aleatorio válido durante quince minutos. Abrí http://localhost:8000, ingresá el Client ID, tu correo y ese código. Seleccioná «Vincular cuenta» y elegí tu cuenta de Google.
+5. El servidor verifica el token, su audiencia y el nonce asociado al alta; exige correo verificado y coincidente. Registra una única identidad por su `sub` en la base de Broker. El código no se almacena. A continuación usá «Continuar con Google» para ingresar.
+6. Los próximos arranques usan la identidad registrada. No tenés que volver a introducir el código ni el Client ID. Si vence el código antes del alta, reiniciá el BAT.
 
-Ingresar en http://localhost:8000 desde el navegador del mismo equipo. No exponer este servidor de prueba a Internet. Sin ambas variables, se muestra el ingreso cerrado. Solo el titular permitido recibe una sesión de una hora. La sesión se invalida en el servidor al salir. El cierre del panel no cambia la pausa.
+La identidad guardada en la base tiene prioridad sobre la configuración manual anterior. Si todavía no hay registro, se admite la configuración legacy mediante BROKER_GOOGLE_CLIENT_ID y BROKER_GOOGLE_SUB ya verificado. No hay un endpoint de cambio o recuperación del titular: cualquier migración requiere una intervención administrativa privada y preservación de la base. No borres la base para resolver un problema de ingreso.
+
+El asistente se habilita solo desde el lanzador local que genera el código, con la API vinculada a loopback. No habilitarlo en servidores remotos. Cerrar sesión no cambia la pausa ni la agenda. Nunca guardar `.env`, tokens ni códigos de alta en Git.
 
 ## Motor independiente
 

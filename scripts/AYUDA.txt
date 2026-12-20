@@ -22,19 +22,28 @@ Para usar PostgreSQL en vez de la base SQLite local, configurá BROKER_DEMO_DB
 antes de instalar y usá el mismo valor al arrancar. Consultá el manual
 docs\manuales\version-1.md para instalación manual y acceso con Google.
 
-ACCESO PRIVADO
-El panel requiere BROKER_GOOGLE_CLIENT_ID y BROKER_GOOGLE_SUB. El segundo
-valor es el identificador verificado del titular, no su correo. No guardes
-credenciales en el BAT ni en este archivo. Si definiste las variables solo
-en PowerShell, ejecutá el BAT desde esa misma consola en la raíz:
+ACCESO PRIVADO | PRIMER INGRESO
 
-    $env:BROKER_GOOGLE_CLIENT_ID = Read-Host 'ID de cliente web'
-    $env:BROKER_GOOGLE_SUB = Read-Host 'Identificador del titular'
-    $env:BROKER_ORIGIN = 'http://localhost:8000'
-    .\scripts\iniciar.bat
+Si ya instalaste Broker antes de este cambio, detenelo y ejecutá
+.\instalar.ps1 nuevamente para actualizar dependencias y compilar.
 
-Para usar doble clic, las variables deben estar disponibles en el entorno
-de Windows desde el que abrís el BAT. Sin ellas el acceso permanece cerrado.
+1. Creá un cliente OAuth de tipo Web en Google Cloud:
+   https://console.cloud.google.com/auth/clients
+   Orígenes JavaScript: http://localhost y http://localhost:8000.
+   Si corresponde, agregá tu cuenta como usuario de prueba.
+2. Opcional: copiá .env.example a .env en la raíz; podés completar
+   BROKER_GOOGLE_CLIENT_ID. Dejá BROKER_GOOGLE_SUB vacío.
+3. Ejecutá scripts\iniciar.bat y abrí http://localhost:8000.
+4. En "Configurá tu acceso" ingresá el Client ID, tu correo y el
+   código temporal que aparece en la consola.
+5. Pulsá "Vincular cuenta" y elegí tu cuenta de Google.
+6. Una vez registrado el titular, continuá con Google para ingresar.
+
+El código vence a los 15 minutos. Si vence, reiniciá el BAT.
+El titular queda guardado en la base; no hay que repetir el alta.
+No guardes credenciales ni .env en Git. No se necesita Client Secret.
+Sin titular habilitado, el panel continúa cerrado. No publiques el
+lanzador local en Internet. Ver docs\manuales\version-1.md.
 
 CÓMO DETENERLO
 Ctrl+C en la consola del BAT detiene la API, el panel y el motor que inició.

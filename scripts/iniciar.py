@@ -7,15 +7,24 @@ from pathlib import Path
 
 import uvicorn
 
+from backend.api import create_app, create_setup_code
+from backend.config import load_local_env
 from backend.store import connect, initialize
 
 
-async def supervise(server):
+async def supervise(server, setup_code):
     # Esperar el enlace real al puerto antes de iniciar un segundo proceso.
     while not server.started:
         await asyncio.sleep(0.1)
     if server.should_exit:
         return
+    if setup_code:
+        print(
+            "Configuración inicial de Google. Código de alta (válido 15 minutos):",
+            flush=True,
+        )
+        print(setup_code, flush=True)
+        print("Introducilo en http://localhost:8000. No lo compartas.", flush=True)
     worker = await asyncio.create_subprocess_exec(
         sys.executable, "-m", "backend.worker"
     )
@@ -40,6 +49,7 @@ async def supervise(server):
 
 
 async def main():
+    load_local_env()
     root = Path(__file__).resolve().parents[1]
     if not (root / "frontend" / "dist" / "index.html").is_file():
         raise SystemExit("Falta el panel compilado. Consulte scripts/AYUDA.txt.")
@@ -50,25 +60,21 @@ async def main():
         raise SystemExit(
             "Este lanzador local requiere BROKER_ORIGIN=http://localhost:8000"
         )
-    if not all(
-        os.getenv(k, "").strip()
-        for k in ("BROKER_GOOGLE_CLIENT_ID", "BROKER_GOOGLE_SUB")
-    ):
-        print(
-            "Acceso cerrado hasta configurar Google. Consulte scripts/AYUDA.txt.",
-            flush=True,
-        )
     db = connect()
     try:
         initialize(db)
+        setup_code = create_setup_code(db)
     finally:
         db.dispose()
     server = uvicorn.Server(
         uvicorn.Config(
-            "backend.api:create_app", factory=True, host="127.0.0.1", port=8000
+            create_app(setup_code=setup_code),
+            host="127.0.0.1",
+            port=8000,
+            proxy_headers=False,
         )
     )
-    worker_task = asyncio.create_task(supervise(server))
+    worker_task = asyncio.create_task(supervise(server, setup_code))
     worker_task.add_done_callback(lambda _: setattr(server, "should_exit", True))
     try:
         await server.serve()

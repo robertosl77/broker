@@ -262,3 +262,7 @@ El titular aclaró que la autonomía para gestionar el pase a `develop` comienza
 ## I-054 · 2026-12-19 · Arranque local unificado
 
 El titular solicitó concentrar la ejecución y la ayuda en scripts desde la raíz. [iniciar.bat](../scripts/iniciar.bat) usa el entorno de instalación y coordina el panel compilado, la API y el motor local. El [recordatorio](../scripts/AYUDA.txt) conserva las instrucciones para ejecutar por separado. La agenda sigue siendo independiente de la sesión del navegador. No cambia el modo de demostración.
+
+## I-055 · 2026-12-19 · Asistente de acceso y configuración local
+
+El titular solicitó resolver el primer ingreso y recuperar el patrón .env.example de LibreriaIngles. Se incorpora alta mediante un código temporal de consola, correo verificado por Google e identidad persistida. La autenticación permanece obligatoria. Ver [acceso](fichas/acceso.md) y [manual](manuales/version-1.md). No se vincula ninguna cuenta real durante las pruebas.

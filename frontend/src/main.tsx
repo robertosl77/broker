@@ -48,6 +48,7 @@ type Google = {
     id: {
       initialize: (o: {
         client_id: string;
+        nonce?: string;
         callback: (c: { credential: string }) => void;
       }) => void;
       renderButton: (el: HTMLElement, o: object) => void;
@@ -85,67 +86,102 @@ const Brand = () => (
     Broker
   </div>
 );
+type SetupConfig = { clientId: string; setupAvailable?: boolean; suggestedClientId?: string };
+type SetupForm = { code: string; clientId: string; email: string };
+let googleLoading: Promise<void> | undefined;
+function loadGoogle(): Promise<void> {
+  if (window.google) return Promise.resolve();
+  if (!googleLoading) googleLoading = new Promise<void>((resolve,reject) => {
+    const script = document.createElement("script");
+    script.src = "https://accounts.google.com/gsi/client";
+    script.onload = () => resolve();
+    script.onerror = () => { script.remove(); googleLoading = undefined; reject(Error("Google no disponible")); };
+    document.head.appendChild(script);
+  });
+  return googleLoading;
+}
 function Login({ refresh }: { refresh: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
+  const [config, setConfig] = useState<SetupConfig>();
+  const [form, setForm] = useState<SetupForm>({code:"",clientId:"",email:""});
+  const [challenge, setChallenge] = useState<{nonce:string; form:SetupForm}>();
   const [message, msg] = useState("Acceso privado · Solo titular habilitado");
+  const [busy, setBusy] = useState(false);
   useEffect(() => {
     let live = true;
-    async function start() {
-      const { clientId } = await api<{ clientId: string }>("auth/config");
+    api<SetupConfig>("auth/config").then(c => {
       if (!live) return;
-      if (!clientId) {
-        msg("Acceso cerrado. Falta configurar Google y la cuenta del titular.");
-        return;
-      }
-      function ready() {
-        if (!ref.current || !window.google || !live) return;
-        const google = window.google.accounts.id;
-        google.initialize({
-          client_id: clientId,
-          callback: async (c) => {
-            try {
-              await api("auth/google", { credential: c.credential });
-              refresh();
-            } catch (e) {
-              msg(
-                String(e).includes("403")
-                  ? "Esta cuenta no tiene acceso a Broker. Probá con otra."
-                  : "No se pudo validar el acceso. Intentá nuevamente.",
-              );
-            }
-          },
-        });
-        google.renderButton(ref.current, {
-          theme: "outline",
-          size: "large",
-          text: "continue_with",
-          locale: "es",
-        });
-      }
-      if (window.google) ready();
-      else {
-        const s = document.createElement("script");
-        s.src = "https://accounts.google.com/gsi/client";
-        s.onload = ready;
-        s.onerror = () => msg("No se pudo conectar con Google.");
-        document.head.appendChild(s);
-      }
-    }
-    start().catch(() => msg("Sin conexión con el servidor."));
-    return () => {
-      live = false;
-    };
+      setConfig(c);
+      setForm(f => ({...f, clientId:c.suggestedClientId || ""}));
+      if (!c.clientId && !c.setupAvailable) msg("Acceso cerrado. Si falta configurar el titular, reiniciá Broker con iniciar.bat.");
+    }).catch(() => msg("Sin conexión con el servidor."));
+    return () => { live = false; };
   }, []);
-  return (
-    <div className="wrap">
-      <div className="login panel">
-        <Brand />
-        <h2>Ingresá a tu panel</h2>
-        <div ref={ref} />
-        <p role="status">{message}</p>
-      </div>
-    </div>
-  );
+  useEffect(() => {
+    const client = config?.clientId || challenge?.form.clientId;
+    if (!client) return;
+    let live = true;
+    loadGoogle().then(() => {
+      if (!live || !ref.current || !window.google) return;
+      const google = window.google.accounts.id;
+      ref.current.replaceChildren();
+      google.initialize({
+        client_id: client,
+        ...(challenge ? {nonce:challenge.nonce}:{}),
+        callback: async c => {
+          if (!live) return;
+          setBusy(true);
+          try {
+            if (challenge) {
+              await api("auth/setup/finish",{...challenge.form,credential:c.credential});
+              // La primera autenticación usa el flujo normal, con el titular ya persistido.
+              setChallenge(undefined);
+              setForm({code:"",clientId:"",email:""});
+              setConfig({clientId:client,setupAvailable:false});
+              msg("Titular registrado. Continuá con Google para ingresar.");
+            } else {
+              await api("auth/google",{credential:c.credential});
+              refresh();
+            }
+          } catch(e) {
+            msg(String(e).includes("410") ? "Código vencido. Reiniciá Broker para obtener otro." :
+                String(e).includes("409") ? "El titular ya está registrado. Recargá la página." :
+                challenge ? "No se pudo registrar. Verificá que elegiste el correo indicado y que el Client ID es correcto." :
+                String(e).includes("403") ? "Esta cuenta no tiene acceso a Broker. Probá con otra." : "No se pudo validar el acceso.");
+          } finally { setBusy(false); }
+        }
+      });
+      google.renderButton(ref.current,{theme:"outline",size:"large",text:"continue_with",locale:"es"});
+    }).catch(() => msg("No se pudo conectar con Google. Recargá la página."));
+    return () => { live=false; };
+  },[config?.clientId,challenge]);
+  async function start(e:React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    const values = {code:form.code.trim(),clientId:form.clientId.trim(),email:form.email.trim()};
+    try {
+      const {nonce} = await api<{nonce:string}>("auth/setup/start",values);
+      setChallenge({nonce,form:values});
+      msg("Elegí en Google la misma cuenta que indicaste como titular.");
+    } catch(e) {
+      msg(String(e).includes("410") ? "Código vencido. Reiniciá Broker." :
+          String(e).includes("409") ? "El titular ya está registrado. Recargá la página." :
+          "Verificá el código de la consola, el Client ID web y el correo.");
+    } finally {setBusy(false);}
+  }
+  const setup = !!config?.setupAvailable && !config.clientId;
+  return <div className="wrap"><div className="login panel">
+    <Brand/><h2>{setup ? "Configurá tu acceso" : "Ingresá a tu panel"}</h2>
+    {setup && !challenge && <form className="setup-form" onSubmit={start}>
+      <p>Creá un cliente OAuth de tipo web en <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noreferrer">Google Cloud</a>. Autorizá http://localhost y http://localhost:8000 como orígenes JavaScript.</p>
+      <label>Client ID web<input required value={form.clientId} onChange={e=>setForm({...form,clientId:e.target.value})} placeholder="…apps.googleusercontent.com"/></label>
+      <label>Correo del titular<input required type="email" value={form.email} onChange={e=>setForm({...form,email:e.target.value})}/></label>
+      <label>Código de alta de la consola<input required type="password" autoComplete="off" value={form.code} onChange={e=>setForm({...form,code:e.target.value})}/></label>
+      <button className="status" disabled={busy}>Vincular cuenta</button>
+    </form>}
+    {setup && challenge && <button disabled={busy} onClick={()=>{setChallenge(undefined);msg("Revisá los datos de alta.");}}>Cambiar datos</button>}
+    <div ref={ref}/><p role="status">{message}</p>
+  </div></div>;
 }
 function Marker({ o }: { o: Order }) {
   return (
