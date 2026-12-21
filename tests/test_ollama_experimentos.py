@@ -99,6 +99,50 @@ class TestExperimentos(unittest.TestCase):
             return value,{}
         with self.assertRaises(ValueError): lab.analizar_contexto(CONFIG,"empresa","X",CONTEXTO,chat)
 
+class TestFormatoBreve(unittest.TestCase):
+    def respuesta_breve(self):
+        sc=escenario()
+        sc["puntos"]=[{"h":x["hora"][11:16],"p":x["precio"],"t":x["tipo"]}
+                      for x in sc.pop("recorrido_temporal")[1:]]
+        return {"estado":"COMPLETO","motivo":"fixture","escenarios":[sc]}
+    def probar(self, value):
+        def chat(config,system,user,schema):
+            self.assertIn("HH:MM",system)
+            self.assertIn("puntos",schema["properties"]["escenarios"]["items"]["properties"])
+            self.assertNotIn("recorrido_temporal",schema["properties"]["escenarios"]["items"]["properties"])
+            return deepcopy(value),{}
+        return lab.proyecciones_compartidas(ENTRADA,chat,breve=True)
+    def test_expande_fecha_y_extremos_sin_repetir_corte(self):
+        value=self.respuesta_breve()
+        sal=self.probar(value)
+        self.assertEqual(sal["COMPRA"]["escenarios"][0]["momento_objetivo"],H2)
+        self.assertEqual(sal["COMPRA"]["escenarios"][0]["objetivo_precio"],9000)
+        self.assertEqual(sal["VENTA"]["escenarios"][0]["momento_objetivo"],H3)
+        self.assertEqual(sal["VENTA"]["escenarios"][0]["objetivo_precio"],12000)
+        self.assertEqual(sal["COMPRA"]["escenarios"][0]["recorrido_temporal"][0],
+                         {"hora":CORTE,"precio":10000,"tipo":"CORTE"})
+    def test_rechaza_hora_fuera_del_corte_o_mal_formada(self):
+        for hora in ("10:50","11:00","16:31","12:60","12","2026-12-19T12:00:00-03:00"):
+            with self.subTest(hora=hora):
+                value=self.respuesta_breve(); value["escenarios"][0]["puntos"][0]["h"]=hora
+                with self.assertRaises(ValueError): self.probar(value)
+    def test_rechaza_extremos_inventados_sin_recorrido(self):
+        value=self.respuesta_breve(); value["escenarios"][0]["puntos"]=[]
+        with self.assertRaises(ValueError): self.probar(value)
+    def test_preserva_evidencia_y_giros(self):
+        value=self.respuesta_breve()
+        value["escenarios"][0]["fundamentos"]=["RSI subiendo","n1 contexto incierto"]
+        value["escenarios"][0]["invalidacion"]=["Ruptura de 88"]
+        sal=self.probar(value)["COMPRA"]["escenarios"][0]
+        self.assertEqual(sal["fundamentos"],value["escenarios"][0]["fundamentos"])
+        self.assertEqual(sal["invalidacion"],value["escenarios"][0]["invalidacion"])
+        self.assertEqual(len(sal["recorrido_temporal"]),3)
+    def test_rechaza_tipo_de_precio_o_campos_invalidos(self):
+        value=self.respuesta_breve(); value["escenarios"][0]["puntos"][0]["p"]=True
+        with self.assertRaises(ValueError): self.probar(value)
+        value=self.respuesta_breve(); value["escenarios"][0]["fundamentos"]=[]
+        with self.assertRaises(ValueError): self.probar(value)
+
 class TestTelemetria(unittest.TestCase):
     def test_desglose_y_compatibilidad(self):
         class Respuesta:

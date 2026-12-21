@@ -26,7 +26,7 @@ def args():
     p.add_argument("--hora", default="14:00")
     p.add_argument("--dia", default="2026-12-18")
     p.add_argument("--perfil", choices=["completo", "resumen", "analizado", "sin-noticias", "todos"], default="todos")
-    p.add_argument("--flujo", choices=["actual","comun","comun-filtro","todos"], default="actual")
+    p.add_argument("--flujo", choices=["actual","comun","comun-filtro","comun-breve","todos"], default="actual")
     p.add_argument("--paralelo", type=int, choices=[1,2], default=1, help="Consultas de empresas concurrentes; el servidor puede encolarlas")
     p.add_argument("--fixture", choices=["rebote","sin-rebote"], default="rebote", help="Solo inventario; escenario sintético para verificar filtro")
     p.add_argument("--hechos", type=int, default=23, choices=range(0, 24), metavar="0..23")
@@ -34,6 +34,7 @@ def args():
     p.add_argument("--intencion", choices=["COMPRA", "VENTA", "AMBAS"], default="AMBAS")
     p.add_argument("--repeticiones", type=int, default=1)
     p.add_argument("--revision", action="store_true", help="Agrega consulta de revisión de una orden ficticia por intención")
+    p.add_argument("--solo-n2", action="store_true", help="Aísla proyección, valida el contrato y no consulta N3 ni revisiones")
     p.add_argument("--timeout", type=int, default=180)
     p.add_argument("--keep-alive", help="Ej. 30m. Omitido = configuración actual de Broker")
     p.add_argument("--num-predict", type=int, help="Tope de salida experimental; un corte truncado es fallo")
@@ -97,6 +98,9 @@ def fake_response(user, schema, fixture="rebote"):
             esc=result["escenarios"][0]
             esc.pop("objetivo_precio"); esc.pop("momento_objetivo")
             esc.update(minimo_defendible=True,maximo_defendible=True)
+            if "puntos" in schema["properties"]["escenarios"]["items"]["properties"]:
+                esc["puntos"]=[{"h":x["hora"][11:16],"p":x["precio"],"t":x["tipo"]}
+                               for x in esc.pop("recorrido_temporal")[1:]]
         return result
     return {"accion":"MANTENER" if "orden_pendiente" in user else "ESPERAR","modalidad":None,"precio":None,"cantidad":0,
             "lote":None,"motivo":"fixture sin inferencia","fundamentos":["fixture"]}
@@ -151,11 +155,12 @@ def main():
     strategy=json.loads((root/"docs/estrategias/murphy.json").read_text(encoding="utf-8"))
     if not "10:30" <= a.hora < "16:30": raise SystemExit("Elegí un corte intradiario entre 10:30 y 16:29.")
     if a.repeticiones<1 or a.contexto<1: raise SystemExit("Valores inválidos.")
+    if a.solo_n2 and a.revision: raise SystemExit("--solo-n2 no admite --revision.")
     if a.flujo!="actual" and a.intencion!="AMBAS": raise SystemExit("La comparación de flujos requiere --intencion AMBAS.")
     if a.fixture!="rebote" and not a.inventario: raise SystemExit("--fixture solo se admite con --inventario.")
     stamp=f"{a.dia} {a.hora}"; corte=f"{a.dia}T{a.hora}:00-03:00"
     profiles=["completo","resumen","analizado","sin-noticias"] if a.perfil=="todos" else [a.perfil]
-    flows=["actual","comun","comun-filtro"] if a.flujo=="todos" else [a.flujo]
+    flows=["actual","comun","comun-filtro","comun-breve"] if a.flujo=="todos" else [a.flujo]
     intentions=["COMPRA","VENTA"] if a.intencion=="AMBAS" else [a.intencion]
     print("SOLO INVENTARIO, IA SIMULADA" if a.inventario else "MEDICIÓN OLLAMA REAL, DATOS FICTICIOS")
     if not a.inventario:
@@ -271,6 +276,13 @@ def main():
             invalid=contrato.validar_salida(proy,e)
             semantic=extra_semantic(proy,e)
             if invalid or semantic: raise ValueError(str(invalid or semantic))
+            if a.solo_n2:
+                records.append({**label,"intencion":intent,"nivel":"VALIDACION_N2","estado":"OK",
+                                "proyeccion_estado":proy["estado"],"escenarios":len(proy["escenarios"]),
+                                "objetivos":[{"id":x["id"],"precio_centavos":x["objetivo_precio"],
+                                              "momento":x["momento_objetivo"]} for x in proy["escenarios"]]})
+                outputs.append({**label,"intencion":intent,"proyeccion":proy})
+                return
             cartera={"lotes":[{"id":"LOTE-FICTICIO","cantidad":1,"costo":datos["ultimo"]["precio"]}]} if intent=="VENTA" else {"lotes":[]}
             e3={"intencion":intent,"ultimo":datos["ultimo"]["precio"],"proyeccion":proy,"lotes":cartera["lotes"],
                 "cartera":cartera,"config":config,"estrategia":strategy,"datos":datos,"corte":corte,"instrumento":instrumento}
@@ -301,7 +313,9 @@ def main():
                     proy=n2.ollama(e,chat=chat_for({**label,"intencion":intent},"N2",records))
                     evaluar_n3(intent,proy)
             else:
-                proys=lab.proyecciones_compartidas(entrada,chat_for({**label,"intencion":"AMBAS"},"N2_COMUN",records))
+                breve=flow=="comun-breve"
+                proys=lab.proyecciones_compartidas(entrada,chat_for({**label,"intencion":"AMBAS"},
+                                                   "N2_COMUN_BREVE" if breve else "N2_COMUN",records),breve=breve)
                 for intent in intentions: evaluar_n3(intent,proys[intent])
         except Exception as exc:
             records.append({**label,"intencion":"AMBAS","nivel":"VALIDACION","estado":"ERROR","error":str(exc)})
@@ -343,10 +357,11 @@ def main():
                            "segundos":segundos,"empresas":empresas,
                            "p95_empresa_s":mediciones[ceil(len(mediciones)*.95)-1] if mediciones else None,
                            "max_empresa_s":max(mediciones) if mediciones else None,
+                           "alcance":"solo_n2" if a.solo_n2 else "N2_N3",
                            "cumple_60s_por_empresa":all(e["segundos"]<=60 and not e["errores"] for e in empresas)
-                               if mediciones else None,
+                               if mediciones and not a.solo_n2 else None,
                            "cumple_ideal_20_empresas_180s":segundos<=180 and not any(e["errores"] for e in empresas)
-                               if segundos is not None and len(empresas)==20 else None})
+                               if segundos is not None and len(empresas)==20 and not a.solo_n2 else None})
     for r in metrics: print(json.dumps(r,ensure_ascii=False))
     if not a.inventario:
         print("Modelos cargados después:",json.dumps(api(a.url,"/api/ps",timeout=5),ensure_ascii=False))

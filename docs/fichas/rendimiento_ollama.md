@@ -46,3 +46,25 @@ Mismo modelo Granite 4.2 8B (Q4_K_M, 8.8B parámetros), Ollama 0.40.25, contexto
 Ambas pruebas fallaron en la primera inferencia; sin respuesta completa, sin tokens ni desglose de fases, sin N3 y sin comparación de calidad. Dos registros ERROR por ejecución corresponden a una consulta fallida y su validación propagada: no son dos consultas. El menor tiempo de pared del grupo común no acredita aceleración. Las noticias representan ~73% de los bytes de entrada; hipótesis de costo elevado del contexto, todavía no causa comprobada. No extender el timeout como solución.
 
 Siguiente control: mismo modelo/contexto/corte/empresa/flujo actual, COMPRA únicamente, perfil sin-noticias, timeout de seguridad 90 s para limitar la espera. Si falla también, comprobar una consulta mínima y carga/cola/actividad de GPU antes de cambiar arquitectura. Si responde, comparar perfil resumen y luego evaluación precalculada y flujo común. Mantener calidad, no usar resultados sin noticias para operar. No integrar cambios.
+
+
+## Medición real 02 · Control sin noticias (21/12/2026)
+
+EDN ficticia, misma configuración 8B Q4_K_M, 8192, modelo cargado, N2 actual COMPRA, timeout 90 s. La primera consulta devolvió JSON pero **no pasó la validación semántica del laboratorio**; no hubo N3.
+
+| Métrica | Resultado |
+| --- | ---: |
+| Entrada sistema + usuario | 5.166 bytes |
+| Tokens entrada / cache | 2.002 / 4 |
+| Carga | 0,019 s |
+| Evaluación prompt | 16,160 s |
+| Generación | 59,980 s |
+| Tokens salida / velocidad | 1.428 / 23,81 tokens/s |
+| Total servidor / pared consulta | 76,739 / 76,766 s |
+| Tiempo de empresa (interrumpido antes de N3) | 76,860 s |
+
+Generación ~78% del tiempo de servidor; la carga no es el cuello de botella en esta prueba. El razonamiento explícito no estaba activo (thinking_chars=0) y finalizó por stop. En el escenario principal el objetivo declarado 1235,00 no aparece en su recorrido (mínimo 1236,80); en el alternativo 1238,00 tampoco coincide con el mínimo 1238,20. Ambos momentos de objetivo son texto libre en vez de horarios de los extremos. Error de consistencia, no error de sintaxis JSON; no se acredita una proyección válida ni ahorro de ciclo. La entrada de noticias agrava el problema pero quitarla no basta para cumplir 60 s.
+
+Siguiente experimento autorizado de la rama: `comun-breve` conserva dirección, escenarios, fundamentos, incertidumbre, invalidación y defendibilidad, solicita solo los hitos futuros relevantes (HH:MM local, precio en pesos, tipo breve), no repite punto conocido de corte ni extremos calculables. Python reconstruye fecha/zona y precio inicial, convierte unidades y deriva los mínimos/máximos por escenario, con sus momentos; sin inventar hitos o fuentes. No limita artificialmente cantidad de escenarios ni puntos, pide explicación concisa sin duplicar evidencia; no se usa num_predict para truncar. El validador rechaza hora, escala, falta de evidencia o inconsistencia. `--solo-n2` permite medir proyección y validar ambos contratos sin esperar N3; no evalúa el objetivo total de 60 s por empresa. Comparación breve vs actual es exploratoria (cambia flujo y representación); después emparejar contra común no abreviado y verificar precisión I-069. No se modificó N2/N3 operativo.
+
+Pruebas locales del laboratorio: 18 unitarias OK (5 nuevas de expansión de formato y casos inválidos); 106 consultas fixture, 160 validaciones N2 sin error en matriz de cinco empresas y cuatro perfiles/flujos, incluyendo preparación de noticias. Sin GPU real ni suite completa; medir formato breve en PC, luego separar costo de N3 y probar contexto noticioso compacto.

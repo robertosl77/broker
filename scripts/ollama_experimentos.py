@@ -7,6 +7,7 @@ from copy import deepcopy
 from datetime import datetime, time
 import hashlib
 import json
+import re
 from math import isfinite
 
 from backend.nivel2 import interprete as n2, contrato
@@ -113,7 +114,69 @@ PROMPT_COMUN = """- Proyectá UN recorrido del precio que sirva tanto a COMPRA c
   solo si el extremo respectivo del recorrido puede sustentarse; si no, false. El recorrido comienza con el
   precio al corte, incluye puntos relevantes y conserva su orden temporal. No mezcles escenarios."""
 
-def proyecciones_compartidas(entrada, chat):
+def _esquema_breve():
+    esquema=_esquema_comun()
+    esc=esquema["properties"]["escenarios"]["items"]
+    del esc["properties"]["recorrido_temporal"]
+    esc["required"].remove("recorrido_temporal")
+    esc["properties"]["puntos"]={"type":"array","items":{
+        "type":"object","properties":{"h":{"type":"string"},"p":{"type":"number"},"t":{"type":"string"}},
+        "required":["h","p","t"],"additionalProperties":False}}
+    esc["required"].append("puntos")
+    esc["additionalProperties"]=False
+    esquema["additionalProperties"]=False
+    return esquema
+
+PROMPT_BREVE = """Formato breve obligatorio:
+- NO repitas el punto al corte: Python lo incorpora con el precio conocido.
+- puntos: solo hitos FUTUROS relevantes hasta 16:30. h = HH:MM local, p = precio en PESOS, t = tipo breve.
+  Conservá extremos, orden y los cambios necesarios del recorrido; no rellenes una malla de horarios.
+- minimo_defendible y maximo_defendible: cada extremo se deriva en Python, no calcules ni repitas objetivo ni fecha.
+- Una frase corta en motivo, fundamentos concretos y breves (identificá indicador/barra o hecho), e invalidaciones
+  concisas. No repitas el fundamento en el motivo, ni redactes párrafos. No descartes evidencia relevante ni
+  alternativas sustentadas para ahorrar tokens. Si no hay evidencia suficiente, declaralo.
+"""
+
+def _expandir_breve(bruto, usuario):
+    """Expande representación de transporte, sin cambiar predicción ni inventar puntos futuros."""
+    if not isinstance(bruto,dict) or set(bruto)!={"estado","motivo","escenarios"}:
+        raise ValueError("Contrato breve de proyección inválido")
+    if bruto["estado"] not in ("COMPLETO","PARCIAL","INDETERMINADO"):
+        raise ValueError("Estado inválido")
+    if bruto["motivo"] is not None and not isinstance(bruto["motivo"],str):
+        raise ValueError("Motivo inválido")
+    if not isinstance(bruto["escenarios"],list) or (bruto["estado"]=="INDETERMINADO" and bruto["escenarios"]):
+        raise ValueError("Escenarios inválidos")
+    corte=_fecha(usuario["corte"])
+    esperado=set(_esquema_breve()["properties"]["escenarios"]["items"]["required"])
+    salida=deepcopy(bruto)
+    for esc in salida["escenarios"]:
+        if not isinstance(esc,dict) or set(esc)!=esperado:
+            raise ValueError("Escenario breve incompleto")
+        if (not isinstance(esc["id"],str) or not esc["id"] or type(esc["principal"]) is not bool
+            or not isinstance(esc["incertidumbre"],str) or not esc["incertidumbre"].strip()
+            or any(not isinstance(esc[k],list) or any(not isinstance(x,str) or not x.strip() for x in esc[k])
+                   for k in ("fundamentos","invalidacion"))):
+            raise ValueError("Campos de evidencia o identidad inválidos")
+        if bruto["estado"]=="COMPLETO" and not esc["fundamentos"]:
+            raise ValueError("Escenario completo sin fundamentos")
+        puntos=esc.pop("puntos")
+        if not isinstance(puntos,list) or (not puntos and (esc["minimo_defendible"] or esc["maximo_defendible"])):
+            raise ValueError("Extremo defendible sin recorrido futuro")
+        recorrido=[{"hora":usuario["corte"],"precio":usuario["ultimo"]["precio"],"tipo":"CORTE"}]
+        for p in puntos:
+            if (not isinstance(p,dict) or set(p)!={"h","p","t"}
+                or not isinstance(p["h"],str) or not re.fullmatch(r"[0-9]{2}:[0-9]{2}",p["h"])
+                or not isinstance(p["t"],str) or not p["t"].strip()
+                or isinstance(p["p"],bool) or not isinstance(p["p"],(int,float)) or not isfinite(p["p"])):
+                raise ValueError("Punto breve inválido")
+            hora,minuto=map(int,p["h"].split(":"))
+            fecha=corte.replace(hour=hora,minute=minuto,second=0,microsecond=0)
+            recorrido.append({"hora":fecha.isoformat(),"precio":p["p"],"tipo":p["t"]})
+        esc["recorrido_temporal"]=recorrido
+    return salida
+
+def proyecciones_compartidas(entrada, chat, *, breve=False):
     """Una llamada de IA, dos salidas del contrato existente. El experimento no modifica nivel 2 operativo."""
     def adaptador(config, sistema, usuario, esquema):
         # Reutiliza el constructor, contexto noticioso, estrategia y conversiones de unidades del nivel 2.
@@ -123,7 +186,17 @@ def proyecciones_compartidas(entrada, chat):
         sistema=sistema.replace("Si no hay un objetivo defendible, objetivo_precio\n  null y estado PARCIAL;",
                                "Si un extremo no es defendible, indicá false y estado PARCIAL;")
         usuario={**usuario,"intencion":"AMBAS"}
-        bruto, meta=chat(config,sistema,usuario,_esquema_comun())
+        if breve:
+            sistema=sistema.replace(
+                '- recorrido_temporal: puntos en orden cronológico; el primero es el corte con el último precio (tipo "CORTE").\n  Las horas en formato ISO con zona -03:00, del mismo día y no después de las 16:30.',
+                '- puntos: hitos futuros del mismo día en orden cronológico, hora local HH:MM hasta 16:30.')
+            sistema=sistema.replace("El recorrido comienza con el\n  precio al corte, incluye puntos relevantes y conserva su orden temporal.",
+                                    "Python incorpora el precio del corte. Conservá puntos futuros relevantes en orden temporal.")
+            sistema += "\n"+PROMPT_BREVE
+            bruto,meta=chat(config,sistema,usuario,_esquema_breve())
+            bruto=_expandir_breve(bruto,usuario)
+        else:
+            bruto,meta=chat(config,sistema,usuario,_esquema_comun())
         if not isinstance(bruto,dict) or not isinstance(bruto.get("escenarios"),list):
             raise ValueError("Proyección común inválida")
         for esc in bruto["escenarios"]:

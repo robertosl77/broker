@@ -29,3 +29,12 @@ scripts\probar_ollama.bat --modelo granite4.2:8b --contexto 8192 --empresas 1 --
 Se puede repetir la matriz (con orden alternado de perfiles/flujos). El análisis de noticias del perfil analizado se prepara aparte antes del grupo, al primer uso; las repeticiones lo reutilizan si coincide el contexto. La hora sintética de disponibilidad del análisis corresponde al caso ficticio, **no** acredita que el análisis existiera en una rueda histórica real. Medir adicionalmente ambos procesos contendiendo en el equipo antes de tomar una decisión de arquitectura.
 
 Objetivo: máximo 60 s por empresa y, como ideal, 2–3 min por barrido de 20 empresas; no confundir estos objetivos con resultados comprobados.
+
+
+## Prueba N2 breve (tras actualizar la rama)
+
+```bat
+scripts\probar_ollama.bat --empresas 1 --perfil sin-noticias --flujo comun-breve --solo-n2 --timeout 90
+```
+
+`comun-breve` representa los hitos futuros con hora HH:MM y precio/tipo, reconstruye en Python el punto conocido y los objetivos. `--solo-n2` muestra VALIDACION_N2 para compra y venta, sin ejecutar N3 o revisiones. El grupo marca alcance solo_n2 y deja nulo el cumplimiento del ciclo completo. Comparar contra `--flujo comun --solo-n2` cuando sea necesario. No se truncó salida ni se redujo la calidad por un límite fijo.
