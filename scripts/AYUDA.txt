@@ -55,7 +55,9 @@ medir su calidad (no abre Broker ni envía órdenes):
     scripts\probar_interprete.bat [HH:MM] [MODELO_OLLAMA]
 O directamente, para medir contra lo que pasó después en el escenario:
     .venv\Scripts\python.exe -m scripts.medir_interprete
-Para compararlo con Ollama en la misma corrida (tarda lo que tarde Ollama):
+Para compararlo con Claude y Ollama en los mismos cortes (unos 10 minutos):
+    scripts\comparar_con_ollama.bat [MODELO]
+O a mano:
     .venv\Scripts\python.exe -m scripts.medir_interprete --interpretes python,ollama --modelo granite4.2:8b --dias 1 --horas 11:30,14:00
 
 Para usar PostgreSQL en vez de la base SQLite local, configurá BROKER_DEMO_DB
