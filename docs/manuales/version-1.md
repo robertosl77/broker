@@ -12,7 +12,9 @@ Después de instalar y configurar el acceso, ejecutá [scripts/iniciar.bat](../.
 
 ## Instalación nativa
 
-Usar Python 3.12, Node.js 24 y npm. Abrir PowerShell en la raíz del repositorio. No se necesita Docker. Para PostgreSQL usar una base vacía y exclusiva de prueba con permisos de creación de tablas. Proporcionar la URL de SQLAlchemy con el controlador postgresql+psycopg mediante la variable privada BROKER_DEMO_DB en ambos procesos y durante la instalación. Sin esa variable se usa SQLite en broker-demo.db junto al código, excluido de Git.
+En una PC o virtual nueva: clonar el repositorio, pasar a la rama `version-1` y ejecutar [scripts/instalar.bat](../../scripts/instalar.bat). Usa Python 3.11, 3.12 o 3.13 si ya está instalado (lanzador `py` o `python` del PATH, prefiere 3.13); si falta Python o Node.js los instala con winget (luego pide volver a ejecutarlo), crea `.venv`, instala dependencias, compila el panel, crea `.env` preguntando el Client ID de Google y el correo del dueño ([preparar_env.py](../../scripts/preparar_env.py)), inicializa la base y ofrece arrancar. Es repetible y no borra la base ni lo cargado en `.env`. Ver decisión 118. Al final pregunta si instalar Ollama, opcional: [scripts/instalar_ollama.bat](../../scripts/instalar_ollama.bat) `[MODELO]` lo instala y baja el modelo (por defecto `granite4.2:3b`, para máquinas sin placa de video) y [scripts/medir_ollama.bat](../../scripts/medir_ollama.bat) `[MODELO] [HH:MM]` mide cuánto tarda un corte de 5 empresas, con Broker cerrado (decisión 119).
+
+Instalación con PowerShell: usar Python 3.12, Node.js 24 y npm. Abrir PowerShell en la raíz del repositorio. No se necesita Docker. Para PostgreSQL usar una base vacía y exclusiva de prueba con permisos de creación de tablas. Proporcionar la URL de SQLAlchemy con el controlador postgresql+psycopg mediante la variable privada BROKER_DEMO_DB en ambos procesos y durante la instalación. Sin esa variable se usa SQLite en broker-demo.db junto al código, excluido de Git.
 
 ```powershell
 .\instalar.ps1

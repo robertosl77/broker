@@ -15,12 +15,37 @@ faltan y compila el panel en cada arranque, de modo que siempre se sirve la
 git pull alcanza con cerrar la consola y volver a abrir el BAT. No hay órdenes
 reales.
 
-PRIMERA VEZ
-Instalá Python 3.12 con el lanzador py y Node.js 24 con npm.
-Abrí PowerShell en la raíz del repositorio (donde está instalar.ps1).
-Ejecutá una vez:
+PRIMERA VEZ (PC o virtual nueva)
+1. Cloná el repositorio y pasá a la rama version-1:
+       git clone https://github.com/robertosl77/broker.git
+       cd broker
+       git checkout version-1
+2. Hacé doble clic en scripts\instalar.bat. El BAT:
+   - usa Python 3.11, 3.12 o 3.13 si ya está (prefiere 3.13); si falta Python o Node.js,
+     los instala con winget (si los instala, pide
+     cerrar la ventana y volver a ejecutarlo para que Windows los encuentre);
+   - crea el entorno .venv e instala las dependencias de Python;
+   - instala y compila el panel web;
+   - crea .env desde .env.example y pregunta el Client ID de Google y el correo
+     del dueño (Enter los deja para después; se pueden editar en .env);
+   - inicializa la base y ofrece arrancar Broker.
+   Se puede repetir sin riesgo: no borra la base ni lo ya cargado en .env.
+   Si la PC no tiene winget, el BAT indica de dónde bajar Python y Node.js.
+Alternativa en PowerShell (sin .env ni winget): .\instalar.ps1 desde la raíz.
+Al final pregunta si instalar también Ollama (opcional; Broker funciona con
+el motor de prueba o con Gemini sin él).
 
-    .\instalar.ps1
+OLLAMA (OPCIONAL)
+scripts\instalar_ollama.bat [MODELO] baja e instala Ollama si falta (desde
+ollama.com, sin winget) y descarga el modelo. Por defecto granite4.2:3b, el
+chico, pensado para máquinas sin placa de video como la virtual de la empresa.
+En la PC con placa de video: scripts\instalar_ollama.bat granite4.2:8b
+Para medir cuánto tarda en esa máquina, CON BROKER CERRADO:
+    scripts\medir_ollama.bat [MODELO] [HH:MM]
+Manda las consultas reales de los niveles 2 y 3 para las 5 empresas de un
+corte simulado (11:00 por defecto) y muestra los segundos de cada una y el
+total del corte. No cambia nada de Broker. Para usar ese modelo en Broker:
+Parámetros > Sistema > Ollama, cargar el nombre exacto del modelo.
 
 Para usar PostgreSQL en vez de la base SQLite local, configurá BROKER_DEMO_DB
 antes de instalar y usá el mismo valor al arrancar. Consultá el manual
@@ -77,7 +102,7 @@ Consola 2, motor independiente:
 Para detener la ejecución manual usá Ctrl+C en cada consola.
 
 PROBLEMAS HABITUALES
-- Falta .venv o faltan dependencias: ejecutá .\instalar.ps1 desde la raíz.
+- Falta .venv o faltan dependencias: ejecutá scripts\instalar.bat.
 - Falta el panel o cambió el código del frontend: detené Broker y ejecutá
   estos comandos en la raíz antes de volver a iniciar:
 
