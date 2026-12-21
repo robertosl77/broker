@@ -92,3 +92,7 @@ Aprobada por el titular el 21/12/2026; ver [Noticias](noticias.md#i-069--calibra
 ## I-070 · Técnicas visibles en el gráfico (V2)
 
 Pedido del titular el 21/12/2026: en la calibración hay que entender por qué se llegó a cada decisión, y la forma preferida es verlo en el gráfico de la empresa. Para V2: dibujar las técnicas del nivel 1 que usó el corte (las de precio sobre la curva; los osciladores como RSI o MACD en una franja angosta debajo, con sus niveles de referencia) y poder ver, al elegir una decisión, qué valores tenían en ese corte. Cada técnica con su botón, apagada de entrada, sin que la pantalla salte (decisión 84). En V1 solo se muestran las medias móviles; el resto llega a la IA y queda en el log central.
+
+## I-073 · Curva proyectada de corte en corte
+
+Pedido del titular el 21/12/2026, para la calibración: ver juntas la curva real del día y la curva que se fue proyectando. No se dibujan todas las proyecciones enteras (cada una arranca en su corte y sería «un disparador»): de cada una se toma solo el tramo hasta el corte siguiente, y la unión de esos tramos forma la curva proyectada. Base de datos: la proyección de la hora siguiente que se guarda en cada corte desde la decisión 121, con sus motivos y el motor. Junto con la curva, agrupar el error por origen del objetivo (soporte, media, patrón, volatilidad) y por motor, para decidir qué ajustar primero. La vista hacia atrás de cada corte también queda para esta pantalla.
