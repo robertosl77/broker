@@ -55,6 +55,16 @@ type Decision = {
   stamp?: string;
 };
 type CutSummary = { resultado: string; evaluadas: number; por_tipo: Record<string, number>; ordenes_enviadas: number; omitidos?: string[] };
+// Decisión 121: recorrido que previó el nivel 2 para la hora siguiente, y cómo le fue contra la realidad
+type Projection = {
+  stamp: string; symbol: string; intencion: string; interprete?: string | null; direccion?: string | null;
+  puntos: {hora: string; precio: number}[]; motivos: string[];
+  evaluacion: {evaluados: number; total: number; hasta: string; completa: boolean; error_medio_pct: number; direccion_acertada: boolean | null} | null;
+};
+const pct = (n: number) => n.toLocaleString("es-AR", {maximumFractionDigits: 2}) + " %";
+const projectionText = (p?: Projection) => !p ? "" : !p.evaluacion ? "Se compara con la realidad a medida que pase la hora."
+  : (p.evaluacion.completa ? "Error medio " : "Hasta las " + p.evaluacion.hasta + ", error medio ") + pct(p.evaluacion.error_medio_pct)
+    + (p.evaluacion.direccion_acertada == null ? "" : p.evaluacion.direccion_acertada ? " · acertó la dirección" : " · no acertó la dirección");
 type Cut = {
   assets: Asset[];
   orders: Order[];
@@ -68,6 +78,8 @@ type Cut = {
   openResult: number;
   decisions?: Decision[];
   dayDecisions?: Decision[];
+  dayProjections?: Projection[];
+  projectionSummary?: Record<string, {evaluadas: number; error_medio_pct: number; direccion_pct: number}>;
   cutSummary?: CutSummary;
   source?: string;
   initial?: number;
@@ -374,6 +386,8 @@ function Chart({
   cutStamp,
   onCut,
   decisions = [],
+  projections = [],
+  summary,
   highlight,
   maPeriods = MA_PERIODS,
   trendCfg = TREND,
@@ -389,6 +403,8 @@ function Chart({
   cutStamp?: string;
   onCut?: (stamp: string) => void;
   decisions?: Decision[];
+  projections?: Projection[];
+  summary?: {evaluadas: number; error_medio_pct: number; direccion_pct: number};
   highlight?: (o: Order) => boolean;
   maPeriods?: number[];
   trendCfg?: {ventana: number; cantidad: number};
@@ -407,7 +423,8 @@ function Chart({
     if (context) void api("settings", {key: "grafico.ocultos", value: next}, context).catch(() => undefined);
   };
   const trend = shown("tendencia"), levelsOn = shown("niveles"), patternOn = shown("patrones"), averages = shown("medias"),
-    showOrders = shown("operaciones"), showFills = shown("ejecuciones"), volume = shown("volumen");
+    showOrders = shown("operaciones"), showFills = shown("ejecuciones"), volume = shown("volumen"),
+    projOn = shown("proyeccion");
   const ref = useRef<HTMLDivElement>(null);
   // Medir el ancho antes de pintar: así el gráfico no aparece angosto y después se estira (salto de pantalla).
   useLayoutEffect(() => {
@@ -418,13 +435,19 @@ function Chart({
     r.observe(ref.current!);
     return () => r.disconnect();
   }, []);
-  const v = year ? a.annual : a.prices,
-    targets: number[] = [];
+  const v = year ? a.annual : a.prices;
+  // decisión 121: la proyección del corte elegido (o del último) desde el corte hasta una hora después. Se reserva
+  // siempre el lugar de esa hora a la derecha, haya o no proyección, para que el gráfico no salte al aparecer.
+  const extra = !year && projOn ? 12 : 0, last = v.length - 1 + extra;
+  const proj = !year && projOn ? (cutStamp ? projections.find((p) => p.stamp === cutStamp.slice(11)) : projections.at(-1)) : undefined;
+  const projPts = (proj?.puntos || []).map((p) => ({i: (Number(p.hora.slice(0, 2)) * 60 + Number(p.hora.slice(3, 5)) - 630) / 5, precio: p.precio}))
+    .filter((p) => p.i >= 0 && p.i <= last);
+  const targets: number[] = projPts.map((p) => p.precio);
   const showVolume = !year && volume;
   const floor = showVolume ? 176 : 212;
   const lo = Math.min(...v, ...targets),
     hi = Math.max(...v, ...targets);
-  const x = (i: number) => 22 + (i * (w - 112)) / Math.max(1, v.length - 1),
+  const x = (i: number) => 22 + (i * (w - 112)) / Math.max(1, last),
     y = (n: number) => floor - ((floor - 32) * (n - lo)) / Math.max(1, hi - lo);
   // compra debajo y venta arriba del precio: en un mismo corte pueden enviarse las dos y no deben taparse
   // decisión 104: la marca va sobre la curva, en el corte en que se envió; solo se separa si en ese mismo corte
@@ -466,6 +489,8 @@ function Chart({
                 Tenés {a.lots.length} {a.lots.length === 1 ? "lote" : "lotes"} · si vendieras ahora <b className={(a.openResult ?? 0) < 0 ? "neg" : "pos"}>{money(a.openResult ?? 0)}</b></span>}
               {(a.realized ?? 0) !== 0 && <span className="chip" title="Ganancia o pérdida de las ventas ya hechas hoy, con todos los gastos descontados">
                 Ventas de hoy <b className={(a.realized ?? 0) < 0 ? "neg" : "pos"}>{money(a.realized ?? 0)}</b></span>}
+              {summary && <span className="chip" title="Proyecciones de la hora siguiente ya cumplidas: distancia media entre lo previsto y lo que pasó, y veces que acertó si subía o bajaba">
+                Proyecciones: {summary.evaluadas} · error medio <b>{pct(summary.error_medio_pct)}</b> · dirección {summary.direccion_pct} %</span>}
             </div>
           )}
         </div>
@@ -547,6 +572,14 @@ function Chart({
               <title>{"Corte " + c.stamp.slice(11) + decisions.filter((d) => d.stamp === c.stamp.slice(11)).map((d) => "\n" + d.intencion.toLowerCase() + ": " + decisionLabel(d).text).join("")}</title>
             </g>
           ))}
+          {projPts.length > 1 && (
+            <g className="projection">
+              <polyline points={projPts.map((p) => x(p.i) + "," + y(p.precio)).join(" ")} />
+              <circle cx={x(projPts[0].i)} cy={y(projPts[0].precio)} r={2.5} />
+              <text x={x(projPts.at(-1)!.i) - 2} y={y(projPts.at(-1)!.precio) - 6} textAnchor="end">Proyección {proj!.stamp}</text>
+              <title>{"Nivel 2 (" + (proj!.interprete === "mecanico" ? "mecánico" : proj!.interprete || "s/d") + "), corte " + proj!.stamp + ": recorrido previsto para la hora siguiente.\n" + projectionText(proj) + (proj!.motivos.length ? "\n· " + proj!.motivos.join("\n· ") : "")}</title>
+            </g>
+          )}
           {levelsOn && ([["soporte", sr.support], ["resistencia", sr.resistance]] as const).map(([name, l]) => l && (
             <g key={name} className={"sr-level " + name}>
               <line x1={x(0)} x2={x(v.length - 1)} y1={y(l.value)} y2={y(l.value)} />
@@ -655,13 +688,15 @@ function Chart({
             <button className={showOrders ? "" : "off"} aria-pressed={showOrders} onClick={() => toggle("operaciones")}>● Operaciones</button>
             <button className={showFills && showOrders ? "" : "off"} aria-pressed={showFills} disabled={!showOrders} onClick={() => toggle("ejecuciones")} title="Línea de cada orden programada hasta donde se ejecutó">└ Ejecuciones</button>
             <button className={volume ? "" : "off"} aria-pressed={volume} onClick={() => toggle("volumen")}>▥ Volumen</button>
+            <button className={projOn ? "" : "off"} aria-pressed={projOn} onClick={() => toggle("proyeccion")}
+              title="Recorrido que previó el nivel 2 para la hora siguiente del corte elegido (o del último), para compararlo con lo que pasó">┈ Proyección</button>
           </>
         )}
       </div>
     </>
   );
 }
-function CutEvidence({ stamp, symbol, cut, close }: { stamp: string; symbol: string; cut?: Cut; close: () => void }) {
+function CutEvidence({ stamp, symbol, cut, close, projection }: { stamp: string; symbol: string; cut?: Cut; close: () => void; projection?: Projection }) {
   // Solo lo que decidió el nivel 3 en ese corte; las órdenes ya están en «Decisiones del día».
   // Mientras carga otro corte se deja visible el anterior (atenuado) para que la caja no se achique y crezca.
   const last = useRef<Cut | undefined>(undefined);
@@ -694,6 +729,10 @@ function CutEvidence({ stamp, symbol, cut, close }: { stamp: string; symbol: str
           {d.fundamentos?.length ? <ul className="sub fundamentos">{d.fundamentos.map((f, i) => <li key={i}>{f}</li>)}</ul> : null}
         </li>;
       })}</ul> : <p className="sub">En este corte no se evaluó esta empresa.</p>}
+      {projection && <details className="sub projection-note">
+        <summary>Proyección de la hora siguiente: {projectionText(projection)}</summary>
+        {projection.motivos.length ? <ul className="fundamentos">{projection.motivos.map((f, i) => <li key={i}>{f}</li>)}</ul> : null}
+      </details>}
     </section>
   );
 }
@@ -910,13 +949,16 @@ function Panel({ data, status, loaded }: { data: Cut; status: Status; loaded: st
                 cutStamp={chosenCut}
                 onCut={(t) => { pick(undefined); chooseCut((c) => (c === t ? undefined : t)); }}
                 decisions={(data.dayDecisions || []).filter((d) => d.symbol === symbol)}
+                projections={(data.dayProjections || []).filter((p) => p.symbol === symbol)}
+                summary={data.projectionSummary?.[symbol]}
                 maPeriods={status.maPeriods}
                 trendCfg={status.trend}
                 levelCfg={status.levels}
                 chartHidden={status.chartHidden}
                 context={status.accountContext}
               />
-              {chosenCut && cutStamp === chosenCut && <CutEvidence stamp={cutStamp} symbol={symbol} cut={cache[cutStamp] ?? (cutStamp === loaded ? data : undefined)} close={() => chooseCut(undefined)} />}
+              {chosenCut && cutStamp === chosenCut && <CutEvidence stamp={cutStamp} symbol={symbol} cut={cache[cutStamp] ?? (cutStamp === loaded ? data : undefined)} close={() => chooseCut(undefined)}
+                projection={(data.dayProjections || []).find((p) => p.symbol === symbol && p.stamp === cutStamp.slice(11))} />}
               <div className="sep">
                 <h3>Decisiones del día</h3>
                 <div className="sub">

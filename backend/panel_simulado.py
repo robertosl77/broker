@@ -55,6 +55,9 @@ def resumen_decisiones(decisiones):
              "noticias": _noticias(d.get("proyeccion") or {}),
              # decisión 92: qué propuso el nivel 3 y con qué números lo frenó Python, para verlo en el corte
              "salida": (d.get("proyeccion") or {}).get("salida_prevista"),
+             "corte": d.get("corte"), "recorrido": (d.get("proyeccion") or {}).get("recorrido"),
+             "interprete": (d.get("proyeccion") or {}).get("interprete_nombre"),
+             "motivos": (d.get("proyeccion") or {}).get("motivos"),
              "propuesta": _propuesta(d.get("propuesta_original")),
              "calculos": {k: (d.get("calculos") or {}).get(k) for k in
                           ("neto_esperado", "costo_compra", "costo_venta_previsto", "costo_venta", "delta_minimo")}}

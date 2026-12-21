@@ -1,0 +1,95 @@
+"""Seguimiento de la proyección de la hora siguiente (decisión 121)."""
+
+from backend import seguimiento
+
+Z = "-03:00"
+
+
+def h(hhmm):
+    return f"2026-12-18T{hhmm}:00{Z}"
+
+
+RECORRIDO = [{"hora": h("13:00"), "precio": 1000, "tipo": "CORTE"},
+             {"hora": h("13:20"), "precio": 960, "tipo": "MINIMO"},
+             {"hora": h("14:40"), "precio": 1120, "tipo": "SALIDA"}]
+
+
+def test_tramo_cada_5_minutos_hasta_la_hora_siguiente_interpolando():
+    t = seguimiento.tramo(RECORRIDO, h("13:00"))
+    assert [p["hora"] for p in t][:3] == ["13:00", "13:05", "13:10"] and t[-1]["hora"] == "14:00"
+    assert len(t) == 13
+    assert t[4] == {"hora": "13:20", "precio": 960}
+    assert t[-1]["precio"] == 960 + round(160 * 40 / 80)  # 14:00, a mitad de camino entre 13:20 y 14:40
+
+
+def test_tramo_no_pasa_del_cierre_y_sin_futuro_no_hay_tramo():
+    tarde = [{"hora": h("16:00"), "precio": 1000}, {"hora": h("16:30"), "precio": 1010}]
+    assert seguimiento.tramo(tarde, h("16:00"))[-1]["hora"] == "16:30"
+    assert seguimiento.tramo([{"hora": h("13:00"), "precio": 1000}], h("13:00")) == []
+
+
+def decision(intencion, recorrido=RECORRIDO, simbolo="X"):
+    return {"symbol": simbolo, "intencion": intencion, "corte": h("13:00"), "recorrido": recorrido,
+            "interprete": "mecanico", "direccion": "NEUTRA", "motivos": ["porque sí"]}
+
+
+def test_una_proyeccion_por_empresa_prefiere_la_de_compra():
+    venta = [RECORRIDO[0], {"hora": h("13:30"), "precio": 1050, "tipo": "MAXIMO"}]
+    ps = seguimiento.del_corte([decision("VENTA", venta), decision("COMPRA"), decision("COMPRA", None, "Y")], "2026-12-18 13:00")
+    assert len(ps) == 1 and ps[0]["intencion"] == "COMPRA" and ps[0]["stamp"] == "13:00"
+    assert ps[0]["motivos"] == ["porque sí"] and ps[0]["evaluacion"] is None
+
+
+def precios_hasta(hhmm, valor=1000):
+    n = (int(hhmm[:2]) * 60 + int(hhmm[3:]) - 630) // 5 + 1
+    return [valor] * n
+
+
+def test_evaluacion_parcial_y_completa():
+    p = seguimiento.del_corte([decision("COMPRA")], "2026-12-18 13:00")[0]
+    assert seguimiento.evaluar(p, precios_hasta("13:00")) is None  # todavía no pasó nada
+    parcial = seguimiento.evaluar(p, precios_hasta("13:20"))
+    assert parcial["evaluados"] == 4 and not parcial["completa"] and parcial["direccion_acertada"] is None
+    assert parcial["error_medio_pct"] == round((1 + 2 + 3 + 4) / 4, 2)
+    sube = precios_hasta("13:00") + [1010] * 12
+    completa = seguimiento.evaluar(p, sube)
+    assert completa["completa"] and completa["hasta"] == "14:00"
+    assert completa["direccion_acertada"] is True  # previó 1000 → 1040 y el precio subió a 1010
+    baja = precios_hasta("13:00") + [990] * 12
+    assert seguimiento.evaluar(p, baja)["direccion_acertada"] is False
+
+
+def test_resumen_por_empresa_solo_con_las_completas():
+    ps = seguimiento.del_corte([decision("COMPRA")], "2026-12-18 13:00")
+    _, resumen = seguimiento.actualizar(ps, [{"symbol": "X", "prices": precios_hasta("13:30")}])
+    assert resumen == {}
+    _, resumen = seguimiento.actualizar(ps, [{"symbol": "X", "prices": precios_hasta("14:30")}])
+    assert resumen["X"]["evaluadas"] == 1 and resumen["X"]["error_medio_pct"] > 0
+
+
+def test_la_rueda_guarda_y_evalua_las_proyecciones(db, monkeypatch):
+    from datetime import datetime, time, timedelta
+
+    from backend import settings, simulation, store
+    from backend.store import accounts, sim_cuts, state
+    from backend.worker import ZONE, tick
+
+    store.initialize(db)
+    with db.begin() as c:
+        c.execute(accounts.insert().values(id="acc1", google_sub="acc1", email="a@example.test"))
+    settings.save(db, "acc1", "nivel4.espera_apertura_min", 0, lambda *_: True)
+    monkeypatch.setattr(settings, "values", lambda c, account_id=None, _v=settings.values: {
+        **_v(c, account_id), "nivel2.interprete": "mecanico", "nivel3.proponente": "mecanico"})
+    inicio = datetime(2026, 12, 18, 10, 30, tzinfo=ZONE)
+    with db.begin() as c:
+        simulation.start(c, "acc1", time(13, 0), inicio, day=datetime(2026, 12, 18).date())
+        c.execute(state.insert().values(account_id="acc1", paused=False, revision=0))
+    for k in range(15):  # 13:00 a 14:10 en hora virtual
+        tick(db, inicio + timedelta(minutes=5 * k), "acc1")
+    with db.begin() as c:
+        ultimo = c.execute(sim_cuts.select().order_by(sim_cuts.c.stamp.desc())).mappings().first()["data"]
+    proyecciones = ultimo["dayProjections"]
+    assert proyecciones and {p["stamp"] for p in proyecciones} >= {"13:00"}
+    primera = next(p for p in proyecciones if p["stamp"] == "13:00")
+    assert primera["interprete"] == "mecanico" and primera["motivos"] and primera["evaluacion"]["completa"]
+    assert ultimo["projectionSummary"]

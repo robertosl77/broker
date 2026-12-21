@@ -60,6 +60,9 @@ Lectura: Python erra prácticamente lo mismo que «azar» (solo la volatilidad, 
 
 Con 10 cortes por intérprete es una muestra chica. Claude pone los objetivos más cerca del precio (más prudente) y por eso erra más el recorrido; Python acierta mejor la amplitud. Claude no informa `precio_invalidacion`, así que el proponente Python espera siempre por R2: el nivel 3 no se puede comparar así. `comparar_con_ollama.bat [MODELO] [DIRECCION]` arma esta tabla.
 
+## Seguimiento en la rueda
+Con la decisión 121 cada corte guarda la proyección de la hora siguiente y la compara con la realidad: ver [nivel 2](nivel2.md#seguimiento-de-la-proyección-de-la-hora-siguiente-decisión-121). Sirve para calibrar este motor y los de IA con la misma vara.
+
 ## Problemas habituales
 - «No hay barras suficientes para medir cuánto se mueve la acción»: falta la historia diaria y todavía no hay 13 barras del día.
 - Siempre espera en compras: es la regla R1 de la estrategia. Se cambia en la estrategia (`ratio_beneficio_riesgo_minimo`), no en el intérprete.

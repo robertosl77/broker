@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 import sqlalchemy as sa
 
 from . import central_log as log
-from . import cycle, panel_simulado, settings, strategies
+from . import cycle, panel_simulado, seguimiento, settings, strategies
 from .nivel3.proponente import MOTORES_IA
 from .scenario import snapshot
 from .simulation_inputs import APERTURA, CIERRE
@@ -163,6 +163,9 @@ def store_cut(c, run, now):
     anterior = (c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp == previo))
                 if previo else None) or {}
     vista["dayDecisions"] = anterior.get("dayDecisions", []) + [{**d, "stamp": stamp[11:]} for d in vista["decisions"]]
+    # decisión 121: proyección de la hora siguiente de cada empresa, comparada con la realidad a medida que pasa
+    vista["dayProjections"], vista["projectionSummary"] = seguimiento.actualizar(
+        anterior.get("dayProjections", []) + seguimiento.del_corte(vista["decisions"], stamp), data["assets"])
     c.execute(sim_cuts.update().where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp == stamp).values(data=vista))
     return True
 

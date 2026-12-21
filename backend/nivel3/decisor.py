@@ -100,7 +100,11 @@ def decidir(c, account_id, *, intencion, instrumento, corte, datos, cartera, est
                           "momento": principal.get("momento_objetivo") if principal else None,
                           "incertidumbre": principal.get("incertidumbre") if principal else None,
                           "fundamentos": (principal.get("fundamentos") or [])[:3] if principal else [],
-                          "noticias": solicitud.get("noticias_ref")}
+                          "noticias": solicitud.get("noticias_ref"),
+                          # decisión 121: recorrido previsto, para dibujar la hora siguiente y compararla con la realidad
+                          "recorrido": principal.get("recorrido_temporal") if principal else None,
+                          "interprete_nombre": (proy.get("interprete") or {}).get("nombre"),
+                          "motivos": (principal.get("fundamentos") or [])[:6] if principal else []}
     if proy["estado"] == "ERROR":
         base.update(estado="INTERRUMPIDA", motivo="Falló el nivel 2: " + (proy["motivo"] or ""),
                     incidencia_id=proy.get("incidencia_id"))
