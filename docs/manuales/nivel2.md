@@ -1,6 +1,6 @@
 # Nivel 2 · Proyector de precios
 
-Estado: primera versión con intérprete de prueba (decisiones 63 y 64, issue #52). Todavía no usa Ollama.
+Estado: intérprete de prueba, Ollama y Gemini (decisiones 63–64, 75 y 90); consumo de noticias según decisión 100. Validación del contrato intradiario: #76, I-070 (primera entrega en rama de integración).
 
 ## Qué hace
 Para un instrumento, una intención (COMPRA o VENTA) y un corte: pide las técnicas de la estrategia vigente al nivel 1, interpreta los resultados válidos y devuelve un JSON con el escenario principal y, si hubiera, alternativas sustentadas. Es una caja negra: lo que entra y lo que sale queda en el log central (nivel «2»).
@@ -47,3 +47,9 @@ Qué recibe el modelo: técnicas válidas del nivel 1, las últimas 36 barras de
 Con `ollama` o `gemini`, la consulta incluye el campo `noticias`: el subgrafo de la empresa al corte, armado por Python sin consultar a ninguna IA (ver [noticias](noticias.md#consulta-para-los-niveles-2-y-3)). Las instrucciones piden tratarlas como evidencia, distinguir hechos de rumores y estimaciones, no convertir un impacto indirecto en causa confirmada y citar por id la noticia que influya. La versión del grafo, su huella y la cobertura quedan en el registro del nivel 2 y en la decisión.
 
 Cómo probar: con el grafo cargado y el intérprete en Gemini u Ollama, iniciar una simulación, esperar el primer corte con decisiones y tocar su línea en el gráfico de una empresa. Debe aparecer «Noticias consideradas: N hechos» (o «Sin noticias de la empresa en el grafo»).
+
+## Contrato hacia el nivel 3 — #76
+
+Caso ficticio: corte 11:20 ART, último precio $10,00 (1000 centavos), mínimo proyectado $9,50 a las 12:00. Python acepta el recorrido coherente; si el modelo entrega -1 centavo, hora inválida, fecha posterior o un objetivo de COMPRA superior al mínimo del recorrido, devuelve ERROR y registra SALIDA_INVALIDA. La primera marca debe ser la cotización conocida al corte. No se envían órdenes dependientes y el nivel 4 interrumpe el barrido (I-040). Una proyección PARCIAL puede omitir el objetivo/momento; INDETERMINADO no presenta escenarios. El formato de rango/intervalo aún no se habilitó para el contrato operativo de los proveedores.
+
+Prueba: `python -m pytest -q tests/test_nivel2_contrato.py`. Usa datos ficticios y respuestas simuladas de Ollama y Gemini. Las pruebas con las IA reales requieren configuración del titular; no confundir una proyección aceptada con una orden aprobada. [Relevamiento y pendientes](../fichas/integracion_niveles.md).

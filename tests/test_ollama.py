@@ -38,7 +38,7 @@ def usar_ollama(db, acc, monkeypatch, respuesta):
     return llamadas
 
 
-def escenario(objetivo=10.5, **extra):
+def escenario(objetivo=9.5, **extra):
     """Como responde el modelo: en pesos (1000 centavos = 10 pesos)."""
     return {"id": "p", "principal": True, "direccion": "ALCISTA",
             "recorrido_temporal": [{"hora": CORTE, "precio": 10.0, "tipo": "CORTE"}],
@@ -61,7 +61,7 @@ def test_proyeccion_con_ollama_cumple_el_contrato_y_deja_tiempos(db, acc, monkey
         r = proyectar(c, acc, solicitud(datos(cierres(), ultimo=1000)), day="2026-12-18", mode="simulacion")
         reg = log.query(c, acc, level="2", kind="RESULTADO")[-1]
     assert r["estado"] == "COMPLETO" and r["interprete"]["nombre"] == "ollama"
-    assert r["escenarios"][0]["objetivo_precio"] == 1050 and r["escenarios"][0]["referencias_evidencia"]
+    assert r["escenarios"][0]["objetivo_precio"] == 950 and r["escenarios"][0]["referencias_evidencia"]
     assert reg["detail"]["ollama"]["segundos"] == 1.5
     _, sistema, usuario, esquema = llamadas[0]
     assert "PESOS" in sistema and "Sin objetivo defendible" in sistema  # reglas de Murphy (PR3) incluidas
@@ -164,7 +164,7 @@ def test_las_consultas_a_ollama_se_hacen_antes_de_bloquear_la_base(db, acc, monk
     def chat(config, sistema, usuario, esquema):
         llamadas.append(usuario["instrumento"]["simbolo"])
         p = usuario["ultimo"]["precio"]
-        return ({"estado": "COMPLETO", "motivo": None, "escenarios": [escenario(objetivo=p * 1.01)]},
+        return ({"estado": "COMPLETO", "motivo": None, "escenarios": [escenario(objetivo=p, recorrido_temporal=[{"hora": usuario["corte"], "precio": p, "tipo": "CORTE"}])]},
                 {"modelo": "m", "segundos": 1, "tokens": {}})
     monkeypatch.setattr(ollama_cliente, "chat", chat)
     real = datetime(2026, 12, 18, 13, 0, tzinfo=ZONE)

@@ -30,10 +30,10 @@ def acc(db):
     return "acc1"
 
 
-def nivel2(monkeypatch, direccion="ALCISTA", objetivo=1100, salida=None):
+def nivel2(monkeypatch, direccion="ALCISTA", objetivo=1000, salida=None):
     """objetivo: mínimo (COMPRA) o máximo (VENTA) defendible; salida: el mayor precio del recorrido posterior."""
     def interprete(entrada):
-        return {"estado": "COMPLETO", "motivo": None, "intencion": entrada["intencion"],
+        return {"estado": "PARCIAL" if objetivo is None else "COMPLETO", "motivo": None, "intencion": entrada["intencion"],
                 "horizonte": entrada["horizonte"], "escenarios": [{
                     "id": "principal", "principal": True, "direccion": direccion,
                     "recorrido_temporal": [{"hora": entrada["corte"], "precio": entrada["ultimo"]["precio"], "tipo": "CORTE"},

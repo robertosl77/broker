@@ -80,7 +80,7 @@ def test_modificar_cancela_y_envia_otra_solo_por_el_remanente(ctx, monkeypatch):
 
 
 def test_cancelar_libera_lo_reservado_y_no_envia_nada(ctx, monkeypatch):
-    nivel2(monkeypatch, objetivo=980, salida=970)  # después del mínimo ya no sube: no hay con qué ganar
+    nivel2(monkeypatch, objetivo=970, salida=980)  # el repunte sigue bajo el precio actual: no hay con qué ganar
     with ctx.begin() as c:
         config = cfg(c)
         enviar(c, config)

@@ -83,9 +83,9 @@ def test_fallo_del_interprete_es_error_critico(db, acc, monkeypatch):
 
 
 def test_validador_del_contrato():
-    sol = {"intencion": "COMPRA", "horizonte": "INTRADIA"}
+    sol = {"intencion": "COMPRA", "horizonte": "INTRADIA", "corte": CORTE, "datos": {"ultimo": {"precio": 1000}}}
     punto = {"hora": CORTE, "precio": 1000, "tipo": "CORTE"}
-    esc = {"id": "a", "principal": True, "direccion": "ALCISTA", "recorrido_temporal": [punto], "objetivo_precio": 1200,
+    esc = {"id": "a", "principal": True, "direccion": "ALCISTA", "recorrido_temporal": [punto], "objetivo_precio": 1000,
            "momento_objetivo": None, "incertidumbre": "x", "fundamentos": [], "invalidacion": [], "referencias_evidencia": []}
     ok = {"estado": "COMPLETO", "intencion": "COMPRA", "horizonte": "INTRADIA", "escenarios": [esc]}
     assert contrato.validar_salida(ok, sol) is None

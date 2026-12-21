@@ -20,6 +20,7 @@
 | [Estrategias](fichas/estrategias.md) | ¿Qué precio objetivo proyecta cada estrategia para una empresa y en qué plazo? | Permite comparar interpretaciones del mismo corte. |
 | [Motor de decisiones](fichas/motor_decisiones.md) | ¿Qué hacer con las proyecciones según horizonte, lotes y cartera? | Estudio abierto de decisiones de inversión. |
 | [Proyección](fichas/proyeccion.md) | ¿Qué recorrido se estima y en qué plazo? | Permite comparar las cuatro modalidades y esperar. |
+| [Integración entre niveles](fichas/integracion_niveles.md) | ¿Cada capa recibe y devuelve información consistente al corte? | Contratos, evidencia, continuidad, control y medición de punta a punta. |
 | [Calibración](fichas/calibracion.md) | ¿Qué se anticipó y qué ocurrió? | Permite revisar los criterios del ADI. |
 | [REA](fichas/REA.md) | ¿Qué necesita ver el usuario en la alerta? | Resume el corte y permite pedir el ADI de una empresa. |
 
@@ -104,6 +105,8 @@ El REA también necesita datos de cuenta y ejecuciones verificadas. Una recomend
 | I-067 · 2026-12-21 | Auditar y mejorar calidad semántica, temporal, de cobertura y cadenas de impacto del grafo. | [Noticias](fichas/noticias.md#i-067--auditoría-y-mejora-de-calidad) | Aprobada · prioridad 1 | [Issue #68](https://github.com/robertosl77/broker/issues/68) · Auditar exportación original y código, coordinar #22, #25, #28, #31, #35, #36. |
 | I-068 · 2026-12-21 | Precalcular interpretación por empresa/rubro al actualizar el grafo y entregar contexto compacto al nivel 2, sin inferencia de noticias en cada corte. | [Noticias](fichas/noticias.md#i-068--análisis-precalculado-de-noticias) | Aprobada para prueba · prioridad 2 | [Issue #69](https://github.com/robertosl77/broker/issues/69) · Medir alternativas Gemini/Ollama, definir contrato y coordinar #29; no sustituir decisión 100 sin validación. |
 | I-069 · 2026-12-21 | Medir el aporte incremental del grafo comparando proyecciones emparejadas sin noticias, con subgrafo y con análisis precalculado. | [Calibración](fichas/calibracion.md#i-069--prueba-del-aporte-de-noticias) | Aprobada · prioridad 3 | [Issue #70](https://github.com/robertosl77/broker/issues/70) · Diseñar reproducción al corte y métricas; sin órdenes adicionales. |
+
+| I-070 · 2026-12-21 | Consolidar comunicación N4→N3→N2→N1 y retorno N1→N2→N3→N4/intermediario, validación de contratos, contexto, faltantes, interrupciones y latencia. | [Integración](fichas/integracion_niveles.md) | Aprobada para empezar por #76 · V1 | [#54](https://github.com/robertosl77/broker/issues/54), [#76–#80](fichas/integracion_niveles.md#plan-de-consolidación-autorizado-tareas-y-criterios); cinco hallazgos derivados #71–#75 registrados sin implementar. |
 
 Agregá las ideas nuevas acá aunque todavía no tengan bloque. Conservá su identificador al agruparlas. La prioridad de trabajo se acuerda por separado del horario de los controles.
 
