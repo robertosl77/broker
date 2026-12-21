@@ -325,15 +325,16 @@ Recibís técnicas ya calculadas por Python, la curva de 5 minutos y, si hay, no
   en orden: SOLO los giros (cada mínimo y máximo que esperás), no una grilla de horarios. No repitas el corte.
   Python toma de esos puntos el mejor precio de compra (mínimo) y de venta (máximo): ponelos donde los esperás.
 - Alternativo: otro recorrido solo si la evidencia lo sustenta; normalmente ninguno.
-- Estado: COMPLETO si podés ubicar los giros; la duda va en la confianza, no en el estado. PARCIAL si solo
-  defendés la dirección. INDETERMINADO si la evidencia no alcanza para proyectar.
+- Estado: COMPLETO si proyectás un recorrido (aunque sea con dudas: la duda va en CONFIANZA BAJA).
+  INDETERMINADO si la evidencia no alcanza para proyectar ningún recorrido (regla de la estrategia: sin
+  objetivo defendible, INDETERMINADO; nunca inventes un precio).
 - Invalida: precio que, si se cruza hacia abajo o hacia arriba, invalida el principal (- si no hay).
 - Usa: la evidencia en la que te apoyaste, con los nombres recibidos. Motivo: una frase de hasta 20 palabras.
 - No inventes datos, horarios ni probabilidades. No des órdenes de compra o venta."""
 
 PROMPT_EXPRESS = _REGLAS_EXPRESS + """
 Respondé SOLO estas 7 líneas, reemplazando cada <…> por tu valor (sin los signos < >):
-ESTADO: <COMPLETO|PARCIAL|INDETERMINADO>
+ESTADO: <COMPLETO|INDETERMINADO>
 CONFIANZA: <ALTA|MEDIA|BAJA>
 PRINCIPAL: <ALCISTA|BAJISTA|NEUTRA> <HH:MM> <precio> | <HH:MM> <precio>
 ALTERNATIVO: <- si no hay; si hay, igual que PRINCIPAL>
