@@ -558,3 +558,80 @@ def propuesta_python(entrada):
     escenario = n3.principal(entrada["proyeccion"])
     entrada = {**entrada, "salida_prevista": n3.salida_prevista(escenario)}
     return n3.prueba(entrada)
+
+
+# Análisis de noticias express (I-068, laboratorio). Medición 06 en la PC del titular: el análisis por empresa
+# leía ~5.200 tokens (70 s, porque la lectura en esa placa va a ~75–125 tokens/s) y escribía ~450 (JSON con
+# sangría y la lista completa de IDs). Aquí: un hecho por línea con su impacto, descripciones repetidas
+# referidas al primero, y respuesta en líneas de texto. Mismo contrato de salida que `analizar_contexto`.
+PROMPT_NOTICIAS_EXPRESS = """Interpretá SOLO el contexto noticioso recibido para el ámbito indicado (empresa o rubro).
+No recomiendes operaciones ni proyectes precios. Separá el hecho confirmado del rumor y del impacto estimado.
+Un rubro favorable puede tener una empresa desfavorecida: no extrapoles. Si faltan hechos o el impacto se
+desconoce, INCIERTO (no NEUTRAL). No inventes fuentes, cifras, vigencias ni probabilidades.
+Respondé SOLO estas 7 líneas, reemplazando cada <…> por tu valor (sin los signos < >):
+SIGNO: <FAVORABLE|DESFAVORABLE|NEUTRAL|MIXTO|INCIERTO>
+INTENSIDAD: <BAJA|MEDIA|ALTA|DESCONOCIDA>
+CONFIANZA: <BAJA|MEDIA|ALTA|DESCONOCIDA>
+HORIZONTE: <pocas palabras>
+HECHOS: <hasta 5 IDs de los hechos que más pesan, separados por ;>
+LIMITACIONES: <hasta 2, separadas por ;>
+EXPLICACION: <hasta 2 frases>"""
+
+
+def texto_noticias(ambito, clave, contexto):
+    impactos = {}
+    for i in contexto.get("impactos_estimados") or []:
+        impactos.setdefault(i.get("hecho"), []).append(
+            f"{i.get('sobre')}: {i.get('direccion')} {i.get('intensidad')}, {i.get('duracion')}")
+    lineas = [f"Ámbito: {ambito} {clave} · cobertura {contexto.get('cobertura')}"]
+    rel = [f"{e.get('nombre')} ({e.get('tipo')})" for e in contexto.get("entidades_relacionadas") or []]
+    if rel:
+        lineas.append("Relacionadas: " + "; ".join(rel))
+    vistas = {}
+    lineas.append("Hechos (id | fecha | confirmación | alcance | impacto estimado | descripción):")
+    for h in contexto.get("hechos") or []:
+        desc = str(h.get("descripcion") or "")
+        titulo, _, cuerpo = desc.partition(" — ")
+        cuerpo = cuerpo or titulo
+        if cuerpo in vistas:
+            desc = (titulo + " — " if titulo != cuerpo else "") + f"(misma descripción que {vistas[cuerpo]})"
+        else:
+            vistas[cuerpo] = h.get("id")
+        lineas.append(" | ".join(str(x) for x in (h.get("id"), h.get("fecha_hecho"), h.get("confirmacion"),
+                                                  h.get("alcance"), "; ".join(impactos.get(h.get("id"), [])) or "-",
+                                                  desc)))
+    for lim in contexto.get("limitaciones") or []:
+        lineas.append("Limitación: " + str(lim))
+    return "\n".join(lineas)
+
+
+def analizar_contexto_express(config, ambito, clave, contexto, chat):
+    ids = [h["id"] for h in contexto.get("hechos", [])]
+    limitaciones = list(contexto.get("limitaciones") or [])
+    if not ids:
+        return {"signo": "INCIERTO", "intensidad": "DESCONOCIDA", "confianza": "DESCONOCIDA",
+                "horizonte": "DESCONOCIDO", "explicacion": "No hay evidencia noticiosa.",
+                "hechos": [], "limitaciones": limitaciones}, None
+    crudo, meta = chat(config, PROMPT_NOTICIAS_EXPRESS, texto_noticias(ambito, clave, contexto), None)
+    if not isinstance(crudo, str):
+        raise ValueError("Respuesta de noticias no es texto")
+    campos = {}
+    for linea in crudo.strip().strip("`").splitlines():
+        clave_l, sep, resto = linea.partition(":")
+        if sep:
+            campos[clave_l.strip().upper()] = resto.strip()
+    salida = {"signo": campos.get("SIGNO", "").upper(), "intensidad": campos.get("INTENSIDAD", "").upper(),
+              "confianza": campos.get("CONFIANZA", "").upper(), "horizonte": campos.get("HORIZONTE", ""),
+              "explicacion": campos.get("EXPLICACION") or campos.get("EXPLICACIÓN", ""),
+              "hechos": [x.strip() for x in campos.get("HECHOS", "").split(";") if x.strip().strip("-<>")],
+              "limitaciones": [x.strip() for x in campos.get("LIMITACIONES", "").split(";") if x.strip().strip("-<>")]}
+    for k in ("signo", "intensidad", "confianza"):
+        if salida[k] not in ESQUEMA_NOTICIAS["properties"][k]["enum"]:
+            raise ValueError(f"Valor no admitido: {k}")
+    for k in ("horizonte", "explicacion"):
+        if not salida[k]:
+            raise ValueError(f"Campo no válido: {k}")
+    if not set(salida["hechos"]) <= set(ids) or (salida["signo"] != "INCIERTO" and not salida["hechos"]):
+        raise ValueError("La interpretación no referencia evidencia existente")
+    salida["limitaciones"] = list(dict.fromkeys(limitaciones + salida["limitaciones"]))
+    return salida, meta

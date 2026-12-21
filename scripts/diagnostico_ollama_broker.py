@@ -79,6 +79,10 @@ def summary_news(compact):
             "limitaciones":compact["limitaciones"]}
 
 def fake_response(user, schema, fixture="rebote"):
+    if schema is None and user.startswith("Ámbito:"):
+        ids=[l.split(" | ")[0] for l in user.splitlines() if l.startswith("n")]
+        return ("SIGNO: INCIERTO\nINTENSIDAD: MEDIA\nCONFIANZA: BAJA\nHORIZONTE: corto plazo\n"
+                f"HECHOS: {'; '.join(ids[:3])}\nLIMITACIONES: fixture\nEXPLICACION: Interpretación ficticia.")
     if schema is None:
         r=fake_response(user,{"properties":{"principal":1,"usa":{"items":{"enum":["curva"]}}}},fixture)
         pts=" | ".join(f'{x["h"]} {x["p"]:.2f}' for x in r["principal"]["puntos"])
@@ -297,7 +301,8 @@ def main():
         etiqueta={"empresa":key,"intencion":"NINGUNA","perfil":"analizado","flujo":"preparacion",
                   "repeticion":rep+1}
         try:
-            value,_=lab.analizar_contexto(config,scope,key,contexto,chat_for(etiqueta,"NOTICIAS",records))
+            analizar=lab.analizar_contexto_express if a.flujo=="express" else lab.analizar_contexto
+            value,_=analizar(config,scope,key,contexto,chat_for(etiqueta,"NOTICIAS",records))
             # SOLO fixture: el conocimiento ficticio se declara disponible al corte. No es un backtest histórico.
             cache.guardar(ident,value,corte)
             return value

@@ -264,3 +264,16 @@ class TestExpress(unittest.TestCase):
     def test_invalida_sin_precio_variantes(self):
         b=lab.leer_texto_express("ESTADO: PARCIAL\nPRINCIPAL: BAJISTA 14:10 81.55\nINVALIDA: abajo -> | arriba 81.80\nUSA: curva\nMOTIVO: x",["curva"])
         self.assertEqual((b["invalida_abajo"],b["invalida_arriba"]),(None,81.8))
+    def test_noticias_express(self):
+        ctx={"cobertura":"parcial","hechos":[{"id":"n1","descripcion":"A — igual","fecha_hecho":"2026-12-17","confirmacion":"hecho","alcance":"directo"},
+                                             {"id":"n2","descripcion":"B — igual","fecha_hecho":"2026-12-17","confirmacion":"rumor","alcance":"indirecto"}],
+             "impactos_estimados":[{"hecho":"n1","sobre":"X","direccion":"negativa","intensidad":"media","duracion":"corto plazo"}],
+             "limitaciones":["Cobertura parcial"]}
+        texto=lab.texto_noticias("empresa","X",ctx)
+        self.assertIn("n1 | 2026-12-17 | hecho | directo | X: negativa media, corto plazo | A — igual",texto)
+        self.assertIn("B — (misma descripción que n1)",texto)
+        resp="SIGNO: DESFAVORABLE\nINTENSIDAD: MEDIA\nCONFIANZA: BAJA\nHORIZONTE: corto plazo\nHECHOS: n1\nLIMITACIONES: -\nEXPLICACION: Costos."
+        sal,_=lab.analizar_contexto_express({},"empresa","X",ctx,lambda *a:(resp,{}))
+        self.assertEqual((sal["signo"],sal["hechos"],sal["limitaciones"]),("DESFAVORABLE",["n1"],["Cobertura parcial"]))
+        with self.assertRaises(ValueError):
+            lab.analizar_contexto_express({},"empresa","X",ctx,lambda *a:(resp.replace("n1","n9"),{}))
