@@ -125,9 +125,10 @@ def test_el_interprete_de_prueba_no_lee_noticias(db, acc, monkeypatch):
 
 def test_el_corte_muestra_el_titulo_de_la_noticia_citada():
     from backend.panel_simulado import _con_titulos, _noticias
-    proy = {"fundamentos": ["Media 20 arriba", "n2 sugiere suba", "n9 sin título"],
+    proy = {"fundamentos": ["Media 20 arriba", "n2 sugiere suba", "n9 sin título", "recesión técnica (n12)."],
             "noticias": {"titulos": {"n2": "Nueva tarifa"}, "hechos": 2, "cobertura": "parcial", "version_grafo": 3}}
-    assert _con_titulos(proy) == ["Media 20 arriba", "«Nueva tarifa» sugiere suba", "n9 sin título"]
+    # una cita entre paréntesis a una noticia que no se envió se quita (no le dice nada al usuario)
+    assert _con_titulos(proy) == ["Media 20 arriba", "«Nueva tarifa» sugiere suba", "n9 sin título", "recesión técnica."]
     assert _noticias(proy) == {"hechos": 2, "cobertura": "parcial", "version": 3}
 
 

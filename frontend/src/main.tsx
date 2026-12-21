@@ -31,6 +31,7 @@ type Order = {
   qty?: number;
   filled?: number;
   pair?: number | null;
+  replaces?: string | null;  // hora de la orden que esta reemplaza (decisión 106)
 };
 type Decision = {
   salida?: number | null;
@@ -77,6 +78,7 @@ const isPending = (o: Order) => (o.state ? o.state === "PENDIENTE" || o.state ==
 const orderState = (o: Order) =>
   o.state === "PARCIAL" ? "Parcial " + o.filled + " de " + o.qty
   : o.state === "VENCIDA" ? "Vencida"
+  : o.state === "CANCELADA" ? "Cancelada" + (o.filled ? " (" + o.filled + " de " + o.qty + ")" : "")
   : o.fill ? "Ejecutada" : "Pendiente";
 const orderKey = (o: Order) => o.at + o.side + o.lot + o.symbol;
 // Una decisión del nivel 3 en palabras, con su símbolo y color para el gráfico.
@@ -85,6 +87,10 @@ function decisionLabel(d: Decision) {
   if (d.estado === "NO_EVALUABLE") return { glyph: "?", tone: "muted", text: "No evaluable" };
   if (d.accion === "COMPRAR") return { glyph: "C", tone: "buy", text: "Compra enviada" + (d.limite ? " a " + money(d.limite) : "") };
   if (d.accion === "VENDER") return { glyph: "V", tone: "sell", text: "Venta enviada" + (d.limite ? " a " + money(d.limite) : "") };
+  // decisión 106: revisión de una orden pendiente
+  if (d.accion === "MODIFICAR") return { glyph: d.intencion === "VENTA" ? "V" : "C", tone: d.intencion === "VENTA" ? "sell" : "buy", text: "Orden cambiada" + (d.limite ? " a " + money(d.limite) : "") };
+  if (d.accion === "CANCELAR") return { glyph: "E", tone: "wait", text: "Orden cancelada" };
+  if (d.accion === "MANTENER") return { glyph: "E", tone: "wait", text: "Orden mantenida" };
   return { glyph: "E", tone: "wait", text: "Esperar" + (d.veto ? " (" + d.veto.toLowerCase().replace(/_/g, " ") + ")" : "") };
 }
 const DECISION_RANK = ["!", "C", "V", "E", "?"];
@@ -236,7 +242,7 @@ function IconLegend() {
       <div><Marker o={ej("Compra","Programada","EJECUTADA","x")}/> Compra programada (cuadrada)</div>
       <div><Marker o={ej("Venta","Programada","EJECUTADA","x")}/> Venta (azul); el número es el lote</div>
       <div><Marker o={ej("Compra","Programada","PENDIENTE",null)}/> Enviada, todavía sin ejecutar (borde); al ejecutarse se rellena</div>
-      <div><Marker o={ej("Compra","Programada","VENCIDA",null)}/> Vencida sin ejecutar (tachada)</div>
+      <div><Marker o={ej("Compra","Programada","VENCIDA",null)}/> Vencida o cancelada sin ejecutar (tachada)</div>
       <div><svg width="34" height="16" className="fill-link buy"><polyline fill="none" points="4,1 4,12 26,12"/><circle cx="28" cy="12" r="3.5"/></svg> Línea en ángulo: de la marca (corte en que se envió) al punto donde se ejecutó, a su precio y su hora; si IOL la ejecutó en partes, un punto por parte</div>
       <div><span className="legend-glyph">C V E ? !</span> Arriba de cada corte: compra, venta, esperar, no evaluable, interrumpido</div>
     </div>
@@ -529,20 +535,20 @@ function CutEvidence({ stamp, symbol, cut, close }: { stamp: string; symbol: str
   return (
     <section className={"cut-note" + (cut ? "" : " loading")} aria-label={"Corte de las " + stamp.slice(11)} aria-busy={!cut}>
       <div className="cut-note-head"><span><b>Corte de las {stamp.slice(11)}</b> {!cut && <Spinner/>}</span><button type="button" className="btn-ghost" onClick={close}>Cerrar</button></div>
-      {!shown ? <p className="sub">Cargando el corte…</p> : decisions.length ? <ul>{decisions.map((d) => {
+      {!shown ? <p className="sub">Cargando el corte…</p> : decisions.length ? <ul>{decisions.map((d, i) => {
         const l = decisionLabel(d);
         // solo una hora real (el modelo a veces devuelve texto en lugar de hora)
         const when = d.momento && /T\d\d:\d\d/.test(d.momento) ? d.momento.slice(11, 16) : (d.momento && /^\d\d:\d\d/.test(d.momento) ? d.momento.slice(0, 5) : null);
         const k = d.calculos || {};
         const costos = (k.costo_compra ?? 0) + (k.costo_venta_previsto ?? k.costo_venta ?? 0);
         const frenada = d.veto && d.propuesta;
-        return <li key={d.intencion}>
+        return <li key={d.intencion + i}>
           <div className="cut-line-head"><b className={"decision-text " + l.tone}>{d.intencion === "VENTA" ? "Venta" : "Compra"} · {l.text}</b>
             {d.estimado != null ? <span className="chip" title={d.intencion === "VENTA" ? "Máximo que el nivel 2 considera defendible para vender" : "Mínimo que el nivel 2 considera defendible para comprar"}>
-              Nivel 2 estima <b>{money(d.estimado)}</b>{when ? " hacia las " + when : ""}{d.direccion ? " · " + d.direccion.toLowerCase() : ""}{d.incertidumbre ? " · incertidumbre " + d.incertidumbre.toLowerCase() : ""}</span>
+              Nivel 2 estima <b>{money(d.estimado)}</b>{when ? " hacia las " + when : ""}{d.direccion ? " · " + d.direccion.toLowerCase() : ""}{d.incertidumbre ? " · incertidumbre " + d.incertidumbre.toLowerCase().split(/[,;(]/)[0].trim() : ""}</span>
               : <span className="chip">Nivel 2 sin valor estimado</span>}</div>
           {frenada && <div className="veto-box">
-            <div>Propuesta del nivel 3: {d.propuesta!.accion === "COMPRAR" ? "compra" : "venta"} {(d.propuesta!.modalidad || "").toLowerCase()}{d.propuesta!.precio != null ? " a " + money(d.propuesta!.precio) : ""}.</div>
+            <div>Propuesta del nivel 3: {d.propuesta!.accion === "MODIFICAR" ? "cambiar la orden a" : d.propuesta!.accion === "COMPRAR" ? "compra" : "venta"} {(d.propuesta!.modalidad || "").toLowerCase()}{d.propuesta!.precio != null ? " a " + money(d.propuesta!.precio) : ""}.</div>
             <div><b>Python la frenó:</b> {d.motivo}</div>
             {k.neto_esperado != null && <div className="sub">Ganancia neta esperada <b className={k.neto_esperado < 0 ? "neg" : ""}>{money(k.neto_esperado)}</b>
               {d.salida != null ? " · sube hasta " + money(d.salida) : ""}{costos ? " · costos " + money(costos) : ""}{k.delta_minimo != null ? " · mínimo exigido " + money(k.delta_minimo) : ""}</div>}
@@ -636,7 +642,7 @@ function Panel({ data, status, loaded }: { data: Cut; status: Status; loaded: st
                 data.assets.find((x) => x.symbol === o.symbol)?.kind +
                 " · "
               : ""}
-            {o.side} {o.kind.toLowerCase()}{hasTarget(o) ? " · " + money(o.target) : ""}
+            {o.side} {o.kind.toLowerCase()}{hasTarget(o) ? " · " + money(o.target) : ""}{o.replaces ? " · reemplaza la de las " + o.replaces : ""}
           </span>
           <span className={"state " + (o.fill ? "pos" : isPending(o) ? "warn" : "sub")}>
             {orderState(o)}
@@ -995,6 +1001,10 @@ function ConnectionsManager({context, refresh}:{context:string;refresh:()=>Promi
     finally {setBusy(false);}
   }
   const statuses:Record<string,string>={pending:"Pendiente de primera consulta",ok:"Disponible",quota:"Cuota agotada / límite",credentials:"Credencial inválida",network:"Sin conexión",error:"Error"};
+  // decisión 107: con varias claves, la que está en espera dice hasta cuándo
+  const statusText=(row:AIConnection)=>row.retry_at*1000>Date.now()&&(row.status==="quota"||row.status==="credentials")
+    ?(row.status==="quota"?"Sin cuota":"Clave rechazada")+" · se vuelve a usar a las "+new Date(row.retry_at*1000).toLocaleTimeString("es-AR",{timeZone:"America/Argentina/Buenos_Aires",hour:"2-digit",minute:"2-digit",hour12:false})
+    :statuses[row.status]||row.status;
   const saved=rows.find(r=>r.id===form?.id);
   const locked=busy||searching;
   const needsCatalog=!!form&&(!saved||saved.provider!==form.provider||!!form.key);
@@ -1002,14 +1012,15 @@ function ConnectionsManager({context, refresh}:{context:string;refresh:()=>Promi
     {!form&&message&&<p role="alert" className="warn">{message}</p>}
     {!loaded&&<Spinner label="Cargando configuración…"/>}
     {loaded&&!rows.length&&!form&&<button type="button" onClick={()=>setForm({provider:Object.keys(providers)[0],model:"",key:"",revision:0})}>Configurar conexión de IA</button>}
-    {rows.length>1&&<p role="status" className="warn">Hay conexiones de una versión anterior. Eliminá las que no uses hasta dejar una sola.</p>}
-    {!form&&rows.map(row=><article className="ai-connection" key={row.id}>
-      <div className="ai-connection-info"><b>{providers[row.provider]?.label||row.provider}</b><small>{row.model}</small><small className={"ai-connection-status "+row.status}>{statuses[row.status]||row.status}</small></div>
-      <div className="ai-connection-actions">{rows.length===1&&<button disabled={locked} type="button" onClick={()=>edit(row)}>Cambiar configuración</button>}<button disabled={locked} type="button" className="ai-danger" onClick={()=>setRemove(row.id)}>Eliminar</button></div>
+    {!form&&rows.map((row,i)=><article className="ai-connection" key={row.id}>
+      <div className="ai-connection-info"><b>{rows.length>1?"Clave "+(i+1)+" · ":""}{providers[row.provider]?.label||row.provider}</b><small>{row.model}</small><small className={"ai-connection-status "+row.status}>{statusText(row)}</small></div>
+      <div className="ai-connection-actions"><button disabled={locked} type="button" onClick={()=>edit(row)}>Cambiar</button><button disabled={locked} type="button" className="ai-danger" onClick={()=>setRemove(row.id)}>Eliminar</button></div>
       {remove===row.id&&<div className="ai-delete" role="alert"><span>¿Eliminar este proveedor?</span><button type="button" onClick={()=>setRemove(undefined)}>Cancelar</button><button type="button" className="ai-danger" disabled={locked} onClick={()=>void erase(row)}>Confirmar</button></div>}
     </article>)}
+    {loaded&&rows.length>0&&!form&&<div className="ai-add"><button type="button" disabled={locked} onClick={()=>{setModels([]);setMessage("");setForm({provider:rows[0].provider,model:"",key:"",revision:0});}}>+ Agregar otra clave</button>
+      <span className="sub">Se usan en orden. Si una se queda sin cuota, Broker sigue con la siguiente.</span></div>}
     {form&&<form className="ai-form" onSubmit={e=>{e.preventDefault();void save(form);}}>
-      <h4>{saved?"Cambiar conexión de IA":"Configurar conexión de IA"}</h4>
+      <h4>{saved?"Cambiar conexión de IA":rows.length?"Agregar otra clave":"Configurar conexión de IA"}</h4>
       <div className="ai-form-grid">
         <label>Proveedor<select value={form.provider} disabled={locked} onChange={e=>{setModels([]);setMessage("");setForm({...form,provider:e.target.value,model:"",key:""});}}>{Object.entries(providers).map(([id,p])=><option key={id} value={id}>{p.label}</option>)}</select></label>
         <label>API key<input type="password" disabled={locked} required={!saved||saved.provider!==form.provider} autoComplete="new-password" value={form.key} placeholder={saved?.provider===form.provider?"Conservar clave guardada":"Ingresá la clave del proveedor"} onChange={e=>{setModels([]);setMessage("");setForm({...form,key:e.target.value,model:""});}}/></label>
@@ -1023,7 +1034,7 @@ function ConnectionsManager({context, refresh}:{context:string;refresh:()=>Promi
         <button type="button" disabled={locked||(!form.key.trim()&&saved?.provider!==form.provider)} onClick={()=>void searchModels()}>{searching?"Buscando…":models.length?"Actualizar modelos":"Buscar modelos"}</button>
       </div>
       {message&&<p role="alert" className="ai-error">{message}</p>}
-      <p className="sub">La clave se guarda cifrada. Una clave de otro proyecto de Google trae su propia cuota: las búsquedas fallidas se reintentan al guardarla.</p>
+      <p className="sub">La clave se guarda cifrada. Una clave de otro proyecto de Google trae su propia cuota.</p>
       <div className="ai-form-actions"><button type="button" disabled={locked} onClick={()=>{setForm(undefined);setModels([]);setMessage("");}}>Cancelar</button><button className="ai-primary" disabled={locked||!form.model||(needsCatalog&&!models.some(m=>m.id===form.model))} type="submit">{busy?"Guardando…":"Guardar"}</button></div>
     </form>}
   </section>;

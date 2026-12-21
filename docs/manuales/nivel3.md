@@ -16,7 +16,7 @@ El objetivo del nivel 2 es el mínimo defendible para COMPRA y el máximo para V
 ## Estados
 | Estado | Significa |
 |---|---|
-| DECIDIDA | Hubo evaluación. Acción final COMPRAR, VENDER o ESPERAR (la espera fundada también es una decisión). |
+| DECIDIDA | Hubo evaluación. Acción final COMPRAR, VENDER o ESPERAR (la espera fundada también es una decisión). Al revisar una orden pendiente: MANTENER, MODIFICAR o CANCELAR (decisión 106). |
 | NO_EVALUABLE | No se pudo evaluar: evidencia insuficiente, el nivel 2 no entregó objetivo o el horizonte no está habilitado. |
 | INTERRUMPIDA | Falló el nivel 2 o el proponente. Incidencia crítica; el corte se detiene. |
 
@@ -28,9 +28,10 @@ Validación de una propuesta: APROBADA, AJUSTADA (se redujo la cantidad al máxi
 3. Saldo disponible para la compra y sus costos.
 4. Ganancia de la operación (decisión 101). La compra no se frena por ganancia: busca el precio más bajo que prevé el nivel 2; el neto esperado contra la salida prevista queda solo como dato. Al vender: precio menos el costo del lote, menos los costos de venta, tiene que llegar a «Ganancia mínima por operación» (preferencia del usuario, en pesos por acción) por cada acción, o al delta de la estrategia si es mayor; si no, se espera.
 5. Lote existente para vender.
+6. Revisión de una orden pendiente (decisión 106): un cambio se prevalida con estos mismos controles antes de cancelar la orden; si no pasa, la orden sigue como estaba. La orden nueva es solo por lo que quedaba sin ejecutar.
 
 ## Cómo probar
-1. Ejecutar `python3 -m pytest -q tests/test_nivel3.py tests/test_nivel3_ollama.py tests/test_settings.py`.
+1. Ejecutar `python3 -m pytest -q tests/test_nivel3.py tests/test_nivel3_ollama.py tests/test_revision.py tests/test_settings.py`.
 2. Iniciar sesión como dueño y abrir «Parámetros › Inteligencia local (Ollama)».
 3. Elegir `ollama` o `gemini` en «Intérprete del nivel 2» y en «Quién propone en el nivel 3». Ollama necesita el modelo definido; Gemini, la conexión de IA activa en Parámetros › Sistema › Inteligencia artificial.
 4. Iniciar una simulación y mirar la consola donde corre Broker: «IA: corte HH:MM preparado, N consultas» cuenta las del nivel 2 y las del nivel 3.

@@ -513,10 +513,13 @@ def test_single_news_provider_permissions_and_private_graph(
     assert api.post("/api/news/refresh").status_code == 403
     account = login(api)
     assert api.post("/api/news/connections", json=body).status_code == 200
-    assert api.post("/api/news/connections", json=body).status_code == 400
+    # decisión 107: el dueño puede cargar otra clave (antes, I-062, solo una)
+    assert api.post("/api/news/connections", json=body).status_code == 200
     with db.connect() as c:
         encrypted = c.scalars(sa.select(news_connections.c.secret)).all()
-        assert len(encrypted) == 1 and secret not in encrypted[0]
+        assert len(encrypted) == 2 and all(secret not in e for e in encrypted)
+    segunda = api.get("/api/news/connections").json()["connections"][1]
+    assert api.post("/api/news/connections/delete", json={"id": segunda["id"], "revision": segunda["revision"]}).status_code == 200
     calls = []
     progress_seen = []
     active_account = account

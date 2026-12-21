@@ -152,11 +152,11 @@ def test_ciclo_de_punta_a_punta_una_compra_por_corte_y_empresa(ctx, monkeypatch)
     assert all(d["accion"] == "COMPRAR" for d in out) and len(out) == len(simbolos)
     assert sorted(o["symbol"] for o in ordenes) == sorted(simbolos) and all(o["qty"] == 1 for o in ordenes)  # una por empresa
     assert len(ordenes2) >= len(ordenes)
-    # con la compra anterior ya ejecutada o pendiente, no se repite la compra del mismo instrumento pendiente
+    # decisión 106: la compra pendiente se revisa (acá el nivel 2 prevé lo mismo: se mantiene) y no se emite otra
     pendientes = {o["symbol"] for o in ordenes2 if o["state"] in ("PENDIENTE", "PARCIAL")}
     for d in out2:
         if d["instrumento"] in pendientes and d["intencion"] == "COMPRA":
-            assert d["accion"] == "ESPERAR" and d["vetos"][0]["codigo"] == "ORDEN_PENDIENTE"
+            assert d["accion"] == "MANTENER" and d["revision"]["id"] and not d.get("orden_id")
 
 
 def costos_venta(c):

@@ -80,10 +80,32 @@ def platform(c, lock=False):
     return c.execute(query).mappings().one()
 
 
+# Decisión 107 (reemplaza a I-062 en este punto): el dueño puede cargar varias claves; se usan en orden y,
+# cuando una se queda sin cuota o es rechazada, se sigue con la siguiente hasta que la primera se renueve.
+# Las esperas que detectan los niveles 2 y 3 (consultas a Gemini dentro del corte) se guardan en memoria del
+# proceso, porque no pueden escribir en la base mientras el corte la tiene tomada.
+ENFRIAMIENTO = {}  # id de conexión → (hasta, epoch s; estado; detalle)
+
+
 def candidates(c):
-    rows = c.execute(news_connections.select()).mappings().all()
-    # No se selecciona ni se prueba automáticamente un respaldo antiguo.
-    return rows if len(rows) == 1 and rows[0]["active"] else []
+    rows = c.execute(news_connections.select().order_by(
+        news_connections.c.priority, news_connections.c.id)).mappings().all()
+    return [r for r in rows if r["active"]]
+
+
+def retry_at(row):
+    """Hasta cuándo (epoch s) una conexión está en espera: lo guardado en la base o lo visto en memoria."""
+    memoria = ENFRIAMIENTO.get(row["id"])
+    return max(row["retry_at"], memoria[0] if memoria else 0)
+
+
+def usable(rows, now_s=None):
+    now_s = int(time.time()) if now_s is None else now_s
+    return [r for r in rows if retry_at(r) <= now_s]
+
+
+def cool_down(identifier, seconds, status, detail):
+    ENFRIAMIENTO[identifier] = (int(time.time()) + seconds, status, detail[:200])
 
 
 def configured(c):
@@ -308,14 +330,15 @@ def list_connections(c):
             news_connections.c.priority, news_connections.c.id
         )
     ).mappings()
-    return [
-        {
-            k: v
-            for k, v in row.items()
-            if k not in {"secret", "name", "priority", "active"}
-        }
-        for row in rows
-    ]
+    now_s = int(time.time())
+    out = []
+    for row in rows:
+        item = {k: v for k, v in row.items() if k not in {"secret", "name", "priority", "active"}}
+        memoria = ENFRIAMIENTO.get(row["id"])
+        if memoria and memoria[0] > max(now_s, row["retry_at"]):
+            item.update(retry_at=memoria[0], status=memoria[1], detail=memoria[2])
+        out.append(item)
+    return out
 
 
 def saved_key(c, identifier, provider):
@@ -360,11 +383,6 @@ def save_connection(db, account, data, key):
         )
         if identifier and (not old or old["revision"] != revision):
             raise LookupError()
-        if (
-            not old
-            and c.scalar(sa.select(sa.func.count()).select_from(news_connections)) >= 1
-        ):
-            raise ValueError()
         if not old and not key:
             raise ValueError()
         if old and old["provider"] != data["provider"] and not key:
@@ -379,7 +397,8 @@ def save_connection(db, account, data, key):
         values = dict(
             data,
             name=PROVIDERS[data["provider"]]["label"],
-            priority=1,
+            # orden de uso: la nueva va al final (decisión 107)
+            priority=old["priority"] if old else (c.scalar(sa.select(sa.func.max(news_connections.c.priority))) or 0) + 1,
             active=True,
             secret=secret,
             status="pending",
@@ -395,6 +414,8 @@ def save_connection(db, account, data, key):
             )
         else:
             c.execute(news_connections.insert().values(id=uuid.uuid4().hex, **values))
+        if old:
+            ENFRIAMIENTO.pop(identifier, None)
         if key:
             # Clave nueva (por ejemplo de otro proyecto con cuota propia): las ventanas que
             # fallaron con la anterior se reintentan ya, sin esperar su hora (decisión 99).
@@ -762,7 +783,7 @@ def refresh(db, account, now, slot=None):
     result = None
     failures = []
     for row in rows:
-        if row["retry_at"] > int(time.time()):
+        if retry_at(row) > int(time.time()):
             failures.append(
                 f"{PROVIDERS[row['provider']]['label']}: en espera de recuperación."
             )
@@ -862,8 +883,8 @@ def execute_research(db, account, now, flow, active_scopes=None, priority=()):
     claim = uuid.uuid4().hex
     with exclusive(db, account) as (c, _):
         current = platform(c, lock=True)
-        rows = candidates(c)
-        if not rows or rows[0]["retry_at"] > epoch // 1000:
+        rows = usable(candidates(c), epoch // 1000)  # la primera clave que no esté en espera (decisión 107)
+        if not rows:
             return False
         if current["status"] == "running" and epoch - current["at"] < LEASE_MS:
             return False

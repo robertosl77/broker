@@ -246,12 +246,17 @@ def _precalcular_nivel3(db, cache, solicitud, config, estrategia, stamp, run_id)
     simbolo, intencion = solicitud["instrumento"]["simbolo"], solicitud["intencion"]
     with db.connect() as c:
         cartera = simulado.cartera(c, run_id, simbolo, config, mercado_abierto(stamp))
-    if intencion == "VENTA" and not cartera["lotes"]:
-        return  # el lote saldría de una compra que se ejecute en el corte: se decide en el momento
-    entrada = decisor.entrada_proponente(intencion, solicitud["instrumento"], solicitud["corte"], solicitud["datos"],
-                                         salida, cartera, estrategia, config)
-    propuesta, error = decisor.proponer(config["nivel3.proponente"], entrada)
-    cache[decisor.clave(simbolo, intencion, solicitud["corte"])] = (decisor.firma(cartera), propuesta, error)
+    lado = "COMPRA" if intencion == "COMPRA" else "VENTA"
+    # decisión 106: cada orden pendiente de ese lado se revisa con su propia consulta, igual que en el corte
+    revisiones = [o for o in cartera["ordenes_pendientes"] if o["lado"] == lado]
+    nueva = bool(cartera["lotes"]) if intencion == "VENTA" else not revisiones
+    # una venta nueva sin lotes libres saldría de una compra que se ejecute en el corte: se decide en el momento
+    for revision in revisiones + ([None] if nueva else []):
+        entrada = decisor.entrada_proponente(intencion, solicitud["instrumento"], solicitud["corte"], solicitud["datos"],
+                                             salida, cartera, estrategia, config, revision)
+        propuesta, error = decisor.proponer(config["nivel3.proponente"], entrada)
+        rid = revision["id"] if revision else None
+        cache[decisor.clave(simbolo, intencion, solicitud["corte"], rid)] = (decisor.firma(cartera, revision), propuesta, error)
 
 
 def cortes_omitidos(previo, stamp):

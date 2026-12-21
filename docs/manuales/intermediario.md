@@ -7,7 +7,7 @@ Propósito: reemplazar al intermediario real (IOL) en la simulación para ver c�
 
 ## Cómo funciona (corte a corte)
 1. Se ejecuta lo que el mercado permitió desde el corte anterior.
-2. Ventas primero (si hay unidades libres), compras después, una por empresa y por corte.
+2. Ventas primero, compras después. En cada lado primero se revisa cada orden pendiente de la empresa (mantener, cambiar o cancelar, decisión 106) y después se evalúa una operación nueva: venta si hay lotes libres; compra si no había una compra pendiente.
 3. Cada orden enviada queda PENDIENTE; se ejecuta desde la barra siguiente (inmediata al precio de esa barra; programada solo si el precio alcanza el límite, y siempre a su precio límite: decisión 105), por partes si el volumen no alcanza.
 4. Al cierre lo pendiente vence y se libera lo reservado.
 
@@ -19,6 +19,6 @@ Compra programada de 10 a 990 con barras 1000, 1000, 990: queda pendiente hasta 
 
 ## Problemas habituales
 - Una compra no se envía: puede haber una compra pendiente del mismo instrumento (ORDEN_PENDIENTE) o saldo insuficiente.
-- No hay stop, reemplazo ni cancelación todavía (I-029).
+- Cancelación: se confirma en el acto, libera lo reservado y deja la orden en CANCELADA. Reemplazo: orden nueva por lo que quedaba sin ejecutar, vinculada a la cancelada (decisión 106). No hay stop todavía.
 
-Tests: `tests/test_intermediario.py`.
+Tests: `tests/test_intermediario.py`, `tests/test_revision.py`.
