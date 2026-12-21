@@ -27,6 +27,7 @@ def args():
     p.add_argument("--dia", default="2026-12-18")
     p.add_argument("--perfil", choices=["completo", "resumen", "analizado", "sin-noticias", "todos"], default="todos")
     p.add_argument("--flujo", choices=["actual","comun","comun-filtro","comun-breve","express","todos"], default="actual")
+    p.add_argument("--formato-express", choices=["texto","json"], default="texto", help="Salida del flujo express")
     p.add_argument("--paralelo", type=int, choices=[1,2], default=1, help="Consultas de empresas concurrentes; el servidor puede encolarlas")
     p.add_argument("--fixture", choices=["rebote","sin-rebote"], default="rebote", help="Solo inventario; escenario sintético para verificar filtro")
     p.add_argument("--hechos", type=int, default=23, choices=range(0, 24), metavar="0..23")
@@ -78,6 +79,11 @@ def summary_news(compact):
             "limitaciones":compact["limitaciones"]}
 
 def fake_response(user, schema, fixture="rebote"):
+    if schema is None:
+        r=fake_response(user,{"properties":{"principal":1,"usa":{"items":{"enum":["curva"]}}}},fixture)
+        pts=" | ".join(f'{x["h"]} {x["p"]:.2f}' for x in r["principal"]["puntos"])
+        return (f'ESTADO: {r["estado"]}\nCONFIANZA: {r["confianza"]}\nPRINCIPAL: {r["principal"]["direccion"]} {pts}\n'
+                f'INVALIDA: abajo {r["invalida_abajo"]:.2f} | arriba -\nUSA: curva\nMOTIVO: {r["motivo"]}')
     if "principal" in schema["properties"]:
         # express: el usuario es texto; se toma el último precio de la primera línea
         ultimo=float(user.splitlines()[0].rsplit(" ",1)[1]); corte=user.splitlines()[0].split("corte ")[1][:5]
@@ -212,15 +218,16 @@ def main():
                            "limitaciones, y citá únicamente IDs de hechos disponibles. No sumes signos "
                            "mecánicamente ni trates incertidumbre como neutralidad.")
             serial=user if isinstance(user,str) else json.dumps(user,ensure_ascii=False)
-            body={"model":a.modelo,"stream":False,"format":schema,"think":False,
+            body={"model":a.modelo,"stream":False,"think":False,
                   "options":{"temperature":0,"num_ctx":a.contexto},
                   "messages":[{"role":"system","content":system},{"role":"user","content":serial}]}
+            if schema is not None: body["format"]=schema
             if a.keep_alive is not None: body["keep_alive"]=a.keep_alive
             if a.num_predict is not None: body["options"]["num_predict"]=a.num_predict
             rec={**label,"nivel":level,"modelo":a.modelo,"contexto":a.contexto,
                  "bytes_sistema":len(system.encode()),"bytes_usuario":len(serial.encode()),
                  "bytes_noticias":len(json.dumps(user["noticias"],ensure_ascii=False).encode()) if isinstance(user,dict) and "noticias" in user else 0,
-                 "bytes_esquema":len(json.dumps(schema,ensure_ascii=False).encode()),
+                 "bytes_esquema":len(json.dumps(schema,ensure_ascii=False).encode()) if schema is not None else 0,
                  "inventario":a.inventario}
             records.append(rec)
             if a.inventario:
@@ -243,7 +250,7 @@ def main():
                 rec["thinking_chars"]=len(response["message"].get("thinking") or "")
                 if "</think>" in text: text=text.rsplit("</think>",1)[1]
                 if response.get("done_reason")=="length": raise CorteParcial("Respuesta truncada",text)
-                result=json.loads(text)
+                result=text if schema is None else json.loads(text)
                 rec["estado"]="JSON_OK"
                 rec["salida_ia"]=deepcopy(result)
                 return result,{"modelo":a.modelo,"segundos":round(time.monotonic()-start,3)}
@@ -356,7 +363,7 @@ def main():
                     proy=n2.ollama(e,chat=chat_for({**label,"intencion":intent},"N2",records))
                     evaluar_n3(intent,proy)
             elif flow=="express":
-                proys=lab.proyeccion_express(entrada,chat_for({**label,"intencion":"AMBAS"},"N2_EXPRESS",records))
+                proys=lab.proyeccion_express(entrada,chat_for({**label,"intencion":"AMBAS"},"N2_EXPRESS",records),a.formato_express)
                 for intent in intentions: evaluar_n3(intent,proys[intent])
             else:
                 breve=flow=="comun-breve"

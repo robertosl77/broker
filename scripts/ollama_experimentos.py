@@ -318,18 +318,30 @@ def esquema_express(evidencias):
                      "usa", "motivo"]}
 
 
-PROMPT_EXPRESS = """Proyectás el precio de UNA acción argentina desde el corte hasta el cierre (16:30, Buenos Aires).
+_REGLAS_EXPRESS = """Proyectás el precio de UNA acción argentina desde el corte hasta el cierre (16:30, Buenos Aires).
 Recibís técnicas ya calculadas por Python, la curva de 5 minutos y, si hay, noticias ya analizadas.
 - Precios en PESOS, misma escala que el último precio.
-- principal: dirección y puntos FUTUROS (h = HH:MM después del corte y hasta 16:30, p = precio), en orden,
-  solo los giros que esperás (cada mínimo y máximo relevante). No repitas el corte. Python calcula de esos
-  puntos el mejor precio de compra (mínimo) y de venta (máximo): ponelos donde de verdad los esperás.
-- alternativos: otro recorrido solo si la evidencia lo sustenta (normalmente ninguno: lista vacía).
-- estado: COMPLETO si los giros son defendibles; PARCIAL si la dirección sí pero los precios no;
-  INDETERMINADO si la evidencia no alcanza para proyectar (Python ignora el principal).
-- invalida_abajo / invalida_arriba: precio que, si se cruza, invalida el principal (null si no hay).
-- usa: la evidencia en la que te apoyaste. motivo: una frase de hasta 20 palabras, en castellano simple.
-- No inventes datos, horarios ni probabilidades. No des órdenes de compra o venta.
+- Recorrido principal: dirección y como máximo 5 puntos FUTUROS (HH:MM después del corte y hasta 16:30, precio),
+  en orden: SOLO los giros (cada mínimo y máximo que esperás), no una grilla de horarios. No repitas el corte.
+  Python toma de esos puntos el mejor precio de compra (mínimo) y de venta (máximo): ponelos donde los esperás.
+- Alternativo: otro recorrido solo si la evidencia lo sustenta; normalmente ninguno.
+- Estado: COMPLETO si podés ubicar los giros; la duda va en la confianza, no en el estado. PARCIAL si solo
+  defendés la dirección. INDETERMINADO si la evidencia no alcanza para proyectar.
+- Invalida: precio que, si se cruza hacia abajo o hacia arriba, invalida el principal (- si no hay).
+- Usa: la evidencia en la que te apoyaste, con los nombres recibidos. Motivo: una frase de hasta 20 palabras.
+- No inventes datos, horarios ni probabilidades. No des órdenes de compra o venta."""
+
+PROMPT_EXPRESS = _REGLAS_EXPRESS + """
+Respondé SOLO estas líneas, sin nada más (ejemplo de formato, no de valores):
+ESTADO: COMPLETO
+CONFIANZA: MEDIA
+PRINCIPAL: ALCISTA 14:40 1236.50 | 15:50 1248.00
+ALTERNATIVO: BAJISTA 15:10 1228.00
+INVALIDA: abajo 1230.00 | arriba -
+USA: rsi 5min; curva
+MOTIVO: frase corta"""
+
+PROMPT_EXPRESS_JSON = _REGLAS_EXPRESS + """
 Respondé SOLO el JSON."""
 
 
@@ -385,9 +397,9 @@ def entrada_express(entrada):
     return "\n".join(lineas), evidencias
 
 
-def sistema_express(reglas):
+def sistema_express(reglas, formato="texto"):
     reglas = [r for r in reglas or [] if r]
-    return PROMPT_EXPRESS + ("\nReglas de la estrategia vigente:\n" + "\n".join("- " + r for r in reglas) if reglas else "")
+    return (PROMPT_EXPRESS if formato == "texto" else PROMPT_EXPRESS_JSON) + ("\nReglas de la estrategia vigente:\n" + "\n".join("- " + r for r in reglas) if reglas else "")
 
 
 def _recorrido_express(esc, corte, ultimo):
@@ -411,13 +423,73 @@ def _recorrido_express(esc, corte, ultimo):
     return recorrido
 
 
-def proyeccion_express(entrada, chat):
+def _precio_txt(v):
+    v = v.strip().replace("$", "")
+    if "," in v and "." not in v:
+        v = v.replace(",", ".")
+    return float(v)
+
+
+def _escenario_txt(resto):
+    partes = resto.strip().split(None, 1)
+    if not partes:
+        raise ValueError("Escenario vacío")
+    puntos = []
+    for tramo in (partes[1] if len(partes) > 1 else "").split("|"):
+        if tramo.strip():
+            h, p = tramo.split()
+            puntos.append({"h": h, "p": _precio_txt(p)})
+    return {"direccion": partes[0].upper(), "puntos": puntos}
+
+
+def leer_texto_express(texto, evidencias):
+    """Las líneas «CLAVE: valor» del modelo → el mismo dict que el formato JSON. Formato roto = error."""
+    if not isinstance(texto, str):
+        raise ValueError("Respuesta express no es texto")
+    bruto = {"alternativos": [], "invalida_abajo": None, "invalida_arriba": None, "usa": [], "motivo": "",
+             "principal": None, "confianza": None, "estado": None}
+    for linea in texto.strip().strip("`").splitlines():
+        if ":" not in linea:
+            continue
+        clave, resto = linea.split(":", 1)
+        clave = clave.strip().upper()
+        try:
+            if clave == "ESTADO":
+                bruto["estado"] = resto.strip().upper()
+            elif clave == "CONFIANZA":
+                bruto["confianza"] = resto.strip().upper()
+            elif clave == "PRINCIPAL":
+                bruto["principal"] = _escenario_txt(resto)
+            elif clave == "ALTERNATIVO":
+                if resto.strip() not in ("", "-", "ninguno", "NINGUNO"):
+                    bruto["alternativos"].append(_escenario_txt(resto))
+            elif clave == "INVALIDA":
+                for tramo in resto.split("|"):
+                    lado, _, valor = tramo.strip().partition(" ")
+                    if valor.strip() not in ("", "-"):
+                        bruto["invalida_" + lado.lower()] = _precio_txt(valor)
+            elif clave == "USA":
+                bruto["usa"] = [u.strip() for u in resto.split(";") if u.strip()]
+            elif clave == "MOTIVO":
+                bruto["motivo"] = resto.strip()
+        except ValueError as e:
+            raise ValueError(f"Línea express mal formada: {linea[:80]}") from e
+    if bruto["estado"] != "INDETERMINADO" and bruto["principal"] is None:
+        raise ValueError("Falta la línea PRINCIPAL")
+    return bruto
+
+
+def proyeccion_express(entrada, chat, formato="texto"):
     """Una consulta → el contrato vigente de N2 para COMPRA y para VENTA (objetivo = extremo del recorrido)."""
     corte = _fecha(entrada["corte"])
     ultimo = entrada["ultimo"]["precio"]
     texto, evidencias = entrada_express(entrada)
-    sistema = sistema_express((entrada.get("reglas") or []) + (entrada.get("instrucciones") or []))
-    bruto, meta = chat(entrada["config"], sistema, texto, esquema_express(evidencias))
+    sistema = sistema_express((entrada.get("reglas") or []) + (entrada.get("instrucciones") or []), formato)
+    if formato == "texto":  # sin gramática: en la PC del titular el esquema JSON sumaba 16 a 74 s
+        crudo, meta = chat(entrada["config"], sistema, texto, None)
+        bruto = leer_texto_express(crudo, evidencias)
+    else:
+        bruto, meta = chat(entrada["config"], sistema, texto, esquema_express(evidencias))
     if not isinstance(bruto, dict) or bruto.get("estado") not in ("COMPLETO", "PARCIAL", "INDETERMINADO"):
         raise ValueError("Contrato express inválido")
     motivo = str(bruto.get("motivo") or "").strip()

@@ -186,7 +186,7 @@ class TestExpress(unittest.TestCase):
         vistos=[]
         def chat(config,sistema,usuario,esquema):
             vistos.append((sistema,usuario,esquema)); return deepcopy(bruto),{"modelo":"fixture"}
-        return lab.proyeccion_express(ENT_EXPRESS,chat),vistos
+        return lab.proyeccion_express(ENT_EXPRESS,chat,"json"),vistos
     def test_una_consulta_y_extremos_derivados(self):
         sal,vistos=self.correr(self.bruto())
         self.assertEqual(len(vistos),1)
@@ -212,7 +212,7 @@ class TestExpress(unittest.TestCase):
         self.assertIn("Curva 5 min desde 10:55: 99.5 100.0",usuario)
         self.assertIn("umbrales=(sobreventa=30)",usuario)
         self.assertEqual(esquema["properties"]["usa"]["items"]["enum"],["rsi 5min","curva"])
-        self.assertTrue(sistema.startswith(lab.PROMPT_EXPRESS))
+        self.assertTrue(sistema.startswith(lab.PROMPT_EXPRESS_JSON))
     def test_parcial_sin_objetivos(self):
         sal,_=self.correr(self.bruto(estado="PARCIAL"))
         self.assertIsNone(sal["COMPRA"]["escenarios"][0]["objetivo_precio"])
@@ -238,3 +238,20 @@ class TestExpress(unittest.TestCase):
         sin_suba=self.bruto(principal={"direccion":"BAJISTA","puntos":[{"h":"15:00","p":95.0}]})
         sal,_=self.correr(sin_suba)
         self.assertEqual(lab.propuesta_python({**e3,"proyeccion":sal["COMPRA"]})["accion"],"ESPERAR")
+
+    def test_formato_texto_sin_esquema(self):
+        texto=("ESTADO: COMPLETO\nCONFIANZA: baja\nPRINCIPAL: ALCISTA 12:00 95.00 | 15:00 112,5\n"
+               "ALTERNATIVO: -\nINVALIDA: abajo 90 | arriba -\nUSA: rsi 5min; curva\nMOTIVO: Rebote previsto.")
+        esquemas=[]
+        def chat(config,sistema,usuario,esquema):
+            esquemas.append(esquema); return texto,{"modelo":"fixture"}
+        sal=lab.proyeccion_express(ENT_EXPRESS,chat)
+        self.assertEqual(esquemas,[None])
+        self.assertEqual(sal["COMPRA"]["escenarios"][0]["objetivo_precio"],9500)
+        self.assertEqual(sal["VENTA"]["escenarios"][0]["objetivo_precio"],11250)
+        self.assertEqual(sal["VENTA"]["escenarios"][0]["invalidacion"],["Cae debajo de 90.00"])
+    def test_formato_texto_roto(self):
+        for texto in ("ESTADO: COMPLETO\nMOTIVO: x","ESTADO: COMPLETO\nPRINCIPAL: ALCISTA 12:00\nUSA: curva\nMOTIVO: x",
+                      "PRINCIPAL: ALCISTA 12:00 95\nUSA: curva\nMOTIVO: x"):
+            with self.assertRaises(ValueError):
+                lab.proyeccion_express(ENT_EXPRESS,lambda *a,t=texto:(t,{}))
