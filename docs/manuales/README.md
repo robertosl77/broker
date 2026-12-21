@@ -15,5 +15,6 @@ Actualizá el manual en la misma rama que modifica la función.
 - [Estrategias y vigencias](estrategias.md)
 - [Nivel 2 · Proyector de precios](nivel2.md)
 - [Nivel 3 · Motor de decisiones](nivel3.md)
+- [Intérprete Python sin IA, niveles 2 y 3 (decisión 120)](interprete_python.md)
 - [Simulador de operaciones (intermediario simulado)](intermediario.md)
 - [Nivel 4 · Barrido del corte y panel de la simulación](nivel4.md)

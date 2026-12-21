@@ -302,4 +302,13 @@ def gemini(entrada):
 NOMBRE_GEMINI, VERSION_GEMINI = "gemini", "1"
 PROPONENTES = {NOMBRE_PRUEBA: (prueba, VERSION_PRUEBA), NOMBRE_OLLAMA: (ollama, VERSION_OLLAMA),
                NOMBRE_GEMINI: (gemini, VERSION_GEMINI)}
+
+
+def python(entrada):
+    """Decisión 120: propone sin IA con las reglas de la estrategia (proponente_python.py)."""
+    from . import proponente_python
+    return proponente_python.proponer(entrada)
+
+
+PROPONENTES["python"] = (python, "1")
 MOTORES_IA = ("ollama", "gemini")  # los que tardan: se precalculan fuera de la transacción

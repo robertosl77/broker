@@ -9,6 +9,7 @@ Para un instrumento y una intención (VENTA o COMPRA) en un corte: pide la proye
 | Proponente | Qué hace |
 |---|---|
 | prueba | Fijo, de Python. Compra en el mínimo previsto por el nivel 2 (inmediata si el precio ya está ahí, programada si no) y vende en el máximo. Espera si después del mínimo no se prevé una suba. |
+| python | Sin IA (decisión 120). Aplica las reglas de Murphy de la estrategia: no compra contra la tendencia, compra en el retroceso, exige stop protector y beneficio/riesgo de 3 a 1 descontadas las comisiones, solo agrega a posiciones ganadoras y con tamaño decreciente. Ver [Intérprete Python](interprete_python.md). |
 | ollama / gemini | El modelo local (Ollama) o la conexión de IA del dueño (Gemini, decisión 90), con las mismas instrucciones. El modelo configurado en «Inteligencia local (Ollama)» propone acción, modalidad, precio, cantidad y lote con un motivo breve. Se precalcula antes de bloquear la base, como el nivel 2. Una respuesta inadmisible interrumpe el corte (I-040). |
 
 El objetivo del nivel 2 es el mínimo defendible para COMPRA y el máximo para VENTA. La salida prevista es el mayor precio del recorrido del nivel 2 después del corte (decisión 85); desde la decisión 101 es solo informativa para la compra.

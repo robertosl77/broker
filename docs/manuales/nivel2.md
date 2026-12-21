@@ -47,3 +47,6 @@ Qué recibe el modelo: técnicas válidas del nivel 1, las últimas 36 barras de
 Con `ollama` o `gemini`, la consulta incluye el campo `noticias`: el subgrafo de la empresa al corte, armado por Python sin consultar a ninguna IA (ver [noticias](noticias.md#consulta-para-los-niveles-2-y-3)). Las instrucciones piden tratarlas como evidencia, distinguir hechos de rumores y estimaciones, no convertir un impacto indirecto en causa confirmada y citar por id la noticia que influya. La versión del grafo, su huella y la cobertura quedan en el registro del nivel 2 y en la decisión.
 
 Cómo probar: con el grafo cargado y el intérprete en Gemini u Ollama, iniciar una simulación, esperar el primer corte con decisiones y tocar su línea en el gráfico de una empresa. Debe aparecer «Noticias consideradas: N hechos» (o «Sin noticias de la empresa en el grafo»).
+
+## Con Python, sin IA (decisión 120)
+Elegir **Intérprete del nivel 2** = `python`. Lee las siete técnicas de Murphy, calcula dirección, objetivo, horario y recorrido sin consultar a nadie y en milisegundos. Detalle, reglas y medición: [Intérprete Python](interprete_python.md).

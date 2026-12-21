@@ -45,9 +45,9 @@ DEFINITIONS = [
     ("noticias.elementos_por_empresa", "Noticias por empresa en cada análisis", "elementos del grafo", "range:5:60", 25,
      "ESTIMADO (decisión 100). Cuántos elementos del grafo de noticias (hechos, sectores y entidades relacionadas) recibe la IA por empresa y corte: primero lo más cercano a la empresa. No borra conocimiento: el resto se informa como omitido. Más elementos, consultas más largas."),
     # Ollama (decisión 75, #55): dirección y modelo configurables para pasar de la PC a la VM sin tocar código
-    ("nivel2.interprete", "Intérprete del nivel 2", "prueba / ollama / gemini", "choice:prueba|ollama|gemini", "prueba",
-     "Motor que proyecta el precio. «gemini»: la conexión de IA de abajo (la misma de las noticias); «ollama»: modelo local; «prueba»: sin IA (no estima objetivos). Si el motor falla, el corte se interrumpe (I-040)."),
-    ("nivel3.proponente", "Quién propone en el nivel 3", "prueba / ollama / gemini", "choice:prueba|ollama|gemini", "prueba",
+    ("nivel2.interprete", "Intérprete del nivel 2", "prueba / python / ollama / gemini", "choice:prueba|python|ollama|gemini", "prueba",
+     "Motor que proyecta el precio. «gemini»: la conexión de IA de abajo (la misma de las noticias); «ollama»: modelo local; «python»: reglas de la estrategia sin IA, al instante (decisión 120); «prueba»: sin IA (no estima objetivos). Si el motor falla, el corte se interrumpe (I-040)."),
+    ("nivel3.proponente", "Quién propone en el nivel 3", "prueba / python / ollama / gemini", "choice:prueba|python|ollama|gemini", "prueba",
      "Motor que propone comprar, vender o esperar. Mismas opciones que el nivel 2; Python siempre controla y puede vetar. Si el motor falla, el corte se interrumpe (I-040)."),
     ("ollama.url", "Dirección de Ollama", "URL", "url", "http://127.0.0.1:11434",
      "En la misma PC que Broker es http://127.0.0.1:11434. En la VM o en otro equipo, su dirección."),

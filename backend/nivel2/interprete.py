@@ -171,3 +171,9 @@ def gemini(entrada):
 
 
 INTERPRETES[NOMBRE_GEMINI] = (gemini, VERSION_GEMINI)
+
+
+# Python (decisión 120): interpreta las técnicas sin IA, con las reglas de la estrategia vigente.
+from . import python as _python
+
+INTERPRETES[_python.NOMBRE] = (_python.interpretar, _python.VERSION)
