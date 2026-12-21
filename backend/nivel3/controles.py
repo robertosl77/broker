@@ -1,8 +1,8 @@
 """Controles determinísticos de Python (veto). Importes en centavos; no se delega dinero a la IA.
 
-Ajustan el exceso de cantidad y revalidan; rechazan si el delta o los controles siguen fallando. El delta
-mínimo NO es universal (I-034): solo rige si la estrategia vigente lo declara (`delta_por_unidad`, en centavos
-por unidad). Sin los costos configurados no se puede calcular la ganancia neta y no se opera."""
+Ajustan el exceso de cantidad y revalidan; rechazan si el delta o los controles siguen fallando. La ganancia
+mínima de la operación se controla al VENDER (decisión 101): la preferencia del usuario o el delta de la
+estrategia (`delta_por_unidad`, centavos por unidad), el mayor. Sin los costos configurados no se opera."""
 
 REQUERIDOS = ("nivel3.comision_compra_pct", "nivel3.comision_venta_pct")
 
@@ -43,16 +43,10 @@ def controlar(propuesta, contexto, config):
                     "saldo_disponible": contexto["saldo"]}
         if contexto["saldo"] < monto + costo_entrada:
             return _veto("SALDO_INSUFICIENTE", "El saldo disponible no alcanza para la compra y sus costos.", cantidad, calculos)
-        # decisión 87: control común de compra; con el delta de la estrategia (I-034) rige el mayor
-        minimo_compra = config.get("nivel3.ganancia_minima_compra")
-        delta_compra = delta_unidad if minimo_compra is None else max(delta_unidad or 0, minimo_compra)
-        calculos["delta_minimo"] = None if delta_compra is None else delta_compra * cantidad
-        if delta_compra is not None and neto is None:
-            return _veto("SIN_SALIDA_PREVISTA", "El nivel 2 no prevé un precio de salida: no se puede medir la ganancia mínima.", cantidad, calculos)
-        if minimo_compra is not None and neto <= 0:
-            return _veto("GANANCIA_NO_POSITIVA", "La suba prevista no cubre los costos de compra y venta: la compra daría pérdida.", cantidad, calculos)
-        if delta_compra is not None and neto < delta_compra * cantidad:
-            return _veto("DELTA_INSUFICIENTE", "La ganancia neta esperada no alcanza el mínimo configurado.", cantidad, calculos)
+        # decisión 101 (reemplaza el control de compra de la decisión 87): la compra busca el precio más bajo y
+        # no se frena por la ganancia; la ganancia mínima de la operación se exige al vender. El neto esperado
+        # queda solo como dato informativo.
+        calculos["delta_minimo"] = None
     else:
         lote = next((x for x in contexto["lotes"] if x["id"] == propuesta["lote"]), None)
         if lote is None:
@@ -62,10 +56,15 @@ def controlar(propuesta, contexto, config):
         bruto = precio * cantidad
         costo_salida = _costo(bruto, c_venta)
         neto = bruto - costo_lote - costo_salida
+        # decisión 101: ganancia mínima de la operación compra-venta, por acción y ya descontadas las comisiones.
+        # Rige el mayor entre la preferencia del usuario y el delta de la estrategia (I-034). Sin ninguno de los
+        # dos no hay mínimo (la estrategia puede vender en pérdida).
+        minimo = config.get("nivel3.ganancia_minima_operacion")
+        delta = delta_unidad if minimo is None else max(delta_unidad or 0, minimo)
         calculos = {"bruto": bruto, "costo_lote": costo_lote, "costo_venta": costo_salida,
-                    "neto_esperado": neto, "delta_minimo": None if delta_unidad is None else delta_unidad * cantidad}
-        if delta_unidad is not None and neto < delta_unidad * cantidad:
-            return _veto("DELTA_INSUFICIENTE", "La venta no alcanza la ganancia neta mínima de la estrategia.", cantidad, calculos)
+                    "neto_esperado": neto, "delta_minimo": None if delta is None else delta * cantidad}
+        if delta is not None and neto < delta * cantidad:
+            return _veto("DELTA_INSUFICIENTE", "La venta no deja la ganancia mínima por acción, ya descontadas las comisiones.", cantidad, calculos)
     return {"validacion": "AJUSTADA" if cantidad != propuesta_cant else "APROBADA",
             "cantidad_validada": cantidad, "vetos": [], "calculos": calculos}
 

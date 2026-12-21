@@ -31,7 +31,7 @@ def test_solo_el_administrador_cambia_y_se_validan_los_tipos(setup, monkeypatch)
     assert api.post("/api/settings", json={"key": "ollama.modelo", "value": "x"}).status_code == 403
     visto = by_key(api.get("/api/settings").json())
     assert "ollama.url" not in visto and "nivel3.comision_compra_pct" not in visto
-    assert set(visto) == {"nivel3.cantidad_maxima_compra", "nivel3.horizonte_intradia", "nivel3.ganancia_minima_compra", "simulador.capital_inicial",
+    assert set(visto) == {"nivel3.cantidad_maxima_compra", "nivel3.horizonte_intradia", "nivel3.ganancia_minima_operacion", "simulador.capital_inicial",
                           "noticias.si_faltan"}
     propio = api.post("/api/settings", json={"key": "nivel3.cantidad_maxima_compra", "value": 3}).json()
     assert by_key(propio)["nivel3.cantidad_maxima_compra"]["value"] == 3

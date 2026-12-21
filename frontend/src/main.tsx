@@ -1086,7 +1086,10 @@ function Spinner({label}: {label?:string}) {
   return <span className="spinner-wrap" role="status"><span className="spinner" aria-hidden="true"/>{label && <span>{label}</span>}</span>;
 }
 function SettingRow({item, admin, context, onSaved}: {item:SettingItem; admin:boolean; context:string; onSaved:(items:SettingItem[])=>void}) {
-  const show = (v:SettingItem["value"]) => v===null ? "" : typeof v==="boolean" ? (v?"si":"no") : String(v);
+  // decisión 101: los importes se guardan en centavos pero se muestran y se cargan en pesos
+  const pesos = item.unit.startsWith("centavos");
+  const unit = pesos ? item.unit.replace(/^centavos/, "pesos") : item.unit;
+  const show = (v:SettingItem["value"]) => v===null ? "" : typeof v==="boolean" ? (v?"si":"no") : pesos && typeof v==="number" ? String(v/100).replace(".",",") : String(v);
   const [text, setText] = useState(show(item.value));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -1096,8 +1099,8 @@ function SettingRow({item, admin, context, onSaved}: {item:SettingItem; admin:bo
     if (item.type==="bool") return text==="si" ? true : text==="no" ? false : undefined;
     if (text.trim()==="") return item.type==="time" ? undefined : null;
     if (textual) return text.trim();
-    const n = Number(text.replace(",","."));
-    return Number.isFinite(n) ? n : undefined;
+    const n = Number(text.replace(/\./g, pesos ? "" : ".").replace(",","."));
+    return !Number.isFinite(n) ? undefined : pesos ? Math.round(n*100) : n;
   };
   const value = parsed();
   async function save() {
@@ -1119,7 +1122,7 @@ function SettingRow({item, admin, context, onSaved}: {item:SettingItem; admin:bo
       {item.value===null && <span className="pill bad">Sin definir</span>}
     </div>
     <div className="setting-control">
-      <span className="input-group">{control}{item.type!=="bool" && !item.type.startsWith("choice:") && <span className="input-unit">{item.unit}</span>}</span>
+      <span className="input-group">{control}{item.type!=="bool" && !item.type.startsWith("choice:") && <span className="input-unit">{unit}</span>}</span>
       {admin && <button type="button" className="btn-primary" disabled={busy||value===undefined||value===item.value} onClick={()=>void save()}>{busy ? <Spinner/> : "Guardar"}</button>}
     </div>
     <small className="setting-help">{(h=>h.charAt(0).toUpperCase()+h.slice(1))(item.help.replace(/^ESTIMADO\s*(\((decisión \d+)\))?[.,]?\s*/,(_m,_p,d)=>d?"Ver "+d+". ":""))}</small>

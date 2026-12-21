@@ -11,7 +11,7 @@ Para un instrumento y una intención (VENTA o COMPRA) en un corte: pide la proye
 | prueba | Fijo, de Python. Compra en el mínimo previsto por el nivel 2 (inmediata si el precio ya está ahí, programada si no) y vende en el máximo. Espera si después del mínimo no se prevé una suba. |
 | ollama / gemini | El modelo local (Ollama) o la conexión de IA del dueño (Gemini, decisión 90), con las mismas instrucciones. El modelo configurado en «Inteligencia local (Ollama)» propone acción, modalidad, precio, cantidad y lote con un motivo breve. Se precalcula antes de bloquear la base, como el nivel 2. Una respuesta inadmisible interrumpe el corte (I-040). |
 
-El objetivo del nivel 2 es el mínimo defendible para COMPRA y el máximo para VENTA. La ganancia de una compra se mide contra la salida prevista: el mayor precio del recorrido del nivel 2 después del corte (decisión 85).
+El objetivo del nivel 2 es el mínimo defendible para COMPRA y el máximo para VENTA. La salida prevista es el mayor precio del recorrido del nivel 2 después del corte (decisión 85); desde la decisión 101 es solo informativa para la compra.
 
 ## Estados
 | Estado | Significa |
@@ -26,7 +26,7 @@ Validación de una propuesta: APROBADA, AJUSTADA (se redujo la cantidad al máxi
 1. Parámetros definidos en la pantalla «Parámetros» (ganancia neta mínima y costos). Sin ellos no se opera.
 2. Cantidad máxima por compra.
 3. Saldo disponible para la compra y sus costos.
-4. Ganancia neta esperada. Compra: salida prevista menos precio, menos los costos de entrada y de salida. Debe ser positiva y llegar a «Ganancia neta mínima para comprar», que es una preferencia del usuario (decisión 87), o al delta de la estrategia si es mayor. Venta: precio menos el costo del lote y los costos; solo se exige el delta de la estrategia (I-034).
+4. Ganancia de la operación (decisión 101). La compra no se frena por ganancia: busca el precio más bajo que prevé el nivel 2; el neto esperado contra la salida prevista queda solo como dato. Al vender: precio menos el costo del lote, menos los costos de venta, tiene que llegar a «Ganancia mínima por operación» (preferencia del usuario, en pesos por acción) por cada acción, o al delta de la estrategia si es mayor; si no, se espera.
 5. Lote existente para vender.
 
 ## Cómo probar

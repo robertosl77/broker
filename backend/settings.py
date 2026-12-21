@@ -16,17 +16,17 @@ from .store import settings as table
 # clave, texto, unidad, tipo, valor inicial, ayuda
 DEFINITIONS = [
     ("nivel3.cantidad_maxima_compra", "Cantidad máxima por compra", "unidades", "int", 1,
-     "Valor inicial acordado: una unidad por operación (corte y empresa), no por día. Python ajusta lo propuesto a este máximo."),
+     "Cuántas acciones compra Broker como máximo en cada operación (por corte y empresa)."),
     ("nivel3.comision_compra_pct", "Costo de compra", "% del monto", "float", 0.6655,
      "ESTIMADO, a verificar con IOL: comisión Gold 0,5 % + derechos de mercado 0,05 %, más IVA 21 % (coincide con la tabla aportada por el titular, decisión 72)."),
     ("nivel3.comision_venta_pct", "Costo de venta", "% del monto", "float", 0.6655,
      "ESTIMADO, a verificar con IOL: igual que la compra. No modela la bonificación intradiaria de IOL (0 %) para la venta en el día de lo comprado ese día: pendiente de validación (decisión 72)."),
-    ("nivel3.ganancia_minima_compra", "Ganancia neta mínima para comprar", "centavos por acción", "int", 5000,
-     "ESTIMADO: 50 pesos por acción, valor declarado por el titular (decisiones 70 y 87). Una compra se veta si la ganancia esperada, ya descontados los costos de compra y venta, no es positiva o no llega a este mínimo por acción. Con 0 alcanza con que sea positiva. Si la estrategia declara su propio delta, rige el mayor."),
+    ("nivel3.ganancia_minima_operacion", "Ganancia mínima por operación", "centavos por acción", "int", 5000,
+     "Lo mínimo que te tiene que quedar por acción en cada compra-venta, ya descontadas las comisiones. Broker no vende por debajo de esto."),
     ("nivel3.horizonte_intradia", "Operar en el horizonte intradiario", "sí / no", "bool", True,
-     "Inicialmente es el único horizonte habilitado para operar; los demás están deshabilitados."),
+     "Comprar y vender dentro del mismo día. Por ahora es el único horizonte disponible."),
     ("simulador.capital_inicial", "Capital inicial de la simulación", "centavos", "int", 10_000_000,
-     "Saldo con el que arranca cada rueda simulada: 100.000 pesos, confirmado por el titular (decisión 74)."),
+     "Saldo con el que arranca cada rueda simulada."),
     ("simulador.participacion_volumen_pct", "Parte del volumen de una barra que se puede ejecutar", "% del volumen", "float", 10,
      "ESTIMADO. Limita cuánto de una orden se ejecuta en cada barra de 5 minutos; con una unidad por orden casi nunca hay ejecución parcial."),
     ("nivel4.espera_apertura_min", "Espera tras la apertura antes de decidir", "minutos", "int", 10,
@@ -59,7 +59,7 @@ DEFINITIONS = [
 BY_KEY = {d[0]: d for d in DEFINITIONS}
 # decisión 78: lo que cada usuario decide para su operación. El resto es del sistema: solo el dueño
 # (administrador) lo ve y lo cambia, y rige para todos.
-USUARIO = ("nivel3.cantidad_maxima_compra", "nivel3.horizonte_intradia", "nivel3.ganancia_minima_compra", "simulador.capital_inicial", "noticias.si_faltan")
+USUARIO = ("nivel3.cantidad_maxima_compra", "nivel3.horizonte_intradia", "nivel3.ganancia_minima_operacion", "simulador.capital_inicial", "noticias.si_faltan")
 
 
 def scope(key):

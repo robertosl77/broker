@@ -65,7 +65,7 @@ def test_compra_viable_se_aprueba_y_queda_registrada_con_su_proyeccion(db, acc, 
     (d,) = registro(db, acc, level="3", kind="DECISION")
     (n2,) = registro(db, acc, level="2", kind="RESULTADO")
     assert d["result"] == "DECIDIDA" and d["origin_id"] == n2["id"] and d["detail"]["propuesta_original"]["accion"] == "COMPRAR"
-    assert d["detail"]["calculos"]["delta_minimo"] == 50 and d["strategy"] == "murphy"
+    assert d["detail"]["calculos"]["delta_minimo"] is None and d["strategy"] == "murphy"  # se exige al vender
 
 
 def test_python_ajusta_el_exceso_de_cantidad_y_revalida(db, acc, monkeypatch):
@@ -79,9 +79,9 @@ def test_python_ajusta_el_exceso_de_cantidad_y_revalida(db, acc, monkeypatch):
 
 def test_veto_por_delta_saldo_o_parametro_no_definido_deja_esperar_y_conserva_la_propuesta(db, acc, monkeypatch):
     nivel2(monkeypatch, objetivo=1000, salida=1010)
-    r = decidir(db, acc, estrategia=con_delta())
-    assert r["accion"] == "ESPERAR" and r["validacion"] == "VETADA" and r["vetos"][0]["codigo"] == "DELTA_INSUFICIENTE"
-    r = decidir(db, acc)  # Murphy no declara delta y el control común (decisión 87) no está configurado
+    r = decidir(db, acc, estrategia=con_delta())  # decisión 101: la ganancia no frena la compra
+    assert r["accion"] == "COMPRAR" and r["validacion"] == "APROBADA"
+    r = decidir(db, acc)
     assert r["accion"] == "COMPRAR" and r["validacion"] == "APROBADA"
     assert r["propuesta_original"]["accion"] == "COMPRAR" and r["estado"] == "DECIDIDA"
     nivel2(monkeypatch, objetivo=1000, salida=1100)
@@ -145,25 +145,29 @@ def test_fuera_de_horario_y_orden_pendiente_vetan(db, acc, monkeypatch):
     assert r["vetos"][0]["codigo"] == "ORDEN_PENDIENTE"
 
 
-def test_control_comun_de_ganancia_minima_para_comprar(db, acc, monkeypatch):
-    """Decisión 87: sube 10 centavos, los costos son 11: la compra daría pérdida y se veta aun sin delta de estrategia."""
-    nivel2(monkeypatch, objetivo=1000, salida=1010)
-    r = decidir(db, acc, config={**CONFIG, "nivel3.ganancia_minima_compra": 0})
-    assert (r["accion"], r["vetos"][0]["codigo"]) == ("ESPERAR", "GANANCIA_NO_POSITIVA")
-    nivel2(monkeypatch, objetivo=1000, salida=1100)  # neto 89
-    assert decidir(db, acc, config={**CONFIG, "nivel3.ganancia_minima_compra": 0})["accion"] == "COMPRAR"
-    r = decidir(db, acc, config={**CONFIG, "nivel3.ganancia_minima_compra": 90})
-    assert r["vetos"][0]["codigo"] == "DELTA_INSUFICIENTE" and r["calculos"]["delta_minimo"] == 90
-    # rige el mayor entre la estrategia y la configuración
-    r = decidir(db, acc, config={**CONFIG, "nivel3.ganancia_minima_compra": 10}, estrategia=con_delta(95))
-    assert r["calculos"]["delta_minimo"] == 95 and r["accion"] == "ESPERAR"
+def test_ganancia_minima_se_exige_al_vender_y_no_al_comprar(db, acc, monkeypatch):
+    """Decisión 101 (titular: «se configura el valor mínimo de ganancia, no para la compra, para la venta»)."""
+    nivel2(monkeypatch, objetivo=1000, salida=1010)  # sube 10, los costos son 11: igual compra en el mínimo
+    r = decidir(db, acc, config={**CONFIG, "nivel3.ganancia_minima_operacion": 5000})
+    assert r["accion"] == "COMPRAR" and r["vetos"] == []
+    nivel2(monkeypatch, objetivo=1100)
+    lote = {"saldo_disponible": 0, "lotes": [{"id": "A", "cantidad": 1, "costo": 900}]}  # neto 1100-900-6 = 194
+    assert decidir(db, acc, intencion="VENTA", cartera=lote,
+                   config={**CONFIG, "nivel3.ganancia_minima_operacion": 194})["accion"] == "VENDER"
+    r = decidir(db, acc, intencion="VENTA", cartera=lote, config={**CONFIG, "nivel3.ganancia_minima_operacion": 195})
+    assert (r["accion"], r["vetos"][0]["codigo"], r["calculos"]["delta_minimo"]) == ("ESPERAR", "DELTA_INSUFICIENTE", 195)
+    # rige el mayor entre la preferencia y el delta de la estrategia
+    r = decidir(db, acc, intencion="VENTA", cartera=lote, config={**CONFIG, "nivel3.ganancia_minima_operacion": 10},
+                estrategia=con_delta(300))
+    assert r["calculos"]["delta_minimo"] == 300 and r["accion"] == "ESPERAR"
 
 
 def test_el_corte_muestra_la_propuesta_frenada_y_sus_numeros(db, acc, monkeypatch):
     """Decisión 92 (titular: «¿por qué no hizo compra programada? ¿dónde indica el motivo?»)."""
     from backend.panel_simulado import resumen_decisiones
-    nivel2(monkeypatch, objetivo=1000, salida=1010)
-    r = decidir(db, acc, config={**CONFIG, "nivel3.ganancia_minima_compra": 0})
+    nivel2(monkeypatch, objetivo=1100)
+    lote = {"saldo_disponible": 0, "lotes": [{"id": "A", "cantidad": 1, "costo": 1095}]}
+    r = decidir(db, acc, intencion="VENTA", cartera=lote, config={**CONFIG, "nivel3.ganancia_minima_operacion": 50})
     (d,) = resumen_decisiones([r])
-    assert d["veto"] == "GANANCIA_NO_POSITIVA" and d["propuesta"]["accion"] == "COMPRAR" and d["propuesta"]["precio"] == 1000
-    assert d["salida"] == 1010 and d["calculos"]["neto_esperado"] == 10 - 5 - 5 and d["calculos"]["costo_compra"] == 5
+    assert d["veto"] == "DELTA_INSUFICIENTE" and d["propuesta"]["accion"] == "VENDER" and d["propuesta"]["precio"] == 1100
+    assert d["calculos"]["neto_esperado"] == 1100 - 1095 - 6 and d["calculos"]["delta_minimo"] == 50
