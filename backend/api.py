@@ -99,7 +99,7 @@ class NewsSettings(BaseModel):
 
 class SettingChange(BaseModel):
     key: str = Field(min_length=1, max_length=80)
-    value: int | float | bool | str | list[int] | None = None
+    value: int | float | bool | str | list[int] | list[str] | None = None
 
 
 class StrategyChoice(BaseModel):
@@ -282,6 +282,7 @@ def create_app(db=None, verifier=verify):
             ma_periods = settings.get(c, "tecnica.medias_moviles.periodos")
             trend = {k: settings.get(c, f"tecnica.tendencia.{k}") for k in ("ventana", "cantidad")}
             levels = {k: settings.get(c, f"tecnica.soporte_resistencia.{k}") for k in ("tolerancia_pct", "toques")}
+            chart_hidden = settings.get(c, "grafico.ocultos", account_id)
             if run:
                 stamps = c.scalars(
                     sa.select(sim_cuts.c.stamp)
@@ -324,6 +325,7 @@ def create_app(db=None, verifier=verify):
             maPeriods=ma_periods,
             trend=trend,
             levels=levels,
+            chartHidden=chart_hidden,
             online=bool(
                 current["heartbeat"] and time.time() - current["heartbeat"] < 50
             ),

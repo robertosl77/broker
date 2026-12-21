@@ -114,6 +114,7 @@ type Status = {
   maPeriods?: number[];
   trend?: {ventana: number; cantidad: number};
   levels?: {tolerancia_pct: number; toques: number};
+  chartHidden?: string[];
   mode:"simulation"|"real";
   realEpoch:number;
   realAgenda:AgendaStep[];
@@ -326,6 +327,8 @@ function Chart({
   maPeriods = MA_PERIODS,
   trendCfg = TREND,
   levelCfg = LEVELS,
+  chartHidden = [],
+  context,
 }: {
   a: Asset;
   orders: Order[];
@@ -339,15 +342,21 @@ function Chart({
   maPeriods?: number[];
   trendCfg?: {ventana: number; cantidad: number};
   levelCfg?: {tolerancia_pct: number; toques: number};
+  chartHidden?: string[];
+  context?: string;
 }) {
   const [year, setYear] = useState(false),
-    [trend, setTrend] = useState(true),
-    [levelsOn, setLevelsOn] = useState(true),
-    [averages, setAverages] = useState(false),
-    [showOrders, setShowOrders] = useState(true),
-    [showFills, setShowFills] = useState(true),  // líneas de programada a ejecución (decisión 104)
-    [volume, setVolume] = useState(true),
+    // decisión 116: de entrada se ve todo; lo que el usuario apaga se guarda en su cuenta y se recuerda
+    [hidden, setHidden] = useState<string[]>(chartHidden),
     [w, width] = useState(400);
+  const shown = (k: string) => !hidden.includes(k);
+  const toggle = (k: string) => {
+    const next = shown(k) ? [...hidden, k] : hidden.filter((h) => h !== k);
+    setHidden(next);
+    if (context) void api("settings", {key: "grafico.ocultos", value: next}, context).catch(() => undefined);
+  };
+  const trend = shown("tendencia"), levelsOn = shown("niveles"), averages = shown("medias"),
+    showOrders = shown("operaciones"), showFills = shown("ejecuciones"), volume = shown("volumen");
   const ref = useRef<HTMLDivElement>(null);
   // Medir el ancho antes de pintar: así el gráfico no aparece angosto y después se estira (salto de pantalla).
   useLayoutEffect(() => {
@@ -489,6 +498,7 @@ function Chart({
           {levelsOn && ([["soporte", sr.support], ["resistencia", sr.resistance]] as const).map(([name, l]) => l && (
             <g key={name} className={"sr-level " + name}>
               <line x1={x(0)} x2={x(v.length - 1)} y1={y(l.value)} y2={y(l.value)} />
+              <text x={x(0) + 4} y={y(l.value) + (name === "soporte" ? 12 : -5)}>{name === "soporte" ? "Soporte" : "Resistencia"}</text>
               <title>{(name === "soporte" ? "Soporte" : "Resistencia") + " $ " + Math.round(l.value).toLocaleString("es-AR") + " · " + l.touches + " toques"}</title>
             </g>
           ))}
@@ -566,19 +576,19 @@ function Chart({
       </div>
       <div className="labels">
         <span className="pos">━ Precio</span>
-        <button className={trend ? "" : "off"} aria-pressed={trend} onClick={() => setTrend(!trend)}
+        <button className={trend ? "" : "off"} aria-pressed={trend} onClick={() => toggle("tendencia")}
           title={fit ? "Técnica del nivel 1: tendencia " + fit.kind + " por máximos y mínimos" : "Todavía no hay máximos y mínimos suficientes"}>╱ Tendencia</button>
-        <button className={levelsOn ? "" : "off"} aria-pressed={levelsOn} onClick={() => setLevelsOn(!levelsOn)}
+        <button className={levelsOn ? "" : "off"} aria-pressed={levelsOn} onClick={() => toggle("niveles")}
           title={sr.support || sr.resistance ? "Técnica del nivel 1: soporte y resistencia más cercanos al último precio" : "Todavía no hay niveles con toques suficientes"}>═ Soporte y resistencia</button>
-        <button className={averages ? "" : "off"} aria-pressed={averages} onClick={() => setAverages(!averages)}
+        <button className={averages ? "" : "off"} aria-pressed={averages} onClick={() => toggle("medias")}
           title={movingAverages.some((m) => m.now === null) ? "Faltan cierres diarios para alguna media" : "Técnica del nivel 1: medias móviles sobre cierres diarios"}>
           ┄ Medias móviles {maPeriods.join(" y ")} días
         </button>
         {!year && (
           <>
-            <button className={showOrders ? "" : "off"} aria-pressed={showOrders} onClick={() => setShowOrders(!showOrders)}>● Operaciones</button>
-            <button className={showFills && showOrders ? "" : "off"} aria-pressed={showFills} disabled={!showOrders} onClick={() => setShowFills(!showFills)} title="Línea de cada orden programada hasta donde se ejecutó">└ Ejecuciones</button>
-            <button className={volume ? "" : "off"} aria-pressed={volume} onClick={() => setVolume(!volume)}>▥ Volumen</button>
+            <button className={showOrders ? "" : "off"} aria-pressed={showOrders} onClick={() => toggle("operaciones")}>● Operaciones</button>
+            <button className={showFills && showOrders ? "" : "off"} aria-pressed={showFills} disabled={!showOrders} onClick={() => toggle("ejecuciones")} title="Línea de cada orden programada hasta donde se ejecutó">└ Ejecuciones</button>
+            <button className={volume ? "" : "off"} aria-pressed={volume} onClick={() => toggle("volumen")}>▥ Volumen</button>
           </>
         )}
       </div>
@@ -837,6 +847,8 @@ function Panel({ data, status, loaded }: { data: Cut; status: Status; loaded: st
                 maPeriods={status.maPeriods}
                 trendCfg={status.trend}
                 levelCfg={status.levels}
+                chartHidden={status.chartHidden}
+                context={status.accountContext}
               />
               {chosenCut && cutStamp === chosenCut && <CutEvidence stamp={cutStamp} symbol={symbol} cut={cache[cutStamp] ?? (cutStamp === loaded ? data : undefined)} close={() => chooseCut(undefined)} />}
               <div className="sep">
@@ -1305,7 +1317,7 @@ function SettingsPanel({context, refresh, focusAI=false}: {context:string; refre
   if (!data) return error ? <p className="warning">{error}</p> : <Spinner label="Cargando parámetros…"/>;
   const onSaved = (items:SettingItem[]) => setData({...data, items});
   const groups = (scope:"usuario"|"sistema") => {
-    const items = data.items.filter(i=>(i.scope==="usuario")===(scope==="usuario"));
+    const items = data.items.filter(i=>!i.key.startsWith("grafico.")&&(i.scope==="usuario")===(scope==="usuario"));
     const used = new Set<string>();
     const out = SETTING_GROUPS.map(g=>{const list=items.filter(i=>!used.has(i.key)&&g.match(i.key)); list.forEach(i=>used.add(i.key)); return {...g, items:list};}).filter(g=>g.items.length);
     const rest = items.filter(i=>!used.has(i.key));

@@ -535,3 +535,8 @@ La [auditoría](fichas/revision_grafo_noticias_v1.md) delega a desarrollo ventan
     (b) La ventana de máximos y mínimos no se configura dos veces: se toma de la técnica Tendencia, y la tarjeta de Soportes y resistencias lo dice. Tolerancia y toques tienen su propia tarjeta en Parámetros › Técnicas.
     (c) El gráfico dibuja el soporte y la resistencia más cercanos como líneas horizontales, con el botón «═ Soporte y resistencia», con la misma regla que la técnica.
 
+116. **Leyenda del gráfico: todo visible de entrada y se recuerda lo que cada uno oculta** (titular, 21/12/2026: el soporte verde se confundía con la curva; las medias móviles aparecían apagadas «y no sé por qué»; «dejarlas habilitadas por defecto para cualquier usuario… y si yo no quiero verla, que se registre esa salvedad»).
+    (a) Soporte en celeste y resistencia en magenta, con su nombre escrito sobre la línea; ninguno se parece a la curva (verde) ni a las medias (ámbar y violeta).
+    (b) Tendencia, soporte y resistencia, medias móviles, operaciones, ejecuciones y volumen arrancan visibles para todos. Las medias estaban apagadas sin motivo; eso estaba mal.
+    (c) Lo que cada usuario apaga en la leyenda se guarda en su cuenta (preferencia `grafico.ocultos`, no aparece en la pantalla de Parámetros) y se mantiene al recargar o al entrar desde otro equipo.
+

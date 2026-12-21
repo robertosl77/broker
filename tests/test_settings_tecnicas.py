@@ -22,3 +22,11 @@ def test_lista_de_periodos_se_valida_y_ordena():
     for malo in ([], [0], [20, True], "20,50", [1, 2, 3, 4, 5, 6], [251]):
         with pytest.raises(ValueError):
             settings._coerce(tipo, malo)
+
+
+def test_ocultos_del_grafico_son_preferencia_del_usuario_y_arrancan_vacios():
+    assert settings.scope("grafico.ocultos") == "usuario" and settings.BY_KEY["grafico.ocultos"][4] == []
+    tipo = settings.BY_KEY["grafico.ocultos"][3]
+    assert settings._coerce(tipo, ["volumen", "medias", "medias"]) == ["medias", "volumen"]
+    with pytest.raises(ValueError):
+        settings._coerce(tipo, ["otra"])

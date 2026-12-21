@@ -57,6 +57,9 @@ DEFINITIONS = [
      "ESTIMADO. Pasado ese tiempo la consulta se da por fallida (incidencia crítica). Ajustar al medir en la PC."),
     ("ollama.contexto", "Contexto de Ollama", "tokens", "int", 8192,
      "ESTIMADO. Cuánto texto entra en cada consulta (técnicas, curva y reglas). Más contexto usa más memoria de video."),
+    # decisión 116: lo que cada usuario ocultó del gráfico de la empresa; de entrada se ve todo. No va en la pantalla.
+    ("grafico.ocultos", "Elementos ocultos del gráfico", "lista", "strlist:tendencia|niveles|medias|operaciones|ejecuciones|volumen", [],
+     "Lo que el usuario apagó en la leyenda del gráfico; se recuerda entre sesiones."),
     # Técnicas del nivel 1 (decisión 113): valores iniciales de la estrategia de Murphy; el dueño los ajusta
     ("tecnica.medias_moviles.periodos", "Períodos", "días", "intlist:1:250", [20, 50],
      "Días de cada media sobre cierres diarios, separados por coma. La primera es la corta y la última la larga."),
@@ -88,7 +91,7 @@ DEFINITIONS = [
 BY_KEY = {d[0]: d for d in DEFINITIONS}
 # decisión 78: lo que cada usuario decide para su operación. El resto es del sistema: solo el dueño
 # (administrador) lo ve y lo cambia, y rige para todos.
-USUARIO = ("nivel3.cantidad_maxima_compra", "nivel3.horizonte_intradia", "nivel3.ganancia_minima_operacion", "simulador.capital_inicial", "noticias.si_faltan")
+USUARIO = ("grafico.ocultos", "nivel3.cantidad_maxima_compra", "nivel3.horizonte_intradia", "nivel3.ganancia_minima_operacion", "simulador.capital_inicial", "noticias.si_faltan")
 
 
 def scope(key):
@@ -119,6 +122,11 @@ def _coerce(kind, value):
         if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
             raise ValueError(f"Se esperaba un entero entre {low} y {high}.")
         return value
+    if kind.startswith("strlist:"):
+        allowed = kind[8:].split("|")
+        if not isinstance(value, list) or not all(isinstance(v, str) and v in allowed for v in value):
+            raise ValueError("Elementos inválidos.")
+        return sorted(set(value))
     if kind.startswith("intlist:"):
         low, high = (int(x) for x in kind.split(":")[1:])
         if (not isinstance(value, list) or not value or len(value) > 5
