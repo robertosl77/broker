@@ -63,11 +63,12 @@ def comprar(entrada, escenario):
     riesgo = compra * (1 + c_compra) - stop * (1 - c_venta)
     minimo = _parametros(entrada).get("ratio_beneficio_riesgo_minimo")
     ratio = beneficio / riesgo if riesgo > 0 else 0
+    texto_ratio = f"{ratio:.1f}".replace(".", ",")
     if beneficio <= 0:
         return _esperar(f"La suba prevista hasta {pesos(salida)} no cubre las comisiones de comprar a {pesos(compra)}.")
     if isinstance(minimo, (int, float)) and ratio < minimo:
         return _esperar(f"Ganaría {pesos(beneficio)} y arriesgaría {pesos(riesgo)} por acción (stop {pesos(stop)}): "
-                        f"{ratio:.1f} a 1, menos que {minimo:g} a 1 (R1).")
+                        f"{texto_ratio} a 1, menos que {minimo:g} a 1 (R1).")
     cantidad = _cantidad_compra(entrada, compra)
     if cantidad < 1:
         return _esperar("No alcanza el saldo, o el tamaño decreciente (G1) ya no permite agregar.")
@@ -75,7 +76,7 @@ def comprar(entrada, escenario):
     inicio = (f"El precio {pesos(precio)} ya está en el mínimo previsto" if modalidad == "INMEDIATA"
               else f"Compra programada en el mínimo previsto {pesos(objetivo)} (hoy {pesos(precio)})")
     return {"evaluable": True, "accion": "COMPRAR", "modalidad": modalidad, "precio": compra, "cantidad": cantidad,
-            "lote": None, "motivo": f"{inicio}; salida prevista {pesos(salida)}, stop {pesos(stop)} ({ratio:.1f} a 1).",
+            "lote": None, "motivo": f"{inicio}; salida prevista {pesos(salida)}, stop {pesos(stop)} ({texto_ratio} a 1).",
             "fundamentos": (escenario.get("fundamentos") or [])[:3]}
 
 

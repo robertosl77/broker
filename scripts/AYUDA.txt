@@ -50,8 +50,10 @@ Parámetros > Sistema > Ollama, cargar el nombre exacto del modelo.
 INTÉRPRETE PYTHON, SIN IA (decisión 120)
 En Parámetros > Inteligencia artificial, «Intérprete del nivel 2» y «Quién
 propone en el nivel 3» = python. No necesita Ollama, ni placa de video, ni
-Gemini: cada corte tarda milisegundos. Para medir su calidad contra lo que
-pasó después en el escenario (no cambia nada de Broker):
+Gemini: cada corte tarda milisegundos. Para verlo en un corte de ejemplo y
+medir su calidad (no abre Broker ni envía órdenes):
+    scripts\probar_interprete.bat [HH:MM] [MODELO_OLLAMA]
+O directamente, para medir contra lo que pasó después en el escenario:
     .venv\Scripts\python.exe -m scripts.medir_interprete
 Para compararlo con Ollama en la misma corrida (tarda lo que tarde Ollama):
     .venv\Scripts\python.exe -m scripts.medir_interprete --interpretes python,ollama --modelo granite4.2:8b --dias 1 --horas 11:30,14:00

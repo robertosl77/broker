@@ -49,6 +49,7 @@ def args():
     p.add_argument("--url", default="http://127.0.0.1:11434")
     p.add_argument("--estrategia", default=str(RAIZ / "docs/estrategias/murphy.json"))
     p.add_argument("--salida", help="Guardar el detalle en un JSON")
+    p.add_argument("--ejemplo", metavar="HH:MM", help="Antes del informe, mostrar qué diría Python en ese corte")
     return p.parse_args()
 
 
@@ -111,6 +112,8 @@ def main():
     funciones = {"quieto": quieto, "azar": sin_niveles}
     for nombre in a.interpretes.split(","):
         funciones[nombre] = INTERPRETES[nombre][0]
+    if a.ejemplo:
+        ejemplo(dias(a.desde, 1)[0], a.ejemplo, estrategia, config)
     filas = []
     for dia in dias(a.desde, a.dias):
         final = {x["symbol"]: x["prices"] for x in scenario.snapshot(f"{dia} 16:30", scripted=False)["assets"]}
@@ -148,6 +151,48 @@ def main():
         Path(a.salida).write_text(json.dumps(filas, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
+def ejemplo(dia, hora, estrategia, config):
+    """Qué proyecta y qué decide Python en un corte, empresa por empresa, y qué pasó después."""
+    from backend.nivel2.python import pesos
+    stamp, corte = f"{dia} {hora}", f"{dia}T{hora}:00{ZONA}"
+    final = {x["symbol"]: x["prices"] for x in scenario.snapshot(f"{dia} 16:30", scripted=False)["assets"]}
+    print(f"EJEMPLO: corte {hora} del {dia} (escenario de prueba)\n")
+    for asset in scenario.snapshot(stamp, scripted=False)["assets"]:
+        datos = datos_nivel1(asset, stamp)
+        ultimo = datos["ultimo"]["precio"]
+        futuro = final[asset["symbol"]][len(asset["prices"]):]
+        validas = [r for r in ejecutar_estrategia(estrategia, corte, {"simbolo": asset["symbol"]}, datos, config)
+                   if r["estado"] == "VALIDO"]
+        print(f"{asset['symbol']}  precio {pesos(ultimo)}")
+        for intencion in ("COMPRA", "VENTA"):
+            salida = interprete_python.interpretar({
+                "intencion": intencion, "horizonte": "INTRADIA", "corte": corte, "instrumento": {"simbolo": asset["symbol"]},
+                "ultimo": datos["ultimo"], "tecnicas": validas, "datos": datos, "config": config})
+            e = next(iter(salida["escenarios"]), None)
+            if not e:
+                print(f"  {intencion}: {salida['motivo']}")
+                continue
+            hora_obj = (e["momento_objetivo"] or "")[11:16]
+            texto = f"  {intencion}: {'mínimo' if intencion == 'COMPRA' else 'máximo'} previsto {pesos(e['objetivo_precio'])} a las {hora_obj}"
+            if intencion == "COMPRA":
+                sp = salida_prevista(e)
+                texto += f", salida prevista {pesos(sp)}" if sp else ""
+            print(texto + f"  (dirección {e['direccion'].lower()})")
+            print(f"           {e['fundamentos'][0]}")
+            if intencion == "COMPRA":
+                op = operar(salida, ultimo, futuro, config, estrategia) or {}
+                prop = proponente_python.proponer({
+                    "intencion": "COMPRA", "ultimo": ultimo, "proyeccion": salida, "lotes": [],
+                    "salida_prevista": salida_prevista(e), "cartera": {"saldo_disponible": 10**12},
+                    "config": config, "estrategia": estrategia})
+                print(f"           Decisión: {prop['accion']} - {prop['motivo']}")
+                if op.get("ejecutada"):
+                    print(f"           Resultado hipotético: {op['neto_pct']:+.2f} % neto")
+        if futuro:
+            print(f"  Lo que pasó después: mínimo {pesos(min(futuro))}, máximo {pesos(max(futuro))}, cierre {pesos(futuro[-1])}\n")
+    print("-" * 100 + "\n")
+
+
 def informe(filas, nombres):
     print(f"{len({(f['dia'], f['hora'], f['simbolo']) for f in filas})} cortes x empresa\n")
     print(f"{'intérprete':<10} {'con obj.':>9} {'err. mín':>9} {'err. máx':>9} {'mín toc.':>9} {'dirección':>10} "
@@ -171,6 +216,10 @@ def informe(filas, nombres):
               f"{(f'{100 * sum(toca) / len(toca):.0f} %' if toca else '-'):>9} "
               f"{(f'{100 * sum(dirs) / len(dirs):.0f} % ({len(dirs)})' if dirs else '-'):>10} "
               f"{len(compras):>8} {len(ejec):>6} {len(gan):>8} {pct([o['neto_pct'] for o in ejec]):>7}")
+    print("\ncon obj.: proyecciones con objetivo. err. mín / máx: distancia media (% del precio) entre lo previsto y el")
+    print("mínimo / máximo real del resto del día (menos es mejor). mín toc.: veces que el precio real llegó al mínimo")
+    print("previsto. dirección: aciertos contra el cierre. compras / ejec. / ganadas / neto %: lo que decidió el nivel 3")
+    print("Python y su resultado medio con comisiones. quieto = suponer que el precio no se mueve; azar = solo volatilidad.")
 
 
 if __name__ == "__main__":
