@@ -69,6 +69,8 @@ Acordado con el titular: las noticias son contexto también para proyecciones in
 
 ### I-067 · Auditoría y mejora de calidad
 
+[Resultados de auditoría comparativa del 21/12/2026](revision_grafo_noticias_v1.md#21122026--auditoría-comparativa-de-calidad-i-067-68).
+
 [Issue #68](https://github.com/robertosl77/broker/issues/68)
 
 1. Auditar una exportación original y otra actual si está disponible; registrar fecha, versión, métrica, denominador por tipo y cobertura por ámbito/ventana. Un `0% incremental` no implica defecto por sí solo: distinguir histórico pendiente, agenda, cuota, fallo, atraso y búsqueda realizada sin hallazgos. La cobertura de tareas no certifica exhaustividad de noticias.
