@@ -23,6 +23,8 @@ type Order = {
   side: string;
   lot: string;
   fill: string | null;
+  fillBar?: number | null;    // barra y precio de la ejecución simulada (decisión 104)
+  fillPrice?: number | null;
   target: number | null;  // null: compra inmediata todavía sin ejecutar (no tiene precio objetivo)
   reason: string;
   net: number | null;
@@ -224,6 +226,22 @@ function Login({ refresh }: { refresh: () => void }) {
     <Brand/><h2>Ingresá a tu panel</h2>
     <div ref={ref}/><p role="status">{message}</p>
   </div></div>;
+}
+// decisión 104: qué significa cada ícono de operación, en un solo lugar para todas las empresas
+function IconLegend() {
+  const ej = (side:string, kind:string, state:string, fill:string|null): Order => ({symbol:"", at:"", side, kind, lot:"", fill, target:null, reason:"", net:null, state, pair:1});
+  return <details className="icon-legend">
+    <summary title="Qué significa cada ícono">ⓘ Íconos</summary>
+    <div className="icon-legend-body" role="note">
+      <div><Marker o={ej("Compra","Inmediata","EJECUTADA","x")}/> Compra inmediata (redonda)</div>
+      <div><Marker o={ej("Compra","Programada","EJECUTADA","x")}/> Compra programada (cuadrada)</div>
+      <div><Marker o={ej("Venta","Programada","EJECUTADA","x")}/> Venta (azul); el número es el lote</div>
+      <div><Marker o={ej("Compra","Programada","PENDIENTE",null)}/> Pendiente (borde, sin relleno)</div>
+      <div><Marker o={ej("Compra","Programada","VENCIDA",null)}/> Vencida sin ejecutar (tachada)</div>
+      <div><svg width="34" height="12" className="fill-link buy"><line x1="2" y1="10" x2="26" y2="4"/><circle cx="28" cy="4" r="3.5"/></svg> Recta punteada: del envío al punto donde se ejecutó</div>
+      <div><span className="legend-glyph">C V E ? !</span> Arriba de cada corte: compra, venta, esperar, no evaluable, interrumpido</div>
+    </div>
+  </details>;
 }
 function Marker({ o }: { o: Order }) {
   return (
@@ -448,6 +466,15 @@ function Chart({
                 </rect>
               );
             })}
+          {!year && showOrders && orders.filter((o) => o.fillBar != null && o.fillPrice != null && o.fillBar < v.length).map((o) => {
+            // decisión 104: del envío (marca) a la ejecución (punto), con una recta punteada
+            const x1 = x(at(o)), y1 = y(v[at(o)]) + lift(o), x2 = x(o.fillBar!), y2 = y(o.fillPrice!);
+            return <g key={"fill-" + orderKey(o)} className={"fill-link " + (o.side === "Compra" ? "buy" : "sell")}>
+              {(x2 !== x1 || Math.abs(y2 - y1) > 12) && <line x1={x1} y1={y1} x2={x2} y2={y2} />}
+              <circle cx={x2} cy={y2} r={4} />
+              <title>{o.side + (o.pair ? " " + o.pair : "") + " ejecutada " + o.fill + " a " + money(o.fillPrice!)}</title>
+            </g>;
+          })}
           {ticks.map((i, j) => (
             <text key={i} x={x(i)} y={246} textAnchor="middle">
               {year
@@ -480,7 +507,6 @@ function Chart({
           <>
             <button className={showOrders ? "" : "off"} aria-pressed={showOrders} onClick={() => setShowOrders(!showOrders)}>● Operaciones</button>
             <button className={volume ? "" : "off"} aria-pressed={volume} onClick={() => setVolume(!volume)}>▥ Volumen</button>
-            {decisions.length > 0 && <span className="hint" tabIndex={0} title={"Arriba de cada corte: C compra · V venta · E esperar · ? no evaluable · ! interrumpido.\nEn el gráfico: redonda = inmediata, cuadrada = programada; borde punteado = pendiente."}>ⓘ</span>}
           </>
         )}
       </div>
@@ -1636,7 +1662,7 @@ function App() {
             {data?.iaAlert && <div role="alert" className={"ia-alert "+data.iaAlert.kind}><b>{data.iaAlert.kind==="cuota"?"Sin cuota de Gemini":"Corte interrumpido"}</b> {data.iaAlert.text}</div>}
             <div className="row" style={{ margin: "10px 0" }}>
               <h2>Resumen de la jornada</h2>
-              {loadedStamp && <span className="end sub" role="status">Actualizado al corte de las {loadedStamp.slice(11)} ART</span>}
+              {loadedStamp && <span className="end sub" role="status">Actualizado al corte de las {loadedStamp.slice(11)} ART <IconLegend/></span>}
             </div>
             {data && <Panel key={status.accountContext + (status.simulation?.runId || "preview")} data={data} status={status} loaded={loadedStamp} />}
             <div className="foot">

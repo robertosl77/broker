@@ -1070,3 +1070,15 @@ body {
 /* decisión 95: código de colores transversal; un paso en curso titila en azul como el resto */
 #bkr .agenda-step.running .agenda-dot { animation:pulse 1.4s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { #bkr .agenda-step.running .agenda-dot { animation:none; } }
+
+/* decisión 104: del envío a la ejecución, y referencia de íconos */
+#bkr .fill-link line { stroke-width:1.6; stroke-dasharray:4 3; }
+#bkr .fill-link circle { stroke:var(--paper); stroke-width:1.5; }
+#bkr .fill-link.buy line { stroke:var(--teal); } #bkr .fill-link.buy circle { fill:var(--teal); }
+#bkr .fill-link.sell line { stroke:var(--blue); } #bkr .fill-link.sell circle { fill:var(--blue); }
+#bkr .icon-legend { display:inline-block; position:relative; margin-left:8px; }
+#bkr .icon-legend summary { cursor:pointer; list-style:none; color:var(--blue); }
+#bkr .icon-legend summary::-webkit-details-marker { display:none; }
+#bkr .icon-legend-body { position:absolute; right:0; top:22px; z-index:20; width:340px; display:grid; gap:8px; padding:12px; background:var(--paper); border:1px solid var(--edge); border-radius:10px; box-shadow:0 8px 24px rgba(0,0,0,.12); color:var(--ink); text-align:left; font-size:12px; }
+#bkr .icon-legend-body > div { display:flex; align-items:center; gap:8px; }
+#bkr .legend-glyph { font-weight:700; letter-spacing:2px; min-width:34px; }

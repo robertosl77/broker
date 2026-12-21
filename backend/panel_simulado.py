@@ -142,6 +142,9 @@ def vista(c, run_id, config, data, decisiones):
             "target": o["limit_price"] if o["limit_price"] is not None else (ejec[0]["price"] if ejec else None),
             "lot": f"L{o['lot_id']}" if o["lot_id"] else "—",  # id interno; el panel muestra el número del par
             "fill": _hora_barra(ejec[-1]["bar"]) if o["state"] == "EJECUTADA" and ejec else None,
+            # decisión 104: dónde se ejecutó, para unir en el gráfico el envío con la ejecución
+            "fillBar": ejec[-1]["bar"] if o["state"] == "EJECUTADA" and ejec else None,
+            "fillPrice": ejec[-1]["price"] if o["state"] == "EJECUTADA" and ejec else None,
             "reason": motivos.get(o["decision_id"]) or "Sin motivo registrado.",
             "net": neto_orden.get(o["id"]),
             "state": o["state"], "qty": o["qty"], "filled": o["filled_qty"],
