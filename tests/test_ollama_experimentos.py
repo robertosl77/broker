@@ -1,4 +1,5 @@
 """Pruebas del laboratorio; fixtures sin IA, DB, ni red."""
+import json
 import unittest
 from copy import deepcopy
 from scripts import ollama_experimentos as lab
@@ -178,7 +179,7 @@ class TestExpress(unittest.TestCase):
     """Flujo express: una consulta N2 con salida mínima; extremos y nivel 3 los resuelve Python."""
     def bruto(self, **cambios):
         b={"estado":"COMPLETO","confianza":"MEDIA","principal":{"direccion":"ALCISTA","puntos":[
-            {"h":"12:00","p":95.0},{"h":"15:00","p":112.5}]},"alternativo":None,
+            {"h":"12:00","p":95.0},{"h":"15:00","p":112.5}]},"alternativos":[],
            "invalida_abajo":90.0,"invalida_arriba":None,"usa":["rsi 5min","curva"],"motivo":"Rebote previsto."}
         b.update(cambios); return b
     def correr(self, bruto):
@@ -195,6 +196,14 @@ class TestExpress(unittest.TestCase):
         self.assertEqual(compra["recorrido_temporal"][0],{"hora":CORTE,"precio":10000,"tipo":"CORTE"})
         self.assertEqual(compra["invalidacion"],["Cae debajo de 90.00"])
         for k,v in sal.items(): self.assertIsNone(contrato.validar_salida(v,{**ENT_EXPRESS,"intencion":k}))
+    def test_esquema_sin_anyof(self):
+        _,vistos=self.correr(self.bruto())
+        self.assertNotIn("anyOf",json.dumps(vistos[0][2]))
+    def test_alternativo(self):
+        alt={"direccion":"BAJISTA","puntos":[{"h":"13:00","p":92.0}]}
+        sal,_=self.correr(self.bruto(alternativos=[alt]))
+        self.assertEqual([e["id"] for e in sal["COMPRA"]["escenarios"]],["principal","alternativo"])
+        self.assertEqual(sal["COMPRA"]["escenarios"][1]["objetivo_precio"],9200)
     def test_entrada_compacta_en_pesos_y_texto(self):
         _,vistos=self.correr(self.bruto())
         sistema,usuario,esquema=vistos[0]
@@ -208,7 +217,7 @@ class TestExpress(unittest.TestCase):
         sal,_=self.correr(self.bruto(estado="PARCIAL"))
         self.assertIsNone(sal["COMPRA"]["escenarios"][0]["objetivo_precio"])
     def test_indeterminado_sin_escenarios(self):
-        sal,_=self.correr(self.bruto(estado="INDETERMINADO",principal=None,usa=[],motivo=""))
+        sal,_=self.correr(self.bruto(estado="INDETERMINADO",usa=[],motivo=""))
         self.assertEqual(sal["VENTA"]["escenarios"],[])
     def test_rechazos(self):
         malos=[self.bruto(principal={"direccion":"ALCISTA","puntos":[{"h":"10:30","p":99.0}]}),

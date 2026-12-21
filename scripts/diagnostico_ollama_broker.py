@@ -84,7 +84,7 @@ def fake_response(user, schema, fixture="rebote"):
         otro=round(ultimo*(0.99 if fixture=="sin-rebote" else 1.01),2)
         h=int(corte[:2]); medio=f"{min(h+1,16):02}:{corte[3:]}" if h<15 else "16:00"
         return {"estado":"COMPLETO","confianza":"MEDIA","principal":{"direccion":"ALCISTA" if otro>ultimo else "BAJISTA",
-                "puntos":[{"h":medio,"p":round(ultimo*0.995,2)},{"h":"16:30","p":otro}]},"alternativo":None,
+                "puntos":[{"h":medio,"p":round(ultimo*0.995,2)},{"h":"16:30","p":otro}]},"alternativos":[],
                 "invalida_abajo":round(ultimo*0.98,2),"invalida_arriba":None,
                 "usa":schema["properties"]["usa"]["items"]["enum"][:1],"motivo":"fixture sin inferencia"}
     if "signo" in schema["properties"]:

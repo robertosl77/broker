@@ -294,26 +294,28 @@ def espera_deterministica(entrada):
 # Nada de esto toca el motor operativo; se compara contra los flujos actuales con los mismos datos.
 
 VERSION_EXPRESS = "lab-express-1"
+# Sin anyOf ni additionalProperties: en la PC del titular (21/12) un esquema con anyOf hizo que Ollama tardara
+# 74 s preparando la gramática del formato, con solo 10 s de lectura y escritura reales.
 _PUNTO_EXPRESS = {"type": "object", "properties": {"h": {"type": "string"}, "p": {"type": "number"}},
-                  "required": ["h", "p"], "additionalProperties": False}
+                  "required": ["h", "p"]}
 _ESCENARIO_EXPRESS = {"type": "object", "properties": {
     "direccion": {"type": "string", "enum": ["ALCISTA", "BAJISTA", "NEUTRA"]},
     "puntos": {"type": "array", "items": _PUNTO_EXPRESS}},
-    "required": ["direccion", "puntos"], "additionalProperties": False}
+    "required": ["direccion", "puntos"]}
 
 
 def esquema_express(evidencias):
     return {"type": "object", "properties": {
         "estado": {"type": "string", "enum": ["COMPLETO", "PARCIAL", "INDETERMINADO"]},
         "confianza": {"type": "string", "enum": ["ALTA", "MEDIA", "BAJA"]},
-        "principal": {"anyOf": [_ESCENARIO_EXPRESS, {"type": "null"}]},
-        "alternativo": {"anyOf": [_ESCENARIO_EXPRESS, {"type": "null"}]},
+        "principal": _ESCENARIO_EXPRESS,
+        "alternativos": {"type": "array", "items": _ESCENARIO_EXPRESS},
         "invalida_abajo": {"type": ["number", "null"]},
         "invalida_arriba": {"type": ["number", "null"]},
         "usa": {"type": "array", "items": {"type": "string", "enum": list(evidencias)}},
         "motivo": {"type": "string"}},
-        "required": ["estado", "confianza", "principal", "alternativo", "invalida_abajo", "invalida_arriba",
-                     "usa", "motivo"], "additionalProperties": False}
+        "required": ["estado", "confianza", "principal", "alternativos", "invalida_abajo", "invalida_arriba",
+                     "usa", "motivo"]}
 
 
 PROMPT_EXPRESS = """Proyectás el precio de UNA acción argentina desde el corte hasta el cierre (16:30, Buenos Aires).
@@ -322,9 +324,9 @@ Recibís técnicas ya calculadas por Python, la curva de 5 minutos y, si hay, no
 - principal: dirección y puntos FUTUROS (h = HH:MM después del corte y hasta 16:30, p = precio), en orden,
   solo los giros que esperás (cada mínimo y máximo relevante). No repitas el corte. Python calcula de esos
   puntos el mejor precio de compra (mínimo) y de venta (máximo): ponelos donde de verdad los esperás.
-- alternativo: otro recorrido solo si la evidencia lo sustenta; si no, null.
+- alternativos: otro recorrido solo si la evidencia lo sustenta (normalmente ninguno: lista vacía).
 - estado: COMPLETO si los giros son defendibles; PARCIAL si la dirección sí pero los precios no;
-  INDETERMINADO si la evidencia no alcanza (principal null).
+  INDETERMINADO si la evidencia no alcanza para proyectar (Python ignora el principal).
 - invalida_abajo / invalida_arriba: precio que, si se cruza, invalida el principal (null si no hay).
 - usa: la evidencia en la que te apoyaste. motivo: una frase de hasta 20 palabras, en castellano simple.
 - No inventes datos, horarios ni probabilidades. No des órdenes de compra o venta.
@@ -429,11 +431,14 @@ def proyeccion_express(entrada, chat):
             invalidacion.append(f"{texto_inv} {valor:.2f}")
     escenarios = []
     if bruto["estado"] != "INDETERMINADO":
-        for ident, esc in (("principal", bruto.get("principal")), ("alternativo", bruto.get("alternativo"))):
+        alternativos = bruto.get("alternativos") or []
+        if not isinstance(alternativos, list):
+            raise ValueError("Alternativos inválidos")
+        pares = [("principal", bruto.get("principal"))] + [
+            ("alternativo" + (f"_{i + 1}" if i else ""), a) for i, a in enumerate(alternativos)]
+        for ident, esc in pares:
             if esc is None:
-                if ident == "principal":
-                    raise ValueError("Falta el escenario principal")
-                continue
+                raise ValueError("Falta el escenario principal")
             escenarios.append({"id": ident, "principal": ident == "principal", "direccion": esc.get("direccion"),
                                "recorrido_temporal": _recorrido_express(esc, corte, ultimo),
                                "incertidumbre": f"Confianza {str(bruto.get('confianza') or 'BAJA').lower()}",
