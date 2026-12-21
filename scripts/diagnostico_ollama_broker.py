@@ -26,7 +26,7 @@ def args():
     p.add_argument("--hora", default="14:00")
     p.add_argument("--dia", default="2026-12-18")
     p.add_argument("--perfil", choices=["completo", "resumen", "analizado", "sin-noticias", "todos"], default="todos")
-    p.add_argument("--flujo", choices=["actual","comun","comun-filtro","comun-breve","todos"], default="actual")
+    p.add_argument("--flujo", choices=["actual","comun","comun-filtro","comun-breve","express","todos"], default="actual")
     p.add_argument("--paralelo", type=int, choices=[1,2], default=1, help="Consultas de empresas concurrentes; el servidor puede encolarlas")
     p.add_argument("--fixture", choices=["rebote","sin-rebote"], default="rebote", help="Solo inventario; escenario sintético para verificar filtro")
     p.add_argument("--hechos", type=int, default=23, choices=range(0, 24), metavar="0..23")
@@ -78,6 +78,15 @@ def summary_news(compact):
             "limitaciones":compact["limitaciones"]}
 
 def fake_response(user, schema, fixture="rebote"):
+    if "principal" in schema["properties"]:
+        # express: el usuario es texto; se toma el último precio de la primera línea
+        ultimo=float(user.splitlines()[0].rsplit(" ",1)[1]); corte=user.splitlines()[0].split("corte ")[1][:5]
+        otro=round(ultimo*(0.99 if fixture=="sin-rebote" else 1.01),2)
+        h=int(corte[:2]); medio=f"{min(h+1,16):02}:{corte[3:]}" if h<15 else "16:00"
+        return {"estado":"COMPLETO","confianza":"MEDIA","principal":{"direccion":"ALCISTA" if otro>ultimo else "BAJISTA",
+                "puntos":[{"h":medio,"p":round(ultimo*0.995,2)},{"h":"16:30","p":otro}]},"alternativo":None,
+                "invalida_abajo":round(ultimo*0.98,2),"invalida_arriba":None,
+                "usa":schema["properties"]["usa"]["items"]["enum"][:1],"motivo":"fixture sin inferencia"}
     if "signo" in schema["properties"]:
         ids=[h["id"] for h in user["contexto"].get("hechos",[])]
         return {"signo":"FAVORABLE" if user["ambito"]=="rubro" else "DESFAVORABLE",
@@ -160,7 +169,7 @@ def main():
     if a.fixture!="rebote" and not a.inventario: raise SystemExit("--fixture solo se admite con --inventario.")
     stamp=f"{a.dia} {a.hora}"; corte=f"{a.dia}T{a.hora}:00-03:00"
     profiles=["completo","resumen","analizado","sin-noticias"] if a.perfil=="todos" else [a.perfil]
-    flows=["actual","comun","comun-filtro","comun-breve"] if a.flujo=="todos" else [a.flujo]
+    flows=["actual","comun","comun-filtro","comun-breve","express"] if a.flujo=="todos" else [a.flujo]
     intentions=["COMPRA","VENTA"] if a.intencion=="AMBAS" else [a.intencion]
     print("SOLO INVENTARIO, IA SIMULADA" if a.inventario else "MEDICIÓN OLLAMA REAL, DATOS FICTICIOS")
     if not a.inventario:
@@ -173,13 +182,13 @@ def main():
     config={"ollama.modelo":a.modelo,"ollama.url":a.url,"ollama.contexto":a.contexto,"ollama.tiempo_maximo_s":a.timeout}
     def chat_for(label, level, records):
         def chat(config, system, user, schema):
-            contexto=user.get("noticias")
+            contexto=user.get("noticias") if isinstance(user,dict) else None
             if isinstance(contexto,dict) and "empresa" in contexto and "rubro" in contexto:
                 system += ("\nContexto de noticias precalculado (experimento): empresa y rubro son evaluaciones "
                            "independientes. Pueden tener signos opuestos; respetá confianza, horizonte y "
                            "limitaciones, y citá únicamente IDs de hechos disponibles. No sumes signos "
                            "mecánicamente ni trates incertidumbre como neutralidad.")
-            serial=json.dumps(user,ensure_ascii=False)
+            serial=user if isinstance(user,str) else json.dumps(user,ensure_ascii=False)
             body={"model":a.modelo,"stream":False,"format":schema,"think":False,
                   "options":{"temperature":0,"num_ctx":a.contexto},
                   "messages":[{"role":"system","content":system},{"role":"user","content":serial}]}
@@ -187,7 +196,7 @@ def main():
             if a.num_predict is not None: body["options"]["num_predict"]=a.num_predict
             rec={**label,"nivel":level,"modelo":a.modelo,"contexto":a.contexto,
                  "bytes_sistema":len(system.encode()),"bytes_usuario":len(serial.encode()),
-                 "bytes_noticias":len(json.dumps(user["noticias"],ensure_ascii=False).encode()) if "noticias" in user else 0,
+                 "bytes_noticias":len(json.dumps(user["noticias"],ensure_ascii=False).encode()) if isinstance(user,dict) and "noticias" in user else 0,
                  "bytes_esquema":len(json.dumps(schema,ensure_ascii=False).encode()),
                  "inventario":a.inventario}
             records.append(rec)
@@ -288,7 +297,10 @@ def main():
                 "cartera":cartera,"config":config,"estrategia":strategy,"datos":datos,"corte":corte,"instrumento":instrumento}
             tag={**label,"intencion":intent}
             filtro=lab.espera_deterministica(e3) if flow=="comun-filtro" else None
-            if filtro is not None:
+            if flow=="express":
+                prop=lab.propuesta_python(e3)
+                records.append({**tag,"nivel":"N3_PYTHON","estado":"OK","resultado":prop.get("accion") or "NO_EVALUABLE"})
+            elif filtro is not None:
                 prop=filtro
                 records.append({**tag,"nivel":"N3_OMITIDO","estado":"FILTRO","resultado":prop["accion"]})
             else:
@@ -301,9 +313,13 @@ def main():
                        "limite":datos["ultimo"]["precio"],"enviada":corte,
                        "lote":cartera["lotes"][0] if intent=="VENTA" else None}
                 e_rev={**e3,"cartera":{**cartera,"ordenes_pendientes":[order]},"revision":order}
-                n_before=len(records)
-                revision=n3.ollama(e_rev,chat=chat_for(tag,"N3_REVISION",records))
-                if len(records)>n_before: records[-1]["resultado"]=revision.get("accion")
+                if flow=="express":
+                    revision=lab.propuesta_python(e_rev)
+                    records.append({**tag,"nivel":"N3_REVISION_PYTHON","estado":"OK","resultado":revision.get("accion") or "NO_EVALUABLE"})
+                else:
+                    n_before=len(records)
+                    revision=n3.ollama(e_rev,chat=chat_for(tag,"N3_REVISION",records))
+                    if len(records)>n_before: records[-1]["resultado"]=revision.get("accion")
                 out["revision"]=revision
             outputs.append(out)
         try:
@@ -312,6 +328,9 @@ def main():
                     e={**entrada,"intencion":intent}
                     proy=n2.ollama(e,chat=chat_for({**label,"intencion":intent},"N2",records))
                     evaluar_n3(intent,proy)
+            elif flow=="express":
+                proys=lab.proyeccion_express(entrada,chat_for({**label,"intencion":"AMBAS"},"N2_EXPRESS",records))
+                for intent in intentions: evaluar_n3(intent,proys[intent])
             else:
                 breve=flow=="comun-breve"
                 proys=lab.proyecciones_compartidas(entrada,chat_for({**label,"intencion":"AMBAS"},

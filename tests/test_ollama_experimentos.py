@@ -168,3 +168,64 @@ class TestTelemetria(unittest.TestCase):
         self.assertIsNone(meta["desglose"]["total_servidor_s"])
 
 if __name__=="__main__": unittest.main()
+
+
+ENT_EXPRESS={**ENTRADA,"tecnicas":[{"tecnica":"rsi","marco":"5min","resultado":{"rsi":55.5,"umbrales":{"sobreventa":30}}}],
+    "datos":{"intradiaria":{"barras":[{"t":"2026-12-18T10:55:00-03:00","c":9950},{"t":"2026-12-18T11:00:00-03:00","c":10000}]}}}
+
+
+class TestExpress(unittest.TestCase):
+    """Flujo express: una consulta N2 con salida mínima; extremos y nivel 3 los resuelve Python."""
+    def bruto(self, **cambios):
+        b={"estado":"COMPLETO","confianza":"MEDIA","principal":{"direccion":"ALCISTA","puntos":[
+            {"h":"12:00","p":95.0},{"h":"15:00","p":112.5}]},"alternativo":None,
+           "invalida_abajo":90.0,"invalida_arriba":None,"usa":["rsi 5min","curva"],"motivo":"Rebote previsto."}
+        b.update(cambios); return b
+    def correr(self, bruto):
+        vistos=[]
+        def chat(config,sistema,usuario,esquema):
+            vistos.append((sistema,usuario,esquema)); return deepcopy(bruto),{"modelo":"fixture"}
+        return lab.proyeccion_express(ENT_EXPRESS,chat),vistos
+    def test_una_consulta_y_extremos_derivados(self):
+        sal,vistos=self.correr(self.bruto())
+        self.assertEqual(len(vistos),1)
+        compra=sal["COMPRA"]["escenarios"][0]; venta=sal["VENTA"]["escenarios"][0]
+        self.assertEqual((compra["objetivo_precio"],compra["momento_objetivo"]),(9500,"2026-12-18T12:00:00-03:00"))
+        self.assertEqual((venta["objetivo_precio"],venta["momento_objetivo"]),(11250,"2026-12-18T15:00:00-03:00"))
+        self.assertEqual(compra["recorrido_temporal"][0],{"hora":CORTE,"precio":10000,"tipo":"CORTE"})
+        self.assertEqual(compra["invalidacion"],["Cae debajo de 90.00"])
+        for k,v in sal.items(): self.assertIsNone(contrato.validar_salida(v,{**ENT_EXPRESS,"intencion":k}))
+    def test_entrada_compacta_en_pesos_y_texto(self):
+        _,vistos=self.correr(self.bruto())
+        sistema,usuario,esquema=vistos[0]
+        self.assertIsInstance(usuario,str)
+        self.assertIn("último 100.00",usuario)
+        self.assertIn("Curva 5 min desde 10:55: 99.5 100.0",usuario)
+        self.assertIn("umbrales=(sobreventa=30)",usuario)
+        self.assertEqual(esquema["properties"]["usa"]["items"]["enum"],["rsi 5min","curva"])
+        self.assertTrue(sistema.startswith(lab.PROMPT_EXPRESS))
+    def test_parcial_sin_objetivos(self):
+        sal,_=self.correr(self.bruto(estado="PARCIAL"))
+        self.assertIsNone(sal["COMPRA"]["escenarios"][0]["objetivo_precio"])
+    def test_indeterminado_sin_escenarios(self):
+        sal,_=self.correr(self.bruto(estado="INDETERMINADO",principal=None,usa=[],motivo=""))
+        self.assertEqual(sal["VENTA"]["escenarios"],[])
+    def test_rechazos(self):
+        malos=[self.bruto(principal={"direccion":"ALCISTA","puntos":[{"h":"10:30","p":99.0}]}),
+               self.bruto(principal={"direccion":"ALCISTA","puntos":[{"h":"16:45","p":99.0}]}),
+               self.bruto(principal={"direccion":"ALCISTA","puntos":[{"h":"13:00","p":99.0},{"h":"12:00","p":98.0}]}),
+               self.bruto(principal={"direccion":"ALCISTA","puntos":[{"h":"12:00","p":9900.0}]}),
+               self.bruto(principal=None), self.bruto(usa=[]), self.bruto(motivo=" ")]
+        for b in malos:
+            with self.assertRaises(ValueError): self.correr(b)
+    def test_nivel3_python_compra_en_minimo_y_revisa(self):
+        sal,_=self.correr(self.bruto())
+        e3={"intencion":"COMPRA","ultimo":10000,"proyeccion":sal["COMPRA"],"lotes":[],"cartera":{}}
+        prop=lab.propuesta_python(e3)
+        self.assertEqual((prop["accion"],prop["modalidad"],prop["precio"]),("COMPRAR","PROGRAMADA",9500))
+        orden={"id":1,"lado":"COMPRA","tipo":"PROGRAMADA","cantidad":1,"limite":9500}
+        rev=lab.propuesta_python({**e3,"cartera":{"ordenes_pendientes":[orden]},"revision":orden})
+        self.assertEqual(rev["accion"],"MANTENER")
+        sin_suba=self.bruto(principal={"direccion":"BAJISTA","puntos":[{"h":"15:00","p":95.0}]})
+        sal,_=self.correr(sin_suba)
+        self.assertEqual(lab.propuesta_python({**e3,"proyeccion":sal["COMPRA"]})["accion"],"ESPERAR")

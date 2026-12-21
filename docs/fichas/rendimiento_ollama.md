@@ -68,3 +68,24 @@ Generación ~78% del tiempo de servidor; la carga no es el cuello de botella en 
 Siguiente experimento autorizado de la rama: `comun-breve` conserva dirección, escenarios, fundamentos, incertidumbre, invalidación y defendibilidad, solicita solo los hitos futuros relevantes (HH:MM local, precio en pesos, tipo breve), no repite punto conocido de corte ni extremos calculables. Python reconstruye fecha/zona y precio inicial, convierte unidades y deriva los mínimos/máximos por escenario, con sus momentos; sin inventar hitos o fuentes. No limita artificialmente cantidad de escenarios ni puntos, pide explicación concisa sin duplicar evidencia; no se usa num_predict para truncar. El validador rechaza hora, escala, falta de evidencia o inconsistencia. `--solo-n2` permite medir proyección y validar ambos contratos sin esperar N3; no evalúa el objetivo total de 60 s por empresa. Comparación breve vs actual es exploratoria (cambia flujo y representación); después emparejar contra común no abreviado y verificar precisión I-069. No se modificó N2/N3 operativo.
 
 Pruebas locales del laboratorio: 18 unitarias OK (5 nuevas de expansión de formato y casos inválidos); 106 consultas fixture, 160 validaciones N2 sin error en matriz de cinco empresas y cuatro perfiles/flujos, incluyendo preparación de noticias. Sin GPU real ni suite completa; medir formato breve en PC, luego separar costo de N3 y probar contexto noticioso compacto.
+
+
+## Flujo `express` (21/12/2026, Claude)
+
+Laboratorio, sin tocar el motor. Ataca lo que mostró la medición 02 (generar la respuesta = 78 % del tiempo):
+
+| Cambio | Antes (flujo actual) | Express |
+| --- | --- | --- |
+| Consultas por empresa y corte (compra + venta, con revisión) | 6 (2 N2 + 2 N3 + 2 revisiones) | **1** |
+| Salida del N2 | recorrido ISO completo, objetivo, momento, incertidumbre, fundamentos e invalidación en texto (1.428 tokens medidos) | dirección + puntos de giro `HH:MM`/precio + invalidación numérica + `usa` (lista cerrada) + una frase de ≤ 20 palabras |
+| Entrada | JSON con el prompt largo del N2 (~9 KB con noticias analizadas) | texto compacto: una línea por técnica, curva como lista de precios, una línea de noticias por ámbito (~2,7 KB) |
+| Mínimo y máximo | los escribe el modelo (en la medición 02 no coincidían con su propio recorrido) | los calcula Python del recorrido del modelo, con su horario |
+| Nivel 3 | una consulta por intención y otra por orden pendiente | **Python** con las mismas reglas que hoy se le dictan al modelo (proponente determinístico vigente) |
+
+- Las instrucciones fijas van primero y son iguales para todas las empresas: Ollama puede reutilizar su caché del prompt (`prompt_eval_cached_count`).
+- Python rechaza: horas fuera del corte o después de 16:30, puntos desordenados, precios fuera de escala, proyección sin motivo o sin evidencia citada, falta de escenario principal. Un rechazo es error (I-040), no espera.
+- Con estado PARCIAL los objetivos quedan nulos; con INDETERMINADO no hay escenarios. No se trunca la salida con `num_predict`.
+- Inventario (sin IA), 5 empresas, perfil analizado, con revisión: actual 6 consultas por empresa y ~9,2 KB por consulta N2; express 1 consulta y ~2,7 KB.
+- Pendiente medir en la PC del titular: tiempo por empresa, validez de la salida y comparación de calidad con el flujo actual sobre el mismo corte (I-069). Estimación previa (no medida): ~150 tokens de salida ≈ 6–8 s más la lectura de la entrada.
+- Para integrar al motor haría falta decisión del titular: el nivel 3 dejaría de consultar a la IA (hoy decisión 85 y siguientes).
+- Observación: en la medición 02 la lectura de la entrada fue de ~124 tokens/s (2.002 tokens en 16 s), lenta para esa placa; conviene revisarlo aparte (backend Vulkan, contexto 8192).

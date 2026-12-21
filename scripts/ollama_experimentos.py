@@ -277,3 +277,189 @@ def espera_deterministica(entrada):
     return {"accion":"ESPERAR","evaluable":True,"modalidad":None,"precio":None,"cantidad":0,"lote":None,
             "motivo":"Ningún escenario completo prevé un rebote posterior al mínimo.",
             "fundamentos":["Filtro de laboratorio; conserva escenarios originales."]}
+
+
+# ---------------------------------------------------------------------------------------------------------
+# Flujo «express» (laboratorio, 21/12/2026). Hipótesis medidas en la PC del titular (medición 02): el 78 % del
+# tiempo es GENERAR la respuesta (1.428 tokens a ~24 tokens/s) y el resto es leer la entrada. Por eso:
+#   1. Una sola consulta N2 por empresa y corte, con salida mínima: direccion + puntos de giro + invalidación
+#      numérica + una frase. Python reconstruye el contrato completo de N2 y deriva mínimo y máximo (el modelo no
+#      repite extremos ni horarios, que en la medición 02 no coincidían con su propio recorrido).
+#   2. Entrada compacta en texto: técnicas en una línea cada una, curva como lista de precios, noticias ya
+#      analizadas (I-068) en una línea por ámbito. Instrucciones fijas primero: Ollama reutiliza su caché de
+#      prompt entre empresas cuando el comienzo del mensaje es idéntico.
+#   3. Nivel 3 sin IA: las reglas del prompt de N3 ya son determinísticas (comprar en el mínimo previsto si
+#      después sube; vender en el máximo; revisar pendientes). Python aplica esas mismas reglas (proponente
+#      `prueba` vigente). No es una política nueva: son las reglas que hoy se le piden al modelo.
+# Nada de esto toca el motor operativo; se compara contra los flujos actuales con los mismos datos.
+
+VERSION_EXPRESS = "lab-express-1"
+_PUNTO_EXPRESS = {"type": "object", "properties": {"h": {"type": "string"}, "p": {"type": "number"}},
+                  "required": ["h", "p"], "additionalProperties": False}
+_ESCENARIO_EXPRESS = {"type": "object", "properties": {
+    "direccion": {"type": "string", "enum": ["ALCISTA", "BAJISTA", "NEUTRA"]},
+    "puntos": {"type": "array", "items": _PUNTO_EXPRESS}},
+    "required": ["direccion", "puntos"], "additionalProperties": False}
+
+
+def esquema_express(evidencias):
+    return {"type": "object", "properties": {
+        "estado": {"type": "string", "enum": ["COMPLETO", "PARCIAL", "INDETERMINADO"]},
+        "confianza": {"type": "string", "enum": ["ALTA", "MEDIA", "BAJA"]},
+        "principal": {"anyOf": [_ESCENARIO_EXPRESS, {"type": "null"}]},
+        "alternativo": {"anyOf": [_ESCENARIO_EXPRESS, {"type": "null"}]},
+        "invalida_abajo": {"type": ["number", "null"]},
+        "invalida_arriba": {"type": ["number", "null"]},
+        "usa": {"type": "array", "items": {"type": "string", "enum": list(evidencias)}},
+        "motivo": {"type": "string"}},
+        "required": ["estado", "confianza", "principal", "alternativo", "invalida_abajo", "invalida_arriba",
+                     "usa", "motivo"], "additionalProperties": False}
+
+
+PROMPT_EXPRESS = """Proyectás el precio de UNA acción argentina desde el corte hasta el cierre (16:30, Buenos Aires).
+Recibís técnicas ya calculadas por Python, la curva de 5 minutos y, si hay, noticias ya analizadas.
+- Precios en PESOS, misma escala que el último precio.
+- principal: dirección y puntos FUTUROS (h = HH:MM después del corte y hasta 16:30, p = precio), en orden,
+  solo los giros que esperás (cada mínimo y máximo relevante). No repitas el corte. Python calcula de esos
+  puntos el mejor precio de compra (mínimo) y de venta (máximo): ponelos donde de verdad los esperás.
+- alternativo: otro recorrido solo si la evidencia lo sustenta; si no, null.
+- estado: COMPLETO si los giros son defendibles; PARCIAL si la dirección sí pero los precios no;
+  INDETERMINADO si la evidencia no alcanza (principal null).
+- invalida_abajo / invalida_arriba: precio que, si se cruza, invalida el principal (null si no hay).
+- usa: la evidencia en la que te apoyaste. motivo: una frase de hasta 20 palabras, en castellano simple.
+- No inventes datos, horarios ni probabilidades. No des órdenes de compra o venta.
+Respondé SOLO el JSON."""
+
+
+def _num(v):
+    return round(v, 2) if isinstance(v, float) else v
+
+
+def _plano(valor, anidado=False):
+    """Una técnica en una línea: claves y valores, sin anidar JSON. Listas largas se recortan a 6."""
+    if isinstance(valor, dict):
+        texto = " ".join(f"{k}={_plano(v, True)}" for k, v in valor.items() if v is not None and k not in ("hasta",))
+        return f"({texto})" if anidado else texto
+    if isinstance(valor, list):
+        partes = [(_plano(v) if not isinstance(v, dict) else
+                   ",".join(f"{k} {_num(x)}" for k, x in v.items() if x is not None and not isinstance(x, (dict, list))))
+                  for v in valor[:6]]
+        return "[" + "; ".join(partes) + (" …" if len(valor) > 6 else "") + "]"
+    return str(_num(valor))
+
+
+def _linea_noticias(ambito, n):
+    if not isinstance(n, dict):
+        return None
+    return (f"Noticias {ambito}: {n.get('signo')} intensidad {n.get('intensidad')} confianza {n.get('confianza')} "
+            f"horizonte {n.get('horizonte')}. {n.get('explicacion') or ''}").strip()
+
+
+def entrada_express(entrada):
+    """Texto compacto para el modelo y lista de evidencias citables. Precios en pesos."""
+    ultimo = entrada["ultimo"]["precio"] / 100
+    corte = _fecha(entrada["corte"])
+    lineas = [f"{entrada['instrumento']['simbolo']} · corte {corte:%H:%M} · último {ultimo:.2f}", "Técnicas:"]
+    evidencias = []
+    for t in entrada["tecnicas"]:
+        clave = f"{t['tecnica']} {t['marco']}"
+        evidencias.append(clave)
+        lineas.append(f"- {clave}: {_plano(n2.a_pesos(t['resultado']))}")
+    barras = ((entrada.get("datos") or {}).get("intradiaria") or {}).get("barras") or []
+    barras = barras[-36:]
+    if barras:
+        evidencias.append("curva")
+        lineas.append(f"Curva 5 min desde {barras[0]['t'][11:16]}: " + " ".join(str(round(b["c"] / 100, 2)) for b in barras))
+    noticias = entrada.get("noticias")
+    if isinstance(noticias, dict) and ("empresa" in noticias or "rubro" in noticias):
+        for ambito in ("empresa", "rubro"):
+            linea = _linea_noticias(ambito, noticias.get(ambito))
+            if linea:
+                evidencias.append("noticias " + ambito)
+                lineas.append(linea)
+    elif noticias:
+        evidencias.append("noticias")
+        lineas.append("Noticias: " + json.dumps(noticias, ensure_ascii=False, separators=(",", ":")))
+    return "\n".join(lineas), evidencias
+
+
+def sistema_express(reglas):
+    reglas = [r for r in reglas or [] if r]
+    return PROMPT_EXPRESS + ("\nReglas de la estrategia vigente:\n" + "\n".join("- " + r for r in reglas) if reglas else "")
+
+
+def _recorrido_express(esc, corte, ultimo):
+    if not isinstance(esc, dict) or esc.get("direccion") not in ("ALCISTA", "BAJISTA", "NEUTRA") \
+            or not isinstance(esc.get("puntos"), list):
+        raise ValueError("Escenario express inválido")
+    recorrido = [{"hora": corte.isoformat(), "precio": ultimo, "tipo": "CORTE"}]
+    anterior = corte
+    for p in esc["puntos"]:
+        if (not isinstance(p, dict) or not isinstance(p.get("h"), str) or not re.fullmatch(r"[0-9]{2}:[0-9]{2}", p["h"])
+                or isinstance(p.get("p"), bool) or not isinstance(p.get("p"), (int, float)) or not isfinite(p["p"])):
+            raise ValueError("Punto express inválido")
+        hora = corte.replace(hour=int(p["h"][:2]), minute=int(p["h"][3:]), second=0, microsecond=0)
+        if hora <= anterior or hora.time() > time(16, 30):
+            raise ValueError("Punto fuera del horizonte o no cronológico")
+        precio = round(p["p"] * 100)
+        if not ultimo / 2 <= precio <= ultimo * 2:
+            raise ValueError("Precio fuera de escala: posible confusión de unidades")
+        anterior = hora
+        recorrido.append({"hora": hora.isoformat(), "precio": precio, "tipo": "PUNTO"})
+    return recorrido
+
+
+def proyeccion_express(entrada, chat):
+    """Una consulta → el contrato vigente de N2 para COMPRA y para VENTA (objetivo = extremo del recorrido)."""
+    corte = _fecha(entrada["corte"])
+    ultimo = entrada["ultimo"]["precio"]
+    texto, evidencias = entrada_express(entrada)
+    sistema = sistema_express((entrada.get("reglas") or []) + (entrada.get("instrucciones") or []))
+    bruto, meta = chat(entrada["config"], sistema, texto, esquema_express(evidencias))
+    if not isinstance(bruto, dict) or bruto.get("estado") not in ("COMPLETO", "PARCIAL", "INDETERMINADO"):
+        raise ValueError("Contrato express inválido")
+    motivo = str(bruto.get("motivo") or "").strip()
+    usa = [u for u in bruto.get("usa") or [] if u in evidencias]
+    if bruto["estado"] != "INDETERMINADO" and (not motivo or not usa):
+        raise ValueError("Proyección sin motivo o sin evidencia citada")
+    invalidacion = []
+    for campo, texto_inv in (("invalida_abajo", "Cae debajo de"), ("invalida_arriba", "Supera")):
+        valor = bruto.get(campo)
+        if isinstance(valor, (int, float)) and not isinstance(valor, bool):
+            invalidacion.append(f"{texto_inv} {valor:.2f}")
+    escenarios = []
+    if bruto["estado"] != "INDETERMINADO":
+        for ident, esc in (("principal", bruto.get("principal")), ("alternativo", bruto.get("alternativo"))):
+            if esc is None:
+                if ident == "principal":
+                    raise ValueError("Falta el escenario principal")
+                continue
+            escenarios.append({"id": ident, "principal": ident == "principal", "direccion": esc.get("direccion"),
+                               "recorrido_temporal": _recorrido_express(esc, corte, ultimo),
+                               "incertidumbre": f"Confianza {str(bruto.get('confianza') or 'BAJA').lower()}",
+                               "fundamentos": [motivo] + [f"evidencia: {u}" for u in usa],
+                               "invalidacion": invalidacion if ident == "principal" else [],
+                               "referencias_evidencia": [{"tecnica": t["tecnica"], "marco": t["marco"]}
+                                                         for t in entrada["tecnicas"]]})
+    resultados = {}
+    for intencion, elegir in (("COMPRA", min), ("VENTA", max)):
+        salida = {"estado": bruto["estado"], "motivo": motivo or None, "intencion": intencion,
+                  "horizonte": entrada["horizonte"], "escenarios": deepcopy(escenarios), "ollama": meta}
+        for esc in salida["escenarios"]:
+            esc["objetivo_precio"] = esc["momento_objetivo"] = None
+            if bruto["estado"] == "COMPLETO":
+                p = elegir(esc["recorrido_temporal"], key=lambda x: x["precio"])
+                esc["objetivo_precio"], esc["momento_objetivo"] = p["precio"], p["hora"]
+        error = contrato.validar_salida(salida, {**entrada, "intencion": intencion})
+        if error:
+            raise ValueError(error)
+        resultados[intencion] = salida
+    return resultados
+
+
+def propuesta_python(entrada):
+    """Nivel 3 sin IA: las mismas reglas que hoy dicta el prompt del N3 (proponente determinístico vigente)."""
+    from backend.nivel3 import proponente as n3
+    escenario = n3.principal(entrada["proyeccion"])
+    entrada = {**entrada, "salida_prevista": n3.salida_prevista(escenario)}
+    return n3.prueba(entrada)

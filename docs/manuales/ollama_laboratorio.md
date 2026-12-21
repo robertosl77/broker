@@ -38,3 +38,12 @@ scripts\probar_ollama.bat --empresas 1 --perfil sin-noticias --flujo comun-breve
 ```
 
 `comun-breve` representa los hitos futuros con hora HH:MM y precio/tipo, reconstruye en Python el punto conocido y los objetivos. `--solo-n2` muestra VALIDACION_N2 para compra y venta, sin ejecutar N3 o revisiones. El grupo marca alcance solo_n2 y deja nulo el cumplimiento del ciclo completo. Comparar contra `--flujo comun --solo-n2` cuando sea necesario. No se truncó salida ni se redujo la calidad por un límite fijo.
+
+
+## Flujo express (una consulta por empresa)
+
+```bat
+scripts\probar_ollama.bat --empresas 1 --perfil sin-noticias --flujo express --timeout 90
+```
+
+Compara con la medición 02 (mismo perfil sin noticias). Después: `--empresas 5`, y `--perfil analizado` para ver el costo con noticias analizadas. En el resumen, `N2_EXPRESS` es la única consulta a Ollama; `N3_PYTHON` y `N3_REVISION_PYTHON` son decisiones de Python, sin IA.
