@@ -657,7 +657,7 @@ _LINEAS_N3 = """Respondé SOLO estas 6 líneas, reemplazando cada <…> por tu v
 ACCION: <{acciones}>
 MODALIDAD: <INMEDIATA|PROGRAMADA|->
 PRECIO: <precio en pesos o ->
-CANTIDAD: <entero: mayor que 0 si hay orden, 0 si no>
+CANTIDAD: <entero: 1 o más con COMPRAR, VENDER o MODIFICAR; 0 con ESPERAR, MANTENER o CANCELAR>
 LOTE: <id del lote o ->
 MOTIVO: <una frase corta con los precios en pesos>"""
 
