@@ -467,7 +467,7 @@ def leer_texto_express(texto, evidencias):
             elif clave == "INVALIDA":
                 for tramo in resto.split("|"):
                     lado, _, valor = tramo.strip().partition(" ")
-                    if valor.strip() not in ("", "-"):
+                    if valor.strip().strip("<>-").strip():  # «-», «->» o vacío = sin precio
                         bruto["invalida_" + lado.lower()] = _precio_txt(valor)
             elif clave == "USA":
                 bruto["usa"] = [u.strip() for u in resto.split(";") if u.strip()]

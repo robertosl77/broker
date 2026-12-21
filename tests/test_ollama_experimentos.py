@@ -261,3 +261,6 @@ class TestExpress(unittest.TestCase):
                          ["medias_moviles 1D","macd 1D","curva"])
         self.assertEqual(lab.citadas(["rsi"],ev),["rsi 1D","rsi 5min"])
         self.assertEqual(lab.citadas(["rsi 5min"],ev),["rsi 5min"])
+    def test_invalida_sin_precio_variantes(self):
+        b=lab.leer_texto_express("ESTADO: PARCIAL\nPRINCIPAL: BAJISTA 14:10 81.55\nINVALIDA: abajo -> | arriba 81.80\nUSA: curva\nMOTIVO: x",["curva"])
+        self.assertEqual((b["invalida_abajo"],b["invalida_arriba"]),(None,81.8))
