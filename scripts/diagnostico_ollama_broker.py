@@ -426,6 +426,7 @@ def main():
                                if mediciones and not a.solo_n2 else None,
                            "cumple_ideal_20_empresas_180s":segundos<=180 and not any(e["errores"] for e in empresas)
                                if segundos is not None and len(empresas)==20 and not a.solo_n2 else None})
+    if hasattr(sys.stdout,"reconfigure"): sys.stdout.reconfigure(errors="replace")
     for r in metrics: print(json.dumps(r,ensure_ascii=False))
     if not a.inventario:
         print("Modelos cargados después:",json.dumps(api(a.url,"/api/ps",timeout=5),ensure_ascii=False))

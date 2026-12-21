@@ -17,6 +17,7 @@ misma vara, no para afirmar capacidad de predicción real (eso es I-069 con dato
 """
 import argparse
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -172,7 +173,9 @@ def main():
                            "--timeout", str(a.timeout), "--modelo", a.modelo, "--salida", str(archivo)]
                     if a.inventario:
                         cmd.append("--inventario")
-                    subprocess.run(cmd, stdout=subprocess.DEVNULL, check=False)
+                    # sin consola, Windows escribe en cp1252 y el diagnóstico fallaba al imprimir «→»
+                    entorno = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"}
+                    subprocess.run(cmd, stdout=subprocess.DEVNULL, check=False, env=entorno)
                     contenido = json.loads(archivo.read_text(encoding="utf-8")) if archivo.exists() else {}
                 datos["corridas"].append({"hora": hora, "flujo": flujo, "contenido": contenido})
     filas, resumen = informe(datos)
