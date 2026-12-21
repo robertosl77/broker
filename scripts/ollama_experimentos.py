@@ -450,6 +450,7 @@ def leer_texto_express(texto, evidencias):
         raise ValueError("Respuesta express no es texto")
     bruto = {"alternativos": [], "invalida_abajo": None, "invalida_arriba": None, "usa": [], "motivo": "",
              "principal": None, "confianza": None, "estado": None}
+    pendientes = []  # los recorridos se leen al final: con INDETERMINADO se ignoran (el 3b deja los marcadores)
     for linea in texto.strip().strip("`").splitlines():
         if ":" not in linea:
             continue
@@ -461,10 +462,10 @@ def leer_texto_express(texto, evidencias):
             elif clave == "CONFIANZA":
                 bruto["confianza"] = resto.strip().upper()
             elif clave == "PRINCIPAL":
-                bruto["principal"] = _escenario_txt(resto)
+                pendientes.append(("principal", linea, resto))
             elif clave == "ALTERNATIVO":
                 if resto.strip() not in ("", "-", "ninguno", "NINGUNO"):
-                    bruto["alternativos"].append(_escenario_txt(resto))
+                    pendientes.append(("alternativo", linea, resto))
             elif clave == "INVALIDA":
                 for tramo in resto.split("|"):
                     lado, _, valor = tramo.strip().partition(" ")
@@ -476,8 +477,18 @@ def leer_texto_express(texto, evidencias):
                 bruto["motivo"] = resto.strip()
         except ValueError as e:
             raise ValueError(f"Línea express mal formada: {linea[:80]}") from e
-    if bruto["estado"] != "INDETERMINADO" and bruto["principal"] is None:
-        raise ValueError("Falta la línea PRINCIPAL")
+    if bruto["estado"] != "INDETERMINADO":
+        for tipo, linea, resto in pendientes:
+            try:
+                esc = _escenario_txt(resto)
+            except ValueError as e:
+                raise ValueError(f"Línea express mal formada: {linea[:80]}") from e
+            if tipo == "principal":
+                bruto["principal"] = esc
+            else:
+                bruto["alternativos"].append(esc)
+        if bruto["principal"] is None:
+            raise ValueError("Falta la línea PRINCIPAL")
     return bruto
 
 

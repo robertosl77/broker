@@ -299,3 +299,9 @@ class TestExpress(unittest.TestCase):
         rev=lambda *a:("ACCION: MANTENER\nMODALIDAD: -\nPRECIO: -\nCANTIDAD: 0\nLOTE: -\nMOTIVO: Sigue.",{})
         r=lab.propuesta_ia_express({**e3,"cartera":{"ordenes_pendientes":[orden]},"revision":orden},rev)
         self.assertEqual(r["accion"],"MANTENER")
+    def test_indeterminado_con_marcadores(self):
+        texto="ESTADO: INDETERMINADO\nCONFIANZA: MEDIA\nPRINCIPAL: NEUTRA <HH:MM> <precio> | <HH:MM> <precio>\nALTERNATIVO: -\nINVALIDA: -\nUSA: curva\nMOTIVO: sin objetivo defendible."
+        sal=lab.proyeccion_express(ENT_EXPRESS,lambda *a:(texto,{}))
+        self.assertEqual((sal["COMPRA"]["estado"],sal["COMPRA"]["escenarios"]),("INDETERMINADO",[]))
+        with self.assertRaises(ValueError):
+            lab.proyeccion_express(ENT_EXPRESS,lambda *a:(texto.replace("INDETERMINADO","COMPLETO",1),{}))
