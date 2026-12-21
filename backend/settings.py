@@ -125,9 +125,14 @@ def get(c, key, account_id=None):
 def state(c, account_id=None, admin=False):
     """Lo que ve cada uno: el dueño, todo; un usuario común, solo sus preferencias."""
     current = values(c, account_id)
+    # decisión 103: un valor guardado desde la pantalla ya es del usuario; deja de mostrarse como estimado
+    guardados = set(c.scalars(sa.select(table.c.key)))
+    if account_id:
+        guardados |= {k for k in c.scalars(sa.select(account_settings.c.key).where(
+            account_settings.c.account_id == account_id)) if k in USUARIO}
     return [{"key": k, "label": label, "unit": unit, "type": kind, "value": current[k], "scope": scope(k),
-             "default": default, "help": help_} for k, label, unit, kind, default, help_ in DEFINITIONS
-            if admin or scope(k) == "usuario"]
+             "default": default, "help": help_, "confirmed": k in guardados}
+            for k, label, unit, kind, default, help_ in DEFINITIONS if admin or scope(k) == "usuario"]
 
 
 def save(db, account, key, value, is_admin):

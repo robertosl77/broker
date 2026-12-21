@@ -63,3 +63,13 @@ def test_las_opciones_de_noticias_viven_en_parametros(setup, monkeypatch):
     assert api.post("/api/settings", json={"key": "noticias.si_faltan", "value": "operar"}).status_code == 200
     with db.connect() as c:
         assert news.politica(c, account) == "operar"
+
+
+def test_valor_guardado_deja_de_ser_estimado(setup):
+    """Decisión 103: guardar (aunque sea el mismo valor) confirma el parámetro."""
+    db, account, provider, api = setup
+    items = {i["key"]: i for i in api.get("/api/settings").json()["items"]}
+    assert items["nivel3.comision_compra_pct"]["confirmed"] is False
+    items = {i["key"]: i for i in api.post("/api/settings", json={"key": "nivel3.comision_compra_pct",
+                                                                  "value": 0.6655}).json()["items"]}
+    assert items["nivel3.comision_compra_pct"]["confirmed"] is True
