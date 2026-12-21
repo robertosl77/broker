@@ -30,4 +30,4 @@ def test_cada_corte_ejecuta_el_nivel_1_y_deja_resultados_e_incidencias(db, acc):
     assert all(r["mode"] == "simulacion" and r["cut"].startswith("2026-12-18T10:30") for r in resultados)
     # lo no desarrollado se avisa una sola vez por jornada, no por instrumento ni por corte
     faltantes = [r for r in todo if r["kind"] == "INCIDENCIA" and r["code"] == "TECNICA_NO_REGISTRADA"]
-    assert sorted({r["technique"] for r in faltantes}) == ["confirmacion_volumen", "macd", "patrones_precio", "soporte_resistencia", "tendencia"]
+    assert sorted({r["technique"] for r in faltantes}) == ["confirmacion_volumen", "patrones_precio", "soporte_resistencia", "tendencia"]

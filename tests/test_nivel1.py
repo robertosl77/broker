@@ -67,7 +67,7 @@ def test_sin_ultimo_valor_se_omite():
 
 
 def test_tecnica_no_registrada_y_marco_no_admitido_se_omiten():
-    r = pedir({}, datos([1]), tecnica="macd")
+    r = pedir({}, datos([1]), tecnica="patrones_precio")
     assert r["estado"] == "OMITIDO" and r["codigo"] == "TECNICA_NO_REGISTRADA"
     r = pedir({"periodos": [2]}, datos([1, 2]), marco="5min")
     assert r["estado"] == "OMITIDO" and "marco" in r["motivo"]
@@ -95,7 +95,9 @@ def test_estrategia_murphy_ejecuta_lo_que_declara():
     assert por_tecnica[("rsi", "1D")]["parametros"] == {"periodo": 14, "sobreventa": 30, "sobrecompra": 70}
     assert por_tecnica[("rsi", "1D")]["resultado"]["zona"] == "SOBRECOMPRA"  # 59 subas seguidas
     assert por_tecnica[("rsi", "5min")]["codigo"] == "COBERTURA_INSUFICIENTE"  # sin barras intradiarias
-    assert por_tecnica[("macd", "1D")]["codigo"] == "TECNICA_NO_REGISTRADA"
+    assert por_tecnica[("macd", "1D")]["estado"] == "VALIDO"
+    assert por_tecnica[("macd", "1D")]["parametros"] == {"rapida": 12, "lenta": 26, "senal": 9}
+    assert por_tecnica[("tendencia", "1D")]["codigo"] == "TECNICA_NO_REGISTRADA"
     assert len(salida) == sum(len(t["marcos"]) for t in estrategia["nivel_1"]["tecnicas"])
 
 
@@ -155,3 +157,35 @@ def test_rsi_omite_sin_inventar():
     r = pedir({"periodo": 14}, datos([100 + i for i in range(10)]), tecnica="rsi")
     assert r["codigo"] == "COBERTURA_INSUFICIENTE" and "15" in r["motivo"] and "10" in r["motivo"]
     assert pedir({"periodo": 3}, datos([100] * 10), tecnica="rsi")["codigo"] == "SIN_VARIACION"
+
+
+MACD = {"rapida": 12, "lenta": 26, "senal": 9}
+
+
+def test_macd_en_serie_lineal_da_el_retraso_exacto():
+    # en una recta las medias atrasan (n - 1) / 2 pasos: MACD = (25 - 11) / 2 = 7 veces la pendiente
+    r = pedir(MACD, datos([10000 + 10 * i for i in range(60)]), tecnica="macd")
+    assert r["estado"] == "VALIDO", r["motivo"]
+    res = r["resultado"]
+    assert (res["macd"], res["macd_senal"], res["histograma"]) == (70, 70, 0)
+    assert res["linea_cero"] == "ARRIBA" and res["posicion"] == "EN_SENAL" and res["cruce_senal"] is None
+    assert r["cobertura"]["requeridas"] == 34
+    json.dumps(r)
+
+
+def test_macd_detecta_giro_y_cruce_de_la_senal():
+    cierres = [10000 + 10 * i for i in range(50)] + [10490 - 40 * i for i in range(1, 6)]
+    res = pedir(MACD, datos(cierres), tecnica="macd")["resultado"]
+    assert res["posicion"] == "BAJO_SENAL" and res["histograma"] < 0
+    # buscar el corte en el que el histograma pasa de positivo a negativo
+    cruces = [pedir(MACD, datos(cierres[:n]), tecnica="macd")["resultado"]["cruce_senal"] for n in range(50, 56)]
+    assert cruces.count("BAJISTA") == 1 and "ALCISTA" not in cruces
+
+
+def test_macd_omite_sin_inventar():
+    assert pedir({}, datos([100] * 40), tecnica="macd")["codigo"] == "PARAMETRO_AUSENTE"
+    malo = {"rapida": 26, "lenta": 12, "senal": 9}
+    assert pedir(malo, datos([100] * 40), tecnica="macd")["codigo"] == "PARAMETRO_INVALIDO"
+    r = pedir(MACD, datos([100] * 30), tecnica="macd")
+    assert r["codigo"] == "COBERTURA_INSUFICIENTE" and "34" in r["motivo"] and "30" in r["motivo"]
+    assert pedir(MACD, datos([100] * 40), marco="5min", tecnica="macd")["codigo"] == "MARCO_NO_ADMITIDO"
