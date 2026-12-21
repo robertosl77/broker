@@ -133,7 +133,7 @@ type Status = {
   realEpoch:number;
   realAgenda:AgendaStep[];
   news:NewsState;
-  simulation: {runId: string; virtualEpoch: number} | null;
+  simulation: {runId: string; virtualEpoch: number; speed?: number} | null;
   agenda: AgendaStep[];
   accountContext: string;
   email: string;
@@ -441,7 +441,9 @@ function Chart({
   const extra = !year && projOn ? 12 : 0, last = v.length - 1 + extra;
   const proj = !year && projOn ? (cutStamp ? projections.find((p) => p.stamp === cutStamp.slice(11)) : projections.at(-1)) : undefined;
   const projPts = (proj?.puntos || []).map((p) => ({i: (Number(p.hora.slice(0, 2)) * 60 + Number(p.hora.slice(3, 5)) - 630) / 5, precio: p.precio}))
-    .filter((p) => p.i >= 0 && p.i <= last);
+    .filter((p) => p.i >= 0 && p.i <= last)
+    // el corte puede caer fuera de la grilla (10:59 al iniciar): la línea arranca donde se dibuja el corte
+    .map((p, k) => (k === 0 ? {...p, i: Math.min(p.i, v.length - 1)} : p));
   const targets: number[] = projPts.map((p) => p.precio);
   const showVolume = !year && volume;
   const floor = showVolume ? 176 : 212;
@@ -1072,12 +1074,12 @@ function SimulationClock({ simulation }: {simulation: Status["simulation"]}) {
     // El servidor fija el reloj y su día. La animación local nunca cambia la agenda.
     setEpoch(base);
     const interval = window.setInterval(() => {
-      const elapsed = (performance.now() - start) / 1000;
+      const elapsed = (performance.now() - start) / 1000 * (simulation.speed || 1);  // decisión 122
       const parts = new Intl.DateTimeFormat("es-AR", {timeZone:"America/Argentina/Buenos_Aires",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"}).format(max).split(":").map(Number);
       setEpoch(base + Math.min(elapsed, 86399 - (parts[0]*3600+parts[1]*60+parts[2])));
     }, 250);
     return () => clearInterval(interval);
-  }, [simulation?.runId, simulation?.virtualEpoch]);
+  }, [simulation?.runId, simulation?.virtualEpoch, simulation?.speed]);
   return <span className="sim-clock" aria-label="Hora simulada">{simulation ? new Date(epoch * 1000).toLocaleTimeString("es-AR", {timeZone:"America/Argentina/Buenos_Aires",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"}) : "—:—:—"}</span>;
 }
 function PendingCut({status}: {status:Status}) {
@@ -1672,6 +1674,7 @@ function App() {
   const [expanded, setExpanded] = useState<"clock"|"agenda"|"news"|"strategy"|"settings"|null>(null);
   const [focusAI, setFocusAI] = useState(false);
   const [startTime, setStartTime] = useState("10:00");
+  const [speed, setSpeed] = useState(1);  // decisión 122: velocidad del reloj de la rueda nueva
   const latest = useRef("");
   const runContext = useRef("");
   const generation = useRef(0);
@@ -1776,7 +1779,7 @@ function App() {
     if (!status || busy) return;
     lock(true);
     try {
-      await api("simulation/start", {clock:startTime, revision:status.revision}, status.accountContext);
+      await api("simulation/start", {clock:startTime, revision:status.revision, speed}, status.accountContext);
       await refresh();
     } catch {
       await refresh();
@@ -1872,8 +1875,9 @@ function App() {
               {expanded==="clock" && mode==="simulation" && <form className="toolbar-content clock-controls" onSubmit={startSimulation}>
                 <label>Hora inicial <input type="time" required value={startTime} onChange={e=>setStartTime(e.target.value)} disabled={busy}/></label>
                 <input aria-label="Desplazar hora inicial" type="range" min={0} max={1439} step={1} value={Number(startTime.slice(0,2))*60+Number(startTime.slice(3))} disabled={busy} onChange={e=>{const m=Number(e.target.value);setStartTime(String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0"));}}/>
+                <label title="Velocidad del reloj simulado. Con x10, cada corte de 10 minutos pasa en 1 minuto. Pensado para el motor mecánico: con IA, si la consulta tarda más que el corte, ese corte se saltea.">Velocidad <select value={speed} onChange={e=>setSpeed(Number(e.target.value))} disabled={busy}>{[1,2,5,10,20].map(n=><option key={n} value={n}>{"x"+n}</option>)}</select></label>
                 <button type="submit" className="btn-primary" disabled={busy}>{busy ? <Spinner label="Iniciando…"/> : status.simulation?"Nueva simulación":"Iniciar simulación"}</button>
-                <small>{busy?"Creando la rueda.":status.simulation?"Reemplaza la rueda actual y sigue "+(status.paused?"en pausa":"en marcha")+". Reloj 1:1 · Hora de Argentina":"Reloj 1:1 · Hora de Argentina"}</small>
+                <small>{busy?"Creando la rueda.":(status.simulation?"Reemplaza la rueda actual y sigue "+(status.paused?"en pausa":"en marcha")+". ":"")+"Reloj "+speed+":1"+(status.simulation&&(status.simulation.speed||1)!==speed?" (la rueda actual va a x"+(status.simulation.speed||1)+")":"")+" · Hora de Argentina"}</small>
               </form>}
               {expanded==="agenda" && <div className="toolbar-content"><Agenda key={mode} steps={mode==="real"?status.realAgenda:status.agenda} real={mode==="real"}/></div>}
               {expanded==="settings" && <div className="toolbar-content"><SettingsPanel key={status.accountContext+(focusAI?":ia":"")} context={status.accountContext} refresh={refresh} focusAI={focusAI}/></div>}

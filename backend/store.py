@@ -61,6 +61,8 @@ sim_runs = sa.Table(
     sa.Column("account_id", sa.ForeignKey(accounts.c.id), nullable=False, index=True),
     sa.Column("real_anchor", sa.BigInteger, nullable=False),
     sa.Column("virtual_anchor", sa.BigInteger, nullable=False),
+    # decisión 122: velocidad del reloj simulado (1 = tiempo real; 10 = un corte de 10 minutos por minuto)
+    sa.Column("speed", sa.Integer, nullable=False, server_default="1"),
 )
 sim_active = sa.Table(
     "broker_sim_active",
@@ -144,6 +146,9 @@ def initialize(db):
     # Las tablas antiguas no se borran ni se exponen a otras cuentas.
     meta.create_all(db)
     with transaction(db) as c:
+        # bases creadas antes de la decisión 122: se agrega la velocidad sin tocar las ruedas guardadas
+        if "speed" not in {col["name"] for col in sa.inspect(c).get_columns("broker_sim_runs")}:
+            c.execute(sa.text("ALTER TABLE broker_sim_runs ADD COLUMN speed INTEGER NOT NULL DEFAULT 1"))
         insert = sqlite_insert if c.dialect.name == "sqlite" else pg_insert
         c.execute(
             insert(news_platform)

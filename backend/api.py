@@ -9,7 +9,7 @@ import time
 from datetime import datetime
 from datetime import time as clock_time
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
 import sqlalchemy as sa
@@ -120,6 +120,7 @@ class NewsDelete(BaseModel):
 class SimulationStart(BaseModel):
     clock: str = Field(pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
     revision: int = Field(ge=0)
+    speed: Literal[1, 2, 5, 10, 20] = 1  # decisión 122
 
 
 def create_app(db=None, verifier=verify):
@@ -314,7 +315,7 @@ def create_app(db=None, verifier=verify):
                 {k: v for k, v in row.items() if k != "account_id"} for row in recent
             ],
             inWindow=in_window(simulated) if simulated else False,
-            simulation={"runId": run["id"], "virtualEpoch": simulated.timestamp()}
+            simulation={"runId": run["id"], "virtualEpoch": simulated.timestamp(), "speed": run.get("speed") or 1}
             if run
             else None,
             agenda=schedule,
@@ -550,7 +551,7 @@ def create_app(db=None, verifier=verify):
                 raise HTTPException(409)
             # decisión 76: cambiar la hora no exige pausar; la nueva rueda conserva la pausa o la marcha
             # decisión 79: no consulta a Ollama; el primer corte lo arma el motor
-            run = start(c, account_id, hour, real)
+            run = start(c, account_id, hour, real, speed=body.speed)
             news.select_mode(c, account_id, "simulation")
             c.execute(
                 state.update()

@@ -39,3 +39,11 @@ Integrar el contrato de IOL real y un proveedor simulado equivalente, modelar ó
 ## Pruebas
 
 Compilación TypeScript/Vite, Ruff y pruebas de backend: reloj 22:04 → 10:00, fin de semana, barras hasta el corte y prefijo estable, no duplicación por concurrencia, pausa/reanudación sin reproducir cortes, reinicio de rueda, aislamiento por cuenta, cierre/calibración sin ejecución ficticia de estrategia. Pruebas de navegador actualizadas para selector, agenda, reloj y tamaño móvil; faltan ejecutar en Windows/Chromium real y verificar PostgreSQL.
+
+## Velocidad del reloj (decisión 122)
+1. Abrir «Hora simulada» en la barra de arriba.
+2. Elegir la hora inicial y la **Velocidad**: x1 es tiempo real; con x10 cada corte de 10 minutos pasa en 1 minuto y la jornada entera en 36 minutos.
+3. Tocar «Nueva simulación». El reloj y los cortes avanzan a esa velocidad; el texto de al lado muestra el ritmo («Reloj 10:1»).
+4. Conviene usarla con el motor «mecánico». Con IA, un corte cuya consulta tarde más que el corte acelerado se saltea.
+Pruebas: `python -m pytest -q tests/test_velocidad.py`.
+

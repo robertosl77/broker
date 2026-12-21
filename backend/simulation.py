@@ -48,7 +48,8 @@ def active_run(c, account_id):
 
 def virtual_now(run, real_now):
     anchor = datetime.fromtimestamp(run["virtual_anchor"], ZONE)
-    elapsed = max(0, int(real_now.timestamp()) - run["real_anchor"])
+    # decisión 122: el reloj simulado puede ir más rápido que el real (solo en simulación)
+    elapsed = max(0, int(real_now.timestamp()) - run["real_anchor"]) * (run.get("speed") or 1)
     end = datetime.combine(anchor.date(), time(23, 59, 59), ZONE)
     return min(anchor + timedelta(seconds=elapsed), end)
 
@@ -270,13 +271,17 @@ def cortes_omitidos(previo, stamp):
     return [f"{stamp[:10]} {clock_label(m)}" for m in range(OPEN, CLOSE, 10) if desde < m < hasta]
 
 
-def start(c, account_id, hour, real_now, day: date | None = None):
+VELOCIDADES = (1, 2, 5, 10, 20)
+
+
+def start(c, account_id, hour, real_now, day: date | None = None, speed=1):
     virtual = datetime.combine(day or real_now.astimezone(ZONE).date(), hour, ZONE)
     run = {
         "id": uuid.uuid4().hex,
         "account_id": account_id,
         "real_anchor": int(real_now.timestamp()),
         "virtual_anchor": int(virtual.timestamp()),
+        "speed": speed if speed in VELOCIDADES else 1,
     }
     c.execute(sim_runs.insert().values(**run))
     c.execute(sim_active.delete().where(sim_active.c.account_id == account_id))
@@ -295,7 +300,7 @@ def start(c, account_id, hour, real_now, day: date | None = None):
         c,
         account_id,
         "Simulación",
-        f"Nueva rueda ficticia {run['id'][:8]} · {virtual:%Y-%m-%d %H:%M} · ritmo 1:1",
+        f"Nueva rueda ficticia {run['id'][:8]} · {virtual:%Y-%m-%d %H:%M} · ritmo {run['speed']}:1",
     )
     return run
 
