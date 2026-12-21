@@ -99,6 +99,7 @@ def test_estrategia_murphy_ejecuta_lo_que_declara():
     assert por_tecnica[("macd", "1D")]["parametros"] == {"rapida": 12, "lenta": 26, "senal": 9}
     assert por_tecnica[("tendencia", "1D")]["codigo"] == "PARAMETRO_AUSENTE"  # la estrategia no lo declara
     assert por_tecnica[("patrones_precio", "1D")]["codigo"] == "TECNICA_NO_REGISTRADA"
+    assert por_tecnica[("soporte_resistencia", "1D")]["codigo"] == "PARAMETRO_AUSENTE"
     assert por_tecnica[("confirmacion_volumen", "1D")]["codigo"] == "PARAMETRO_AUSENTE"  # la estrategia no lo declara
 
 
@@ -280,3 +281,28 @@ def test_tendencia_semanal_agrupa_dias_y_omite_sin_pivotes():
     r = pedir({"ventana": 2, "cantidad": 2}, datos([100 + i for i in range(30)]), marco="1W", tecnica="tendencia")
     assert r["codigo"] == "COBERTURA_INSUFICIENTE" and r["cobertura"]["marco"] == "1W"
     assert pedir({"ventana": 2, "cantidad": 1}, datos([100] * 30), tecnica="tendencia")["codigo"] == "PARAMETRO_AUSENTE"
+
+
+def test_soporte_y_resistencia_agrupan_toques_y_toman_la_ventana_de_tendencia():
+    # rebota dos veces en ~1000 y frena dos veces en ~1100; el último precio queda en el medio
+    cierres = zigzag((4, 25), (4, -25), (4, 25), (4, -25), (2, 25), inicio=1000)
+    ruta = Path(__file__).resolve().parents[1] / "docs" / "estrategias" / "murphy.json"
+    estrategia = json.loads(ruta.read_text(encoding="utf-8"))
+    config = {"tecnica.tendencia.ventana": 2, "tecnica.soporte_resistencia.tolerancia_pct": 1.0,
+              "tecnica.soporte_resistencia.toques": 2}
+    salida = ejecutor.ejecutar_estrategia(estrategia, CORTE, INSTRUMENTO, datos(cierres, ultimo=1050), config)
+    r = next(x for x in salida if x["tecnica"] == "soporte_resistencia" and x["marco"] == "1D")
+    assert r["parametros"] == {"ventana": 2, "tolerancia_pct": 1.0, "toques": 2}
+    assert r["estado"] == "VALIDO", r["motivo"]
+    res = r["resultado"]
+    assert res["soporte"]["valor"] == 1000 and res["soporte"]["toques"] == 2 and res["soporte"]["distancia_pct"] == -4.76
+    assert res["resistencia"]["valor"] == 1100 and res["resistencia"]["toques"] == 2
+    assert [n["valor"] for n in res["niveles"]] == [1000, 1100]
+
+
+def test_soporte_y_resistencia_sin_niveles_y_omisiones():
+    r = pedir({"ventana": 2, "tolerancia_pct": 1, "toques": 2}, datos([100 + i for i in range(30)]), tecnica="soporte_resistencia")
+    assert r["estado"] == "VALIDO" and r["resultado"]["soporte"] is None and r["resultado"]["niveles"] == []
+    assert pedir({"tolerancia_pct": 1, "toques": 2}, datos([100] * 30), tecnica="soporte_resistencia")["codigo"] == "PARAMETRO_AUSENTE"
+    r = pedir({"ventana": 5, "tolerancia_pct": 1, "toques": 2}, datos([100] * 5), tecnica="soporte_resistencia")
+    assert r["codigo"] == "COBERTURA_INSUFICIENTE"

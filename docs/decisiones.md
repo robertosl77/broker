@@ -530,3 +530,8 @@ La [auditoría](fichas/revision_grafo_noticias_v1.md) delega a desarrollo ventan
     (b) Solo cuentan puntos confirmados (con `ventana` barras posteriores), así que nunca usa información posterior al corte y reacciona con retraso. Semanal y mensual agrupan los días cerrados; sin puntos suficientes se omite con motivo.
     (c) El gráfico de la empresa reemplaza la recta de mínimos cuadrados por la línea de esta técnica, con la misma regla y los mismos parámetros, sobre lo que se ve (intradiario o anual): une los mínimos (alcista) o los máximos (bajista); en lateral muestra los dos bordes. Los puntos usados se marcan con un círculo.
 
+115. **Soportes y resistencias** (titular, 21/12/2026: «está bien… si vas a tomar parámetros de otra técnica, deberías referenciarlo en la tarjeta de esta técnica»). Quinta técnica de #43:
+    (a) `soporte_resistencia` (Murphy, M:4) en 1D y 5min: agrupa los máximos y mínimos confirmados de la técnica de tendencia que quedan a menos de 1 % entre sí; un nivel cuenta con al menos 2 toques. Informa el soporte más cercano por debajo del precio y la resistencia más cercana por encima, con la distancia en %.
+    (b) La ventana de máximos y mínimos no se configura dos veces: se toma de la técnica Tendencia, y la tarjeta de Soportes y resistencias lo dice. Tolerancia y toques tienen su propia tarjeta en Parámetros › Técnicas.
+    (c) El gráfico dibuja el soporte y la resistencia más cercanos como líneas horizontales, con el botón «═ Soporte y resistencia», con la misma regla que la técnica.
+

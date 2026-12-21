@@ -31,7 +31,14 @@ def parametros(estrategia, tecnica, config=None):
     if config and ident:
         marca = f"tecnica.{ident}."
         ajustes = {k[len(marca):]: v for k, v in config.items() if k.startswith(marca) and v is not None}
-    return {**base, **(tecnica.get("parametros") or {}), **ajustes}
+    # parámetros que una técnica toma de otra (decisión 115), por ejemplo la ventana de la tendencia
+    modulo = TECNICAS.get(tecnica.get("modulo_ref") or ident)
+    compartidos = {}
+    for nombre, (otra, clave) in (getattr(modulo, "COMPARTIDOS", None) or {}).items():
+        valor = (config or {}).get(f"tecnica.{otra}.{clave}")
+        if valor is not None:
+            compartidos[nombre] = valor
+    return {**base, **(tecnica.get("parametros") or {}), **compartidos, **ajustes}
 
 
 def ejecutar_estrategia(estrategia, corte, instrumento, datos, config=None):
