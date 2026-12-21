@@ -31,8 +31,11 @@ def _motivos(c, ids):
 def _con_titulos(proyeccion):
     """Decisión 100: el modelo cita noticias por id («n2»); en pantalla se ve el título de la noticia."""
     titulos = ((proyeccion.get("noticias") or {}).get("titulos")) or {}
+    # una cita a un id que no está entre las noticias enviadas no le dice nada al usuario: se quita
+    sin_ids = (re.sub(r"\s*\((n\d+)\)", lambda m: m.group(0) if m.group(1) in titulos else "", f)
+               for f in proyeccion.get("fundamentos") or [])
     return [re.sub(r"\bn\d+\b", lambda m: "«" + titulos[m.group(0)] + "»" if m.group(0) in titulos else m.group(0), f)
-            for f in proyeccion.get("fundamentos") or []]
+            for f in sin_ids]
 
 
 def _noticias(proyeccion):
