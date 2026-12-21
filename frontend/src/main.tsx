@@ -298,8 +298,7 @@ function Chart({
     return () => r.disconnect();
   }, []);
   const v = year ? a.annual : a.prices,
-    // los precios de ejecución también entran en la escala, para que el punto no quede fuera del gráfico
-    targets: number[] = year || !showOrders ? [] : orders.flatMap((o) => (o.fills || []).map((f) => f.price));
+    targets: number[] = [];
   const showVolume = !year && volume;
   const floor = showVolume ? 176 : 212;
   const lo = Math.min(...v, ...targets),
@@ -307,7 +306,9 @@ function Chart({
   const x = (i: number) => 22 + (i * (w - 112)) / Math.max(1, v.length - 1),
     y = (n: number) => floor - ((floor - 32) * (n - lo)) / Math.max(1, hi - lo);
   // compra debajo y venta arriba del precio: en un mismo corte pueden enviarse las dos y no deben taparse
-  const lift = (o: Order) => (o.side === "Compra" ? 12 : -12);
+  // decisión 104: la marca va sobre la curva, en el corte en que se envió; solo se separa si en ese mismo corte
+  // hay una compra y una venta (para que no se tapen)
+  const lift = (o: Order) => orders.some((p) => p !== o && p.side !== o.side && at(p) === at(o)) ? (o.side === "Compra" ? 12 : -12) : 0;
   // barra de la orden: un corte fuera de la grilla (por ejemplo 10:58, la hora de inicio) cae en la barra en curso
   const at = (o: Order) =>
     Math.max(0, Math.min(v.length - 1, Math.floor((Number(o.at.slice(0, 2)) * 60 + Number(o.at.slice(3)) - 630) / 5)));
@@ -466,9 +467,10 @@ function Chart({
                 </rect>
               );
             })}
-          {!year && showOrders && orders.flatMap((o) => (o.fills || []).filter((f) => f.bar < v.length).map((f, k) => {
-            // decisión 104: del envío (marca) a cada ejecución (punto), con una recta punteada; parciales incluidas
-            const x1 = x(at(o)), y1 = y(v[at(o)]) + lift(o), x2 = x(f.bar), y2 = y(f.price);
+          {!year && showOrders && orders.filter((o) => o.kind === "Programada").flatMap((o) => (o.fills || []).filter((f) => f.bar < v.length && f.bar !== at(o)).map((f, k) => {
+            // decisión 104: solo las programadas: de la marca (corte en que se envió, sobre la curva) al punto de la
+            // curva donde se ejecutó; una inmediata se ejecuta en su corte y no lleva línea. Parciales: un punto cada una
+            const x1 = x(at(o)), y1 = y(v[at(o)]) + lift(o), x2 = x(f.bar), y2 = y(v[f.bar]);
             const partes = (o.fills || []).length;
             return <g key={"fill-" + orderKey(o) + "-" + k} className={"fill-link " + (o.side === "Compra" ? "buy" : "sell")}>
               {/* codo: baja (o sube) desde la marca hasta el precio de ejecución y sigue en horizontal hasta su hora */}
