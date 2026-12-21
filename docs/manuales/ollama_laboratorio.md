@@ -1,0 +1,31 @@
+# Laboratorio Ollama · rama ollama-rendimiento
+
+Ver la [ficha experimental I-063](../fichas/rendimiento_ollama.md). No iniciar el motor ni modificar parámetros de Broker para el inventario. Para mediciones reales, evitar que otro proceso o el motor de simulación compita por GPU en la prueba de referencia; medir esa competencia por separado. No descargar ni cambiar modelos automáticamente.
+
+Desde la raíz de la rama en Windows, con el entorno de Broker preparado:
+
+```bat
+scripts\probar_ollama.bat --inventario --empresas 5 --flujo todos --perfil analizado --revision
+.venv\Scripts\python.exe -m unittest discover -s tests -p test_ollama_experimentos.py
+```
+
+Medir primero el modelo actual con una empresa, ambos lados y una variante por vez. Ollama debe estar encendido y tener el modelo instalado:
+
+```bat
+ollama list
+ollama ps
+scripts\probar_ollama.bat --modelo granite4.2:8b --contexto 8192 --empresas 1 --perfil completo --flujo actual --repeticiones 3 --salida ollama_base.json
+scripts\probar_ollama.bat --modelo granite4.2:8b --contexto 8192 --empresas 1 --perfil completo --flujo comun --repeticiones 3 --salida ollama_comun.json
+```
+
+- `--perfil`: completo (subgrafo), resumen (fixture compacto, no resumen IA real), analizado (consulta Ollama de noticias, reutilizada durante el ensayo), sin-noticias (control), todos.
+- `--flujo`: actual, comun (una proyección para ambos lados), comun-filtro (además filtro N3), todos. Los dos experimentales requieren ambas intenciones.
+- `--contexto 4096`, `--keep-alive 30m`, `--num-predict N`, `--modelo granite4.2:3b`: comparar uno por vez. Una salida truncada es fallo, no ahorro. No usar 3B como sustituto sin prueba de calidad.
+- `--paralelo 2`: dos empresas concurrentes por cliente; el servidor puede encolarlas. Comparar contra 1, controlar VRAM, CPU y `ollama ps`. Si se quiere probar concurrencia del servidor, configurar Ollama separadamente de acuerdo con el equipo; este script no cambia variables del servidor.
+- `--empresas 20`: 5 curvas ejemplo de Broker más 15 variantes artificiales para capacidad. No son cotizaciones reales ni muestra de calidad. `--revision` añade una revisión ficticia por lado además de la decisión nueva como carga de estrés; no replica la lógica exacta del ciclo.
+- `--inventario --fixture sin-rebote`: prueba filtro sin inferencia. Sin `--inventario`, llama realmente al servidor; los datos siguen siendo ficticios.
+- `--salida archivo.json`: guarda métricas de fase, tiempos por empresa/grupo y resultados de IA ficticios del ensayo. Mantener logs locales, no subir información personal. Se rechazan referencias inexistentes y resultados de contrato incorrectos; la validez del contrato no acredita predicción correcta.
+
+Se puede repetir la matriz (con orden alternado de perfiles/flujos). El análisis de noticias del perfil analizado se prepara aparte antes del grupo, al primer uso; las repeticiones lo reutilizan si coincide el contexto. La hora sintética de disponibilidad del análisis corresponde al caso ficticio, **no** acredita que el análisis existiera en una rueda histórica real. Medir adicionalmente ambos procesos contendiendo en el equipo antes de tomar una decisión de arquitectura.
+
+Objetivo: máximo 60 s por empresa y, como ideal, 2–3 min por barrido de 20 empresas; no confundir estos objetivos con resultados comprobados.

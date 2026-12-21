@@ -105,3 +105,9 @@ scripts\exportar_corte.bat SIMBOLO HH:MM [AAAA-MM-DD] exporta, solo lectura, lo 
 en ese corte: proyeccion del nivel 2 (escenarios, recorrido, objetivo, fundamentos, noticias), propuesta del
 nivel 3, controles de Python y vetos. Deja corte-SIMBOLO-HHMM.json en la raiz (ignorado por git). Ejemplo:
 scripts\exportar_corte.bat GGAL 10:50
+
+
+LABORATORIO OLLAMA (solo rama ollama-rendimiento)
+  scripts\probar_ollama.bat --inventario --flujo todos --perfil analizado
+  scripts\probar_ollama.bat --modelo granite4.2:8b --perfil completo --flujo actual --empresas 1
+  No abre DB, no usa Gemini, no genera órdenes. Ver docs/manuales/ollama_laboratorio.md.

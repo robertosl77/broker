@@ -27,6 +27,7 @@ def chat(config, sistema, usuario, esquema, *, post=requests.post):
               "messages": [{"role": "system", "content": sistema},
                            {"role": "user", "content": json.dumps(usuario, ensure_ascii=False)}]}
     inicio = time.monotonic()
+    reenvios = 0
     try:
         r = post(url, json=cuerpo, timeout=config.get("ollama.tiempo_maximo_s") or 120)
     except requests.Timeout as e:
@@ -36,6 +37,7 @@ def chat(config, sistema, usuario, esquema, *, post=requests.post):
     if r.status_code == 400 and "think" in (getattr(r, "text", "") or "").lower():
         # el modelo no admite la opción de razonamiento: se repite una sola vez sin ella
         cuerpo.pop("think")
+        reenvios += 1
         try:
             r = post(url, json=cuerpo, timeout=config.get("ollama.tiempo_maximo_s") or 120)
         except requests.RequestException as e:
@@ -52,6 +54,23 @@ def chat(config, sistema, usuario, esquema, *, post=requests.post):
         contenido = json.loads(texto)
     except (ValueError, KeyError, TypeError) as e:
         raise OllamaError("La respuesta de Ollama no es JSON válido.") from e
-    meta = {"modelo": modelo, "segundos": round(time.monotonic() - inicio, 2),
-            "tokens": {"entrada": datos.get("prompt_eval_count"), "salida": datos.get("eval_count")}}
+    # Instrumentación experimental: solo metadatos; no altera el prompt ni las decisiones.
+    pared = time.monotonic() - inicio
+    def segundos(campo):
+        valor = datos.get(campo)
+        return round(valor / 1e9, 3) if isinstance(valor, (int, float)) and not isinstance(valor, bool) and valor >= 0 else None
+    total = segundos("total_duration")
+    generacion = segundos("eval_duration")
+    salida = datos.get("eval_count")
+    meta = {"modelo": modelo, "segundos": round(pared, 2),
+            "tokens": {"entrada": datos.get("prompt_eval_count"), "salida": salida,
+                       "entrada_cache": datos.get("prompt_eval_cached_count")},
+            "desglose": {"total_servidor_s": total, "carga_s": segundos("load_duration"),
+                         "evaluacion_prompt_s": segundos("prompt_eval_duration"), "generacion_s": generacion,
+                         "fuera_total_reportado_s": round(max(0, pared - total), 3) if total is not None else None,
+                         "tokens_s_salida": round(salida / generacion, 2) if isinstance(salida, int) and generacion else None,
+                         "reenvios": reenvios, "fin": datos.get("done_reason"),
+                         "bytes_sistema": len(sistema.encode("utf-8")),
+                         "bytes_usuario": len(cuerpo["messages"][1]["content"].encode("utf-8"))}}
+
     return contenido, meta

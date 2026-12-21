@@ -1,0 +1,34 @@
+# I-063 · Laboratorio de rendimiento de Ollama (21/12/2026)
+
+**Estado:** pruebas autorizadas por el titular, no cambio funcional aprobado.
+**Rama:** `ollama-rendimiento` desde `version-1` (9424b22). **Destino eventual: version-1**, solo cuando el titular elija las alternativas y autorice integración. Excepción específica al procedimiento normal; main/develop no se modifican. Issues [#55](https://github.com/robertosl77/broker/issues/55), [#69](https://github.com/robertosl77/broker/issues/69), [#70](https://github.com/robertosl77/broker/issues/70). Coordinar I-067/I-068/I-069, sin introducir un segundo contrato operativo de noticias.
+
+## Objetivos acordados
+
+- Objetivo máximo: **60 s de tiempo transcurrido por empresa y corte**, considerando N2, N3 y las revisiones que correspondan; separar medición de análisis de noticias fuera del corte y cuantificar su contención/consumo. No reducir calidad de proyección/decisión para cumplir el tiempo.
+- Ideal adicional: 2–3 minutos para 20 empresas, con margen frente al intervalo configurable de 10 minutos. Un minuto por empresa secuencial no basta para esa escala; medir ciclo completo y p95/máximo de cada empresa, no promedios aislados.
+- Optimizar para el hardware del titular; 8B actual como referencia, 3B alternativo si conserva calidad y no deriva a CPU. Probar contexto 8192/4096 sin truncamiento; comparar frío/caliente, permanencia del modelo, longitud de salida, instrucciones, 1/2 consultas simultáneas. Los hilos no crean otra GPU: medir throughput, cola, VRAM y tiempo de pared, no suponer aceleración lineal.
+- Analizar noticias al variar evidencia relevante por empresa **y rubro**; pueden tener signos opuestos. Probar primero Ollama, fuera del corte; evaluar alternativa configurada Gemini si es insuficiente. No tocar cuotas, claves ni el trabajo V2 #64; una tarjeta específica de selección es una opción pendiente, no una decisión. Medir carga de preparación y competencia por GPU frente a cada corte, sin ocultarla.
+- Prioridad elevada: proyectar una sola vez por instrumento/corte; recuperar extremos de cada escenario sin mezclar recorridos y considerar orden temporal. Preservar I-037 y decisión 100 hasta aprobación explícita; actualización integral de bases, contrato, esquema, manual y pruebas al seleccionar solución.
+- Prioridad elevada: evitar N3 cuando una condición determinística es suficiente, sin suprimir revisiones ni convertir datos faltantes en una decisión favorable. Conservar controles, evidencia, latidos, I-040 y ausencia de órdenes reales.
+
+## Primera entrega experimental
+
+El motor conserva los prompts, contratos y agenda. Solo se amplió telemetría de Ollama en esta rama (carga, evaluación del prompt, generación, caché, reenvíos y tiempo fuera de total reportado; este último puede incluir cola/transporte). No se habilitó una estrategia alternativa en el motor.
+
+El laboratorio de consola usa datos ficticios, no consulta Gemini, no abre DB y no crea órdenes. El perfil `analizado` usa un prototipo de análisis por rubro compartido y empresa, con cache en memoria aislado por cuenta/ámbito/huella/modelo/contexto/versión de prompt. La evidencia de igual contenido puede reusarse aunque avance la versión global; invalida cambios relevantes y vencimientos y no usa análisis posterior al corte. Los IDs de los casos ficticios son solo ilustrativos; persistencia real, IDs estables, trazas de rutas/fuentes, vigencia derivada del grafo, I-040 y scheduler fuera de corte se deben completar junto con #69. Los resultados del laboratorio se guardan opcionalmente como JSON local; no acreditan calidad del producto ni backtest histórico.
+
+La proyección común usa el constructor y conversiones de N2, un prompt/esquema experimental de recorrido compartido, y deriva dos resultados. Extremos no defendibles quedan nulos; rechaza puntos fuera del corte/horizonte/escala y recorridos desordenados. El filtro conservador de N3 solo se prueba para compras con escenarios completos sin rebote posterior a su mínimo; todas las alternativas y su orden importan; revisión de órdenes no se omite. No autoriza ninguna política de inversión nueva.
+
+## Evidencia inicial
+
+13 pruebas unitarias pasaron: proyección compartida, conversiones y contratos, alternativas, cronología, objetivo no defendible, filtro y revisiones, signos contradictorios, identidad/reuso, corte y caducidad, referencias, telemetría. Transporte IA sustituido por fixtures. No hay Ollama ni dependencias completas del motor en el entorno de prueba (se usó un sustituto mínimo de requests únicamente para importar los módulos puros); no se ejecutó la suite completa ni se midió GPU real.
+
+En carga sintética de capacidad con 20 instrumentos (5 curvas ficticias de Broker + 15 variantes artificiales), ambos lados, una revisión por lado adicional y dos repeticiones, perfil analizado, sin rebote, 621 llamadas simuladas exitosas, incluyendo 21 preparaciones de noticias (20 empresas + 1 rubro). Por barrido: 120 consultas actuales, 100 proyección común, 80 común + filtro. Son conteos de un escenario de estrés, no tiempos de inferencia; en un corte real, la existencia de una orden de compra pendiente excluye una compra nueva, y el filtro no siempre aplica. El segundo barrido reutilizó los 21 contextos sin volver a inferir noticias. Se ejecutó además una matriz ficticia de 5 empresas y cuatro perfiles: 326 llamadas sin fallos. El laboratorio ensaya hilos a través del cliente; esto no prueba que el servidor Ollama procese en paralelo.
+
+## Criterios antes de aprobar
+
+1. Ejecutar sobre la PC del titular una prueba real emparejada con el 8B actual, una empresa y luego varias. Registrar versión, modelo, contexto, GPU/CPU efectiva, entradas/salidas, duración por fase, tiempos completos por empresa y por corte, errores, truncamientos, p95 y máximo. Mantener un caso control sin filtro.
+2. Variar un factor a la vez (contexto, permanencia, modelo, paralelo, proyección común, filtro, análisis precalculado); repetir en cortes y cargas representativas. No concluir por una muestra pequeña. Separar preparación de noticias del costo intradiario, medir el coste completo cuando coinciden.
+3. Comparar contratos y resultados con datos idénticos al corte; reproducir I-069 con datos históricos verificables y conservar resultados originales. Evaluar dirección, extremos, orden, tiempos, error de precio, referencias, abstenciones, validaciones/revisiones; no considerar una mejora la pérdida de información, errores de escala, salidas inválidas o una clasificación inventada. Acordar tolerancias y muestra antes de calibrar.
+4. Con el titular seleccionar solo cambios que mantienen/mejoran calidad y rendimiento, documentar las bases afectadas. Nunca integrar automáticamente. Sin pruebas en hardware real, estado pendiente.

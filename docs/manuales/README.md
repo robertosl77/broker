@@ -17,3 +17,5 @@ Actualizá el manual en la misma rama que modifica la función.
 - [Nivel 3 · Motor de decisiones](nivel3.md)
 - [Simulador de operaciones (intermediario simulado)](intermediario.md)
 - [Nivel 4 · Barrido del corte y panel de la simulación](nivel4.md)
+
+- [Laboratorio de Ollama (experimental, rama ollama-rendimiento)](ollama_laboratorio.md)
