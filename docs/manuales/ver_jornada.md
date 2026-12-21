@@ -1,0 +1,32 @@
+# Reporte de la jornada corte por corte
+
+Estado: en la rama `analisis-compra` desde el 21/12/2026 (decisión 123).
+
+## Para qué sirve
+Ver una jornada simulada completa y entender por qué Broker compró o esperó en cada corte, sobre todo cuando la proyección acertó.
+
+## Cómo se usa
+1. Actualizar la rama: `git fetch`, `git checkout analisis-compra` y `git pull`.
+2. Ejecutar `scripts\ver_jornada.bat`, o `scripts\ver_jornada.bat 2026-12-21` para otra fecha. Tarda unos segundos y abre el reporte en el navegador. No hace falta tener Broker abierto.
+3. Elegir la empresa arriba y moverse con las flechas, la barra, «Reproducir» o tocando una fila de la tabla.
+4. Para decidir sin saber el final, destildar «Mostrar lo que pasó después».
+5. Ante una duda, «Copiar este corte» y pegarlo en el chat.
+
+## Qué muestra
+| Parte | Contenido |
+|---|---|
+| Gráfico | Precio hasta el corte (verde), lo que pasó después (verde claro), proyección del corte (fucsia) y los precios de compra, venta y stop. |
+| Puntos de arriba | Un punto por corte: verde, la proyección se cumplió; ámbar, bajó a la compra y no llegó a la venta; vacío, nunca bajó a la compra. |
+| Qué decidió Broker | Decisión, motivo textual del nivel 3 y fundamentos del nivel 2. |
+| Las cuentas | Ganancia y riesgo con comisiones, relación entre ambos y a qué precio habría que vender para cumplir la regla de la estrategia. |
+| Todos los cortes | La jornada entera en una tabla. |
+| Análisis anual | Cierres del año e indicadores diarios. |
+
+## A tener en cuenta
+- La curva es inventada y depende solo de la fecha: la misma fecha da la misma jornada, también en la pantalla de Broker. No prueba qué pasaría en el mercado real.
+- Usa el motor mecánico y los valores iniciales de los parámetros, no los que se hayan cambiado en «Parámetros».
+- «Se cumplió» no significa que se ganaba plata: hay que mirar «Ganaría».
+- No toca la base de Broker ni envía órdenes. El archivo queda en `reportes/`, que no se sube al repositorio.
+
+## Pruebas
+`python -m pytest -q tests/test_ver_jornada.py`: misma fecha, misma jornada; las cuentas coinciden con las que usó el nivel 3 para decidir.

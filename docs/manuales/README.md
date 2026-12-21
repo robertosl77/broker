@@ -18,3 +18,4 @@ Actualizá el manual en la misma rama que modifica la función.
 - [Motor mecánico: intérprete Python sin IA, niveles 2 y 3 (decisión 120)](interprete_python.md)
 - [Simulador de operaciones (intermediario simulado)](intermediario.md)
 - [Nivel 4 · Barrido del corte y panel de la simulación](nivel4.md)
+- [Reporte de la jornada corte por corte (decisión 123)](ver_jornada.md)

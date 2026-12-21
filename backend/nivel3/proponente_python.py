@@ -37,6 +37,21 @@ def _cantidad_compra(entrada, precio):
     return cantidad
 
 
+def comisiones(config):
+    """Comisión de compra y de venta, como fracción. Se compra para vender en el día: rige la comisión de venta
+    intradiaria bonificada si está definida (decisión 102)."""
+    intradia = config.get("nivel3.comision_venta_intradia_pct")
+    venta = intradia if intradia is not None else config.get("nivel3.comision_venta_pct") or 0
+    return (config.get("nivel3.comision_compra_pct") or 0) / 100, venta / 100
+
+
+def beneficio_y_riesgo(compra, salida, stop, config):
+    """Lo que se ganaría por acción si llega a la salida y lo que se perdería si cae al stop, con comisiones (R1)."""
+    c_compra, c_venta = comisiones(config)
+    costo = compra * (1 + c_compra)
+    return salida * (1 - c_venta) - costo, costo - stop * (1 - c_venta)
+
+
 def comprar(entrada, escenario):
     precio, objetivo = entrada["ultimo"], escenario["objetivo_precio"]
     config = entrada.get("config") or {}
@@ -55,12 +70,7 @@ def comprar(entrada, escenario):
     stop = escenario.get("precio_invalidacion")
     if not isinstance(stop, int) or stop >= compra:
         return _esperar("No hay un stop protector definido debajo de la compra (R2): no se opera.")
-    c_compra = (config.get("nivel3.comision_compra_pct") or 0) / 100
-    # se compra para vender en el día: rige la comisión de venta intradiaria bonificada si está definida (dec. 102)
-    intradia = config.get("nivel3.comision_venta_intradia_pct")
-    c_venta = (intradia if intradia is not None else config.get("nivel3.comision_venta_pct") or 0) / 100
-    beneficio = salida * (1 - c_venta) - compra * (1 + c_compra)
-    riesgo = compra * (1 + c_compra) - stop * (1 - c_venta)
+    beneficio, riesgo = beneficio_y_riesgo(compra, salida, stop, config)
     minimo = _parametros(entrada).get("ratio_beneficio_riesgo_minimo")
     ratio = beneficio / riesgo if riesgo > 0 else 0
     texto_ratio = f"{ratio:.1f}".replace(".", ",")
