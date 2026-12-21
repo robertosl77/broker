@@ -503,3 +503,5 @@ La [auditoría](fichas/revision_grafo_noticias_v1.md) delega a desarrollo ventan
     (b) La venta en pérdida compensada con ganancias ya realizadas (primero de la misma empresa, después de otras) sigue siendo I-025, V2. No se implementa en V1.
     (c) El titular puede vender a mano en IOL cuando lo crea conveniente; esas ventas se concilian con los lotes internos (I-028, I-035 D) cuando se conecte IOL real.
     (d) No se agrega freno de compras por saldo libre: rige el control existente (saldo agotado detiene solo las compras). En la simulación de 20 días con precios al azar, esperar perdió entre 2 y 6 veces menos que vender al cierre o a los 5 días.
+
+109. **Modelo de IA por función, a V2** (titular, 20/12/2026 noche: «eso pasalo a versión 2»). I-066 (issue #64), un modelo para el grafo de noticias y otro para los niveles 2 y 3, queda para V2. En V1 sigue un modelo por clave para todo (decisión 107).
