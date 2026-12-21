@@ -161,6 +161,7 @@ def test_ciclo_de_punta_a_punta_una_compra_por_corte_y_empresa(ctx, monkeypatch)
 
 def costos_venta(c):
     import sqlalchemy as sa
+
     from backend.store import sim_fills
     return list(c.execute(sa.select(sim_fills.c.fee).where(sim_fills.c.side == "VENTA").order_by(sim_fills.c.id)).scalars())
 
@@ -180,3 +181,13 @@ def test_venta_en_el_dia_usa_el_costo_intradiario_y_en_otra_rueda_el_comun(ctx):
                                     "stamp": siguiente}, config)
         sim.procesar(c, "acc1", RUN, "2026-12-19 10:35", {"AAA": (PRECIOS, VOLUMENES)}, config)
         assert costos_venta(c) == [10, 100]  # otra rueda: 1 % común sobre 10 × 1000
+
+
+def test_programada_se_ejecuta_a_su_precio_limite_aunque_la_barra_baje_mas(ctx):
+    """Decisión 105: la orden esperaba en la punta; si el precio la atraviesa, se ejecuta a su límite."""
+    with ctx.begin() as c:
+        config = cfg(c)
+        sim.enviar(c, "acc1", RUN, orden(limite=995, qty=10, i=0), config)
+        procesar(c, 3, config)  # barras 2 (990) y 3 (980) cumplen
+        precios = [r.price for r in c.execute(sim.sim_fills.select())]
+        assert precios and set(precios) == {995}

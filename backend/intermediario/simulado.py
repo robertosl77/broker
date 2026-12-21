@@ -105,6 +105,8 @@ def procesar(c, account_id, run_id, stamp, asset_prices, config):
             if cantidad <= 0:
                 continue
             restante -= cantidad
+            if order["kind"] == "PROGRAMADA":
+                precio = order["limit_price"]  # la orden esperaba en la punta: se ejecuta a su límite (decisión 105)
             _ejecutar(c, account_id, run_id, order, stamp, i, cantidad, precio, config)
             order["filled_qty"] += cantidad
         c.execute(sim_orders.update().where(sim_orders.c.id == order["id"]).values(processed_index=max(order["processed_index"], hasta)))

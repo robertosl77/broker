@@ -1072,7 +1072,7 @@ body {
 @media (prefers-reduced-motion: reduce) { #bkr .agenda-step.running .agenda-dot { animation:none; } }
 
 /* decisión 104: del envío a la ejecución, y referencia de íconos */
-#bkr .fill-link line, #bkr .fill-link polyline { stroke-width:1.8; }
+#bkr .fill-link line, #bkr .fill-link polyline { fill:none; stroke-width:1.8; stroke-dasharray:10 3 2 3; stroke-linecap:round; stroke-linejoin:round; }
 #bkr .fill-link circle { stroke:var(--paper); stroke-width:1.5; }
 #bkr .fill-link.buy line, #bkr .fill-link.buy polyline { stroke:var(--teal); } #bkr .fill-link.buy circle { fill:var(--teal); }
 #bkr .fill-link.sell line, #bkr .fill-link.sell polyline { stroke:var(--blue); } #bkr .fill-link.sell circle { fill:var(--blue); }
