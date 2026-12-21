@@ -3,7 +3,7 @@ rem Prueba el interprete Python (decision 120) sin abrir Broker ni enviar ordene
 rem Muestra un corte de ejemplo empresa por empresa y despues la medicion de 20 dias del escenario.
 rem Uso: probar_interprete.bat                      -> ejemplo del corte de las 11:30
 rem      probar_interprete.bat 14:00                -> ejemplo de otro corte
-rem      probar_interprete.bat 11:30 granite4.2:8b  -> ademas compara con Ollama (lento: un dia, dos cortes)
+rem      probar_interprete.bat 11:30 granite4.2:8b  -> compara Python, Claude y Ollama en los mismos cortes (lento)
 setlocal
 set "HORA=%~1"
 if "%HORA%"=="" set "HORA=11:30"
@@ -14,7 +14,7 @@ pushd "%~dp0.." || exit /b 1
 if "%MODELO%"=="" (
     ".venv\Scripts\python.exe" -m scripts.medir_interprete --interpretes python,prueba --ejemplo %HORA%
 ) else (
-    ".venv\Scripts\python.exe" -m scripts.medir_interprete --interpretes python,ollama --modelo %MODELO% --dias 1 --horas 11:30,14:00 --ejemplo %HORA%
+    ".venv\Scripts\python.exe" -m scripts.medir_interprete --interpretes python,ollama --modelo %MODELO% --dias 1 --horas 11:30,14:00 --respuestas scripts\respuestas_claude_2026-11-02.json --ejemplo %HORA%
 )
 popd
 pause

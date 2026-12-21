@@ -1,0 +1,912 @@
+{
+ "interprete": "claude",
+ "nota": "Claude (Opus 5.5) como intérprete del nivel 2, a ciegas: el corte 11:30 lo respondió un agente que solo vio ese corte; el de 14:00, otro agente.",
+ "respuestas": {
+  "2026-11-02T14:00 EDN COMPRA": {
+   "estado": "COMPLETO",
+   "motivo": null,
+   "escenarios": [
+    {
+     "id": "E1",
+     "principal": true,
+     "direccion": "ALCISTA",
+     "recorrido_temporal": [
+      {
+       "hora": "2026-11-02T14:00:00-03:00",
+       "precio": 1232.44,
+       "tipo": "CORTE"
+      },
+      {
+       "hora": "2026-11-02T14:45:00-03:00",
+       "precio": 1237.45,
+       "tipo": "MAXIMO"
+      },
+      {
+       "hora": "2026-11-02T15:45:00-03:00",
+       "precio": 1228.5,
+       "tipo": "MINIMO"
+      },
+      {
+       "hora": "2026-11-02T16:30:00-03:00",
+       "precio": 1232.0,
+       "tipo": "CIERRE"
+      }
+     ],
+     "objetivo_precio": 1228.5,
+     "momento_objetivo": "2026-11-02T15:45:00-03:00",
+     "incertidumbre": "Media: doble piso 5min confirmado pero resistencia 1D a 0.41% y volumen 5min bajo.",
+     "fundamentos": [
+      "Doble piso 5min confirmado 13:30 (cuello 1228.73, objetivo 1241.19), limitado por la resistencia 1D 1237.45 (4 toques).",
+      "Soporte 5min 1222.32 (6 toques).",
+      "RSI 5min 65 subiendo; volumen 5min bajo promedio sin confirmación.",
+      "Sesión en rango 1216.2-1232.44 con patrones alternados."
+     ],
+     "invalidacion": [
+      "Pérdida de 1222.32 invalida el escenario.",
+      "Cierre 5min sobre 1237.45 con volumen extiende hacia 1241.19."
+     ]
+    }
+   ]
+  },
+  "2026-11-02T14:00 EDN VENTA": {
+   "estado": "COMPLETO",
+   "motivo": null,
+   "escenarios": [
+    {
+     "id": "E1",
+     "principal": true,
+     "direccion": "ALCISTA",
+     "recorrido_temporal": [
+      {
+       "hora": "2026-11-02T14:00:00-03:00",
+       "precio": 1232.44,
+       "tipo": "CORTE"
+      },
+      {
+       "hora": "2026-11-02T14:45:00-03:00",
+       "precio": 1237.45,
+       "tipo": "MAXIMO"
+      },
+      {
+       "hora": "2026-11-02T15:45:00-03:00",
+       "precio": 1228.5,
+       "tipo": "MINIMO"
+      },
+      {
+       "hora": "2026-11-02T16:30:00-03:00",
+       "precio": 1232.0,
+       "tipo": "CIERRE"
+      }
+     ],
+     "objetivo_precio": 1237.45,
+     "momento_objetivo": "2026-11-02T14:45:00-03:00",
+     "incertidumbre": "Media: doble piso 5min confirmado pero resistencia 1D a 0.41% y volumen 5min bajo.",
+     "fundamentos": [
+      "Doble piso 5min confirmado 13:30 (cuello 1228.73, objetivo 1241.19), limitado por la resistencia 1D 1237.45 (4 toques).",
+      "Soporte 5min 1222.32 (6 toques).",
+      "RSI 5min 65 subiendo; volumen 5min bajo promedio sin confirmación.",
+      "Sesión en rango 1216.2-1232.44 con patrones alternados."
+     ],
+     "invalidacion": [
+      "Pérdida de 1222.32 invalida el escenario.",
+      "Cierre 5min sobre 1237.45 con volumen extiende hacia 1241.19."
+     ]
+    }
+   ]
+  },
+  "2026-11-02T14:00 GGAL COMPRA": {
+   "estado": "COMPLETO",
+   "motivo": null,
+   "escenarios": [
+    {
+     "id": "E1",
+     "principal": true,
+     "direccion": "NEUTRA",
+     "recorrido_temporal": [
+      {
+       "hora": "2026-11-02T14:00:00-03:00",
+       "precio": 5096.02,
+       "tipo": "CORTE"
+      },
+      {
+       "hora": "2026-11-02T15:00:00-03:00",
+       "precio": 5125.0,
+       "tipo": "MAXIMO"
+      },
+      {
+       "hora": "2026-11-02T15:45:00-03:00",
+       "precio": 5080.0,
+       "tipo": "MINIMO"
+      },
+      {
+       "hora": "2026-11-02T16:30:00-03:00",
+       "precio": 5100.0,
+       "tipo": "CIERRE"
+      }
+     ],
+     "objetivo_precio": 5080.0,
+     "momento_objetivo": "2026-11-02T15:45:00-03:00",
+     "incertidumbre": "Media: rango de sesión entre soportes 1D/5min y resistencia 1D.",
+     "fundamentos": [
+      "Soporte 1D 5073.95 y soporte 5min 5072.67 (3 toques); mínimo de sesión 5053.43 recuperado.",
+      "Máximo de sesión 5138.72 y resistencia 1D 5142.07 como techo; doble piso 5min solo formando.",
+      "Volumen 5min confirma suba y RSI 5min 52 subiendo, sin fuerza para romper el rango."
+     ],
+     "invalidacion": [
+      "Pérdida de 5053.43 invalida el rango.",
+      "Ruptura de 5142.07 con volumen invalida el techo."
+     ]
+    }
+   ]
+  },
+  "2026-11-02T14:00 GGAL VENTA": {
+   "estado": "COMPLETO",
+   "motivo": null,
+   "escenarios": [
+    {
+     "id": "E1",
+     "principal": true,
+     "direccion": "NEUTRA",
+     "recorrido_temporal": [
+      {
+       "hora": "2026-11-02T14:00:00-03:00",
+       "precio": 5096.02,
+       "tipo": "CORTE"
+      },
+      {
+       "hora": "2026-11-02T15:00:00-03:00",
+       "precio": 5125.0,
+       "tipo": "MAXIMO"
+      },
+      {
+       "hora": "2026-11-02T15:45:00-03:00",
+       "precio": 5080.0,
+       "tipo": "MINIMO"
+      },
+      {
+       "hora": "2026-11-02T16:30:00-03:00",
+       "precio": 5100.0,
+       "tipo": "CIERRE"
+      }
+     ],
+     "objetivo_precio": 5125.0,
+     "momento_objetivo": "2026-11-02T15:00:00-03:00",
+     "incertidumbre": "Media: rango de sesión entre soportes 1D/5min y resistencia 1D.",
+     "fundamentos": [
+      "Soporte 1D 5073.95 y soporte 5min 5072.67 (3 toques); mínimo de sesión 5053.43 recuperado.",
+      "Máximo de sesión 5138.72 y resistencia 1D 5142.07 como techo; doble piso 5min solo formando.",
+      "Volumen 5min confirma suba y RSI 5min 52 subiendo, sin fuerza para romper el rango."
+     ],
+     "invalidacion": [
+      "Pérdida de 5053.43 invalida el rango.",
+      "Ruptura de 5142.07 con volumen invalida el techo."
+     ]
+    }
+   ]
+  },
+  "2026-11-02T14:00 YPFD COMPRA": {
+   "estado": "COMPLETO",
+   "motivo": null,
+   "escenarios": [
+    {
+     "id": "E1",
+     "principal": true,
+     "direccion": "BAJISTA",
+     "recorrido_temporal": [
+      {
+       "hora": "2026-11-02T14:00:00-03:00",
+       "precio": 36836.36,
+       "tipo": "CORTE"
+      },
+      {
+       "hora": "2026-11-02T14:30:00-03:00",
+       "precio": 36892.3,
+       "tipo": "MAXIMO"
+      },
+      {
+       "hora": "2026-11-02T15:45:00-03:00",
+       "precio": 36537.0,
+       "tipo": "MINIMO"
+      },
+      {
+       "hora": "2026-11-02T16:30:00-03:00",
+       "precio": 36650.0,
+       "tipo": "CIERRE"
+      }
+     ],
+     "objetivo_precio": 36537.0,
+     "momento_objetivo": "2026-11-02T15:45:00-03:00",
+     "incertidumbre": "Media: doble techo 5min confirmado, pero tendencia 1D alcista y soporte 1D debajo.",
+     "fundamentos": [
+      "Doble techo 5min confirmado 13:40 (cuello 36892.3, objetivo 36536.74 no alcanzado).",
+      "Resistencia 5min 37129.34 (3 toques); volumen 5min confirma baja y RSI 5min en baja.",
+      "Soporte 1D 36438.54 por debajo del objetivo."
+     ],
+     "invalidacion": [
+      "Recuperación sobre 37129.34 invalida el doble techo."
+     ]
+    }
+   ]
+  },
+  "2026-11-02T14:00 YPFD VENTA": {
+   "estado": "COMPLETO",
+   "motivo": null,
+   "escenarios": [
+    {
+     "id": "E1",
+     "principal": true,
+     "direccion": "BAJISTA",
+     "recorrido_temporal": [
+      {
+       "hora": "2026-11-02T14:00:00-03:00",
+       "precio": 36836.36,
+       "tipo": "CORTE"
+      },
+      {
+       "hora": "2026-11-02T14:30:00-03:00",
+       "precio": 36892.3,
+       "tipo": "MAXIMO"
+      },
+      {
+       "hora": "2026-11-02T15:45:00-03:00",
+       "precio": 36537.0,
+       "tipo": "MINIMO"
+      },
+      {
+       "hora": "2026-11-02T16:30:00-03:00",
+       "precio": 36650.0,
+       "tipo": "CIERRE"
+      }
+     ],
+     "objetivo_precio": 36892.3,
+     "momento_objetivo": "2026-11-02T14:30:00-03:00",
+     "incertidumbre": "Media: doble techo 5min confirmado, pero tendencia 1D alcista y soporte 1D debajo.",
+     "fundamentos": [
+      "Doble techo 5min confirmado 13:40 (cuello 36892.3, objetivo 36536.74 no alcanzado).",
+      "Resistencia 5min 37129.34 (3 toques); volumen 5min confirma baja y RSI 5min en baja.",
+      "Soporte 1D 36438.54 por debajo del objetivo."
+     ],
+     "invalidacion": [
+      "Recuperación sobre 37129.34 invalida el doble techo."
+     ]
+    }
+   ]
+  },
+  "2026-11-02T14:00 PAMP COMPRA": {
+   "estado": "COMPLETO",
+   "motivo": null,
+   "escenarios": [
+    {
+     "id": "E1",
+     "principal": true,
+     "direccion": "ALCISTA",
+     "recorrido_temporal": [
+      {
+       "hora": "2026-11-02T14:00:00-03:00",
+       "precio": 3697.73,
+       "tipo": "CORTE"
+      },
+      {
+       "hora": "2026-11-02T14:30:00-03:00",
+       "precio": 3715.0,
+       "tipo": "MAXIMO"
+      },
+      {
+       "hora": "2026-11-02T15:30:00-03:00",
+       "precio": 3684.0,
+       "tipo": "MINIMO"
+      },
+      {
+       "hora": "2026-11-02T16:30:00-03:00",
+       "precio": 3700.0,
+       "tipo": "CIERRE"
+      }
+     ],
+     "objetivo_precio": 3684.0,
+     "momento_objetivo": "2026-11-02T15:30:00-03:00",
+     "incertidumbre": "Alta: impulso alcista con RSI 5min en sobrecompra; techo sin nivel técnico definido.",
+     "fundamentos": [
+      "Nuevo máximo de sesión con volumen 5min que confirma suba.",
+      "RSI 5min 73.21 en sobrecompra: probable pausa y retroceso al máximo previo 3684-3688 (12:00-12:20) como soporte.",
+      "Tendencia 1D alcista; sin resistencia 1D cercana (resistencia de tendencia 3837.72)."
+     ],
+     "invalidacion": [
+      "Pérdida de 3644.74 (mínimo de 13:25) invalida el escenario."
+     ]
+    }
+   ]
+  },
+  "2026-11-02T14:00 PAMP VENTA": {
+   "estado": "COMPLETO",
+   "motivo": null,
+   "escenarios": [
+    {
+     "id": "E1",
+     "principal": true,
+     "direccion": "ALCISTA",
+     "recorrido_temporal": [
+      {
+       "hora": "2026-11-02T14:00:00-03:00",
+       "precio": 3697.73,
+       "tipo": "CORTE"
+      },
+      {
+       "hora": "2026-11-02T14:30:00-03:00",
+       "precio": 3715.0,
+       "tipo": "MAXIMO"
+      },
+      {
+       "hora": "2026-11-02T15:30:00-03:00",
+       "precio": 3684.0,
+       "tipo": "MINIMO"
+      },
+      {
+       "hora": "2026-11-02T16:30:00-03:00",
+       "precio": 3700.0,
+       "tipo": "CIERRE"
+      }
+     ],
+     "objetivo_precio": 3715.0,
+     "momento_objetivo": "2026-11-02T14:30:00-03:00",
+     "incertidumbre": "Alta: impulso alcista con RSI 5min en sobrecompra; techo sin nivel técnico definido.",
+     "fundamentos": [
+      "Nuevo máximo de sesión con volumen 5min que confirma suba.",
+      "RSI 5min 73.21 en sobrecompra: probable pausa y retroceso al máximo previo 3684-3688 (12:00-12:20) como soporte.",
+      "Tendencia 1D alcista; sin resistencia 1D cercana (resistencia de tendencia 3837.72)."
+     ],
+     "invalidacion": [
+      "Pérdida de 3644.74 (mínimo de 13:25) invalida el escenario."
+     ]
+    }
+   ]
+  },
+  "2026-11-02T14:00 AAPL COMPRA": {
+   "estado": "COMPLETO",
+   "motivo": null,
+   "escenarios": [
+    {
+     "id": "E1",
+     "principal": true,
+     "direccion": "BAJISTA",
+     "recorrido_temporal": [
+      {
+       "hora": "2026-11-02T14:00:00-03:00",
+       "precio": 8388.13,
+       "tipo": "CORTE"
+      },
+      {
+       "hora": "2026-11-02T14:30:00-03:00",
+       "precio": 8413.66,
+       "tipo": "MAXIMO"
+      },
+      {
+       "hora": "2026-11-02T15:45:00-03:00",
+       "precio": 8350.0,
+       "tipo": "MINIMO"
+      },
+      {
+       "hora": "2026-11-02T16:30:00-03:00",
+       "precio": 8365.0,
+       "tipo": "CIERRE"
+      }
+     ],
+     "objetivo_precio": 8350.0,
+     "momento_objetivo": "2026-11-02T15:45:00-03:00",
+     "incertidumbre": "Media: máximos decrecientes desde 8501.32 con volumen muy bajo.",
+     "fundamentos": [
+      "Curva 5min con máximos decrecientes desde 8501.32; resistencia 5min 8464.43.",
+      "Precio volvió bajo la resistencia de tendencia 1D 8413.66; RSI 5min y 1D en baja, MACD 1D bajo señal.",
+      "Zona 8349-8358 (ruptura de la mañana) como piso; soporte 1D 8256.7 más abajo."
+     ],
+     "invalidacion": [
+      "Recuperación sobre 8464.43 invalida el escenario bajista."
+     ]
+    }
+   ]
+  },
+  "2026-11-02T14:00 AAPL VENTA": {
+   "estado": "COMPLETO",
+   "motivo": null,
+   "escenarios": [
+    {
+     "id": "E1",
+     "principal": true,
+     "direccion": "BAJISTA",
+     "recorrido_temporal": [
+      {
+       "hora": "2026-11-02T14:00:00-03:00",
+       "precio": 8388.13,
+       "tipo": "CORTE"
+      },
+      {
+       "hora": "2026-11-02T14:30:00-03:00",
+       "precio": 8413.66,
+       "tipo": "MAXIMO"
+      },
+      {
+       "hora": "2026-11-02T15:45:00-03:00",
+       "precio": 8350.0,
+       "tipo": "MINIMO"
+      },
+      {
+       "hora": "2026-11-02T16:30:00-03:00",
+       "precio": 8365.0,
+       "tipo": "CIERRE"
+      }
+     ],
+     "objetivo_precio": 8413.66,
+     "momento_objetivo": "2026-11-02T14:30:00-03:00",
+     "incertidumbre": "Media: máximos decrecientes desde 8501.32 con volumen muy bajo.",
+     "fundamentos": [
+      "Curva 5min con máximos decrecientes desde 8501.32; resistencia 5min 8464.43.",
+      "Precio volvió bajo la resistencia de tendencia 1D 8413.66; RSI 5min y 1D en baja, MACD 1D bajo señal.",
+      "Zona 8349-8358 (ruptura de la mañana) como piso; soporte 1D 8256.7 más abajo."
+     ],
+     "invalidacion": [
+      "Recuperación sobre 8464.43 invalida el escenario bajista."
+     ]
+    }
+   ]
+  },
+  "2026-11-02T11:30 EDN COMPRA": {
+   "estado": "COMPLETO",
+   "motivo": null,
+   "escenarios": [
+    {
+     "id": "E1",
+     "principal": true,
+     "direccion": "NEUTRA",
+     "recorrido_temporal": [
+      {
+       "hora": "2026-11-02T11:30:00-03:00",
+       "precio": 1227.19,
+       "tipo": "CORTE"
+      },
+      {
+       "hora": "2026-11-02T12:30:00-03:00",
+       "precio": 1236.0,
+       "tipo": "MAXIMO"
+      },
+      {
+       "hora": "2026-11-02T14:30:00-03:00",
+       "precio": 1218.0,
+       "tipo": "MINIMO"
+      },
+      {
+       "hora": "2026-11-02T16:30:00-03:00",
+       "precio": 1222.0,
+       "tipo": "CIERRE"
+      }
+     ],
+     "objetivo_precio": 1218.0,
+     "momento_objetivo": "2026-11-02T14:30:00-03:00",
+     "incertidumbre": "Media: salto de apertura grande y sin niveles 5min.",
+     "fundamentos": [
+      "Resistencia 1D 1237.45 (4 toques) a 0.84%: techo probable del día.",
+      "Apertura con salto desde cierre 1158.73; curva 5min lateral 1219.44-1227.19.",
+      "MACD 1D bajo señal con histograma que amplía y RSI 47.62 en baja: impulso débil.",
+      "Volumen 1D confirma baja (1.71x promedio)."
+     ],
+     "invalidacion": [
+      "Ruptura sostenida sobre 1237.45 invalida el rechazo.",
+      "Pérdida de 1219.44 (mínimo intradía) abre caída mayor."
+     ]
+    }
+   ]
+  },
+  "2026-11-02T11:30 EDN VENTA": {
+   "estado": "COMPLETO",
+   "motivo": null,
+   "escenarios": [
+    {
+     "id": "E1",
+     "principal": true,
+     "direccion": "NEUTRA",
+     "recorrido_temporal": [
+      {
+       "hora": "2026-11-02T11:30:00-03:00",
+       "precio": 1227.19,
+       "tipo": "CORTE"
+      },
+      {
+       "hora": "2026-11-02T12:30:00-03:00",
+       "precio": 1236.0,
+       "tipo": "MAXIMO"
+      },
+      {
+       "hora": "2026-11-02T14:30:00-03:00",
+       "precio": 1218.0,
+       "tipo": "MINIMO"
+      },
+      {
+       "hora": "2026-11-02T16:30:00-03:00",
+       "precio": 1222.0,
+       "tipo": "CIERRE"
+      }
+     ],
+     "objetivo_precio": 1236.0,
+     "momento_objetivo": "2026-11-02T12:30:00-03:00",
+     "incertidumbre": "Media: salto de apertura grande y sin niveles 5min.",
+     "fundamentos": [
+      "Resistencia 1D 1237.45 (4 toques) a 0.84%: techo probable del día.",
+      "Apertura con salto desde cierre 1158.73; curva 5min lateral 1219.44-1227.19.",
+      "MACD 1D bajo señal con histograma que amplía y RSI 47.62 en baja: impulso débil.",
+      "Volumen 1D confirma baja (1.71x promedio)."
+     ],
+     "invalidacion": [
+      "Ruptura sostenida sobre 1237.45 invalida el rechazo.",
+      "Pérdida de 1219.44 (mínimo intradía) abre caída mayor."
+     ]
+    }
+   ]
+  },
+  "2026-11-02T11:30 GGAL COMPRA": {
+   "estado": "COMPLETO",
+   "motivo": null,
+   "escenarios": [
+    {
+     "id": "E1",
+     "principal": true,
+     "direccion": "NEUTRA",
+     "recorrido_temporal": [
+      {
+       "hora": "2026-11-02T11:30:00-03:00",
+       "precio": 5116.47,
+       "tipo": "CORTE"
+      },
+      {
+       "hora": "2026-11-02T12:15:00-03:00",
+       "precio": 5140.0,
+       "tipo": "MAXIMO"
+      },
+      {
+       "hora": "2026-11-02T14:30:00-03:00",
+       "precio": 5095.0,
+       "tipo": "MINIMO"
+      },
+      {
+       "hora": "2026-11-02T16:30:00-03:00",
+       "precio": 5110.0,
+       "tipo": "CIERRE"
+      }
+     ],
+     "objetivo_precio": 5095.0,
+     "momento_objetivo": "2026-11-02T14:30:00-03:00",
+     "incertidumbre": "Media: zona de resistencia doble 5139-5142 decide el sentido.",
+     "fundamentos": [
+      "Precio entre soporte 1D 5073.95 (3 toques) y resistencia 1D 5142.07 (2 toques).",
+      "Doble piso 1D en formación con cuello 5138.95 sin ruptura confirmada.",
+      "Curva 5min: rango 5071-5100 y rebote a 5116.47 con volumen creciente.",
+      "MACD 1D bajo señal pero histograma se reduce; RSI 55.7 en suba."
+     ],
+     "invalidacion": [
+      "Ruptura con volumen sobre 5142.07 (cuello del doble piso) invalida el techo.",
+      "Cierre de barras bajo 5071.55 invalida el rango."
+     ]
+    }
+   ]
+  },
+  "2026-11-02T11:30 GGAL VENTA": {
+   "estado": "COMPLETO",
+   "motivo": null,
+   "escenarios": [
+    {
+     "id": "E1",
+     "principal": true,
+     "direccion": "NEUTRA",
+     "recorrido_temporal": [
+      {
+       "hora": "2026-11-02T11:30:00-03:00",
+       "precio": 5116.47,
+       "tipo": "CORTE"
+      },
+      {
+       "hora": "2026-11-02T12:15:00-03:00",
+       "precio": 5140.0,
+       "tipo": "MAXIMO"
+      },
+      {
+       "hora": "2026-11-02T14:30:00-03:00",
+       "precio": 5095.0,
+       "tipo": "MINIMO"
+      },
+      {
+       "hora": "2026-11-02T16:30:00-03:00",
+       "precio": 5110.0,
+       "tipo": "CIERRE"
+      }
+     ],
+     "objetivo_precio": 5140.0,
+     "momento_objetivo": "2026-11-02T12:15:00-03:00",
+     "incertidumbre": "Media: zona de resistencia doble 5139-5142 decide el sentido.",
+     "fundamentos": [
+      "Precio entre soporte 1D 5073.95 (3 toques) y resistencia 1D 5142.07 (2 toques).",
+      "Doble piso 1D en formación con cuello 5138.95 sin ruptura confirmada.",
+      "Curva 5min: rango 5071-5100 y rebote a 5116.47 con volumen creciente.",
+      "MACD 1D bajo señal pero histograma se reduce; RSI 55.7 en suba."
+     ],
+     "invalidacion": [
+      "Ruptura con volumen sobre 5142.07 (cuello del doble piso) invalida el techo.",
+      "Cierre de barras bajo 5071.55 invalida el rango."
+     ]
+    }
+   ]
+  },
+  "2026-11-02T11:30 YPFD COMPRA": {
+   "estado": "COMPLETO",
+   "motivo": null,
+   "escenarios": [
+    {
+     "id": "E1",
+     "principal": true,
+     "direccion": "ALCISTA",
+     "recorrido_temporal": [
+      {
+       "hora": "2026-11-02T11:30:00-03:00",
+       "precio": 36773.7,
+       "tipo": "CORTE"
+      },
+      {
+       "hora": "2026-11-02T12:15:00-03:00",
+       "precio": 37050.0,
+       "tipo": "MAXIMO"
+      },
+      {
+       "hora": "2026-11-02T13:45:00-03:00",
+       "precio": 36460.0,
+       "tipo": "MINIMO"
+      },
+      {
+       "hora": "2026-11-02T16:30:00-03:00",
+       "precio": 36900.0,
+       "tipo": "CIERRE"
+      }
+     ],
+     "objetivo_precio": 36460.0,
+     "momento_objetivo": "2026-11-02T13:45:00-03:00",
+     "incertidumbre": "Media-alta: suba muy extendida con volumen diario bajo.",
+     "fundamentos": [
+      "Ruptura intradía de la resistencia 1D 36464.33 y de los máximos del doble techo (36453.39).",
+      "Retesteo probable del nivel roto 36438-36464 como soporte.",
+      "Resistencia 1W 37359.68 limita la suba; curva 5min sube de 36000 a 36773.7 sin pausa.",
+      "Volumen 1D sin confirmación (0.25x) y MACD 1D bajo señal: suba extendida."
+     ],
+     "invalidacion": [
+      "Vuelta bajo 36438.54 anula la ruptura y reactiva el doble techo.",
+      "Superar 37359.68 extiende la suba fuera del escenario."
+     ]
+    }
+   ]
+  },
+  "2026-11-02T11:30 YPFD VENTA": {
+   "estado": "COMPLETO",
+   "motivo": null,
+   "escenarios": [
+    {
+     "id": "E1",
+     "principal": true,
+     "direccion": "ALCISTA",
+     "recorrido_temporal": [
+      {
+       "hora": "2026-11-02T11:30:00-03:00",
+       "precio": 36773.7,
+       "tipo": "CORTE"
+      },
+      {
+       "hora": "2026-11-02T12:15:00-03:00",
+       "precio": 37050.0,
+       "tipo": "MAXIMO"
+      },
+      {
+       "hora": "2026-11-02T13:45:00-03:00",
+       "precio": 36460.0,
+       "tipo": "MINIMO"
+      },
+      {
+       "hora": "2026-11-02T16:30:00-03:00",
+       "precio": 36900.0,
+       "tipo": "CIERRE"
+      }
+     ],
+     "objetivo_precio": 37050.0,
+     "momento_objetivo": "2026-11-02T12:15:00-03:00",
+     "incertidumbre": "Media-alta: suba muy extendida con volumen diario bajo.",
+     "fundamentos": [
+      "Ruptura intradía de la resistencia 1D 36464.33 y de los máximos del doble techo (36453.39).",
+      "Retesteo probable del nivel roto 36438-36464 como soporte.",
+      "Resistencia 1W 37359.68 limita la suba; curva 5min sube de 36000 a 36773.7 sin pausa.",
+      "Volumen 1D sin confirmación (0.25x) y MACD 1D bajo señal: suba extendida."
+     ],
+     "invalidacion": [
+      "Vuelta bajo 36438.54 anula la ruptura y reactiva el doble techo.",
+      "Superar 37359.68 extiende la suba fuera del escenario."
+     ]
+    }
+   ]
+  },
+  "2026-11-02T11:30 PAMP COMPRA": {
+   "estado": "COMPLETO",
+   "motivo": null,
+   "escenarios": [
+    {
+     "id": "E1",
+     "principal": true,
+     "direccion": "ALCISTA",
+     "recorrido_temporal": [
+      {
+       "hora": "2026-11-02T11:30:00-03:00",
+       "precio": 3644.3,
+       "tipo": "CORTE"
+      },
+      {
+       "hora": "2026-11-02T13:00:00-03:00",
+       "precio": 3615.0,
+       "tipo": "MINIMO"
+      },
+      {
+       "hora": "2026-11-02T16:00:00-03:00",
+       "precio": 3675.0,
+       "tipo": "MAXIMO"
+      },
+      {
+       "hora": "2026-11-02T16:30:00-03:00",
+       "precio": 3670.0,
+       "tipo": "CIERRE"
+      }
+     ],
+     "objetivo_precio": 3615.0,
+     "momento_objetivo": "2026-11-02T13:00:00-03:00",
+     "incertidumbre": "Media: suba sin pausas, retroceso de magnitud incierta.",
+     "fundamentos": [
+      "Tendencia 1D alcista con máximos y mínimos crecientes; sin resistencia 1D cercana (siguiente 3837.72 por tendencia).",
+      "Volumen 1D confirma suba (1.61x); RSI 54.53 en suba; histograma MACD se reduce.",
+      "Curva 5min: suba continua 3547-3644 sin retroceso; pausa probable hacia 3610-3620.",
+      "Soporte 1D 3573.3 debajo como piso del escenario."
+     ],
+     "invalidacion": [
+      "Pérdida de 3597.96 (barra 11:10) invalida el retroceso menor.",
+      "Bajo 3573.3 se anula el sesgo alcista."
+     ]
+    }
+   ]
+  },
+  "2026-11-02T11:30 PAMP VENTA": {
+   "estado": "COMPLETO",
+   "motivo": null,
+   "escenarios": [
+    {
+     "id": "E1",
+     "principal": true,
+     "direccion": "ALCISTA",
+     "recorrido_temporal": [
+      {
+       "hora": "2026-11-02T11:30:00-03:00",
+       "precio": 3644.3,
+       "tipo": "CORTE"
+      },
+      {
+       "hora": "2026-11-02T13:00:00-03:00",
+       "precio": 3615.0,
+       "tipo": "MINIMO"
+      },
+      {
+       "hora": "2026-11-02T16:00:00-03:00",
+       "precio": 3675.0,
+       "tipo": "MAXIMO"
+      },
+      {
+       "hora": "2026-11-02T16:30:00-03:00",
+       "precio": 3670.0,
+       "tipo": "CIERRE"
+      }
+     ],
+     "objetivo_precio": 3675.0,
+     "momento_objetivo": "2026-11-02T16:00:00-03:00",
+     "incertidumbre": "Media: suba sin pausas, retroceso de magnitud incierta.",
+     "fundamentos": [
+      "Tendencia 1D alcista con máximos y mínimos crecientes; sin resistencia 1D cercana (siguiente 3837.72 por tendencia).",
+      "Volumen 1D confirma suba (1.61x); RSI 54.53 en suba; histograma MACD se reduce.",
+      "Curva 5min: suba continua 3547-3644 sin retroceso; pausa probable hacia 3610-3620.",
+      "Soporte 1D 3573.3 debajo como piso del escenario."
+     ],
+     "invalidacion": [
+      "Pérdida de 3597.96 (barra 11:10) invalida el retroceso menor.",
+      "Bajo 3573.3 se anula el sesgo alcista."
+     ]
+    }
+   ]
+  },
+  "2026-11-02T11:30 AAPL COMPRA": {
+   "estado": "COMPLETO",
+   "motivo": null,
+   "escenarios": [
+    {
+     "id": "E1",
+     "principal": true,
+     "direccion": "NEUTRA",
+     "recorrido_temporal": [
+      {
+       "hora": "2026-11-02T11:30:00-03:00",
+       "precio": 8384.97,
+       "tipo": "CORTE"
+      },
+      {
+       "hora": "2026-11-02T12:00:00-03:00",
+       "precio": 8410.0,
+       "tipo": "MAXIMO"
+      },
+      {
+       "hora": "2026-11-02T14:30:00-03:00",
+       "precio": 8310.0,
+       "tipo": "MINIMO"
+      },
+      {
+       "hora": "2026-11-02T16:30:00-03:00",
+       "precio": 8340.0,
+       "tipo": "CIERRE"
+      }
+     ],
+     "objetivo_precio": 8310.0,
+     "momento_objetivo": "2026-11-02T14:30:00-03:00",
+     "incertidumbre": "Media: CEDEAR con salto grande; depende del subyacente.",
+     "fundamentos": [
+      "Resistencia de tendencia 1D 8413.66 a 0.34%; máximo intradía 8396.17 ya frena.",
+      "Salto desde cierre 7853.67; MACD 1D bajo señal ampliándose y RSI 49.19 en baja.",
+      "Volumen 1D confirma baja (1.28x).",
+      "Curva 5min: retroceso probable a la zona 8306-8318 (barras 11:00-11:05); soporte 1D 8256.7."
+     ],
+     "invalidacion": [
+      "Ruptura sostenida sobre 8413.66 invalida el rechazo.",
+      "Pérdida de 8256.7 abre caída mayor."
+     ]
+    }
+   ]
+  },
+  "2026-11-02T11:30 AAPL VENTA": {
+   "estado": "COMPLETO",
+   "motivo": null,
+   "escenarios": [
+    {
+     "id": "E1",
+     "principal": true,
+     "direccion": "NEUTRA",
+     "recorrido_temporal": [
+      {
+       "hora": "2026-11-02T11:30:00-03:00",
+       "precio": 8384.97,
+       "tipo": "CORTE"
+      },
+      {
+       "hora": "2026-11-02T12:00:00-03:00",
+       "precio": 8410.0,
+       "tipo": "MAXIMO"
+      },
+      {
+       "hora": "2026-11-02T14:30:00-03:00",
+       "precio": 8310.0,
+       "tipo": "MINIMO"
+      },
+      {
+       "hora": "2026-11-02T16:30:00-03:00",
+       "precio": 8340.0,
+       "tipo": "CIERRE"
+      }
+     ],
+     "objetivo_precio": 8410.0,
+     "momento_objetivo": "2026-11-02T12:00:00-03:00",
+     "incertidumbre": "Media: CEDEAR con salto grande; depende del subyacente.",
+     "fundamentos": [
+      "Resistencia de tendencia 1D 8413.66 a 0.34%; máximo intradía 8396.17 ya frena.",
+      "Salto desde cierre 7853.67; MACD 1D bajo señal ampliándose y RSI 49.19 en baja.",
+      "Volumen 1D confirma baja (1.28x).",
+      "Curva 5min: retroceso probable a la zona 8306-8318 (barras 11:00-11:05); soporte 1D 8256.7."
+     ],
+     "invalidacion": [
+      "Ruptura sostenida sobre 8413.66 invalida el rechazo.",
+      "Pérdida de 8256.7 abre caída mayor."
+     ]
+    }
+   ]
+  }
+ }
+}

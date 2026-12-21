@@ -50,6 +50,9 @@ def args():
     p.add_argument("--estrategia", default=str(RAIZ / "docs/estrategias/murphy.json"))
     p.add_argument("--salida", help="Guardar el detalle en un JSON")
     p.add_argument("--ejemplo", metavar="HH:MM", help="Antes del informe, mostrar qué diría Python en ese corte")
+    p.add_argument("--exportar", metavar="ARCHIVO", help="Guardar las consultas que recibiría la IA (sin el futuro) y salir")
+    p.add_argument("--respuestas", metavar="ARCHIVO",
+                   help="Respuestas guardadas de otro intérprete (por ejemplo Claude); se mide como «guardado»")
     return p.parse_args()
 
 
@@ -76,6 +79,30 @@ def quieto(entrada):
     p = entrada["ultimo"]["precio"]
     return {"estado": "PARCIAL", "escenarios": [{"principal": True, "direccion": "NEUTRA", "objetivo_precio": p,
                                                  "recorrido_temporal": [{"precio": p, "tipo": "CORTE"}]}]}
+
+
+def clave(entrada):
+    return f"{entrada['corte'][:16]} {entrada['instrumento']['simbolo']} {entrada['intencion']}"
+
+
+def exportar(entrada, consultas):
+    """La consulta exacta que recibiría Ollama o Gemini (instrucciones y datos hasta el corte, nada posterior)."""
+    def captura(config, sistema, usuario, esquema):
+        consultas.append({"id": clave(entrada), "sistema": sistema, "usuario": usuario, "esquema": esquema})
+        raise LookupError("exportada")
+    try:
+        INTERPRETES["ollama"][0](entrada, chat=captura)
+    except LookupError:
+        pass
+    return {"escenarios": []}
+
+
+def guardada(entrada, respuestas):
+    """Interpreta con una respuesta ya guardada, con las mismas conversiones y controles que Ollama."""
+    respuesta = respuestas.get(clave(entrada))
+    if respuesta is None:
+        raise KeyError("Sin respuesta guardada para " + clave(entrada))
+    return INTERPRETES["ollama"][0](entrada, chat=lambda *_: (respuesta, {}))
 
 
 def operar(salida_proy, ultimo, futuro, config, estrategia):
@@ -112,6 +139,12 @@ def main():
     funciones = {"quieto": quieto, "azar": sin_niveles}
     for nombre in a.interpretes.split(","):
         funciones[nombre] = INTERPRETES[nombre][0]
+    consultas = []
+    if a.exportar:
+        funciones = {"exportar": lambda entrada: exportar(entrada, consultas)}
+    if a.respuestas:
+        guardadas = json.loads(Path(a.respuestas).read_text(encoding="utf-8"))
+        funciones[guardadas.get("interprete", "guardado")] = lambda entrada: guardada(entrada, guardadas["respuestas"])
     if a.ejemplo:
         ejemplo(dias(a.desde, 1)[0], a.ejemplo, estrategia, config)
     filas = []
@@ -146,6 +179,10 @@ def main():
                         if intencion == "COMPRA" and nombre not in ("quieto",):
                             fila["operacion"] = operar(salida, ultimo, futuro, config, estrategia)
                     filas.append(fila)
+    if a.exportar:
+        Path(a.exportar).write_text(json.dumps(consultas, ensure_ascii=False, indent=1), encoding="utf-8")
+        print(f"{len(consultas)} consultas guardadas en {a.exportar}")
+        return
     informe(filas, list(funciones))
     if a.salida:
         Path(a.salida).write_text(json.dumps(filas, ensure_ascii=False, indent=1), encoding="utf-8")

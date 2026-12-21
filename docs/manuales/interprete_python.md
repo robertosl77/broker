@@ -43,6 +43,18 @@ Primera medición (21/12/2026, escenario sintético, 1.000 cortes por empresa):
 
 Lectura: siempre entrega objetivo (el de prueba nunca) y erra bastante menos que suponer que el precio se queda quieto. No compró nunca: el beneficio/riesgo nunca llegó a 3 a 1. Sin esa regla habría comprado 637 veces con un resultado medio de −1,17 % por operación, porque el escenario es un camino al azar y ahí nadie puede ganar después de comisiones. Los soportes del escenario no significan nada (por eso «azar» queda apenas mejor): para saber si la lectura técnica aporta hace falta historia real.
 
+### Contra Claude como intérprete (21/12/2026)
+Las 20 consultas de un día (2/11, cortes 11:30 y 14:00, 5 empresas, compra y venta) se exportaron con `--exportar` exactamente como las recibiría Ollama, sin nada posterior al corte, y las respondió un agente Claude (Opus 5.5) con las mismas instrucciones. Un agente por corte, para que el de las 11:30 no viera las barras de la tarde. Las respuestas quedan en `scripts/respuestas_claude_2026-11-02.json` y se miden con `--respuestas`.
+
+| Intérprete | Error del mínimo | Error del máximo | Mínimo tocado | Dirección |
+|---|---|---|---|---|
+| quieto | 1,21 % | 1,29 % | 80 % | – |
+| azar | 0,96 % | 0,61 % | 40 % | 1 de 3 |
+| **python** | **0,93 %** | **0,60 %** | 50 % | 1 de 3 |
+| claude | 1,06 % | 0,80 % | 60 % | 3 de 6 |
+
+Con 10 cortes por intérprete es una muestra chica. Claude pone los objetivos más cerca del precio (más prudente) y por eso erra más el recorrido; Python acierta mejor la amplitud. Claude no informa `precio_invalidacion`, así que el proponente Python espera siempre por R2: el nivel 3 no se puede comparar así. `probar_interprete.bat 11:30 MODELO` suma Ollama a la misma tabla.
+
 ## Problemas habituales
 - «No hay barras suficientes para medir cuánto se mueve la acción»: falta la historia diaria y todavía no hay 13 barras del día.
 - Siempre espera en compras: es la regla R1 de la estrategia. Se cambia en la estrategia (`ratio_beneficio_riesgo_minimo`), no en el intérprete.
