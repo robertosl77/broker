@@ -636,3 +636,116 @@ def analizar_contexto_express(config, ambito, clave, contexto, chat):
         raise ValueError("La interpretación no referencia evidencia existente")
     salida["limitaciones"] = list(dict.fromkeys(limitaciones + salida["limitaciones"]))
     return salida, meta
+
+
+# Nivel 3 express CON IA (21/12/2026). El titular: la IA es el motor interpretador y se queda; un Python que la
+# reemplace solo vale si iguala o mejora su calidad. Por eso el flujo express consulta al modelo también en el
+# nivel 3, con las mismas reglas que el prompt vigente, entrada en texto y respuesta en líneas. La validación es
+# la del motor (`proponente.validar` / `validar_revision`). `propuesta_python` queda solo para comparar.
+_LINEAS_N3 = """Respondé SOLO estas 6 líneas, reemplazando cada <…> por tu valor (sin los signos < >):
+ACCION: <{acciones}>
+MODALIDAD: <INMEDIATA|PROGRAMADA|->
+PRECIO: <precio en pesos o ->
+CANTIDAD: <entero>
+LOTE: <id del lote o ->
+MOTIVO: <una frase corta con los precios en pesos>"""
+
+SISTEMA_N3_EXPRESS = """Decidís qué hacer en este corte con UNA acción argentina y UNA intención, usando la proyección
+del nivel 2. Python controla después saldo, costos, cantidades y límites, y puede vetar.
+- Precios en PESOS, misma escala que el último precio.
+- COMPRA: COMPRAR o ESPERAR. minimo_previsto es el precio MÁS BAJO esperado hasta el cierre: el mejor precio para
+  comprar, no una meta de suba. Si el último precio ≤ minimo_previsto: INMEDIATA al último precio. Si es mayor:
+  PROGRAMADA con precio minimo_previsto (o ESPERAR). La ganancia sale de la suba DESPUÉS del mínimo: si el
+  recorrido no sube por encima del precio de compra, ESPERAR. Si ya hay una compra pendiente, ESPERAR.
+- VENTA: VENDER o ESPERAR. maximo_previsto es el precio MÁS ALTO esperado. Si el último precio ya llegó: INMEDIATA;
+  si no, PROGRAMADA con precio maximo_previsto (o ESPERAR). Indicá uno de los lotes recibidos y su cantidad.
+- ESPERAR va con MODALIDAD -, PRECIO -, CANTIDAD 0 y LOTE -. ESPERAR también es una decisión válida y fundada.
+- Usá solo los datos recibidos. No inventes indicadores, precios ni horarios.
+""" + _LINEAS_N3.format(acciones="COMPRAR|VENDER|ESPERAR")
+
+SISTEMA_N3_REVISION_EXPRESS = """Hay una orden PENDIENTE de esta acción enviada en un corte anterior. Con la proyección nueva
+del nivel 2 decidís qué hacer con ella. Python controla después saldo, costos, cantidades y límites.
+- Precios en PESOS, misma escala que el último precio.
+- MANTENER: la orden sigue conveniente a su precio (MODALIDAD -, PRECIO -, CANTIDAD 0, LOTE -).
+- MODIFICAR: la proyección nueva justifica otro precio límite o pasar a inmediata; cantidad como máximo la
+  pendiente. Compra: precio en minimo_previsto (INMEDIATA si el último ya está en ese mínimo o debajo). Venta:
+  precio en maximo_previsto (INMEDIATA si ya llegó).
+- CANCELAR: la oportunidad ya no existe (MODALIDAD -, PRECIO -, CANTIDAD 0, LOTE -).
+- Si el precio nuevo es prácticamente el mismo, MANTENER. Usá solo los datos recibidos.
+""" + _LINEAS_N3.format(acciones="MANTENER|MODIFICAR|CANCELAR")
+
+
+def _reglas_n3(estrategia):
+    n3e = (estrategia or {}).get("nivel_3") or {}
+    reglas = [r.get("descripcion") for r in (n3e.get("reglas") or []) + (n3e.get("gestion_posiciones") or [])
+              if r.get("descripcion")] + [i for i in n3e.get("instrucciones_ollama") or [] if i]
+    return "\nReglas de la estrategia vigente:\n" + "\n".join("- " + r for r in reglas) if reglas else ""
+
+
+def _p2(v):
+    return "-" if v is None else f"{v:.2f}"
+
+
+def texto_n3(entrada):
+    """La misma información que la consulta vigente del nivel 3 (sin datos de dinero, decisión 89), en texto."""
+    from backend.nivel3 import proponente as n3
+    consulta = n3._consulta_revision(entrada) if entrada.get("revision") else n3._consulta(entrada)
+    lineas = [f"{consulta['instrumento']} · corte {str(consulta['corte'])[11:16]} · intención {consulta['intencion']}"
+              f" · último {consulta['ultimo_precio']:.2f}"]
+    for e in consulta["proyeccion_nivel_2"]:
+        nombre = "minimo_previsto" if consulta["intencion"] == "COMPRA" else "maximo_previsto"
+        puntos = " → ".join(f"{str(p['hora'])[11:16]} {p['precio']:.2f}" for p in e["recorrido_temporal"]
+                            if p.get("precio") is not None)
+        extremo = e.get(nombre)
+        lineas.append(f"Escenario {'principal' if e.get('principal') else e.get('id')} {e.get('direccion')}: {puntos}"
+                      f" | {nombre} {_p2(extremo)}"
+                      f" ({str(e.get('momento_' + nombre) or '-')[11:16] or '-'})")
+    for x in consulta["lotes"]:
+        lineas.append(f"Lote {x['lote']}: cantidad {x['cantidad']}, costo por unidad {x['costo_por_unidad']:.2f}")
+    for o in consulta["ordenes_pendientes"]:
+        lineas.append(f"Orden pendiente: {o['lado']} {o['tipo']} cantidad {o['cantidad']} límite "
+                      f"{_p2(o['limite'])}")
+    if consulta.get("orden_pendiente"):
+        o = consulta["orden_pendiente"]
+        lineas.append(f"ORDEN EN REVISIÓN: {o['lado']} {o['tipo']} cantidad pendiente {o['cantidad_pendiente']} límite "
+                      f"{_p2(o['limite'])} enviada {str(o.get('enviada'))[11:16]}")
+    return "\n".join(lineas)
+
+
+def leer_texto_n3(texto):
+    if not isinstance(texto, str):
+        raise ValueError("Respuesta N3 no es texto")
+    campos = {}
+    for linea in texto.strip().strip("`").splitlines():
+        clave, sep, resto = linea.partition(":")
+        if sep:
+            campos[clave.strip().upper()] = resto.strip()
+
+    def vacio(v):
+        return not (v or "").strip().strip("<>-").strip()
+    try:
+        precio = None if vacio(campos.get("PRECIO")) else _precio_txt(campos["PRECIO"])
+        cantidad = 0 if vacio(campos.get("CANTIDAD")) else int(campos["CANTIDAD"].split()[0])
+    except (ValueError, KeyError) as e:
+        raise ValueError("Respuesta N3 mal formada") from e
+    lote = None if vacio(campos.get("LOTE")) else campos["LOTE"].split()[0]
+    return {"accion": (campos.get("ACCION") or campos.get("ACCIÓN") or "").upper(),
+            "modalidad": None if vacio(campos.get("MODALIDAD")) else campos["MODALIDAD"].upper(),
+            "precio": precio, "cantidad": cantidad, "lote": lote,
+            "motivo": campos.get("MOTIVO", ""), "fundamentos": []}
+
+
+def propuesta_ia_express(entrada, chat):
+    """Nivel 3 con IA: mismas reglas y mismas validaciones del motor; cambia solo el formato de ida y vuelta."""
+    from backend.nivel3 import proponente as n3
+    escenario = n3.principal(entrada["proyeccion"])
+    entrada = {**entrada, "salida_prevista": n3.salida_prevista(escenario)}
+    if escenario is None or escenario.get("objetivo_precio") is None or entrada["ultimo"] is None:
+        # igual que el motor: no se pregunta lo que el nivel 2 no entregó
+        return {"evaluable": False, "motivo": "El nivel 2 no entregó un objetivo de precio."}
+    sistema = (SISTEMA_N3_REVISION_EXPRESS if entrada.get("revision") else SISTEMA_N3_EXPRESS) + _reglas_n3(entrada.get("estrategia"))
+    crudo, meta = chat(entrada["config"], sistema, texto_n3(entrada), None)
+    salida = leer_texto_n3(crudo)
+    if entrada.get("revision"):
+        return {**n3.validar_revision(salida, entrada), "ollama": meta}
+    return {**n3.validar(salida, entrada), "ollama": meta}

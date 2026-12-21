@@ -28,6 +28,8 @@ def args():
     p.add_argument("--perfil", choices=["completo", "resumen", "analizado", "sin-noticias", "todos"], default="todos")
     p.add_argument("--flujo", choices=["actual","comun","comun-filtro","comun-breve","express","todos"], default="actual")
     p.add_argument("--formato-express", choices=["texto","json"], default="texto", help="Salida del flujo express")
+    p.add_argument("--n3-express", choices=["ia","python"], default="ia",
+                   help="Nivel 3 del flujo express: ia (formato breve, mismas reglas) o python (solo para comparar)")
     p.add_argument("--validacion", choices=["estricta","produccion"], default="estricta",
                    help="produccion = solo el contrato que exige Broker hoy; los defectos semánticos se anotan")
     p.add_argument("--paralelo", type=int, choices=[1,2], default=1, help="Consultas de empresas concurrentes; el servidor puede encolarlas")
@@ -81,6 +83,10 @@ def summary_news(compact):
             "limitaciones":compact["limitaciones"]}
 
 def fake_response(user, schema, fixture="rebote"):
+    if schema is None and "intención" in user.splitlines()[0]:
+        revision="ORDEN EN REVISIÓN" in user
+        return ("ACCION: MANTENER\nMODALIDAD: -\nPRECIO: -\nCANTIDAD: 0\nLOTE: -\nMOTIVO: fixture" if revision else
+                "ACCION: ESPERAR\nMODALIDAD: -\nPRECIO: -\nCANTIDAD: 0\nLOTE: -\nMOTIVO: fixture")
     if schema is None and user.startswith("Ámbito:"):
         ids=[l.split(" | ")[0] for l in user.splitlines() if l.startswith("n")]
         return ("SIGNO: INCIERTO\nINTENSIDAD: MEDIA\nCONFIANZA: BAJA\nHORIZONTE: corto plazo\n"
@@ -347,9 +353,14 @@ def main():
                 "cartera":cartera,"config":config,"estrategia":strategy,"datos":datos,"corte":corte,"instrumento":instrumento}
             tag={**label,"intencion":intent}
             filtro=lab.espera_deterministica(e3) if flow=="comun-filtro" else None
-            if flow=="express":
+            if flow=="express" and a.n3_express=="python":
                 prop=lab.propuesta_python(e3)
                 records.append({**tag,"nivel":"N3_PYTHON","estado":"OK","resultado":prop.get("accion") or "NO_EVALUABLE"})
+            elif flow=="express":
+                n_before=len(records)
+                prop=lab.propuesta_ia_express(e3,chat_for(tag,"N3_EXPRESS",records))
+                if len(records)>n_before: records[-1]["resultado"]=prop.get("accion")
+                else: records.append({**tag,"nivel":"N3_EXPRESS","estado":"OMITIDO","resultado":"NO_EVALUABLE"})
             elif filtro is not None:
                 prop=filtro
                 records.append({**tag,"nivel":"N3_OMITIDO","estado":"FILTRO","resultado":prop["accion"]})
@@ -363,7 +374,11 @@ def main():
                        "limite":datos["ultimo"]["precio"],"enviada":corte,
                        "lote":cartera["lotes"][0] if intent=="VENTA" else None}
                 e_rev={**e3,"cartera":{**cartera,"ordenes_pendientes":[order]},"revision":order}
-                if flow=="express":
+                if flow=="express" and a.n3_express=="ia":
+                    n_before=len(records)
+                    revision=lab.propuesta_ia_express(e_rev,chat_for(tag,"N3_REVISION_EXPRESS",records))
+                    if len(records)>n_before: records[-1]["resultado"]=revision.get("accion")
+                elif flow=="express":
                     revision=lab.propuesta_python(e_rev)
                     records.append({**tag,"nivel":"N3_REVISION_PYTHON","estado":"OK","resultado":revision.get("accion") or "NO_EVALUABLE"})
                 else:

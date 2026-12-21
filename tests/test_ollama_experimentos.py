@@ -277,3 +277,25 @@ class TestExpress(unittest.TestCase):
         self.assertEqual((sal["signo"],sal["hechos"],sal["limitaciones"]),("DESFAVORABLE",["n1"],["Cobertura parcial"]))
         with self.assertRaises(ValueError):
             lab.analizar_contexto_express({},"empresa","X",ctx,lambda *a:(resp.replace("n1","n9"),{}))
+    def test_nivel3_ia_express(self):
+        sal,_=self.correr(self.bruto())
+        e3={"intencion":"COMPRA","ultimo":10000,"proyeccion":sal["COMPRA"],"lotes":[],"cartera":{},"config":{},
+            "corte":CORTE,"instrumento":{"simbolo":"FICTICIO"},"estrategia":{}}
+        vistos=[]
+        def chat(config,sistema,usuario,esquema):
+            vistos.append((sistema,usuario,esquema))
+            return "ACCION: COMPRAR\nMODALIDAD: PROGRAMADA\nPRECIO: 95.00\nCANTIDAD: 1\nLOTE: -\nMOTIVO: Compra en el mínimo.",{}
+        prop=lab.propuesta_ia_express(e3,chat)
+        self.assertEqual((prop["accion"],prop["modalidad"],prop["precio"],prop["cantidad"]),("COMPRAR","PROGRAMADA",9500,1))
+        sistema,usuario,esquema=vistos[0]
+        self.assertIsNone(esquema)
+        self.assertIn("minimo_previsto 95.00 (12:00)",usuario)
+        self.assertNotIn("saldo",usuario.lower())
+        espera=lambda *a:("ACCION: ESPERAR\nMODALIDAD: -\nPRECIO: -\nCANTIDAD: 0\nLOTE: -\nMOTIVO: No sube.",{})
+        self.assertEqual(lab.propuesta_ia_express(e3,espera)["accion"],"ESPERAR")
+        with self.assertRaises(ValueError):
+            lab.propuesta_ia_express(e3,lambda *a:("ACCION: VENDER\nMODALIDAD: INMEDIATA\nPRECIO: -\nCANTIDAD: 1\nLOTE: -\nMOTIVO: x",{}))
+        orden={"id":1,"lado":"COMPRA","tipo":"PROGRAMADA","cantidad":1,"limite":9500,"enviada":CORTE}
+        rev=lambda *a:("ACCION: MANTENER\nMODALIDAD: -\nPRECIO: -\nCANTIDAD: 0\nLOTE: -\nMOTIVO: Sigue.",{})
+        r=lab.propuesta_ia_express({**e3,"cartera":{"ordenes_pendientes":[orden]},"revision":orden},rev)
+        self.assertEqual(r["accion"],"MANTENER")

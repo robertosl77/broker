@@ -56,3 +56,8 @@ Compara con la medición 02 (mismo perfil sin noticias). Después: `--empresas 5
 ```
 
 Corre los dos flujos sobre los mismos cortes (Broker apagado) y los mide contra lo que el escenario ficticio hizo después del corte: validez, objetivos, error del mínimo y del máximo, dirección, contradicciones del motivo con el RSI, y decisión del nivel 3 con su resultado hipotético. Guarda `comparacion_calidad.json`; `--desde-archivo` recalcula el informe sin volver a consultar. El flujo actual tarda varios minutos por empresa. Criterio del titular: integrar solo si la calidad es igual o mejor.
+
+
+## Nivel 3 del flujo express
+
+Por defecto el nivel 3 también consulta a la IA (`--n3-express ia`), con respuesta breve en líneas. `--n3-express python` aplica las mismas reglas sin IA, solo para comparar calidad. En la virtual (solo CPU) agregar `--modelo granite4.2:3b`.
