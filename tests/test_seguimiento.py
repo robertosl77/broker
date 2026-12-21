@@ -93,3 +93,8 @@ def test_la_rueda_guarda_y_evalua_las_proyecciones(db, monkeypatch):
     primera = next(p for p in proyecciones if p["stamp"] == "13:00")
     assert primera["interprete"] == "mecanico" and primera["motivos"] and primera["evaluacion"]["completa"]
     assert ultimo["projectionSummary"]
+
+
+def test_corte_fuera_de_la_grilla_sigue_en_las_barras():
+    t = seguimiento.tramo(RECORRIDO, h("12:59"))
+    assert [p["hora"] for p in t][:3] == ["12:59", "13:00", "13:05"] and t[-1]["hora"] == "13:55"

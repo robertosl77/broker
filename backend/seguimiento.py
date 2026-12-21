@@ -31,8 +31,11 @@ def tramo(recorrido, corte, minutos=HORIZONTE_MIN):
     if len(puntos) < 2 or puntos[-1][0] <= inicio:
         return []
     fin = min(inicio + minutos, CIERRE_MIN)
-    salida, t = [], inicio
-    while t <= fin + 1e-9:
+    # el primer punto es el corte; los siguientes caen en la grilla de barras de 5 minutos (un corte fuera de la
+    # grilla, por ejemplo 10:59 al iniciar una rueda, no corre toda la línea)
+    tiempos = [inicio] + [m for m in range(int(inicio) // PASO_MIN * PASO_MIN + PASO_MIN, int(fin) + 1, PASO_MIN)]
+    salida = []
+    for t in tiempos:
         antes = [p for p in puntos if p[0] <= t]
         despues = [p for p in puntos if p[0] > t]
         if not antes:
@@ -44,7 +47,6 @@ def tramo(recorrido, corte, minutos=HORIZONTE_MIN):
             precio = p0 + (p1 - p0) * (t - t0) / (t1 - t0)
         hora = (datetime(2000, 1, 1) + timedelta(minutes=round(t))).strftime("%H:%M")
         salida.append({"hora": hora, "precio": round(precio)})
-        t += PASO_MIN
     return salida
 
 
