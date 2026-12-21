@@ -85,6 +85,8 @@ echo   Para arrancar Broker: scripts\iniciar.bat
 echo   y abrir http://localhost:8000
 echo ============================================
 echo.
+choice /c SN /m "Instalar tambien Ollama (opcional, para usar IA local)"
+if not errorlevel 2 call "%~dp0instalar_ollama.bat"
 choice /c SN /m "Iniciar Broker ahora"
 if errorlevel 2 (
     popd

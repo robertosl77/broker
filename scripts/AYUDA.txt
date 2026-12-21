@@ -32,8 +32,20 @@ PRIMERA VEZ (PC o virtual nueva)
    Se puede repetir sin riesgo: no borra la base ni lo ya cargado en .env.
    Si la PC no tiene winget, el BAT indica de dónde bajar Python y Node.js.
 Alternativa en PowerShell (sin .env ni winget): .\instalar.ps1 desde la raíz.
-Ollama no lo instala este BAT: Broker funciona con el motor de prueba o con
-Gemini; Ollama se agrega aparte si se quiere medir en esa máquina.
+Al final pregunta si instalar también Ollama (opcional; Broker funciona con
+el motor de prueba o con Gemini sin él).
+
+OLLAMA (OPCIONAL)
+scripts\instalar_ollama.bat [MODELO] baja e instala Ollama si falta (desde
+ollama.com, sin winget) y descarga el modelo. Por defecto granite4.2:3b, el
+chico, pensado para máquinas sin placa de video como la virtual de la empresa.
+En la PC con placa de video: scripts\instalar_ollama.bat granite4.2:8b
+Para medir cuánto tarda en esa máquina, CON BROKER CERRADO:
+    scripts\medir_ollama.bat [MODELO] [HH:MM]
+Manda las consultas reales de los niveles 2 y 3 para las 5 empresas de un
+corte simulado (11:00 por defecto) y muestra los segundos de cada una y el
+total del corte. No cambia nada de Broker. Para usar ese modelo en Broker:
+Parámetros > Sistema > Ollama, cargar el nombre exacto del modelo.
 
 Para usar PostgreSQL en vez de la base SQLite local, configurá BROKER_DEMO_DB
 antes de instalar y usá el mismo valor al arrancar. Consultá el manual
