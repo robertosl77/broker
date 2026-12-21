@@ -31,7 +31,7 @@ from statistics import pstdev
 
 from ..nivel1.contrato import Omitida, serie
 
-NOMBRE, VERSION = "python", "1"
+NOMBRE, VERSION = "mecanico", "1"  # «mecánico» en Parámetros (titular, 21/12/2026)
 CIERRE = "16:30"
 BARRAS_POR_RUEDA = 72  # 10:30 a 16:30 en barras de 5 minutos
 MIN_BARRAS_INTRADIA = 12  # con menos retornos de 5 minutos la volatilidad del día no es confiable

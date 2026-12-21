@@ -310,5 +310,5 @@ def python(entrada):
     return proponente_python.proponer(entrada)
 
 
-PROPONENTES["python"] = (python, "1")
+PROPONENTES["mecanico"] = (python, "1")
 MOTORES_IA = ("ollama", "gemini")  # los que tardan: se precalculan fuera de la transacción

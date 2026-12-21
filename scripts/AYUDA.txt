@@ -47,9 +47,9 @@ corte simulado (11:00 por defecto) y muestra los segundos de cada una y el
 total del corte. No cambia nada de Broker. Para usar ese modelo en Broker:
 Parámetros > Sistema > Ollama, cargar el nombre exacto del modelo.
 
-INTÉRPRETE PYTHON, SIN IA (decisión 120)
+MOTOR MECÁNICO: INTÉRPRETE PYTHON SIN IA (decisión 120)
 En Parámetros > Inteligencia artificial, «Intérprete del nivel 2» y «Quién
-propone en el nivel 3» = python. No necesita Ollama, ni placa de video, ni
+propone en el nivel 3» = mecánico. No necesita Ollama, ni placa de video, ni
 Gemini: cada corte tarda milisegundos. Para verlo en un corte de ejemplo y
 medir su calidad (no abre Broker ni envía órdenes):
     scripts\probar_interprete.bat [HH:MM] [MODELO_OLLAMA]

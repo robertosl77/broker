@@ -66,9 +66,9 @@ def test_respeta_el_contrato_con_el_escenario(hora):
 
 
 def test_registrado_y_elegible():
-    assert "python" in INTERPRETES and "python" in PROPONENTES
+    assert "mecanico" in INTERPRETES and "mecanico" in PROPONENTES
     for clave in ("nivel2.interprete", "nivel3.proponente"):
-        assert settings._coerce(settings.BY_KEY[clave][3], "python") == "python"
+        assert settings._coerce(settings.BY_KEY[clave][3], "mecanico") == "mecanico"
 
 
 def test_compra_en_el_soporte_mas_cercano_al_alcance():
@@ -122,7 +122,7 @@ def proyeccion(objetivo, direccion="NEUTRA", salida=None, stop=None):
 def proponer(intencion, proy, lotes=(), ultimo=100000, pendientes=(), ratio=3, config=CONFIG):
     esc = proy["escenarios"][0]
     estrategia = {"configuracion": {"parametros": {"ratio_beneficio_riesgo_minimo": ratio}}}
-    return PROPONENTES["python"][0]({
+    return PROPONENTES["mecanico"][0]({
         "intencion": intencion, "ultimo": ultimo, "proyeccion": proy, "lotes": list(lotes),
         "salida_prevista": salida_prevista(esc), "estrategia": estrategia, "config": config,
         "cartera": {"saldo_disponible": 10**9, "ordenes_pendientes": list(pendientes)}})
@@ -172,9 +172,9 @@ def test_revision_mantiene_si_el_cambio_es_insignificante():
             "salida_prevista": 104000, "config": CONFIG,
             "estrategia": {"configuracion": {"parametros": {"ratio_beneficio_riesgo_minimo": 3}}},
             "cartera": {"saldo_disponible": 10**9, "ordenes_pendientes": [orden]}}
-    assert PROPONENTES["python"][0](base)["accion"] == "MANTENER"
+    assert PROPONENTES["mecanico"][0](base)["accion"] == "MANTENER"
     lejos = {**base, "revision": {**orden, "limite": 97000}}
-    assert PROPONENTES["python"][0](lejos)["accion"] == "MODIFICAR"
+    assert PROPONENTES["mecanico"][0](lejos)["accion"] == "MODIFICAR"
 
 
 # ---------------------------------------------------------------------------------------------------------
@@ -193,7 +193,7 @@ def test_rueda_simulada_con_python_en_ambos_niveles(db, monkeypatch):
         c.execute(accounts.insert().values(id="acc1", google_sub="acc1", email="a@example.test"))
     settings.save(db, "acc1", "nivel4.espera_apertura_min", 0, lambda *_: True)
     monkeypatch.setattr(settings, "values", lambda c, account_id=None, _v=settings.values: {
-        **_v(c, account_id), "nivel2.interprete": "python", "nivel3.proponente": "python"})
+        **_v(c, account_id), "nivel2.interprete": "mecanico", "nivel3.proponente": "mecanico"})
     real = datetime(2026, 12, 18, 13, 0, tzinfo=ZONE)
     with db.begin() as c:
         simulation.start(c, "acc1", time(10, 30), real, day=datetime(2026, 12, 18).date())
@@ -203,5 +203,5 @@ def test_rueda_simulada_con_python_en_ambos_niveles(db, monkeypatch):
         decisiones = log.query(c, "acc1", level="3", kind="DECISION")
         proyecciones = log.query(c, "acc1", level="2", kind=log.RESULTADO)
     assert decisiones and all(d["result"] != "INTERRUMPIDA" for d in decisiones)
-    assert all(p["detail"]["interprete"]["nombre"] == "python" for p in proyecciones)
+    assert all(p["detail"]["interprete"]["nombre"] == "mecanico" for p in proyecciones)
     assert all(p["result"] in ("COMPLETO", "PARCIAL") for p in proyecciones)

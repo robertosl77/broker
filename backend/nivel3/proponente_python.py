@@ -16,7 +16,7 @@ pueden ajustar o vetar. Reglas que aplica, todas de las bases:
 
 from .proponente import _esperar, _revision, entrada_revision, pesos, principal
 
-NOMBRE, VERSION = "python", "1"
+NOMBRE, VERSION = "mecanico", "1"
 
 
 def _parametros(entrada):

@@ -1,13 +1,13 @@
-# Intérprete Python sin IA (niveles 2 y 3)
+# Motor mecánico: intérprete Python sin IA (niveles 2 y 3)
 
-Estado: primera versión en la rama `interprete-python` (decisión 120). No está en `version-1` hasta que el titular lo apruebe.
+Estado: en `version-1` desde el 21/12/2026 (decisión 120; el titular lo llamó «mecánico»). Es una alternativa más para elegir, sobre todo para practicar: no reemplaza a Ollama ni a Gemini.
 
 ## Para qué sirve
 Reemplazar a Ollama o Gemini como motor interpretador con un Python que lee las mismas técnicas y aplica las reglas de la estrategia vigente (Murphy). Sin placa de video, sin cuota y en milisegundos por corte. La IA no se borra: es una opción más en «Parámetros» y queda la que mejor mida.
 
 ## Cómo se usa
 1. Iniciar sesión como dueño y abrir **Parámetros › Inteligencia artificial**.
-2. Poner **Intérprete del nivel 2** = `python` y **Quién propone en el nivel 3** = `python`. Se pueden combinar con la IA (por ejemplo, nivel 2 Python y nivel 3 Gemini).
+2. Poner **Intérprete del nivel 2** = `mecánico` y **Quién propone en el nivel 3** = `mecánico`. Se pueden combinar con la IA (por ejemplo, nivel 2 Python y nivel 3 Gemini).
 3. Iniciar una simulación. No aparece el aviso de «preparando corte»: no hay nada que precalcular.
 4. Tocar un corte en el gráfico de una empresa: el recuadro muestra el valor estimado, la dirección y el motivo, escritos por Python en castellano simple.
 

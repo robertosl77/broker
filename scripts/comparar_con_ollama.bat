@@ -14,6 +14,6 @@ set "PYTHONIOENCODING=utf-8"
 chcp 65001 >nul
 pushd "%~dp0.." || exit /b 1
 echo Consultando a Ollama en %URL% con %MODELO%: 20 consultas, puede tardar unos 10 minutos sin mostrar nada...
-".venv\Scripts\python.exe" -m scripts.medir_interprete --interpretes python,ollama --modelo %MODELO% --url %URL% --dias 1 --horas 11:30,14:00 --respuestas scripts\respuestas_claude_2026-11-02.json
+".venv\Scripts\python.exe" -m scripts.medir_interprete --interpretes mecanico,ollama --modelo %MODELO% --url %URL% --dias 1 --horas 11:30,14:00 --respuestas scripts\respuestas_claude_2026-11-02.json
 popd
 pause

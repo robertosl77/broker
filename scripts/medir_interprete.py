@@ -4,7 +4,7 @@ Recorre varios días, todas las empresas del escenario y varios cortes. En cada 
 y de VENTA y la compara con el resto real de la rueda. No abre la base ni envía órdenes.
 
   .venv\Scripts\python.exe -m scripts.medir_interprete
-  .venv\Scripts\python.exe -m scripts.medir_interprete --interpretes python,ollama --modelo granite4.2:8b --dias 3
+  .venv\Scripts\python.exe -m scripts.medir_interprete --interpretes mecanico,ollama --modelo granite4.2:8b --dias 3
 
 Qué informa, por intérprete:
   - proyecciones con objetivo / total (las que quedan sin objetivo no sirven para operar);
@@ -42,7 +42,7 @@ from backend.simulation_inputs import ZONA, datos_nivel1
 
 def args():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--interpretes", default="python", help="Separados por coma: python, prueba, ollama, gemini")
+    p.add_argument("--interpretes", default="mecanico", help="Separados por coma: mecanico, prueba, ollama, gemini")
     p.add_argument("--desde", default="2026-11-02")
     p.add_argument("--dias", type=int, default=20, help="Días hábiles a recorrer")
     p.add_argument("--horas", default="11:00,11:30,12:00,12:30,13:00,13:30,14:00,14:30,15:00,15:30")

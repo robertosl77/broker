@@ -49,4 +49,4 @@ Con `ollama` o `gemini`, la consulta incluye el campo `noticias`: el subgrafo de
 Cómo probar: con el grafo cargado y el intérprete en Gemini u Ollama, iniciar una simulación, esperar el primer corte con decisiones y tocar su línea en el gráfico de una empresa. Debe aparecer «Noticias consideradas: N hechos» (o «Sin noticias de la empresa en el grafo»).
 
 ## Con Python, sin IA (decisión 120)
-Elegir **Intérprete del nivel 2** = `python`. Lee las siete técnicas de Murphy, calcula dirección, objetivo, horario y recorrido sin consultar a nadie y en milisegundos. Detalle, reglas y medición: [Intérprete Python](interprete_python.md).
+Elegir **Intérprete del nivel 2** = `mecánico` (motor Python). Lee las siete técnicas de Murphy, calcula dirección, objetivo, horario y recorrido sin consultar a nadie y en milisegundos. Detalle, reglas y medición: [Intérprete Python](interprete_python.md).
