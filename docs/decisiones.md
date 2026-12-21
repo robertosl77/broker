@@ -549,6 +549,6 @@ La [auditoría](fichas/revision_grafo_noticias_v1.md) delega a desarrollo ventan
 
 118. **Instalador inicial en un BAT** (titular, 21/12/2026: «voy a clonar el repo en la virtual, necesitaría que en scripts haya un bat para una primera instalación»).
     (a) `scripts/instalar.bat` es el camino recomendado para una PC o virtual nueva; `instalar.ps1` queda como alternativa (las políticas de PowerShell de una máquina de empresa pueden bloquear scripts .ps1).
-    (b) Si faltan Python 3.12 o Node.js los instala con winget y pide volver a ejecutar el BAT; sin winget, indica de dónde bajarlos.
+    (b) Acepta Python 3.11, 3.12 o 3.13, en ese orden de preferencia el 3.13 primero (el titular tiene 3.13 predeterminado y 3.11 en la virtual; la suite completa pasa en 3.11 y en 3.13). Si falta Python o Node.js los instala con winget y pide volver a ejecutar el BAT; sin winget, indica de dónde bajarlos.
     (c) Crea `.env` desde `.env.example` y pregunta solo el Client ID de Google y el correo del dueño (`BROKER_AI_ADMIN_EMAILS`); lo que se deja vacío se completa después. Nunca pisa valores cargados ni borra la base.
     (d) No instala Ollama: en la virtual de la empresa (I-044, sin GPU) se evalúa aparte.

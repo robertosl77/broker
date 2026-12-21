@@ -10,14 +10,14 @@ echo   BROKER - primera instalacion
 echo ============================================
 echo.
 
-echo [1/6] Python 3.12 y Node.js...
+echo [1/6] Python (3.11 a 3.13) y Node.js...
 set "FALTA_ALGO="
-py -3.12 --version >nul 2>nul
-if errorlevel 1 (
+call :buscar_python
+if not defined PY (
     set "FALTA_ALGO=1"
-    call :instalar Python.Python.3.12 "Python 3.12" "https://www.python.org/downloads/windows/"
+    call :instalar Python.Python.3.13 "Python 3.13" "https://www.python.org/downloads/windows/"
 ) else (
-    for /f "delims=" %%v in ('py -3.12 --version') do echo     %%v ya instalado.
+    for /f "delims=" %%v in ('%PY% --version') do echo     %%v ya instalado.
 )
 where npm.cmd >nul 2>nul
 if errorlevel 1 (
@@ -37,7 +37,7 @@ echo [2/6] Entorno de Python (.venv)...
 if exist ".venv\Scripts\python.exe" (
     echo     Ya existe.
 ) else (
-    py -3.12 -m venv .venv
+    %PY% -m venv .venv
     if errorlevel 1 (
         echo No se pudo crear el entorno de Python.
         goto :error
@@ -93,6 +93,17 @@ if errorlevel 2 (
 popd
 call "%~dp0iniciar.bat"
 exit /b %errorlevel%
+
+:buscar_python
+rem Usa el primer Python 3.11, 3.12 o 3.13 que encuentre: lanzador py o python del PATH.
+set "PY="
+for %%c in ("py -3.13" "py -3.12" "py -3.11" "python") do (
+    if not defined PY (
+        %%~c -c "import sys; sys.exit(0 if sys.version_info[:2] in ((3, 11), (3, 12), (3, 13)) else 1)" >nul 2>nul
+        if not errorlevel 1 set "PY=%%~c"
+    )
+)
+exit /b 0
 
 :instalar
 rem %1 = paquete de winget, %2 = nombre, %3 = pagina de descarga manual

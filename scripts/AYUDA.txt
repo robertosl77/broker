@@ -21,7 +21,8 @@ PRIMERA VEZ (PC o virtual nueva)
        cd broker
        git checkout version-1
 2. Hacé doble clic en scripts\instalar.bat. El BAT:
-   - instala Python 3.12 y Node.js con winget si faltan (si los instala, pide
+   - usa Python 3.11, 3.12 o 3.13 si ya está (prefiere 3.13); si falta Python o Node.js,
+     los instala con winget (si los instala, pide
      cerrar la ventana y volver a ejecutarlo para que Windows los encuentre);
    - crea el entorno .venv e instala las dependencias de Python;
    - instala y compila el panel web;
