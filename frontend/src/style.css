@@ -1047,9 +1047,11 @@ body {
 #bkr .pattern .neck { stroke:var(--pt); stroke-width:1.4; }
 #bkr .pattern .goal { stroke:var(--pt); stroke-width:1.4; stroke-dasharray:5 2 1 2; }
 #bkr .pattern text { fill:var(--pt); font-size:10px; font-weight:600; }
-#bkr .projection polyline { stroke:var(--blue); stroke-width:1.8; stroke-dasharray:4 3; fill:none; }
-#bkr .projection circle { fill:var(--blue); }
-#bkr .projection text { fill:var(--blue); font-size:10px; font-weight:700; }
+/* decisión 121: fucsia, un color que no usa ninguna otra línea del gráfico (el azul es el del corte elegido) */
+#bkr .projection { --proj: light-dark(#c0268f, #f27ccb); }
+#bkr .projection polyline { stroke:var(--proj); stroke-width:2.2; stroke-dasharray:8 3; fill:none; }
+#bkr .projection circle { fill:var(--proj); }
+#bkr .projection text { fill:var(--proj); font-size:10px; font-weight:700; }
 #bkr .projection-note summary { cursor:pointer; }
 #bkr .trend-pivot { fill:var(--paper); stroke:var(--mut); stroke-width:1.2; }
 #bkr .ma-line line, #bkr polyline.ma-line { stroke:var(--gold); stroke-width:1.3; stroke-dasharray:2 3; fill:none; }
