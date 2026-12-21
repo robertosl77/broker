@@ -94,16 +94,19 @@ def informe(datos):
         por_empresa = {}
         for r in contenido.get("resultados", []):
             por_empresa.setdefault(r["empresa"], {})[r["intencion"]] = r
-        errores = {}
+        errores, defectos = {}, {}
         for m in contenido.get("metricas", []):
             if m.get("estado") == "ERROR":
                 errores.setdefault(m["empresa"], []).append(m.get("error"))
+            if m.get("nivel") == "DEFECTO_SEMANTICO":
+                defectos.setdefault(m["empresa"], []).extend(m.get("defectos") or [])
         segundos = {e["empresa"]: e["segundos"] for g in contenido.get("grupos", []) for e in g.get("empresas", [])}
         for simbolo in sorted(set(por_empresa) | set(errores) | set(segundos)):
             fut = futuro(datos["dia"], hora, simbolo)
             real_min, real_max = min(fut["resto"] or [fut["ultimo"]]), max(fut["resto"] or [fut["ultimo"]])
             fila = {"hora": hora, "flujo": flujo, "empresa": simbolo, "segundos": segundos.get(simbolo),
                     "valida": simbolo in por_empresa and not errores.get(simbolo), "errores": errores.get(simbolo),
+                    "defectos": sorted(set(defectos.get(simbolo, []))),
                     "real_min": real_min, "real_max": real_max, "ultimo": fut["ultimo"], "cierre": fut["cierre"]}
             zonas = zonas_rsi(datos["dia"], hora, simbolo)
             for intencion, extremo in (("COMPRA", "min"), ("VENTA", "max")):
@@ -148,6 +151,7 @@ def informe(datos):
             "direccion_aciertos": sum(f.get("direccion_aciertos", 0) for f in fs),
             "direccion_evaluadas": sum(f.get("direccion_evaluadas", 0) for f in fs),
             "contradicciones": sum(bool(f.get("contradicciones")) for f in fs),
+            "con_defectos_semanticos": sum(bool(f.get("defectos")) for f in fs),
             "compras_propuestas": len(compras), "compras_ejecutadas": sum(c["ejecutada"] for c in compras),
             "suba_media_tras_compra_pct": (round(sum(c["suba_maxima_pct"] for c in compras if c["ejecutada"]) /
                                            max(1, sum(c["ejecutada"] for c in compras)), 2) if compras else None),
@@ -170,7 +174,8 @@ def main():
                     print(f"Corte {hora} · flujo {flujo} · {a.empresas} empresas…", flush=True)
                     cmd = [sys.executable, "-m", "scripts.diagnostico_ollama_broker", "--empresas", str(a.empresas),
                            "--perfil", a.perfil, "--flujo", flujo, "--hora", hora, "--dia", a.dia,
-                           "--timeout", str(a.timeout), "--modelo", a.modelo, "--salida", str(archivo)]
+                           "--timeout", str(a.timeout), "--modelo", a.modelo, "--salida", str(archivo),
+                           "--validacion", "produccion"]
                     if a.inventario:
                         cmd.append("--inventario")
                     # sin consola, Windows escribe en cp1252 y el diagnóstico fallaba al imprimir «→»
@@ -185,7 +190,7 @@ def main():
     for f in filas:
         print(json.dumps({k: f.get(k) for k in ("hora", "flujo", "empresa", "valida", "estado_compra", "direcciones",
                                                 "direccion_real", "error_min_pct", "error_max_pct", "n3_compra",
-                                                "n3_venta", "compra_resultado", "contradicciones", "segundos")},
+                                                "n3_venta", "compra_resultado", "contradicciones", "defectos", "segundos")},
                          ensure_ascii=False))
     print("\nResumen (menor error y más aciertos = mejor):")
     for flujo, r in sorted(resumen.items()):

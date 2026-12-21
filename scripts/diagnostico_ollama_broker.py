@@ -28,6 +28,8 @@ def args():
     p.add_argument("--perfil", choices=["completo", "resumen", "analizado", "sin-noticias", "todos"], default="todos")
     p.add_argument("--flujo", choices=["actual","comun","comun-filtro","comun-breve","express","todos"], default="actual")
     p.add_argument("--formato-express", choices=["texto","json"], default="texto", help="Salida del flujo express")
+    p.add_argument("--validacion", choices=["estricta","produccion"], default="estricta",
+                   help="produccion = solo el contrato que exige Broker hoy; los defectos semánticos se anotan")
     p.add_argument("--paralelo", type=int, choices=[1,2], default=1, help="Consultas de empresas concurrentes; el servidor puede encolarlas")
     p.add_argument("--fixture", choices=["rebote","sin-rebote"], default="rebote", help="Solo inventario; escenario sintético para verificar filtro")
     p.add_argument("--hechos", type=int, default=23, choices=range(0, 24), metavar="0..23")
@@ -329,7 +331,10 @@ def main():
             e={**entrada,"intencion":intent}
             invalid=contrato.validar_salida(proy,e)
             semantic=extra_semantic(proy,e)
-            if invalid or semantic: raise ValueError(str(invalid or semantic))
+            if a.validacion=="produccion" and not invalid and semantic:
+                # Broker hoy solo exige el contrato: se sigue como lo haría el motor y el defecto queda anotado
+                records.append({**label,"intencion":intent,"nivel":"DEFECTO_SEMANTICO","estado":"AVISO","defectos":semantic})
+            elif invalid or semantic: raise ValueError(str(invalid or semantic))
             if a.solo_n2:
                 records.append({**label,"intencion":intent,"nivel":"VALIDACION_N2","estado":"OK",
                                 "proyeccion_estado":proy["estado"],"escenarios":len(proy["escenarios"]),
