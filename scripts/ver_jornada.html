@@ -50,6 +50,8 @@ const ACC={COMPRAR:'Compró',ESPERAR:'Esperó',MANTENER:'Mantuvo la orden',MODIF
 let E=D.empresas[0],k=0,reloj=null;
 const accion=c=>c.accion?ACC[c.accion]||c.accion:'No pudo evaluar';
 function linea(pts){return pts.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)).join('')}
+// valor de la línea de proyección del corte a esa hora (recta entre sus puntos), o null si no llega hasta ahí
+function proyectado(c,m){const r=c.recorrido;for(let j=1;j<r.length;j++){const a=min(r[j-1].hora),b=min(r[j].hora);if(m>=a&&m<=b&&b>a)return r[j-1].precio+(r[j].precio-r[j-1].precio)*(m-a)/(b-a)}return null}
 function dibujar(){
  const W=1180,H=400,L=8,R=92,T=34,B=26,P=E.precios,c=E.cortes[k];
  // escala fija para toda la empresa: que el gráfico no salte al cambiar de corte
@@ -72,12 +74,13 @@ function dibujar(){
  c.recorrido.slice(1).forEach(p=>s+=`<circle cx="${XH(p.hora)}" cy="${Y(p.precio)}" r="4.5" fill="var(--proy)" stroke="var(--paper)" stroke-width="2"/>`);
  s+=`<circle cx="${X(c.i)}" cy="${Y(c.precio)}" r="5" fill="var(--teal)" stroke="var(--paper)" stroke-width="2"/>`;
  for(const o of E.operaciones)if(o.i<=c.i||$('fut').checked)s+=`<g><title>${o.lado} ${o.ejecutada} a ${pesos(o.precio)}</title><rect x="${X(o.i)-10}" y="${Y(o.precio)-10}" width="20" height="20" rx="4" fill="${o.lado=='Compra'?'var(--teal)':'var(--blue)'}"/><text x="${X(o.i)}" y="${Y(o.precio)+4}" text-anchor="middle" style="fill:var(--paper);font-weight:700">${o.lado[0]}</text></g>`;
- s+=`<g id="cruz" style="display:none;pointer-events:none"><line y1="${T}" y2="${H-B}" stroke="var(--mut)" stroke-dasharray="3 3"/><text class="t" y="${H-B-6}" stroke="var(--paper)" stroke-width="4" paint-order="stroke"></text></g>`;
+ s+=`<g id="cruz" style="display:none;pointer-events:none"><line y1="${T}" y2="${H-B}" stroke="var(--mut)" stroke-dasharray="3 3"/><text class="t" y="${H-B-6}" stroke="var(--paper)" stroke-width="4" paint-order="stroke"></text><text class="t" y="${H-B-22}" stroke="var(--paper)" stroke-width="4" paint-order="stroke"></text></g>`;
  $('dia').innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Precio de ${E.simbolo} y proyección del corte ${c.hora}">${s}</svg>`;
  const svg=$('dia').firstChild,cruz=$('cruz');
  svg.onmousemove=e=>{const r=svg.getBoundingClientRect(),i=Math.round(((e.clientX-r.left)/r.width*W-L)/(W-L-R)*(P.length-1)),tope=$('fut').checked?P.length-1:c.i;
-  if(i<0||i>tope){cruz.style.display='none';return}cruz.style.display='';const [l,t]=cruz.children;l.setAttribute('x1',X(i));l.setAttribute('x2',X(i));
-  const der=i>P.length*.8;t.setAttribute('x',X(i)+(der?-6:6));t.setAttribute('text-anchor',der?'end':'start');t.textContent=hora(i)+' · '+pesos(P[i])};
+  if(i<0||i>tope){cruz.style.display='none';return}cruz.style.display='';const [l,t,u]=cruz.children;l.setAttribute('x1',X(i));l.setAttribute('x2',X(i));
+  const der=i>P.length*.8;t.setAttribute('x',X(i)+(der?-6:6));t.setAttribute('text-anchor',der?'end':'start');t.textContent=hora(i)+' · precio real '+pesos(P[i]);
+  const pr=proyectado(c,D.apertura+5*i);u.setAttribute('x',X(i)+(der?-6:6));u.setAttribute('text-anchor',der?'end':'start');u.textContent=pr==null?'':hora(i)+' · proyectado '+pesos(pr)};
  svg.onmouseleave=()=>cruz.style.display='none';
  svg.onclick=e=>{const g=e.target.closest('[data-k]');if(g)ir(+g.dataset.k)};
 }
