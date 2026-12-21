@@ -111,6 +111,10 @@ type NewsStartup = {status:string; sessionDay:string; authorized:boolean; requir
 type NewsSchedule = {clock:"simulation"|"real";clockAt:number;incrementalMinutes:number; minMinutes:number; maxMinutes:number; agenda:boolean; agendaWindow:string; nextExecution:number|null; reason:string|null};
 type NewsState = {activity?:{status:string;detail:string};schedule?:NewsSchedule; startup?:NewsStartup; research?:{flows:Record<string,ResearchFlow>; scopes?:ResearchScope[]};progress?:NewsProgress|null; canManage:boolean;configured:boolean; graph:NewsGraph|null; status:string; detail:string};
 type Status = {
+  maPeriods?: number[];
+  trend?: {ventana: number; cantidad: number};
+  levels?: {tolerancia_pct: number; toques: number};
+  chartHidden?: string[];
   mode:"simulation"|"real";
   realEpoch:number;
   realAgenda:AgendaStep[];
@@ -264,7 +268,100 @@ function Marker({ o }: { o: Order }) {
   );
 }
 type CutMark = { stamp: string; i: number };
-const MA_PERIODS = [20, 50];  // periodos de medias_moviles en la estrategia vigente (Murphy 0.1.0)
+const MA_PERIODS = [20, 50];  // valor inicial de Murphy; el vigente llega en el estado (Parámetros › Técnicas, decisión 113)
+const TREND = {ventana: 5, cantidad: 2};
+const LEVELS = {tolerancia_pct: 1, toques: 2};  // valores iniciales; los vigentes llegan en el estado
+type TrendLine = {edge: "soporte" | "resistencia"; from: [number, number]; end: number; points: [number, number][]};
+// Igual que backend/nivel1/tecnicas/tendencia.py: un cierre es máximo si supera a los `ventana` anteriores y no es
+// superado por los `ventana` siguientes (mínimo, al revés); se comparan los últimos `cantidad`.
+function pivots(v: number[], ventana: number) {
+  const highs: number[] = [], lows: number[] = [];
+  for (let i = ventana; i < v.length - ventana; i++) {
+    const left = v.slice(i - ventana, i), right = v.slice(i + 1, i + 1 + ventana);
+    if (v[i] > Math.max(...left) && v[i] >= Math.max(...right)) highs.push(i);
+    if (v[i] < Math.min(...left) && v[i] <= Math.min(...right)) lows.push(i);
+  }
+  return {highs, lows};
+}
+// Igual que backend/nivel1/tecnicas/soporte_resistencia.py (decisión 115): soporte más cercano debajo del último
+// precio y resistencia más cercana arriba, agrupando máximos y mínimos a menos de `tolerancia` % entre sí.
+function priceLevels(v: number[], ventana: number, tolerancia: number, toques: number) {
+  const {highs, lows} = pivots(v, ventana);
+  const prices = [...highs, ...lows].map((i) => v[i]).sort((a, b) => a - b);
+  const groups: number[][] = [];
+  for (const p of prices) {
+    const g = groups[groups.length - 1];
+    if (g) { const mean = g.reduce((t, q) => t + q, 0) / g.length; if (Math.abs(p - mean) <= mean * tolerancia / 100) { g.push(p); continue; } }
+    groups.push([p]);
+  }
+  const levels = groups.filter((g) => g.length >= toques).map((g) => ({value: g.reduce((t, q) => t + q, 0) / g.length, touches: g.length}));
+  const last = v[v.length - 1];
+  const below = levels.filter((l) => l.value < last), above = levels.filter((l) => l.value > last);
+  return {support: below[below.length - 1] ?? null, resistance: above[0] ?? null};
+}
+// Igual que backend/nivel1/tecnicas/patrones_precio.py (decisión 117): doble techo, doble piso y hombro-cabeza-
+// hombro (normal e invertido) sobre los máximos y mínimos alternados; devuelve el más reciente que sigue vigente.
+type Pattern = {tipo: string; idx: number[]; signo: number; confirmado: boolean; alcanzado: boolean; neck0: [number, number]; neck1: [number, number]; objetivo: number};
+function pricePattern(v: number[], ventana: number, tolerancia: number): Pattern | null {
+  const {highs, lows} = pivots(v, ventana);
+  const pts = [...highs.map((i) => [i, 1]), ...lows.map((i) => [i, -1])].sort((a, b) => a[0] - b[0]);
+  const seq: number[][] = [];
+  for (const [i, t] of pts) {
+    const last = seq[seq.length - 1];
+    if (last && last[1] === t) { if (t * v[i] > t * v[last[0]]) last[0] = i; continue; }
+    seq.push([i, t]);
+  }
+  const near = (a: number, b: number) => Math.abs(a - b) <= ((a + b) / 2) * tolerancia / 100;
+  const found: {tipo: string; idx: number[]; signo: number}[] = [];
+  for (let k = 0; k < seq.length; k++) {
+    if (k + 4 < seq.length) {
+      const idx = seq.slice(k, k + 5).map((p) => p[0]), sg = seq[k][1];
+      const [s1, , cab, , s2] = idx.map((i) => v[i]);
+      if (sg * cab > sg * s1 && sg * cab > sg * s2 && near(s1, s2)) found.push({tipo: sg === 1 ? "Hombro-cabeza-hombro" : "Hombro-cabeza-hombro invertido", idx, signo: sg});
+    }
+    if (k + 2 < seq.length) {
+      const idx = seq.slice(k, k + 3).map((p) => p[0]), sg = seq[k][1];
+      const [a, m, b] = idx.map((i) => v[i]);
+      if (near(a, b) && sg * m < Math.min(sg * a, sg * b)) found.push({tipo: sg === 1 ? "Doble techo" : "Doble piso", idx, signo: sg});
+    }
+  }
+  const hch = found.filter((f) => f.tipo.startsWith("Hombro")).map((f) => new Set(f.idx));
+  const list = found.filter((f) => f.tipo.startsWith("Hombro") || !hch.some((g) => f.idx.every((i) => g.has(i))))
+    .sort((a, b) => a.idx[a.idx.length - 1] - b.idx[b.idx.length - 1] || a.idx.length - b.idx.length);
+  let best: Pattern | null = null;
+  for (const f of list) {
+    const ext = f.idx.filter((_, j) => j % 2 === 0).map((i) => v[i]);
+    const top = f.signo === 1 ? Math.max(...ext) : Math.min(...ext);
+    const after = v.slice(f.idx[f.idx.length - 1] + 1);
+    if (after.some((c) => f.signo * c > f.signo * top * (1 + f.signo * tolerancia / 100))) continue;
+    const necks = f.idx.filter((_, j) => j % 2 === 1).map((i) => [i, v[i]] as [number, number]);
+    const n0 = necks[0], n1 = necks[necks.length - 1];
+    const at = (i: number) => n1[0] === n0[0] ? n1[1] : n0[1] + (n1[1] - n0[1]) * (i - n0[0]) / (n1[0] - n0[0]);
+    const peak = f.tipo.startsWith("Hombro") ? f.idx[2] : f.idx[0];
+    const height = f.tipo.startsWith("Hombro") ? Math.abs(v[peak] - at(peak)) : Math.abs(ext.reduce((t, c) => t + c, 0) / ext.length - n0[1]);
+    const end = v.length - 1;
+    let ruptura = -1;
+    for (let j = f.idx[f.idx.length - 1] + 1; j <= end; j++) if (f.signo * v[j] < f.signo * at(j)) { ruptura = j; break; }
+    const objetivo = at(end) - f.signo * height;
+    const alcanzado = ruptura >= 0 && v.slice(ruptura).some((c) => f.signo * c <= f.signo * objetivo);
+    best = {...f, confirmado: ruptura >= 0, alcanzado, neck0: n0, neck1: [end, at(end)], objetivo};
+  }
+  return best;
+}
+function trendLines(v: number[], ventana: number, cantidad: number): {kind: "alcista" | "bajista" | "lateral"; lines: TrendLine[]} | null {
+  const {highs, lows} = pivots(v, ventana);
+  if (highs.length < cantidad || lows.length < cantidad) return null;
+  const h = highs.slice(-cantidad), l = lows.slice(-cantidad);
+  const dir = (idx: number[]) => idx.every((k, j) => j === 0 || v[k] > v[idx[j - 1]]) ? 1 : idx.every((k, j) => j === 0 || v[k] < v[idx[j - 1]]) ? -1 : 0;
+  const dh = dir(h), dl = dir(l);
+  const kind = dh === 1 && dl === 1 ? "alcista" : dh === -1 && dl === -1 ? "bajista" : "lateral";
+  const line = (idx: number[], edge: TrendLine["edge"]): TrendLine => {
+    const i0 = idx[0], i1 = idx[idx.length - 1], slope = i1 === i0 ? 0 : (v[i1] - v[i0]) / (i1 - i0);
+    return {edge, from: [i0, v[i0]], end: v[i1] + slope * (v.length - 1 - i1), points: idx.map((k) => [k, v[k]] as [number, number])};
+  };
+  const lines = kind === "alcista" ? [line(l, "soporte")] : kind === "bajista" ? [line(h, "resistencia")] : [line(l, "soporte"), line(h, "resistencia")];
+  return {kind, lines};
+}
 const stampMinutes = (stamp: string) => Number(stamp.slice(11, 13)) * 60 + Number(stamp.slice(14, 16));
 function Chart({
   a,
@@ -276,6 +373,11 @@ function Chart({
   onCut,
   decisions = [],
   highlight,
+  maPeriods = MA_PERIODS,
+  trendCfg = TREND,
+  levelCfg = LEVELS,
+  chartHidden = [],
+  context,
 }: {
   a: Asset;
   orders: Order[];
@@ -286,14 +388,24 @@ function Chart({
   onCut?: (stamp: string) => void;
   decisions?: Decision[];
   highlight?: (o: Order) => boolean;
+  maPeriods?: number[];
+  trendCfg?: {ventana: number; cantidad: number};
+  levelCfg?: {tolerancia_pct: number; toques: number};
+  chartHidden?: string[];
+  context?: string;
 }) {
   const [year, setYear] = useState(false),
-    [trend, setTrend] = useState(true),
-    [averages, setAverages] = useState(false),
-    [showOrders, setShowOrders] = useState(true),
-    [showFills, setShowFills] = useState(true),  // líneas de programada a ejecución (decisión 104)
-    [volume, setVolume] = useState(true),
+    // decisión 116: de entrada se ve todo; lo que el usuario apaga se guarda en su cuenta y se recuerda
+    [hidden, setHidden] = useState<string[]>(chartHidden),
     [w, width] = useState(400);
+  const shown = (k: string) => !hidden.includes(k);
+  const toggle = (k: string) => {
+    const next = shown(k) ? [...hidden, k] : hidden.filter((h) => h !== k);
+    setHidden(next);
+    if (context) void api("settings", {key: "grafico.ocultos", value: next}, context).catch(() => undefined);
+  };
+  const trend = shown("tendencia"), levelsOn = shown("niveles"), patternOn = shown("patrones"), averages = shown("medias"),
+    showOrders = shown("operaciones"), showFills = shown("ejecuciones"), volume = shown("volumen");
   const ref = useRef<HTMLDivElement>(null);
   // Medir el ancho antes de pintar: así el gráfico no aparece angosto y después se estira (salto de pantalla).
   useLayoutEffect(() => {
@@ -323,19 +435,14 @@ function Chart({
     p.map((n, i) => (n === null ? "" : x(i) + "," + y(n))).join(" ");
   const ticks =
     v.length === 1 ? [0] : [0, Math.floor((v.length - 1) / 2), v.length - 1];
-  // Línea de tendencia: recta de mínimos cuadrados sobre los precios que se ven
-  const fit = (() => {
-    const n = v.length;
-    if (n < 2) return null;
-    const mx = (n - 1) / 2, my = v.reduce((t, p) => t + p, 0) / n;
-    let num = 0, den = 0;
-    v.forEach((p, i) => { num += (i - mx) * (p - my); den += (i - mx) ** 2; });
-    const slope = den ? num / den : 0;
-    return { a: my - slope * mx, b: slope };
-  })();
+  // Línea de tendencia (decisión 114): misma regla que la técnica «tendencia» del nivel 1 (Murphy), sobre los
+  // precios que se ven. Alcista: une los últimos mínimos; bajista: los últimos máximos; lateral: los dos bordes.
+  const fit = trendLines(v, trendCfg.ventana, trendCfg.cantidad);
+  const sr = priceLevels(v, trendCfg.ventana, levelCfg.tolerancia_pct, levelCfg.toques);
+  const pat = pricePattern(v, trendCfg.ventana, levelCfg.tolerancia_pct);
   // Medias móviles del nivel 1: sobre cierres diarios, con los periodos de la estrategia vigente (Murphy 0.1.0: 20 y 50)
   const closes = a.annual.slice(0, -1);
-  const movingAverages = MA_PERIODS.map((p) => ({
+  const movingAverages = maPeriods.map((p) => ({
     p,
     now: closes.length >= p ? closes.slice(-p).reduce((t, c) => t + c, 0) / p : null,
     series: a.annual.map((_, i) => (i >= p ? a.annual.slice(i - p, i).reduce((t, c) => t + c, 0) / p : null)),
@@ -438,11 +545,33 @@ function Chart({
               <title>{"Corte " + c.stamp.slice(11) + decisions.filter((d) => d.stamp === c.stamp.slice(11)).map((d) => "\n" + d.intencion.toLowerCase() + ": " + decisionLabel(d).text).join("")}</title>
             </g>
           ))}
-          {trend && fit && (
-            <line className="trend-line" x1={x(0)} y1={y(fit.a)} x2={x(v.length - 1)} y2={y(fit.a + fit.b * (v.length - 1))}>
-              <title>{"Tendencia " + (fit.b > 0 ? "alcista" : fit.b < 0 ? "bajista" : "lateral")}</title>
-            </line>
+          {levelsOn && ([["soporte", sr.support], ["resistencia", sr.resistance]] as const).map(([name, l]) => l && (
+            <g key={name} className={"sr-level " + name}>
+              <line x1={x(0)} x2={x(v.length - 1)} y1={y(l.value)} y2={y(l.value)} />
+              <text x={x(0) + 4} y={y(l.value) + (name === "soporte" ? 12 : -5)}>{name === "soporte" ? "Soporte" : "Resistencia"}</text>
+              <title>{(name === "soporte" ? "Soporte" : "Resistencia") + " $ " + Math.round(l.value).toLocaleString("es-AR") + " · " + l.touches + " toques"}</title>
+            </g>
+          ))}
+          {patternOn && pat && (
+            <g className="pattern">
+              <polyline points={pat.idx.map((i) => x(i) + "," + y(v[i])).join(" ")} />
+              <line className="neck" x1={x(pat.neck0[0])} y1={y(pat.neck0[1])} x2={x(pat.neck1[0])} y2={y(pat.neck1[1])} />
+              {pat.confirmado && <>
+                <line className="goal" x1={x(Math.max(0, v.length - 1 - Math.round(v.length / 8)))} x2={x(v.length - 1)} y1={y(pat.objetivo)} y2={y(pat.objetivo)} />
+                <text x={x(Math.max(0, v.length - 1 - Math.round(v.length / 8)))} y={y(pat.objetivo) - 4}>{"Objetivo" + (pat.alcanzado ? " (alcanzado)" : "")}</text>
+              </>}
+              <text x={x(pat.idx[0])} y={y(v[pat.idx[0]]) + (pat.signo === 1 ? -8 : 16)}>{pat.tipo + (pat.confirmado ? "" : " (formándose)")}</text>
+              <title>{pat.tipo + (pat.confirmado ? " confirmado · objetivo $ " + Math.round(pat.objetivo).toLocaleString("es-AR") + (pat.alcanzado ? " (ya alcanzado)" : "") : " formándose: falta que el precio cruce el cuello")}</title>
+            </g>
           )}
+          {trend && fit && fit.lines.map((l, k) => (
+            <g key={k} className={"trend " + fit.kind}>
+              <line className="trend-line" x1={x(l.from[0])} y1={y(l.from[1])} x2={x(v.length - 1)} y2={y(l.end)}>
+                <title>{"Tendencia " + fit.kind + (fit.kind === "lateral" ? " (" + l.edge + ")" : "")}</title>
+              </line>
+              {l.points.map(([i, p]) => <circle key={i} className="trend-pivot" cx={x(i)} cy={y(p)} r={2.5} />)}
+            </g>
+          ))}
           {averages && movingAverages.map((m, k) => year
             ? <polyline key={m.p} className={"ma-line ma" + k} points={points(m.series)} fill="none"><title>{"Media móvil de " + m.p + " días"}</title></polyline>
             : m.now !== null && (() => {
@@ -509,16 +638,21 @@ function Chart({
       </div>
       <div className="labels">
         <span className="pos">━ Precio</span>
-        <button className={trend ? "" : "off"} aria-pressed={trend} onClick={() => setTrend(!trend)}>╱ Tendencia</button>
-        <button className={averages ? "" : "off"} aria-pressed={averages} onClick={() => setAverages(!averages)}
+        <button className={trend ? "" : "off"} aria-pressed={trend} onClick={() => toggle("tendencia")}
+          title={fit ? "Técnica del nivel 1: tendencia " + fit.kind + " por máximos y mínimos" : "Todavía no hay máximos y mínimos suficientes"}>╱ Tendencia</button>
+        <button className={levelsOn ? "" : "off"} aria-pressed={levelsOn} onClick={() => toggle("niveles")}
+          title={sr.support || sr.resistance ? "Técnica del nivel 1: soporte y resistencia más cercanos al último precio" : "Todavía no hay niveles con toques suficientes"}>═ Soporte y resistencia</button>
+        <button className={patternOn ? "" : "off"} aria-pressed={patternOn} onClick={() => toggle("patrones")}
+          title={pat ? "Técnica del nivel 1: " + pat.tipo.toLowerCase() : "Sin patrón de precio vigente"}>◇ Patrón</button>
+        <button className={averages ? "" : "off"} aria-pressed={averages} onClick={() => toggle("medias")}
           title={movingAverages.some((m) => m.now === null) ? "Faltan cierres diarios para alguna media" : "Técnica del nivel 1: medias móviles sobre cierres diarios"}>
-          ┄ Medias móviles {MA_PERIODS.join(" y ")} días
+          ┄ Medias móviles {maPeriods.join(" y ")} días
         </button>
         {!year && (
           <>
-            <button className={showOrders ? "" : "off"} aria-pressed={showOrders} onClick={() => setShowOrders(!showOrders)}>● Operaciones</button>
-            <button className={showFills && showOrders ? "" : "off"} aria-pressed={showFills} disabled={!showOrders} onClick={() => setShowFills(!showFills)} title="Línea de cada orden programada hasta donde se ejecutó">└ Ejecuciones</button>
-            <button className={volume ? "" : "off"} aria-pressed={volume} onClick={() => setVolume(!volume)}>▥ Volumen</button>
+            <button className={showOrders ? "" : "off"} aria-pressed={showOrders} onClick={() => toggle("operaciones")}>● Operaciones</button>
+            <button className={showFills && showOrders ? "" : "off"} aria-pressed={showFills} disabled={!showOrders} onClick={() => toggle("ejecuciones")} title="Línea de cada orden programada hasta donde se ejecutó">└ Ejecuciones</button>
+            <button className={volume ? "" : "off"} aria-pressed={volume} onClick={() => toggle("volumen")}>▥ Volumen</button>
           </>
         )}
       </div>
@@ -774,6 +908,11 @@ function Panel({ data, status, loaded }: { data: Cut; status: Status; loaded: st
                 cutStamp={chosenCut}
                 onCut={(t) => { pick(undefined); chooseCut((c) => (c === t ? undefined : t)); }}
                 decisions={(data.dayDecisions || []).filter((d) => d.symbol === symbol)}
+                maPeriods={status.maPeriods}
+                trendCfg={status.trend}
+                levelCfg={status.levels}
+                chartHidden={status.chartHidden}
+                context={status.accountContext}
               />
               {chosenCut && cutStamp === chosenCut && <CutEvidence stamp={cutStamp} symbol={symbol} cut={cache[cutStamp] ?? (cutStamp === loaded ? data : undefined)} close={() => chooseCut(undefined)} />}
               <div className="sep">
@@ -1124,22 +1263,25 @@ function ScheduleInfo({schedule}: {schedule:NewsSchedule}) {
   </dl>;
 }
 
-type SettingItem = {key:string;label:string;unit:string;type:string;scope?:"sistema"|"usuario";value:number|boolean|string|null;default:number|boolean|string|null;help:string;confirmed?:boolean};
+type SettingValue = number|boolean|string|number[]|null;
+type SettingItem = {key:string;label:string;unit:string;type:string;scope?:"sistema"|"usuario";value:SettingValue;default:SettingValue;help:string;confirmed?:boolean};
 // decisión 103 (revisada): la pantalla no marca valores «estimados»; solo avisa si un parámetro quedó vacío.
 function Spinner({label}: {label?:string}) {
   return <span className="spinner-wrap" role="status"><span className="spinner" aria-hidden="true"/>{label && <span>{label}</span>}</span>;
 }
-function SettingRow({item, admin, context, onSaved}: {item:SettingItem; admin:boolean; context:string; onSaved:(items:SettingItem[])=>void}) {
+function SettingRow({item, admin, context, onSaved, bare=false}: {item:SettingItem; admin:boolean; context:string; onSaved:(items:SettingItem[])=>void; bare?:boolean}) {
   // decisión 101: los importes se guardan en centavos pero se muestran y se cargan en pesos
   const pesos = item.unit.startsWith("centavos");
   const unit = pesos ? item.unit.replace(/^centavos/, "pesos") : item.unit;
-  const show = (v:SettingItem["value"]) => v===null ? "" : typeof v==="boolean" ? (v?"si":"no") : pesos && typeof v==="number" ? String(v/100).replace(".",",") : String(v);
+  const list = item.type.startsWith("intlist:");
+  const show = (v:SettingItem["value"]) => v===null ? "" : Array.isArray(v) ? v.join(", ") : typeof v==="boolean" ? (v?"si":"no") : pesos && typeof v==="number" ? String(v/100).replace(".",",") : String(v);
   const [text, setText] = useState(show(item.value));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(()=>setText(show(item.value)),[item.value]);
   const textual = item.type==="url" || item.type==="model" || item.type==="time" || item.type.startsWith("choice:");
-  const parsed = (): number|boolean|string|null|undefined => {
+  const parsed = (): SettingValue|undefined => {
+    if (list) { const parts = text.split(/[,;\s]+/).filter(Boolean).map(Number); return parts.length && parts.every(n=>Number.isInteger(n)&&n>0) ? [...new Set(parts)].sort((x,y)=>x-y) : undefined; }
     if (item.type==="bool") return text==="si" ? true : text==="no" ? false : undefined;
     if (text.trim()==="") return item.type==="time" ? undefined : null;
     if (textual) return text.trim();
@@ -1147,6 +1289,7 @@ function SettingRow({item, admin, context, onSaved}: {item:SettingItem; admin:bo
     return !Number.isFinite(n) ? undefined : pesos ? Math.round(n*100) : n;
   };
   const value = parsed();
+  const same = JSON.stringify(value) === JSON.stringify(item.value);
   async function save() {
     setBusy(true); setError("");
     try { const d = await api<{items:SettingItem[]}>("settings", {key:item.key, value}, context); onSaved(d.items); }
@@ -1157,29 +1300,50 @@ function SettingRow({item, admin, context, onSaved}: {item:SettingItem; admin:bo
     ? <select value={text} disabled={!admin} onChange={e=>setText(e.target.value)}><option value="si">Sí</option><option value="no">No</option></select>
     : item.type.startsWith("choice:")
     ? <select value={text} disabled={!admin} onChange={e=>setText(e.target.value)}>{item.type.slice(7).split("|").map(o=><option key={o} value={o}>{o}</option>)}</select>
-    : <input id={"set-"+item.key} type={item.type==="time"?"time":"text"} className={textual?"wide":""} value={text} inputMode={textual ? "text" : "decimal"} disabled={!admin} placeholder="sin definir" onChange={e=>setText(e.target.value)}/>;
+    : <input id={"set-"+item.key} type={item.type==="time"?"time":"text"} className={textual||list?"wide":""} value={text} inputMode={textual||list ? "text" : "decimal"} disabled={!admin} placeholder="sin definir" onChange={e=>setText(e.target.value)}/>;
   const help = item.help.replace(/\s*\bESTIMADO\b[^.]*\.\s*/g, " ").trim();
-  return <li className="setting-card">
+  const Tag = bare ? "div" : "li";
+  return <Tag className={bare ? "setting-line" : "setting-card"}>
     <div className="setting-head">
       <label htmlFor={"set-"+item.key}>{item.label}</label>
       {item.value===null && <span className="pill bad">Sin definir</span>}
     </div>
     <div className="setting-control">
       <span className="input-group">{control}{item.type!=="bool" && !item.type.startsWith("choice:") && <span className="input-unit">{unit}</span>}</span>
-      {admin && <button type="button" className="btn-primary" disabled={busy||value===undefined||value===item.value} onClick={()=>void save()}>{busy ? <Spinner/> : "Guardar"}</button>}
+      {admin && <button type="button" className="btn-primary" disabled={busy||value===undefined||same} onClick={()=>void save()}>{busy ? <Spinner/> : "Guardar"}</button>}
     </div>
     <small className="setting-help">{(h=>h.charAt(0).toUpperCase()+h.slice(1))(help.replace(/^ESTIMADO\s*(\((decisión \d+)\))?[.,:]?\s*/,"").replace(/\s*\(decisi[oó]n(es)? [\d y,]+\)/g,""))}</small>
     {error && <small className="warning">{error}</small>}
-  </li>;
+  </Tag>;
 }
 // Agrupación de los parámetros por tema, en acordeón (pedido del titular, decisión 80)
 const AI_TITLE = "Inteligencia artificial (Ollama o Gemini)";
+const TECH_TITLE = "Técnicas del nivel 1";
+// decisión 113: una tarjeta por técnica, con todos sus parámetros adentro
+const TECHNIQUES: Record<string, {name:string; what:string; note?:string}> = {
+  medias_moviles: {name:"Medias móviles", what:"Promedio de los cierres diarios"},
+  tendencia: {name:"Tendencia", what:"Máximos y mínimos que suben, bajan o van de lado"},
+  rsi: {name:"RSI", what:"Fuerza relativa de las subas frente a las bajas"},
+  macd: {name:"MACD", what:"Distancia entre una media rápida y una lenta"},
+  confirmacion_volumen: {name:"Confirmación por volumen", what:"Si el volumen acompaña el movimiento del precio"},
+  soporte_resistencia: {name:"Soportes y resistencias", what:"Precios donde la acción frenó varias veces", note:"La ventana de máximos y mínimos se toma de la técnica Tendencia."},
+  patrones_precio: {name:"Patrones de precio", what:"Doble techo, doble piso y hombro-cabeza-hombro", note:"No tiene parámetros propios: la ventana se toma de Tendencia y la tolerancia de Soportes y resistencias."},
+};
+function TechniqueCards({items, context, onSaved}: {items:SettingItem[]; context:string; onSaved:(items:SettingItem[])=>void}) {
+  // también las técnicas sin parámetros propios (decisión 117), para que su tarjeta diga de dónde los toma
+  const ids = [...new Set([...items.map(i=>i.key.split(".")[1]), ...Object.keys(TECHNIQUES).filter(k=>TECHNIQUES[k].note)])];
+  return <ul className="card-grid">{ids.map(id=><li key={id} className="setting-card technique-card">
+    <div className="setting-head"><b>{TECHNIQUES[id]?.name ?? id}</b><small>{TECHNIQUES[id]?.what}</small>{TECHNIQUES[id]?.note && <small className="technique-note">↳ {TECHNIQUES[id].note}</small>}</div>
+    {items.filter(i=>i.key.split(".")[1]===id).map(i=><SettingRow key={i.key} item={i} admin={true} context={context} onSaved={onSaved} bare/>)}
+  </li>)}</ul>;
+}
 const SETTING_GROUPS: {title:string; hint:string; match:(k:string)=>boolean}[] = [
   {title:"Mis operaciones", hint:"Cuánto compra Broker, con qué ganancia mínima y en qué horizonte", match:k=>k.startsWith("nivel3.cantidad")||k.startsWith("nivel3.horizonte")||k.startsWith("nivel3.ganancia")},
   {title:"Mi simulación", hint:"Con qué saldo arranca cada rueda ficticia", match:k=>k.startsWith("simulador.capital")},
   {title:"Costos de IOL", hint:"Comisiones de compra y de venta", match:k=>k.startsWith("nivel3.comision")},
   {title:"Ritmo y ejecución", hint:"Espera tras la apertura y cuánto se ejecuta por barra", match:k=>k.startsWith("nivel4.")||k.startsWith("simulador.participacion")},
   {title:"Noticias", hint:"Noticias del día anterior y búsqueda de novedades", match:k=>k.startsWith("noticias.")},
+  {title:TECH_TITLE, hint:"Cada técnica de análisis con sus parámetros", match:k=>k.startsWith("tecnica.")},
   {title:AI_TITLE, hint:"Motor de los niveles 2 y 3 y conexión de IA (Gemini) que usan también las noticias", match:k=>k.startsWith("nivel2.")||k.startsWith("nivel3.proponente")||k.startsWith("ollama.")},
 ];
 // decisión 93: en el grupo de IA solo se ve la configuración del motor elegido (Ollama, Gemini o prueba)
@@ -1208,7 +1372,8 @@ function SettingGroup({title, hint, items: all, context, onSaved, open, owner=fa
       {ai.motors.every(m=>m==="prueba") && <div className="engine-box"><b>Prueba</b><span>Sin IA: Python con reglas fijas. Sirve para probar el recorrido; no estima objetivos reales.</span></div>}
       {connection && <div className="engine-box"><b>Conexión de IA · noticias{ai.gemini?" y Gemini en "+ai.levels("gemini"):""}</b><span>Clave y modelo del dueño. La cuota es por proyecto de Google y la comparten todos sus usos.</span></div>}
       {connection && <div className="engine-connection"><ConnectionsManager context={context} refresh={connection}/></div>}
-    </> : <ul className="card-grid">{items.map(i=><SettingRow key={i.key} item={i} admin={true} context={context} onSaved={onSaved}/>)}</ul>}
+    </> : title === TECH_TITLE ? <TechniqueCards items={items} context={context} onSaved={onSaved}/>
+    : <ul className="card-grid">{items.map(i=><SettingRow key={i.key} item={i} admin={true} context={context} onSaved={onSaved}/>)}</ul>}
   </details>;
 }
 function SettingsPanel({context, refresh, focusAI=false}: {context:string; refresh:()=>Promise<void>; focusAI?:boolean}) {
@@ -1218,7 +1383,7 @@ function SettingsPanel({context, refresh, focusAI=false}: {context:string; refre
   if (!data) return error ? <p className="warning">{error}</p> : <Spinner label="Cargando parámetros…"/>;
   const onSaved = (items:SettingItem[]) => setData({...data, items});
   const groups = (scope:"usuario"|"sistema") => {
-    const items = data.items.filter(i=>(i.scope==="usuario")===(scope==="usuario"));
+    const items = data.items.filter(i=>!i.key.startsWith("grafico.")&&(i.scope==="usuario")===(scope==="usuario"));
     const used = new Set<string>();
     const out = SETTING_GROUPS.map(g=>{const list=items.filter(i=>!used.has(i.key)&&g.match(i.key)); list.forEach(i=>used.add(i.key)); return {...g, items:list};}).filter(g=>g.items.length);
     const rest = items.filter(i=>!used.has(i.key));

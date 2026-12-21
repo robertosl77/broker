@@ -11,7 +11,7 @@ backend/nivel1/
   contrato.py     formato de entrada y salida, estados, serie conocida al corte
   registro.py     catálogo de técnicas disponibles
   ejecutor.py     ejecuta una técnica o las que declara una estrategia
-  tecnicas/       un módulo por técnica (hoy: medias_moviles, rsi)
+  tecnicas/       un módulo por técnica (medias_moviles, tendencia, soporte_resistencia, patrones_precio, rsi, macd, confirmacion_volumen: todo el catálogo de Murphy)
 backend/simulation_inputs.py   traduce el escenario simulado al formato de entrada
 ```
 
@@ -41,16 +41,39 @@ backend/simulation_inputs.py   traduce el escenario simulado al formato de entra
 |---|---|---|---|
 | medias_moviles | 1D | `periodos` (lista de enteros) | medias, posición del último valor respecto de cada una, orden de la corta y la larga |
 | rsi | 1D, 5min | `periodo` (entero); `sobreventa` y `sobrecompra` (opcionales, juntos) | `rsi` (0 a 100, dos decimales), `rsi_anterior`, `sentido` (SUBE, BAJA, IGUAL), `zona` (SOBREVENTA, NEUTRAL, SOBRECOMPRA; nula sin umbrales), `umbrales`, `hasta` |
+| macd | 1D | `rapida`, `lenta`, `senal` (enteros, rapida < lenta) | `macd`, `macd_senal`, `histograma` y `histograma_anterior` (centavos), `histograma_sentido` (AMPLIA, REDUCE, IGUAL), `posicion` respecto de la señal, `linea_cero`, `cruce_senal` y `cruce_cero` (ALCISTA, BAJISTA o nulo), `hasta` |
+| confirmacion_volumen | 1D, 5min | `dias` (1D) y `barras` (5min) | `volumen`, `volumen_promedio`, `relacion`, `sobre_promedio`, `precio` (SUBE, BAJA, IGUAL), `confirmacion` (CONFIRMA_SUBA, CONFIRMA_BAJA, SIN_CONFIRMACION), `hasta` |
+| tendencia | 1D, 1W, 1M (y 5min para el gráfico) | `ventana`, `cantidad` | `tendencia` (ALCISTA, BAJISTA, LATERAL), `maximos_sentido` y `minimos_sentido` (SUBEN, BAJAN, MIXTOS), `maximos` y `minimos` usados, `soporte` y `resistencia` (valor de cada línea en la última barra), `linea_tendencia`, `ultimo_cierre`, `hasta` |
+| soporte_resistencia | 1D, 5min | `ventana` (de la técnica de tendencia), `tolerancia_pct`, `toques` | `niveles` (valor, toques, último toque), `soporte` y `resistencia` más cercanos al último precio con `distancia_pct`, `ultimo`, `hasta` |
+| patrones_precio | 1D, 5min | `ventana` (de Tendencia) y `tolerancia_pct` (de Soportes y resistencias) | `patrones` (tipo, dirección, estado FORMANDO o CONFIRMADO, puntos, ruptura, `cuello`, `altura`, `objetivo`, `objetivo_alcanzado`) y `activo` (el más reciente) |
+
+### Tendencia (Murphy, M:4)
+Un cierre es máximo si supera a los `ventana` cierres anteriores y ninguno de los `ventana` siguientes lo supera (mínimo, al revés). Solo cuenta si ya tiene esas barras posteriores, así que la técnica reacciona con retraso: una suba fuerte sin retrocesos no cambia la tendencia hasta que se confirma un máximo o un mínimo nuevo. Se comparan los últimos `cantidad`: alcista si máximos y mínimos suben, bajista si bajan, lateral en otro caso. La línea de tendencia une los mínimos en una alcista y los máximos en una bajista, prolongada hasta la última barra. Semanal y mensual agrupan los días cerrados (cierre del último día de cada semana o mes); con un año de datos el mensual casi nunca alcanza y se omite. El gráfico de la empresa dibuja la línea con esta misma regla sobre lo que se ve (intradiario o anual) y marca los puntos usados; en lateral dibuja los dos bordes. Con Murphy, ventana 5 y cantidad 2 (aprobados por el titular, ajustables).
+
+### Soportes y resistencias (Murphy, M:4)
+Toma los máximos y mínimos confirmados con la misma regla y la misma `ventana` que la tendencia (la tarjeta lo aclara: «La ventana de máximos y mínimos se toma de la técnica Tendencia»). Los que quedan a menos de `tolerancia_pct` entre sí forman un nivel; cuenta si tiene al menos `toques` puntos. Máximos y mínimos se mezclan: un soporte roto pasa a ser resistencia. Informa el soporte más cercano por debajo del último precio y la resistencia más cercana por encima; si no hay niveles, la técnica es válida y lo dice (nulos). El gráfico dibuja esos dos niveles como líneas horizontales punteadas (soporte celeste, resistencia magenta, decisión 116) con el botón «═ Soporte y resistencia». Técnicas que comparten parámetros los declaran en `COMPARTIDOS` del módulo. Con Murphy: tolerancia 1 % y 2 toques (aprobados por el titular, ajustables).
+
+### Patrones de precio (Murphy, M:5-6)
+Doble techo, doble piso y hombro-cabeza-hombro (normal e invertido), sobre los máximos y mínimos alternados de la tendencia. «Casi iguales» = dentro de la tolerancia de soportes y resistencias. No tiene parámetros propios; su tarjeta en Parámetros dice de dónde los toma. Un patrón se CONFIRMA cuando un cierre posterior cruza el cuello; queda anulado si el precio supera su extremo. Objetivo según la regla PR1 de la estrategia: la altura del patrón proyectada desde el cuello; se informa si ya se alcanzó. Un doble techo o piso armado con puntos de un hombro-cabeza-hombro no se informa aparte. El gráfico dibuja el patrón vigente más reciente (puntos, cuello y objetivo) con el botón «◇ Patrón». Triángulos, banderas, cuñas y el resto quedan para V2 (I-071).
 
 ### RSI (Murphy, M:10)
 Índice de fuerza relativa de Wilder: la primera media de subas y bajas es simple sobre `periodo` cambios y después se suaviza (media anterior × (periodo − 1) + cambio nuevo, dividido periodo). Hacen falta `periodo + 1` cierres. En 1D usa solo días cerrados, así que el valor no cambia durante la rueda; en 5min usa las barras hasta el corte, por lo que en los primeros cortes del día se omite por cobertura (con Murphy, 14 períodos: unos 75 minutos desde la apertura). Si el precio no se movió en todo el tramo se omite con SIN_VARIACION en vez de inventar un 50. Con Murphy: periodo 14, sobreventa 30, sobrecompra 70 (estos dos vienen de `configuracion.parametros`). El nivel 2 recibe el valor y la zona; la técnica no decide comprar ni vender. Murphy pide usar el oscilador subordinado a la tendencia (principio P3).
 
-Pendientes: resto del catálogo (#43: macd, confirmacion_volumen, tendencia, soporte_resistencia, patrones_precio), marcos 1W, 1M y 5min (#44), persistencia y log (#45), grafo (#46), ejecución puntual visible (#47), nivel 2 (#48).
+### MACD (Murphy, M:10)
+Diferencia entre la media exponencial rápida y la lenta de los cierres diarios, su línea de señal (media exponencial de esa diferencia) y el histograma (MACD menos señal). Cada media exponencial usa el factor 2 / (n + 1) y arranca con la media simple de sus primeros n valores. Hacen falta `lenta + senal − 1` cierres (con Murphy, 12, 26 y 9: 34 días). Solo días cerrados, así que no cambia durante la rueda. Informa los cruces del último día (con la señal y con la línea de cero) y si el histograma se amplía o se reduce; no decide. Los importes van en centavos y el nivel 2 los pasa a pesos antes de enviarlos a la IA.
+
+### Confirmación por volumen (Murphy, M:7)
+El volumen debería crecer en el sentido del movimiento. Compara el volumen de la última barra (último día cerrado en 1D; última barra de 5 minutos hasta el corte en 5min) con el promedio de las `dias` o `barras` anteriores. Si está por encima del promedio y el precio subió respecto de la barra anterior, CONFIRMA_SUBA; si bajó, CONFIRMA_BAJA; si el volumen no supera el promedio, SIN_CONFIRMACION. Sin datos de volumen se omite con DATOS_AUSENTES; con volumen cero en todo el tramo, SIN_VOLUMEN. En la simulación el volumen diario es inventado, como el resto del escenario.
+
+## Parámetros de las técnicas
+Se ajustan en Parámetros › Sistema › Técnicas del nivel 1 (solo el dueño): una tarjeta por técnica con sus parámetros. Los valores iniciales son los de Murphy; el volumen usa 20 días (pedido del titular) y 20 barras de 5 minutos (estimado). Lo guardado ahí manda sobre la estrategia (`tecnica.<id>.<parametro>`, decisión 113) y queda en el log de cada técnica, así la calibración sabe con qué valores se calculó. El período de las medias móviles también cambia las líneas del gráfico. Limitación de V1: los valores son únicos para toda la aplicación aunque se cambie de estrategia; en V2 serán por estrategia (I-072).
+
+Pendientes: más patrones (I-071, V2), marcos 1W, 1M y 5min (#44), persistencia y log (#45), grafo (#46), ejecución puntual visible (#47), nivel 2 (#48).
 
 ## Cómo probar
 1. Instalar dependencias de desarrollo: `pip install -r requirements-dev.txt`.
 2. Ejecutar `python3 -m pytest -q tests/test_nivel1.py`.
-3. Verificar que pasan los 13 casos (medias: cálculo, parámetro ausente, cobertura insuficiente, sin información posterior, técnica no registrada, fallo interno, estrategia de Murphy y datos simulados; RSI: valor de referencia, zonas, intradiario hasta el corte y omisiones).
+3. Verificar que pasan los 29 casos (medias: cálculo, parámetro ausente, cobertura insuficiente, sin información posterior, técnica no registrada, fallo interno, estrategia de Murphy y datos simulados; RSI: valor de referencia, zonas, intradiario hasta el corte y omisiones; MACD: recta con retraso exacto, giro con cruce de la señal y omisiones; volumen: confirmación de suba y baja, intradiario y omisiones; ajustes del dueño; tendencia: alcista, bajista, lateral, sin información posterior y agrupación semanal; soportes y resistencias: niveles agrupados, ventana compartida y omisiones; patrones: doble techo, doble piso, hombro-cabeza-hombro y anulación).
 
 ## Registro en el log central
 `central_log.record_level1(c, cuenta, resultados, day, mode, cut, strategy, strategy_version)` guarda por cada técnica un RESULTADO (con parámetros, cobertura y lo calculado, para la calibración) y, si no fue VALIDO, una INCIDENCIA enlazada. `central_log.follow(...)` cambia el seguimiento (ABIERTA, EN_REVISION, RESUELTA) sin borrar la causa. `central_log.query(...)` filtra por jornada, nivel, componente, tipo, código, instrumento y técnica; `pending=True` oculta las resueltas sin perderlas. Prueba: `python3 -m pytest -q tests/test_central_log.py`.

@@ -88,7 +88,8 @@ Respondé SOLO el objeto JSON pedido."""
 
 # Broker trabaja en centavos; al modelo se le habla en pesos porque con números de siete cifras se come dígitos
 # (visto con YPFD: 3.600.000 centavos → objetivo 362.500). Se convierte a la ida y a la vuelta.
-CLAVES_PRECIO = {"precio", "valor", "ultimo", "c", "objetivo_precio"}
+CLAVES_PRECIO = {"precio", "valor", "ultimo", "c", "objetivo_precio",
+                 "macd", "macd_senal", "histograma", "histograma_anterior"}  # MACD: diferencias de precio
 
 
 def a_pesos(x, clave=None):
