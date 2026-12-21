@@ -497,3 +497,9 @@ La [auditoría](fichas/revision_grafo_noticias_v1.md) delega a desarrollo ventan
     (c) Noticias: la búsqueda usa la primera clave que no esté en espera; la que falla por cuota queda en espera y la próxima búsqueda toma la siguiente.
     (d) Las esperas que detectan los niveles 2 y 3 se guardan en memoria del servidor (durante el corte la base está tomada y no se puede escribir); se pierden al reiniciar, y entonces la clave se vuelve a probar. La pantalla muestra «Sin cuota · se vuelve a usar a las HH:MM».
     (e) En el registro de cada consulta queda qué clave se usó y, si hubo cambio, qué claves se saltearon y por qué. Una clave de otro proyecto de Google trae su propia cuota.
+
+108. **Lotes que llegan al cierre sin venderse: se espera** (titular, 20/12/2026 noche, tras ver la simulación de reglas: «para no armar un nuevo sistema de análisis… en principio, que espere»; «la idea es no perder plata»). Ratifica lo que ya estaba en las bases (I-035 D, I-027 permanencia, I-025):
+    (a) En V1 un lote abierto al cierre sigue esperando su venta con la ganancia mínima de la operación (decisión 101), sin plazo máximo. No se vende al cierre ni se fuerza la venta por antigüedad.
+    (b) La venta en pérdida compensada con ganancias ya realizadas (primero de la misma empresa, después de otras) sigue siendo I-025, V2. No se implementa en V1.
+    (c) El titular puede vender a mano en IOL cuando lo crea conveniente; esas ventas se concilian con los lotes internos (I-028, I-035 D) cuando se conecte IOL real.
+    (d) No se agrega freno de compras por saldo libre: rige el control existente (saldo agotado detiene solo las compras). En la simulación de 20 días con precios al azar, esperar perdió entre 2 y 6 veces menos que vender al cierre o a los 5 días.
