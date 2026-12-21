@@ -23,6 +23,7 @@ entre sí con la misma vara; no prueba capacidad de predicción en el mercado re
 import argparse
 import json
 import sys
+from collections import Counter
 from datetime import date, timedelta
 from pathlib import Path
 from statistics import mean
@@ -47,6 +48,7 @@ def args():
     p.add_argument("--horas", default="11:00,11:30,12:00,12:30,13:00,13:30,14:00,14:30,15:00,15:30")
     p.add_argument("--modelo", help="Modelo de Ollama (con --interpretes ollama)")
     p.add_argument("--url", default="http://127.0.0.1:11434")
+    p.add_argument("--timeout", type=int, default=600, help="Segundos máximos por consulta a Ollama")
     p.add_argument("--estrategia", default=str(RAIZ / "docs/estrategias/murphy.json"))
     p.add_argument("--salida", help="Guardar el detalle en un JSON")
     p.add_argument("--ejemplo", metavar="HH:MM", help="Antes del informe, mostrar qué diría Python en ese corte")
@@ -135,7 +137,7 @@ def main():
     estrategia = json.loads(Path(a.estrategia).read_text(encoding="utf-8"))
     config = {d[0]: d[4] for d in settings.DEFINITIONS}
     if a.modelo:
-        config.update({"ollama.modelo": a.modelo, "ollama.url": a.url})
+        config.update({"ollama.modelo": a.modelo, "ollama.url": a.url, "ollama.tiempo_maximo_s": a.timeout})
     funciones = {"quieto": quieto, "azar": sin_niveles}
     for nombre in a.interpretes.split(","):
         funciones[nombre] = INTERPRETES[nombre][0]
@@ -253,6 +255,10 @@ def informe(filas, nombres):
               f"{(f'{100 * sum(toca) / len(toca):.0f} %' if toca else '-'):>9} "
               f"{(f'{100 * sum(dirs) / len(dirs):.0f} % ({len(dirs)})' if dirs else '-'):>10} "
               f"{len(compras):>8} {len(ejec):>6} {len(gan):>8} {pct([o['neto_pct'] for o in ejec]):>7}")
+    for n in nombres:
+        errores = Counter(f[i]["error"] for f in filas if f["interprete"] == n for i in ("COMPRA", "VENTA") if f[i]["error"])
+        for texto, veces in errores.most_common(3):
+            print(f"\n{n}: {veces} consultas fallaron: {texto}")
     print("\ncon obj.: proyecciones con objetivo. err. mín / máx: distancia media (% del precio) entre lo previsto y el")
     print("mínimo / máximo real del resto del día (menos es mejor). mín toc.: veces que el precio real llegó al mínimo")
     print("previsto. dirección: aciertos contra el cierre. compras / ejec. / ganadas / neto %: lo que decidió el nivel 3")
