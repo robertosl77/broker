@@ -65,6 +65,23 @@ def _propuesta(p):
             "cantidad": p.get("cantidad"), "motivo": p.get("motivo")}
 
 
+def completar_ejecuciones(c, run_id, stamp, data):
+    """Cortes guardados antes de la decisión 104 no traen las ejecuciones de cada orden: se toman de la tabla de
+    ejecuciones del simulador, solo hasta ese corte (lo que se sabía en ese momento)."""
+    faltan = [o for o in data.get("orders") or [] if "fills" not in o]
+    if not faltan or not stamp:
+        return data
+    lado = {v: k for k, v in LADO.items()}
+    for o in faltan:
+        orden = c.execute(sa.select(sim_orders.c.id).where(
+            sim_orders.c.run_id == run_id, sim_orders.c.symbol == o["symbol"], sim_orders.c.side == lado.get(o["side"]),
+            sim_orders.c.created_stamp.like("% " + o["at"])).order_by(sim_orders.c.id.desc())).scalar()
+        ejec = [] if orden is None else c.execute(sa.select(sim_fills).where(
+            sim_fills.c.order_id == orden, sim_fills.c.stamp <= stamp).order_by(sim_fills.c.id)).mappings().all()
+        o["fills"] = [{"bar": f["bar"], "at": _hora_barra(f["bar"]), "price": f["price"], "qty": f["qty"]} for f in ejec]
+    return data
+
+
 def completar_estimados(c, account_id, stamp, data):
     """Cortes guardados antes de la decisión 83 no traen el valor estimado: se toma del registro del nivel 2
     en el log central (mismo corte, empresa e intención; el más reciente)."""

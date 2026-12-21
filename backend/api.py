@@ -516,6 +516,8 @@ def create_app(db=None, verifier=verify):
                 )
             if data is not None:
                 data = panel_simulado.completar_estimados(c, account_id, stamp, data)
+                if run:
+                    data = panel_simulado.completar_ejecuciones(c, run["id"], stamp, data)
         if data is None:
             raise HTTPException(404)
         return data

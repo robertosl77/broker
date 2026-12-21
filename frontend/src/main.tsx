@@ -237,7 +237,7 @@ function IconLegend() {
       <div><Marker o={ej("Venta","Programada","EJECUTADA","x")}/> Venta (azul); el número es el lote</div>
       <div><Marker o={ej("Compra","Programada","PENDIENTE",null)}/> Enviada, todavía sin ejecutar (borde); al ejecutarse se rellena</div>
       <div><Marker o={ej("Compra","Programada","VENCIDA",null)}/> Vencida sin ejecutar (tachada)</div>
-      <div><svg width="34" height="12" className="fill-link buy"><line x1="2" y1="10" x2="26" y2="4"/><circle cx="28" cy="4" r="3.5"/></svg> Recta punteada: de la marca (corte en que se envió) a cada punto donde se ejecutó; si IOL la ejecutó en partes, un punto por parte</div>
+      <div><svg width="34" height="16" className="fill-link buy"><polyline fill="none" points="4,1 4,12 26,12"/><circle cx="28" cy="12" r="3.5"/></svg> Línea en ángulo: de la marca (corte en que se envió) al punto donde se ejecutó, a su precio y su hora; si IOL la ejecutó en partes, un punto por parte</div>
       <div><span className="legend-glyph">C V E ? !</span> Arriba de cada corte: compra, venta, esperar, no evaluable, interrumpido</div>
     </div>
   </details>;
@@ -298,7 +298,8 @@ function Chart({
     return () => r.disconnect();
   }, []);
   const v = year ? a.annual : a.prices,
-    targets: number[] = [];
+    // los precios de ejecución también entran en la escala, para que el punto no quede fuera del gráfico
+    targets: number[] = year || !showOrders ? [] : orders.flatMap((o) => (o.fills || []).map((f) => f.price));
   const showVolume = !year && volume;
   const floor = showVolume ? 176 : 212;
   const lo = Math.min(...v, ...targets),
@@ -470,7 +471,8 @@ function Chart({
             const x1 = x(at(o)), y1 = y(v[at(o)]) + lift(o), x2 = x(f.bar), y2 = y(f.price);
             const partes = (o.fills || []).length;
             return <g key={"fill-" + orderKey(o) + "-" + k} className={"fill-link " + (o.side === "Compra" ? "buy" : "sell")}>
-              {(x2 !== x1 || Math.abs(y2 - y1) > 12) && <line x1={x1} y1={y1} x2={x2} y2={y2} />}
+              {/* codo: baja (o sube) desde la marca hasta el precio de ejecución y sigue en horizontal hasta su hora */}
+              {(x2 !== x1 || Math.abs(y2 - y1) > 12) && <polyline fill="none" points={x1 + "," + (y1 + (y2 > y1 ? 11 : -11)) + " " + x1 + "," + y2 + " " + x2 + "," + y2} />}
               <circle cx={x2} cy={y2} r={4} />
               <title>{o.side + (o.pair ? " " + o.pair : "") + " ejecutada " + f.at + " a " + money(f.price) + " · " + f.qty + (f.qty === 1 ? " acción" : " acciones") + (partes > 1 ? " (parte " + (k + 1) + " de " + partes + ")" : "")}</title>
             </g>;

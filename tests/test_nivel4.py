@@ -108,6 +108,13 @@ def test_resultado_neto_de_una_venta(db, acc):
         sim.procesar(c, acc, "r", "2026-12-18 10:40", {"AAA": (precios, vol)}, config)
         snap = {"assets": [{"symbol": "AAA", "prices": precios, "lots": []}]}
         v = panel_simulado.vista(c, "r", config, snap, [])
+        # decisión 104: un corte guardado sin ejecuciones las recupera, solo hasta ese corte
+        viejo = {"orders": [{k: x for k, x in o.items() if k != "fills"} for o in v["orders"]]}
+        antes = panel_simulado.completar_ejecuciones(c, "r", "2026-12-18 10:35", viejo)
+        assert [len(o["fills"]) for o in antes["orders"]] == [0, 1] or [len(o["fills"]) for o in antes["orders"]] == [1, 0]
+        viejo = {"orders": [{k: x for k, x in o.items() if k != "fills"} for o in v["orders"]]}
+        despues = panel_simulado.completar_ejecuciones(c, "r", "2026-12-18 10:40", viejo)
+        assert all(len(o["fills"]) == 1 for o in despues["orders"])
     venta = next(o for o in v["orders"] if o["side"] == "Venta")
     # compra 2 × 1000 + 20 de comisión; venta 2 × 1200 − 24 de comisión → neto 356
     assert venta["net"] == 356 and v["realized"] == 356 and v["fees"] == 44
