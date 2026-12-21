@@ -99,3 +99,17 @@ Laboratorio, sin tocar el motor. Ataca lo que mostró la medición 02 (generar l
 - **Medición real 07 (5 empresas con noticias analizadas, todo express):** preparación de noticias (rubro + 5 empresas) **92,9 s**, entre 12,5 y 17,7 s cada una, sin errores (antes: 42–88 s cada una y agotamiento del tiempo). **Corte de 5 empresas con noticias: 39,9 s**, entre 7,3 y 8,5 s por empresa, sin errores; las instrucciones fijas salen de caché (1.106 tokens). Problema de calidad: 4 de 5 respondieron PARCIAL (con recorrido BAJISTA) y el nivel 3 quedó sin objetivo. La estrategia (PR3) dice «sin objetivo defendible, INDETERMINADO»: el formato express ya no ofrece PARCIAL; la duda va en CONFIANZA. Siguen apareciendo motivos que no coinciden con los datos (RSI 65,65 llamado «sobrecompra» con umbral 70): revisar en la comparación de calidad.
 - Se revirtió la quita de PARCIAL (commit 1b6592d): el titular recordó que la calidad no se negocia; cambiar el estado que puede devolver el modelo altera la salida y no estaba medido. Nueva herramienta `scripts/comparar_calidad.py` (actual vs express, mismos cortes, medidos contra el resto real del día del escenario). Integrar solo si la calidad es igual o mejor.
 - **Comparación 01 (3 empresas × 11:30 y 14:00):** el flujo actual quedó 0 de 6, porque todas sus proyecciones N2 fallaron la validación estricta del laboratorio: objetivo que no es el extremo de su propio recorrido, horario del objetivo que no corresponde y horas que no son ISO. El motor hoy solo exige el contrato, así que las habría aceptado. La comparación no era justa, porque express se valida estricto por construcción. Ahora `comparar_calidad` corre con `--validacion produccion`: sigue como el motor y anota los defectos semánticos aparte (`con_defectos_semanticos`). Express: 6 de 6 válidas, error medio del mínimo 0,96 % y del máximo 1,84 %, 1 contradicción con el RSI, 8,8 s por empresa.
+- **Comparación 02 (3 empresas × 11:30 y 14:00, validación de producción):** 6 casos por flujo.
+  | Métrica | Actual | Express |
+  | --- | ---: | ---: |
+  | Segundos por empresa | 167,6 | **9,2** |
+  | Válidas | 6 | 6 |
+  | Con defectos semánticos (objetivo fuera de su recorrido, horas no ISO) | 6 | **0** |
+  | Error medio del mínimo | 1,11 % | **0,96 %** |
+  | Error medio del máximo | 2,53 % | **1,84 %** |
+  | Dirección acertada (por proyección) | 6/12 | 2/12 |
+  | Contradicciones con el RSI (métrica corregida) | 1 | 1 |
+  | Compras propuestas / ejecutadas / suba máx. media | 6 / 5 / 2,23 % | 2 / 2 / 1,65 % |
+  - El flujo actual dio **siempre** ALCISTA en la proyección de compra y BAJISTA en la de venta, para la misma empresa y el mismo corte: se contradice. Su 6/12 en dirección viene de eso, no de acertar. Express tuvo una sola proyección por empresa: acertó 1 de 6 empresas (el precio subió en 5 de 6 casos y express proyectó baja en 4).
+  - La primera versión de la métrica de contradicciones contaba negaciones («sin sobrecompra») como afirmaciones: el actual daba 6 falsos positivos. Corregida.
+  - Conclusión provisoria: express es igual o mejor en extremos y coherencia, y peor en dirección. La muestra es chica (6 casos, un día sintético): no alcanza para afirmar «igual o mejor». Siguiente: 3 días × 3 horas × 5 empresas.

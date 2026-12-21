@@ -18,6 +18,7 @@ misma vara, no para afirmar capacidad de predicción real (eso es I-069 con dato
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -29,6 +30,7 @@ def args():
     p.add_argument("--empresas", type=int, default=3)
     p.add_argument("--horas", default="11:30,14:00")
     p.add_argument("--dia", default="2026-12-18")
+    p.add_argument("--dias", help="Varios días separados por coma (cada día es otro escenario ficticio)")
     p.add_argument("--flujos", default="actual,express")
     p.add_argument("--perfil", default="sin-noticias")
     p.add_argument("--timeout", type=int, default=180)
@@ -72,6 +74,19 @@ def textos(proy):
     return " ".join(salida).lower()
 
 
+NEGACIONES = re.compile(r"\b(sin|no|ni|alejad\w*|lejos|l[ií]mite|umbral\w*|ausencia|cercano|debajo|tocar)\b")
+
+
+def afirma(texto, palabra):
+    """True si el texto dice que el RSI ESTÁ en esa zona. «sin sobrecompra», «no en sobreventa», «alejado de
+    sobrecompra» o «límite de sobrecompra» no cuentan (la primera versión las contaba: falsos positivos)."""
+    for m in re.finditer(palabra, texto):
+        previo = re.split(r"[.;:]", texto[max(0, m.start() - 40):m.start()])[-1]
+        if not NEGACIONES.search(previo):
+            return True
+    return False
+
+
 def evaluar_compra(prop, fut):
     """Resultado hipotético de una compra: se ejecuta si el precio llega al límite; después, la mejor suba."""
     if not prop or prop.get("accion") != "COMPRAR":
@@ -91,6 +106,7 @@ def informe(datos):
     filas = []
     for corrida in datos["corridas"]:
         hora, flujo, contenido = corrida["hora"], corrida["flujo"], corrida["contenido"]
+        dia = corrida.get("dia") or datos["dia"]
         por_empresa = {}
         for r in contenido.get("resultados", []):
             por_empresa.setdefault(r["empresa"], {})[r["intencion"]] = r
@@ -102,13 +118,13 @@ def informe(datos):
                 defectos.setdefault(m["empresa"], []).extend(m.get("defectos") or [])
         segundos = {e["empresa"]: e["segundos"] for g in contenido.get("grupos", []) for e in g.get("empresas", [])}
         for simbolo in sorted(set(por_empresa) | set(errores) | set(segundos)):
-            fut = futuro(datos["dia"], hora, simbolo)
+            fut = futuro(dia, hora, simbolo)
             real_min, real_max = min(fut["resto"] or [fut["ultimo"]]), max(fut["resto"] or [fut["ultimo"]])
-            fila = {"hora": hora, "flujo": flujo, "empresa": simbolo, "segundos": segundos.get(simbolo),
+            fila = {"dia": dia, "hora": hora, "flujo": flujo, "empresa": simbolo, "segundos": segundos.get(simbolo),
                     "valida": simbolo in por_empresa and not errores.get(simbolo), "errores": errores.get(simbolo),
                     "defectos": sorted(set(defectos.get(simbolo, []))),
                     "real_min": real_min, "real_max": real_max, "ultimo": fut["ultimo"], "cierre": fut["cierre"]}
-            zonas = zonas_rsi(datos["dia"], hora, simbolo)
+            zonas = zonas_rsi(dia, hora, simbolo)
             for intencion, extremo in (("COMPRA", "min"), ("VENTA", "max")):
                 r = por_empresa.get(simbolo, {}).get(intencion)
                 if not r:
@@ -123,7 +139,7 @@ def informe(datos):
                 texto = textos(proy)
                 fila.setdefault("contradicciones", [])
                 for palabra, zona in (("sobrecompra", "SOBRECOMPRA"), ("sobreventa", "SOBREVENTA")):
-                    if palabra in texto and zona not in zonas and palabra not in fila["contradicciones"]:
+                    if afirma(texto, palabra) and zona not in zonas and palabra not in fila["contradicciones"]:
                         fila["contradicciones"].append(palabra)
                 prop = r.get("propuesta") or {}
                 fila[f"n3_{intencion.lower()}"] = prop.get("accion") or ("NO_EVALUABLE" if prop else None)
@@ -167,13 +183,14 @@ def main():
         datos = json.loads(Path(a.desde_archivo).read_text(encoding="utf-8"))
     else:
         datos = {"dia": a.dia, "corridas": []}
-        for hora in [h.strip() for h in a.horas.split(",") if h.strip()]:
+        dias = [d.strip() for d in (a.dias or a.dia).split(",") if d.strip()]
+        for dia, hora in [(d, h.strip()) for d in dias for h in a.horas.split(",") if h.strip()]:
             for flujo in [f.strip() for f in a.flujos.split(",") if f.strip()]:
                 with tempfile.TemporaryDirectory() as tmp:
                     archivo = Path(tmp) / "salida.json"
-                    print(f"Corte {hora} · flujo {flujo} · {a.empresas} empresas…", flush=True)
+                    print(f"{dia} {hora} · flujo {flujo} · {a.empresas} empresas…", flush=True)
                     cmd = [sys.executable, "-m", "scripts.diagnostico_ollama_broker", "--empresas", str(a.empresas),
-                           "--perfil", a.perfil, "--flujo", flujo, "--hora", hora, "--dia", a.dia,
+                           "--perfil", a.perfil, "--flujo", flujo, "--hora", hora, "--dia", dia,
                            "--timeout", str(a.timeout), "--modelo", a.modelo, "--salida", str(archivo),
                            "--validacion", "produccion"]
                     if a.inventario:
@@ -182,13 +199,13 @@ def main():
                     entorno = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"}
                     subprocess.run(cmd, stdout=subprocess.DEVNULL, check=False, env=entorno)
                     contenido = json.loads(archivo.read_text(encoding="utf-8")) if archivo.exists() else {}
-                datos["corridas"].append({"hora": hora, "flujo": flujo, "contenido": contenido})
+                datos["corridas"].append({"dia": dia, "hora": hora, "flujo": flujo, "contenido": contenido})
     filas, resumen = informe(datos)
     Path(a.salida).write_text(json.dumps({**datos, "filas": filas, "resumen": resumen}, ensure_ascii=False, indent=2),
                               encoding="utf-8")
     print("\nPor empresa y corte:")
     for f in filas:
-        print(json.dumps({k: f.get(k) for k in ("hora", "flujo", "empresa", "valida", "estado_compra", "direcciones",
+        print(json.dumps({k: f.get(k) for k in ("dia", "hora", "flujo", "empresa", "valida", "estado_compra", "direcciones",
                                                 "direccion_real", "error_min_pct", "error_max_pct", "n3_compra",
                                                 "n3_venta", "compra_resultado", "contradicciones", "defectos", "segundos")},
                          ensure_ascii=False))
