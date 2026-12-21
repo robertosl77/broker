@@ -1,0 +1,159 @@
+"""Intermediario simulado: órdenes pendientes, parciales, coexistencia, reservas y vencimiento. Datos ficticios."""
+
+import pytest
+
+from backend import central_log as log
+from backend import settings, store
+from backend.intermediario import simulado as sim
+from backend.store import accounts, sim_runs
+
+RUN = "run1"
+# barra 0 = 10:30; índice = (minutos - 630) // 5
+PRECIOS = [1000, 1000, 990, 980, 1010, 1020, 1030]
+VOLUMENES = [100, 100, 100, 100, 100, 100, 100]
+
+
+@pytest.fixture
+def ctx(db):
+    store.initialize(db)
+    with db.begin() as c:
+        c.execute(accounts.insert().values(id="acc1", google_sub="acc1", email="a@example.test"))
+        c.execute(sim_runs.insert().values(id=RUN, account_id="acc1", real_anchor=0, virtual_anchor=0))
+    return db
+
+
+def hora(i):
+    m = 630 + 5 * i
+    return f"2026-12-18 {m // 60:02d}:{m % 60:02d}"
+
+
+def cfg(c, **extra):
+    return {**settings.values(c), "nivel3.comision_compra_pct": 1.0, "nivel3.comision_venta_pct": 1.0,
+            "simulador.capital_inicial": 1_000_000, "simulador.participacion_volumen_pct": 50, **extra}
+
+
+def orden(side="COMPRA", kind="PROGRAMADA", limite=990, qty=10, i=0, lot_id=None):
+    return {"symbol": "AAA", "side": side, "kind": kind, "limit_price": limite, "qty": qty, "lot_id": lot_id,
+            "decision_id": None, "stamp": hora(i), "precio_referencia": 1000}
+
+
+def procesar(c, i, config):
+    sim.procesar(c, "acc1", RUN, hora(i), {"AAA": (PRECIOS, VOLUMENES)}, config)
+
+
+def test_compra_programada_que_nunca_llega_queda_pendiente_y_vence_al_cierre(ctx):
+    with ctx.begin() as c:
+        config = cfg(c)
+        oid = sim.enviar(c, "acc1", RUN, orden(limite=500), config)
+        _, reservado, disponible = sim.saldo(c, RUN, config)
+        assert reservado == 500 * 10 + 50 and disponible == 1_000_000 - reservado  # reserva con comisión
+        procesar(c, 6, config)
+        assert [o["state"] for o in sim.pendientes(c, RUN)] == ["PENDIENTE"]
+        sim.cerrar_rueda(c, "acc1", RUN, hora(78))
+        assert sim.pendientes(c, RUN) == []
+        assert sim.saldo(c, RUN, config)[1:] == (0, 1_000_000)  # reserva liberada, nada ejecutado
+        ev = log.query(c, "acc1", kind="EJECUCION") + log.query(c, "acc1", kind="ORDEN")
+        assert [(e["result"], e["origin_id"]) for e in ev] == [("VENCIDA", None)] and oid
+
+
+def test_ejecucion_parcial_por_volumen_y_un_lote_por_orden(ctx):
+    with ctx.begin() as c:
+        config = cfg(c)  # 50 % de 100 = 50 unidades por barra
+        sim.enviar(c, "acc1", RUN, orden(kind="INMEDIATA", limite=None, qty=120), config)
+        procesar(c, 1, config)  # barra 1: 50
+        o = sim.pendientes(c, RUN)[0]
+        assert (o["state"], o["filled_qty"]) == ("PARCIAL", 50)
+        procesar(c, 3, config)  # barras 2 y 3: 50 + 20
+        assert sim.pendientes(c, RUN) == []
+        r = sim.resumen(c, RUN, config)
+        assert r["ordenes"][0]["state"] == "EJECUTADA" and r["ordenes"][0]["filled_qty"] == 120
+        assert len(r["lotes"]) == 1 and r["lotes"][0]["qty"] == 120  # una orden de compra, un lote
+
+
+def test_programada_no_ejecuta_a_precios_ya_vistos_y_es_idempotente(ctx):
+    with ctx.begin() as c:
+        config = cfg(c)
+        sim.enviar(c, "acc1", RUN, orden(limite=990, qty=10, i=3), config)  # enviada en la barra 3 (precio 980)
+        procesar(c, 3, config)
+        assert sim.pendientes(c, RUN)[0]["filled_qty"] == 0  # la barra 3 ya se vio
+        procesar(c, 4, config)  # 1010 > 990: no cumple
+        assert sim.pendientes(c, RUN)[0]["filled_qty"] == 0
+        sim.enviar(c, "acc1", RUN, orden(limite=1015, qty=10, i=3), config)
+        procesar(c, 4, config)
+        procesar(c, 4, config)  # repetir el mismo corte no duplica
+        r = sim.resumen(c, RUN, config)
+        assert [o["filled_qty"] for o in r["ordenes"]] == [0, 10] and len(r["lotes"]) == 1
+
+
+def test_compra_y_venta_del_mismo_instrumento_coexisten_y_reservan_unidades(ctx):
+    with ctx.begin() as c:
+        config = cfg(c)
+        sim.enviar(c, "acc1", RUN, orden(kind="INMEDIATA", limite=None, qty=10), config)
+        procesar(c, 1, config)
+        lote = sim.resumen(c, RUN, config)["lotes"][0]
+        assert lote["qty_remaining"] == 10
+        # venta programada de 4 por encima del mercado: queda pendiente y reserva unidades
+        sim.enviar(c, "acc1", RUN, orden(side="VENTA", limite=2000, qty=4, i=1, lot_id=lote["id"]), config)
+        # compra programada del mismo instrumento a la vez
+        sim.enviar(c, "acc1", RUN, orden(limite=500, qty=1, i=1), config)
+        cartera = sim.cartera(c, RUN, "AAA", config, True)
+        assert cartera["lotes"][0]["cantidad"] == 6  # 10 - 4 reservadas por la venta pendiente
+        assert {o["lado"] for o in cartera["ordenes_pendientes"]} == {"COMPRA", "VENTA"}
+
+
+def test_venta_reduce_el_lote_y_lo_cierra(ctx):
+    with ctx.begin() as c:
+        config = cfg(c, **{"simulador.participacion_volumen_pct": 100})
+        sim.enviar(c, "acc1", RUN, orden(kind="INMEDIATA", limite=None, qty=10), config)
+        procesar(c, 1, config)
+        lote = sim.resumen(c, RUN, config)["lotes"][0]
+        sim.enviar(c, "acc1", RUN, orden(side="VENTA", kind="INMEDIATA", limite=None, qty=4, i=1, lot_id=lote["id"]), config)
+        procesar(c, 2, config)
+        l1 = sim.resumen(c, RUN, config)["lotes"][0]
+        assert (l1["qty_remaining"], l1["state"]) == (6, "PARCIALMENTE_VENDIDO")
+        sim.enviar(c, "acc1", RUN, orden(side="VENTA", kind="INMEDIATA", limite=None, qty=6, i=2, lot_id=lote["id"]), config)
+        procesar(c, 3, config)
+        l2 = sim.resumen(c, RUN, config)["lotes"][0]
+        assert (l2["qty_remaining"], l2["cost_remaining"], l2["state"]) == (0, 0, "CERRADO")
+        ev = log.query(c, "acc1", kind="EJECUCION")
+        assert any("resultado_neto" in e["detail"] for e in ev)
+
+
+def test_modo_del_log_distingue_simulacion(ctx):
+    with ctx.begin() as c:
+        config = cfg(c)
+        sim.enviar(c, "acc1", RUN, orden(kind="INMEDIATA", limite=None, qty=1), config)
+        procesar(c, 1, config)
+        assert log.query(c, "acc1", kind="EJECUCION", mode="simulacion")
+        assert log.query(c, "acc1", kind="EJECUCION", mode="real") == []
+
+
+def test_ciclo_de_punta_a_punta_una_compra_por_corte_y_empresa(ctx, monkeypatch):
+    from backend import cycle, scenario, strategies
+    from backend.nivel2.interprete import INTERPRETES
+
+    def interprete(entrada):
+        return {"estado": "COMPLETO", "motivo": None, "intencion": entrada["intencion"], "horizonte": entrada["horizonte"],
+                "escenarios": [{"id": "p", "principal": True, "direccion": "ALCISTA",
+                                "recorrido_temporal": [{"hora": entrada["corte"], "precio": entrada["ultimo"]["precio"], "tipo": "CORTE"},
+                                                       {"hora": "2026-12-18T16:00:00-03:00", "precio": entrada["ultimo"]["precio"] * 2, "tipo": "EXTREMO"}],
+                                # COMPRA: el mínimo es el precio actual (compra inmediata); VENTA: el máximo, el doble
+                                "objetivo_precio": entrada["ultimo"]["precio"] * (1 if entrada["intencion"] == "COMPRA" else 2), "momento_objetivo": None,
+                                "incertidumbre": "x", "fundamentos": [], "invalidacion": [], "referencias_evidencia": []}]}
+
+    monkeypatch.setitem(INTERPRETES, "prueba", (interprete, "t"))
+    snap = scenario.snapshot("2026-12-18 12:30", scripted=False)
+    with ctx.begin() as c:
+        out = cycle.run_cut(c, "acc1", "2026-12-18 12:30", snap, strategies.load("murphy"), run_id=RUN)
+        ordenes = sim.resumen(c, RUN, settings.values(c))["ordenes"]
+        out2 = cycle.run_cut(c, "acc1", "2026-12-18 12:40", snap, strategies.load("murphy"), run_id=RUN)
+        ordenes2 = sim.resumen(c, RUN, settings.values(c))["ordenes"]
+    simbolos = [a["symbol"] for a in snap["assets"]]
+    assert all(d["accion"] == "COMPRAR" for d in out) and len(out) == len(simbolos)
+    assert sorted(o["symbol"] for o in ordenes) == sorted(simbolos) and all(o["qty"] == 1 for o in ordenes)  # una por empresa
+    assert len(ordenes2) >= len(ordenes)
+    # con la compra anterior ya ejecutada o pendiente, no se repite la compra del mismo instrumento pendiente
+    pendientes = {o["symbol"] for o in ordenes2 if o["state"] in ("PENDIENTE", "PARCIAL")}
+    for d in out2:
+        if d["instrumento"] in pendientes and d["intencion"] == "COMPRA":
+            assert d["accion"] == "ESPERAR" and d["vetos"][0]["codigo"] == "ORDEN_PENDIENTE"

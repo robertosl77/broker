@@ -1,0 +1,35 @@
+"""Ejecuta técnicas del nivel 1. Nunca lanza: devuelve VALIDO, OMITIDO (con motivo) o FALLIDO (con motivo)."""
+
+from . import contrato as c
+from .registro import TECNICAS
+
+
+def ejecutar(solicitud, marco):
+    modulo = TECNICAS.get(solicitud.get("tecnica"))
+    if modulo is None:
+        return c.respuesta(solicitud, None, marco, c.OMITIDO, "Técnica no registrada en el catálogo.", codigo="TECNICA_NO_REGISTRADA")
+    if marco not in modulo.MARCOS:
+        return c.respuesta(solicitud, modulo.VERSION, marco, c.OMITIDO, f"La técnica no admite el marco {marco}.", codigo="MARCO_NO_ADMITIDO")
+    try:
+        resultado, cob = modulo.calcular(solicitud.get("parametros"), solicitud.get("datos"), solicitud["corte"], marco)
+    except c.Omitida as e:
+        return c.respuesta(solicitud, modulo.VERSION, marco, c.OMITIDO, e.motivo, e.cobertura, codigo=e.codigo)
+    except Exception as e:  # el fallo de una técnica no detiene a las demás
+        return c.respuesta(solicitud, modulo.VERSION, marco, c.FALLIDO, f"{type(e).__name__}: {e}", codigo="ERROR_INTERNO")
+    return c.respuesta(solicitud, modulo.VERSION, marco, c.VALIDO, None, cob, resultado)
+
+
+def ejecutar_estrategia(estrategia, corte, instrumento, datos):
+    """Corre las técnicas que declara el bloque `nivel_1.tecnicas` de la estrategia, una vez por marco."""
+    salida = []
+    for t in (estrategia.get("nivel_1") or {}).get("tecnicas") or []:
+        for marco in t.get("marcos") or []:
+            solicitud = {
+                "tecnica": t.get("modulo_ref") or t.get("id"),
+                "parametros": t.get("parametros") or {},
+                "corte": corte,
+                "instrumento": instrumento,
+                "datos": datos,
+            }
+            salida.append(ejecutar(solicitud, marco))
+    return salida

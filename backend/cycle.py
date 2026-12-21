@@ -1,0 +1,89 @@
+"""Ciclo de un corte (nivel 4 del recorrido de punta a punta, decisión 59).
+
+Orden de cada corte: 1) el intermediario ejecuta lo que el mercado permitió desde el corte anterior; 2) ventas
+primero y compras después: por cada instrumento e intención el nivel 3 decide (pide la proyección al nivel 2 y
+este las técnicas al nivel 1) y, si corresponde, envía una orden; 3) al cierre lo pendiente vence. Todo queda en
+el log central. Si una dependencia crítica falla (nivel 2 o proponente) el corte se interrumpe (I-040)."""
+
+from . import central_log as log
+from . import settings
+from .intermediario import simulado
+from .nivel3.decisor import decidir
+from .simulation_inputs import (
+    CIERRE,
+    ZONA,
+    datos_nivel1,
+    decide,
+    mercado_abierto,
+    minutos,
+)
+from .strategies import label
+
+
+class _Simulado:
+    enviar = staticmethod(simulado.enviar)
+
+
+def run_cut(c, account_id, stamp, snapshot, strategy, mode="simulacion", run_id=None):
+    day, clock = stamp.split()
+    corte = f"{day}T{clock}:00{ZONA}"
+    assets = snapshot["assets"]
+    config = settings.values(c, account_id)
+    abierto = mercado_abierto(stamp)
+    if run_id:
+        simulado.procesar(c, account_id, run_id, stamp, {a["symbol"]: (a["prices"], a["volume"]) for a in assets}, config)
+    carteras = {a["symbol"]: simulado.cartera(c, run_id, a["symbol"], config, abierto) if run_id
+                else {"saldo_disponible": snapshot["available"], "lotes": [], "mercado_abierto": abierto}
+                for a in assets}
+    # fuera de la ventana no se evalúan nuevas operaciones (orquestador §1); igual se ejecuta y se vence lo pendiente
+    pasos = ([("VENTA", a) for a in assets if carteras[a["symbol"]]["lotes"]] + [("COMPRA", a) for a in assets]
+             if decide(stamp, config) else [])  # decisión 79: tras la apertura se espera algo de historia
+    datos = {a["symbol"]: datos_nivel1(a, stamp) for a in assets}
+    decisiones = []
+    for intencion, asset in pasos:
+        # la cartera se vuelve a leer: una compra anterior de este mismo corte ya reservó saldo
+        cartera = simulado.cartera(c, run_id, asset["symbol"], config, abierto) if run_id else carteras[asset["symbol"]]
+        decision = decidir(
+            c, account_id, intencion=intencion, instrumento={"simbolo": asset["symbol"], "moneda": "ARS"},
+            corte=corte, datos=datos[asset["symbol"]], cartera=cartera, estrategia=strategy, config=config,
+            day=day, mode=mode, intermediario=_Simulado if run_id else None, run_id=run_id)
+        decisiones.append(decision)
+        if decision["estado"] == "INTERRUMPIDA":
+            name, version = label(strategy)
+            log.record(c, account_id, day=day, mode=mode, level="4", component="nivel4", cut=corte,
+                       kind=log.INCIDENCIA, result="INTERRUMPIDO", code="CICLO_INTERRUMPIDO",
+                       severity="CRITICA", origin_id=decision.get("incidencia_id"), symbol=asset["symbol"],
+                       reason=f"Se interrumpió el corte: falló una dependencia crítica en {intencion} de {asset['symbol']}.",
+                       strategy=name, strategy_version=version,
+                       detail={"pendientes": [f"{i} {a['symbol']}" for i, a in pasos[len(decisiones):]]})
+            break
+    if run_id and minutos(stamp) >= CIERRE:
+        simulado.cerrar_rueda(c, account_id, run_id, stamp)
+    _registrar_resumen(c, account_id, day, corte, mode, strategy, decisiones, len(pasos), run_id, config)
+    return decisiones
+
+
+def resumen(decisiones, previstos):
+    """Consolidación del corte (paso 4 de la secuencia del orquestador): cuántas decisiones de cada tipo."""
+    cuenta = {}
+    for d in decisiones:
+        clave = d["accion"] if d["estado"] == "DECIDIDA" else d["estado"]
+        cuenta[clave] = cuenta.get(clave, 0) + 1
+    interrumpido = any(d["estado"] == "INTERRUMPIDA" for d in decisiones)
+    return {"resultado": "INTERRUMPIDO" if interrumpido else "COMPLETO", "previstas": previstos,
+            "evaluadas": len(decisiones), "por_tipo": cuenta,
+            "ordenes_enviadas": sum(1 for d in decisiones if d.get("orden_id"))}
+
+
+def _registrar_resumen(c, account_id, day, corte, mode, strategy, decisiones, previstos, run_id, config):
+    r = resumen(decisiones, previstos)
+    if run_id:
+        efectivo, reservado, disponible = simulado.saldo(c, run_id, config)
+        r["saldo"] = {"efectivo": efectivo, "reservado": reservado, "disponible": disponible}
+        r["pendientes"] = len(simulado.pendientes(c, run_id))
+    name, version = label(strategy)
+    tipos = ", ".join(f"{k} {v}" for k, v in sorted(r["por_tipo"].items())) or "sin decisiones"
+    log.record(c, account_id, day=day, mode=mode, level="4", component="nivel4", cut=corte, kind=log.RESULTADO,
+               result=r["resultado"], strategy=name, strategy_version=version, detail=r,
+               reason=f"Corte {r['resultado'].lower()}: {r['evaluadas']} de {previstos} evaluaciones ({tipos}); "
+                      f"{r['ordenes_enviadas']} órdenes enviadas.")

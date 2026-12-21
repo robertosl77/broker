@@ -1,0 +1,43 @@
+# Nivel 2 · Proyector de precios
+
+Estado: primera versión con intérprete de prueba (decisiones 63 y 64, issue #52). Todavía no usa Ollama.
+
+## Qué hace
+Para un instrumento, una intención (COMPRA o VENTA) y un corte: pide las técnicas de la estrategia vigente al nivel 1, interpreta los resultados válidos y devuelve un JSON con el escenario principal y, si hubiera, alternativas sustentadas. Es una caja negra: lo que entra y lo que sale queda en el log central (nivel «2»).
+
+## Salida
+```
+{estado: COMPLETO | PARCIAL | INDETERMINADO | ERROR, motivo, intencion, horizonte, corte, instrumento,
+ estrategia{id,version}, interprete{nombre,version},
+ insumos{usados[], ausentes[{tecnica,marco,codigo,motivo}]},
+ escenarios[{id, principal, direccion, recorrido_temporal[{hora,precio,tipo}], objetivo_precio,
+             momento_objetivo, incertidumbre, fundamentos[], invalidacion[], referencias_evidencia[]}]}
+```
+
+## Reglas
+1. No se inventan alternativas, horarios, probabilidades ni extremos; lo no sustentado va nulo.
+2. Evidencia insuficiente: INDETERMINADO. No es una incidencia del nivel 2; la causa queda como incidencia del nivel 1.
+3. Intérprete caído o salida inválida: ERROR + incidencia CRITICA. Se interrumpe el corte (nivel 4, I-040).
+4. El intérprete de prueba solo traduce la posición respecto de las medias móviles; no estima objetivos.
+
+## Cómo probar
+1. Ejecutar `python3 -m pytest -q tests/test_nivel2.py tests/test_cycle.py`.
+2. Verificar que pasan los casos de proyección parcial, dirección alcista, bajista y neutra, indeterminado, salida inválida, fallo del intérprete y ciclo con ventas antes que compras.
+3. Para ver el registro de un corte real de la simulación: iniciar la simulación y consultar `broker_central_log` filtrando `level = '2'`.
+
+
+## Intérprete con Ollama (decisión 75)
+
+1. Instalar Ollama en la PC (ollama.com/download, instalador de Windows) y comprobar con `ollama --version`.
+2. Descargar el modelo elegido con `ollama pull <modelo>` y verificar que figure en `ollama list`.
+3. En Broker, abrir **Parámetros** y cargar: **Modelo de Ollama** con el nombre exacto de `ollama list`; **Dirección de Ollama** si no corre en la misma PC; y **Intérprete del nivel 2** = `ollama`.
+4. Iniciar una rueda simulada y reanudar. En la consola del servidor, cada línea `N2 ... RESULTADO` trae la proyección; el detalle en el log incluye `ollama.segundos` de cada consulta.
+5. Si Ollama no está encendido, falta el modelo o tarda más que el tiempo máximo, el corte se interrumpe con una incidencia crítica que explica la causa (por ejemplo «Descargarlo con ollama pull …»). Para volver atrás, poner el intérprete en `prueba`.
+
+Qué recibe el modelo: técnicas válidas del nivel 1, las últimas 36 barras de 5 minutos y las reglas de nivel 2 de la estrategia vigente. Qué devuelve: el mismo contrato que el intérprete de prueba, revisado por el validador de Python. Pruebas: `tests/test_ollama.py` (sin un Ollama real).
+
+## Con Gemini (decisión 90)
+1. Verificar que el dueño tenga una conexión de Gemini activa en «Grafo de noticias».
+2. En **Parámetros › Inteligencia artificial**, poner **Intérprete del nivel 2** = `gemini` (y, si se quiere, **Quién propone en el nivel 3** = `gemini`).
+3. Iniciar una rueda simulada. Las mismas instrucciones, esquema y validaciones que con Ollama; en la prueba del 20/12 cada consulta tardó unos 2,5 s (Ollama, unos 29 s en la PC).
+4. Si la cuota se agota (429), la clave es rechazada o no hay internet, el corte se interrumpe con una incidencia crítica. Para volver atrás, elegir `ollama` o `prueba`.

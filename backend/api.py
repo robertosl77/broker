@@ -1,0 +1,570 @@
+"""API del panel. No contiene credenciales ni clientes para operar en IOL."""
+
+import hashlib
+import logging
+import os
+import re
+import secrets
+import time
+from datetime import datetime
+from datetime import time as clock_time
+from pathlib import Path
+from typing import Annotated
+from urllib.parse import urlsplit
+
+import sqlalchemy as sa
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
+from google.auth.exceptions import GoogleAuthError
+from google.auth.transport.requests import Request as GoogleRequest
+from google.oauth2.id_token import verify_oauth2_token
+from pydantic import BaseModel, Field, SecretStr, StrictBool
+from requests.exceptions import RequestException
+
+from . import news, panel_simulado, settings, strategies, version
+from .news_providers import list_models
+from .simulation import active_run, agenda, in_window, start, virtual_now
+from .store import (
+    accounts,
+    audit,
+    connect,
+    events,
+    exclusive,
+    register_account,
+    sessions,
+    sim_cuts,
+    snapshots,
+    state,
+    transaction,
+)
+from .worker import ZONE
+
+
+def digest(value):
+    return hashlib.sha256(value.encode()).hexdigest()
+
+
+def verify(credential, client):
+    return verify_oauth2_token(credential, GoogleRequest(), client)
+
+
+class Login(BaseModel):
+    credential: str = Field(min_length=1, max_length=8192)
+
+
+logger = logging.getLogger(__name__)
+
+
+def configured_client():
+    client = os.getenv("BROKER_GOOGLE_CLIENT_ID", "").strip()
+    return (
+        client
+        if re.fullmatch(r"[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com", client)
+        else ""
+    )
+
+
+class StartupDecision(BaseModel):
+    decision: str = Field(pattern="^(continue|stop)$")
+    missing: list[dict]
+
+
+class Control(BaseModel):
+    paused: StrictBool
+    revision: int = Field(ge=0)
+
+
+def valid_provider_key(key):
+    # Las claves son opacas; no asumir un formato fijo de un proveedor.
+    # Excluir espacios internos, caracteres de control y saltos de línea en cabeceras.
+    return 15 <= len(key) <= 4096 and all("!" <= char <= "~" for char in key)
+
+
+class NewsConnection(BaseModel):
+    id: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
+    revision: int = Field(default=0, ge=0)
+    provider: str = Field(pattern=r"^(GEMINI|OPENAI|ANTHROPIC)$")
+    model: str = Field(pattern=r"^[A-Za-z0-9_.-]{1,100}$")
+    key: SecretStr | None = None
+
+
+class NewsSettings(BaseModel):
+    incrementalMinutes: int = Field(ge=5, le=1440)
+
+
+class SettingChange(BaseModel):
+    key: str = Field(min_length=1, max_length=80)
+    value: int | float | bool | str | None = None
+
+
+class StrategyChoice(BaseModel):
+    id: str = Field(min_length=1, max_length=64)
+
+
+class NewsModels(BaseModel):
+    provider: str = Field(pattern=r"^(GEMINI|OPENAI|ANTHROPIC)$")
+    key: SecretStr | None = None
+    id: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
+
+
+class NewsDelete(BaseModel):
+    id: str = Field(pattern=r"^[a-f0-9]{32}$")
+    revision: int = Field(ge=0)
+
+
+class SimulationStart(BaseModel):
+    clock: str = Field(pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
+    revision: int = Field(ge=0)
+
+
+def create_app(db=None, verifier=verify):
+    db = db if db is not None else connect()
+    origin = os.getenv("BROKER_ORIGIN", "http://localhost:8000").rstrip("/")
+    url = urlsplit(origin)
+    secure = url.scheme == "https"
+    if (
+        not url.hostname
+        or url.path
+        or url.query
+        or url.fragment
+        or url.username
+        or (
+            not secure
+            and not (
+                url.scheme == "http" and url.hostname in ("localhost", "127.0.0.1")
+            )
+        )
+    ):
+        raise ValueError("Origen inválido. Usar HTTPS o localhost para desarrollo.")
+    cookie = "__Host-broker" if secure else "broker_local"
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+
+    @app.middleware("http")
+    async def protect(request: Request, call_next):
+        if request.method not in ("GET", "HEAD") and (
+            request.headers.get("origin") != origin
+            or request.headers.get("x-broker") != "panel"
+        ):
+            return Response(status_code=403)
+        response = await call_next(request)
+        response.headers.update(
+            {
+                "Cache-Control": "no-store",
+                "X-Content-Type-Options": "nosniff",
+                "X-Frame-Options": "DENY",
+                "Referrer-Policy": "strict-origin-when-cross-origin",
+                "Cross-Origin-Opener-Policy": "same-origin-allow-popups",
+            }
+        )
+        return response
+
+    def user(request: Request):
+        key = digest(request.cookies.get(cookie, ""))
+        if not configured_client():
+            raise HTTPException(401)
+        with db.connect() as c:
+            account_id = c.scalar(
+                sa.select(sessions.c.account_id)
+                .join(accounts, accounts.c.id == sessions.c.account_id)
+                .where(sessions.c.digest == key, sessions.c.expires > int(time.time()))
+            )
+        if not account_id:
+            raise HTTPException(401)
+        return account_id, key
+
+    def scoped_user(
+        request: Request, session: Annotated[tuple[str, str], Depends(user)]
+    ):
+        if request.headers.get("x-broker-account") != session[0]:
+            raise HTTPException(409)
+        return session
+
+    @app.get("/api/auth/config")
+    def config():
+        return {"clientId": configured_client()}
+
+    @app.post("/api/auth/google")
+    def login(body: Login, request: Request, response: Response):
+        client = configured_client()
+        if not client:
+            raise HTTPException(503)
+        try:
+            claims = verifier(body.credential, client)
+        except (ValueError, GoogleAuthError, RequestException):
+            logger.warning("Google: identidad inválida")
+            raise HTTPException(401) from None
+        subject, email = claims.get("sub"), claims.get("email")
+        if (
+            not isinstance(subject, str)
+            or not subject
+            or len(subject) > 255
+            or not isinstance(email, str)
+            or not email
+            or len(email) > 254
+            or claims.get("email_verified") is not True
+        ):
+            logger.warning("Google: identidad sin correo verificado")
+            raise HTTPException(403)
+        raw = secrets.token_urlsafe(32)
+        now = int(time.time())
+        with transaction(db) as c:
+            if configured_client() != client:
+                raise HTTPException(503)
+            account_id = register_account(c, subject, email)
+            c.execute(
+                sessions.delete().where(
+                    sa.or_(
+                        sessions.c.expires <= now,
+                        sessions.c.digest == digest(request.cookies.get(cookie, "")),
+                    )
+                )
+            )
+            c.execute(
+                sessions.insert().values(
+                    digest=digest(raw), account_id=account_id, expires=now + 3600
+                )
+            )
+            audit(c, account_id, "Acceso", "Inicio de sesión")
+        response.set_cookie(
+            cookie,
+            raw,
+            httponly=True,
+            secure=secure,
+            samesite="strict",
+            max_age=3600,
+            path="/",
+        )
+        return {"ok": True}
+
+    @app.post("/api/logout")
+    def logout(
+        response: Response, session: Annotated[tuple[str, str], Depends(scoped_user)]
+    ):
+        account_id, key = session
+        with db.begin() as c:
+            c.execute(
+                sessions.delete().where(
+                    sessions.c.digest == key, sessions.c.account_id == account_id
+                )
+            )
+            audit(c, account_id, "Acceso", "Cierre de sesión")
+        response.delete_cookie(
+            cookie, path="/", secure=secure, httponly=True, samesite="strict"
+        )
+        return {"ok": True}
+
+    @app.get("/api/status")
+    def status(session: Annotated[tuple[str, str], Depends(user)]):
+        account_id, _ = session
+        with db.connect() as c:
+            current = dict(
+                c.execute(state.select().where(state.c.account_id == account_id))
+                .mappings()
+                .one()
+            )
+            current.pop("account_id")
+            email = c.scalar(
+                sa.select(accounts.c.email).where(accounts.c.id == account_id)
+            )
+            now = datetime.now(ZONE)
+            run = active_run(c, account_id)
+            simulated = virtual_now(run, now) if run else None
+            schedule = agenda(c, run, simulated)
+            schedule[0] = news.news_step(c, account_id, simulated, run)
+            real_schedule = news.real_agenda(c, account_id, now)
+            news_state = news.public_state(c, account_id)
+            if run:
+                stamps = c.scalars(
+                    sa.select(sim_cuts.c.stamp)
+                    .where(sim_cuts.c.run_id == run["id"])
+                    .order_by(sim_cuts.c.stamp.desc())
+                ).all()
+            else:
+                stamps = c.scalars(
+                    sa.select(snapshots.c.stamp)
+                    .where(snapshots.c.account_id == account_id)
+                    .order_by(snapshots.c.stamp.desc())
+                ).all()
+            recent = (
+                c.execute(
+                    events.select()
+                    .where(events.c.account_id == account_id)
+                    .order_by(events.c.id.desc())
+                    .limit(40)
+                )
+                .mappings()
+                .all()
+            )
+        return dict(
+            **current,
+            accountContext=account_id,
+            email=email,
+            stamps=stamps,
+            events=[
+                {k: v for k, v in row.items() if k != "account_id"} for row in recent
+            ],
+            inWindow=in_window(simulated) if simulated else False,
+            simulation={"runId": run["id"], "virtualEpoch": simulated.timestamp()}
+            if run
+            else None,
+            agenda=schedule,
+            realAgenda=real_schedule,
+            realEpoch=now.timestamp(),
+            news=news_state,
+            online=bool(
+                current["heartbeat"] and time.time() - current["heartbeat"] < 50
+            ),
+        )
+
+    @app.get("/api/news/connections")
+    def news_connections_list(
+        session: Annotated[tuple[str, str], Depends(scoped_user)],
+    ):
+        with db.connect() as c:
+            if not news.is_admin(c, session[0]):
+                raise HTTPException(403)
+            return {
+                "connections": news.list_connections(c),
+                "providers": {
+                    key: {"label": item["label"]}
+                    for key, item in news.PROVIDERS.items()
+                },
+            }
+
+    @app.post("/api/news/connections")
+    def configure_news(
+        body: NewsConnection, session: Annotated[tuple[str, str], Depends(scoped_user)]
+    ):
+        key = body.key.get_secret_value().strip() if body.key else ""
+        if key and not valid_provider_key(key):
+            raise HTTPException(400, "Formato de clave inválido")
+        try:
+            news.save_connection(db, session[0], body.model_dump(exclude={"key"}), key)
+        except PermissionError:
+            raise HTTPException(403) from None
+        except LookupError:
+            raise HTTPException(409, "La conexión cambió") from None
+        except (OSError, ValueError):
+            raise HTTPException(
+                400, "Configuración inválida o cifrado no disponible"
+            ) from None
+        return {"ok": True}
+
+    @app.get("/api/news/export")
+    def news_export(session: Annotated[tuple[str, str], Depends(scoped_user)]):
+        with db.connect() as c:
+            data = news.export_graph(c, session[0])
+        return JSONResponse(
+            data,
+            headers={"Content-Disposition": 'attachment; filename="grafo-noticias.json"',
+                     "Cache-Control": "no-store"},
+        )
+
+    @app.post("/api/news/settings")
+    def news_settings_save(
+        body: NewsSettings, session: Annotated[tuple[str, str], Depends(scoped_user)]
+    ):
+        try:
+            minutes = news.set_incremental_minutes(db, session[0], body.incrementalMinutes)
+        except PermissionError:
+            raise HTTPException(403) from None
+        except ValueError:
+            raise HTTPException(400, "Frecuencia fuera de rango") from None
+        return {"incrementalMinutes": minutes}
+
+    @app.get("/api/settings")
+    def settings_state(session: Annotated[tuple[str, str], Depends(scoped_user)]):
+        with db.connect() as c:
+            admin = news.is_admin(c, session[0])
+            return {"items": settings.state(c, session[0], admin), "admin": admin}
+
+    @app.post("/api/settings")
+    def settings_save(
+        body: SettingChange, session: Annotated[tuple[str, str], Depends(scoped_user)]
+    ):
+        try:
+            settings.save(db, session[0], body.key, body.value, news.is_admin)
+        except PermissionError:
+            raise HTTPException(403) from None
+        except KeyError:
+            raise HTTPException(404, "Parámetro inexistente") from None
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+        with db.connect() as c:
+            admin = news.is_admin(c, session[0])
+            return {"items": settings.state(c, session[0], admin), "admin": admin}
+
+    @app.get("/api/strategies")
+    def strategies_state(session: Annotated[tuple[str, str], Depends(scoped_user)]):
+        with db.connect() as c:
+            return {**strategies.state(c), "admin": news.is_admin(c, session[0])}
+
+    @app.post("/api/strategies/activate")
+    def strategies_activate(
+        body: StrategyChoice, session: Annotated[tuple[str, str], Depends(scoped_user)]
+    ):
+        try:
+            strategies.activate(db, session[0], body.id, news.is_admin)
+        except PermissionError:
+            raise HTTPException(403) from None
+        except ValueError:
+            raise HTTPException(400, "Estrategia inexistente") from None
+        except FileExistsError:
+            raise HTTPException(409, "Esa estrategia ya está vigente") from None
+        with db.connect() as c:
+            return strategies.state(c)
+
+    @app.post("/api/news/models")
+    def news_models(
+        body: NewsModels, session: Annotated[tuple[str, str], Depends(scoped_user)]
+    ):
+        key = body.key.get_secret_value().strip() if body.key else ""
+        with db.connect() as c:
+            if not news.is_admin(c, session[0]):
+                raise HTTPException(403)
+            if not key and body.id:
+                try:
+                    key = news.saved_key(c, body.id, body.provider)
+                except (ValueError, OSError):
+                    raise HTTPException(
+                        400, "Ingresá la clave del proveedor."
+                    ) from None
+        if not valid_provider_key(key):
+            raise HTTPException(
+                400,
+                "La clave está vacía, incompleta o contiene espacios internos o caracteres de control.",
+            )
+        try:
+            return {"models": list_models(body.provider, key)}
+        except news.NewsError as exc:
+            raise HTTPException(
+                {"credentials": 400, "quota": 429}.get(exc.code, 502), str(exc)
+            ) from None
+
+    @app.post("/api/news/connections/delete")
+    def remove_news_connection(
+        body: NewsDelete, session: Annotated[tuple[str, str], Depends(scoped_user)]
+    ):
+        try:
+            news.delete_connection(db, session[0], body.id, body.revision)
+        except PermissionError:
+            raise HTTPException(403) from None
+        except LookupError:
+            raise HTTPException(409) from None
+        return {"ok": True}
+
+    @app.post("/api/news/refresh")
+    def refresh_news(session: Annotated[tuple[str, str], Depends(scoped_user)]):
+        try:
+            news.refresh(db, session[0], datetime.now(ZONE))
+        except PermissionError:
+            raise HTTPException(403) from None
+        with db.connect() as c:
+            return news.public_state(c, session[0])
+
+    @app.get("/api/version")
+    def code_version(session: Annotated[tuple[str, str], Depends(user)]):
+        return version.info()
+
+    @app.get("/api/news/startup")
+    def news_startup(session: Annotated[tuple[str, str], Depends(scoped_user)]):
+        with db.connect() as c:
+            return news.startup_state(c, session[0], datetime.now(ZONE))
+
+    @app.post("/api/news/startup")
+    def news_startup_decision(
+        body: StartupDecision,
+        session: Annotated[tuple[str, str], Depends(scoped_user)],
+    ):
+        # La respuesta vale solo para esta jornada y la brecha que se mostró.
+        try:
+            return news.startup_decision(
+                db, session[0], datetime.now(ZONE), body.decision, body.missing
+            )
+        except ValueError:
+            raise HTTPException(409) from None
+
+    @app.get("/api/cut")
+    def cut(
+        stamp: str,
+        session: Annotated[tuple[str, str], Depends(scoped_user)],
+        runId: str | None = None,
+    ):
+        account_id, _ = session
+        with db.connect() as c:
+            run = active_run(c, account_id)
+            if runId is not None and runId != (run["id"] if run else ""):
+                raise HTTPException(409)
+            if run:
+                data = c.scalar(
+                    sa.select(sim_cuts.c.data).where(
+                        sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp == stamp
+                    )
+                )
+            else:
+                data = c.scalar(
+                    sa.select(snapshots.c.data).where(
+                        snapshots.c.account_id == account_id, snapshots.c.stamp == stamp
+                    )
+                )
+            if data is not None:
+                data = panel_simulado.completar_estimados(c, account_id, stamp, data)
+        if data is None:
+            raise HTTPException(404)
+        return data
+
+    @app.post("/api/simulation/start")
+    def start_simulation(
+        body: SimulationStart, session: Annotated[tuple[str, str], Depends(scoped_user)]
+    ):
+        account_id, _ = session
+        real = datetime.now(ZONE)
+        hour = clock_time.fromisoformat(body.clock)
+        with exclusive(db, account_id) as (c, row):
+            if row["revision"] != body.revision:
+                raise HTTPException(409)
+            # decisión 76: cambiar la hora no exige pausar; la nueva rueda conserva la pausa o la marcha
+            # decisión 79: no consulta a Ollama; el primer corte lo arma el motor
+            run = start(c, account_id, hour, real)
+            c.execute(
+                state.update()
+                .where(state.c.account_id == account_id)
+                .values(revision=row["revision"] + 1)
+            )
+        return {"runId": run["id"]}
+
+    @app.post("/api/control")
+    def control(
+        body: Control, session: Annotated[tuple[str, str], Depends(scoped_user)]
+    ):
+        account_id, _ = session
+        with exclusive(db, account_id) as (c, row):
+            if row["revision"] != body.revision:
+                raise HTTPException(409)
+            if (
+                not body.paused
+                and row["paused"]
+                and active_run(c, account_id)
+                and not news.startup_authorized(c, account_id, datetime.now(ZONE))
+            ):
+                # I-040: la simulación no se reanuda sin confirmar el faltante de noticias.
+                raise HTTPException(409, detail="news-startup")
+            if body.paused != row["paused"]:
+                c.execute(
+                    state.update()
+                    .where(state.c.account_id == account_id)
+                    .values(paused=body.paused, revision=row["revision"] + 1)
+                )
+                audit(
+                    c,
+                    account_id,
+                    "Control",
+                    "Pausa de la cuenta" if body.paused else "Reanudación de la cuenta",
+                )
+        return {"ok": True}
+
+    path = Path(__file__).resolve().parents[1] / "frontend/dist"
+    if path.is_dir():
+        app.mount("/", StaticFiles(directory=path, html=True))
+    return app

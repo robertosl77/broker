@@ -14,11 +14,51 @@ I-031 actualizada por I-032 · 2026-12-19 · Diseño funcional V1. [Mapa](../ide
 
 El programa principal inicia la agenda. El nivel 4 recorre empresas, controla los tiempos y coordina el trabajo. El nivel 3 decide por lote y concentra la interacción operativa con IOL. El grafo y el normalizador son servicios compartidos. En V1 un solo proceso atiende las tareas en secuencia. La concurrencia entre empresas se reserva para V2.
 
+## I-050 · Autonomía y pausa global
+
+Definición del titular del 19/12/2026 · [Tarea #11](https://github.com/robertosl77/broker/issues/11) · [Decisiones](../decisiones.md)
+
+Después de la primera habilitación, el motor administra la jornada sin inicio de sesión diario, navegador abierto, consulta de ADI o REA ni confirmación rutinaria por operación. El usuario configura la aplicación y puede pausarla o reanudarla en forma global. La autonomía se limita al modo habilitado, los instrumentos en seguimiento, la estrategia vigente y los controles comunes. No habilita por sí sola el modo real.
+
+### Qué debe ocurrir sin intervención
+
+| Situación | Respuesta del sistema |
+| --- | --- |
+| Sábado, feriado u otra fecha sin rueda habilitada | Mantener la consulta del historial y la agenda. No lanzar barridos operativos ni órdenes. Mostrar el último corte con su fecha real y la próxima sesión conocida. No generar una jornada ficticia con importes en cero. |
+| Próxima jornada hábil | Resolver la primera apertura efectiva. Con la anticipación configurada, recuperar el grafo persistente y actualizar las noticias desde la última cobertura válida, incluidos los días sin rueda. Inicializarlo si corresponde. No reconstruirlo desde cero cada lunes. |
+| Inicio de rueda | Conciliar cuenta, tenencias, movimientos, órdenes y reservas con IOL. Verificar cobertura, estrategia y restricciones. Iniciar los ciclos automáticamente en las ventanas válidas de cada instrumento. Un lunes feriado no habilita operaciones. |
+| Rueda en curso | Revisar pendientes y ventas antes de compras. Comprar únicamente con saldo utilizable confirmado por IOL, descontando costos y reservas aún no reflejadas, sin duplicar descuentos. Comprobar exposición y demás límites antes de enviar. |
+| Saldo insuficiente | Omitir las compras sin fondos. Mantener seguimiento, ventas y conciliación. Volver a evaluar en el próximo ciclo con saldo confirmado. Una venta pendiente no financia compras. Una falla de consulta a IOL se rige por I-040. |
+| Fin de rueda | Cerrar la ventana operativa, conciliar, conservar los cortes y preparar informes y calibración según disponibilidad. Programar la siguiente sesión sin pedir que el usuario vuelva a iniciar el motor. |
+
+### Estado global y efectos de los controles
+
+Separar la habilitación persistente del motor (activo o pausado por el usuario), la fase del calendario y los bloqueos técnicos. Un mercado cerrado no equivale a una pausa manual. El paso del tiempo libera la espera por calendario, nunca la pausa del usuario.
+
+- **Pausar Broker.** Aplicar a todas las empresas, lotes, estrategias e intenciones. Detener el trabajo operativo pendiente de emisión y bloquear nuevas altas, modificaciones, reemplazos y cancelaciones automáticas. El nivel 3 debe comprobar la pausa en el punto de envío, incluso si el análisis comenzó antes. Confirmar el cambio en la interfaz solo cuando el motor lo haya registrado. Mantener consultas, registro de incidencias y conciliación de solo lectura.
+- **Órdenes en tránsito o activas.** Como criterio conservador, la pausa no solicita cancelaciones a IOL. Una orden ya enviada puede ejecutarse durante la pausa. Mostrar el aviso y las órdenes afectadas, conservar sus reservas y registrar ejecuciones confirmadas. Un envío de resultado incierto se concilia sin repetirlo. Una instrucción programada que aún permanece en Broker no se envía durante la pausa.
+- **Reanudar Broker.** Quitar únicamente la pausa manual. Actualizar datos, verificar calendario, conciliar con IOL y aplicar los controles de vigencia y riesgo antes de iniciar un ciclo nuevo. No despachar órdenes atrasadas. Fuera de rueda, esperar la próxima ventana sin otra intervención.
+- **Reinicio.** Recuperar el último estado persistido. Si estaba pausado, seguir pausado aunque cambie la jornada. Si estaba activo, recuperar la agenda sin abrir la interfaz. Evitar instancias duplicadas y omitir cortes vencidos. Si se desconoce el estado, bloquear envíos hasta recuperarlo.
+
+### Excepciones y trazabilidad
+
+Se mantiene [I-040](informacion_incompleta.md). En una jornada normal no se solicita confirmación de arranque. Si falta la cobertura de noticias del día anterior, el sistema sigue intentando recuperarla y avisa. Mientras persista la brecha se requiere la confirmación excepcional acordada para operar con información incompleta. Si se recupera, revalidar automáticamente. Una falla crítica de IOL u Ollama interrumpe el ciclo. Ninguna confirmación ni recuperación técnica levanta una pausa manual.
+
+Registrar en el [log central](log_central.md) cada cambio de estado, origen, fecha y hora, ciclo afectado, motivo, operaciones en tránsito y resultado de la conciliación. La consulta de una jornada anterior abre la evidencia guardada sin activar el motor.
+
+### Pruebas de aceptación para la implementación
+
+1. Cerrar el navegador el viernes. Consultar el viernes desde el sábado sin generar operaciones. Verificar que el motor inicia la preparación del siguiente día hábil aunque nadie abra la web. Repetir con lunes feriado.
+2. Simular saldo cero y una venta pendiente. Verificar continuidad del seguimiento y ausencia de compras hasta que IOL confirme disponibilidad.
+3. Pausar entre la decisión y el envío. Verificar que ninguna empresa emita una orden nueva. Reiniciar el equipo y cruzar una apertura sin perder la pausa.
+4. Simular una ejecución parcial externa durante la pausa. Conciliar una sola vez, conservar el remanente y mostrar el aviso. Reanudar sin repetir la orden.
+5. Reanudar fuera de horario y comprobar el inicio en la próxima ventana. Repetir con bloqueo crítico y con cobertura faltante para verificar que reanudar no elude I-040.
+
 ## 1. Jornada y reloj
 
 ![Flujo temporal de la jornada](../diagramas/jornada.svg)
 
-La agenda de la aplicación reemplaza la pauta tentativa de I-013 para el barrido. La planilla conserva su propio horario. La aplicación puede estar disponible fuera de rueda. Solo se evalúan nuevas operaciones durante las ventanas habilitadas.
+La agenda de la aplicación reemplaza la pauta tentativa de I-013 para el barrido. La planilla conserva su propio horario. El historial debe estar disponible fuera de rueda. Solo se evalúan nuevas operaciones durante las ventanas habilitadas.
 
 | Parámetro configurable | Criterio inicial de diseño |
 | --- | --- |
@@ -100,3 +140,11 @@ Pendiente técnico: verificar contrato de API IOL y comportamiento efectivo para
 ## I-039 · Minuta 04 cerrada — estrategia global
 
 Aprobada por Roberto el 19/12/2026. Fuente normativa: [contrato funcional de estrategia global](estrategia_global.md). Una única estrategia activa y versionada para toda la aplicación, historial de vigencias, cambios entre ciclos completos. Todos los lotes se evalúan bajo la nueva estrategia sin migración ni modificación retroactiva. Atribuir órdenes inmediatas o programadas al instante de decisión de Broker, no a ejecución externa IOL; vincular decisiones, órdenes y ejecuciones. Reevaluar pendientes sin cancelación automática. Calibración individual y acumulada independiente, incluso con nuevos autores, sin efectos operativos ni información futura. Preservar evidencia y versiones. Supera referencias a estrategia por empresa o lote, incluida I-038 en ese aspecto exclusivamente. Minuta 04 cerrada funcionalmente; detalles técnicos y pruebas pendientes. Minuta 05 resuelta posteriormente en I-040.
+
+## I-051 · [Acceso privado con Google](acceso.md)
+
+El motor conserva su agenda o pausa aunque se cierre o expire la sesión web. Iniciar sesión no genera un corte ni habilita la operatoria. Las órdenes de pausa y reanudación desde el panel requieren autorización del servidor.
+
+## I-059 · Reloj virtual separado de la operación real
+
+Se incorpora un ambiente de prueba persistente por cuenta con fecha y hora ficticias y ritmo real 1:1, sin depender del calendario efectivo. La selección de horas de la simulación no cambia la agenda de producción. Los eventos horizontales de prueba reflejan fases transversales y cortes de diez minutos; no ejecutan Gemini, proyección, estrategia ni órdenes. Ver [manual](../manuales/simulacion.md). Los horarios de IOL real siguen pendientes de validación.
