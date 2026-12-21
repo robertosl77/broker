@@ -126,11 +126,16 @@ def ollama(entrada, *, chat=None):
     reglas = [r for r in (entrada.get("reglas") or []) if r] + [i for i in (entrada.get("instrucciones") or []) if i]
     if reglas:
         sistema += "\nReglas de la estrategia vigente:\n" + "\n".join("- " + r for r in reglas)
+    if entrada.get("noticias"):  # decisión 100: subgrafo de noticias de la empresa, armado por Python
+        from ..nivel3.noticias import INSTRUCCION
+        sistema += "\n" + INSTRUCCION
     usuario = {"intencion": entrada["intencion"], "horizonte": entrada["horizonte"], "corte": entrada["corte"],
                "instrumento": entrada["instrumento"], "ultimo": a_pesos(entrada["ultimo"]),
                "tecnicas": [{"tecnica": t["tecnica"], "marco": t["marco"], "resultado": a_pesos(t["resultado"])}
                             for t in entrada["tecnicas"]],
                "curva_intradiaria_reciente": _barras_recientes(entrada.get("datos"))}
+    if entrada.get("noticias"):
+        usuario["noticias"] = entrada["noticias"]
     salida, meta = chat(entrada["config"], sistema, usuario, ESQUEMA)
     if not isinstance(salida, dict):
         raise TypeError("Ollama no devolvió un objeto.")

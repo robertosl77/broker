@@ -1,5 +1,7 @@
 # Auditoría funcional del grafo de noticias — versión 1
 
+> Nota 20/12/2026: esta auditoría documenta el estado anterior. Las decisiones 96–97 actualizan la agenda del grafo, el orden histórico/incremental y el indicador; ver [Noticias](noticias.md) y [manual](../manuales/noticias.md).
+
 Fecha: 19/12/2026 (ART). Rama revisada: `version-1`, commit `1f2fcf7601b33d521ef299574e1a635e0c504619`. Se revisaron los 35 archivos de `docs/` (fichas, decisiones, ideas, estrategias, manuales, procedimientos, diagramas y maqueta), y se contrastaron con el backend y las pruebas disponibles. Esta auditoría no modifica el comportamiento ni reabre decisiones aprobadas; organiza las brechas y propone una secuencia de implementación. El grafo visible actual es una prueba de integración con el proveedor y de visualización, no el componente de conocimiento financiero completo.
 
 ## Fuentes y precedencia

@@ -376,6 +376,16 @@ sim_fills = sa.Table(
     sa.Column("price", sa.Integer, nullable=False),
     sa.Column("fee", sa.Integer, nullable=False),
 )
+# I-029 / decisión 106: una orden que reemplaza a otra (cancelación + nueva orden por el remanente), mismo objetivo
+sim_replacements = sa.Table(
+    "broker_sim_replacements",
+    meta,
+    sa.Column("id", sa.Integer, primary_key=True),
+    sa.Column("run_id", sa.ForeignKey(sim_runs.c.id), nullable=False, index=True),
+    sa.Column("order_id", sa.Integer, nullable=False, unique=True),
+    sa.Column("replaces_id", sa.Integer, nullable=False, unique=True),
+    sa.Column("stamp", sa.String(16), nullable=False),
+)
 settings = sa.Table(
     "broker_settings",
     meta,

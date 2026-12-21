@@ -31,7 +31,7 @@ def test_solo_el_administrador_cambia_y_se_validan_los_tipos(setup, monkeypatch)
     assert api.post("/api/settings", json={"key": "ollama.modelo", "value": "x"}).status_code == 403
     visto = by_key(api.get("/api/settings").json())
     assert "ollama.url" not in visto and "nivel3.comision_compra_pct" not in visto
-    assert set(visto) == {"nivel3.cantidad_maxima_compra", "nivel3.horizonte_intradia", "nivel3.ganancia_minima_compra", "simulador.capital_inicial",
+    assert set(visto) == {"nivel3.cantidad_maxima_compra", "nivel3.horizonte_intradia", "nivel3.ganancia_minima_operacion", "simulador.capital_inicial",
                           "noticias.si_faltan"}
     propio = api.post("/api/settings", json={"key": "nivel3.cantidad_maxima_compra", "value": 3}).json()
     assert by_key(propio)["nivel3.cantidad_maxima_compra"]["value"] == 3
@@ -63,3 +63,13 @@ def test_las_opciones_de_noticias_viven_en_parametros(setup, monkeypatch):
     assert api.post("/api/settings", json={"key": "noticias.si_faltan", "value": "operar"}).status_code == 200
     with db.connect() as c:
         assert news.politica(c, account) == "operar"
+
+
+def test_valor_guardado_deja_de_ser_estimado(setup):
+    """Decisión 103: guardar (aunque sea el mismo valor) confirma el parámetro."""
+    db, account, provider, api = setup
+    items = {i["key"]: i for i in api.get("/api/settings").json()["items"]}
+    assert items["nivel3.comision_compra_pct"]["confirmed"] is False
+    items = {i["key"]: i for i in api.post("/api/settings", json={"key": "nivel3.comision_compra_pct",
+                                                                  "value": 0.6655}).json()["items"]}
+    assert items["nivel3.comision_compra_pct"]["confirmed"] is True

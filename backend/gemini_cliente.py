@@ -2,10 +2,15 @@
 
 Misma firma que `ollama_cliente.chat`: (config, sistema, usuario, esquema) → (objeto JSON, metadatos). Así los
 niveles 2 y 3 usan exactamente las mismas instrucciones, el mismo esquema y las mismas validaciones con
-cualquiera de los dos motores. Usa la conexión de IA central que configuró el dueño en «Grafo de noticias»
+cualquiera de los dos motores. Usa la conexión de IA central que configuró el dueño en Parámetros › Sistema ›
+Inteligencia artificial (la misma del grafo de noticias)
 (su clave y su modelo); la clave se lee de la base en cada consulta y nunca pasa por la configuración, que
 queda registrada en el log. La cuota de Gemini es por proyecto de Google y se comparte con las noticias.
-Cualquier falla se informa con una excepción: quien llama la registra como incidencia crítica (I-040)."""
+Cualquier falla se informa con una excepción: quien llama la registra como incidencia crítica (I-040).
+
+Varias claves (decisión 107): se usan en el orden en que el dueño las cargó. Si Google rechaza una por cuota
+(429) o por credencial (401/403), esa clave queda en espera y la misma consulta sigue con la siguiente. Solo si
+ninguna responde se informa la falla. Otras fallas (tiempo agotado, respuesta inválida) no cambian de clave."""
 
 import json
 import time
@@ -17,20 +22,42 @@ class GeminiError(RuntimeError):
     pass
 
 
-def conexion():
-    """(clave, modelo) de la conexión central activa. Solo lectura."""
-    from .news import candidates, cipher
+def conexiones():
+    """[(id, número, clave, modelo)] de las conexiones de Gemini que no están en espera, en orden. Solo lectura."""
+    from .news import candidates, cipher, usable
     from .store import connect
     with connect().connect() as c:
-        filas = candidates(c)
-    if not filas:
-        raise GeminiError("No hay una conexión de IA activa en «Grafo de noticias»: la configura el dueño.")
-    if filas[0]["provider"] != "GEMINI":
-        raise GeminiError("La conexión de IA activa no es de Gemini.")
+        todas = [f for f in candidates(c) if f["provider"] == "GEMINI"]
+    if not todas:
+        raise GeminiError("No hay una conexión de Gemini activa: la configura el dueño en Parámetros › Inteligencia artificial.")
+    numero = {f["id"]: i + 1 for i, f in enumerate(todas)}
+    libres = usable(todas)
+    if not libres:
+        raise GeminiError("Gemini sin cuota (429): todas las claves están en espera de renovación.")
+    salida = []
+    for f in libres:
+        try:
+            salida.append((f["id"], numero[f["id"]], cipher().decrypt(f["secret"].encode()).decode(), f["model"]))
+        except Exception:  # noqa: BLE001, S112 - clave ilegible: se saltea sin mostrarla
+            continue
+    if not salida:
+        raise GeminiError("No se pudo leer ninguna clave de Gemini guardada.")
+    return salida
+
+
+def espera_segundos(r):
+    """Cuánto dejar descansar una clave sin cuota: lo que indica Google; si no, un minuto para el límite por
+    minuto y una hora en otro caso (el límite diario se renueva a la medianoche del Pacífico)."""
     try:
-        return cipher().decrypt(filas[0]["secret"].encode()).decode(), filas[0]["model"]
-    except Exception as e:  # clave ilegible: se informa sin mostrarla
-        raise GeminiError("No se pudo leer la clave de Gemini guardada.") from e
+        for d in (r.json().get("error") or {}).get("details") or []:
+            if d.get("retryDelay"):
+                return max(1, int(float(str(d["retryDelay"]).rstrip("s"))) + 1)
+            for v in d.get("violations") or []:
+                if "PerMinute" in (v.get("quotaId") or ""):
+                    return 60
+    except (ValueError, AttributeError, TypeError):
+        pass
+    return 3600
 
 
 def detalle_cuota(r):
@@ -53,8 +80,36 @@ def detalle_cuota(r):
     return texto + "."
 
 
+class _Rechazo(Exception):
+    """La clave fue rechazada por cuota o credencial: se prueba la siguiente."""
+
+    def __init__(self, texto, segundos, estado):
+        super().__init__(texto)
+        self.segundos, self.estado = segundos, estado
+
+
 def chat(config, sistema, usuario, esquema, *, post=requests.post, credenciales=None):
-    key, modelo = credenciales or conexion()
+    from .news import cool_down
+    claves = [(None, 1, *credenciales)] if credenciales else conexiones()
+    rechazos = []
+    for ident, numero, key, modelo in claves:
+        try:
+            contenido, meta = _consultar(config, sistema, usuario, esquema, post, key, modelo)
+        except _Rechazo as e:
+            if ident is not None:
+                cool_down(ident, e.segundos, e.estado, str(e))
+            rechazos.append(f"clave {numero}: {e}")
+            continue
+        if rechazos:
+            meta["cambio_de_clave"] = rechazos
+        meta["clave"] = numero
+        return contenido, meta
+    texto = rechazos[-1].split(": ", 1)[1] if len(rechazos) == 1 else "; ".join(rechazos)
+    prefijo = "" if texto.startswith("Gemini") else "Gemini sin cuota (429) en todas las claves: "
+    raise GeminiError(prefijo + texto)
+
+
+def _consultar(config, sistema, usuario, esquema, post, key, modelo):
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent"
     cuerpo = {"systemInstruction": {"parts": [{"text": sistema}]},
               "contents": [{"role": "user", "parts": [{"text": json.dumps(usuario, ensure_ascii=False)}]}],
@@ -78,9 +133,9 @@ def chat(config, sistema, usuario, esquema, *, post=requests.post, credenciales=
         cuerpo["systemInstruction"]["parts"][0]["text"] += "\nEsquema JSON de la respuesta:\n" + json.dumps(esquema)
         r = enviar()
     if r.status_code == 429:
-        raise GeminiError(detalle_cuota(r))
+        raise _Rechazo(detalle_cuota(r), espera_segundos(r), "quota")
     if r.status_code in (401, 403):
-        raise GeminiError(f"Gemini rechazó la clave ({r.status_code}).")
+        raise _Rechazo(f"Gemini rechazó la clave ({r.status_code}).", 3600, "credentials")
     if r.status_code != 200:
         raise GeminiError(f"Gemini respondió {r.status_code}.")
     try:

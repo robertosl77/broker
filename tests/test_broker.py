@@ -379,7 +379,7 @@ def test_virtual_clock_weekend_and_progress(api, db):
     current = api.get("/api/status").json()
     assert current["simulation"]["runId"] == run["id"]
     graph = current["agenda"][0]
-    assert graph["status"] == "warning" and graph["actual"] is None
+    assert graph["status"] == "pending" and graph["actual"] is None
     assert "sin configurar" in graph["detail"]
     assert current["news"]["graph"] is None
     assert current["agenda"][1]["status"] == "pending"
@@ -513,10 +513,13 @@ def test_single_news_provider_permissions_and_private_graph(
     assert api.post("/api/news/refresh").status_code == 403
     account = login(api)
     assert api.post("/api/news/connections", json=body).status_code == 200
-    assert api.post("/api/news/connections", json=body).status_code == 400
+    # decisión 107: el dueño puede cargar otra clave (antes, I-062, solo una)
+    assert api.post("/api/news/connections", json=body).status_code == 200
     with db.connect() as c:
         encrypted = c.scalars(sa.select(news_connections.c.secret)).all()
-        assert len(encrypted) == 1 and secret not in encrypted[0]
+        assert len(encrypted) == 2 and all(secret not in e for e in encrypted)
+    segunda = api.get("/api/news/connections").json()["connections"][1]
+    assert api.post("/api/news/connections/delete", json={"id": segunda["id"], "revision": segunda["revision"]}).status_code == 200
     calls = []
     progress_seen = []
     active_account = account

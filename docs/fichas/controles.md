@@ -45,12 +45,12 @@ El [orquestador I-050](orquestador.md) establece la autonomía de la agenda, la 
 
 Proponer una agenda independiente de los niveles de análisis, configurable por mercado e instrumento (acciones argentinas, CEDEAR y futuras acciones estadounidenses), con calendario, feriados, apertura, cierre y zona horaria propios. No asumir horarios iguales.
 
-- Por agenda: actualizar el grafo de noticias antes de la apertura (una hora antes como referencia), y luego según su frecuencia independiente. Coordinar mercados sin repetir innecesariamente consultas a Gemini.
+- Por agenda independiente de noticias (decisión 96): completar el histórico e incorporar novedades todos los días, incluso sin rueda, según el rango horario y frecuencia configurados. No vincular las consultas a la apertura ni repetir innecesariamente consultas a Gemini.
 - Por demanda: en la primera consulta de cada instrumento de la rueda, obtener de IOL la curva anual, normalizarla con los eventos corporativos verificados del grafo disponible y persistirla. Reutilizarla durante la rueda. Una empresa nueva activa exclusivamente su propio histórico. Mantener las excepciones por corrección de eventos corporativos de I-012.
 - Por intervalo: ejecutar el análisis intradiario durante la rueda según configuración.
 - Fuera de rueda: permitir calibración y revisión de decisiones, ejecuciones y resultados con los datos persistidos, por ejemplo a las 20 h.
 
-La preparación anticipada de todas las curvas de cartera y seguimiento es una alternativa si IOL lo permite; la primera consulta de la rueda es la pauta preferida a evaluar. Verificar si IOL entrega históricos fuera de horario; no asumir que desaparecen ni que están disponibles. Mantener orden noticias, históricos normalizados, nivel cuatro, niveles tres y dos (según coordinación pendiente). Quedan pendientes el disparador inicial del grafo, responsable y diseño de la agenda, horarios definitivos, manejo de fallos y disponibilidad real de IOL. No cambia la planilla vigente.
+La preparación anticipada de todas las curvas de cartera y seguimiento es una alternativa si IOL lo permite; la primera consulta de la rueda es la pauta preferida a evaluar. Verificar si IOL entrega históricos fuera de horario; no asumir que desaparecen ni que están disponibles. Mantener orden noticias, históricos normalizados, nivel cuatro, niveles tres y dos (según coordinación pendiente). La inicialización y agenda del grafo están definidas en la decisión 96; quedan pendientes la validación del calendario operativo y disponibilidad real de IOL. No cambia la planilla vigente.
 
 ## Ideas, dudas y prioridades
 

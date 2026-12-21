@@ -98,7 +98,7 @@ def test_resultado_neto_de_una_venta(db, acc):
     with db.begin() as c:
         c.execute(sim_runs.insert().values(id="r", account_id=acc, real_anchor=0, virtual_anchor=0))
         config = {**settings.values(c), "nivel3.comision_compra_pct": 1.0, "nivel3.comision_venta_pct": 1.0,
-                  "simulador.participacion_volumen_pct": 100}
+                  "nivel3.comision_venta_intradia_pct": 1.0, "simulador.participacion_volumen_pct": 100}
         precios, vol = [1000, 1000, 1200], [10, 10, 10]
         base = {"symbol": "AAA", "kind": "INMEDIATA", "limit_price": None, "qty": 2, "decision_id": None, "precio_referencia": 1000}
         sim.enviar(c, acc, "r", {**base, "side": "COMPRA", "lot_id": None, "stamp": "2026-12-18 10:30"}, config)
@@ -108,12 +108,20 @@ def test_resultado_neto_de_una_venta(db, acc):
         sim.procesar(c, acc, "r", "2026-12-18 10:40", {"AAA": (precios, vol)}, config)
         snap = {"assets": [{"symbol": "AAA", "prices": precios, "lots": []}]}
         v = panel_simulado.vista(c, "r", config, snap, [])
+        # decisión 104: un corte guardado sin ejecuciones las recupera, solo hasta ese corte
+        viejo = {"orders": [{k: x for k, x in o.items() if k != "fills"} for o in v["orders"]]}
+        antes = panel_simulado.completar_ejecuciones(c, "r", "2026-12-18 10:35", viejo)
+        assert [len(o["fills"]) for o in antes["orders"]] == [0, 1] or [len(o["fills"]) for o in antes["orders"]] == [1, 0]
+        viejo = {"orders": [{k: x for k, x in o.items() if k != "fills"} for o in v["orders"]]}
+        despues = panel_simulado.completar_ejecuciones(c, "r", "2026-12-18 10:40", viejo)
+        assert all(len(o["fills"]) == 1 for o in despues["orders"])
     venta = next(o for o in v["orders"] if o["side"] == "Venta")
     # compra 2 × 1000 + 20 de comisión; venta 2 × 1200 − 24 de comisión → neto 356
     assert venta["net"] == 356 and v["realized"] == 356 and v["fees"] == 44
     compra = next(o for o in v["orders"] if o["side"] == "Compra")
     assert compra["pair"] == venta["pair"] == 1  # C1 y V1: la venta es del lote de esa compra
     assert v["assets"][0]["lots"] == [] and venta["fill"] == "10:40"
+    assert venta["fills"] and venta["fills"][-1]["at"] == "10:40" and venta["fills"][-1]["qty"] >= 1  # decisión 104
     assert v["assets"][0]["realized"] == 356 and v["assets"][0]["openResult"] == 0  # resultado de la empresa
 
 

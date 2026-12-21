@@ -152,8 +152,42 @@ def test_ciclo_de_punta_a_punta_una_compra_por_corte_y_empresa(ctx, monkeypatch)
     assert all(d["accion"] == "COMPRAR" for d in out) and len(out) == len(simbolos)
     assert sorted(o["symbol"] for o in ordenes) == sorted(simbolos) and all(o["qty"] == 1 for o in ordenes)  # una por empresa
     assert len(ordenes2) >= len(ordenes)
-    # con la compra anterior ya ejecutada o pendiente, no se repite la compra del mismo instrumento pendiente
+    # decisión 106: la compra pendiente se revisa (acá el nivel 2 prevé lo mismo: se mantiene) y no se emite otra
     pendientes = {o["symbol"] for o in ordenes2 if o["state"] in ("PENDIENTE", "PARCIAL")}
     for d in out2:
         if d["instrumento"] in pendientes and d["intencion"] == "COMPRA":
-            assert d["accion"] == "ESPERAR" and d["vetos"][0]["codigo"] == "ORDEN_PENDIENTE"
+            assert d["accion"] == "MANTENER" and d["revision"]["id"] and not d.get("orden_id")
+
+
+def costos_venta(c):
+    import sqlalchemy as sa
+
+    from backend.store import sim_fills
+    return list(c.execute(sa.select(sim_fills.c.fee).where(sim_fills.c.side == "VENTA").order_by(sim_fills.c.id)).scalars())
+
+
+def test_venta_en_el_dia_usa_el_costo_intradiario_y_en_otra_rueda_el_comun(ctx):
+    """Decisión 102: IOL bonifica la venta en el día de lo comprado ese día; solo quedan los derechos estimados."""
+    with ctx.begin() as c:
+        config = cfg(c, **{"nivel3.comision_venta_intradia_pct": 0.1})
+        sim.enviar(c, "acc1", RUN, orden(kind="INMEDIATA", limite=None, qty=20), config)
+        procesar(c, 1, config)  # compra 20 a 1000, mismo día
+        lote = sim.resumen(c, RUN, config)["lotes"][0]
+        sim.enviar(c, "acc1", RUN, orden(side="VENTA", kind="INMEDIATA", limite=None, qty=10, i=1, lot_id=lote["id"]), config)
+        procesar(c, 2, config)  # venta 10 a 990 en el día: 0,1 % = 10 (no 99)
+        assert costos_venta(c) == [10]
+        siguiente = "2026-12-19 10:30"
+        sim.enviar(c, "acc1", RUN, {**orden(side="VENTA", kind="INMEDIATA", limite=None, qty=10, lot_id=lote["id"]),
+                                    "stamp": siguiente}, config)
+        sim.procesar(c, "acc1", RUN, "2026-12-19 10:35", {"AAA": (PRECIOS, VOLUMENES)}, config)
+        assert costos_venta(c) == [10, 100]  # otra rueda: 1 % común sobre 10 × 1000
+
+
+def test_programada_se_ejecuta_a_su_precio_limite_aunque_la_barra_baje_mas(ctx):
+    """Decisión 105: la orden esperaba en la punta; si el precio la atraviesa, se ejecuta a su límite."""
+    with ctx.begin() as c:
+        config = cfg(c)
+        sim.enviar(c, "acc1", RUN, orden(limite=995, qty=10, i=0), config)
+        procesar(c, 3, config)  # barras 2 (990) y 3 (980) cumplen
+        precios = [r.price for r in c.execute(sim.sim_fills.select())]
+        assert precios and set(precios) == {995}

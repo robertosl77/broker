@@ -9,13 +9,17 @@ Ejecución sobre la curva de barras de 5 minutos del escenario: una orden enviad
 desde la barra i+1 (no se ejecuta a precios ya vistos). Inmediata: al precio de la primera barra siguiente.
 Programada: cuando una barra cierra en el límite o mejor (compra <= límite, venta >= límite), a ese precio de
 barra. Que una barra toque el límite no garantiza ejecución completa: se ejecuta como máximo una parte del
-volumen de la barra (parámetro). No se rellenan barras faltantes."""
+volumen de la barra (parámetro). No se rellenan barras faltantes.
+
+Cancelación y reemplazo (I-029, decisión 106): el simulador confirma la cancelación en el acto. Las ejecuciones
+hasta el corte ya se aplicaron al empezarlo (`procesar`), así que lo que queda es el remanente real. Un
+reemplazo es una orden nueva por ese remanente, vinculada a la que cancela."""
 
 import sqlalchemy as sa
 
 from .. import central_log as log
 from ..simulation_inputs import indice_barra
-from ..store import sim_fills, sim_lots, sim_orders
+from ..store import sim_fills, sim_lots, sim_orders, sim_replacements
 
 PENDIENTES = ("PENDIENTE", "PARCIAL")
 
@@ -57,10 +61,39 @@ def cartera(c, run_id, symbol, config, mercado_abierto):
         libres = lot["qty_remaining"] - reservadas
         if libres > 0:
             lotes.append({"id": lot["id"], "cantidad": libres,
-                          "costo": round(lot["cost_remaining"] * libres / lot["qty_remaining"])})
+                          "costo": round(lot["cost_remaining"] * libres / lot["qty_remaining"]),
+                          "abierto": lot["opened_stamp"]})  # para el costo de venta intradiaria (decisión 102)
     return {"saldo_disponible": disponible, "lotes": lotes, "mercado_abierto": mercado_abierto,
-            "ordenes_pendientes": [{"id": o["id"], "lado": o["side"], "tipo": o["kind"], "cantidad": o["qty"] - o["filled_qty"],
-                                    "limite": o["limit_price"]} for o in pendientes(c, run_id, symbol)]}
+            "ordenes_pendientes": [_pendiente(c, o) for o in pendientes(c, run_id, symbol)]}
+
+
+def _pendiente(c, o):
+    """Una orden pendiente como la ve el nivel 3. Para revisarla (decisión 106) hace falta también lo que tiene
+    reservado: el saldo de una compra y el lote (con su costo) de una venta."""
+    restante = o["qty"] - o["filled_qty"]
+    fila = {"id": o["id"], "lado": o["side"], "tipo": o["kind"], "cantidad": restante, "limite": o["limit_price"],
+            "reservado": o["reserved"], "enviada": o["created_stamp"], "lote": None}
+    if o["side"] == "VENTA" and o["lot_id"] is not None:
+        lot = c.execute(sa.select(sim_lots).where(sim_lots.c.id == o["lot_id"])).mappings().first()
+        if lot and lot["qty_remaining"] > 0:
+            cant = min(restante, lot["qty_remaining"])
+            fila["lote"] = {"id": lot["id"], "cantidad": cant, "abierto": lot["opened_stamp"],
+                            "costo": round(lot["cost_remaining"] * cant / lot["qty_remaining"])}
+    return fila
+
+
+def cancelar(c, account_id, run_id, order_id, stamp, motivo):
+    """Cancela una orden pendiente y libera lo reservado. Devuelve la cantidad que quedaba sin ejecutar (0 si ya
+    no estaba pendiente: nada que cancelar ni que reemplazar)."""
+    order = c.execute(sa.select(sim_orders).where(sim_orders.c.id == order_id, sim_orders.c.run_id == run_id)).mappings().first()
+    if not order or order["state"] not in PENDIENTES:
+        return 0
+    restante = order["qty"] - order["filled_qty"]
+    c.execute(sim_orders.update().where(sim_orders.c.id == order_id).values(state="CANCELADA", reserved=0))
+    _evento(c, account_id, dict(order), stamp, "ORDEN", "CANCELADA",
+            f"Cancelada con {order['filled_qty']} de {order['qty']} ejecutadas: {motivo}",
+            {"orden": order_id, "ejecutada": order["filled_qty"], "cantidad": order["qty"], "remanente": restante})
+    return restante
 
 
 def enviar(c, account_id, run_id, orden, config):
@@ -76,7 +109,11 @@ def enviar(c, account_id, run_id, orden, config):
         limit_price=orden["limit_price"] if orden["kind"] == "PROGRAMADA" else None, qty=orden["qty"],
         filled_qty=0, reserved=reservado, state="PENDIENTE", lot_id=orden.get("lot_id"),
         decision_id=orden.get("decision_id"), created_stamp=orden["stamp"], created_index=idx, processed_index=idx))
-    return result.inserted_primary_key[0]
+    nueva = result.inserted_primary_key[0]
+    if orden.get("reemplaza"):
+        c.execute(sim_replacements.insert().values(run_id=run_id, order_id=nueva, replaces_id=orden["reemplaza"],
+                                                   stamp=orden["stamp"]))
+    return nueva
 
 
 def _evento(c, account_id, order, stamp, kind, result, reason, detail):
@@ -104,15 +141,30 @@ def procesar(c, account_id, run_id, stamp, asset_prices, config):
             if cantidad <= 0:
                 continue
             restante -= cantidad
+            if order["kind"] == "PROGRAMADA":
+                precio = order["limit_price"]  # la orden esperaba en la punta: se ejecuta a su límite (decisión 105)
             _ejecutar(c, account_id, run_id, order, stamp, i, cantidad, precio, config)
             order["filled_qty"] += cantidad
         c.execute(sim_orders.update().where(sim_orders.c.id == order["id"]).values(processed_index=max(order["processed_index"], hasta)))
 
 
+def _pct(c, order, stamp, config):
+    """Porcentaje de costo. La venta de un lote comprado en la misma rueda es intradiaria: IOL bonifica la
+    comisión (decisión 102). En la simulación un lote sale de una sola compra, así que la cantidad vendida
+    nunca supera la comprada. Sin costo intradiario definido rige el de venta común."""
+    if order["side"] == "COMPRA":
+        return config["nivel3.comision_compra_pct"]
+    intradia = config.get("nivel3.comision_venta_intradia_pct")
+    if order["lot_id"] is not None and intradia is not None:
+        abierto = c.execute(sa.select(sim_lots.c.opened_stamp).where(sim_lots.c.id == order["lot_id"])).scalar()
+        if abierto and abierto[:10] == stamp[:10]:
+            return intradia
+    return config["nivel3.comision_venta_pct"]
+
+
 def _ejecutar(c, account_id, run_id, order, stamp, bar, cantidad, precio, config):
     monto = precio * cantidad
-    pct = config["nivel3.comision_compra_pct"] if order["side"] == "COMPRA" else config["nivel3.comision_venta_pct"]
-    fee = _costo(monto, pct)
+    fee = _costo(monto, _pct(c, order, stamp, config))
     c.execute(sim_fills.insert().values(run_id=run_id, order_id=order["id"], stamp=stamp, bar=bar,
                                         side=order["side"], qty=cantidad, price=precio, fee=fee))
     llena = order["filled_qty"] + cantidad >= order["qty"]

@@ -154,7 +154,7 @@ def test_panel(tmp_path, monkeypatch):
                         "button", name="Línea de tiempo ", exact=False
                     ).click()
                     graph = page.get_by_role(
-                        "button", name="Grafo de noticias · Con incidencias"
+                        "button", name="Grafo de noticias · Pendiente"
                     )
                     graph.click()
                     page.get_by_text(

@@ -195,6 +195,7 @@ def precalcular(db, account_id, stamp, run_id=None):
     Solo lee la base. Devuelve {clave: (salida, motivo, código)} para `proyector.PRECALCULADAS`. Las ventas que
     surjan de ejecuciones del propio corte (no previstas acá) se interpretan en el momento, como antes."""
     from .nivel2 import proyector
+    from .nivel3 import decisor, noticias
     from .simulation_inputs import ZONA, datos_nivel1, decide
     from .store import sim_lots, sim_orders
     with db.connect() as c:
@@ -223,6 +224,9 @@ def precalcular(db, account_id, stamp, run_id=None):
             solicitud = {"intencion": intencion, "horizonte": "INTRADIA", "corte": corte,
                          "instrumento": {"simbolo": asset["symbol"], "moneda": "ARS"}, "datos": datos,
                          "estrategia": estrategia}
+            if decisor.usa_noticias(config):  # mismo subgrafo que usará el corte (decisión 100)
+                with db.connect() as c:
+                    solicitud["noticias"], _ = noticias.preparar(c, account_id, asset["symbol"], corte, config)
             cache[proyector.clave(solicitud)] = proyector.calcular(solicitud, config)
             if config.get("nivel3.proponente") in MOTORES_IA and run_id:
                 _precalcular_nivel3(db, cache, solicitud, config, estrategia, stamp, run_id)
@@ -242,12 +246,17 @@ def _precalcular_nivel3(db, cache, solicitud, config, estrategia, stamp, run_id)
     simbolo, intencion = solicitud["instrumento"]["simbolo"], solicitud["intencion"]
     with db.connect() as c:
         cartera = simulado.cartera(c, run_id, simbolo, config, mercado_abierto(stamp))
-    if intencion == "VENTA" and not cartera["lotes"]:
-        return  # el lote saldría de una compra que se ejecute en el corte: se decide en el momento
-    entrada = decisor.entrada_proponente(intencion, solicitud["instrumento"], solicitud["corte"], solicitud["datos"],
-                                         salida, cartera, estrategia, config)
-    propuesta, error = decisor.proponer(config["nivel3.proponente"], entrada)
-    cache[decisor.clave(simbolo, intencion, solicitud["corte"])] = (decisor.firma(cartera), propuesta, error)
+    lado = "COMPRA" if intencion == "COMPRA" else "VENTA"
+    # decisión 106: cada orden pendiente de ese lado se revisa con su propia consulta, igual que en el corte
+    revisiones = [o for o in cartera["ordenes_pendientes"] if o["lado"] == lado]
+    nueva = bool(cartera["lotes"]) if intencion == "VENTA" else not revisiones
+    # una venta nueva sin lotes libres saldría de una compra que se ejecute en el corte: se decide en el momento
+    for revision in revisiones + ([None] if nueva else []):
+        entrada = decisor.entrada_proponente(intencion, solicitud["instrumento"], solicitud["corte"], solicitud["datos"],
+                                             salida, cartera, estrategia, config, revision)
+        propuesta, error = decisor.proponer(config["nivel3.proponente"], entrada)
+        rid = revision["id"] if revision else None
+        cache[decisor.clave(simbolo, intencion, solicitud["corte"], rid)] = (decisor.firma(cartera, revision), propuesta, error)
 
 
 def cortes_omitidos(previo, stamp):

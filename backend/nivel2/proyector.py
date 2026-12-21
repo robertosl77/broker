@@ -43,7 +43,8 @@ def calcular(solicitud, config, nombre=None):
                           "ultimo": (solicitud["datos"] or {}).get("ultimo"), "tecnicas": validas,
                           "instrucciones": (estrategia.get("nivel_2") or {}).get("instrucciones_ollama"),
                           "reglas": [r.get("descripcion") for r in (estrategia.get("nivel_2") or {}).get("reglas") or []],
-                          "datos": solicitud["datos"], "config": config})
+                          "datos": solicitud["datos"], "config": config,
+                          "noticias": solicitud.get("noticias")})
         return salida, contrato.validar_salida(salida, solicitud), "SALIDA_INVALIDA"
     except Exception as e:  # el intérprete falló: es crítico, no se reutiliza una proyección anterior
         return None, f"{type(e).__name__}: {e}", "INTERPRETE_FALLO"
@@ -67,6 +68,8 @@ def proyectar(c, account_id, solicitud, *, day, mode, interprete=None):
     base = _base(solicitud, nombre, version, (ident, ver))
     previa = (PRECALCULADAS.get() or {}).get(clave(solicitud)) if not interprete else None
     salida, motivo, codigo = previa if previa else calcular(solicitud, config, nombre)
+    if solicitud.get("noticias_ref"):
+        base["noticias"] = solicitud["noticias_ref"]
     if motivo:
         respuesta = {**base, "estado": "ERROR", "motivo": motivo, "insumos": insumos, "escenarios": []}
     else:
@@ -79,7 +82,8 @@ def proyectar(c, account_id, solicitud, *, day, mode, interprete=None):
     rid = log.record(c, account_id, kind=log.RESULTADO, result=respuesta["estado"], reason=respuesta["motivo"],
                      detail={"intencion": base["intencion"], "horizonte": base["horizonte"],
                              "interprete": base["interprete"], "insumos": insumos,
-                             "escenarios": respuesta["escenarios"], "ollama": respuesta.get("ollama")}, **common)
+                             "escenarios": respuesta["escenarios"], "ollama": respuesta.get("ollama"),
+                             "noticias": base.get("noticias")}, **common)
     respuesta["registro_id"] = rid
     if motivo:
         incidencia = log.record(c, account_id, kind=log.INCIDENCIA, result="ERROR", code=codigo, reason=motivo,

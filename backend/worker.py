@@ -136,7 +136,7 @@ def run():
                     if account_id not in jobs or jobs[account_id].done():
                         if account_id in jobs:
                             jobs[account_id].result()
-                        jobs[account_id] = pool.submit(run_due, db, account_id, now)
+                        jobs[account_id] = pool.submit(run_due, db, account_id)
                 except Exception as exc:  # noqa: BLE001 - aislamos fallos de una cuenta
                     logger.error(
                         "Ciclo de cuenta interrumpido (%s)", type(exc).__name__

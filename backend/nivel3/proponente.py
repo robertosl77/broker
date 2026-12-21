@@ -12,7 +12,10 @@ precio ya está ahí) y no cuando el precio está arriba de él.
 
 entrada: {intencion, ultimo, proyeccion, lotes, salida_prevista, cartera, config, estrategia, datos, corte,
           instrumento}
-salida:  {evaluable, motivo, accion, modalidad, precio, cantidad, lote, [fundamentos], [ollama]}"""
+salida:  {evaluable, motivo, accion, modalidad, precio, cantidad, lote, [fundamentos], [ollama]}
+
+Revisión de una orden pendiente (I-029, decisión 106): con `entrada["revision"]` (la orden pendiente de esa
+intención) la acción es MANTENER, MODIFICAR (nuevo precio o modalidad, por el remanente) o CANCELAR."""
 
 NOMBRE_PRUEBA, VERSION_PRUEBA = "prueba", "2"
 NOMBRE_OLLAMA, VERSION_OLLAMA = "ollama", "1"
@@ -44,6 +47,8 @@ def _esperar(motivo):
 
 
 def prueba(entrada):
+    if entrada.get("revision"):
+        return revisar_prueba(entrada)
     escenario = principal(entrada["proyeccion"])
     precio = entrada["ultimo"]
     if escenario is None or escenario["objetivo_precio"] is None or precio is None:
@@ -70,6 +75,37 @@ def prueba(entrada):
     return {"evaluable": True, "accion": "VENDER", "modalidad": "PROGRAMADA", "precio": objetivo,
             "cantidad": lote["cantidad"], "lote": lote["id"],
             "motivo": f"Venta programada en el máximo previsto {pesos(objetivo)} (hoy {pesos(precio)})."}
+
+
+def entrada_revision(entrada):
+    """La entrada de una propuesta nueva equivalente a la orden en revisión: una venta solo mira el lote de esa
+    orden; una compra, lo mismo que una compra nueva (sin la orden pendiente, que es la que se revisa)."""
+    orden = entrada["revision"]
+    cartera = dict(entrada.get("cartera") or {})
+    cartera["ordenes_pendientes"] = [o for o in cartera.get("ordenes_pendientes") or [] if o.get("id") != orden["id"]]
+    lotes = [orden["lote"]] if orden["lado"] == "VENTA" and orden.get("lote") else entrada.get("lotes") or []
+    return {**entrada, "revision": None, "cartera": cartera, "lotes": lotes}
+
+
+def revisar_prueba(entrada):
+    """Proponente de prueba en revisión: lo que propondría hoy, comparado con la orden que espera."""
+    orden = entrada["revision"]
+    nueva = prueba(entrada_revision(entrada))
+    if not nueva.get("evaluable"):
+        return nueva
+    if nueva["accion"] == "ESPERAR":
+        return {**_revision("CANCELAR"), "motivo": "Ya no conviene: " + nueva["motivo"]}
+    if nueva["modalidad"] == orden["tipo"] == "INMEDIATA" or (
+            nueva["modalidad"] == orden["tipo"] == "PROGRAMADA" and nueva["precio"] == orden["limite"]):
+        return {**_revision("MANTENER"), "motivo": "Se mantiene la orden: el nivel 2 sigue previendo ese precio."}
+    return {**nueva, "accion": "MODIFICAR", "cantidad": min(nueva["cantidad"], orden["cantidad"]),
+            "lote": (orden.get("lote") or {}).get("id"),
+            "motivo": f"Se cambia la orden{' de ' + pesos(orden['limite']) if orden['limite'] else ''} a {pesos(nueva['precio'])}"
+                      f"{' (inmediata)' if nueva['modalidad'] == 'INMEDIATA' else ''}: " + nueva["motivo"]}
+
+
+def _revision(accion):
+    return {"evaluable": True, "accion": accion, "modalidad": None, "precio": None, "cantidad": 0, "lote": None}
 
 
 # ---------------------------------------------------------------------------------------------------------
@@ -112,6 +148,27 @@ Reglas obligatorias:
 Respondé SOLO el objeto JSON pedido."""
 
 
+ESQUEMA_REVISION = {**ESQUEMA, "properties": {**ESQUEMA["properties"],
+                                              "accion": {"type": "string", "enum": ["MANTENER", "MODIFICAR", "CANCELAR"]}}}
+
+SISTEMA_REVISION = """Sos el motor de decisiones (nivel 3) de Broker, un sistema de operación intradiaria de acciones
+argentinas. Hay una orden PENDIENTE de esta empresa enviada en un corte anterior (orden_pendiente). Con la
+proyección nueva del nivel 2 decidís qué hacer con ella en este corte. Python controla después costos, saldo,
+cantidades y límites, y puede vetar.
+Reglas obligatorias:
+- Todos los precios están en PESOS con hasta dos decimales, en la misma escala que el último precio.
+- MANTENER: la orden sigue siendo conveniente a su precio. Va con modalidad null, precio null, cantidad 0, lote null.
+- MODIFICAR: la proyección nueva justifica otro precio límite o pasar a inmediata. Indicá modalidad, precio y
+  cantidad (como máximo la cantidad pendiente: nunca más). Compra: precio en minimo_previsto (INMEDIATA al último
+  precio si ya está en ese mínimo o por debajo). Venta: precio en maximo_previsto (INMEDIATA si ya llegó).
+- CANCELAR: la oportunidad ya no existe (compra: el recorrido ya no sube después del mínimo; venta: la
+  proyección se invalidó). Va con modalidad null, precio null, cantidad 0, lote null.
+- No cambies el precio por diferencias insignificantes: si el precio nuevo es prácticamente el mismo, MANTENER.
+- Usá solo la proyección y los datos recibidos. No inventes indicadores, precios ni horarios.
+- motivo: una o dos frases cortas en castellano simple, con los precios en pesos. fundamentos: lo que usaste.
+Respondé SOLO el objeto JSON pedido."""
+
+
 def _pesos_num(x):
     return None if x is None else x / 100
 
@@ -141,6 +198,15 @@ def _consulta(entrada):
                                 "limite": _pesos_num(o.get("limite"))} for o in cartera.get("ordenes_pendientes") or []],
         # decisión 89: ni saldo, ni costos, ni límites de cantidad: son controles de dinero de Python, no de la IA
     }
+
+
+def _consulta_revision(entrada):
+    """La orden en revisión sin datos de dinero (decisión 89): lado, tipo, cantidad pendiente, límite y hora."""
+    orden = entrada["revision"]
+    consulta = _consulta(entrada_revision(entrada))
+    consulta["orden_pendiente"] = {"lado": orden["lado"], "tipo": orden["tipo"], "cantidad_pendiente": orden["cantidad"],
+                                   "limite": _pesos_num(orden.get("limite")), "enviada": orden.get("enviada")}
+    return consulta
 
 
 def _sistema(estrategia):
@@ -193,6 +259,25 @@ def validar(salida, entrada):
             "lote": lote, "motivo": motivo, "fundamentos": fundamentos}
 
 
+def validar_revision(salida, entrada):
+    """MANTENER y CANCELAR no llevan orden; MODIFICAR se valida como una propuesta nueva por el remanente."""
+    if not isinstance(salida, dict):
+        raise TypeError("El modelo no devolvió un objeto.")
+    accion = salida.get("accion")
+    if accion not in ("MANTENER", "MODIFICAR", "CANCELAR"):
+        raise ValueError(f"Acción {accion!r} no admitida al revisar una orden pendiente.")
+    motivo = str(salida.get("motivo") or "").strip() or "Sin motivo informado por el modelo."
+    fundamentos = [str(f) for f in salida.get("fundamentos") or []][:5]
+    if accion != "MODIFICAR":
+        return {**_revision(accion), "motivo": motivo, "fundamentos": fundamentos}
+    orden = entrada["revision"]
+    base = entrada_revision(entrada)
+    if orden["lado"] == "VENTA" and orden.get("lote"):
+        salida = {**salida, "lote": orden["lote"]["id"]}
+    nueva = validar({**salida, "accion": "COMPRAR" if orden["lado"] == "COMPRA" else "VENDER"}, base)
+    return {**nueva, "accion": "MODIFICAR", "cantidad": min(nueva["cantidad"], orden["cantidad"])}
+
+
 def ollama(entrada, *, chat=None):
     from .. import ollama_cliente
     chat = chat or ollama_cliente.chat
@@ -200,6 +285,10 @@ def ollama(entrada, *, chat=None):
     if escenario is None or escenario.get("objetivo_precio") is None or entrada["ultimo"] is None:
         # no se le pregunta al modelo: el nivel 3 no inventa lo que el nivel 2 no entregó
         return {"evaluable": False, "motivo": "El nivel 2 no entregó un objetivo de precio; no hay con qué evaluar la entrada o la salida."}
+    if entrada.get("revision"):
+        sistema = SISTEMA_REVISION + _sistema(entrada.get("estrategia"))[len(SISTEMA):]
+        salida, meta = chat(entrada["config"], sistema, _consulta_revision(entrada), ESQUEMA_REVISION)
+        return {**validar_revision(salida, entrada), "ollama": meta}
     salida, meta = chat(entrada["config"], _sistema(entrada.get("estrategia")), _consulta(entrada), ESQUEMA)
     return {**validar(salida, entrada), "ollama": meta}
 
