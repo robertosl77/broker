@@ -37,7 +37,13 @@ Para un instrumento, una intención (COMPRA o VENTA) y un corte: pide las técni
 Qué recibe el modelo: técnicas válidas del nivel 1, las últimas 36 barras de 5 minutos y las reglas de nivel 2 de la estrategia vigente. Qué devuelve: el mismo contrato que el intérprete de prueba, revisado por el validador de Python. Pruebas: `tests/test_ollama.py` (sin un Ollama real).
 
 ## Con Gemini (decisión 90)
-1. Verificar que el dueño tenga una conexión de Gemini activa en «Grafo de noticias».
+1. Verificar que el dueño tenga una conexión de Gemini activa en Parámetros › Sistema › Inteligencia artificial.
 2. En **Parámetros › Inteligencia artificial**, poner **Intérprete del nivel 2** = `gemini` (y, si se quiere, **Quién propone en el nivel 3** = `gemini`).
 3. Iniciar una rueda simulada. Las mismas instrucciones, esquema y validaciones que con Ollama; en la prueba del 20/12 cada consulta tardó unos 2,5 s (Ollama, unos 29 s en la PC).
 4. Si la cuota se agota (429), la clave es rechazada o no hay internet, el corte se interrumpe con una incidencia crítica. Para volver atrás, elegir `ollama` o `prueba`.
+
+## Noticias (decisión 100)
+
+Con `ollama` o `gemini`, la consulta incluye el campo `noticias`: el subgrafo de la empresa al corte, armado por Python sin consultar a ninguna IA (ver [noticias](noticias.md#consulta-para-los-niveles-2-y-3)). Las instrucciones piden tratarlas como evidencia, distinguir hechos de rumores y estimaciones, no convertir un impacto indirecto en causa confirmada y citar por id la noticia que influya. La versión del grafo, su huella y la cobertura quedan en el registro del nivel 2 y en la decisión.
+
+Cómo probar: con el grafo cargado y el intérprete en Gemini u Ollama, iniciar una simulación, esperar el primer corte con decisiones y tocar su línea en el gráfico de una empresa. Debe aparecer «Noticias consideradas: N hechos» (o «Sin noticias de la empresa en el grafo»).

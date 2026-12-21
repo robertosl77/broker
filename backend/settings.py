@@ -16,29 +16,37 @@ from .store import settings as table
 # clave, texto, unidad, tipo, valor inicial, ayuda
 DEFINITIONS = [
     ("nivel3.cantidad_maxima_compra", "Cantidad máxima por compra", "unidades", "int", 1,
-     "Valor inicial acordado: una unidad por operación (corte y empresa), no por día. Python ajusta lo propuesto a este máximo."),
+     "Cuántas acciones compra Broker como máximo en cada operación (por corte y empresa)."),
     ("nivel3.comision_compra_pct", "Costo de compra", "% del monto", "float", 0.6655,
-     "ESTIMADO, a verificar con IOL: comisión Gold 0,5 % + derechos de mercado 0,05 %, más IVA 21 % (coincide con la tabla aportada por el titular, decisión 72)."),
+     "Tarifa de IOL para acciones y CEDEARs: comisión 0,5 % + derechos de mercado 0,05 %, ambos más IVA. ESTIMADO solo en el tramo: se supone Gold (operado el mes anterior hasta $7,5 M); Platinum sería 0,4235 % y Black 0,1815 %."),
     ("nivel3.comision_venta_pct", "Costo de venta", "% del monto", "float", 0.6655,
-     "ESTIMADO, a verificar con IOL: igual que la compra. No modela la bonificación intradiaria de IOL (0 %) para la venta en el día de lo comprado ese día: pendiente de validación (decisión 72)."),
-    ("nivel3.ganancia_minima_compra", "Ganancia neta mínima para comprar", "centavos por acción", "int", 5000,
-     "ESTIMADO: 50 pesos por acción, valor declarado por el titular (decisiones 70 y 87). Una compra se veta si la ganancia esperada, ya descontados los costos de compra y venta, no es positiva o no llega a este mínimo por acción. Con 0 alcanza con que sea positiva. Si la estrategia declara su propio delta, rige el mayor."),
+     "Igual que la compra. Se usa al vender acciones compradas en una rueda anterior."),
+    ("nivel3.comision_venta_intradia_pct", "Costo de venta en el día", "% del monto", "float", 0.0605,
+     "Vender en el día lo comprado ese mismo día: IOL bonifica la comisión. ESTIMADO: se supone que los derechos de mercado se pagan igual (0,05 % + IVA). Con 0 se supone todo bonificado."),
+    ("nivel3.ganancia_minima_operacion", "Ganancia mínima por operación", "centavos por acción", "int", 5000,
+     "Lo mínimo que te tiene que quedar por acción en cada compra-venta, ya descontadas las comisiones. Broker no vende por debajo de esto."),
     ("nivel3.horizonte_intradia", "Operar en el horizonte intradiario", "sí / no", "bool", True,
-     "Inicialmente es el único horizonte habilitado para operar; los demás están deshabilitados."),
+     "Comprar y vender dentro del mismo día. Por ahora es el único horizonte disponible."),
     ("simulador.capital_inicial", "Capital inicial de la simulación", "centavos", "int", 10_000_000,
-     "Saldo con el que arranca cada rueda simulada: 100.000 pesos, confirmado por el titular (decisión 74)."),
+     "Saldo con el que arranca cada rueda simulada."),
     ("simulador.participacion_volumen_pct", "Parte del volumen de una barra que se puede ejecutar", "% del volumen", "float", 10,
      "ESTIMADO. Limita cuánto de una orden se ejecuta en cada barra de 5 minutos; con una unidad por orden casi nunca hay ejecución parcial."),
     ("nivel4.espera_apertura_min", "Espera tras la apertura antes de decidir", "minutos", "int", 10,
      "ESTIMADO (decisión 79). Al abrir el mercado no hay historia del día: hasta que pase este tiempo los cortes solo observan. Con 10 minutos el primer corte con decisiones es el de las 10:40."),
     # Noticias (decisión 81): antes se configuraban dentro del grafo de noticias
     ("noticias.frecuencia_incremental_min", "Frecuencia de la actualización incremental", "minutos", "range:5:1440", 60,
-     "Cada cuánto se planifica la búsqueda de noticias nuevas, con la bolsa activa y en días hábiles (entre 5 y 1440)."),
+     "Cada cuánto se buscan noticias nuevas, una vez terminado el histórico y dentro del horario configurado (todos los días; entre 5 y 1440)."),
+    ("noticias.hora_inicio_incremental", "Desde", "hora ART", "time", "09:30",
+     "Inicio diario de la actualización incremental según el reloj simulado o real seleccionado, incluidos fines de semana y feriados. Si ambas horas son iguales, funciona las 24 horas."),
+    ("noticias.hora_fin_incremental", "Hasta", "hora ART", "time", "16:30",
+     "Fin diario de la actualización incremental según el reloj seleccionado (no inicia consultas nuevas a partir de esta hora). Si es anterior al inicio, el rango atraviesa la medianoche."),
     ("noticias.si_faltan", "Si faltan noticias del día anterior", "preguntar / esperar / operar", "choice:preguntar|esperar|operar", "preguntar",
      "«preguntar»: Broker no opera y te pide confirmar cada jornada (I-040). «esperar»: no opera hasta que termine la carga, sin preguntar. «operar»: opera con las noticias disponibles, sin preguntar."),
+    ("noticias.elementos_por_empresa", "Noticias por empresa en cada análisis", "elementos del grafo", "range:5:60", 25,
+     "ESTIMADO (decisión 100). Cuántos elementos del grafo de noticias (hechos, sectores y entidades relacionadas) recibe la IA por empresa y corte: primero lo más cercano a la empresa. No borra conocimiento: el resto se informa como omitido. Más elementos, consultas más largas."),
     # Ollama (decisión 75, #55): dirección y modelo configurables para pasar de la PC a la VM sin tocar código
     ("nivel2.interprete", "Intérprete del nivel 2", "prueba / ollama / gemini", "choice:prueba|ollama|gemini", "prueba",
-     "Motor que proyecta el precio. «gemini»: la conexión del Grafo de noticias; «ollama»: modelo local; «prueba»: sin IA (no estima objetivos). Si el motor falla, el corte se interrumpe (I-040)."),
+     "Motor que proyecta el precio. «gemini»: la conexión de IA de abajo (la misma de las noticias); «ollama»: modelo local; «prueba»: sin IA (no estima objetivos). Si el motor falla, el corte se interrumpe (I-040)."),
     ("nivel3.proponente", "Quién propone en el nivel 3", "prueba / ollama / gemini", "choice:prueba|ollama|gemini", "prueba",
      "Motor que propone comprar, vender o esperar. Mismas opciones que el nivel 2; Python siempre controla y puede vetar. Si el motor falla, el corte se interrumpe (I-040)."),
     ("ollama.url", "Dirección de Ollama", "URL", "url", "http://127.0.0.1:11434",
@@ -53,7 +61,7 @@ DEFINITIONS = [
 BY_KEY = {d[0]: d for d in DEFINITIONS}
 # decisión 78: lo que cada usuario decide para su operación. El resto es del sistema: solo el dueño
 # (administrador) lo ve y lo cambia, y rige para todos.
-USUARIO = ("nivel3.cantidad_maxima_compra", "nivel3.horizonte_intradia", "nivel3.ganancia_minima_compra", "simulador.capital_inicial", "noticias.si_faltan")
+USUARIO = ("nivel3.cantidad_maxima_compra", "nivel3.horizonte_intradia", "nivel3.ganancia_minima_operacion", "simulador.capital_inicial", "noticias.si_faltan")
 
 
 def scope(key):
@@ -61,6 +69,10 @@ def scope(key):
 
 
 def _coerce(kind, value):
+    if kind == "time":
+        if not isinstance(value, str) or not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", value):
+            raise ValueError("Se esperaba una hora válida en formato HH:MM (00:00 a 23:59).")
+        return value
     if value is None:
         return None
     if kind == "bool":
@@ -113,9 +125,14 @@ def get(c, key, account_id=None):
 def state(c, account_id=None, admin=False):
     """Lo que ve cada uno: el dueño, todo; un usuario común, solo sus preferencias."""
     current = values(c, account_id)
+    # decisión 103: un valor guardado desde la pantalla ya es del usuario; deja de mostrarse como estimado
+    guardados = set(c.scalars(sa.select(table.c.key)))
+    if account_id:
+        guardados |= {k for k in c.scalars(sa.select(account_settings.c.key).where(
+            account_settings.c.account_id == account_id)) if k in USUARIO}
     return [{"key": k, "label": label, "unit": unit, "type": kind, "value": current[k], "scope": scope(k),
-             "default": default, "help": help_} for k, label, unit, kind, default, help_ in DEFINITIONS
-            if admin or scope(k) == "usuario"]
+             "default": default, "help": help_, "confirmed": k in guardados}
+            for k, label, unit, kind, default, help_ in DEFINITIONS if admin or scope(k) == "usuario"]
 
 
 def save(db, account, key, value, is_admin):

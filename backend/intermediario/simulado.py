@@ -57,7 +57,8 @@ def cartera(c, run_id, symbol, config, mercado_abierto):
         libres = lot["qty_remaining"] - reservadas
         if libres > 0:
             lotes.append({"id": lot["id"], "cantidad": libres,
-                          "costo": round(lot["cost_remaining"] * libres / lot["qty_remaining"])})
+                          "costo": round(lot["cost_remaining"] * libres / lot["qty_remaining"]),
+                          "abierto": lot["opened_stamp"]})  # para el costo de venta intradiaria (decisión 102)
     return {"saldo_disponible": disponible, "lotes": lotes, "mercado_abierto": mercado_abierto,
             "ordenes_pendientes": [{"id": o["id"], "lado": o["side"], "tipo": o["kind"], "cantidad": o["qty"] - o["filled_qty"],
                                     "limite": o["limit_price"]} for o in pendientes(c, run_id, symbol)]}
@@ -104,15 +105,30 @@ def procesar(c, account_id, run_id, stamp, asset_prices, config):
             if cantidad <= 0:
                 continue
             restante -= cantidad
+            if order["kind"] == "PROGRAMADA":
+                precio = order["limit_price"]  # la orden esperaba en la punta: se ejecuta a su límite (decisión 105)
             _ejecutar(c, account_id, run_id, order, stamp, i, cantidad, precio, config)
             order["filled_qty"] += cantidad
         c.execute(sim_orders.update().where(sim_orders.c.id == order["id"]).values(processed_index=max(order["processed_index"], hasta)))
 
 
+def _pct(c, order, stamp, config):
+    """Porcentaje de costo. La venta de un lote comprado en la misma rueda es intradiaria: IOL bonifica la
+    comisión (decisión 102). En la simulación un lote sale de una sola compra, así que la cantidad vendida
+    nunca supera la comprada. Sin costo intradiario definido rige el de venta común."""
+    if order["side"] == "COMPRA":
+        return config["nivel3.comision_compra_pct"]
+    intradia = config.get("nivel3.comision_venta_intradia_pct")
+    if order["lot_id"] is not None and intradia is not None:
+        abierto = c.execute(sa.select(sim_lots.c.opened_stamp).where(sim_lots.c.id == order["lot_id"])).scalar()
+        if abierto and abierto[:10] == stamp[:10]:
+            return intradia
+    return config["nivel3.comision_venta_pct"]
+
+
 def _ejecutar(c, account_id, run_id, order, stamp, bar, cantidad, precio, config):
     monto = precio * cantidad
-    pct = config["nivel3.comision_compra_pct"] if order["side"] == "COMPRA" else config["nivel3.comision_venta_pct"]
-    fee = _costo(monto, pct)
+    fee = _costo(monto, _pct(c, order, stamp, config))
     c.execute(sim_fills.insert().values(run_id=run_id, order_id=order["id"], stamp=stamp, bar=bar,
                                         side=order["side"], qty=cantidad, price=precio, fee=fee))
     llena = order["filled_qty"] + cantidad >= order["qty"]

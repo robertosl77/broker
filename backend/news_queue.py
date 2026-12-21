@@ -166,7 +166,7 @@ def coverage_gaps(c, account, kind, key, start, end):
     return gaps
 
 
-def research_progress(c, account, scopes=None):
+def research_progress(c, account, scopes=None, lease_cutoff=None):
     """Avance sobre tareas planificadas, separado por flujo y ámbito."""
     query = tasks.select().where(tasks.c.account_id == account)
     if scopes is not None:
@@ -192,6 +192,10 @@ def research_progress(c, account, scopes=None):
         status = "completed" if completed else (
             row["status"] if row["status"] in ("pending", "running", "failed")
             else "pending")
+        # Un proceso que cayó no sigue apareciendo como consulta activa en el panel.
+        if status == "running" and lease_cutoff is not None and (
+                row["claimed_at"] is None or row["claimed_at"] <= lease_cutoff):
+            status = "pending"
         for bucket in (totals[flow], group):
             bucket["planned"] += 1
             bucket[status] += 1

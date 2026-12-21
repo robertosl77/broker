@@ -23,6 +23,7 @@ type Order = {
   side: string;
   lot: string;
   fill: string | null;
+  fills?: {bar:number; at:string; price:number; qty:number}[];  // ejecuciones simuladas, también parciales (decisión 104)
   target: number | null;  // null: compra inmediata todavía sin ejecutar (no tiene precio objetivo)
   reason: string;
   net: number | null;
@@ -49,6 +50,7 @@ type Decision = {
   momento?: string | null;  // cuándo estima el nivel 2 que se alcanza el valor
   incertidumbre?: string | null;
   fundamentos?: string[] | null;
+  noticias?: {hechos: number; cobertura: string; version: number | null} | null;  // decisión 100
   stamp?: string;
 };
 type CutSummary = { resultado: string; evaluadas: number; por_tipo: Record<string, number>; ordenes_enviadas: number; omitidos?: string[] };
@@ -100,9 +102,10 @@ type ResearchFlow = {planned:number; completed:number; remaining:number; percent
 type ResearchScope = ResearchFlow & {scopeKind:string; scopeKey:string; flow:string};
 type StartupGap = {scopeKind:string; scopeKey:string; start:number; end:number};
 type NewsStartup = {status:string; sessionDay:string; authorized:boolean; requiresConfirmation:boolean; decision:string|null; manualPaused:boolean; newsGateOpen:boolean; missing:StartupGap[]; policy?:"preguntar"|"esperar"|"operar"};
-type NewsSchedule = {incrementalMinutes:number; minMinutes:number; maxMinutes:number; agenda:boolean; agendaWindow:string; nextPlanning:number|null; nextExecution:number|null; reason:string|null};
-type NewsState = {schedule?:NewsSchedule; startup?:NewsStartup; research?:{flows:Record<string,ResearchFlow>; scopes?:ResearchScope[]};progress?:NewsProgress|null; canManage:boolean;configured:boolean; graph:NewsGraph|null; status:string; detail:string};
+type NewsSchedule = {clock:"simulation"|"real";clockAt:number;incrementalMinutes:number; minMinutes:number; maxMinutes:number; agenda:boolean; agendaWindow:string; nextExecution:number|null; reason:string|null};
+type NewsState = {activity?:{status:string;detail:string};schedule?:NewsSchedule; startup?:NewsStartup; research?:{flows:Record<string,ResearchFlow>; scopes?:ResearchScope[]};progress?:NewsProgress|null; canManage:boolean;configured:boolean; graph:NewsGraph|null; status:string; detail:string};
 type Status = {
+  mode:"simulation"|"real";
   realEpoch:number;
   realAgenda:AgendaStep[];
   news:NewsState;
@@ -223,6 +226,22 @@ function Login({ refresh }: { refresh: () => void }) {
     <div ref={ref}/><p role="status">{message}</p>
   </div></div>;
 }
+// decisión 104: qué significa cada ícono de operación, en un solo lugar para todas las empresas
+function IconLegend() {
+  const ej = (side:string, kind:string, state:string, fill:string|null): Order => ({symbol:"", at:"", side, kind, lot:"", fill, target:null, reason:"", net:null, state, pair:1});
+  return <details className="icon-legend">
+    <summary title="Qué significa cada ícono">ⓘ Íconos</summary>
+    <div className="icon-legend-body" role="note">
+      <div><Marker o={ej("Compra","Inmediata","EJECUTADA","x")}/> Compra inmediata (redonda)</div>
+      <div><Marker o={ej("Compra","Programada","EJECUTADA","x")}/> Compra programada (cuadrada)</div>
+      <div><Marker o={ej("Venta","Programada","EJECUTADA","x")}/> Venta (azul); el número es el lote</div>
+      <div><Marker o={ej("Compra","Programada","PENDIENTE",null)}/> Enviada, todavía sin ejecutar (borde); al ejecutarse se rellena</div>
+      <div><Marker o={ej("Compra","Programada","VENCIDA",null)}/> Vencida sin ejecutar (tachada)</div>
+      <div><svg width="34" height="16" className="fill-link buy"><polyline fill="none" points="4,1 4,12 26,12"/><circle cx="28" cy="12" r="3.5"/></svg> Línea en ángulo: de la marca (corte en que se envió) al punto donde se ejecutó, a su precio y su hora; si IOL la ejecutó en partes, un punto por parte</div>
+      <div><span className="legend-glyph">C V E ? !</span> Arriba de cada corte: compra, venta, esperar, no evaluable, interrumpido</div>
+    </div>
+  </details>;
+}
 function Marker({ o }: { o: Order }) {
   return (
     <span
@@ -266,6 +285,7 @@ function Chart({
     [trend, setTrend] = useState(true),
     [averages, setAverages] = useState(false),
     [showOrders, setShowOrders] = useState(true),
+    [showFills, setShowFills] = useState(true),  // líneas de programada a ejecución (decisión 104)
     [volume, setVolume] = useState(true),
     [w, width] = useState(400);
   const ref = useRef<HTMLDivElement>(null);
@@ -287,7 +307,9 @@ function Chart({
   const x = (i: number) => 22 + (i * (w - 112)) / Math.max(1, v.length - 1),
     y = (n: number) => floor - ((floor - 32) * (n - lo)) / Math.max(1, hi - lo);
   // compra debajo y venta arriba del precio: en un mismo corte pueden enviarse las dos y no deben taparse
-  const lift = (o: Order) => (o.side === "Compra" ? 12 : -12);
+  // decisión 104: la marca va sobre la curva, en el corte en que se envió; solo se separa si en ese mismo corte
+  // hay una compra y una venta (para que no se tapen)
+  const lift = (o: Order) => orders.some((p) => p !== o && p.side !== o.side && at(p) === at(o)) ? (o.side === "Compra" ? 12 : -12) : 0;
   // barra de la orden: un corte fuera de la grilla (por ejemplo 10:58, la hora de inicio) cae en la barra en curso
   const at = (o: Order) =>
     Math.max(0, Math.min(v.length - 1, Math.floor((Number(o.at.slice(0, 2)) * 60 + Number(o.at.slice(3)) - 630) / 5)));
@@ -446,6 +468,18 @@ function Chart({
                 </rect>
               );
             })}
+          {!year && showOrders && showFills && orders.filter((o) => o.kind === "Programada").flatMap((o) => (o.fills || []).filter((f) => f.bar < v.length && f.bar !== at(o)).map((f, k) => {
+            // decisión 104: solo las programadas: de la marca (corte en que se envió, sobre la curva) al punto de la
+            // curva donde se ejecutó; una inmediata se ejecuta en su corte y no lleva línea. Parciales: un punto cada una
+            const x1 = x(at(o)), y1 = y(v[at(o)]) + lift(o), x2 = x(f.bar), y2 = y(v[f.bar]);
+            const partes = (o.fills || []).length;
+            return <g key={"fill-" + orderKey(o) + "-" + k} className={"fill-link " + (o.side === "Compra" ? "buy" : "sell")}>
+              {/* codo: baja (o sube) desde la marca hasta el precio de ejecución y sigue en horizontal hasta su hora */}
+              {(x2 !== x1 || Math.abs(y2 - y1) > 12) && <polyline fill="none" points={x1 + "," + (y1 + (y2 > y1 ? 11 : -11)) + " " + x1 + "," + y2 + " " + x2 + "," + y2} />}
+              <circle cx={x2} cy={y2} r={4} />
+              <title>{o.side + (o.pair ? " " + o.pair : "") + " ejecutada " + f.at + " a " + money(f.price) + " · " + f.qty + (f.qty === 1 ? " acción" : " acciones") + (partes > 1 ? " (parte " + (k + 1) + " de " + partes + ")" : "")}</title>
+            </g>;
+          }))}
           {ticks.map((i, j) => (
             <text key={i} x={x(i)} y={246} textAnchor="middle">
               {year
@@ -477,8 +511,8 @@ function Chart({
         {!year && (
           <>
             <button className={showOrders ? "" : "off"} aria-pressed={showOrders} onClick={() => setShowOrders(!showOrders)}>● Operaciones</button>
+            <button className={showFills && showOrders ? "" : "off"} aria-pressed={showFills} disabled={!showOrders} onClick={() => setShowFills(!showFills)} title="Línea de cada orden programada hasta donde se ejecutó">└ Ejecuciones</button>
             <button className={volume ? "" : "off"} aria-pressed={volume} onClick={() => setVolume(!volume)}>▥ Volumen</button>
-            {decisions.length > 0 && <span className="hint" tabIndex={0} title={"Arriba de cada corte: C compra · V venta · E esperar · ? no evaluable · ! interrumpido.\nEn el gráfico: redonda = inmediata, cuadrada = programada; borde punteado = pendiente."}>ⓘ</span>}
           </>
         )}
       </div>
@@ -514,6 +548,7 @@ function CutEvidence({ stamp, symbol, cut, close }: { stamp: string; symbol: str
               {d.salida != null ? " · sube hasta " + money(d.salida) : ""}{costos ? " · costos " + money(costos) : ""}{k.delta_minimo != null ? " · mínimo exigido " + money(k.delta_minimo) : ""}</div>}
           </div>}
           {!frenada && <div className="sub">{d.motivo || "Sin motivo registrado."}</div>}
+          {d.noticias && <div className="sub news-used">{d.noticias.version == null ? "Sin grafo de noticias al corte" : d.noticias.hechos ? "Noticias consideradas: " + d.noticias.hechos + (d.noticias.hechos === 1 ? " hecho" : " hechos") + (d.noticias.cobertura === "parcial" ? " · cobertura parcial" : "") : "Sin noticias de la empresa en el grafo"}</div>}
           {d.fundamentos?.length ? <ul className="sub fundamentos">{d.fundamentos.map((f, i) => <li key={i}>{f}</li>)}</ul> : null}
         </li>;
       })}</ul> : <p className="sub">En este corte no se evaluó esta empresa.</p>}
@@ -611,7 +646,7 @@ function Panel({ data, status, loaded }: { data: Cut; status: Status; loaded: st
               {o.reason}
               <small>
                 Lote {o.pair ?? o.lot}{(() => { const l = a.lots.find((x) => x.id === o.lot); return l ? " · costo " + money(l.cost) : ""; })()} · {o.qty ?? 1} {(o.qty ?? 1) === 1 ? "unidad" : "unidades"} ·{" "}
-                {o.fill ? "Ejecución simulada " + o.fill : o.filled ? orderState(o) : "Sin ejecución"}{" "}
+                {(o.fills || []).length > 1 ? (o.fill ? "Ejecutada en partes: " : orderState(o) + ": ") + o.fills!.map((f) => f.at + " " + f.qty + " a " + money(f.price)).join(" · ") : o.fill ? "Ejecución simulada " + o.fill + (o.fills?.[0] ? " a " + money(o.fills[0].price) : "") : o.filled ? orderState(o) : "Sin ejecución"}{" "}
                 {o.net !== null ? "· Neto " + money(o.net) : ""}
               </small>
             </span>
@@ -911,7 +946,8 @@ type AIConnection = {id:string; revision:number; provider:string; model:string; 
 type AIProviders = Record<string,{label:string}>;
 type AIForm = {id?:string;revision:number;provider:string;model:string;key:string};
 type AIModel = {id:string;label:string};
-function ConnectionsManager({context, refresh, close}:{context:string;refresh:()=>Promise<void>;close:()=>void}) {
+// decisión 99: vive en Parámetros › Sistema › Inteligencia artificial (la usan noticias y niveles 2–3)
+function ConnectionsManager({context, refresh}:{context:string;refresh:()=>Promise<void>}) {
   const [rows,setRows] = useState<AIConnection[]>([]);
   const [providers,setProviders] = useState<AIProviders>({});
   const [form,setForm] = useState<AIForm>();
@@ -948,7 +984,7 @@ function ConnectionsManager({context, refresh, close}:{context:string;refresh:()
   }
   async function save(data:AIForm) {
     setBusy(true);setMessage("");
-    try {await api("news/connections",data,context);setForm(undefined);await refresh();close();}
+    try {await api("news/connections",data,context);setForm(undefined);setModels([]);await load();await refresh();}
     catch (error) {setMessage(error instanceof Error && !/^\d+$/.test(error.message) ? error.message : "No se pudo guardar la configuración.");}
     finally {setBusy(false);}
   }
@@ -965,6 +1001,7 @@ function ConnectionsManager({context, refresh, close}:{context:string;refresh:()
   return <section className="ai-manager" aria-label="Configuración de IA">
     {!form&&message&&<p role="alert" className="warn">{message}</p>}
     {!loaded&&<Spinner label="Cargando configuración…"/>}
+    {loaded&&!rows.length&&!form&&<button type="button" onClick={()=>setForm({provider:Object.keys(providers)[0],model:"",key:"",revision:0})}>Configurar conexión de IA</button>}
     {rows.length>1&&<p role="status" className="warn">Hay conexiones de una versión anterior. Eliminá las que no uses hasta dejar una sola.</p>}
     {!form&&rows.map(row=><article className="ai-connection" key={row.id}>
       <div className="ai-connection-info"><b>{providers[row.provider]?.label||row.provider}</b><small>{row.model}</small><small className={"ai-connection-status "+row.status}>{statuses[row.status]||row.status}</small></div>
@@ -972,7 +1009,7 @@ function ConnectionsManager({context, refresh, close}:{context:string;refresh:()
       {remove===row.id&&<div className="ai-delete" role="alert"><span>¿Eliminar este proveedor?</span><button type="button" onClick={()=>setRemove(undefined)}>Cancelar</button><button type="button" className="ai-danger" disabled={locked} onClick={()=>void erase(row)}>Confirmar</button></div>}
     </article>)}
     {form&&<form className="ai-form" onSubmit={e=>{e.preventDefault();void save(form);}}>
-      <h4>Configurar IA de noticias</h4>
+      <h4>{saved?"Cambiar conexión de IA":"Configurar conexión de IA"}</h4>
       <div className="ai-form-grid">
         <label>Proveedor<select value={form.provider} disabled={locked} onChange={e=>{setModels([]);setMessage("");setForm({...form,provider:e.target.value,model:"",key:""});}}>{Object.entries(providers).map(([id,p])=><option key={id} value={id}>{p.label}</option>)}</select></label>
         <label>API key<input type="password" disabled={locked} required={!saved||saved.provider!==form.provider} autoComplete="new-password" value={form.key} placeholder={saved?.provider===form.provider?"Conservar clave guardada":"Ingresá la clave del proveedor"} onChange={e=>{setModels([]);setMessage("");setForm({...form,key:e.target.value,model:""});}}/></label>
@@ -986,23 +1023,16 @@ function ConnectionsManager({context, refresh, close}:{context:string;refresh:()
         <button type="button" disabled={locked||(!form.key.trim()&&saved?.provider!==form.provider)} onClick={()=>void searchModels()}>{searching?"Buscando…":models.length?"Actualizar modelos":"Buscar modelos"}</button>
       </div>
       {message&&<p role="alert" className="ai-error">{message}</p>}
-      <p className="sub">La clave se guarda cifrada. La búsqueda web se valida al generar el grafo.</p>
-      <div className="ai-form-actions"><button type="button" disabled={locked} onClick={()=>{if(saved)setForm(undefined);else close();}}>Cancelar</button><button className="ai-primary" disabled={locked||!form.model||(needsCatalog&&!models.some(m=>m.id===form.model))} type="submit">{busy?"Guardando…":"Guardar"}</button></div>
+      <p className="sub">La clave se guarda cifrada. Una clave de otro proyecto de Google trae su propia cuota: las búsquedas fallidas se reintentan al guardarla.</p>
+      <div className="ai-form-actions"><button type="button" disabled={locked} onClick={()=>{setForm(undefined);setModels([]);setMessage("");}}>Cancelar</button><button className="ai-primary" disabled={locked||!form.model||(needsCatalog&&!models.some(m=>m.id===form.model))} type="submit">{busy?"Guardando…":"Guardar"}</button></div>
     </form>}
   </section>;
 }
 function newsIndicator(news:NewsState): {cls:string; text:string} {
-  const flows = Object.values(news.research?.flows||{});
-  const failed = flows.reduce((n,f)=>n+(f.failed||0),0);
-  const loading = !!news.configured && flows.some(f=>f.planned>f.completed);
-  const st = news.startup;
-  if(!news.configured) return {cls:"", text:"IA de noticias sin configurar."};  // gris: inactivo (decisión 95)
-  if(st && st.status!=="complete") return {cls:"incident", text: st.authorized ? "Se opera con noticias incompletas." : "Faltan las noticias del día anterior: hay una respuesta pendiente."};
-  if(news.status==="warning") return {cls:"incident", text:news.detail};
-  if(failed) return {cls:"incident", text:failed+" tarea(s) de investigación fallaron y se reintentan."};
-  if(loading) return {cls:"working", text:"Obteniendo noticias históricas en segundo plano."};
-  if(news.status==="ok") return {cls:"connected", text:"Noticias al día."};
-  return {cls:"", text:"Sin información de noticias todavía."};
+  const activity = news.activity;
+  if(!news.configured) return {cls:"", text:"IA de noticias sin configurar."};
+  if(activity) return {cls:activity.status==="running"?"working":activity.status==="warning"?"incident":activity.status==="ok"?"connected":"", text:activity.detail};
+  return {cls:"", text:news.detail};
 }
 const newsKinds: Record<string, {label:string; className:string}> = {
   empresa:{label:"Empresa",className:"empresa"},
@@ -1014,11 +1044,12 @@ function newsKind(kind:string) {
   return newsKinds[kind] || newsKinds.contexto;
 }
 const artDate = (ms:number) => new Date(ms).toLocaleString("es-AR",{timeZone:"America/Argentina/Buenos_Aires",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
+const scheduleDate = (ms:number, schedule:NewsSchedule) => artDate(ms)+(schedule.clock==="simulation"?" (hora simulada)":" ART");
 function FlowDetails({flow, news, bar=true}: {flow:"historical"|"incremental"; news:NewsState; bar?:boolean}) {
   const r=news.research?.flows[flow];
   if(!r) return null;
   return <details>
-    <summary>{flow==="historical"?"Carga histórica":"Actualización incremental"}: {r.planned ? r.completed+" de "+r.planned+" tareas" : (flow==="incremental"&&news.schedule?.nextPlanning ? "se planifica "+artDate(news.schedule.nextPlanning)+" ART" : "aún sin tareas")}</summary>
+    <summary>{flow==="historical"?"Carga histórica":"Actualización incremental"}: {r.planned ? r.completed+" de "+r.planned+" tareas" : (flow==="incremental"&&news.schedule?.nextExecution ? "próxima actualización "+scheduleDate(news.schedule.nextExecution,news.schedule) : "aún sin tareas")}</summary>
     {bar && r.planned>0 && <progress aria-label="Tareas completadas" max={r.planned} value={r.completed}/>}
     <p className="sub">Avance de tareas registradas; no acredita cobertura total del universo. {r.lastSuccessfulAt ? "Última cobertura exitosa: "+artDate(r.lastSuccessfulAt)+" ART." : "Sin cobertura exitosa todavía."}{r.failed ? " Fallidas: "+r.failed+"." : ""}</p>
     <ul className="news-scopes">{(news.research!.scopes||[]).filter(sc=>sc.flow===flow).map(sc=><li key={sc.scopeKind+sc.scopeKey}>{sc.scopeKey}: {sc.completed} de {sc.planned}{sc.latestCoveredEnd ? " · cubierto hasta "+artDate(sc.latestCoveredEnd)+" ART" : " · sin cobertura"}</li>)}</ul>
@@ -1044,14 +1075,14 @@ function StartupNotice({startup, news, context, refresh}: {startup:NewsStartup; 
   const hist = news.research?.flows.historical;
   const loading = !!news.configured && !!hist && hist.planned>hist.completed;
   const title = startup.authorized ? "Jornada "+startup.sessionDay+": se opera con noticias incompletas"
-    : loading ? "Se están obteniendo las noticias del día anterior" : "Faltan las noticias del día anterior";
+    : news.activity?.status==="running" ? "Se están obteniendo las noticias del día anterior" : "Faltan las noticias del día anterior";
   return <div className={"news-startup "+(startup.authorized?"accepted":"")} role="alert">
     <b>{title}</b>
     <p>{startup.authorized
       ? "Sin cobertura verificada en "+scopes.length+" instrumento(s): "+(scopes.join(", ")||"universo desconocido")+". La respuesta vale solo para esta jornada y este faltante; se revalida si se recupera la cobertura."
       : loading
-        ? "El proceso corre solo y ya está buscando las noticias de "+scopes.length+" instrumento(s): "+scopes.join(", ")+". Mientras no terminen, Broker no opera. Cuando terminen, se habilita solo."
-        : "Sin cobertura verificada en "+scopes.length+" instrumento(s): "+(scopes.join(", ")||"universo desconocido")+". No hay una carga en marcha que lo resuelva. Broker no opera mientras falten."}</p>
+        ? "La investigación automática tiene pendientes las noticias de "+scopes.length+" instrumento(s): "+scopes.join(", ")+". Mientras no terminen, Broker no opera. Cuando terminen, se habilita solo."
+        : "Sin cobertura verificada en "+scopes.length+" instrumento(s): "+(scopes.join(", ")||"universo desconocido")+". Broker no opera mientras falten. La actualización automática se realiza según el horario configurado."}</p>
     <ul>{gaps.map((g,i)=><li key={i}>{artDate(g.start)} – {artDate(g.end)} ART · {g.keys.join(", ")}</li>)}</ul>
     {hist?.planned ? <>
       <progress aria-label="Avance de la carga histórica" max={hist.planned} value={hist.completed}/>
@@ -1075,30 +1106,34 @@ function StartupNotice({startup, news, context, refresh}: {startup:NewsStartup; 
 function ScheduleInfo({schedule}: {schedule:NewsSchedule}) {
   // La frecuencia se edita en Parámetros › Noticias (decisión 81); acá solo se informa.
   return <dl className="facts">
-    <dt>Frecuencia</dt><dd>cada {schedule.incrementalMinutes} min, con la bolsa activa ({schedule.agendaWindow}, días hábiles)</dd>
-    <dt>Próxima planificación</dt><dd>{schedule.nextPlanning ? artDate(schedule.nextPlanning)+" ART" : "al incorporar instrumentos"}</dd>
-    <dt>Próxima ejecución</dt><dd>{schedule.nextExecution ? artDate(schedule.nextExecution)+" ART" : "sin fecha hábil próxima"}</dd>
+    <dt>Reloj de ejecución</dt><dd>{schedule.clock==="simulation"?"Hora simulada":"Hora real ART"}</dd>
+    <dt>Frecuencia</dt><dd>cada {schedule.incrementalMinutes} min, todos los días ({schedule.agendaWindow})</dd>
+    <dt>Próxima actualización</dt><dd>{schedule.nextExecution ? scheduleDate(schedule.nextExecution,schedule) : "Sin próxima actualización en este momento"}</dd>
     {schedule.reason && <><dt>Nota</dt><dd className="sub">{schedule.reason}</dd></>}
   </dl>;
 }
 
-type SettingItem = {key:string;label:string;unit:string;type:string;scope?:"sistema"|"usuario";value:number|boolean|string|null;default:number|boolean|string|null;help:string};
+type SettingItem = {key:string;label:string;unit:string;type:string;scope?:"sistema"|"usuario";value:number|boolean|string|null;default:number|boolean|string|null;help:string;confirmed?:boolean};
+// decisión 103 (revisada): la pantalla no marca valores «estimados»; solo avisa si un parámetro quedó vacío.
 function Spinner({label}: {label?:string}) {
   return <span className="spinner-wrap" role="status"><span className="spinner" aria-hidden="true"/>{label && <span>{label}</span>}</span>;
 }
 function SettingRow({item, admin, context, onSaved}: {item:SettingItem; admin:boolean; context:string; onSaved:(items:SettingItem[])=>void}) {
-  const show = (v:SettingItem["value"]) => v===null ? "" : typeof v==="boolean" ? (v?"si":"no") : String(v);
+  // decisión 101: los importes se guardan en centavos pero se muestran y se cargan en pesos
+  const pesos = item.unit.startsWith("centavos");
+  const unit = pesos ? item.unit.replace(/^centavos/, "pesos") : item.unit;
+  const show = (v:SettingItem["value"]) => v===null ? "" : typeof v==="boolean" ? (v?"si":"no") : pesos && typeof v==="number" ? String(v/100).replace(".",",") : String(v);
   const [text, setText] = useState(show(item.value));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(()=>setText(show(item.value)),[item.value]);
-  const textual = item.type==="url" || item.type==="model" || item.type.startsWith("choice:");
+  const textual = item.type==="url" || item.type==="model" || item.type==="time" || item.type.startsWith("choice:");
   const parsed = (): number|boolean|string|null|undefined => {
     if (item.type==="bool") return text==="si" ? true : text==="no" ? false : undefined;
-    if (text.trim()==="") return null;
+    if (text.trim()==="") return item.type==="time" ? undefined : null;
     if (textual) return text.trim();
-    const n = Number(text.replace(",","."));
-    return Number.isFinite(n) ? n : undefined;
+    const n = Number(text.replace(/\./g, pesos ? "" : ".").replace(",","."));
+    return !Number.isFinite(n) ? undefined : pesos ? Math.round(n*100) : n;
   };
   const value = parsed();
   async function save() {
@@ -1111,19 +1146,18 @@ function SettingRow({item, admin, context, onSaved}: {item:SettingItem; admin:bo
     ? <select value={text} disabled={!admin} onChange={e=>setText(e.target.value)}><option value="si">Sí</option><option value="no">No</option></select>
     : item.type.startsWith("choice:")
     ? <select value={text} disabled={!admin} onChange={e=>setText(e.target.value)}>{item.type.slice(7).split("|").map(o=><option key={o} value={o}>{o}</option>)}</select>
-    : <input id={"set-"+item.key} className={textual?"wide":""} value={text} inputMode={textual ? "text" : "decimal"} disabled={!admin} placeholder="sin definir" onChange={e=>setText(e.target.value)}/>;
-  const estimated = /ESTIMADO/.test(item.help);
+    : <input id={"set-"+item.key} type={item.type==="time"?"time":"text"} className={textual?"wide":""} value={text} inputMode={textual ? "text" : "decimal"} disabled={!admin} placeholder="sin definir" onChange={e=>setText(e.target.value)}/>;
+  const help = item.help.replace(/\s*\bESTIMADO\b[^.]*\.\s*/g, " ").trim();
   return <li className="setting-card">
     <div className="setting-head">
       <label htmlFor={"set-"+item.key}>{item.label}</label>
-      {estimated && <span className="pill warn" title="Valor supuesto, a confirmar">Estimado</span>}
       {item.value===null && <span className="pill bad">Sin definir</span>}
     </div>
     <div className="setting-control">
-      <span className="input-group">{control}{item.type!=="bool" && !item.type.startsWith("choice:") && <span className="input-unit">{item.unit}</span>}</span>
+      <span className="input-group">{control}{item.type!=="bool" && !item.type.startsWith("choice:") && <span className="input-unit">{unit}</span>}</span>
       {admin && <button type="button" className="btn-primary" disabled={busy||value===undefined||value===item.value} onClick={()=>void save()}>{busy ? <Spinner/> : "Guardar"}</button>}
     </div>
-    <small className="setting-help">{(h=>h.charAt(0).toUpperCase()+h.slice(1))(item.help.replace(/^ESTIMADO\s*(\((decisión \d+)\))?[.,]?\s*/,(_m,_p,d)=>d?"Ver "+d+". ":""))}</small>
+    <small className="setting-help">{(h=>h.charAt(0).toUpperCase()+h.slice(1))(help.replace(/^ESTIMADO\s*(\((decisión \d+)\))?[.,:]?\s*/,"").replace(/\s*\(decisi[oó]n(es)? [\d y,]+\)/g,""))}</small>
     {error && <small className="warning">{error}</small>}
   </li>;
 }
@@ -1135,7 +1169,7 @@ const SETTING_GROUPS: {title:string; hint:string; match:(k:string)=>boolean}[] =
   {title:"Costos de IOL", hint:"Comisiones de compra y de venta", match:k=>k.startsWith("nivel3.comision")},
   {title:"Ritmo y ejecución", hint:"Espera tras la apertura y cuánto se ejecuta por barra", match:k=>k.startsWith("nivel4.")||k.startsWith("simulador.participacion")},
   {title:"Noticias", hint:"Noticias del día anterior y búsqueda de novedades", match:k=>k.startsWith("noticias.")},
-  {title:AI_TITLE, hint:"Qué motor usan los niveles 2 y 3, y su configuración", match:k=>k.startsWith("nivel2.")||k.startsWith("nivel3.proponente")||k.startsWith("ollama.")},
+  {title:AI_TITLE, hint:"Motor de los niveles 2 y 3 y conexión de IA (Gemini) que usan también las noticias", match:k=>k.startsWith("nivel2.")||k.startsWith("nivel3.proponente")||k.startsWith("ollama.")},
 ];
 // decisión 93: en el grupo de IA solo se ve la configuración del motor elegido (Ollama, Gemini o prueba)
 function aiVisible(items:SettingItem[]) {
@@ -1144,30 +1178,29 @@ function aiVisible(items:SettingItem[]) {
   const levels = (m:string) => ["nivel 2","nivel 3"].filter((_,k)=>motors[k]===m).join(" y ");
   return {motors, ollama, gemini, levels, shown: items.filter(i=>!i.key.startsWith("ollama.") || ollama)};
 }
-function SettingGroup({title, hint, items: all, context, onSaved, open, owner=false}: {title:string; hint:string; items:SettingItem[]; context:string; onSaved:(items:SettingItem[])=>void; open:boolean; owner?:boolean}) {
+function SettingGroup({title, hint, items: all, context, onSaved, open, owner=false, connection}: {title:string; hint:string; items:SettingItem[]; context:string; onSaved:(items:SettingItem[])=>void; open:boolean; owner?:boolean; connection?:()=>Promise<void>}) {
   const ai = title === AI_TITLE ? aiVisible(all) : null;
   const items = ai ? ai.shown : all;
-  const estimated = items.filter(i=>/ESTIMADO/.test(i.help)).length;
   const missing = items.filter(i=>i.value===null).length;
   return <details className={"accordion"+(owner?" owner":"")} open={open}>
     <summary>
       <span className="accordion-title"><b>{title}</b><small>{hint}</small></span>
       <span className="accordion-badges">
         {missing>0 && <span className="pill bad">{missing} sin definir</span>}
-        {estimated>0 && <span className="pill warn">{estimated} estimado{estimated>1?"s":""}</span>}
         <span className="pill">{items.length}</span>
       </span>
     </summary>
     {ai ? <>
       <ul className="card-grid">{items.filter(i=>!i.key.startsWith("ollama.")).map(i=><SettingRow key={i.key} item={i} admin={true} context={context} onSaved={onSaved}/>)}</ul>
-      {ai.gemini && <div className="engine-box"><b>Gemini · {ai.levels("gemini")}</b><span>Usa la conexión de IA del dueño, configurada en «Grafo de noticias» (clave y modelo). Comparte la cuota con las noticias.</span></div>}
       {ai.ollama && <div className="engine-box"><b>Ollama · {ai.levels("ollama")}</b><span>Modelo local en esta PC o en la VM.</span></div>}
       {ai.ollama && <ul className="card-grid">{items.filter(i=>i.key.startsWith("ollama.")).map(i=><SettingRow key={i.key} item={i} admin={true} context={context} onSaved={onSaved}/>)}</ul>}
       {ai.motors.every(m=>m==="prueba") && <div className="engine-box"><b>Prueba</b><span>Sin IA: Python con reglas fijas. Sirve para probar el recorrido; no estima objetivos reales.</span></div>}
+      {connection && <div className="engine-box"><b>Conexión de IA · noticias{ai.gemini?" y Gemini en "+ai.levels("gemini"):""}</b><span>Clave y modelo del dueño. La cuota es por proyecto de Google y la comparten todos sus usos.</span></div>}
+      {connection && <div className="engine-connection"><ConnectionsManager context={context} refresh={connection}/></div>}
     </> : <ul className="card-grid">{items.map(i=><SettingRow key={i.key} item={i} admin={true} context={context} onSaved={onSaved}/>)}</ul>}
   </details>;
 }
-function SettingsPanel({context}: {context:string}) {
+function SettingsPanel({context, refresh, focusAI=false}: {context:string; refresh:()=>Promise<void>; focusAI?:boolean}) {
   const [data, setData] = useState<{items:SettingItem[];admin:boolean}>();
   const [error, setError] = useState("");
   useEffect(()=>{ api<{items:SettingItem[];admin:boolean}>("settings", undefined, context).then(setData).catch(()=>setError("No se pudieron leer los parámetros.")); },[context]);
@@ -1186,7 +1219,7 @@ function SettingsPanel({context}: {context:string}) {
     {groups("usuario").map((g,i)=><SettingGroup key={g.title} {...g} context={context} onSaved={onSaved} open={i===0}/>)}
     {data.admin && <>
       <header className="section-head"><h4>Sistema</h4></header>
-      {groups("sistema").map(g=><SettingGroup key={g.title} {...g} context={context} onSaved={onSaved} open={false} owner/>)}
+      {groups("sistema").map(g=><SettingGroup key={g.title} {...g} context={context} onSaved={onSaved} open={focusAI&&g.title===AI_TITLE} owner connection={g.title===AI_TITLE?refresh:undefined}/>)}
     </>}
   </div>;
 }
@@ -1249,8 +1282,7 @@ function StrategyPanel({context, notify}: {context:string; notify:()=>void}) {
   </div>;
 }
 
-function NewsPanel({status, refresh}: {status:Status; refresh:()=>Promise<void>}) {
-  const [settings, setSettings] = useState(false);
+function NewsPanel({status, refresh, openSettings}: {status:Status; refresh:()=>Promise<void>; openSettings:()=>void}) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [selected, select] = useState<string>();
@@ -1306,7 +1338,8 @@ function NewsPanel({status, refresh}: {status:Status; refresh:()=>Promise<void>}
     return <div className="news-tile">
       <small>{title}</small>
       <b>{r?.planned ? r.completed+" de "+r.planned : "0"}</b>
-      {r?.planned ? <progress max={r.planned} value={r.completed} aria-label={title}/> : <span className="sub">{key==="incremental"&&status.news.schedule?.nextExecution ? "Próxima: "+artDate(status.news.schedule.nextExecution) : "Sin tareas"}</span>}
+      {r?.planned ? <progress max={r.planned} value={r.completed} aria-label={title}/> : <span className="sub">{key==="incremental"&&status.news.schedule?.nextExecution ? "Próxima: "+scheduleDate(status.news.schedule.nextExecution,status.news.schedule) : "Sin tareas"}</span>}
+      {key==="incremental" && !!r?.remaining && !status.news.schedule?.agenda && status.news.schedule?.nextExecution && <span className="sub">Se retoma: {scheduleDate(status.news.schedule.nextExecution,status.news.schedule)}</span>}
       {r?.failed ? <span className="pill bad">{r.failed} fallidas</span> : null}
     </div>;
   };
@@ -1319,12 +1352,10 @@ function NewsPanel({status, refresh}: {status:Status; refresh:()=>Promise<void>}
       </div>
       <div className="news-actions">
         {g && <button type="button" className="btn-ghost" onClick={()=>void download()} title="Grafo completo y resumen de completitud, sin claves">Descargar JSON</button>}
-        {status.news.canManage&&status.news.configured&&<button type="button" className="btn-ghost" onClick={()=>setSettings(!settings)} aria-expanded={settings}>Configurar IA</button>}
         {status.news.canManage&&status.news.configured&&<button type="button" className="btn-primary" disabled={running} onClick={()=>void submit()}>{running ? <Spinner label="Consultando…"/> : g?"Actualizar grafo":"Generar grafo"}</button>}
       </div>
     </header>
-    {status.news.canManage&&!status.news.configured&&!settings&&<div className="ai-empty"><p>Configurá la IA para obtener noticias reales.</p><button type="button" className="btn-primary" onClick={()=>setSettings(true)}>Configurar IA</button></div>}
-    {settings&&status.news.canManage&&<ConnectionsManager context={status.accountContext} refresh={refresh} close={()=>setSettings(false)}/>}
+    {status.news.canManage&&!status.news.configured&&<div className="ai-empty"><p>Configurá la IA en Parámetros para obtener noticias reales.</p><button type="button" className="btn-primary" onClick={openSettings}>Ir a Parámetros</button></div>}
     {running && <div className="news-progress" role="status" aria-live="polite">
       <div><b>{progress.stage}</b><span>Etapa {Math.min(progress.completed+1,progress.total)} de {progress.total}</span></div>
       <progress aria-label="Etapas completadas del grafo" max={progress.total} value={progress.completed}/>
@@ -1417,8 +1448,9 @@ function App() {
     [message, msg] = useState(""),
     [busy, lock] = useState(false);
   const [pendingPause, setPendingPause] = useState<{accountContext: string; revision: number}>();
-  const [mode, setMode] = useState<"simulation" | "real">("simulation");
+  const mode = status?.mode ?? "simulation";
   const [expanded, setExpanded] = useState<"clock"|"agenda"|"news"|"strategy"|"settings"|null>(null);
+  const [focusAI, setFocusAI] = useState(false);
   const [startTime, setStartTime] = useState("10:00");
   const latest = useRef("");
   const runContext = useRef("");
@@ -1429,7 +1461,6 @@ function App() {
     context.current = "";
     latest.current = "";
     runContext.current = "";
-    setMode("simulation");
     setExpanded(null);
     setPendingPause(undefined);
     setStatus(undefined);
@@ -1508,6 +1539,18 @@ function App() {
       live = false;
     };
   }, [stamp, status?.accountContext, status?.simulation?.runId]);
+  async function changeMode(next:"simulation"|"real") {
+    if (!status || busy || next===mode) return;
+    lock(true);
+    try {
+      await api("mode", {mode:next}, status.accountContext);
+      setExpanded(null);
+      await refresh();
+    } catch {
+      await refresh();
+      msg("No se pudo cambiar el modo. Volvé a intentar.");
+    } finally { lock(false); }
+  }
   async function startSimulation(e: React.FormEvent) {
     e.preventDefault();
     if (!status || busy) return;
@@ -1575,8 +1618,8 @@ function App() {
           <header className="bar">
             <Brand />
             <div className="mode-switch" aria-label="Modo de Broker">
-              <button type="button" aria-pressed={mode === "simulation"} onClick={() => {setMode("simulation");setExpanded(null);}}>Simulación</button>
-              <button type="button" aria-pressed={mode === "real"} onClick={() => {setMode("real");setExpanded(null);}}>Real</button>
+              <button type="button" aria-pressed={mode === "simulation"} disabled={busy} onClick={()=>void changeMode("simulation")}>Simulación</button>
+              <button type="button" aria-pressed={mode === "real"} disabled={busy} onClick={()=>void changeMode("real")}>Real</button>
             </div>
             <span className="demo" title={status.email}>{mode === "simulation" ? "Datos ficticios" : "Sin conexión a IOL"}</span>
             <span className="user-chip end" title={status.news.canManage ? "Dueño de la aplicación" : "Usuario"}>
@@ -1602,7 +1645,7 @@ function App() {
                 </button>}
                 {mode === "simulation" && <PendingCut status={status}/>}
                 {(()=>{const ind=agendaIndicator(agendaSteps, status, mode==="real"); return <button aria-expanded={expanded==="agenda"} title={ind.text} onClick={()=>setExpanded(expanded==="agenda"?null:"agenda")}>Línea de tiempo <span className={"state-dot "+ind.cls} role="img" aria-label={ind.text}/> ⌄</button>;})()}
-                <button aria-expanded={expanded==="settings"} onClick={()=>setExpanded(expanded==="settings"?null:"settings")}>Parámetros ⌄</button>
+                <button aria-expanded={expanded==="settings"} onClick={()=>{setFocusAI(false);setExpanded(expanded==="settings"?null:"settings");}}>Parámetros ⌄</button>
                 <button aria-expanded={expanded==="strategy"} onClick={()=>setExpanded(expanded==="strategy"?null:"strategy")}>Estrategia ⌄</button>
                 <button aria-expanded={expanded==="news"} onClick={()=>setExpanded(expanded==="news"?null:"news")}>Grafo de noticias <span className={"state-dot "+newsIndicator(status.news).cls} title={newsIndicator(status.news).text} role="img" aria-label={newsIndicator(status.news).text}/> ⌄</button>
               </div>
@@ -1613,9 +1656,9 @@ function App() {
                 <small>{busy?"Creando la rueda.":status.simulation?"Reemplaza la rueda actual y sigue "+(status.paused?"en pausa":"en marcha")+". Reloj 1:1 · Hora de Argentina":"Reloj 1:1 · Hora de Argentina"}</small>
               </form>}
               {expanded==="agenda" && <div className="toolbar-content"><Agenda key={mode} steps={mode==="real"?status.realAgenda:status.agenda} real={mode==="real"}/></div>}
-              {expanded==="settings" && <div className="toolbar-content"><SettingsPanel key={status.accountContext} context={status.accountContext}/></div>}
+              {expanded==="settings" && <div className="toolbar-content"><SettingsPanel key={status.accountContext+(focusAI?":ia":"")} context={status.accountContext} refresh={refresh} focusAI={focusAI}/></div>}
               {expanded==="strategy" && <div className="toolbar-content"><StrategyPanel key={status.accountContext} context={status.accountContext} notify={()=>void refresh()}/></div>}
-              {expanded==="news" && <div className="toolbar-content"><NewsPanel key={status.accountContext} status={status} refresh={refresh}/></div>}
+              {expanded==="news" && <div className="toolbar-content"><NewsPanel key={status.accountContext} status={status} refresh={refresh} openSettings={()=>{setFocusAI(true);setExpanded("settings");}}/></div>}
             </div>
             {mode === "real" ? <section className="panel pad real-unavailable">
               <h2>Modo real</h2>
@@ -1625,7 +1668,7 @@ function App() {
             {data?.iaAlert && <div role="alert" className={"ia-alert "+data.iaAlert.kind}><b>{data.iaAlert.kind==="cuota"?"Sin cuota de Gemini":"Corte interrumpido"}</b> {data.iaAlert.text}</div>}
             <div className="row" style={{ margin: "10px 0" }}>
               <h2>Resumen de la jornada</h2>
-              {loadedStamp && <span className="end sub" role="status">Actualizado al corte de las {loadedStamp.slice(11)} ART</span>}
+              {loadedStamp && <span className="end sub" role="status">Actualizado al corte de las {loadedStamp.slice(11)} ART <IconLegend/></span>}
             </div>
             {data && <Panel key={status.accountContext + (status.simulation?.runId || "preview")} data={data} status={status} loaded={loadedStamp} />}
             <div className="foot">

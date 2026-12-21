@@ -57,7 +57,7 @@ def test_cliente_sin_esquema_reintenta_una_vez_y_explica_errores():
 def test_sin_conexion_central_es_un_error_claro(db, acc, monkeypatch):  # noqa: F811
     from backend import store
     monkeypatch.setattr(store, "connect", lambda: db)
-    with pytest.raises(gemini_cliente.GeminiError, match="Grafo de noticias"):
+    with pytest.raises(gemini_cliente.GeminiError, match="Parámetros"):
         gemini_cliente.conexion()
 
 
