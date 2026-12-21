@@ -657,7 +657,7 @@ _LINEAS_N3 = """Respondé SOLO estas 6 líneas, reemplazando cada <…> por tu v
 ACCION: <{acciones}>
 MODALIDAD: <INMEDIATA|PROGRAMADA|->
 PRECIO: <precio en pesos o ->
-CANTIDAD: <entero>
+CANTIDAD: <entero: mayor que 0 si hay orden, 0 si no>
 LOTE: <id del lote o ->
 MOTIVO: <una frase corta con los precios en pesos>"""
 
@@ -670,6 +670,7 @@ del nivel 2. Python controla después saldo, costos, cantidades y límites, y pu
   recorrido no sube por encima del precio de compra, ESPERAR. Si ya hay una compra pendiente, ESPERAR.
 - VENTA: VENDER o ESPERAR. maximo_previsto es el precio MÁS ALTO esperado. Si el último precio ya llegó: INMEDIATA;
   si no, PROGRAMADA con precio maximo_previsto (o ESPERAR). Indicá uno de los lotes recibidos y su cantidad.
+- Cantidad: entero mayor que cero para COMPRAR o VENDER. Saldo, costos y límites de cantidad los controla Python.
 - ESPERAR va con MODALIDAD -, PRECIO -, CANTIDAD 0 y LOTE -. ESPERAR también es una decisión válida y fundada.
 - Usá solo los datos recibidos. No inventes indicadores, precios ni horarios.
 """ + _LINEAS_N3.format(acciones="COMPRAR|VENDER|ESPERAR")
