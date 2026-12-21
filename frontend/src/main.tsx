@@ -1082,8 +1082,7 @@ function ScheduleInfo({schedule}: {schedule:NewsSchedule}) {
 }
 
 type SettingItem = {key:string;label:string;unit:string;type:string;scope?:"sistema"|"usuario";value:number|boolean|string|null;default:number|boolean|string|null;help:string;confirmed?:boolean};
-// decisión 103: «Estimado» = valor supuesto que nadie confirmó todavía. Al guardarlo (aunque sea el mismo) pasa a ser tuyo.
-const isEstimated = (i:SettingItem) => /ESTIMADO/.test(i.help) && !i.confirmed;
+// decisión 103 (revisada): la pantalla no marca valores «estimados»; solo avisa si un parámetro quedó vacío.
 function Spinner({label}: {label?:string}) {
   return <span className="spinner-wrap" role="status"><span className="spinner" aria-hidden="true"/>{label && <span>{label}</span>}</span>;
 }
@@ -1116,17 +1115,15 @@ function SettingRow({item, admin, context, onSaved}: {item:SettingItem; admin:bo
     : item.type.startsWith("choice:")
     ? <select value={text} disabled={!admin} onChange={e=>setText(e.target.value)}>{item.type.slice(7).split("|").map(o=><option key={o} value={o}>{o}</option>)}</select>
     : <input id={"set-"+item.key} type={item.type==="time"?"time":"text"} className={textual?"wide":""} value={text} inputMode={textual ? "text" : "decimal"} disabled={!admin} placeholder="sin definir" onChange={e=>setText(e.target.value)}/>;
-  const estimated = isEstimated(item);
-  const help = estimated ? item.help : item.help.replace(/\s*\bESTIMADO\b[^.]*\.\s*/g, " ").trim();
+  const help = item.help.replace(/\s*\bESTIMADO\b[^.]*\.\s*/g, " ").trim();
   return <li className="setting-card">
     <div className="setting-head">
       <label htmlFor={"set-"+item.key}>{item.label}</label>
-      {estimated && <span className="pill warn" title="Valor supuesto que todavía nadie confirmó. Revisalo y tocá «Confirmar» o cambialo y guardalo.">Estimado</span>}
       {item.value===null && <span className="pill bad">Sin definir</span>}
     </div>
     <div className="setting-control">
       <span className="input-group">{control}{item.type!=="bool" && !item.type.startsWith("choice:") && <span className="input-unit">{unit}</span>}</span>
-      {admin && <button type="button" className="btn-primary" disabled={busy||value===undefined||(value===item.value&&!estimated)} onClick={()=>void save()}>{busy ? <Spinner/> : value===item.value&&estimated ? "Confirmar" : "Guardar"}</button>}
+      {admin && <button type="button" className="btn-primary" disabled={busy||value===undefined||value===item.value} onClick={()=>void save()}>{busy ? <Spinner/> : "Guardar"}</button>}
     </div>
     <small className="setting-help">{(h=>h.charAt(0).toUpperCase()+h.slice(1))(help.replace(/^ESTIMADO\s*(\((decisión \d+)\))?[.,:]?\s*/,"").replace(/\s*\(decisi[oó]n(es)? [\d y,]+\)/g,""))}</small>
     {error && <small className="warning">{error}</small>}
@@ -1152,14 +1149,12 @@ function aiVisible(items:SettingItem[]) {
 function SettingGroup({title, hint, items: all, context, onSaved, open, owner=false, connection}: {title:string; hint:string; items:SettingItem[]; context:string; onSaved:(items:SettingItem[])=>void; open:boolean; owner?:boolean; connection?:()=>Promise<void>}) {
   const ai = title === AI_TITLE ? aiVisible(all) : null;
   const items = ai ? ai.shown : all;
-  const estimated = items.filter(isEstimated).length;
   const missing = items.filter(i=>i.value===null).length;
   return <details className={"accordion"+(owner?" owner":"")} open={open}>
     <summary>
       <span className="accordion-title"><b>{title}</b><small>{hint}</small></span>
       <span className="accordion-badges">
         {missing>0 && <span className="pill bad">{missing} sin definir</span>}
-        {estimated>0 && <span className="pill warn">{estimated} estimado{estimated>1?"s":""}</span>}
         <span className="pill">{items.length}</span>
       </span>
     </summary>
