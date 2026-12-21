@@ -7,6 +7,7 @@ Los casos y noticias son ficticios. No usa Gemini. No instalar ni iniciar Ollama
 import argparse
 import json
 import statistics
+from math import ceil
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from datetime import datetime, time as hora_reloj
@@ -167,6 +168,12 @@ def main():
     config={"ollama.modelo":a.modelo,"ollama.url":a.url,"ollama.contexto":a.contexto,"ollama.tiempo_maximo_s":a.timeout}
     def chat_for(label, level, records):
         def chat(config, system, user, schema):
+            contexto=user.get("noticias")
+            if isinstance(contexto,dict) and "empresa" in contexto and "rubro" in contexto:
+                system += ("\nContexto de noticias precalculado (experimento): empresa y rubro son evaluaciones "
+                           "independientes. Pueden tener signos opuestos; respetá confianza, horizonte y "
+                           "limitaciones, y citá únicamente IDs de hechos disponibles. No sumes signos "
+                           "mecánicamente ni trates incertidumbre como neutralidad.")
             serial=json.dumps(user,ensure_ascii=False)
             body={"model":a.modelo,"stream":False,"format":schema,"think":False,
                   "options":{"temperature":0,"num_ctx":a.contexto},
@@ -330,9 +337,16 @@ def main():
             empresas=[]
             for rec,out,summary in paquetes:
                 metrics.extend(rec); resultados.extend(out); empresas.append(summary)
+            segundos=None if a.inventario else round(time.monotonic()-inicio,3)
+            mediciones=sorted(e["segundos"] for e in empresas if e["segundos"] is not None)
             grupos.append({"perfil":profile,"flujo":flow,"repeticion":rep+1,"paralelo":a.paralelo,
-                           "segundos":None if a.inventario else round(time.monotonic()-inicio,3),
-                           "empresas":empresas})
+                           "segundos":segundos,"empresas":empresas,
+                           "p95_empresa_s":mediciones[ceil(len(mediciones)*.95)-1] if mediciones else None,
+                           "max_empresa_s":max(mediciones) if mediciones else None,
+                           "cumple_60s_por_empresa":all(e["segundos"]<=60 and not e["errores"] for e in empresas)
+                               if mediciones else None,
+                           "cumple_ideal_20_empresas_180s":segundos<=180 and not any(e["errores"] for e in empresas)
+                               if segundos is not None and len(empresas)==20 else None})
     for r in metrics: print(json.dumps(r,ensure_ascii=False))
     if not a.inventario:
         print("Modelos cargados después:",json.dumps(api(a.url,"/api/ps",timeout=5),ensure_ascii=False))
