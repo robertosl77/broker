@@ -67,7 +67,7 @@ def test_sin_ultimo_valor_se_omite():
 
 
 def test_tecnica_no_registrada_y_marco_no_admitido_se_omiten():
-    r = pedir({}, datos([1]), tecnica="patrones_precio")
+    r = pedir({}, datos([1]), tecnica="triangulos")
     assert r["estado"] == "OMITIDO" and r["codigo"] == "TECNICA_NO_REGISTRADA"
     r = pedir({"periodos": [2]}, datos([1, 2]), marco="5min")
     assert r["estado"] == "OMITIDO" and "marco" in r["motivo"]
@@ -98,7 +98,7 @@ def test_estrategia_murphy_ejecuta_lo_que_declara():
     assert por_tecnica[("macd", "1D")]["estado"] == "VALIDO"
     assert por_tecnica[("macd", "1D")]["parametros"] == {"rapida": 12, "lenta": 26, "senal": 9}
     assert por_tecnica[("tendencia", "1D")]["codigo"] == "PARAMETRO_AUSENTE"  # la estrategia no lo declara
-    assert por_tecnica[("patrones_precio", "1D")]["codigo"] == "TECNICA_NO_REGISTRADA"
+    assert por_tecnica[("patrones_precio", "1D")]["codigo"] == "PARAMETRO_AUSENTE"
     assert por_tecnica[("soporte_resistencia", "1D")]["codigo"] == "PARAMETRO_AUSENTE"
     assert por_tecnica[("confirmacion_volumen", "1D")]["codigo"] == "PARAMETRO_AUSENTE"  # la estrategia no lo declara
 
@@ -306,3 +306,48 @@ def test_soporte_y_resistencia_sin_niveles_y_omisiones():
     assert pedir({"tolerancia_pct": 1, "toques": 2}, datos([100] * 30), tecnica="soporte_resistencia")["codigo"] == "PARAMETRO_AUSENTE"
     r = pedir({"ventana": 5, "tolerancia_pct": 1, "toques": 2}, datos([100] * 5), tecnica="soporte_resistencia")
     assert r["codigo"] == "COBERTURA_INSUFICIENTE"
+
+
+PATRON = {"ventana": 2, "tolerancia_pct": 1}
+
+
+def test_doble_techo_confirmado_con_objetivo_desde_el_cuello():
+    cierres = zigzag((4, 25), (4, -15), (4, 15), (6, -20))  # techos 1100 y 1100, cuello 1040
+    r = pedir(PATRON, datos(cierres), tecnica="patrones_precio")
+    assert r["estado"] == "VALIDO", r["motivo"]
+    p = r["resultado"]["activo"]
+    assert (p["tipo"], p["direccion"], p["estado"]) == ("DOBLE_TECHO", "BAJISTA", "CONFIRMADO")
+    assert (p["cuello"]["valor"], p["altura"]["valor"], p["objetivo"]["valor"]) == (1040, 60, 980)
+    assert p["objetivo_alcanzado"] is True  # la serie termina en 980
+    assert [x["c"] for x in p["puntos"]] == [1100, 1040, 1100]
+    json.dumps(r)
+
+
+def test_doble_piso_formandose_hasta_cruzar_el_cuello():
+    cierres = zigzag((4, -25), (4, 15), (4, -15), (3, 5), inicio=1100)  # pisos 1000, cuello 1060, sin ruptura
+    p = pedir(PATRON, datos(cierres), tecnica="patrones_precio")["resultado"]["activo"]
+    assert (p["tipo"], p["direccion"], p["estado"]) == ("DOBLE_PISO", "ALCISTA", "FORMANDO")
+    assert p["objetivo"]["valor"] == 1120 and p["objetivo_alcanzado"] is False
+
+
+def test_hombro_cabeza_hombro_y_su_invertido():
+    cierres = zigzag((4, 20), (4, -10), (4, 20), (4, -20), (4, 10), (6, -20))
+    p = pedir(PATRON, datos(cierres), tecnica="patrones_precio")["resultado"]["activo"]
+    assert (p["tipo"], p["estado"], p["objetivo"]["valor"]) == ("HCH", "CONFIRMADO", 960)
+    assert len(pedir(PATRON, datos(cierres), tecnica="patrones_precio")["resultado"]["patrones"]) == 1  # sin doble piso adentro
+    espejo = [2000 - c for c in cierres]
+    p = pedir(PATRON, datos(espejo), tecnica="patrones_precio")["resultado"]["activo"]
+    assert (p["tipo"], p["direccion"], p["objetivo"]["valor"]) == ("HCH_INVERTIDO", "ALCISTA", 1040)
+
+
+def test_patron_anulado_si_el_precio_supera_su_extremo_y_omisiones():
+    cierres = zigzag((4, 25), (4, -15), (4, 15), (6, 20))  # después del segundo techo sigue subiendo
+    r = pedir(PATRON, datos(cierres), tecnica="patrones_precio")
+    assert r["estado"] == "VALIDO" and r["resultado"]["activo"] is None
+    assert pedir({"ventana": 2}, datos(cierres), tecnica="patrones_precio")["codigo"] == "PARAMETRO_AUSENTE"
+    ruta = Path(__file__).resolve().parents[1] / "docs" / "estrategias" / "murphy.json"
+    estrategia = json.loads(ruta.read_text(encoding="utf-8"))
+    config = {"tecnica.tendencia.ventana": 2, "tecnica.soporte_resistencia.tolerancia_pct": 1.0}
+    salida = ejecutor.ejecutar_estrategia(estrategia, CORTE, INSTRUMENTO, datos(cierres), config)
+    r = next(x for x in salida if x["tecnica"] == "patrones_precio" and x["marco"] == "1D")
+    assert r["parametros"] == {"ventana": 2, "tolerancia_pct": 1.0}

@@ -540,3 +540,10 @@ La [auditoría](fichas/revision_grafo_noticias_v1.md) delega a desarrollo ventan
     (b) Tendencia, soporte y resistencia, medias móviles, operaciones, ejecuciones y volumen arrancan visibles para todos. Las medias estaban apagadas sin motivo; eso estaba mal.
     (c) Lo que cada usuario apaga en la leyenda se guarda en su cuenta (preferencia `grafico.ocultos`, no aparece en la pantalla de Parámetros) y se mantiene al recargar o al entrar desde otro equipo.
 
+117. **Patrones de precio: doble techo, doble piso y hombro-cabeza-hombro** (titular, 21/12/2026: aprueba empezar por estos tres en V1 y dejar el resto para después). Última técnica del catálogo de Murphy (#43):
+    (a) `patrones_precio` (M:5-6) en 1D y 5min con los máximos y mínimos de la tendencia. Detecta doble techo, doble piso y hombro-cabeza-hombro normal e invertido; estado FORMANDO o CONFIRMADO (cierre que cruza el cuello); anulado si el precio supera el extremo del patrón.
+    (b) Objetivo por la regla PR1 de la estrategia: altura del patrón proyectada desde el cuello, e indica si ya se alcanzó. Le da al nivel 2 un precio objetivo con fundamento.
+    (c) Sin parámetros propios: la ventana sale de Tendencia y la tolerancia de Soportes y resistencias. La tarjeta en Parámetros lo aclara (pedido del titular en la decisión 115).
+    (d) El gráfico dibuja el patrón vigente más reciente (puntos, cuello y objetivo) con el botón «◇ Patrón», que también se recuerda por usuario (decisión 116).
+    (e) Triángulos, banderas, banderines, cuñas, rectángulos, techos y pisos triples, platillos y el resto de Murphy: V2 (I-071). No confundir con I-023 (guardar curvas para aprendizaje).
+

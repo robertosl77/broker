@@ -299,6 +299,55 @@ function priceLevels(v: number[], ventana: number, tolerancia: number, toques: n
   const below = levels.filter((l) => l.value < last), above = levels.filter((l) => l.value > last);
   return {support: below[below.length - 1] ?? null, resistance: above[0] ?? null};
 }
+// Igual que backend/nivel1/tecnicas/patrones_precio.py (decisión 117): doble techo, doble piso y hombro-cabeza-
+// hombro (normal e invertido) sobre los máximos y mínimos alternados; devuelve el más reciente que sigue vigente.
+type Pattern = {tipo: string; idx: number[]; signo: number; confirmado: boolean; alcanzado: boolean; neck0: [number, number]; neck1: [number, number]; objetivo: number};
+function pricePattern(v: number[], ventana: number, tolerancia: number): Pattern | null {
+  const {highs, lows} = pivots(v, ventana);
+  const pts = [...highs.map((i) => [i, 1]), ...lows.map((i) => [i, -1])].sort((a, b) => a[0] - b[0]);
+  const seq: number[][] = [];
+  for (const [i, t] of pts) {
+    const last = seq[seq.length - 1];
+    if (last && last[1] === t) { if (t * v[i] > t * v[last[0]]) last[0] = i; continue; }
+    seq.push([i, t]);
+  }
+  const near = (a: number, b: number) => Math.abs(a - b) <= ((a + b) / 2) * tolerancia / 100;
+  const found: {tipo: string; idx: number[]; signo: number}[] = [];
+  for (let k = 0; k < seq.length; k++) {
+    if (k + 4 < seq.length) {
+      const idx = seq.slice(k, k + 5).map((p) => p[0]), sg = seq[k][1];
+      const [s1, , cab, , s2] = idx.map((i) => v[i]);
+      if (sg * cab > sg * s1 && sg * cab > sg * s2 && near(s1, s2)) found.push({tipo: sg === 1 ? "Hombro-cabeza-hombro" : "Hombro-cabeza-hombro invertido", idx, signo: sg});
+    }
+    if (k + 2 < seq.length) {
+      const idx = seq.slice(k, k + 3).map((p) => p[0]), sg = seq[k][1];
+      const [a, m, b] = idx.map((i) => v[i]);
+      if (near(a, b) && sg * m < Math.min(sg * a, sg * b)) found.push({tipo: sg === 1 ? "Doble techo" : "Doble piso", idx, signo: sg});
+    }
+  }
+  const hch = found.filter((f) => f.tipo.startsWith("Hombro")).map((f) => new Set(f.idx));
+  const list = found.filter((f) => f.tipo.startsWith("Hombro") || !hch.some((g) => f.idx.every((i) => g.has(i))))
+    .sort((a, b) => a.idx[a.idx.length - 1] - b.idx[b.idx.length - 1] || a.idx.length - b.idx.length);
+  let best: Pattern | null = null;
+  for (const f of list) {
+    const ext = f.idx.filter((_, j) => j % 2 === 0).map((i) => v[i]);
+    const top = f.signo === 1 ? Math.max(...ext) : Math.min(...ext);
+    const after = v.slice(f.idx[f.idx.length - 1] + 1);
+    if (after.some((c) => f.signo * c > f.signo * top * (1 + f.signo * tolerancia / 100))) continue;
+    const necks = f.idx.filter((_, j) => j % 2 === 1).map((i) => [i, v[i]] as [number, number]);
+    const n0 = necks[0], n1 = necks[necks.length - 1];
+    const at = (i: number) => n1[0] === n0[0] ? n1[1] : n0[1] + (n1[1] - n0[1]) * (i - n0[0]) / (n1[0] - n0[0]);
+    const peak = f.tipo.startsWith("Hombro") ? f.idx[2] : f.idx[0];
+    const height = f.tipo.startsWith("Hombro") ? Math.abs(v[peak] - at(peak)) : Math.abs(ext.reduce((t, c) => t + c, 0) / ext.length - n0[1]);
+    const end = v.length - 1;
+    let ruptura = -1;
+    for (let j = f.idx[f.idx.length - 1] + 1; j <= end; j++) if (f.signo * v[j] < f.signo * at(j)) { ruptura = j; break; }
+    const objetivo = at(end) - f.signo * height;
+    const alcanzado = ruptura >= 0 && v.slice(ruptura).some((c) => f.signo * c <= f.signo * objetivo);
+    best = {...f, confirmado: ruptura >= 0, alcanzado, neck0: n0, neck1: [end, at(end)], objetivo};
+  }
+  return best;
+}
 function trendLines(v: number[], ventana: number, cantidad: number): {kind: "alcista" | "bajista" | "lateral"; lines: TrendLine[]} | null {
   const {highs, lows} = pivots(v, ventana);
   if (highs.length < cantidad || lows.length < cantidad) return null;
@@ -355,7 +404,7 @@ function Chart({
     setHidden(next);
     if (context) void api("settings", {key: "grafico.ocultos", value: next}, context).catch(() => undefined);
   };
-  const trend = shown("tendencia"), levelsOn = shown("niveles"), averages = shown("medias"),
+  const trend = shown("tendencia"), levelsOn = shown("niveles"), patternOn = shown("patrones"), averages = shown("medias"),
     showOrders = shown("operaciones"), showFills = shown("ejecuciones"), volume = shown("volumen");
   const ref = useRef<HTMLDivElement>(null);
   // Medir el ancho antes de pintar: así el gráfico no aparece angosto y después se estira (salto de pantalla).
@@ -390,6 +439,7 @@ function Chart({
   // precios que se ven. Alcista: une los últimos mínimos; bajista: los últimos máximos; lateral: los dos bordes.
   const fit = trendLines(v, trendCfg.ventana, trendCfg.cantidad);
   const sr = priceLevels(v, trendCfg.ventana, levelCfg.tolerancia_pct, levelCfg.toques);
+  const pat = pricePattern(v, trendCfg.ventana, levelCfg.tolerancia_pct);
   // Medias móviles del nivel 1: sobre cierres diarios, con los periodos de la estrategia vigente (Murphy 0.1.0: 20 y 50)
   const closes = a.annual.slice(0, -1);
   const movingAverages = maPeriods.map((p) => ({
@@ -502,6 +552,18 @@ function Chart({
               <title>{(name === "soporte" ? "Soporte" : "Resistencia") + " $ " + Math.round(l.value).toLocaleString("es-AR") + " · " + l.touches + " toques"}</title>
             </g>
           ))}
+          {patternOn && pat && (
+            <g className="pattern">
+              <polyline points={pat.idx.map((i) => x(i) + "," + y(v[i])).join(" ")} />
+              <line className="neck" x1={x(pat.neck0[0])} y1={y(pat.neck0[1])} x2={x(pat.neck1[0])} y2={y(pat.neck1[1])} />
+              {pat.confirmado && <>
+                <line className="goal" x1={x(Math.max(0, v.length - 1 - Math.round(v.length / 8)))} x2={x(v.length - 1)} y1={y(pat.objetivo)} y2={y(pat.objetivo)} />
+                <text x={x(Math.max(0, v.length - 1 - Math.round(v.length / 8)))} y={y(pat.objetivo) - 4}>{"Objetivo" + (pat.alcanzado ? " (alcanzado)" : "")}</text>
+              </>}
+              <text x={x(pat.idx[0])} y={y(v[pat.idx[0]]) + (pat.signo === 1 ? -8 : 16)}>{pat.tipo + (pat.confirmado ? "" : " (formándose)")}</text>
+              <title>{pat.tipo + (pat.confirmado ? " confirmado · objetivo $ " + Math.round(pat.objetivo).toLocaleString("es-AR") + (pat.alcanzado ? " (ya alcanzado)" : "") : " formándose: falta que el precio cruce el cuello")}</title>
+            </g>
+          )}
           {trend && fit && fit.lines.map((l, k) => (
             <g key={k} className={"trend " + fit.kind}>
               <line className="trend-line" x1={x(l.from[0])} y1={y(l.from[1])} x2={x(v.length - 1)} y2={y(l.end)}>
@@ -580,6 +642,8 @@ function Chart({
           title={fit ? "Técnica del nivel 1: tendencia " + fit.kind + " por máximos y mínimos" : "Todavía no hay máximos y mínimos suficientes"}>╱ Tendencia</button>
         <button className={levelsOn ? "" : "off"} aria-pressed={levelsOn} onClick={() => toggle("niveles")}
           title={sr.support || sr.resistance ? "Técnica del nivel 1: soporte y resistencia más cercanos al último precio" : "Todavía no hay niveles con toques suficientes"}>═ Soporte y resistencia</button>
+        <button className={patternOn ? "" : "off"} aria-pressed={patternOn} onClick={() => toggle("patrones")}
+          title={pat ? "Técnica del nivel 1: " + pat.tipo.toLowerCase() : "Sin patrón de precio vigente"}>◇ Patrón</button>
         <button className={averages ? "" : "off"} aria-pressed={averages} onClick={() => toggle("medias")}
           title={movingAverages.some((m) => m.now === null) ? "Faltan cierres diarios para alguna media" : "Técnica del nivel 1: medias móviles sobre cierres diarios"}>
           ┄ Medias móviles {maPeriods.join(" y ")} días
@@ -1263,9 +1327,11 @@ const TECHNIQUES: Record<string, {name:string; what:string; note?:string}> = {
   macd: {name:"MACD", what:"Distancia entre una media rápida y una lenta"},
   confirmacion_volumen: {name:"Confirmación por volumen", what:"Si el volumen acompaña el movimiento del precio"},
   soporte_resistencia: {name:"Soportes y resistencias", what:"Precios donde la acción frenó varias veces", note:"La ventana de máximos y mínimos se toma de la técnica Tendencia."},
+  patrones_precio: {name:"Patrones de precio", what:"Doble techo, doble piso y hombro-cabeza-hombro", note:"No tiene parámetros propios: la ventana se toma de Tendencia y la tolerancia de Soportes y resistencias."},
 };
 function TechniqueCards({items, context, onSaved}: {items:SettingItem[]; context:string; onSaved:(items:SettingItem[])=>void}) {
-  const ids = [...new Set(items.map(i=>i.key.split(".")[1]))];
+  // también las técnicas sin parámetros propios (decisión 117), para que su tarjeta diga de dónde los toma
+  const ids = [...new Set([...items.map(i=>i.key.split(".")[1]), ...Object.keys(TECHNIQUES).filter(k=>TECHNIQUES[k].note)])];
   return <ul className="card-grid">{ids.map(id=><li key={id} className="setting-card technique-card">
     <div className="setting-head"><b>{TECHNIQUES[id]?.name ?? id}</b><small>{TECHNIQUES[id]?.what}</small>{TECHNIQUES[id]?.note && <small className="technique-note">↳ {TECHNIQUES[id].note}</small>}</div>
     {items.filter(i=>i.key.split(".")[1]===id).map(i=><SettingRow key={i.key} item={i} admin={true} context={context} onSaved={onSaved} bare/>)}
