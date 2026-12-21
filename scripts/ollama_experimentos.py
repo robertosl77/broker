@@ -394,6 +394,7 @@ def entrada_express(entrada):
     elif noticias:
         evidencias.append("noticias")
         lineas.append("Noticias: " + json.dumps(noticias, ensure_ascii=False, separators=(",", ":")))
+    lineas.append("Evidencia disponible para USA: " + "; ".join(evidencias))
     return "\n".join(lineas), evidencias
 
 
@@ -479,6 +480,23 @@ def leer_texto_express(texto, evidencias):
     return bruto
 
 
+def _norm(x):
+    return " ".join(re.sub(r"[_\-]", " ", str(x).lower()).split())
+
+
+def citadas(usa, evidencias):
+    """Evidencia citada → nombres recibidos. Admite el nombre sin el marco («macd» → «macd 1D») o con agregados
+    («curva_5min» → «curva»); lo que no corresponde a ninguna evidencia recibida se descarta."""
+    salida = []
+    for u in usa:
+        n = _norm(u)
+        for e in evidencias:
+            m = _norm(e)
+            if n and (m == n or m.startswith(n + " ") or n.startswith(m + " ")) and e not in salida:
+                salida.append(e)
+    return salida
+
+
 def proyeccion_express(entrada, chat, formato="texto"):
     """Una consulta → el contrato vigente de N2 para COMPRA y para VENTA (objetivo = extremo del recorrido)."""
     corte = _fecha(entrada["corte"])
@@ -493,7 +511,7 @@ def proyeccion_express(entrada, chat, formato="texto"):
     if not isinstance(bruto, dict) or bruto.get("estado") not in ("COMPLETO", "PARCIAL", "INDETERMINADO"):
         raise ValueError("Contrato express inválido")
     motivo = str(bruto.get("motivo") or "").strip()
-    usa = [u for u in bruto.get("usa") or [] if u in evidencias]
+    usa = citadas(bruto.get("usa") or [], evidencias)
     if bruto["estado"] != "INDETERMINADO" and (not motivo or not usa):
         raise ValueError("Proyección sin motivo o sin evidencia citada")
     invalidacion = []

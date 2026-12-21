@@ -255,3 +255,9 @@ class TestExpress(unittest.TestCase):
                       "PRINCIPAL: ALCISTA 12:00 95\nUSA: curva\nMOTIVO: x"):
             with self.assertRaises(ValueError):
                 lab.proyeccion_express(ENT_EXPRESS,lambda *a,t=texto:(t,{}))
+    def test_cita_evidencia_flexible(self):
+        ev=["medias_moviles 1D","rsi 1D","rsi 5min","macd 1D","curva"]
+        self.assertEqual(lab.citadas(["medias_moviles","macd","curva_5min","inventada"],ev),
+                         ["medias_moviles 1D","macd 1D","curva"])
+        self.assertEqual(lab.citadas(["rsi"],ev),["rsi 1D","rsi 5min"])
+        self.assertEqual(lab.citadas(["rsi 5min"],ev),["rsi 5min"])
