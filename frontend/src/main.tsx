@@ -94,6 +94,9 @@ const orderState = (o: Order) =>
   : o.fill ? "Ejecutada" : "Pendiente";
 const orderKey = (o: Order) => o.at + o.side + o.lot + o.symbol;
 // Una decisión del nivel 3 en palabras, con su símbolo y color para el gráfico.
+// decisión 122: velocidades del reloj simulado (factor y cómo se lee)
+const VELOCIDADES: [number, string][] = [[1, "x1 · tiempo real"], [60, "1 s = 1 min"], [300, "1 s = 5 min"], [600, "x10 · 1 s = 10 min"]];
+const velocidad = (n: number) => (VELOCIDADES.find(([f]) => f === n)?.[1] ?? "x" + n);
 const ETIQUETA_OPCION: Record<string, string> = {mecanico: "mecánico"};  // decisión 120
 
 function decisionLabel(d: Decision) {
@@ -1741,10 +1744,10 @@ function App() {
   }, []);
   useEffect(() => {
     if (status) {
-      const i = setInterval(refresh, 5000);
+      const i = setInterval(refresh, (status.simulation?.speed || 1) > 1 ? 1000 : 5000);  // decisión 122
       return () => clearInterval(i);
     }
-  }, [!!status]);
+  }, [!!status, (status?.simulation?.speed || 1) > 1]);
   useEffect(() => {
     if (!stamp || !status) return;
     let live = true;
@@ -1875,9 +1878,9 @@ function App() {
               {expanded==="clock" && mode==="simulation" && <form className="toolbar-content clock-controls" onSubmit={startSimulation}>
                 <label>Hora inicial <input type="time" required value={startTime} onChange={e=>setStartTime(e.target.value)} disabled={busy}/></label>
                 <input aria-label="Desplazar hora inicial" type="range" min={0} max={1439} step={1} value={Number(startTime.slice(0,2))*60+Number(startTime.slice(3))} disabled={busy} onChange={e=>{const m=Number(e.target.value);setStartTime(String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0"));}}/>
-                <label title="Velocidad del reloj simulado. Con x10, cada corte de 10 minutos pasa en 1 minuto. Pensado para el motor mecánico: con IA, si la consulta tarda más que el corte, ese corte se saltea.">Velocidad <select value={speed} onChange={e=>setSpeed(Number(e.target.value))} disabled={busy}>{[1,2,5,10,20].map(n=><option key={n} value={n}>{"x"+n}</option>)}</select></label>
+                <label title="Velocidad del reloj simulado. Con «1 s = 10 min», cada segundo real es un corte de 10 minutos y la jornada entera dura 36 segundos. Pensado para el motor mecánico: con IA, si la consulta tarda más que el corte, ese corte se saltea.">Velocidad <select value={speed} onChange={e=>setSpeed(Number(e.target.value))} disabled={busy}>{VELOCIDADES.map(([n,t])=><option key={n} value={n}>{t}</option>)}</select></label>
                 <button type="submit" className="btn-primary" disabled={busy}>{busy ? <Spinner label="Iniciando…"/> : status.simulation?"Nueva simulación":"Iniciar simulación"}</button>
-                <small>{busy?"Creando la rueda.":(status.simulation?"Reemplaza la rueda actual y sigue "+(status.paused?"en pausa":"en marcha")+". ":"")+"Reloj "+speed+":1"+(status.simulation&&(status.simulation.speed||1)!==speed?" (la rueda actual va a x"+(status.simulation.speed||1)+")":"")+" · Hora de Argentina"}</small>
+                <small>{busy?"Creando la rueda.":(status.simulation?"Reemplaza la rueda actual y sigue "+(status.paused?"en pausa":"en marcha")+". ":"")+"Reloj: "+velocidad(speed)+(status.simulation&&(status.simulation.speed||1)!==speed?" (la rueda actual: "+velocidad(status.simulation.speed||1)+")":"")+" · Hora de Argentina"}</small>
               </form>}
               {expanded==="agenda" && <div className="toolbar-content"><Agenda key={mode} steps={mode==="real"?status.realAgenda:status.agenda} real={mode==="real"}/></div>}
               {expanded==="settings" && <div className="toolbar-content"><SettingsPanel key={status.accountContext+(focusAI?":ia":"")} context={status.accountContext} refresh={refresh} focusAI={focusAI}/></div>}

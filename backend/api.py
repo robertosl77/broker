@@ -120,7 +120,7 @@ class NewsDelete(BaseModel):
 class SimulationStart(BaseModel):
     clock: str = Field(pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
     revision: int = Field(ge=0)
-    speed: Literal[1, 2, 5, 10, 20] = 1  # decisión 122
+    speed: Literal[1, 60, 300, 600] = 1  # decisión 122
 
 
 def create_app(db=None, verifier=verify):

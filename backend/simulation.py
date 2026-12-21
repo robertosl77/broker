@@ -271,7 +271,7 @@ def cortes_omitidos(previo, stamp):
     return [f"{stamp[:10]} {clock_label(m)}" for m in range(OPEN, CLOSE, 10) if desde < m < hasta]
 
 
-VELOCIDADES = (1, 2, 5, 10, 20)
+VELOCIDADES = (1, 60, 300, 600)  # tiempo real, 1 s = 1 min, 1 s = 5 min, 1 s = 10 min (titular)
 
 
 def start(c, account_id, hour, real_now, day: date | None = None, speed=1):
@@ -315,6 +315,14 @@ def advance(c, run, real_now):
             )
         return False
     cut = now.replace(minute=now.minute // 10 * 10, second=0, microsecond=0)
+    if (run.get("speed") or 1) > 1:
+        # decisión 122: con el reloj acelerado no se omiten cortes: se analizan todos, en orden. Con un motor de
+        # IA no (tardaría minutos dentro de la transacción): ahí rige la omisión de siempre
+        config = settings.values(c, run["account_id"])
+        if not {config.get("nivel2.interprete"), config.get("nivel3.proponente")} & set(MOTORES_IA):
+            previo = c.scalar(sa.select(sa.func.max(sim_cuts.c.stamp)).where(sim_cuts.c.run_id == run["id"]))
+            for stamp in cortes_omitidos(previo, cut.strftime("%Y-%m-%d %H:%M")):
+                store_cut(c, run, datetime.strptime(stamp, "%Y-%m-%d %H:%M").replace(tzinfo=ZONE))
     created = store_cut(c, run, cut)
     if not created and not c.scalar(
         sa.select(sim_cuts.c.stamp).where(

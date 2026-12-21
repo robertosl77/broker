@@ -14,7 +14,7 @@ import sqlalchemy as sa
 from .news import run_due, startup_authorized
 from .nivel2.proyector import PRECALCULADAS
 from .simulation import active_run, advance, corte_pendiente, precalcular
-from .store import accounts, connect, exclusive, state
+from .store import accounts, connect, exclusive, sim_active, sim_runs, state
 
 logger = logging.getLogger(__name__)
 ZONE = ZoneInfo("America/Argentina/Buenos_Aires")
@@ -143,7 +143,17 @@ def run():
                     )
         except Exception as exc:  # noqa: BLE001 - keep the scheduler alive on failure
             logger.error("Ciclo interrumpido (%s)", type(exc).__name__)
-        time.sleep(5)
+        time.sleep(1 if acelerada(db) else 5)
+
+
+def acelerada(db):
+    """Decisión 122: con una rueda acelerada (1 s = varios minutos) el ciclo mira cada segundo."""
+    try:
+        with db.connect() as c:
+            return bool(c.scalar(sa.select(sim_runs.c.id).join(sim_active, sim_active.c.run_id == sim_runs.c.id)
+                                 .where(sim_runs.c.speed > 1).limit(1)))
+    except Exception:  # noqa: BLE001 - ante la duda, el ritmo de siempre
+        return False
 
 
 if __name__ == "__main__":
