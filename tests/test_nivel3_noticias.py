@@ -129,3 +129,17 @@ def test_el_corte_muestra_el_titulo_de_la_noticia_citada():
             "noticias": {"titulos": {"n2": "Nueva tarifa"}, "hechos": 2, "cobertura": "parcial", "version_grafo": 3}}
     assert _con_titulos(proy) == ["Media 20 arriba", "«Nueva tarifa» sugiere suba", "n9 sin título"]
     assert _noticias(proy) == {"hechos": 2, "cobertura": "parcial", "version": 3}
+
+
+def test_exportar_corte_trae_nivel_2_y_3_sin_configuracion(db, acc, monkeypatch):
+    from scripts.exportar_corte import exportar
+    version(db, acc, CORTE_MS - 1000)
+    for clave in ("nivel2.interprete", "ollama.modelo"):
+        settings.save(db, acc, clave, CONFIG_IA[clave], lambda *_: True)
+    modelo(monkeypatch)
+    decidir(db, acc)
+    with db.connect() as c:
+        datos = exportar(c, "EDN", "11:20")
+    d = datos["decisiones"][0]
+    assert d["nivel3"]["intencion"] == "COMPRA" and "configuracion" not in d["nivel3"]
+    assert d["nivel2"]["escenarios"][0]["principal"] and d["nivel2"]["noticias"]["version_grafo"] == 1

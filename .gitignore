@@ -10,3 +10,4 @@ __pycache__/
 node_modules/
 dist/
 .broker-secrets.key*
+corte-*.json

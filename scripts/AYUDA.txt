@@ -100,3 +100,8 @@ scripts\probar_gemini.bat manda a Gemini la misma consulta de los niveles 2 y 3 
 la clave de Gemini ya cargada en «Grafo de noticias». No cambia nada de Broker. Gasta unas 10 consultas de
 la cuota de Gemini, que es por proyecto de Google (no por clave) y se comparte con las noticias.
 Para comparar con Ollama en la misma corrida: scripts\probar_gemini.bat 11:00 --ollama
+
+scripts\exportar_corte.bat SIMBOLO HH:MM [AAAA-MM-DD] exporta, solo lectura, lo que decidio Broker para esa empresa
+en ese corte: proyeccion del nivel 2 (escenarios, recorrido, objetivo, fundamentos, noticias), propuesta del
+nivel 3, controles de Python y vetos. Deja corte-SIMBOLO-HHMM.json en la raiz (ignorado por git). Ejemplo:
+scripts\exportar_corte.bat GGAL 10:50
