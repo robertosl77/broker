@@ -120,6 +120,29 @@ def api(url, path, body=None, timeout=180):
     with urlopen(req,timeout=timeout) as r:
         return json.load(r)
 
+class CorteParcial(Exception):
+    """Timeout o tope de tokens: conserva lo que el modelo alcanzó a escribir."""
+    def __init__(self, motivo, parcial):
+        super().__init__(motivo); self.parcial = parcial
+
+def api_stream(url, body, timeout):
+    """/api/chat con stream: el plazo es total y, si se agota, se conserva el texto parcial."""
+    req = Request(url.rstrip("/")+"/api/chat", data=json.dumps({**body,"stream":True}).encode(),
+                  headers={"Content-Type":"application/json"})
+    limite = time.monotonic()+timeout; partes = []; primero = None
+    with urlopen(req,timeout=timeout) as r:
+        for linea in r:
+            if not linea.strip(): continue
+            dato = json.loads(linea)
+            if primero is None: primero = time.monotonic()
+            partes.append((dato.get("message") or {}).get("content") or "")
+            if dato.get("done"):
+                dato["message"] = {"content":"".join(partes)}
+                return dato
+            if time.monotonic() > limite:
+                raise CorteParcial("timed out", "".join(partes))
+    raise CorteParcial("respuesta incompleta", "".join(partes))
+
 def extra_semantic(proy, entry):
     issues = []
     cutoff=datetime.fromisoformat(entry["corte"])
@@ -205,11 +228,11 @@ def main():
             start=time.monotonic()
             try:
                 retries=0
-                try: response=api(a.url,"/api/chat",body,a.timeout)
+                try: response=api_stream(a.url,body,a.timeout)
                 except HTTPError as err:
                     msg=err.read().decode(errors="replace")
                     if err.code!=400 or "think" not in msg.lower(): raise RuntimeError(f"HTTP {err.code}: {msg[:200]}")
-                    body.pop("think"); retries=1; response=api(a.url,"/api/chat",body,a.timeout)
+                    body.pop("think"); retries=1; response=api_stream(a.url,body,a.timeout)
                 rec["reenvios"]=retries
                 for key in ("total_duration","load_duration","prompt_eval_duration","eval_duration"):
                     rec[key+"_s"]=round(response[key]/1e9,3) if isinstance(response.get(key),(int,float)) else None
@@ -219,13 +242,17 @@ def main():
                 text=response["message"]["content"]
                 rec["thinking_chars"]=len(response["message"].get("thinking") or "")
                 if "</think>" in text: text=text.rsplit("</think>",1)[1]
-                if response.get("done_reason")=="length": raise ValueError("Respuesta truncada")
+                if response.get("done_reason")=="length": raise CorteParcial("Respuesta truncada",text)
                 result=json.loads(text)
                 rec["estado"]="JSON_OK"
                 rec["salida_ia"]=deepcopy(result)
                 return result,{"modelo":a.modelo,"segundos":round(time.monotonic()-start,3)}
             except Exception as exc:
-                rec["estado"]="ERROR"; rec["error"]=str(exc); raise
+                rec["estado"]="ERROR"; rec["error"]=str(exc)
+                if isinstance(exc,CorteParcial):
+                    rec["texto_parcial"]=exc.parcial[:1500]+(" …" if len(exc.parcial)>1500 else "")
+                    rec["caracteres_parciales"]=len(exc.parcial)
+                raise
             finally: rec["segundos_pared"]=round(time.monotonic()-start,3)
         return chat
     base_assets=snapshot(stamp,scripted=False)["assets"]
