@@ -11,7 +11,7 @@ backend/nivel1/
   contrato.py     formato de entrada y salida, estados, serie conocida al corte
   registro.py     catálogo de técnicas disponibles
   ejecutor.py     ejecuta una técnica o las que declara una estrategia
-  tecnicas/       un módulo por técnica (hoy: medias_moviles)
+  tecnicas/       un módulo por técnica (hoy: medias_moviles, rsi)
 backend/simulation_inputs.py   traduce el escenario simulado al formato de entrada
 ```
 
@@ -30,23 +30,27 @@ backend/simulation_inputs.py   traduce el escenario simulado al formato de entra
 
 ## Reglas
 1. Las técnicas y sus parámetros las declara la estrategia (`nivel_1.tecnicas`, ver `docs/estrategias/murphy.json`).
-2. Sin parámetro declarado la técnica se omite; no hay valores por defecto atribuidos al autor.
+2. Sin parámetro declarado la técnica se omite; no hay valores por defecto atribuidos al autor. Los parámetros generales de la estrategia con el prefijo de la técnica (`rsi_sobreventa` en `configuracion.parametros`) la completan; si la técnica declara el mismo parámetro, manda el de la técnica (decisión 110).
 3. Solo se usa información disponible al corte: en 1D, días cerrados anteriores al del corte.
 4. Lo declarado que aún no existe en el catálogo se omite con motivo.
 5. Un fallo en una técnica no detiene las demás.
-6. Todo resultado distinto de VALIDO es una incidencia (`incidencia: true`) con `codigo` (PARAMETRO_AUSENTE, DATOS_AUSENTES, COBERTURA_INSUFICIENTE, ULTIMO_AUSENTE, TECNICA_NO_REGISTRADA, MARCO_NO_ADMITIDO, ERROR_INTERNO) y motivo. La gravedad no la decide la técnica sino la estrategia (obligatoria o complementaria). Registro central: `backend/central_log.py` (#50).
+6. Todo resultado distinto de VALIDO es una incidencia (`incidencia: true`) con `codigo` (PARAMETRO_AUSENTE, DATOS_AUSENTES, COBERTURA_INSUFICIENTE, ULTIMO_AUSENTE, TECNICA_NO_REGISTRADA, MARCO_NO_ADMITIDO, PARAMETRO_INVALIDO, SIN_VARIACION, ERROR_INTERNO) y motivo. La gravedad no la decide la técnica sino la estrategia (obligatoria o complementaria). Registro central: `backend/central_log.py` (#50).
 
 ## Técnicas disponibles
 | Técnica | Marco | Parámetros | Resultado |
 |---|---|---|---|
 | medias_moviles | 1D | `periodos` (lista de enteros) | medias, posición del último valor respecto de cada una, orden de la corta y la larga |
+| rsi | 1D, 5min | `periodo` (entero); `sobreventa` y `sobrecompra` (opcionales, juntos) | `rsi` (0 a 100, dos decimales), `rsi_anterior`, `sentido` (SUBE, BAJA, IGUAL), `zona` (SOBREVENTA, NEUTRAL, SOBRECOMPRA; nula sin umbrales), `umbrales`, `hasta` |
 
-Pendientes: resto del catálogo (#43), marcos 1W, 1M y 5min (#44), persistencia y log (#45), grafo (#46), ejecución puntual visible (#47), nivel 2 (#48).
+### RSI (Murphy, M:10)
+Índice de fuerza relativa de Wilder: la primera media de subas y bajas es simple sobre `periodo` cambios y después se suaviza (media anterior × (periodo − 1) + cambio nuevo, dividido periodo). Hacen falta `periodo + 1` cierres. En 1D usa solo días cerrados, así que el valor no cambia durante la rueda; en 5min usa las barras hasta el corte, por lo que en los primeros cortes del día se omite por cobertura (con Murphy, 14 períodos: unos 75 minutos desde la apertura). Si el precio no se movió en todo el tramo se omite con SIN_VARIACION en vez de inventar un 50. Con Murphy: periodo 14, sobreventa 30, sobrecompra 70 (estos dos vienen de `configuracion.parametros`). El nivel 2 recibe el valor y la zona; la técnica no decide comprar ni vender. Murphy pide usar el oscilador subordinado a la tendencia (principio P3).
+
+Pendientes: resto del catálogo (#43: macd, confirmacion_volumen, tendencia, soporte_resistencia, patrones_precio), marcos 1W, 1M y 5min (#44), persistencia y log (#45), grafo (#46), ejecución puntual visible (#47), nivel 2 (#48).
 
 ## Cómo probar
 1. Instalar dependencias de desarrollo: `pip install -r requirements-dev.txt`.
 2. Ejecutar `python3 -m pytest -q tests/test_nivel1.py`.
-3. Verificar que pasan los 9 casos (cálculo, parámetro ausente, cobertura insuficiente, sin información posterior, técnica no registrada, fallo interno, estrategia de Murphy y datos simulados).
+3. Verificar que pasan los 13 casos (medias: cálculo, parámetro ausente, cobertura insuficiente, sin información posterior, técnica no registrada, fallo interno, estrategia de Murphy y datos simulados; RSI: valor de referencia, zonas, intradiario hasta el corte y omisiones).
 
 ## Registro en el log central
 `central_log.record_level1(c, cuenta, resultados, day, mode, cut, strategy, strategy_version)` guarda por cada técnica un RESULTADO (con parámetros, cobertura y lo calculado, para la calibración) y, si no fue VALIDO, una INCIDENCIA enlazada. `central_log.follow(...)` cambia el seguimiento (ABIERTA, EN_REVISION, RESUELTA) sin borrar la causa. `central_log.query(...)` filtra por jornada, nivel, componente, tipo, código, instrumento y técnica; `pending=True` oculta las resueltas sin perderlas. Prueba: `python3 -m pytest -q tests/test_central_log.py`.

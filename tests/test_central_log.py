@@ -53,7 +53,7 @@ def test_resolver_no_borra_la_causa_y_pending_excluye_resueltas_sin_perderlas(db
 
 def test_filtros_por_dia_codigo_y_tecnica(db, acc):
     with db.begin() as c:
-        run(c, acc, [pedir({"periodos": [50]}, datos([100] * 5)), pedir({}, datos([1]), tecnica="rsi")])
+        run(c, acc, [pedir({"periodos": [50]}, datos([100] * 5)), pedir({}, datos([1]), tecnica="macd")])
         log.record_level1(c, acc, [pedir({}, datos([1]))], day="2026-12-19", mode="simulacion", cut=CORTE)
         assert len(log.query(c, acc, day=DAY, kind="INCIDENCIA")) == 2
         assert len(log.query(c, acc, code="COBERTURA_INSUFICIENTE", kind="INCIDENCIA")) == 1

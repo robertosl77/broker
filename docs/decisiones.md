@@ -505,3 +505,9 @@ La [auditoría](fichas/revision_grafo_noticias_v1.md) delega a desarrollo ventan
     (d) No se agrega freno de compras por saldo libre: rige el control existente (saldo agotado detiene solo las compras). En la simulación de 20 días con precios al azar, esperar perdió entre 2 y 6 veces menos que vender al cierre o a los 5 días.
 
 109. **Modelo de IA por función, a V2** (titular, 20/12/2026 noche: «eso pasalo a versión 2»). I-066 (issue #64), un modelo para el grafo de noticias y otro para los niveles 2 y 3, queda para V2. En V1 sigue un modelo por clave para todo (decisión 107).
+
+110. **RSI en el nivel 1** (titular, 20/12/2026 noche: «prefiero algo más técnico… agregamos una técnica a nivel 1»; es la primera pendiente del orden de #43). Implementa la técnica `rsi` declarada por Murphy (M:10) sin agregar reglas de inversión:
+    (a) RSI de Wilder: primera media simple de subas y bajas y después suavizado de Wilder. Se calcula en 1D (días cerrados) y en 5min (barras hasta el corte), los dos marcos que declara la estrategia.
+    (b) Los umbrales 30 y 70 ya estaban en `configuracion.parametros` de Murphy como `rsi_sobreventa` y `rsi_sobrecompra`. Para usarlos sin tocar la estrategia (y su vigencia), los parámetros generales con el prefijo de una técnica completan los de esa técnica; si la técnica declara el mismo, manda el de la técnica. Así `rsi` recibe periodo 14, sobreventa 30 y sobrecompra 70.
+    (c) Devuelve el valor, el anterior, el sentido y la zona (SOBREVENTA, NEUTRAL, SOBRECOMPRA). No decide: el nivel 2 lo interpreta; el intérprete de prueba sigue usando solo las medias móviles.
+    (d) Sin cobertura suficiente (en 5min, los primeros ~75 minutos del día) o sin variación de precio, se omite con motivo; nunca se inventa un valor. No interrumpe el corte.

@@ -19,6 +19,16 @@ def ejecutar(solicitud, marco):
     return c.respuesta(solicitud, modulo.VERSION, marco, c.VALIDO, None, cob, resultado)
 
 
+def parametros(estrategia, tecnica):
+    """Parámetros de la técnica. Los generales de la estrategia con el prefijo de la técnica
+    (`rsi_sobreventa` en `configuracion.parametros`) la completan; los propios de la técnica mandan."""
+    ident = tecnica.get("id") or tecnica.get("modulo_ref") or ""
+    generales = ((estrategia.get("configuracion") or {}).get("parametros")) or {}
+    prefijo = f"{ident}_"
+    base = {k[len(prefijo):]: v for k, v in generales.items() if ident and k.startswith(prefijo)}
+    return {**base, **(tecnica.get("parametros") or {})}
+
+
 def ejecutar_estrategia(estrategia, corte, instrumento, datos):
     """Corre las técnicas que declara el bloque `nivel_1.tecnicas` de la estrategia, una vez por marco."""
     salida = []
@@ -26,7 +36,7 @@ def ejecutar_estrategia(estrategia, corte, instrumento, datos):
         for marco in t.get("marcos") or []:
             solicitud = {
                 "tecnica": t.get("modulo_ref") or t.get("id"),
-                "parametros": t.get("parametros") or {},
+                "parametros": parametros(estrategia, t),
                 "corte": corte,
                 "instrumento": instrumento,
                 "datos": datos,

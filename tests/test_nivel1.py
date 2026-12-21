@@ -67,7 +67,7 @@ def test_sin_ultimo_valor_se_omite():
 
 
 def test_tecnica_no_registrada_y_marco_no_admitido_se_omiten():
-    r = pedir({}, datos([1]), tecnica="rsi")
+    r = pedir({}, datos([1]), tecnica="macd")
     assert r["estado"] == "OMITIDO" and r["codigo"] == "TECNICA_NO_REGISTRADA"
     r = pedir({"periodos": [2]}, datos([1, 2]), marco="5min")
     assert r["estado"] == "OMITIDO" and "marco" in r["motivo"]
@@ -90,7 +90,12 @@ def test_estrategia_murphy_ejecuta_lo_que_declara():
     por_tecnica = {(r["tecnica"], r["marco"]): r for r in salida}
     assert por_tecnica[("medias_moviles", "1D")]["estado"] == "VALIDO"
     assert por_tecnica[("medias_moviles", "1D")]["parametros"] == {"periodos": [20, 50]}
-    assert por_tecnica[("rsi", "1D")]["estado"] == "OMITIDO"  # aún no implementada
+    assert por_tecnica[("rsi", "1D")]["estado"] == "VALIDO"
+    # los umbrales generales de la estrategia (rsi_sobreventa, rsi_sobrecompra) completan la técnica
+    assert por_tecnica[("rsi", "1D")]["parametros"] == {"periodo": 14, "sobreventa": 30, "sobrecompra": 70}
+    assert por_tecnica[("rsi", "1D")]["resultado"]["zona"] == "SOBRECOMPRA"  # 59 subas seguidas
+    assert por_tecnica[("rsi", "5min")]["codigo"] == "COBERTURA_INSUFICIENTE"  # sin barras intradiarias
+    assert por_tecnica[("macd", "1D")]["codigo"] == "TECNICA_NO_REGISTRADA"
     assert len(salida) == sum(len(t["marcos"]) for t in estrategia["nivel_1"]["tecnicas"])
 
 
@@ -104,3 +109,49 @@ def test_mismo_formato_con_el_escenario_simulado():
     r = pedir({"periodos": [20, 50]}, d)
     assert r["estado"] == "VALIDO" and r["resultado"]["ultimo"] == edn["prices"][-1]
     assert [m["periodo"] for m in r["resultado"]["medias"]] == [20, 50]
+
+
+def intradia(cierres):
+    d = datos([100] * 5)
+    d["intradiaria"]["barras"] = [
+        {"t": f"2026-12-18T{10 + (30 + 5 * i) // 60:02d}:{(30 + 5 * i) % 60:02d}:00-03:00", "c": c, "v": 1}
+        for i, c in enumerate(cierres)
+    ]
+    return d
+
+
+def test_rsi_de_wilder_con_valor_conocido():
+    # ejemplo de referencia de StockCharts (RSI 14): 70,53 y 66,32 con medias redondeadas; sin redondear, 70,46 y 66,25
+    cierres = [4434, 4409, 4415, 4361, 4433, 4483, 4510, 4542, 4584, 4608, 4589, 4603, 4561, 4628, 4628, 4600]
+    r = pedir({"periodo": 14}, datos(cierres), tecnica="rsi")
+    assert r["estado"] == "VALIDO", r["motivo"]
+    assert r["resultado"]["rsi"] == 66.25 and r["resultado"]["rsi_anterior"] == 70.46
+    assert r["resultado"]["sentido"] == "BAJA"
+    assert r["resultado"]["zona"] is None and r["resultado"]["umbrales"] is None
+    assert r["cobertura"]["requeridas"] == 15 and r["cobertura"]["disponibles"] == 16
+    json.dumps(r)
+
+
+def test_rsi_suavizado_sentido_y_zonas():
+    sube = [100 + i for i in range(10)] + [109 - 3 * i for i in range(10)]
+    r = pedir({"periodo": 5, "sobreventa": 30, "sobrecompra": 70}, datos(sube), tecnica="rsi")
+    assert r["resultado"]["zona"] == "SOBREVENTA" and r["resultado"]["sentido"] in ("BAJA", "IGUAL")
+    assert r["resultado"]["rsi_anterior"] is not None
+    r = pedir({"periodo": 5, "sobreventa": 30, "sobrecompra": 70}, datos([100 + i for i in range(10)]), tecnica="rsi")
+    assert r["resultado"]["rsi"] == 100.0 and r["resultado"]["zona"] == "SOBRECOMPRA"
+
+
+def test_rsi_intradiario_solo_hasta_el_corte():
+    cierres = [100 + (i % 3) for i in range(20)]  # 10:30 a 12:05; el corte es 11:20
+    r = pedir({"periodo": 5}, intradia(cierres), marco="5min", tecnica="rsi")
+    assert r["estado"] == "VALIDO" and r["cobertura"]["hasta"] == "2026-12-18T11:20:00-03:00"
+    assert r["cobertura"]["disponibles"] == 11
+
+
+def test_rsi_omite_sin_inventar():
+    assert pedir({}, datos([100] * 30), tecnica="rsi")["codigo"] == "PARAMETRO_AUSENTE"
+    assert pedir({"periodo": 14, "sobreventa": 30}, datos([100] * 30), tecnica="rsi")["codigo"] == "PARAMETRO_INVALIDO"
+    assert pedir({"periodo": 14, "sobreventa": 70, "sobrecompra": 30}, datos([100] * 30), tecnica="rsi")["codigo"] == "PARAMETRO_INVALIDO"
+    r = pedir({"periodo": 14}, datos([100 + i for i in range(10)]), tecnica="rsi")
+    assert r["codigo"] == "COBERTURA_INSUFICIENTE" and "15" in r["motivo"] and "10" in r["motivo"]
+    assert pedir({"periodo": 3}, datos([100] * 10), tecnica="rsi")["codigo"] == "SIN_VARIACION"
