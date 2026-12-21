@@ -114,6 +114,7 @@ def test_resultado_neto_de_una_venta(db, acc):
     compra = next(o for o in v["orders"] if o["side"] == "Compra")
     assert compra["pair"] == venta["pair"] == 1  # C1 y V1: la venta es del lote de esa compra
     assert v["assets"][0]["lots"] == [] and venta["fill"] == "10:40"
+    assert venta["fills"] and venta["fills"][-1]["at"] == "10:40" and venta["fills"][-1]["qty"] >= 1  # decisión 104
     assert v["assets"][0]["realized"] == 356 and v["assets"][0]["openResult"] == 0  # resultado de la empresa
 
 

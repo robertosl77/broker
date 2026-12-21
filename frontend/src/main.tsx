@@ -23,8 +23,7 @@ type Order = {
   side: string;
   lot: string;
   fill: string | null;
-  fillBar?: number | null;    // barra y precio de la ejecución simulada (decisión 104)
-  fillPrice?: number | null;
+  fills?: {bar:number; at:string; price:number; qty:number}[];  // ejecuciones simuladas, también parciales (decisión 104)
   target: number | null;  // null: compra inmediata todavía sin ejecutar (no tiene precio objetivo)
   reason: string;
   net: number | null;
@@ -236,9 +235,9 @@ function IconLegend() {
       <div><Marker o={ej("Compra","Inmediata","EJECUTADA","x")}/> Compra inmediata (redonda)</div>
       <div><Marker o={ej("Compra","Programada","EJECUTADA","x")}/> Compra programada (cuadrada)</div>
       <div><Marker o={ej("Venta","Programada","EJECUTADA","x")}/> Venta (azul); el número es el lote</div>
-      <div><Marker o={ej("Compra","Programada","PENDIENTE",null)}/> Pendiente (borde, sin relleno)</div>
+      <div><Marker o={ej("Compra","Programada","PENDIENTE",null)}/> Enviada, todavía sin ejecutar (borde); al ejecutarse se rellena</div>
       <div><Marker o={ej("Compra","Programada","VENCIDA",null)}/> Vencida sin ejecutar (tachada)</div>
-      <div><svg width="34" height="12" className="fill-link buy"><line x1="2" y1="10" x2="26" y2="4"/><circle cx="28" cy="4" r="3.5"/></svg> Recta punteada: del envío al punto donde se ejecutó</div>
+      <div><svg width="34" height="12" className="fill-link buy"><line x1="2" y1="10" x2="26" y2="4"/><circle cx="28" cy="4" r="3.5"/></svg> Recta punteada: de la marca (corte en que se envió) a cada punto donde se ejecutó; si IOL la ejecutó en partes, un punto por parte</div>
       <div><span className="legend-glyph">C V E ? !</span> Arriba de cada corte: compra, venta, esperar, no evaluable, interrumpido</div>
     </div>
   </details>;
@@ -466,15 +465,16 @@ function Chart({
                 </rect>
               );
             })}
-          {!year && showOrders && orders.filter((o) => o.fillBar != null && o.fillPrice != null && o.fillBar < v.length).map((o) => {
-            // decisión 104: del envío (marca) a la ejecución (punto), con una recta punteada
-            const x1 = x(at(o)), y1 = y(v[at(o)]) + lift(o), x2 = x(o.fillBar!), y2 = y(o.fillPrice!);
-            return <g key={"fill-" + orderKey(o)} className={"fill-link " + (o.side === "Compra" ? "buy" : "sell")}>
+          {!year && showOrders && orders.flatMap((o) => (o.fills || []).filter((f) => f.bar < v.length).map((f, k) => {
+            // decisión 104: del envío (marca) a cada ejecución (punto), con una recta punteada; parciales incluidas
+            const x1 = x(at(o)), y1 = y(v[at(o)]) + lift(o), x2 = x(f.bar), y2 = y(f.price);
+            const partes = (o.fills || []).length;
+            return <g key={"fill-" + orderKey(o) + "-" + k} className={"fill-link " + (o.side === "Compra" ? "buy" : "sell")}>
               {(x2 !== x1 || Math.abs(y2 - y1) > 12) && <line x1={x1} y1={y1} x2={x2} y2={y2} />}
               <circle cx={x2} cy={y2} r={4} />
-              <title>{o.side + (o.pair ? " " + o.pair : "") + " ejecutada " + o.fill + " a " + money(o.fillPrice!)}</title>
+              <title>{o.side + (o.pair ? " " + o.pair : "") + " ejecutada " + f.at + " a " + money(f.price) + " · " + f.qty + (f.qty === 1 ? " acción" : " acciones") + (partes > 1 ? " (parte " + (k + 1) + " de " + partes + ")" : "")}</title>
             </g>;
-          })}
+          }))}
           {ticks.map((i, j) => (
             <text key={i} x={x(i)} y={246} textAnchor="middle">
               {year
@@ -640,7 +640,7 @@ function Panel({ data, status, loaded }: { data: Cut; status: Status; loaded: st
               {o.reason}
               <small>
                 Lote {o.pair ?? o.lot}{(() => { const l = a.lots.find((x) => x.id === o.lot); return l ? " · costo " + money(l.cost) : ""; })()} · {o.qty ?? 1} {(o.qty ?? 1) === 1 ? "unidad" : "unidades"} ·{" "}
-                {o.fill ? "Ejecución simulada " + o.fill : o.filled ? orderState(o) : "Sin ejecución"}{" "}
+                {(o.fills || []).length > 1 ? (o.fill ? "Ejecutada en partes: " : orderState(o) + ": ") + o.fills!.map((f) => f.at + " " + f.qty + " a " + money(f.price)).join(" · ") : o.fill ? "Ejecución simulada " + o.fill + (o.fills?.[0] ? " a " + money(o.fills[0].price) : "") : o.filled ? orderState(o) : "Sin ejecución"}{" "}
                 {o.net !== null ? "· Neto " + money(o.net) : ""}
               </small>
             </span>
