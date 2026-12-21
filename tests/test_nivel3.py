@@ -171,3 +171,13 @@ def test_el_corte_muestra_la_propuesta_frenada_y_sus_numeros(db, acc, monkeypatc
     (d,) = resumen_decisiones([r])
     assert d["veto"] == "DELTA_INSUFICIENTE" and d["propuesta"]["accion"] == "VENDER" and d["propuesta"]["precio"] == 1100
     assert d["calculos"]["neto_esperado"] == 1100 - 1095 - 6 and d["calculos"]["delta_minimo"] == 50
+
+
+def test_venta_en_el_dia_usa_la_comision_intradiaria(db, acc, monkeypatch):
+    """Decisión 102: lote abierto el mismo día del corte → costo de venta intradiaria."""
+    nivel2(monkeypatch, objetivo=10000)
+    config = {**CONFIG, "nivel3.comision_venta_intradia_pct": 0.1}
+    hoy = {"saldo_disponible": 0, "lotes": [{"id": "A", "cantidad": 1, "costo": 9000, "abierto": CORTE[:10] + " 10:40"}]}
+    assert decidir(db, acc, intencion="VENTA", cartera=hoy, config=config)["calculos"]["costo_venta"] == 10
+    ayer = {"saldo_disponible": 0, "lotes": [{"id": "A", "cantidad": 1, "costo": 9000, "abierto": "2026-12-17 10:40"}]}
+    assert decidir(db, acc, intencion="VENTA", cartera=ayer, config=config)["calculos"]["costo_venta"] == 50

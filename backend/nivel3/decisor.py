@@ -129,7 +129,7 @@ def decidir(c, account_id, *, intencion, instrumento, corte, datos, cartera, est
         propuesta, {"objetivo": salida, "saldo": cartera["saldo_disponible"],
                     "lotes": cartera["lotes"], "delta_por_unidad": _delta_por_unidad(estrategia),
                     "mercado_abierto": cartera.get("mercado_abierto", True),
-                    "ordenes_pendientes": cartera.get("ordenes_pendientes", [])}, config)
+                    "ordenes_pendientes": cartera.get("ordenes_pendientes", []), "dia": corte[:10]}, config)
     vetada = veredicto["validacion"] == "VETADA"
     base.update(estado="DECIDIDA", accion="ESPERAR" if vetada else propuesta["accion"],
                 motivo=(veredicto["vetos"][0]["motivo"] if vetada else propuesta["motivo"]),

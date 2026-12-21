@@ -54,6 +54,10 @@ def controlar(propuesta, contexto, config):
         cantidad = min(propuesta_cant, lote["cantidad"])
         costo_lote = round(lote["costo"] * cantidad / lote["cantidad"])
         bruto = precio * cantidad
+        # decisión 102: vender en el día lo comprado ese mismo día tiene la comisión bonificada por IOL
+        intradia = config.get("nivel3.comision_venta_intradia_pct")
+        if intradia is not None and (lote.get("abierto") or "")[:10] == contexto.get("dia"):
+            c_venta = intradia
         costo_salida = _costo(bruto, c_venta)
         neto = bruto - costo_lote - costo_salida
         # decisión 101: ganancia mínima de la operación compra-venta, por acción y ya descontadas las comisiones.

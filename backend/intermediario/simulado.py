@@ -57,7 +57,8 @@ def cartera(c, run_id, symbol, config, mercado_abierto):
         libres = lot["qty_remaining"] - reservadas
         if libres > 0:
             lotes.append({"id": lot["id"], "cantidad": libres,
-                          "costo": round(lot["cost_remaining"] * libres / lot["qty_remaining"])})
+                          "costo": round(lot["cost_remaining"] * libres / lot["qty_remaining"]),
+                          "abierto": lot["opened_stamp"]})  # para el costo de venta intradiaria (decisión 102)
     return {"saldo_disponible": disponible, "lotes": lotes, "mercado_abierto": mercado_abierto,
             "ordenes_pendientes": [{"id": o["id"], "lado": o["side"], "tipo": o["kind"], "cantidad": o["qty"] - o["filled_qty"],
                                     "limite": o["limit_price"]} for o in pendientes(c, run_id, symbol)]}
