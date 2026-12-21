@@ -85,4 +85,6 @@ Aprobada por Roberto el 19/12/2026. Fuente normativa: [contrato funcional de est
 
 ## I-069 · Prueba del aporte de noticias
 
+[Issue #70](https://github.com/robertosl77/broker/issues/70)
+
 Aprobada por el titular el 21/12/2026; ver [Noticias](noticias.md#i-069--calibración-del-aporte-de-noticias). Comparar por instrumento y corte, sobre precios, técnicas, estrategia, modelo y parámetros idénticos: A sin noticias; B con el subgrafo disponible al corte; C con evaluación precalculada disponible al corte cuando exista. Conservar el análisis original sin cambios y guardar ensayos independientes. La hora efectiva de adquisición y conclusión del análisis debe ser anterior o igual al corte; no usar información futura ni resultados observados para elaborar predicciones. Registrar versión/huella, coberturas, faltantes, coste/tokens, latencia y fundamentos. Medir acierto de dirección, error de precio/extremos/horizonte, abstenciones y estabilidad por muestra. Diferenciar proyección, resultado de decisión y operación real; no emitir órdenes adicionales. Criterios de éxito y tamaño de muestra pendientes de acuerdo tras la auditoría I-067.

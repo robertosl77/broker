@@ -69,6 +69,8 @@ Acordado con el titular: las noticias son contexto también para proyecciones in
 
 ### I-067 · Auditoría y mejora de calidad
 
+[Issue #68](https://github.com/robertosl77/broker/issues/68)
+
 1. Auditar una exportación original y otra actual si está disponible; registrar fecha, versión, métrica, denominador por tipo y cobertura por ámbito/ventana. Un `0% incremental` no implica defecto por sí solo: distinguir histórico pendiente, agenda, cuota, fallo, atraso y búsqueda realizada sin hallazgos. La cobertura de tareas no certifica exhaustividad de noticias.
 2. Separar entidades duraderas (empresa, instrumento, persona, institución, sector, país y demás tipos que se definan) de hechos temporales. No exigir fecha de acontecimiento a las entidades. Medir completitud por tipo, fechas de hecho/publicación/incorporación/vigencia y precisión, no inventarlas. Una vigencia abierta no equivale a vencida; explicitar antigüedad, incertidumbre y limitación; mantener archivado definitivo en V2 (#35).
 3. Revisar clasificación inconsistente, alias y duplicados sin confundir homónimos ni hechos diferentes; conservar referencias, fuentes, contradicciones y versiones históricas (#22, #36). Separar hecho confirmado, declaración, rumor y estimación; la confirmación del hecho no confirma el impacto. Una URL o grounding no prueba por sí sola la afirmación.
@@ -78,6 +80,8 @@ Acordado con el titular: las noticias son contexto también para proyecciones in
 
 ### I-068 · Análisis precalculado de noticias
 
+[Issue #69](https://github.com/robertosl77/broker/issues/69)
+
 Probar una evaluación del subgrafo por instrumento y, cuando sirva, por rubro al finalizar una actualización válida del conocimiento; también al cambiar evidencia relevante o vencer su vigencia. Independiente del corte de precios, reutilizable en los cortes de 10 minutos hasta un nuevo análisis aplicable. Gemini podría interpretar al procesar la actualización o Ollama hacerlo mediante tarea separada; modelo/proveedor, escala, contrato exacto, coste, frecuencia de regeneración y coordinación de recursos quedan pendientes de prueba (no adelantar la selección por función de V2 #64). Mantener grafo original, fuentes y subgrafo íntegros para inspección y calibración. No asumir que el proceso separado siempre reduce latencia: medir de extremo a extremo y consumo de cuota/tokens, incluyendo competencia por recursos.
 
 Salida compacta por instrumento (rubro como contexto): dirección esperada positiva/negativa/mixta/neutra o incierta, intensidad, confianza, duración/horizontes, explicación breve de acontecimientos directos e indirectos y referencias estables a sus hechos/rutas/fuentes; marcar conflictos, cobertura incompleta, desconocido y caducidad. No reducir a un solo voto de sentimiento ni tratar falta de información como neutral. Persistir resultado inmutable con versión/huella del grafo y subgrafo, instrumento/rubro/cuenta, corte de conocimiento, hora de adquisición, fecha efectiva de disponibilidad del análisis, vigencia, modelo/prompt/configuración y limitaciones. Diferenciar la edad de noticias y del análisis. Reusar solo el último análisis disponible y válido al corte; no usar resultados futuros ni posteriores a una simulación histórica, ni confundir fecha de publicación con incorporación. Ante fallo o atraso conservar evidencia previa con advertencia y aplicar I-040; no publicar un análisis nuevo ficticio. No forzar búsqueda/análisis Gemini/Ollama dentro de cada corte.
@@ -85,6 +89,8 @@ Salida compacta por instrumento (rubro como contexto): dirección esperada posit
 Nivel 2 consume el resultado compacto como contexto junto con técnicas (no instrucción de compra/venta); nivel 3 sigue recibiendo la proyección, no el análisis bruto del grafo, conforme a decisión 100. Comparar contra el consumo directo de subgrafo existente como alternativa controlada. La función no sustituye el contrato vigente hasta probar utilidad, latencia y trazabilidad y contar con aprobación.
 
 ### I-069 · Calibración del aporte de noticias
+
+[Issue #70](https://github.com/robertosl77/broker/issues/70)
 
 Experimentar con proyecciones emparejadas para el mismo instrumento, corte, precios, técnicas, estrategia, modelo y configuración: A sin noticias, B con noticias (subgrafo original), C con análisis precalculado cuando esté disponible, sin cambiar decisiones originales ni emitir órdenes. Usar exclusivamente evidencia disponible a la hora del corte y sus versiones originales, sin resultados posteriores en el prompt; registrar casos no evaluables, fichas de cobertura/latencia y costes, salida y fundamento. Comparar dirección, error del precio proyectado, horizonte y extremos previstos según contrato del nivel 2, abstenciones, muestra por instrumento/volatilidad/tipo de acontecimiento, latencia y tokens; posteriormente contrastar decisiones hipotéticas y costos de ejecución de manera separada si corresponde. No concluir capacidad predictiva por una jornada o por volumen de logs; establecer tamaño de muestra/criterios de aceptación tras la auditoría. Ver [calibración](calibracion.md).
 
