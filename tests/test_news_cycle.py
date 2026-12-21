@@ -540,6 +540,12 @@ def test_graph_export_is_scoped_and_reports_completeness(setup):
     data = body.json()
     assert data["graph"]["nodes"] and data["quality"]["nodes"] == len(data["graph"]["nodes"])
     assert data["quality"]["percentEventDateKnown"] == 0  # el proveedor de prueba no informa fechas
+    quality = data["quality"]
+    assert sum(t["nodes"] for t in quality["qualityByKind"].values()) == quality["nodes"]
+    assert quality["sourcesWithDeclaredPublicationDate"] == 0
+    assert quality["futureDatedEvents"] == 0
+    assert quality["integrity"]["danglingEdges"] == 0
+    assert quality["integrity"]["danglingImpacts"] == 0
     assert "fake_test_key" not in body.text
     other = login(api, "someone-else")
     api.headers["X-Broker-Account"] = other

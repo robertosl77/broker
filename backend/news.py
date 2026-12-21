@@ -26,6 +26,7 @@ from .news_queue import (
     sync_universe,
 )
 from .news_providers import PROVIDERS, NewsError, request_model
+from .news_quality import graph_quality
 from .simulation import PHASES, ZONE, active_run, clock_label, virtual_now
 from .store import (
     accounts,
@@ -1382,51 +1383,15 @@ def real_agenda(c, account, now, view=None):
     return steps
 
 
-def graph_quality(graph):
-    """Resumen de completitud del grafo para validar si sirve a los niveles (sin datos de la cuenta)."""
-    nodes = graph.get("nodes", [])
-    impacts = graph.get("impacts", [])
-    total = len(nodes) or 1
-
-    def known(field):
-        return sum(1 for n in nodes if n.get(field) not in (None, ""))
-
-    def key(label):
-        text = unicodedata.normalize("NFKD", label.lower())
-        text = "".join(ch for ch in text if not unicodedata.combining(ch))
-        text = re.sub(r"\b(s\.?a\.?|s\.?r\.?l\.?)\b", "", text)
-        return re.sub(r"[^a-z0-9]+", " ", text).strip()
-
-    groups = {}
-    for n in nodes:
-        groups.setdefault(key(n.get("label", "")), []).append(n.get("label", ""))
-    kinds = {}
-    for n in nodes:
-        kinds[n.get("kind", "?")] = kinds.get(n.get("kind", "?"), 0) + 1
-    return {
-        "nodes": len(nodes), "edges": len(graph.get("edges", [])),
-        "sources": len(graph.get("sources", [])), "kinds": kinds,
-        "nodesWithEventDate": known("eventDate"), "nodesWithValidity": known("validFrom"),
-        "nodesWithConfirmation": known("confirmation"),
-        "nodesWithoutSources": sum(1 for n in nodes if not n.get("sources")),
-        "percentEventDateKnown": round(100 * known("eventDate") / total, 1),
-        "impacts": len(impacts),
-        "impactsByDirection": {d: sum(1 for i in impacts if i.get("direction") == d)
-                               for d in ("positiva", "negativa", "incierta")},
-        "impactsWithIntensity": sum(1 for i in impacts if i.get("intensity")),
-        "impactsWithDuration": sum(1 for i in impacts if i.get("duration")),
-        "possibleDuplicates": [v for v in groups.values() if len(v) > 1],
-    }
-
-
 def export_graph(c, account):
     """Exportación del grafo propio para su revisión: sin claves ni datos de otras cuentas."""
     row = account_state(c, account)
     graph = row["data"] if row else None
+    exported_at = datetime.now(ZONE)
     return {
-        "exportedAt": datetime.now(ZONE).isoformat(timespec="seconds"),
+        "exportedAt": exported_at.isoformat(timespec="seconds"),
         "note": "Grafo de noticias de esta cuenta. No contiene claves ni credenciales.",
-        "quality": graph_quality(graph) if graph else None,
+        "quality": graph_quality(graph, as_of=exported_at.date()) if graph else None,
         "research": research_progress(c, account),
         "graph": graph,
     }

@@ -69,6 +69,8 @@ Acordado con el titular: las noticias son contexto también para proyecciones in
 
 ### I-067 · Auditoría y mejora de calidad
 
+**Rama de trabajo:** `grafo-noticias`, creada desde `version-1` (`32fec3b`) por instrucción del titular del 21/12/2026. Desarrollar las tareas del grafo en esta rama aislada; no modificar `version-1`, `develop` ni `main` ni abrir PR sin aprobación. Es una excepción para esta entrega, no un cambio del flujo general.
+
 [Resultados de auditoría comparativa del 21/12/2026](revision_grafo_noticias_v1.md#21122026--auditoría-comparativa-de-calidad-i-067-68).
 
 [Issue #68](https://github.com/robertosl77/broker/issues/68)
