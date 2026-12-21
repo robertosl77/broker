@@ -69,6 +69,7 @@ def dias(desde, cantidad):
 
 def sin_niveles(entrada):
     """Referencia «azar»: el intérprete Python sin ningún nivel técnico (solo volatilidad)."""
+    entrada = {**entrada, "parametros": {**(entrada.get("parametros") or {}), "objetivo_por_volatilidad": True}}
     original = interprete_python.niveles
     interprete_python.niveles = lambda tecnicas: []
     try:
@@ -169,6 +170,7 @@ def main():
                         entrada = {"intencion": intencion, "horizonte": "INTRADIA", "corte": corte,
                                    "instrumento": {"simbolo": asset["symbol"]}, "ultimo": datos["ultimo"],
                                    "tecnicas": validas, "datos": datos, "config": config,
+                                   "parametros": estrategia["configuracion"]["parametros"],
                                    "reglas": [r.get("descripcion") for r in estrategia["nivel_2"]["reglas"]],
                                    "instrucciones": estrategia["nivel_2"].get("instrucciones_ollama")}
                         try:
@@ -206,7 +208,8 @@ def ejemplo(dia, hora, estrategia, config):
         for intencion in ("COMPRA", "VENTA"):
             salida = interprete_python.interpretar({
                 "intencion": intencion, "horizonte": "INTRADIA", "corte": corte, "instrumento": {"simbolo": asset["symbol"]},
-                "ultimo": datos["ultimo"], "tecnicas": validas, "datos": datos, "config": config})
+                "ultimo": datos["ultimo"], "tecnicas": validas, "datos": datos, "config": config,
+                "parametros": estrategia["configuracion"]["parametros"]})
             e = next(iter(salida["escenarios"]), None)
             if not e:
                 print(f"  {intencion}: {salida['motivo']}")

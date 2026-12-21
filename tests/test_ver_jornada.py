@@ -11,9 +11,9 @@ from scripts.ver_jornada import que_paso, reporte, simular
 DIA = date(2026, 12, 21)
 
 
-@pytest.fixture(scope="module")
-def datos():
-    return simular(DIA)
+@pytest.fixture(scope="module", params=["murphy", "roberto_ia"])
+def datos(request):
+    return simular(DIA, request.param)
 
 
 def test_que_paso_compara_en_orden_compra_y_despues_venta():
@@ -31,7 +31,7 @@ def test_que_paso_avisa_si_toco_el_stop_antes_de_la_venta():
 
 
 def test_la_misma_fecha_da_la_misma_jornada(datos):
-    assert simular(DIA) == datos
+    assert simular(DIA, "murphy" if "Murphy" in datos["estrategia"] else "roberto_ia") == datos
 
 
 def test_un_corte_por_empresa_cada_diez_minutos(datos):

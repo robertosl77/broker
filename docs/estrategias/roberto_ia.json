@@ -1,0 +1,367 @@
+{
+  "schema_version": "0.1.0",
+  "identificacion": {
+    "id": "roberto_ia",
+    "nombre": "Roberto IA",
+    "autor": "Roberto, ChatGPT y Claude",
+    "version": "0.1.0",
+    "estado": "BORRADOR",
+    "habilitada": false
+  },
+  "fuentes": [
+    {
+      "id": "M",
+      "titulo": "Technical Analysis of the Financial Markets",
+      "edicion": 1999,
+      "isbn": "9781101659199"
+    }
+  ],
+  "principios": [
+    {
+      "id": "P1",
+      "descripcion": "Analizar desde el marco mayor hacia el menor.",
+      "origen": "AUTOR",
+      "referencia": "M:16"
+    },
+    {
+      "id": "P2",
+      "descripcion": "Buscar confirmación entre indicadores y reconocer divergencias.",
+      "origen": "AUTOR",
+      "referencia": "M:6"
+    },
+    {
+      "id": "P3",
+      "descripcion": "Usar osciladores subordinados a la tendencia.",
+      "origen": "AUTOR",
+      "referencia": "M:10"
+    }
+  ],
+  "configuracion": {
+    "horizontes_habilitados": [
+      "INTRADIA"
+    ],
+    "marcos_temporales": [
+      "1M",
+      "1W",
+      "1D",
+      "5min"
+    ],
+    "mercados": [
+      "ACCIONES",
+      "CEDEARS"
+    ],
+    "parametros": {
+      "rsi_periodo": 14,
+      "rsi_sobreventa": 30,
+      "rsi_sobrecompra": 70,
+      "ratio_beneficio_riesgo_minimo": 3,
+      "objetivo_por_volatilidad": true,
+      "senales_netas_minimas": 2,
+      "compra_en_lateral": true,
+      "comisiones_en_beneficio_riesgo": true,
+      "agregado_maximo_del_ultimo_lote": 0.5,
+      "delta_minimo_neto_por_unidad": 5000
+    },
+    "modo": "HIBRIDO"
+  },
+  "datos_requeridos": [
+    {
+      "id": "ohlcv_normalizado_multimarco",
+      "obligatorio": true
+    },
+    {
+      "id": "cotizacion_actual",
+      "obligatorio": true
+    },
+    {
+      "id": "grafo_noticias",
+      "obligatorio": true
+    },
+    {
+      "id": "posiciones_y_lotes",
+      "obligatorio": true
+    },
+    {
+      "id": "capital",
+      "obligatorio": true
+    },
+    {
+      "id": "ordenes_pendientes",
+      "obligatorio": true
+    },
+    {
+      "id": "costos",
+      "obligatorio": true
+    }
+  ],
+  "nivel_1": {
+    "tecnicas": [
+      {
+        "id": "tendencia",
+        "modulo_ref": "tendencia",
+        "marcos": [
+          "1M",
+          "1W",
+          "1D"
+        ],
+        "parametros": {},
+        "referencia": "M:4",
+        "registro_verificado": false
+      },
+      {
+        "id": "soporte_resistencia",
+        "modulo_ref": "soporte_resistencia",
+        "marcos": [
+          "1D",
+          "5min"
+        ],
+        "parametros": {},
+        "referencia": "M:4",
+        "registro_verificado": false
+      },
+      {
+        "id": "patrones_precio",
+        "modulo_ref": "patrones_precio",
+        "marcos": [
+          "1D",
+          "5min"
+        ],
+        "parametros": {},
+        "referencia": "M:5-6",
+        "registro_verificado": false
+      },
+      {
+        "id": "confirmacion_volumen",
+        "modulo_ref": "confirmacion_volumen",
+        "marcos": [
+          "1D",
+          "5min"
+        ],
+        "parametros": {},
+        "referencia": "M:7",
+        "registro_verificado": false
+      },
+      {
+        "id": "medias_moviles",
+        "modulo_ref": "medias_moviles",
+        "marcos": [
+          "1D"
+        ],
+        "parametros": {
+          "periodos": [
+            20,
+            50
+          ]
+        },
+        "referencia": "M:9",
+        "registro_verificado": false
+      },
+      {
+        "id": "rsi",
+        "modulo_ref": "rsi",
+        "marcos": [
+          "1D",
+          "5min"
+        ],
+        "parametros": {
+          "periodo": 14
+        },
+        "referencia": "M:10",
+        "registro_verificado": false
+      },
+      {
+        "id": "macd",
+        "modulo_ref": "macd",
+        "marcos": [
+          "1D"
+        ],
+        "parametros": {
+          "rapida": 12,
+          "lenta": 26,
+          "senal": 9
+        },
+        "referencia": "M:10",
+        "registro_verificado": false
+      }
+    ]
+  },
+  "nivel_2": {
+    "secuencia": [
+      "tendencia",
+      "soporte_resistencia",
+      "patrones_precio",
+      "confirmacion_volumen",
+      "medias_moviles",
+      "rsi",
+      "macd",
+      "interpretacion"
+    ],
+    "reglas": [
+      {
+        "id": "PR1",
+        "descripcion": "Proyectar altura del patrón desde la ruptura confirmada.",
+        "origen": "AUTOR",
+        "referencia": "M:5",
+        "operador_ref": "proyeccion_altura_patron"
+      },
+      {
+        "id": "PR2",
+        "descripcion": "Ajustar interpretación por soportes, resistencias y retrocesos.",
+        "origen": "AUTOR",
+        "referencia": "M:5"
+      },
+      {
+        "id": "RI1",
+        "descripcion": "Usar solo niveles que el precio pueda alcanzar antes del cierre según su volatilidad; si no hay ninguno, usar el extremo probable de ese recorrido.",
+        "origen": "ADAPTACION",
+        "referencia": null
+      },
+      {
+        "id": "RI2",
+        "descripcion": "La dirección sale de sumar las señales de todas las técnicas; hacen falta 2 netas.",
+        "origen": "ADAPTACION",
+        "referencia": null
+      }
+    ],
+    "instrucciones_ollama": [
+      "Explicar tendencia, confirmaciones, divergencias y contexto de noticias. No inventar indicadores ni objetivos. No emitir órdenes."
+    ],
+    "salida": [
+      "direccion",
+      "objetivo_precio",
+      "horizonte",
+      "incertidumbre",
+      "fundamentos",
+      "invalidacion",
+      "estado",
+      "intencion",
+      "escenarios",
+      "recorrido_temporal",
+      "momento_objetivo",
+      "referencias_evidencia"
+    ]
+  },
+  "nivel_3": {
+    "secuencia": [
+      "validar_datos",
+      "evaluar_proyeccion",
+      "evaluar_riesgo",
+      "evaluar_posiciones",
+      "decidir",
+      "validar_politica_global",
+      "persistir"
+    ],
+    "reglas": [
+      {
+        "id": "D1",
+        "descripcion": "En tendencia alcista o neutra buscar retrocesos para entrada.",
+        "origen": "ADAPTACION",
+        "referencia": null,
+        "accion": "COMPRAR",
+        "condicion_ref": "entrada_retroceso_confirmado"
+      },
+      {
+        "id": "D2",
+        "descripcion": "Cerrar posiciones perdedoras según protección definida.",
+        "origen": "AUTOR",
+        "referencia": "M:16",
+        "accion": "VENDER",
+        "condicion_ref": "stop_alcanzado"
+      },
+      {
+        "id": "D3",
+        "descripcion": "Esperar si no existe señal válida o falla una restricción.",
+        "origen": "ADAPTACION",
+        "referencia": null,
+        "accion": "ESPERAR",
+        "condicion_ref": "sin_senal_valida"
+      }
+    ],
+    "instrucciones_ollama": [
+      "Justificar decisión y momento de ejecución con evidencia; no eludir restricciones Python."
+    ],
+    "acciones": [
+      "COMPRAR",
+      "VENDER",
+      "ESPERAR"
+    ],
+    "modalidades": [
+      "INMEDIATA",
+      "PROGRAMADA"
+    ],
+    "gestion_posiciones": [
+      {
+        "id": "G1",
+        "descripcion": "Agregar únicamente a posiciones ganadoras, como máximo la mitad del último lote.",
+        "origen": "ADAPTACION",
+        "referencia": "M:16"
+      }
+    ]
+  },
+  "riesgo": {
+    "reglas": [
+      {
+        "id": "R1",
+        "descripcion": "Exigir relación beneficio/riesgo mínima de 3 a 1.",
+        "origen": "AUTOR",
+        "referencia": "M:16"
+      },
+      {
+        "id": "R2",
+        "descripcion": "Definir stop protector antes de operar.",
+        "origen": "AUTOR",
+        "referencia": "M:16"
+      },
+      {
+        "id": "RI3",
+        "descripcion": "Descontar las comisiones al medir beneficio y riesgo, y esperar si la suba prevista no las cubre.",
+        "origen": "ADAPTACION",
+        "referencia": null
+      },
+      {
+        "id": "RI4",
+        "descripcion": "Ganancia neta mínima por acción al vender (delta, I-034).",
+        "origen": "ADAPTACION",
+        "referencia": null
+      }
+    ],
+    "parametros": {
+      "riesgo_maximo_por_operacion": null,
+      "exposicion_maxima": null
+    },
+    "politica_global_obligatoria": true
+  },
+  "invalidacion": [
+    {
+      "id": "I1",
+      "descripcion": "Reevaluar ante ruptura de la hipótesis técnica o vencimiento del horizonte.",
+      "origen": "ADAPTACION",
+      "referencia": null
+    }
+  ],
+  "calibracion": {
+    "metricas_proyeccion": [
+      "error_absoluto",
+      "acierto_direccion",
+      "objetivo_alcanzado_en_horizonte"
+    ],
+    "metricas_decision": [
+      "resultado_neto",
+      "drawdown",
+      "ratio_beneficio_riesgo_realizado"
+    ],
+    "comparacion_retrospectiva": true,
+    "control_sobreajuste": [
+      "separar_datos_temporalmente",
+      "registrar_versiones",
+      "evitar_datos_futuros"
+    ]
+  },
+  "validacion": {
+    "pendientes": [
+      "Borrador: parte de Murphy más los agregados del motor mecánico (decisión 124). Roberto define después qué reglas lleva",
+      "Medir con historia real antes de habilitar"
+    ],
+    "aprobacion_requerida": true
+  }
+}

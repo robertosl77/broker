@@ -11,26 +11,45 @@ Reemplazar a Ollama o Gemini como motor interpretador con un Python que lee las 
 3. Iniciar una simulación. No aparece el aviso de «preparando corte»: no hay nada que precalcular.
 4. Tocar un corte en el gráfico de una empresa: el recuadro muestra el valor estimado, la dirección y el motivo, escritos por Python en castellano simple.
 
-## Nivel 2: cómo proyecta
+Con la estrategia Murphy el motor aplica **solo reglas de Murphy** (decisión 124). Los agregados propios se usan únicamente si la estrategia vigente los declara: hoy, «Roberto IA», que es un borrador y no está activa.
+
+## Nivel 2: cómo proyecta con Murphy
 | Paso | Regla | De dónde sale |
 |---|---|---|
-| Dirección | Cada señal suma +1 (suba) o −1 (baja): tendencia del marco mayor disponible (1M, 1W o 1D), tendencia del día (5 min), precio contra las medias móviles, MACD contra su señal, volumen que confirma, patrón confirmado y RSI en zona extrema (solo advierte). Con 2 o más netas: ALCISTA o BAJISTA; si no, NEUTRA. | P1, P2, P3 |
-| Alcance | Cuánto puede moverse de acá al cierre: volatilidad de las barras de 5 minutos del día (o la diaria repartida en la rueda si hay menos de 13 barras) × raíz de las barras que quedan × raíz(2/π). | Estadística de los datos del corte |
-| Objetivo de COMPRA | El soporte más cercano por debajo del precio que esté al alcance: niveles del nivel 1, líneas de tendencia, medias móviles u objetivo de un patrón bajista confirmado. Si no hay, el mínimo probable por volatilidad. | PR1, PR2 |
-| Objetivo de VENTA | La resistencia más cercana por encima, u objetivo de un patrón alcista confirmado; si no hay, el máximo probable. | PR1, PR2 |
-| Salida prevista (compra) | Desde el mínimo, la resistencia más cercana al alcance con lo que queda de rueda, o el máximo probable. | Decisión 85 |
-| Horario | Lo que tarda en promedio un camino al azar en recorrer esa distancia, sin pasar de las 16:30. Se aclara en la incertidumbre que es una estimación. | Decisión 120 |
-| Stop | 1 % (la tolerancia de soportes y resistencias) del otro lado del nivel; sin nivel, el doble del recorrido probable. Va en `precio_invalidacion`. | R2, I1 |
+| Dirección | La tendencia del marco mayor disponible (1M, 1W o 1D). El resto de las técnicas la confirma o la contradice: se muestra en los fundamentos y no vota. Lateral: NEUTRA. | P1, P2, P3 |
+| Objetivo de COMPRA | El soporte más cercano por debajo del precio: niveles del nivel 1, líneas de tendencia, medias móviles u objetivo de un patrón bajista confirmado. | PR1, PR2 |
+| Objetivo de VENTA | La resistencia más cercana por encima, u objetivo de un patrón alcista confirmado. | PR1, PR2 |
+| Salida prevista (compra) | La resistencia más cercana por encima del precio actual. Sin ella no hay salida. | PR1, PR2 |
+| Sin nivel | INDETERMINADO: no se inventa un precio. | PR3 |
+| Stop | 1 % (la tolerancia de soportes y resistencias) del otro lado del nivel. Va en `precio_invalidacion`. | R2, I1; caps. 4 y 16 |
+
+El **horario** no sale de Murphy: es una estimación de Broker para poder dibujar la proyección. No interviene en la decisión y se aclara en cada proyección.
 
 Sin precio, sin barras para medir la volatilidad o con la rueda cerrada: INDETERMINADO.
 
-## Nivel 3: cómo decide
-- **Compra**: espera si ya hay una compra pendiente, si la dirección es bajista (no se compra contra la tendencia), si hay un lote de la empresa en pérdida (G1), si no hay stop (R2) o si el beneficio esperado no llega a 3 veces el riesgo (R1), las dos cosas ya descontadas las comisiones (la venta con la comisión intradiaria bonificada). Si pasa: compra inmediata si el precio ya está en el mínimo, programada en el mínimo si no. Cantidad: la máxima por compra, sin pasar del saldo y, si ya hay lotes, la mitad del último (G1).
-- **Venta**: el lote más barato, inmediata si el precio ya llegó al máximo previsto, programada en ese máximo si no. La ganancia mínima la siguen controlando los controles de Python. No vende por stop: los lotes esperan (decisión 108).
-- **Orden pendiente**: se mantiene si el precio nuevo está dentro de la tolerancia (1 %); si no, se modifica o se cancela.
+## Nivel 3: cómo decide con Murphy
+- **Compra**: solo con dirección alcista (D1); con tendencia bajista o lateral espera. También espera si ya hay una compra pendiente, si hay un lote de la empresa en pérdida (G1), si no hay stop (R2), si no hay venta prevista o si el beneficio no llega a 3 veces el riesgo (R1). Beneficio y riesgo se miden en precios, sin comisiones. Si pasa: compra inmediata si el precio ya está en el soporte, programada en el soporte si no. Cantidad: la máxima por compra, sin pasar del saldo y, si ya hay lotes, menos que el último (G1).
+- **Venta**: el lote más barato, inmediata si el precio ya llegó al máximo previsto, programada en ese máximo si no. La ganancia mínima la controla Python después (decisión 101). No vende por stop: los lotes esperan (decisión 108).
+- **Orden pendiente**: se mantiene si el precio nuevo está dentro de la tolerancia (1 %); si no, se modifica o se cancela. Es de Broker para todas las estrategias (decisión 106), no de Murphy.
+
+## Los agregados de «Roberto IA»
+Van en `configuracion.parametros` de `docs/estrategias/roberto_ia.json`. Lo demás es igual a Murphy.
+
+| Parámetro | Qué agrega |
+|---|---|
+| `objetivo_por_volatilidad` | Usa solo los niveles que el precio puede alcanzar antes del cierre según su volatilidad; si no hay ninguno, usa el extremo probable de ese recorrido, con stop al doble. |
+| `senales_netas_minimas` = 2 | La dirección sale de sumar las señales de todas las técnicas. |
+| `compra_en_lateral` | También compra con dirección neutra. |
+| `comisiones_en_beneficio_riesgo` | Descuenta comisiones en la regla 3 a 1 y espera si la suba no las cubre. |
+| `agregado_maximo_del_ultimo_lote` = 0,5 | Lo que se agrega es, como máximo, la mitad del último lote. |
+| `delta_minimo_neto_por_unidad` = 5000 | El delta de $ 50 (I-034). Declarado; el motor todavía no lo lee: rige la ganancia mínima de «Parámetros» al vender. |
 
 ## Cómo medir la calidad
 `python -m scripts.medir_interprete` recorre 20 días del escenario, las 5 empresas y 10 cortes por día, y compara cada proyección con lo que pasó después. Con `--interpretes python,ollama --modelo …` agrega Ollama a la misma corrida (en la PC del titular).
+
+Con Murphy solo (decisión 124, 21/12/2026), sobre los mismos 1.000 cortes: 884 con objetivo, error del mínimo 1,05 % y del máximo 1,01 %, 122 compras propuestas, 48 ejecutadas y −1,34 % de resultado medio. La curva es inventada: no dice nada de cómo le iría a Murphy en el mercado.
+
+Las mediciones que siguen son anteriores a la decisión 124, con los agregados que hoy están en «Roberto IA».
 
 Primera medición (21/12/2026, escenario sintético, 1.000 cortes por empresa):
 
@@ -65,7 +84,8 @@ Con la decisión 121 cada corte guarda la proyección de la hora siguiente y la 
 
 ## Problemas habituales
 - «No hay barras suficientes para medir cuánto se mueve la acción»: falta la historia diaria y todavía no hay 13 barras del día.
-- Siempre espera en compras: es la regla R1 de la estrategia. Se cambia en la estrategia (`ratio_beneficio_riesgo_minimo`), no en el intérprete.
+- Espera en casi todas las compras: suele ser la regla R1 de la estrategia (`ratio_beneficio_riesgo_minimo`).
+- «Sin objetivo defendible no se inventa un precio (PR3)»: no hay soporte por debajo o resistencia por encima del precio.
 
 ## Pruebas
 `python -m pytest -q tests/test_interprete_python.py` (contrato con el escenario en varios horarios, niveles al alcance, dirección, reglas de compra y venta, revisión de órdenes y una rueda simulada completa con los dos niveles en Python).

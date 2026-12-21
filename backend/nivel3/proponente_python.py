@@ -1,22 +1,27 @@
-"""Proponente Python del nivel 3 (decisión 120): decide sin IA con las reglas de la estrategia vigente (Murphy).
+"""Proponente Python del nivel 3 (decisión 120): decide sin IA con las reglas de la estrategia vigente.
 
 Misma entrada y misma salida que los demás proponentes; los controles de Python (controles.py) siguen después y
-pueden ajustar o vetar. Reglas que aplica, todas de las bases:
-- P1 / D3: no se compra contra la tendencia (dirección BAJISTA del nivel 2): se espera.
-- D1: en tendencia alcista o neutra, la compra es en el retroceso, es decir en el mínimo previsto por el nivel 2
-  (inmediata si el precio ya está ahí, programada si no).
+pueden ajustar o vetar. Por defecto aplica SOLO reglas de la estrategia de Murphy (decisión 124):
+- P1 / D1 / D3: se compra en tendencia alcista, en el retroceso, es decir en el soporte previsto por el nivel 2
+  (inmediata si el precio ya está ahí, programada si no). En tendencia bajista o lateral se espera (cap. 4: con el
+  mercado lateral, lo más prudente suele ser quedarse afuera).
 - R2: sin un stop protector definido (`precio_invalidacion` del escenario) no se compra.
-- R1: el beneficio esperado (salida prevista menos compra, ya descontadas las comisiones de compra y venta) tiene
-  que ser al menos `ratio_beneficio_riesgo_minimo` veces el riesgo (compra menos stop, con la comisión de compra).
-- G1: solo se agrega a una posición ganadora, y con tamaño decreciente (la mitad del último lote).
-- Venta: en el máximo previsto (inmediata si ya llegó). Se elige el lote más barato. D2 (vender perdedoras por
+- R1: el beneficio (salida prevista menos compra) tiene que ser al menos `ratio_beneficio_riesgo_minimo` veces el
+  riesgo (compra menos stop). Son precios: Murphy no descuenta comisiones en esa cuenta.
+- G1: solo se agrega a una posición ganadora, y con tamaño decreciente (menos que el último lote).
+- Venta: en la resistencia prevista (inmediata si ya llegó). Se elige el lote más barato. D2 (vender perdedoras por
   stop) no se aplica: los lotes esperan sin plazo (decisión 108). La ganancia mínima la exigen los controles.
-- Revisión de una orden pendiente: se mantiene si el precio nuevo está dentro de la tolerancia de soportes y
-  resistencias (no se cambia por diferencias insignificantes)."""
+- Revisión de una orden pendiente (común a todas las estrategias, decisión 106): se mantiene si el precio nuevo está
+  dentro de la tolerancia de soportes y resistencias (no se cambia por diferencias insignificantes).
+
+Agregados que NO son de Murphy: solo si la estrategia los declara en `configuracion.parametros` («Roberto IA»):
+- `comisiones_en_beneficio_riesgo`: beneficio y riesgo con las comisiones, y espera si la suba no las cubre.
+- `compra_en_lateral`: también compra con dirección neutra.
+- `agregado_maximo_del_ultimo_lote`: tope de lo que se agrega, como fracción del último lote (0,5 = la mitad)."""
 
 from .proponente import _esperar, _revision, entrada_revision, pesos, principal
 
-NOMBRE, VERSION = "mecanico", "1"
+NOMBRE, VERSION = "mecanico", "2"
 
 
 def _parametros(entrada):
@@ -29,7 +34,8 @@ def _cantidad_compra(entrada, precio):
     cantidad = config.get("nivel3.cantidad_maxima_compra") or 1
     lotes = entrada.get("lotes") or []
     if lotes:
-        cantidad = min(cantidad, lotes[-1]["cantidad"] // 2)
+        ultimo, fraccion = lotes[-1]["cantidad"], _parametros(entrada).get("agregado_maximo_del_ultimo_lote")
+        cantidad = min(cantidad, ultimo - 1 if fraccion is None else int(ultimo * fraccion))
     saldo = (entrada.get("cartera") or {}).get("saldo_disponible")
     if isinstance(saldo, int):
         unitario = precio * (1 + (config.get("nivel3.comision_compra_pct") or 0) / 100)
@@ -45,8 +51,10 @@ def comisiones(config):
     return (config.get("nivel3.comision_compra_pct") or 0) / 100, venta / 100
 
 
-def beneficio_y_riesgo(compra, salida, stop, config):
-    """Lo que se ganaría por acción si llega a la salida y lo que se perdería si cae al stop, con comisiones (R1)."""
+def beneficio_y_riesgo(compra, salida, stop, config, con_comisiones=False):
+    """Lo que se ganaría por acción si llega a la salida y lo que se perdería si cae al stop (R1)."""
+    if not con_comisiones:
+        return salida - compra, compra - stop
     c_compra, c_venta = comisiones(config)
     costo = compra * (1 + c_compra)
     return salida * (1 - c_venta) - costo, costo - stop * (1 - c_venta)
@@ -60,18 +68,22 @@ def comprar(entrada, escenario):
         return _esperar("Ya hay una compra pendiente de esta empresa.")
     if escenario.get("direccion") == "BAJISTA":
         return _esperar("La dirección prevista es bajista: no se compra contra la tendencia (Murphy).")
+    parametros = _parametros(entrada)
+    if escenario.get("direccion") != "ALCISTA" and not parametros.get("compra_en_lateral"):
+        return _esperar("No hay una tendencia alcista: Murphy compra retrocesos en tendencia alcista y, si no la hay, "
+                        "se queda afuera (D1).")
     perdedores = [x for x in entrada.get("lotes") or [] if x["costo"] / x["cantidad"] > precio]
     if perdedores:
         return _esperar("Hay un lote de esta empresa en pérdida: solo se agrega a posiciones ganadoras (G1).")
     salida = entrada.get("salida_prevista")
     compra = min(precio, objetivo)
     if salida is None or salida <= compra:
-        return _esperar(f"El nivel 2 no prevé una suba después del mínimo de {pesos(objetivo)}: no hay con qué ganar.")
+        return _esperar(f"No hay una venta prevista por encima de {pesos(compra)}: sin objetivo de ganancia no se compra (R1).")
     stop = escenario.get("precio_invalidacion")
     if not isinstance(stop, int) or stop >= compra:
         return _esperar("No hay un stop protector definido debajo de la compra (R2): no se opera.")
-    beneficio, riesgo = beneficio_y_riesgo(compra, salida, stop, config)
-    minimo = _parametros(entrada).get("ratio_beneficio_riesgo_minimo")
+    beneficio, riesgo = beneficio_y_riesgo(compra, salida, stop, config, bool(parametros.get("comisiones_en_beneficio_riesgo")))
+    minimo = parametros.get("ratio_beneficio_riesgo_minimo")
     ratio = beneficio / riesgo if riesgo > 0 else 0
     texto_ratio = f"{ratio:.1f}".replace(".", ",")
     if beneficio <= 0:

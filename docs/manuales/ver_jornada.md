@@ -7,7 +7,7 @@ Ver una jornada simulada completa y entender por qué Broker compró o esperó e
 
 ## Cómo se usa
 1. Actualizar la rama: `git fetch`, `git checkout analisis-compra` y `git pull`.
-2. Ejecutar `scripts\ver_jornada.bat`, o `scripts\ver_jornada.bat 2026-12-21` para otra fecha. Tarda unos segundos y abre el reporte en el navegador. No hace falta tener Broker abierto.
+2. Ejecutar `scripts\ver_jornada.bat`, o `scripts\ver_jornada.bat 2026-12-21` para otra fecha. Usa la estrategia Murphy; para ver otra: `scripts\ver_jornada.bat 2026-12-21 roberto_ia`. Tarda unos segundos y abre el reporte en el navegador. No hace falta tener Broker abierto.
 3. Elegir la empresa arriba y moverse con las flechas, la barra, «Reproducir» o tocando una fila de la tabla.
 4. Para decidir sin saber el final, destildar «Mostrar lo que pasó después».
 5. Ante una duda, «Copiar este corte» y pegarlo en el chat.
@@ -18,7 +18,7 @@ Ver una jornada simulada completa y entender por qué Broker compró o esperó e
 | Gráfico | Precio hasta el corte (verde), lo que pasó después (verde claro), proyección del corte (fucsia) y los precios de compra, venta y stop. |
 | Puntos de arriba | Un punto por corte: verde, la proyección se cumplió; ámbar, bajó a la compra y no llegó a la venta; vacío, nunca bajó a la compra. |
 | Qué decidió Broker | Decisión, motivo textual del nivel 3 y fundamentos del nivel 2. |
-| Las cuentas | Ganancia y riesgo con comisiones, relación entre ambos y a qué precio habría que vender para cumplir la regla de la estrategia. |
+| Las cuentas | Ganancia y riesgo como los mide la estrategia (Murphy, sin comisiones, que se muestran aparte), relación entre ambos y a qué precio habría que vender para cumplir la regla de la estrategia. |
 | Todos los cortes | La jornada entera en una tabla. |
 | Análisis anual | Cierres del año e indicadores diarios. |
 

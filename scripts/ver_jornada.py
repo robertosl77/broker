@@ -2,6 +2,7 @@ r"""Simula una jornada completa con el motor mecánico y genera un reporte HTML 
 
   .venv\Scripts\python.exe -m scripts.ver_jornada                      -> la jornada de hoy
   .venv\Scripts\python.exe -m scripts.ver_jornada --fecha 2026-12-21   -> la de otro día
+  .venv\Scripts\python.exe -m scripts.ver_jornada --estrategia roberto_ia   -> con otra estrategia (por defecto, Murphy)
 
 Usa el mismo corte de la aplicación (niveles 1 a 4, controles e intermediario simulado) sobre una base en memoria:
 no toca la base de Broker ni envía órdenes reales. La curva simulada depende solo de la fecha, así que la misma
@@ -41,7 +42,7 @@ def _tecnicas(registros):
             for r in registros if r["level"] == "1" and r["kind"] == "RESULTADO" and (r["detail"] or {}).get("resultado")}
 
 
-def _corte(decision, registros, precios, indice, config, minimo_ratio):
+def _corte(decision, registros, precios, indice, config, parametros):
     """Todo lo que se muestra de un corte de una empresa: proyección, cuentas, decisión y qué pasó después."""
     from backend.nivel3.proponente_python import beneficio_y_riesgo, comisiones
     detalle = next((r["detail"] for r in registros if r["level"] == "2" and r["kind"] == "RESULTADO"
@@ -56,20 +57,23 @@ def _corte(decision, registros, precios, indice, config, minimo_ratio):
     stop = escenario.get("precio_invalidacion")
     if EXTREMOS <= puntos.keys() and stop is not None:
         compra, salida = min(precios[indice], puntos["MINIMO"]), puntos["SALIDA"]
-        beneficio, riesgo = beneficio_y_riesgo(compra, salida, stop, config)
+        con_comisiones = bool(parametros.get("comisiones_en_beneficio_riesgo"))
+        beneficio, riesgo = beneficio_y_riesgo(compra, salida, stop, config, con_comisiones)
         c_compra, c_venta = comisiones(config)
+        minimo_ratio = parametros.get("ratio_beneficio_riesgo_minimo")
         venta_minima = None if minimo_ratio is None else round(
-            (compra * (1 + c_compra) + minimo_ratio * riesgo) / (1 - c_venta))
+            (compra * (1 + c_compra) + minimo_ratio * riesgo) / (1 - c_venta) if con_comisiones
+            else compra + minimo_ratio * riesgo)
         fila["cuentas"] = {"compra": compra, "salida": salida, "stop": stop, "beneficio": round(beneficio),
                            "riesgo": round(riesgo), "ratio": round(beneficio / riesgo, 2) if riesgo > 0 else None,
-                           "bruto": salida - compra, "comisiones": round(salida - compra - beneficio),
+                           "bruto": salida - compra, "comisiones": round(compra * c_compra + salida * c_venta),
                            "venta_minima": venta_minima}
         fila["despues"] = que_paso(precios[indice + 1:], compra, salida, stop)
     return fila
 
 
-def simular(dia):
-    """Recorre la rueda completa del día y devuelve los datos del reporte."""
+def simular(dia, estrategia_id="murphy"):
+    """Recorre la rueda completa del día con esa estrategia y devuelve los datos del reporte."""
     from backend import settings, simulation, store, strategies
     from backend.simulation_inputs import APERTURA, CIERRE, indice_barra
 
@@ -79,6 +83,7 @@ def simular(dia):
         c.execute(store.accounts.insert().values(id=CUENTA, google_sub=CUENTA, email="jornada@example.test"))
     for clave in ("nivel2.interprete", "nivel3.proponente"):
         settings.save(db, CUENTA, clave, "mecanico", lambda *_: True)
+    strategies.activate(db, CUENTA, estrategia_id, lambda *_: True)  # solo en esta base en memoria
     with db.begin() as c:
         inicio = datetime.combine(dia, time(APERTURA // 60, APERTURA % 60), simulation.ZONE)
         run = simulation.start(c, CUENTA, inicio.time(), inicio, day=dia)
@@ -93,7 +98,7 @@ def simular(dia):
                            .order_by(store.central_log.c.id)).mappings():
             registros.setdefault((r["symbol"], (r["cut"] or "")[11:16]), []).append(r)
 
-    minimo_ratio = ((estrategia.get("configuracion") or {}).get("parametros") or {}).get("ratio_beneficio_riesgo_minimo")
+    parametros = (estrategia.get("configuracion") or {}).get("parametros") or {}
     final = vistas[f"{dia} {CIERRE // 60:02d}:{CIERRE % 60:02d}"]
     empresas = []
     for a in final["assets"]:
@@ -104,14 +109,16 @@ def simular(dia):
             if d is None:
                 continue
             propios = registros.get((simbolo, stamp[11:]), [])
-            cortes.append(_corte(d, propios, a["prices"], indice_barra(stamp), config, minimo_ratio))
+            cortes.append(_corte(d, propios, a["prices"], indice_barra(stamp), config, parametros))
             tecnicas = tecnicas or _tecnicas(propios)  # las diarias son iguales en toda la rueda
         ordenes = [{"lado": o["side"], "modalidad": o["kind"], "hora": o["at"], "estado": o["state"], "precio": f["price"],
                     "i": f["bar"], "ejecutada": f["at"]} for o in final["orders"] if o["symbol"] == simbolo for f in o["fills"]]
         empresas.append({"simbolo": simbolo, "nombre": a["name"], "precios": a["prices"], "anual": a["annual"],
                          "tecnicas": {k: v for k, v in tecnicas.items() if k.endswith(" 1D")},
                          "cortes": cortes, "operaciones": ordenes})
-    return {"fecha": dia.isoformat(), "apertura": APERTURA, "ratio_minimo": minimo_ratio, "empresas": empresas,
+    return {"fecha": dia.isoformat(), "apertura": APERTURA, "ratio_minimo": parametros.get("ratio_beneficio_riesgo_minimo"),
+            "estrategia": estrategia["identificacion"]["autor" if estrategia_id == "murphy" else "nombre"],
+            "con_comisiones": bool(parametros.get("comisiones_en_beneficio_riesgo")), "empresas": empresas,
             "comision_compra_pct": config["nivel3.comision_compra_pct"],
             "comision_venta_pct": config["nivel3.comision_venta_intradia_pct"]}
 
@@ -124,14 +131,15 @@ def reporte(datos):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--fecha", type=date.fromisoformat, default=date.today(), help="AAAA-MM-DD (por defecto, hoy)")
+    p.add_argument("--estrategia", default="murphy", help="Archivo de docs/estrategias, sin .json (murphy, roberto_ia)")
     p.add_argument("--salida", help="Archivo HTML a generar (por defecto, reportes/jornada-FECHA.html)")
     a = p.parse_args()
     os.environ.setdefault("BROKER_LOG_CONSOLE", "0")  # miles de líneas del log taparían el resultado
-    datos = simular(a.fecha)
+    datos = simular(a.fecha, a.estrategia)
     destino = Path(a.salida) if a.salida else RAIZ / "reportes" / f"jornada-{a.fecha}.html"
     destino.parent.mkdir(parents=True, exist_ok=True)
     destino.write_text(reporte(datos), encoding="utf-8")
-    print(f"Jornada {a.fecha}: qué habría pasado con cada proyección de compra\n")
+    print(f"Jornada {a.fecha} con la estrategia {datos['estrategia']}: qué habría pasado con cada proyección de compra\n")
     for e in datos["empresas"]:
         hechas = [x["despues"]["resultado"] for x in e["cortes"] if x["despues"]]
         compras = sum(o["lado"] == "Compra" for o in e["operaciones"])

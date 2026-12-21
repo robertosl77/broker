@@ -64,7 +64,9 @@ VER UNA JORNADA CORTE POR CORTE (decisión 123)
 Simula la jornada completa con el motor mecánico y abre un reporte con la
 curva, la proyección, la decisión y las cuentas de cada corte. La misma fecha
 da siempre la misma jornada. No abre Broker ni envía órdenes:
-    scripts\ver_jornada.bat [AAAA-MM-DD]
+    scripts\ver_jornada.bat [AAAA-MM-DD] [ESTRATEGIA]
+Sin ESTRATEGIA usa murphy (solo reglas de Murphy). Con roberto_ia usa Murphy
+más los agregados propios (borrador; no queda activa en Broker).
 
 Para usar PostgreSQL en vez de la base SQLite local, configurá BROKER_DEMO_DB
 antes de instalar y usá el mismo valor al arrancar. Consultá el manual

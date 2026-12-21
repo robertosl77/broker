@@ -1,4 +1,6 @@
-"""Intérprete Python del nivel 2 y proponente Python del nivel 3 (decisión 120)."""
+"""Intérprete Python del nivel 2 y proponente Python del nivel 3 (decisiones 120 y 124).
+
+Murphy lleva solo reglas de Murphy; los agregados del motor se prueban con los parámetros de «Roberto IA»."""
 
 import json
 from pathlib import Path
@@ -13,7 +15,11 @@ from backend.nivel2.interprete import INTERPRETES
 from backend.nivel3.proponente import PROPONENTES, salida_prevista
 from backend.simulation_inputs import ZONA, datos_nivel1
 
-ESTRATEGIA = json.loads((Path(__file__).resolve().parent.parent / "docs/estrategias/murphy.json").read_text(encoding="utf-8"))
+CARPETA = Path(__file__).resolve().parent.parent / "docs/estrategias"
+ESTRATEGIA, ROBERTO_IA = (json.loads((CARPETA / f"{n}.json").read_text(encoding="utf-8")) for n in ("murphy", "roberto_ia"))
+MURPHY, RIA = (e["configuracion"]["parametros"] for e in (ESTRATEGIA, ROBERTO_IA))
+AGREGADOS = {"objetivo_por_volatilidad", "senales_netas_minimas", "compra_en_lateral", "comisiones_en_beneficio_riesgo",
+             "agregado_maximo_del_ultimo_lote", "delta_minimo_neto_por_unidad"}
 CONFIG = {d[0]: d[4] for d in settings.DEFINITIONS}
 CORTE = "2026-12-18T13:00:00" + ZONA
 
@@ -27,11 +33,12 @@ def barras(precios, desde="10:30"):
     return out
 
 
-def entrada(intencion, tecnicas, precios, corte=CORTE, config=CONFIG):
+def entrada(intencion, tecnicas, precios, corte=CORTE, config=CONFIG, parametros=MURPHY):
     datos = {"ultimo": {"precio": precios[-1], "hora": corte}, "intradiaria": {"marco": "5min", "barras": barras(precios)},
              "anual": {"marco": "1D", "barras": []}}
     return {"intencion": intencion, "horizonte": "INTRADIA", "corte": corte, "instrumento": {"simbolo": "X"},
-            "ultimo": datos["ultimo"], "tecnicas": tecnicas, "datos": datos, "config": config}
+            "ultimo": datos["ultimo"], "tecnicas": tecnicas, "datos": datos, "config": config,
+            "parametros": parametros}
 
 
 ZIGZAG = [100000 + (300 if i % 2 else -300) for i in range(31)]  # 31 barras hasta las 13:00, volatilidad ~0,6 %
@@ -46,8 +53,15 @@ def tendencia(valor, marco="1D"):
     return {"tecnica": "tendencia", "marco": marco, "resultado": {"tendencia": valor}}
 
 
-@pytest.mark.parametrize("hora", ["10:40", "11:30", "13:00", "16:00"])
-def test_respeta_el_contrato_con_el_escenario(hora):
+def test_murphy_no_lleva_agregados_y_roberto_ia_es_un_borrador():
+    assert not AGREGADOS & set(MURPHY) and AGREGADOS <= set(RIA)
+    assert {k: RIA[k] for k in MURPHY} == MURPHY  # parte de Murphy: solo suma
+    assert ROBERTO_IA["identificacion"]["estado"] == "BORRADOR" and not ROBERTO_IA["identificacion"]["habilitada"]
+
+
+@pytest.mark.parametrize("parametros", [MURPHY, RIA], ids=["murphy", "roberto_ia"])
+@pytest.mark.parametrize("hora", ["10:40", "11:30", "13:00", "16:00", "16:20"])
+def test_respeta_el_contrato_con_el_escenario(hora, parametros):
     stamp = f"2026-12-18 {hora}"
     corte = f"2026-12-18T{hora}:00{ZONA}"
     for asset in scenario.snapshot(stamp, scripted=False)["assets"]:
@@ -56,9 +70,13 @@ def test_respeta_el_contrato_con_el_escenario(hora):
                    if r["estado"] == "VALIDO"]
         for intencion in ("COMPRA", "VENTA"):
             e = {"intencion": intencion, "horizonte": "INTRADIA", "corte": corte, "instrumento": {"simbolo": asset["symbol"]},
-                 "ultimo": datos["ultimo"], "tecnicas": validas, "datos": datos, "config": CONFIG}
+                 "ultimo": datos["ultimo"], "tecnicas": validas, "datos": datos, "config": CONFIG,
+                 "parametros": parametros}
             salida = interprete.interpretar(e)
             assert contrato.validar_salida(salida, e) is None
+            if parametros is MURPHY and salida["estado"] == "INDETERMINADO":
+                assert "PR3" in salida["motivo"]  # sin nivel no se inventa un precio
+                continue
             esc = salida["escenarios"][0]
             ultimo = datos["ultimo"]["precio"]
             assert esc["objetivo_precio"] <= ultimo if intencion == "COMPRA" else esc["objetivo_precio"] >= ultimo
@@ -71,35 +89,54 @@ def test_registrado_y_elegible():
         assert settings._coerce(settings.BY_KEY[clave][3], "mecanico") == "mecanico"
 
 
-def test_compra_en_el_soporte_mas_cercano_al_alcance():
-    salida = interprete.interpretar(entrada("COMPRA", [sr([98000, 99500, 101000])], ZIGZAG))
+def test_murphy_compra_en_el_soporte_y_vende_en_la_resistencia_mas_cercanos():
+    salida = interprete.interpretar(entrada("COMPRA", [sr([90000, 97000, 104000, 110000])], ZIGZAG))
     esc = salida["escenarios"][0]
     assert salida["estado"] == "COMPLETO"
-    assert esc["objetivo_precio"] == 99500
-    assert esc["precio_invalidacion"] == round(99500 * 0.99)
-    tipos = [p["tipo"] for p in esc["recorrido_temporal"]]
-    assert tipos == ["CORTE", "MINIMO", "SALIDA"]
-    assert salida_prevista(esc) == 101000  # rebote hasta la resistencia al alcance
+    assert esc["objetivo_precio"] == 97000 and salida_prevista(esc) == 104000  # sin límite por volatilidad
+    assert esc["precio_invalidacion"] == round(97000 * 0.99)
+    assert [p["tipo"] for p in esc["recorrido_temporal"]] == ["CORTE", "MINIMO", "SALIDA"]
+    venta = interprete.interpretar(entrada("VENTA", [sr([104000])], ZIGZAG))["escenarios"][0]
+    assert venta["objetivo_precio"] == 104000
 
 
-def test_venta_en_la_resistencia_y_sin_niveles_el_extremo_estadistico():
-    venta = interprete.interpretar(entrada("VENTA", [sr([101000])], ZIGZAG))["escenarios"][0]
-    assert venta["objetivo_precio"] == 101000
-    sin = interprete.interpretar(entrada("VENTA", [tendencia("LATERAL")], ZIGZAG))["escenarios"][0]
+@pytest.mark.parametrize("intencion, niveles", [("COMPRA", [104000]), ("VENTA", [97000])])
+def test_murphy_sin_nivel_no_inventa_un_precio(intencion, niveles):
+    salida = interprete.interpretar(entrada(intencion, [sr(niveles)], ZIGZAG))
+    assert salida["estado"] == "INDETERMINADO" and "PR3" in salida["motivo"]
+
+
+def test_murphy_sin_resistencia_no_hay_salida_y_no_se_compra():
+    e = entrada("COMPRA", [sr([99000]), tendencia("ALCISTA")], ZIGZAG)
+    salida = interprete.interpretar(e)
+    assert salida["estado"] == "PARCIAL" and contrato.validar_salida(salida, e) is None
+    p = proponer("COMPRA", salida, ultimo=ZIGZAG[-1])
+    assert p["accion"] == "ESPERAR" and "objetivo de ganancia" in p["motivo"]
+
+
+def test_murphy_la_direccion_es_la_tendencia_del_marco_mayor():
+    rsi = {"tecnica": "rsi", "marco": "5min", "resultado": {"zona": "SOBRECOMPRA", "rsi": 80}}
+    assert interprete.direccion([tendencia("ALCISTA"), tendencia("BAJISTA", "5min"), rsi])[0] == "ALCISTA"
+    assert interprete.direccion([tendencia("BAJISTA", "1W"), tendencia("ALCISTA")])[0] == "BAJISTA"
+    assert interprete.direccion([tendencia("LATERAL"), tendencia("ALCISTA", "5min")])[0] == "NEUTRA"
+    assert interprete.direccion([tendencia("ALCISTA", "5min")])[0] == "INDETERMINADA"
+
+
+def test_roberto_ia_limita_los_niveles_al_alcance():
+    esc = interprete.interpretar(entrada("COMPRA", [sr([98000, 99500, 101000])], ZIGZAG, parametros=RIA))["escenarios"][0]
+    assert esc["objetivo_precio"] == 99500 and salida_prevista(esc) == 101000
+    lejos = interprete.interpretar(entrada("COMPRA", [sr([50000])], ZIGZAG, parametros=RIA))["escenarios"][0]
+    assert lejos["objetivo_precio"] > 50000 and "volatilidad" in lejos["fundamentos"][0]
+    sin = interprete.interpretar(entrada("VENTA", [tendencia("LATERAL")], ZIGZAG, parametros=RIA))["escenarios"][0]
     assert sin["objetivo_precio"] > 100300 and "volatilidad" in sin["fundamentos"][0]
 
 
-def test_nivel_fuera_de_alcance_no_se_usa():
-    esc = interprete.interpretar(entrada("COMPRA", [sr([50000])], ZIGZAG))["escenarios"][0]
-    assert esc["objetivo_precio"] > 50000
-
-
-def test_direccion_por_senales_netas():
+def test_roberto_ia_suma_senales_netas():
     alcista = [tendencia("ALCISTA"), tendencia("ALCISTA", "5min"),
                {"tecnica": "rsi", "marco": "5min", "resultado": {"zona": "SOBRECOMPRA", "rsi": 80}}]
-    assert interprete.direccion(alcista)[0] == "NEUTRA"  # +2 -1: el RSI advierte (P3)
-    assert interprete.direccion(alcista[:2])[0] == "ALCISTA"
-    assert interprete.direccion([tendencia("BAJISTA"), tendencia("BAJISTA", "5min")])[0] == "BAJISTA"
+    assert interprete.direccion(alcista, 2)[0] == "NEUTRA"  # +2 -1: el RSI advierte (P3)
+    assert interprete.direccion(alcista[:2], 2)[0] == "ALCISTA"
+    assert interprete.direccion([tendencia("BAJISTA"), tendencia("BAJISTA", "5min")], 2)[0] == "BAJISTA"
 
 
 def test_indeterminado_sin_barras_o_con_la_rueda_cerrada():
@@ -111,7 +148,7 @@ def test_indeterminado_sin_barras_o_con_la_rueda_cerrada():
 # ---------------------------------------------------------------------------------------------------------
 # Proponente
 
-def proyeccion(objetivo, direccion="NEUTRA", salida=None, stop=None):
+def proyeccion(objetivo, direccion="ALCISTA", salida=None, stop=None):
     rec = [{"hora": CORTE, "precio": 100000, "tipo": "CORTE"}, {"hora": CORTE, "precio": objetivo, "tipo": "MINIMO"}]
     if salida:
         rec.append({"hora": CORTE, "precio": salida, "tipo": "SALIDA"})
@@ -119,9 +156,9 @@ def proyeccion(objetivo, direccion="NEUTRA", salida=None, stop=None):
                             "recorrido_temporal": rec, "precio_invalidacion": stop, "fundamentos": []}]}
 
 
-def proponer(intencion, proy, lotes=(), ultimo=100000, pendientes=(), ratio=3, config=CONFIG):
+def proponer(intencion, proy, lotes=(), ultimo=100000, pendientes=(), parametros=MURPHY, config=CONFIG):
     esc = proy["escenarios"][0]
-    estrategia = {"configuracion": {"parametros": {"ratio_beneficio_riesgo_minimo": ratio}}}
+    estrategia = {"configuracion": {"parametros": parametros}}
     return PROPONENTES["mecanico"][0]({
         "intencion": intencion, "ultimo": ultimo, "proyeccion": proy, "lotes": list(lotes),
         "salida_prevista": salida_prevista(esc), "estrategia": estrategia, "config": config,
@@ -141,7 +178,7 @@ def test_compra_inmediata_si_el_precio_ya_esta_en_el_minimo():
 
 @pytest.mark.parametrize("proy, texto", [
     (proyeccion(99000, "BAJISTA", 104000, 98800), "bajista"),
-    (proyeccion(99000, salida=99500, stop=98800), "comisiones"),
+    (proyeccion(99000, "NEUTRA", 104000, 98800), "D1"),
     (proyeccion(99000, salida=101000, stop=98000), "R1"),
     (proyeccion(99000, salida=104000, stop=None), "R2"),
 ])
@@ -150,12 +187,23 @@ def test_compra_espera_por_las_reglas(proy, texto):
     assert p["accion"] == "ESPERAR" and texto in p["motivo"]
 
 
+def test_murphy_no_descuenta_comisiones_en_r1_y_roberto_ia_si():
+    justo = proyeccion(99000, salida=99600, stop=98800)  # gana 600 y arriesga 200: 3 a 1 en precios
+    assert proponer("COMPRA", justo)["accion"] == "COMPRAR"
+    con = proponer("COMPRA", justo, parametros=RIA)
+    assert con["accion"] == "ESPERAR" and "comisiones" in con["motivo"]
+    neutra = proyeccion(99000, "NEUTRA", salida=104000, stop=98800)
+    assert proponer("COMPRA", neutra, parametros=RIA)["accion"] == "COMPRAR"
+
+
 def test_g1_no_agrega_a_perdedoras_y_reduce_el_tamano():
     perdedor = [{"id": 1, "cantidad": 4, "costo": 4 * 101000}]
-    assert proponer("COMPRA", proyeccion(99000, salida=104000, stop=98800), perdedor)["accion"] == "ESPERAR"
+    proy = proyeccion(99000, salida=104000, stop=98800)
+    assert proponer("COMPRA", proy, perdedor)["accion"] == "ESPERAR"
     ganador = [{"id": 1, "cantidad": 4, "costo": 4 * 95000}]
     config = {**CONFIG, "nivel3.cantidad_maxima_compra": 10}
-    assert proponer("COMPRA", proyeccion(99000, salida=104000, stop=98800), ganador, config=config)["cantidad"] == 2
+    assert proponer("COMPRA", proy, ganador, config=config)["cantidad"] == 3  # menos que el último lote
+    assert proponer("COMPRA", proy, ganador, config=config, parametros=RIA)["cantidad"] == 2  # la mitad
 
 
 def test_venta_elige_el_lote_mas_barato():
@@ -204,4 +252,4 @@ def test_rueda_simulada_con_python_en_ambos_niveles(db, monkeypatch):
         proyecciones = log.query(c, "acc1", level="2", kind=log.RESULTADO)
     assert decisiones and all(d["result"] != "INTERRUMPIDA" for d in decisiones)
     assert all(p["detail"]["interprete"]["nombre"] == "mecanico" for p in proyecciones)
-    assert all(p["result"] in ("COMPLETO", "PARCIAL") for p in proyecciones)
+    assert all(p["result"] in ("COMPLETO", "PARCIAL", "INDETERMINADO") for p in proyecciones)

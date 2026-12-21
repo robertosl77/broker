@@ -14,3 +14,11 @@ Hay una sola estrategia vigente para toda la aplicación. Cada autor tiene su te
 6. Con otro usuario que no sea administrador, abrir el mismo bloque y comprobar que no puede cambiarla.
 7. Para probar un cambio entre dos estrategias, copiar `murphy.json` a otro nombre dentro de `docs/estrategias`, cambiar su `identificacion.nombre` y reiniciar Broker. Verificar que el cambio cierra la fila anterior y abre la nueva.
 8. Prueba automática: `python3 -m pytest -q tests/test_strategies.py`.
+
+## Estrategias cargadas (decisión 124)
+| Archivo | Qué es |
+|---|---|
+| `murphy.json` | Solo lo que dice Murphy. Es la que rige. |
+| `roberto_ia.json` | «Roberto IA»: Murphy más los agregados propios y el delta de $ 50 (I-034). Borrador, no activa. |
+
+Lo que no diga el libro no se agrega a `murphy.json` ni al motor para Murphy: va como parámetro en «Roberto IA». Los parámetros están en [motor mecánico](interprete_python.md#los-agregados-de-roberto-ia).

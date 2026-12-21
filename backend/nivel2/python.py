@@ -1,24 +1,26 @@
 """Intérprete Python del nivel 2 (decisión 120): interpreta las técnicas del nivel 1 sin consultar a una IA.
 
 Mismo contrato que `prueba`, `ollama` y `gemini`: misma entrada, misma salida, mismo validador. Es determinístico
-(la misma entrada da siempre la misma proyección) y tarda milisegundos. Sigue la estrategia vigente de Murphy:
+(la misma entrada da siempre la misma proyección) y tarda milisegundos.
 
-1. Dirección (P1, P2, P3): la tendencia de mayor a menor marco (1M, 1W, 1D y 5 min), confirmada o contradicha
-   por las medias móviles, el MACD, el volumen, el patrón activo y el RSI (subordinado a la tendencia). Cada
-   señal suma +1 (a favor de la suba) o -1 (a favor de la baja). Con 2 o más netas a favor de un lado la dirección
-   es ese lado; si no, NEUTRA.
-2. Alcance de acá al cierre: la volatilidad de las barras de 5 minutos del día (o la diaria, repartida en las 72
-   barras de la rueda, si todavía hay pocas barras) da cuánto puede moverse el precio en lo que queda. Se usa el
-   recorrido esperado de un camino al azar: volatilidad x raíz(barras que quedan) x raíz(2/pi). Es estadística de
-   los datos recibidos, no un número inventado.
-3. Objetivo (PR1, PR2): COMPRA, el soporte más cercano por debajo del precio que esté al alcance (soportes del
-   nivel 1, líneas de tendencia, medias móviles y el objetivo de un patrón bajista confirmado); VENTA, la
-   resistencia más cercana por encima, o el objetivo de un patrón alcista confirmado. Sin ninguno al alcance, el
-   extremo estadístico, y queda dicho en los fundamentos.
-4. Horario: el tiempo que tarda un camino al azar en recorrer esa distancia ((distancia / volatilidad)^2 barras),
-   sin pasar del cierre. Es una estimación y se informa como tal en la incertidumbre.
-5. Para COMPRA el recorrido sigue después del mínimo hasta la salida prevista (la resistencia más cercana al
-   alcance desde el mínimo, o el extremo estadístico): es lo que el nivel 3 usa para saber si hay con qué ganar.
+Por defecto aplica SOLO reglas de la estrategia de Murphy (decisión 124):
+1. Dirección (P1): la tendencia del marco mayor disponible (1M, 1W o 1D). Las demás técnicas confirman o contradicen
+   (P2, P3): se informan en los fundamentos, no votan.
+2. Objetivo (PR1, PR2): COMPRA, el soporte más cercano por debajo del precio (niveles, líneas de tendencia, medias
+   móviles, objetivo de un patrón bajista confirmado); VENTA, la resistencia más cercana por encima, o el objetivo
+   de un patrón alcista confirmado. Sin ninguno: INDETERMINADO, no se inventa un precio (PR3).
+3. Para COMPRA la salida prevista es la resistencia más cercana por encima del precio. Sin ella no hay salida.
+4. Stop (R2): debajo del soporte, a la tolerancia de soportes y resistencias (1 %). Murphy propone el filtro de 1 %
+   para operaciones cortas (cap. 4) y poner el stop debajo del soporte más cercano (cap. 16).
+
+Agregados que NO son de Murphy: solo se usan si la estrategia los declara en `configuracion.parametros` (los declara
+«Roberto IA»):
+- `objetivo_por_volatilidad`: limita los niveles a lo que el precio suele recorrer de acá al cierre (volatilidad x
+  raíz(barras que quedan) x raíz(2/pi)) y, si no hay ninguno al alcance, usa ese extremo como objetivo o salida.
+- `senales_netas_minimas`: la dirección sale de sumar las señales de todas las técnicas (+1 / -1).
+
+El horario tampoco es de Murphy: es una estimación de Broker (lo que tarda un camino al azar en recorrer esa
+distancia) para poder dibujar la proyección. No interviene en ninguna decisión y se aclara en la incertidumbre.
 
 Además del contrato, cada escenario trae `precio_invalidacion` (centavos): el precio que invalida el escenario.
 El proponente Python del nivel 3 lo usa como stop protector (R2) para medir beneficio/riesgo (R1).
@@ -31,12 +33,11 @@ from statistics import pstdev
 
 from ..nivel1.contrato import Omitida, serie
 
-NOMBRE, VERSION = "mecanico", "1"  # «mecánico» en Parámetros (titular, 21/12/2026)
+NOMBRE, VERSION = "mecanico", "2"  # «mecánico» en Parámetros (titular, 21/12/2026)
 CIERRE = "16:30"
 BARRAS_POR_RUEDA = 72  # 10:30 a 16:30 en barras de 5 minutos
 MIN_BARRAS_INTRADIA = 12  # con menos retornos de 5 minutos la volatilidad del día no es confiable
 MIN_DIAS = 20
-UMBRAL_DIRECCION = 2
 MARCOS_MAYORES = ("1M", "1W", "1D")
 FACTOR = sqrt(2 / pi)  # recorrido esperado del extremo de un camino al azar, en desvíos
 
@@ -58,8 +59,11 @@ def _signo(texto, positivo, negativo):
 # ---------------------------------------------------------------------------------------------------------
 # 1. Dirección
 
-def direccion(tecnicas):
-    """Devuelve (ALCISTA|BAJISTA|NEUTRA, puntaje, señales[(signo, texto)])."""
+def direccion(tecnicas, senales_netas=None):
+    """Devuelve (dirección, puntaje, señales[(signo, texto)]).
+
+    Murphy: manda la tendencia del marco mayor (lateral = NEUTRA; sin tendencia medible = INDETERMINADA). Con
+    `senales_netas` (agregado, no es de Murphy) manda la suma de todas las señales si llega a ese número."""
     senales = []
     mayor = next(((m, r) for m in MARCOS_MAYORES if (r := _resultado(tecnicas, "tendencia", m))), None)
     if mayor:
@@ -95,7 +99,12 @@ def direccion(tecnicas):
         s = -1 if rsi["zona"] == "SOBRECOMPRA" else 1
         senales.append((s, f"RSI en {rsi['zona'].lower()} ({rsi.get('rsi')}): advierte un posible giro."))
     puntaje = sum(s for s, _ in senales)
-    d = "ALCISTA" if puntaje >= UMBRAL_DIRECCION else "BAJISTA" if puntaje <= -UMBRAL_DIRECCION else "NEUTRA"
+    if senales_netas:
+        d = "ALCISTA" if puntaje >= senales_netas else "BAJISTA" if puntaje <= -senales_netas else "NEUTRA"
+    elif mayor:
+        d = {"ALCISTA": "ALCISTA", "BAJISTA": "BAJISTA"}.get(mayor[1].get("tendencia"), "NEUTRA")
+    else:
+        d = "INDETERMINADA"
     return d, puntaje, senales
 
 
@@ -172,7 +181,9 @@ def niveles(tecnicas):
 
 
 def _mas_cercano(candidatos, precio, limite, abajo):
-    """El nivel más cercano al precio, del lado pedido, que no pase el límite de alcance."""
+    """El nivel más cercano al precio, del lado pedido, que no pase el límite de alcance (None = sin límite)."""
+    if limite is None:
+        limite = 0 if abajo else float("inf")
     if abajo:
         validos = [c for c in candidatos if limite <= c[0] < precio]
         return max(validos, key=lambda c: c[0]) if validos else None
@@ -193,7 +204,7 @@ def _hora(t, barras):
 
 
 def interpretar(entrada):
-    """entrada: {intencion, horizonte, corte, instrumento, ultimo, tecnicas, datos, config, ...}"""
+    """entrada: {intencion, horizonte, corte, instrumento, ultimo, tecnicas, datos, config, parametros, ...}"""
     ultimo = (entrada.get("ultimo") or {}).get("precio")
     tecnicas = entrada.get("tecnicas") or []
     if not isinstance(ultimo, int) or ultimo <= 0 or not tecnicas:
@@ -205,49 +216,75 @@ def interpretar(entrada):
     sigma, fuente_sigma = volatilidad(entrada.get("datos"), corte)
     if sigma is None:
         return _indeterminado(entrada, "No hay barras suficientes para medir cuánto se mueve la acción.")
+    parametros = entrada.get("parametros") or {}
+    por_volatilidad = bool(parametros.get("objetivo_por_volatilidad"))
+    senales_netas = parametros.get("senales_netas_minimas")
     tolerancia = ((entrada.get("config") or {}).get("tecnica.soporte_resistencia.tolerancia_pct") or 0) / 100
-    sentido, puntaje, senales = direccion(tecnicas)
+    sentido, puntaje, senales = direccion(tecnicas, senales_netas)
     alcance = sigma * sqrt(n) * FACTOR
     piso, techo = round(ultimo * exp(-alcance)), round(ultimo * exp(alcance))
     candidatos = niveles(tecnicas)
     compra = entrada["intencion"] == "COMPRA"
-    elegido = _mas_cercano(candidatos, ultimo, piso if compra else techo, abajo=compra)
+    limite = (piso if compra else techo) if por_volatilidad else None
+    elegido = _mas_cercano(candidatos, ultimo, limite, abajo=compra)
     if elegido:
         objetivo, origen = elegido[0], elegido[1]
         stop = round(objetivo * (1 - tolerancia)) if compra else round(objetivo * (1 + tolerancia))
-    else:
+    elif por_volatilidad:
         objetivo = piso if compra else techo
         origen = ("sin soporte al alcance: mínimo probable por volatilidad" if compra
                   else "sin resistencia al alcance: máximo probable por volatilidad")
         # sin nivel que lo sostenga, el escenario se invalida si el precio recorre el doble de lo esperado
         stop = round(ultimo * exp(-2 * alcance)) if compra else round(ultimo * exp(2 * alcance))
+    else:
+        return _indeterminado(entrada, f"No hay {'un soporte por debajo' if compra else 'una resistencia por encima'} "
+                                       f"de {pesos(ultimo)}: sin objetivo defendible no se inventa un precio (PR3).")
     b_obj = _barras_para(log(objetivo / ultimo), sigma, n)
+    if compra and not por_volatilidad:
+        b_obj = min(b_obj, max(1, n - 1))  # el horario es solo para dibujar: no puede dejar afuera la salida
     recorrido = [{"hora": corte, "precio": ultimo, "tipo": "CORTE"},
                  {"hora": _hora(t0, b_obj), "precio": objetivo, "tipo": "MINIMO" if compra else "MAXIMO"}]
     fundamentos = [f"{'Mínimo' if compra else 'Máximo'} previsto {pesos(objetivo)}: {origen}."]
+    sin_salida = None
     if compra:
         resto = n - b_obj
-        if resto >= 1:
-            techo_salida = round(objetivo * exp(sigma * sqrt(resto) * FACTOR))
-            sube = _mas_cercano(candidatos, round(objetivo * (1 + tolerancia)), techo_salida, abajo=False)
-            salida = sube[0] if sube else techo_salida
-            recorrido.append({"hora": _hora(t0, b_obj + _barras_para(log(salida / objetivo), sigma, resto)),
-                              "precio": salida, "tipo": "SALIDA"})
-            fundamentos.append(f"Después del mínimo, rebote probable hasta {pesos(salida)}: "
-                               + (sube[1] if sube else "sin resistencia al alcance, máximo probable por volatilidad") + ".")
+        salida, de_donde = _salida(candidatos, ultimo, objetivo, sigma, resto, tolerancia, por_volatilidad)
+        if salida is None:
+            sin_salida = de_donde
+            fundamentos.append(de_donde)
+        else:
+            barras = b_obj + _barras_para(log(salida / objetivo), sigma, max(1, resto))
+            recorrido.append({"hora": _hora(t0, min(n, barras)), "precio": salida, "tipo": "SALIDA"})
+            fundamentos.append(f"Después del mínimo, {'rebote probable' if por_volatilidad else 'suba prevista'} "
+                               f"hasta {pesos(salida)}: {de_donde}.")
     fundamentos += [texto for _, texto in senales][:5]
-    fundamentos.append(f"Dirección {sentido.lower()}: {puntaje:+d} señales netas (hacen falta {UMBRAL_DIRECCION}).")
-    rango = f"{pesos(piso)} a {pesos(techo)}"
-    incertidumbre = (f"Rango probable de acá al cierre: {rango} ({fuente_sigma}). El horario es el tiempo típico "
-                     f"para recorrer esa distancia, no una certeza.")
+    if senales_netas:
+        fundamentos.append(f"Dirección {sentido.lower()}: {puntaje:+d} señales netas (hacen falta {senales_netas}).")
+    else:
+        fundamentos.append(f"Dirección {sentido.lower()}: la marca la tendencia del marco mayor.")
+    horario = ("El horario es una estimación de Broker para dibujar la proyección (no sale de la estrategia ni "
+               "interviene en la decisión).")
+    incertidumbre = (f"Rango probable de acá al cierre: {pesos(piso)} a {pesos(techo)} ({fuente_sigma}). El horario es el "
+                     "tiempo típico para recorrer esa distancia, no una certeza." if por_volatilidad else horario)
     invalidacion = [(f"Si el precio {'cae por debajo' if compra else 'sube por encima'} de {pesos(stop)}, "
                      f"el {'piso' if compra else 'techo'} no se sostiene y hay que reevaluar (I1).")]
-    completo = not compra or len(recorrido) == 3
     escenario = {"id": "principal", "principal": True, "direccion": sentido, "recorrido_temporal": recorrido,
                  "objetivo_precio": objetivo, "momento_objetivo": recorrido[1]["hora"],
                  "incertidumbre": incertidumbre, "fundamentos": fundamentos, "invalidacion": invalidacion,
                  "referencias_evidencia": [{"tecnica": t["tecnica"], "marco": t["marco"]} for t in tecnicas],
                  "precio_invalidacion": stop}
-    return {"estado": "COMPLETO" if completo else "PARCIAL",
-            "motivo": None if completo else "No queda rueda después del mínimo para prever una salida.",
+    return {"estado": "PARCIAL" if sin_salida else "COMPLETO", "motivo": sin_salida,
             "intencion": entrada["intencion"], "horizonte": entrada["horizonte"], "escenarios": [escenario]}
+
+
+def _salida(candidatos, ultimo, objetivo, sigma, resto, tolerancia, por_volatilidad):
+    """(precio, de dónde sale) de la salida prevista de una compra, o (None, por qué no hay)."""
+    if not por_volatilidad:
+        sube = _mas_cercano(candidatos, ultimo, None, abajo=False)
+        falta = f"No hay una resistencia por encima de {pesos(ultimo)} que marque hasta dónde puede subir (PR3)."
+        return (sube[0], sube[1]) if sube else (None, falta)
+    if resto < 1:
+        return None, "No queda rueda después del mínimo para prever una salida."
+    techo = round(objetivo * exp(sigma * sqrt(resto) * FACTOR))
+    sube = _mas_cercano(candidatos, round(objetivo * (1 + tolerancia)), techo, abajo=False)
+    return (sube[0], sube[1]) if sube else (techo, "sin resistencia al alcance, máximo probable por volatilidad")

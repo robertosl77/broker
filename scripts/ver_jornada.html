@@ -27,7 +27,7 @@ th:first-child,td:first-child,th.l,td.l{text-align:left}tbody tr[data-k]{cursor:
 @media(max-width:820px){.cols,.anual{grid-template-columns:1fr}main{padding:10px}}
 </style></head><body><main>
 <h1>Jornada simulada del <span id="fecha"></span></h1>
-<div class="sub">Curva inventada, motor mecánico. La misma fecha da siempre la misma jornada. Los precios son por acción.</div>
+<div class="sub">Estrategia: <b id="estr"></b>. Curva inventada, motor mecánico. La misma fecha da siempre la misma jornada. Los precios son por acción.</div>
 <div class="tabs" id="tabs"></div>
 <section class="card"><div class="bar"><button id="ant" aria-label="Corte anterior">◀</button><button id="play">▶ Reproducir</button><button id="sig" aria-label="Corte siguiente">▶|</button>
 <span class="hora" id="hora"></span><input type="range" id="rango" min="0" step="1" aria-label="Corte">
@@ -91,8 +91,8 @@ function despues(c){const d=c.despues;if(!d)return'Sin proyección completa: no 
 function detalle(){const c=E.cortes[k];if(!c){$('dec').textContent='Sin cortes evaluados.';$('cta').textContent='';return}
  $('dec').innerHTML=`<p class="fr">${c.hora} · ${accion(c)}</p><div>${esc(c.motivo)}</div>`+($('fut').checked?`<p><b>Qué pasó después:</b> ${despues(c)}</p>`:'')+`<p style="margin-bottom:0"><b>En qué se basó la proyección</b></p><ul>${c.fundamentos.map(f=>`<li>${esc(f)}</li>`).join('')}</ul>`;
  const q=c.cuentas;
- $('cta').innerHTML=!q?'La proyección no trajo compra, venta y stop.':`<dl><dt>Precio de compra</dt><dd>${pesos(q.compra)}</dd><dt>Venta prevista</dt><dd>${pesos(q.salida)}</dd><dt>Diferencia</dt><dd>${pesos(q.bruto)}</dd><dt>Comisiones de comprar y vender</dt><dd>${pesos(-q.comisiones)}</dd><dt class="tot">Ganaría</dt><dd class="tot">${pesos(q.beneficio)}</dd>
- <dt>Stop</dt><dd>${pesos(q.stop)}</dd><dt class="tot">Arriesgaría (caída al stop y comisiones)</dt><dd class="tot">${pesos(q.riesgo)}</dd><dt>Relación</dt><dd>${num(q.ratio,2)} a 1</dd>`+(D.ratio_minimo==null?'':`<dt>Relación que pide la regla</dt><dd>${num(D.ratio_minimo,0)} a 1</dd><dt>Para cumplirla habría que vender a</dt><dd>${pesos(q.venta_minima)} (+${num((q.venta_minima/q.compra-1)*100)} %)</dd><dt>Precio más alto de la jornada</dt><dd>${$('fut').checked?pesos(Math.max(...E.precios)):'oculto'}</dd>`)+'</dl>'}
+ $('cta').innerHTML=!q?'En este corte no hay a la vez una compra, una venta y un stop previstos: no hay cuentas que hacer.':`<dl><dt>Precio de compra</dt><dd>${pesos(q.compra)}</dd><dt>Venta prevista</dt><dd>${pesos(q.salida)}</dd>${D.con_comisiones?`<dt>Diferencia</dt><dd>${pesos(q.bruto)}</dd><dt>Comisiones de comprar y vender</dt><dd>${pesos(-q.comisiones)}</dd>`:''}<dt class="tot">Ganaría</dt><dd class="tot">${pesos(q.beneficio)}</dd>
+ <dt>Stop</dt><dd>${pesos(q.stop)}</dd><dt class="tot">Arriesgaría (caída al stop${D.con_comisiones?' y comisiones':''})</dt><dd class="tot">${pesos(q.riesgo)}</dd><dt>Relación</dt><dd>${num(q.ratio,2)} a 1</dd>`+(D.ratio_minimo==null?'':`<dt>Relación que pide la regla</dt><dd>${num(D.ratio_minimo,0)} a 1</dd><dt>Para cumplirla habría que vender a</dt><dd>${pesos(q.venta_minima)} (+${num((q.venta_minima/q.compra-1)*100)} %)</dd><dt>Precio más alto de la jornada</dt><dd>${$('fut').checked?pesos(Math.max(...E.precios)):'oculto'}</dd>`)+(D.con_comisiones?'':`<dt>Comisiones de comprar y vender (no entran en la regla)</dt><dd>${pesos(q.comisiones)}</dd>`)+'</dl>'}
 function tabla(){$('filas').innerHTML=E.cortes.map((c,j)=>{const q=c.cuentas,d=c.despues;return`<tr data-k="${j}" tabindex="0"><td>${c.hora}</td><td>${pesos(c.precio)}</td><td>${pesos(q?.compra)}</td><td>${pesos(q?.salida)}</td><td>${pesos(q?.stop)}</td><td>${pesos(q?.beneficio)}</td><td>${pesos(q?.riesgo)}</td><td>${q?num(q.ratio,2)+' a 1':'–'}</td><td class="l">${!$('fut').checked?'oculto':d?punto(d.resultado)+RES[d.resultado][1]:'–'}</td><td class="l">${accion(c)}</td></tr>`}).join('')}
 function anual(){const W=640,H=220,R=80,A=E.anual,lo=Math.min(...A),hi=Math.max(...A),X=i=>(W-R)*i/(A.length-1),Y=p=>8+(H-30)*(hi-p)/(hi-lo);
  const mm=n=>A.map((_,i)=>i>=n?[X(i),Y(A.slice(i-n,i).reduce((a,b)=>a+b)/n)]:null).filter(Boolean);
@@ -119,6 +119,6 @@ $('play').onclick=()=>{if(reloj)return parar();if(k>=E.cortes.length-1)ir(0);$('
 $('copiar').onclick=async()=>{const c=E.cortes[k];if(!c)return;const q=c.cuentas,t=`Jornada ${D.fecha} · ${E.simbolo} · corte ${c.hora} · precio ${pesos(c.precio)}`+(q?` · compra ${pesos(q.compra)} · venta ${pesos(q.salida)} · stop ${pesos(q.stop)} · relación ${num(q.ratio,2)} a 1`:'')+` · ${accion(c)}: ${c.motivo}`;
  let ok=true;try{await navigator.clipboard.writeText(t)}catch{const a=document.createElement('textarea');a.value=t;document.body.append(a);a.select();ok=document.execCommand('copy');a.remove()}
  $('copiar').textContent=ok?'Copiado ✓':'No se pudo copiar';setTimeout(()=>$('copiar').textContent='Copiar este corte',1500)};
-$('fecha').textContent=D.fecha.split('-').reverse().join('/');
+$('estr').textContent=D.estrategia;$('fecha').textContent=D.fecha.split('-').reverse().join('/');
 const [s0,h0]=decodeURIComponent(location.hash.slice(1)).split('-');empresa(s0,0);const j0=E.cortes.findIndex(c=>c.hora==h0);if(j0>0)ir(j0);
 </script></body></html>
