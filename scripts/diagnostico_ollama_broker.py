@@ -135,7 +135,7 @@ def api_stream(url, body, timeout):
     """/api/chat con stream: el plazo es total y, si se agota, se conserva el texto parcial."""
     req = Request(url.rstrip("/")+"/api/chat", data=json.dumps({**body,"stream":True}).encode(),
                   headers={"Content-Type":"application/json"})
-    limite = time.monotonic()+timeout; partes = []; primero = None
+    inicio = time.monotonic(); limite = inicio+timeout; partes = []; primero = None
     with urlopen(req,timeout=timeout) as r:
         for linea in r:
             if not linea.strip(): continue
@@ -144,6 +144,8 @@ def api_stream(url, body, timeout):
             partes.append((dato.get("message") or {}).get("content") or "")
             if dato.get("done"):
                 dato["message"] = {"content":"".join(partes)}
+                # hasta el primer fragmento = espera en cola + lectura de la entrada
+                dato["_primer_fragmento_s"] = round(primero-inicio,3)
                 return dato
             if time.monotonic() > limite:
                 raise CorteParcial("timed out", "".join(partes))
@@ -243,6 +245,10 @@ def main():
                 rec["reenvios"]=retries
                 for key in ("total_duration","load_duration","prompt_eval_duration","eval_duration"):
                     rec[key+"_s"]=round(response[key]/1e9,3) if isinstance(response.get(key),(int,float)) else None
+                rec["primer_fragmento_s"]=response.get("_primer_fragmento_s")
+                if rec["total_duration_s"] is not None:
+                    rec["sin_explicar_s"]=round(rec["total_duration_s"]-sum(rec[k+"_s"] or 0 for k in
+                        ("load_duration","prompt_eval_duration","eval_duration")),3)
                 for key in ("prompt_eval_count","prompt_eval_cached_count","eval_count","done_reason"): rec[key]=response.get(key)
                 if rec["eval_duration_s"] and rec["eval_count"]:
                     rec["tokens_s_salida"]=round(rec["eval_count"]/rec["eval_duration_s"],2)

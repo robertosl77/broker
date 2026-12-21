@@ -332,14 +332,14 @@ Recibís técnicas ya calculadas por Python, la curva de 5 minutos y, si hay, no
 - No inventes datos, horarios ni probabilidades. No des órdenes de compra o venta."""
 
 PROMPT_EXPRESS = _REGLAS_EXPRESS + """
-Respondé SOLO estas líneas, sin nada más (ejemplo de formato, no de valores):
-ESTADO: COMPLETO
-CONFIANZA: MEDIA
-PRINCIPAL: ALCISTA 14:40 1236.50 | 15:50 1248.00
-ALTERNATIVO: BAJISTA 15:10 1228.00
-INVALIDA: abajo 1230.00 | arriba -
-USA: rsi 5min; curva
-MOTIVO: frase corta"""
+Respondé SOLO estas 7 líneas, reemplazando cada <…> por tu valor (sin los signos < >):
+ESTADO: <COMPLETO|PARCIAL|INDETERMINADO>
+CONFIANZA: <ALTA|MEDIA|BAJA>
+PRINCIPAL: <ALCISTA|BAJISTA|NEUTRA> <HH:MM> <precio> | <HH:MM> <precio>
+ALTERNATIVO: <- si no hay; si hay, igual que PRINCIPAL>
+INVALIDA: abajo <precio o -> | arriba <precio o ->
+USA: <nombres de la evidencia recibida, separados por ;>
+MOTIVO: <una frase>"""
 
 PROMPT_EXPRESS_JSON = _REGLAS_EXPRESS + """
 Respondé SOLO el JSON."""
