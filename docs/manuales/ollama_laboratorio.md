@@ -47,3 +47,12 @@ scripts\probar_ollama.bat --empresas 1 --perfil sin-noticias --flujo express --t
 ```
 
 Compara con la medición 02 (mismo perfil sin noticias). Después: `--empresas 5`, y `--perfil analizado` para ver el costo con noticias analizadas. En el resumen, `N2_EXPRESS` es la única consulta a Ollama; `N3_PYTHON` y `N3_REVISION_PYTHON` son decisiones de Python, sin IA.
+
+
+## Comparación de calidad: actual contra express
+
+```bat
+.venv\Scripts\python.exe -m scripts.comparar_calidad --empresas 3 --horas 11:30,14:00
+```
+
+Corre los dos flujos sobre los mismos cortes (Broker apagado) y los mide contra lo que el escenario ficticio hizo después del corte: validez, objetivos, error del mínimo y del máximo, dirección, contradicciones del motivo con el RSI, y decisión del nivel 3 con su resultado hipotético. Guarda `comparacion_calidad.json`; `--desde-archivo` recalcula el informe sin volver a consultar. El flujo actual tarda varios minutos por empresa. Criterio del titular: integrar solo si la calidad es igual o mejor.
