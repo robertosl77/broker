@@ -285,6 +285,7 @@ function Chart({
     [trend, setTrend] = useState(true),
     [averages, setAverages] = useState(false),
     [showOrders, setShowOrders] = useState(true),
+    [showFills, setShowFills] = useState(true),  // líneas de programada a ejecución (decisión 104)
     [volume, setVolume] = useState(true),
     [w, width] = useState(400);
   const ref = useRef<HTMLDivElement>(null);
@@ -467,7 +468,7 @@ function Chart({
                 </rect>
               );
             })}
-          {!year && showOrders && orders.filter((o) => o.kind === "Programada").flatMap((o) => (o.fills || []).filter((f) => f.bar < v.length && f.bar !== at(o)).map((f, k) => {
+          {!year && showOrders && showFills && orders.filter((o) => o.kind === "Programada").flatMap((o) => (o.fills || []).filter((f) => f.bar < v.length && f.bar !== at(o)).map((f, k) => {
             // decisión 104: solo las programadas: de la marca (corte en que se envió, sobre la curva) al punto de la
             // curva donde se ejecutó; una inmediata se ejecuta en su corte y no lleva línea. Parciales: un punto cada una
             const x1 = x(at(o)), y1 = y(v[at(o)]) + lift(o), x2 = x(f.bar), y2 = y(v[f.bar]);
@@ -510,6 +511,7 @@ function Chart({
         {!year && (
           <>
             <button className={showOrders ? "" : "off"} aria-pressed={showOrders} onClick={() => setShowOrders(!showOrders)}>● Operaciones</button>
+            <button className={showFills && showOrders ? "" : "off"} aria-pressed={showFills} disabled={!showOrders} onClick={() => setShowFills(!showFills)} title="Línea de cada orden programada hasta donde se ejecutó">└ Ejecuciones</button>
             <button className={volume ? "" : "off"} aria-pressed={volume} onClick={() => setVolume(!volume)}>▥ Volumen</button>
           </>
         )}
