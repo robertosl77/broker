@@ -97,7 +97,8 @@ def test_estrategia_murphy_ejecuta_lo_que_declara():
     assert por_tecnica[("rsi", "5min")]["codigo"] == "COBERTURA_INSUFICIENTE"  # sin barras intradiarias
     assert por_tecnica[("macd", "1D")]["estado"] == "VALIDO"
     assert por_tecnica[("macd", "1D")]["parametros"] == {"rapida": 12, "lenta": 26, "senal": 9}
-    assert por_tecnica[("tendencia", "1D")]["codigo"] == "TECNICA_NO_REGISTRADA"
+    assert por_tecnica[("tendencia", "1D")]["codigo"] == "PARAMETRO_AUSENTE"  # la estrategia no lo declara
+    assert por_tecnica[("patrones_precio", "1D")]["codigo"] == "TECNICA_NO_REGISTRADA"
     assert por_tecnica[("confirmacion_volumen", "1D")]["codigo"] == "PARAMETRO_AUSENTE"  # la estrategia no lo declara
 
 
@@ -238,3 +239,44 @@ def test_volumen_omite_sin_inventar():
     r = pedir({"dias": 20}, con_volumen([100] * 5, [1] * 5), tecnica="confirmacion_volumen")
     assert r["codigo"] == "COBERTURA_INSUFICIENTE" and "21" in r["motivo"]
     assert pedir({"dias": 2}, con_volumen([100] * 5, [0] * 5), tecnica="confirmacion_volumen")["codigo"] == "SIN_VOLUMEN"
+
+
+def zigzag(*tramos, inicio=1000):
+    """Cierres que van y vienen: cada tramo es (pasos, salto por paso)."""
+    out = [inicio]
+    for pasos, salto in tramos:
+        out += [out[-1] + salto * (k + 1) for k in range(pasos)]
+    return out
+
+
+def test_tendencia_alcista_bajista_y_lateral():
+    sube = zigzag((4, 10), (3, -5), (4, 10), (3, -5), (4, 10), (3, -5), (4, 10))
+    r = pedir({"ventana": 2, "cantidad": 2}, datos(sube), tecnica="tendencia")
+    assert r["estado"] == "VALIDO", r["motivo"]
+    res = r["resultado"]
+    assert res["tendencia"] == "ALCISTA" and res["linea_tendencia"] == "soporte"
+    assert res["maximos_sentido"] == res["minimos_sentido"] == "SUBEN" and len(res["minimos"]) == 2
+    assert res["soporte"]["valor"] > res["minimos"][-1]["c"]  # la línea sigue subiendo hasta el último cierre
+    baja = [2 * 1000 - c for c in sube]
+    res = pedir({"ventana": 2, "cantidad": 2}, datos(baja), tecnica="tendencia")["resultado"]
+    assert res["tendencia"] == "BAJISTA" and res["linea_tendencia"] == "resistencia"
+    lado = zigzag((4, 10), (4, -10), (4, 10), (4, -10), (4, 10), (4, -10), (4, 10))
+    res = pedir({"ventana": 2, "cantidad": 2}, datos(lado), tecnica="tendencia")["resultado"]
+    assert res["tendencia"] == "LATERAL" and res["linea_tendencia"] is None
+
+
+def test_tendencia_no_confirma_un_maximo_sin_barras_posteriores():
+    cierres = [100, 101, 102, 101, 100, 101, 102, 103, 104, 105]  # el último es alto pero no está confirmado
+    from backend.nivel1.tecnicas.tendencia import pivotes
+    altos, bajos = pivotes(cierres, 2)
+    assert altos == [2] and bajos == [4]
+
+
+def test_tendencia_semanal_agrupa_dias_y_omite_sin_pivotes():
+    from backend.nivel1.tecnicas.tendencia import agrupar
+    dias = [{"t": t, "c": i} for i, t in enumerate(["2026-12-07", "2026-12-08", "2026-12-14", "2026-12-15", "2026-12-16"])]
+    assert [b["t"] for b in agrupar(dias, "1W")] == ["2026-12-08", "2026-12-16"]
+    assert [b["t"] for b in agrupar(dias, "1M")] == ["2026-12-16"]
+    r = pedir({"ventana": 2, "cantidad": 2}, datos([100 + i for i in range(30)]), marco="1W", tecnica="tendencia")
+    assert r["codigo"] == "COBERTURA_INSUFICIENTE" and r["cobertura"]["marco"] == "1W"
+    assert pedir({"ventana": 2, "cantidad": 1}, datos([100] * 30), tecnica="tendencia")["codigo"] == "PARAMETRO_AUSENTE"

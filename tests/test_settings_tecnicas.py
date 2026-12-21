@@ -11,6 +11,7 @@ def test_tecnicas_tienen_los_valores_iniciales_de_murphy_y_son_del_sistema():
     assert (inicial["tecnica.rsi.periodo"], inicial["tecnica.rsi.sobreventa"], inicial["tecnica.rsi.sobrecompra"]) == (14, 30, 70)
     assert (inicial["tecnica.macd.rapida"], inicial["tecnica.macd.lenta"], inicial["tecnica.macd.senal"]) == (12, 26, 9)
     assert inicial["tecnica.confirmacion_volumen.dias"] == 20
+    assert (inicial["tecnica.tendencia.ventana"], inicial["tecnica.tendencia.cantidad"]) == (5, 2)
     assert all(settings.scope(k) == "sistema" for k in inicial)
 
 

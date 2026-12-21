@@ -60,6 +60,10 @@ DEFINITIONS = [
     # Técnicas del nivel 1 (decisión 113): valores iniciales de la estrategia de Murphy; el dueño los ajusta
     ("tecnica.medias_moviles.periodos", "Períodos", "días", "intlist:1:250", [20, 50],
      "Días de cada media sobre cierres diarios, separados por coma. La primera es la corta y la última la larga."),
+    ("tecnica.tendencia.ventana", "Ventana de máximos y mínimos", "barras de cada lado", "range:1:50", 5,
+     "Un cierre cuenta como máximo (o mínimo) si es el más alto (o bajo) de esta cantidad de barras antes y después."),
+    ("tecnica.tendencia.cantidad", "Máximos y mínimos a comparar", "últimos", "range:2:5", 2,
+     "Alcista si los últimos máximos y mínimos suben; bajista si bajan; si no, lateral. La línea del gráfico une esos puntos."),
     ("tecnica.rsi.periodo", "Período", "días o barras", "range:2:250", 14,
      "Cuántos cierres usa el índice: días en el gráfico anual y barras de 5 minutos en el intradiario."),
     ("tecnica.rsi.sobreventa", "Sobreventa", "de 0 a 100", "range:1:99", 30,

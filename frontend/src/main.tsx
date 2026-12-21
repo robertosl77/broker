@@ -112,6 +112,7 @@ type NewsSchedule = {clock:"simulation"|"real";clockAt:number;incrementalMinutes
 type NewsState = {activity?:{status:string;detail:string};schedule?:NewsSchedule; startup?:NewsStartup; research?:{flows:Record<string,ResearchFlow>; scopes?:ResearchScope[]};progress?:NewsProgress|null; canManage:boolean;configured:boolean; graph:NewsGraph|null; status:string; detail:string};
 type Status = {
   maPeriods?: number[];
+  trend?: {ventana: number; cantidad: number};
   mode:"simulation"|"real";
   realEpoch:number;
   realAgenda:AgendaStep[];
@@ -266,6 +267,29 @@ function Marker({ o }: { o: Order }) {
 }
 type CutMark = { stamp: string; i: number };
 const MA_PERIODS = [20, 50];  // valor inicial de Murphy; el vigente llega en el estado (Parámetros › Técnicas, decisión 113)
+const TREND = {ventana: 5, cantidad: 2};  // valores iniciales; los vigentes llegan en el estado
+type TrendLine = {edge: "soporte" | "resistencia"; from: [number, number]; end: number; points: [number, number][]};
+// Igual que backend/nivel1/tecnicas/tendencia.py: un cierre es máximo si supera a los `ventana` anteriores y no es
+// superado por los `ventana` siguientes (mínimo, al revés); se comparan los últimos `cantidad`.
+function trendLines(v: number[], ventana: number, cantidad: number): {kind: "alcista" | "bajista" | "lateral"; lines: TrendLine[]} | null {
+  const highs: number[] = [], lows: number[] = [];
+  for (let i = ventana; i < v.length - ventana; i++) {
+    const left = v.slice(i - ventana, i), right = v.slice(i + 1, i + 1 + ventana);
+    if (v[i] > Math.max(...left) && v[i] >= Math.max(...right)) highs.push(i);
+    if (v[i] < Math.min(...left) && v[i] <= Math.min(...right)) lows.push(i);
+  }
+  if (highs.length < cantidad || lows.length < cantidad) return null;
+  const h = highs.slice(-cantidad), l = lows.slice(-cantidad);
+  const dir = (idx: number[]) => idx.every((k, j) => j === 0 || v[k] > v[idx[j - 1]]) ? 1 : idx.every((k, j) => j === 0 || v[k] < v[idx[j - 1]]) ? -1 : 0;
+  const dh = dir(h), dl = dir(l);
+  const kind = dh === 1 && dl === 1 ? "alcista" : dh === -1 && dl === -1 ? "bajista" : "lateral";
+  const line = (idx: number[], edge: TrendLine["edge"]): TrendLine => {
+    const i0 = idx[0], i1 = idx[idx.length - 1], slope = i1 === i0 ? 0 : (v[i1] - v[i0]) / (i1 - i0);
+    return {edge, from: [i0, v[i0]], end: v[i1] + slope * (v.length - 1 - i1), points: idx.map((k) => [k, v[k]] as [number, number])};
+  };
+  const lines = kind === "alcista" ? [line(l, "soporte")] : kind === "bajista" ? [line(h, "resistencia")] : [line(l, "soporte"), line(h, "resistencia")];
+  return {kind, lines};
+}
 const stampMinutes = (stamp: string) => Number(stamp.slice(11, 13)) * 60 + Number(stamp.slice(14, 16));
 function Chart({
   a,
@@ -278,6 +302,7 @@ function Chart({
   decisions = [],
   highlight,
   maPeriods = MA_PERIODS,
+  trendCfg = TREND,
 }: {
   a: Asset;
   orders: Order[];
@@ -289,6 +314,7 @@ function Chart({
   decisions?: Decision[];
   highlight?: (o: Order) => boolean;
   maPeriods?: number[];
+  trendCfg?: {ventana: number; cantidad: number};
 }) {
   const [year, setYear] = useState(false),
     [trend, setTrend] = useState(true),
@@ -326,16 +352,9 @@ function Chart({
     p.map((n, i) => (n === null ? "" : x(i) + "," + y(n))).join(" ");
   const ticks =
     v.length === 1 ? [0] : [0, Math.floor((v.length - 1) / 2), v.length - 1];
-  // Línea de tendencia: recta de mínimos cuadrados sobre los precios que se ven
-  const fit = (() => {
-    const n = v.length;
-    if (n < 2) return null;
-    const mx = (n - 1) / 2, my = v.reduce((t, p) => t + p, 0) / n;
-    let num = 0, den = 0;
-    v.forEach((p, i) => { num += (i - mx) * (p - my); den += (i - mx) ** 2; });
-    const slope = den ? num / den : 0;
-    return { a: my - slope * mx, b: slope };
-  })();
+  // Línea de tendencia (decisión 114): misma regla que la técnica «tendencia» del nivel 1 (Murphy), sobre los
+  // precios que se ven. Alcista: une los últimos mínimos; bajista: los últimos máximos; lateral: los dos bordes.
+  const fit = trendLines(v, trendCfg.ventana, trendCfg.cantidad);
   // Medias móviles del nivel 1: sobre cierres diarios, con los periodos de la estrategia vigente (Murphy 0.1.0: 20 y 50)
   const closes = a.annual.slice(0, -1);
   const movingAverages = maPeriods.map((p) => ({
@@ -441,11 +460,14 @@ function Chart({
               <title>{"Corte " + c.stamp.slice(11) + decisions.filter((d) => d.stamp === c.stamp.slice(11)).map((d) => "\n" + d.intencion.toLowerCase() + ": " + decisionLabel(d).text).join("")}</title>
             </g>
           ))}
-          {trend && fit && (
-            <line className="trend-line" x1={x(0)} y1={y(fit.a)} x2={x(v.length - 1)} y2={y(fit.a + fit.b * (v.length - 1))}>
-              <title>{"Tendencia " + (fit.b > 0 ? "alcista" : fit.b < 0 ? "bajista" : "lateral")}</title>
-            </line>
-          )}
+          {trend && fit && fit.lines.map((l, k) => (
+            <g key={k} className={"trend " + fit.kind}>
+              <line className="trend-line" x1={x(l.from[0])} y1={y(l.from[1])} x2={x(v.length - 1)} y2={y(l.end)}>
+                <title>{"Tendencia " + fit.kind + (fit.kind === "lateral" ? " (" + l.edge + ")" : "")}</title>
+              </line>
+              {l.points.map(([i, p]) => <circle key={i} className="trend-pivot" cx={x(i)} cy={y(p)} r={2.5} />)}
+            </g>
+          ))}
           {averages && movingAverages.map((m, k) => year
             ? <polyline key={m.p} className={"ma-line ma" + k} points={points(m.series)} fill="none"><title>{"Media móvil de " + m.p + " días"}</title></polyline>
             : m.now !== null && (() => {
@@ -512,7 +534,8 @@ function Chart({
       </div>
       <div className="labels">
         <span className="pos">━ Precio</span>
-        <button className={trend ? "" : "off"} aria-pressed={trend} onClick={() => setTrend(!trend)}>╱ Tendencia</button>
+        <button className={trend ? "" : "off"} aria-pressed={trend} onClick={() => setTrend(!trend)}
+          title={fit ? "Técnica del nivel 1: tendencia " + fit.kind + " por máximos y mínimos" : "Todavía no hay máximos y mínimos suficientes"}>╱ Tendencia</button>
         <button className={averages ? "" : "off"} aria-pressed={averages} onClick={() => setAverages(!averages)}
           title={movingAverages.some((m) => m.now === null) ? "Faltan cierres diarios para alguna media" : "Técnica del nivel 1: medias móviles sobre cierres diarios"}>
           ┄ Medias móviles {maPeriods.join(" y ")} días
@@ -778,6 +801,7 @@ function Panel({ data, status, loaded }: { data: Cut; status: Status; loaded: st
                 onCut={(t) => { pick(undefined); chooseCut((c) => (c === t ? undefined : t)); }}
                 decisions={(data.dayDecisions || []).filter((d) => d.symbol === symbol)}
                 maPeriods={status.maPeriods}
+                trendCfg={status.trend}
               />
               {chosenCut && cutStamp === chosenCut && <CutEvidence stamp={cutStamp} symbol={symbol} cut={cache[cutStamp] ?? (cutStamp === loaded ? data : undefined)} close={() => chooseCut(undefined)} />}
               <div className="sep">
@@ -1187,6 +1211,7 @@ const TECH_TITLE = "Técnicas del nivel 1";
 // decisión 113: una tarjeta por técnica, con todos sus parámetros adentro
 const TECHNIQUES: Record<string, {name:string; what:string}> = {
   medias_moviles: {name:"Medias móviles", what:"Promedio de los cierres diarios"},
+  tendencia: {name:"Tendencia", what:"Máximos y mínimos que suben, bajan o van de lado"},
   rsi: {name:"RSI", what:"Fuerza relativa de las subas frente a las bajas"},
   macd: {name:"MACD", what:"Distancia entre una media rápida y una lenta"},
   confirmacion_volumen: {name:"Confirmación por volumen", what:"Si el volumen acompaña el movimiento del precio"},

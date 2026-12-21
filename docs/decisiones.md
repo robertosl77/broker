@@ -525,3 +525,8 @@ La [auditoría](fichas/revision_grafo_noticias_v1.md) delega a desarrollo ventan
     (c) Los valores iniciales son los de Murphy. Lo que guarde el dueño manda sobre la estrategia (`tecnica.<id>.<parametro>`), sin tocar el archivo de la estrategia ni su vigencia. Los parámetros usados quedan en el log de cada técnica para la calibración. Las líneas de medias móviles del gráfico usan los períodos configurados.
     (d) El escenario simulado agrega un volumen diario inventado para que la técnica 1D funcione en la simulación.
 
+114. **Tendencia por máximos y mínimos, también en el gráfico** (titular, 21/12/2026: «lo que estás especificando está bien»; «esa línea de tendencia de los gráficos debería ser reemplazada por esta misma técnica… que se dibujen de una manera automatizada»). Cuarta técnica de #43:
+    (a) `tendencia` (Murphy, M:4) en 1D, 1W y 1M, como declara la estrategia: alcista si los últimos máximos y mínimos suben, bajista si bajan, lateral en otro caso. Un cierre es máximo (o mínimo) si es el más alto (o bajo) de `ventana` barras de cada lado; se comparan los últimos `cantidad`. Valores propuestos y aprobados: ventana 5, cantidad 2, en Parámetros › Técnicas.
+    (b) Solo cuentan puntos confirmados (con `ventana` barras posteriores), así que nunca usa información posterior al corte y reacciona con retraso. Semanal y mensual agrupan los días cerrados; sin puntos suficientes se omite con motivo.
+    (c) El gráfico de la empresa reemplaza la recta de mínimos cuadrados por la línea de esta técnica, con la misma regla y los mismos parámetros, sobre lo que se ve (intradiario o anual): une los mínimos (alcista) o los máximos (bajista); en lateral muestra los dos bordes. Los puntos usados se marcan con un círculo.
+

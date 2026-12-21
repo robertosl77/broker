@@ -280,6 +280,7 @@ def create_app(db=None, verifier=verify):
             schedule[0] = news.news_step(c, account_id, now, view=news_state)
             real_schedule = news.real_agenda(c, account_id, now, view=news_state)
             ma_periods = settings.get(c, "tecnica.medias_moviles.periodos")
+            trend = {k: settings.get(c, f"tecnica.tendencia.{k}") for k in ("ventana", "cantidad")}
             if run:
                 stamps = c.scalars(
                     sa.select(sim_cuts.c.stamp)
@@ -320,6 +321,7 @@ def create_app(db=None, verifier=verify):
             mode=mode,
             news=news_state,
             maPeriods=ma_periods,
+            trend=trend,
             online=bool(
                 current["heartbeat"] and time.time() - current["heartbeat"] < 50
             ),
