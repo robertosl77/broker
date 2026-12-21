@@ -98,7 +98,7 @@ def test_resultado_neto_de_una_venta(db, acc):
     with db.begin() as c:
         c.execute(sim_runs.insert().values(id="r", account_id=acc, real_anchor=0, virtual_anchor=0))
         config = {**settings.values(c), "nivel3.comision_compra_pct": 1.0, "nivel3.comision_venta_pct": 1.0,
-                  "simulador.participacion_volumen_pct": 100}
+                  "nivel3.comision_venta_intradia_pct": 1.0, "simulador.participacion_volumen_pct": 100}
         precios, vol = [1000, 1000, 1200], [10, 10, 10]
         base = {"symbol": "AAA", "kind": "INMEDIATA", "limit_price": None, "qty": 2, "decision_id": None, "precio_referencia": 1000}
         sim.enviar(c, acc, "r", {**base, "side": "COMPRA", "lot_id": None, "stamp": "2026-12-18 10:30"}, config)

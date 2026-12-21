@@ -3,7 +3,7 @@
 Propósito: reemplazar al intermediario real (IOL) en la simulación para ver cómo evolucionan órdenes, lotes y saldo. Decisiones 68 a 71, issue #56.
 
 ## Requisitos
-- Una corrida de simulación activa. Parámetros editables en «Parámetros»: cantidad máxima por compra (1), comisiones (0,6655 % ESTIMADO), capital inicial (ESTIMADO) y participación del volumen (ESTIMADO).
+- Una corrida de simulación activa. Parámetros editables en «Parámetros»: cantidad máxima por compra (1), comisiones (0,6655 %, tarifa oficial de IOL con tramo Gold supuesto; venta en el día de lo comprado ese día 0,0605 % ESTIMADO, decisión 102), capital inicial (ESTIMADO) y participación del volumen (ESTIMADO).
 
 ## Cómo funciona (corte a corte)
 1. Se ejecuta lo que el mercado permitió desde el corte anterior.
