@@ -31,6 +31,7 @@ type Order = {
   qty?: number;
   filled?: number;
   pair?: number | null;
+  replaces?: string | null;  // hora de la orden que esta reemplaza (decisión 106)
 };
 type Decision = {
   salida?: number | null;
@@ -77,6 +78,7 @@ const isPending = (o: Order) => (o.state ? o.state === "PENDIENTE" || o.state ==
 const orderState = (o: Order) =>
   o.state === "PARCIAL" ? "Parcial " + o.filled + " de " + o.qty
   : o.state === "VENCIDA" ? "Vencida"
+  : o.state === "CANCELADA" ? "Cancelada" + (o.filled ? " (" + o.filled + " de " + o.qty + ")" : "")
   : o.fill ? "Ejecutada" : "Pendiente";
 const orderKey = (o: Order) => o.at + o.side + o.lot + o.symbol;
 // Una decisión del nivel 3 en palabras, con su símbolo y color para el gráfico.
@@ -85,6 +87,10 @@ function decisionLabel(d: Decision) {
   if (d.estado === "NO_EVALUABLE") return { glyph: "?", tone: "muted", text: "No evaluable" };
   if (d.accion === "COMPRAR") return { glyph: "C", tone: "buy", text: "Compra enviada" + (d.limite ? " a " + money(d.limite) : "") };
   if (d.accion === "VENDER") return { glyph: "V", tone: "sell", text: "Venta enviada" + (d.limite ? " a " + money(d.limite) : "") };
+  // decisión 106: revisión de una orden pendiente
+  if (d.accion === "MODIFICAR") return { glyph: d.intencion === "VENTA" ? "V" : "C", tone: d.intencion === "VENTA" ? "sell" : "buy", text: "Orden cambiada" + (d.limite ? " a " + money(d.limite) : "") };
+  if (d.accion === "CANCELAR") return { glyph: "E", tone: "wait", text: "Orden cancelada" };
+  if (d.accion === "MANTENER") return { glyph: "E", tone: "wait", text: "Orden mantenida" };
   return { glyph: "E", tone: "wait", text: "Esperar" + (d.veto ? " (" + d.veto.toLowerCase().replace(/_/g, " ") + ")" : "") };
 }
 const DECISION_RANK = ["!", "C", "V", "E", "?"];
@@ -236,7 +242,7 @@ function IconLegend() {
       <div><Marker o={ej("Compra","Programada","EJECUTADA","x")}/> Compra programada (cuadrada)</div>
       <div><Marker o={ej("Venta","Programada","EJECUTADA","x")}/> Venta (azul); el número es el lote</div>
       <div><Marker o={ej("Compra","Programada","PENDIENTE",null)}/> Enviada, todavía sin ejecutar (borde); al ejecutarse se rellena</div>
-      <div><Marker o={ej("Compra","Programada","VENCIDA",null)}/> Vencida sin ejecutar (tachada)</div>
+      <div><Marker o={ej("Compra","Programada","VENCIDA",null)}/> Vencida o cancelada sin ejecutar (tachada)</div>
       <div><svg width="34" height="16" className="fill-link buy"><polyline fill="none" points="4,1 4,12 26,12"/><circle cx="28" cy="12" r="3.5"/></svg> Línea en ángulo: de la marca (corte en que se envió) al punto donde se ejecutó, a su precio y su hora; si IOL la ejecutó en partes, un punto por parte</div>
       <div><span className="legend-glyph">C V E ? !</span> Arriba de cada corte: compra, venta, esperar, no evaluable, interrumpido</div>
     </div>
@@ -529,20 +535,20 @@ function CutEvidence({ stamp, symbol, cut, close }: { stamp: string; symbol: str
   return (
     <section className={"cut-note" + (cut ? "" : " loading")} aria-label={"Corte de las " + stamp.slice(11)} aria-busy={!cut}>
       <div className="cut-note-head"><span><b>Corte de las {stamp.slice(11)}</b> {!cut && <Spinner/>}</span><button type="button" className="btn-ghost" onClick={close}>Cerrar</button></div>
-      {!shown ? <p className="sub">Cargando el corte…</p> : decisions.length ? <ul>{decisions.map((d) => {
+      {!shown ? <p className="sub">Cargando el corte…</p> : decisions.length ? <ul>{decisions.map((d, i) => {
         const l = decisionLabel(d);
         // solo una hora real (el modelo a veces devuelve texto en lugar de hora)
         const when = d.momento && /T\d\d:\d\d/.test(d.momento) ? d.momento.slice(11, 16) : (d.momento && /^\d\d:\d\d/.test(d.momento) ? d.momento.slice(0, 5) : null);
         const k = d.calculos || {};
         const costos = (k.costo_compra ?? 0) + (k.costo_venta_previsto ?? k.costo_venta ?? 0);
         const frenada = d.veto && d.propuesta;
-        return <li key={d.intencion}>
+        return <li key={d.intencion + i}>
           <div className="cut-line-head"><b className={"decision-text " + l.tone}>{d.intencion === "VENTA" ? "Venta" : "Compra"} · {l.text}</b>
             {d.estimado != null ? <span className="chip" title={d.intencion === "VENTA" ? "Máximo que el nivel 2 considera defendible para vender" : "Mínimo que el nivel 2 considera defendible para comprar"}>
               Nivel 2 estima <b>{money(d.estimado)}</b>{when ? " hacia las " + when : ""}{d.direccion ? " · " + d.direccion.toLowerCase() : ""}{d.incertidumbre ? " · incertidumbre " + d.incertidumbre.toLowerCase() : ""}</span>
               : <span className="chip">Nivel 2 sin valor estimado</span>}</div>
           {frenada && <div className="veto-box">
-            <div>Propuesta del nivel 3: {d.propuesta!.accion === "COMPRAR" ? "compra" : "venta"} {(d.propuesta!.modalidad || "").toLowerCase()}{d.propuesta!.precio != null ? " a " + money(d.propuesta!.precio) : ""}.</div>
+            <div>Propuesta del nivel 3: {d.propuesta!.accion === "MODIFICAR" ? "cambiar la orden a" : d.propuesta!.accion === "COMPRAR" ? "compra" : "venta"} {(d.propuesta!.modalidad || "").toLowerCase()}{d.propuesta!.precio != null ? " a " + money(d.propuesta!.precio) : ""}.</div>
             <div><b>Python la frenó:</b> {d.motivo}</div>
             {k.neto_esperado != null && <div className="sub">Ganancia neta esperada <b className={k.neto_esperado < 0 ? "neg" : ""}>{money(k.neto_esperado)}</b>
               {d.salida != null ? " · sube hasta " + money(d.salida) : ""}{costos ? " · costos " + money(costos) : ""}{k.delta_minimo != null ? " · mínimo exigido " + money(k.delta_minimo) : ""}</div>}
@@ -636,7 +642,7 @@ function Panel({ data, status, loaded }: { data: Cut; status: Status; loaded: st
                 data.assets.find((x) => x.symbol === o.symbol)?.kind +
                 " · "
               : ""}
-            {o.side} {o.kind.toLowerCase()}{hasTarget(o) ? " · " + money(o.target) : ""}
+            {o.side} {o.kind.toLowerCase()}{hasTarget(o) ? " · " + money(o.target) : ""}{o.replaces ? " · reemplaza la de las " + o.replaces : ""}
           </span>
           <span className={"state " + (o.fill ? "pos" : isPending(o) ? "warn" : "sub")}>
             {orderState(o)}

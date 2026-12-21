@@ -68,7 +68,7 @@ El REA también necesita datos de cuenta y ejecuciones verificadas. Una recomend
 
 | I-028 · 2026-12-19 | Cierre funcional de lotes, ejecuciones parciales, regla manual delegada y verificación documental IOL. | [Detalle](fichas/motor_decisiones_detalle.md) | Aprobado funcionalmente | Validar API y contratos; continuar ciclo de órdenes. |
 
-| I-029 · 2026-12-19 | Vigencia máxima configurable de objetivos, cancelación y reemplazo de órdenes IOL sin reiniciar plazo. | [Detalle](fichas/motor_decisiones_detalle.md) | Aprobado funcionalmente | Validar API, contratos, errores y duplicados. |
+| I-029 · 2026-12-19 | Vigencia máxima configurable de objetivos, cancelación y reemplazo de órdenes IOL sin reiniciar plazo. | [Detalle](fichas/motor_decisiones_detalle.md) | Aprobado funcionalmente; en simulación desde la decisión 106 | Con IOL real: validar API, confirmación de cancelación, errores y duplicados. Vigencia de objetivos de más de un día. |
 
 | I-030 · 2026-12-19 | Memoria, contingencias y contrato de niveles 4 y 3. | [Detalle](fichas/motor_decisiones_detalle.md) | Diseño V1 por delegación | Prioridad V1. Validar integración en simulación. |
 

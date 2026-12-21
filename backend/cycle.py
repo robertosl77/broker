@@ -22,6 +22,23 @@ from .strategies import label
 
 class _Simulado:
     enviar = staticmethod(simulado.enviar)
+    cancelar = staticmethod(simulado.cancelar)
+
+
+def pasos_del_corte(assets, carteras):
+    """Ventas primero y compras después (orquestador). En cada lado, primero se revisa cada orden pendiente de la
+    empresa (decisión 106) y después se evalúa una operación nueva: una venta solo con lotes libres; una compra solo
+    si no había una compra pendiente (un objetivo de compra activo por empresa, I-030; se revisó en su lugar)."""
+    pasos = []
+    for lado, intencion in (("VENTA", "VENTA"), ("COMPRA", "COMPRA")):
+        for a in assets:
+            cartera = carteras[a["symbol"]]
+            pendientes = [o for o in cartera.get("ordenes_pendientes") or [] if o["lado"] == lado]
+            pasos += [(intencion, a, o) for o in pendientes]
+            nueva = cartera["lotes"] if lado == "VENTA" else not pendientes
+            if nueva:
+                pasos.append((intencion, a, None))
+    return pasos
 
 
 def run_cut(c, account_id, stamp, snapshot, strategy, mode="simulacion", run_id=None):
@@ -36,17 +53,28 @@ def run_cut(c, account_id, stamp, snapshot, strategy, mode="simulacion", run_id=
                 else {"saldo_disponible": snapshot["available"], "lotes": [], "mercado_abierto": abierto}
                 for a in assets}
     # fuera de la ventana no se evalúan nuevas operaciones (orquestador §1); igual se ejecuta y se vence lo pendiente
-    pasos = ([("VENTA", a) for a in assets if carteras[a["symbol"]]["lotes"]] + [("COMPRA", a) for a in assets]
-             if decide(stamp, config) else [])  # decisión 79: tras la apertura se espera algo de historia
+    pasos = pasos_del_corte(assets, carteras) if decide(stamp, config) else []  # decisión 79: tras la apertura se espera
     datos = {a["symbol"]: datos_nivel1(a, stamp) for a in assets}
     decisiones = []
-    for intencion, asset in pasos:
+    revisados = {o["id"] for _, _, o in pasos if o}
+    for intencion, asset, orden in pasos:
         # la cartera se vuelve a leer: una compra anterior de este mismo corte ya reservó saldo
         cartera = simulado.cartera(c, run_id, asset["symbol"], config, abierto) if run_id else carteras[asset["symbol"]]
+        if orden:
+            orden = next((o for o in cartera["ordenes_pendientes"] if o["id"] == orden["id"]), None)
+            if orden is None:
+                continue  # ya no está pendiente: nada que revisar
+        elif intencion == "VENTA":
+            # el lote de una venta recién revisada (mantenida, cambiada o cancelada) no se vuelve a ofrecer en el corte
+            reservados = {(o.get("lote") or {}).get("id") for o in carteras[asset["symbol"]].get("ordenes_pendientes") or []
+                          if o["id"] in revisados}
+            cartera = {**cartera, "lotes": [x for x in cartera["lotes"] if x["id"] not in reservados]}
+            if not cartera["lotes"]:
+                continue
         decision = decidir(
             c, account_id, intencion=intencion, instrumento={"simbolo": asset["symbol"], "moneda": "ARS"},
             corte=corte, datos=datos[asset["symbol"]], cartera=cartera, estrategia=strategy, config=config,
-            day=day, mode=mode, intermediario=_Simulado if run_id else None, run_id=run_id)
+            day=day, mode=mode, intermediario=_Simulado if run_id else None, run_id=run_id, revision=orden)
         decisiones.append(decision)
         if decision["estado"] == "INTERRUMPIDA":
             name, version = label(strategy)
@@ -55,7 +83,7 @@ def run_cut(c, account_id, stamp, snapshot, strategy, mode="simulacion", run_id=
                        severity="CRITICA", origin_id=decision.get("incidencia_id"), symbol=asset["symbol"],
                        reason=f"Se interrumpió el corte: falló una dependencia crítica en {intencion} de {asset['symbol']}.",
                        strategy=name, strategy_version=version,
-                       detail={"pendientes": [f"{i} {a['symbol']}" for i, a in pasos[len(decisiones):]]})
+                       detail={"pendientes": [f"{i} {a['symbol']}" for i, a, _ in pasos[len(decisiones):]]})
             break
     if run_id and minutos(stamp) >= CIERRE:
         simulado.cerrar_rueda(c, account_id, run_id, stamp)

@@ -10,7 +10,7 @@ import sqlalchemy as sa
 
 from .intermediario import simulado
 from .simulation_inputs import APERTURA
-from .store import central_log, sim_fills, sim_lots, sim_orders
+from .store import central_log, sim_fills, sim_lots, sim_orders, sim_replacements
 
 LADO = {"COMPRA": "Compra", "VENTA": "Venta"}
 MODALIDAD = {"INMEDIATA": "Inmediata", "PROGRAMADA": "Programada"}
@@ -115,6 +115,9 @@ def vista(c, run_id, config, data, decisiones):
                                         .order_by(sim_fills.c.id)).mappings()]
     lotes = [dict(r) for r in c.execute(sa.select(sim_lots).where(sim_lots.c.run_id == run_id)
                                         .order_by(sim_lots.c.id)).mappings()]
+    # decisión 106: orden nueva → la que reemplazó (cancelación + orden por el remanente, mismo objetivo)
+    reemplaza = dict(c.execute(sa.select(sim_replacements.c.order_id, sim_replacements.c.replaces_id)
+                               .where(sim_replacements.c.run_id == run_id)).all())
     motivos = _motivos(c, [o["decision_id"] for o in ordenes])
     por_orden = {}
     for f in fills:
@@ -147,8 +150,12 @@ def vista(c, run_id, config, data, decisiones):
     numero, por_simbolo = {}, {}
     for o in ordenes:
         if o["side"] == "COMPRA":
+            if o["id"] in reemplaza and reemplaza[o["id"]] in numero:  # mismo objetivo: conserva su número
+                numero[o["id"]] = numero[reemplaza[o["id"]]]
+                continue
             por_simbolo[o["symbol"]] = por_simbolo.get(o["symbol"], 0) + 1
             numero[o["id"]] = por_simbolo[o["symbol"]]
+    hora_orden = {o["id"]: o["created_stamp"][11:16] for o in ordenes}
     orden_de_lote = {lot["id"]: lot["order_id"] for lot in lotes}
     filas = []
     for o in ordenes:
@@ -165,6 +172,7 @@ def vista(c, run_id, config, data, decisiones):
             "reason": motivos.get(o["decision_id"]) or "Sin motivo registrado.",
             "net": neto_orden.get(o["id"]),
             "state": o["state"], "qty": o["qty"], "filled": o["filled_qty"],
+            "replaces": hora_orden.get(reemplaza.get(o["id"])),  # hora de envío de la orden que reemplaza
             "pair": numero.get(o["id"]) if o["side"] == "COMPRA" else numero.get(orden_de_lote.get(o["lot_id"])),
         })
     ultimo = {a["symbol"]: a["prices"][-1] for a in data["assets"] if a["prices"]}

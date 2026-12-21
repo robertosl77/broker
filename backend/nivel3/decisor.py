@@ -5,7 +5,9 @@ Estado de la decisión (se registran por separado, como piden las bases):
   DECIDIDA      hubo evaluación; la acción puede ser COMPRAR, VENDER o ESPERAR (fundada)
   NO_EVALUABLE  evaluación imposible (evidencia insuficiente); impide la orden dependiente
   INTERRUMPIDA  falló una dependencia crítica (nivel 2); el nivel 4 detiene el corte
-Este nivel todavía no envía órdenes: no hay intermediario conectado."""
+Con intermediario (el simulado) envía la orden aprobada. Con `revision` revisa una orden pendiente (I-029,
+decisión 106): MANTENER, MODIFICAR (cancelación + orden nueva por el remanente, prevalidada por los controles
+antes de cancelar) o CANCELAR."""
 
 from .. import central_log as log
 from ..nivel2.proyector import PRECALCULADAS, proyectar
@@ -22,23 +24,26 @@ def usa_noticias(config):
     return config.get("nivel2.interprete") in ("ollama", "gemini")
 
 
-def clave(simbolo, intencion, corte):
-    """Clave de una propuesta precalculada fuera de la transacción (misma idea que el nivel 2, decisión 77)."""
-    return ("nivel3", simbolo, intencion, corte)
+def clave(simbolo, intencion, corte, revision_id=None):
+    """Clave de una propuesta precalculada fuera de la transacción (misma idea que el nivel 2, decisión 77). La
+    revisión de cada orden pendiente tiene su propia clave (decisión 106)."""
+    return ("nivel3", simbolo, intencion, corte) + ((("revision", revision_id),) if revision_id is not None else ())
 
 
-def firma(cartera):
-    """Lo que tiene que seguir igual para reutilizar una propuesta precalculada: lotes y órdenes pendientes.
-    El saldo puede cambiar (otra compra del corte lo reservó): eso lo vuelven a controlar los controles."""
+def firma(cartera, revision=None):
+    """Lo que tiene que seguir igual para reutilizar una propuesta precalculada: lotes y órdenes pendientes (y,
+    al revisar una orden, lo que le queda pendiente). El saldo puede cambiar (otra compra del corte lo reservó):
+    eso lo vuelven a controlar los controles."""
     return (tuple(sorted((str(x["id"]), x["cantidad"]) for x in cartera.get("lotes") or [])),
-            tuple(sorted(str(o.get("id")) for o in cartera.get("ordenes_pendientes") or [])))
+            tuple(sorted(str(o.get("id")) for o in cartera.get("ordenes_pendientes") or [])),
+            None if revision is None else (revision["id"], revision["cantidad"]))
 
 
-def entrada_proponente(intencion, instrumento, corte, datos, proyeccion, cartera, estrategia, config):
+def entrada_proponente(intencion, instrumento, corte, datos, proyeccion, cartera, estrategia, config, revision=None):
     return {"intencion": intencion, "ultimo": (datos.get("ultimo") or {}).get("precio"), "proyeccion": proyeccion,
             "lotes": cartera["lotes"], "salida_prevista": salida_prevista(escenario_principal(proyeccion)),
             "cartera": cartera, "config": config, "estrategia": estrategia, "datos": datos, "corte": corte,
-            "instrumento": instrumento}
+            "instrumento": instrumento, "revision": revision}
 
 
 def proponer(nombre, entrada):
@@ -56,7 +61,7 @@ def _delta_por_unidad(estrategia):
 
 
 def decidir(c, account_id, *, intencion, instrumento, corte, datos, cartera, estrategia, config,
-            day, mode, proponente=None, intermediario=None, run_id=None):
+            day, mode, proponente=None, intermediario=None, run_id=None, revision=None):
     nombre = proponente or config.get("nivel3.proponente") or PROPONENTE_ACTIVO
     _, version = PROPONENTES[nombre]
     ident, ver = label(estrategia)
@@ -65,7 +70,8 @@ def decidir(c, account_id, *, intencion, instrumento, corte, datos, cartera, est
             "proponente": {"nombre": nombre, "version": version}, "estrategia": {"id": ident, "version": ver},
             "estado": None, "accion": None, "motivo": None, "propuesta_original": None,
             "cantidad_propuesta": None, "cantidad_validada": None, "precio_limite": None,
-            "validacion": None, "vetos": [], "calculos": {}, "proyeccion": None, "configuracion": config}
+            "validacion": None, "vetos": [], "calculos": {}, "proyeccion": None, "configuracion": config,
+            "revision": None if revision is None else {k: revision.get(k) for k in ("id", "tipo", "limite", "cantidad", "enviada")}}
 
     def cerrar(decision, proy=None, severidad=None):
         origin = proy.get("registro_id") if proy else None
@@ -103,12 +109,13 @@ def decidir(c, account_id, *, intencion, instrumento, corte, datos, cartera, est
         base.update(estado="NO_EVALUABLE", motivo="El nivel 2 no pudo proyectar: " + (proy["motivo"] or "evidencia insuficiente."))
         return cerrar(base, proy)
     ultimo = (datos.get("ultimo") or {}).get("precio")
-    previa = (PRECALCULADAS.get() or {}).get(clave(simbolo, intencion, corte)) if not proponente else None
-    if previa and previa[0] == firma(cartera):
+    rid = revision["id"] if revision else None
+    previa = (PRECALCULADAS.get() or {}).get(clave(simbolo, intencion, corte, rid)) if not proponente else None
+    if previa and previa[0] == firma(cartera, revision):
         propuesta, error = previa[1], previa[2]
     else:  # sin precálculo, o la cartera cambió durante el corte: se propone en el momento
         propuesta, error = proponer(nombre, entrada_proponente(intencion, instrumento, corte, datos, proy, cartera,
-                                                               estrategia, config))
+                                                               estrategia, config, revision))
     if error:  # el proponente falló o devolvió algo inadmisible: crítico, igual que el nivel 2 (I-040)
         incidencia = log.record(c, account_id, day=day, mode=mode, level="3", component="nivel3", kind=log.INCIDENCIA,
                                 cut=corte, symbol=simbolo, result="ERROR", code="PROPONENTE_FALLO", severity="CRITICA",
@@ -125,6 +132,9 @@ def decidir(c, account_id, *, intencion, instrumento, corte, datos, cartera, est
     # prevista (el mayor precio del recorrido del nivel 2), no contra ese mínimo
     salida = escenario["objetivo_precio"] if intencion == "VENTA" else salida_prevista(escenario)
     base["proyeccion"]["salida_prevista"] = salida if intencion == "COMPRA" else None
+    if revision:
+        return _revisar(c, account_id, base, propuesta, revision, salida, cartera, estrategia, config, corte, ultimo,
+                        intermediario, run_id, day, mode, ident, ver, simbolo, lambda d: cerrar(d, proy))
     veredicto = controles.controlar(
         propuesta, {"objetivo": salida, "saldo": cartera["saldo_disponible"],
                     "lotes": cartera["lotes"], "delta_por_unidad": _delta_por_unidad(estrategia),
@@ -142,15 +152,58 @@ def decidir(c, account_id, *, intencion, instrumento, corte, datos, cartera, est
     return base
 
 
-def _enviar_orden(c, account_id, intermediario, run_id, decision, corte, ultimo, config, day, mode, ident, ver, simbolo):
+def _revisar(c, account_id, base, propuesta, revision, salida, cartera, estrategia, config, corte, ultimo,
+             intermediario, run_id, day, mode, ident, ver, simbolo, cerrar):
+    """Decisión 106. MODIFICAR se prevalida con los controles de siempre, como si la orden pendiente no existiera
+    (su saldo reservado vuelve a estar disponible; una venta solo puede usar su lote). Si no pasa, la orden queda
+    como está: no se cancela una orden válida para no poder reemplazarla. Si pasa: se cancela, se toma el
+    remanente real y se envía la orden nueva por ese remanente como máximo (nunca se aumenta la cantidad)."""
+    accion = propuesta["accion"]
+    compra = revision["lado"] == "COMPRA"
+    base.update(estado="DECIDIDA", accion=accion, motivo=propuesta["motivo"], validacion="APROBADA",
+                cantidad_propuesta=propuesta.get("cantidad") or 0, cantidad_validada=0)
+    if accion == "MODIFICAR":
+        nueva = {**propuesta, "accion": "COMPRAR" if compra else "VENDER"}
+        contexto = {"objetivo": salida, "delta_por_unidad": _delta_por_unidad(estrategia),
+                    "saldo": cartera["saldo_disponible"] + ((revision.get("reservado") or 0) if compra else 0),
+                    "lotes": cartera["lotes"] if compra else ([revision["lote"]] if revision.get("lote") else []),
+                    "mercado_abierto": cartera.get("mercado_abierto", True), "dia": corte[:10],
+                    "ordenes_pendientes": [o for o in cartera.get("ordenes_pendientes", []) if o.get("id") != revision["id"]]}
+        veredicto = controles.controlar(nueva, contexto, config)
+        if veredicto["validacion"] == "VETADA":
+            base.update(accion="MANTENER", validacion="VETADA", vetos=veredicto["vetos"], calculos=veredicto["calculos"],
+                        motivo="Se mantiene la orden: el cambio propuesto no pasa los controles. " + veredicto["vetos"][0]["motivo"])
+        else:
+            base.update(cantidad_validada=min(veredicto["cantidad_validada"], revision["cantidad"]),
+                        precio_limite=nueva["precio"], validacion=veredicto["validacion"], calculos=veredicto["calculos"])
+    cerrar(base)
+    if not intermediario or base["accion"] not in ("MODIFICAR", "CANCELAR"):
+        return base
+    stamp = f"{corte[:10]} {corte[11:16]}"
+    restante = intermediario.cancelar(c, account_id, run_id, revision["id"], stamp, base["motivo"])
+    base["orden_cancelada"] = revision["id"]
+    log.record(c, account_id, day=day, mode=mode, level="3", component="nivel3", kind=log.ORDEN, cut=corte,
+               symbol=simbolo, result="CANCELADA", origin_id=base["registro_id"], strategy=ident, strategy_version=ver,
+               reason=f"{revision['lado']} cancelada; quedaban {restante}" + (" para reemplazar" if base["accion"] == "MODIFICAR" else ""),
+               detail={"orden": revision["id"], "remanente": restante, "accion": base["accion"]})
+    cantidad = min(base["cantidad_validada"], restante)
+    if base["accion"] == "MODIFICAR" and cantidad > 0:
+        base["cantidad_validada"] = cantidad
+        _enviar_orden(c, account_id, intermediario, run_id, base, corte, ultimo, config, day, mode, ident, ver, simbolo,
+                      reemplaza=revision["id"], lado=revision["lado"])
+    return base
+
+
+def _enviar_orden(c, account_id, intermediario, run_id, decision, corte, ultimo, config, day, mode, ident, ver, simbolo,
+                  reemplaza=None, lado=None):
     """Solo con una decisión aprobada o ajustada: el intermediario reserva y recibe la orden; el nivel 3 la registra."""
     original = decision["propuesta_original"]
-    orden = {"symbol": simbolo, "side": "COMPRA" if decision["accion"] == "COMPRAR" else "VENTA",
+    orden = {"symbol": simbolo, "side": lado or ("COMPRA" if decision["accion"] == "COMPRAR" else "VENTA"),
              "kind": original["modalidad"], "limit_price": decision["precio_limite"],
-             "qty": decision["cantidad_validada"], "lot_id": original.get("lote"),
+             "qty": decision["cantidad_validada"], "lot_id": original.get("lote"), "reemplaza": reemplaza,
              "decision_id": decision["registro_id"], "stamp": f"{corte[:10]} {corte[11:16]}", "precio_referencia": ultimo}
     decision["orden_id"] = intermediario.enviar(c, account_id, run_id, orden, config)
     log.record(c, account_id, day=day, mode=mode, level="3", component="nivel3", kind=log.ORDEN, cut=corte,
                symbol=simbolo, result="ENVIADA", origin_id=decision["registro_id"], strategy=ident,
                strategy_version=ver, reason=f"{orden['side']} {orden['kind']} {orden['qty']} a {orden['limit_price']}",
-               detail={"orden": decision["orden_id"], **{k: orden[k] for k in ("side", "kind", "limit_price", "qty", "lot_id")}})
+               detail={"orden": decision["orden_id"], **{k: orden[k] for k in ("side", "kind", "limit_price", "qty", "lot_id", "reemplaza")}})
