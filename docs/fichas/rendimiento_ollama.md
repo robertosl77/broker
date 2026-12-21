@@ -32,3 +32,17 @@ En carga sintética de capacidad con 20 instrumentos (5 curvas ficticias de Brok
 2. Variar un factor a la vez (contexto, permanencia, modelo, paralelo, proyección común, filtro, análisis precalculado); repetir en cortes y cargas representativas. No concluir por una muestra pequeña. Separar preparación de noticias del costo intradiario, medir el coste completo cuando coinciden.
 3. Comparar contratos y resultados con datos idénticos al corte; reproducir I-069 con datos históricos verificables y conservar resultados originales. Evaluar dirección, extremos, orden, tiempos, error de precio, referencias, abstenciones, validaciones/revisiones; no considerar una mejora la pérdida de información, errores de escala, salidas inválidas o una clasificación inventada. Acordar tolerancias y muestra antes de calibrar.
 4. Con el titular seleccionar solo cambios que mantienen/mejoran calidad y rendimiento, documentar las bases afectadas. Nunca integrar automáticamente. Sin pruebas en hardware real, estado pendiente.
+
+
+## Medición real 01 · PC del titular (21/12/2026)
+
+Mismo modelo Granite 4.2 8B (Q4_K_M, 8.8B parámetros), Ollama 0.40.25, contexto 8192, runner llamacpp. Reportado cargado antes/después; size y size_vram iguales a 6.567.525.088 bytes. No implica uso efectivo de GPU al 100% durante inferencia. Una empresa EDN, fixture, perfil completo, sin revisiones, un hilo.
+
+| Flujo | Primera consulta | Bytes sistema + usuario | Bytes noticias | Tiempo de espera | Resultado |
+| --- | --- | ---: | ---: | ---: | --- |
+| actual | N2 COMPRA | 20.742 | 15.055 | 180,000 s | timeout; empresa 188,282 s |
+| comun | N2_COMUN AMBAS | 20.604 | 15.055 | 180,016 s | timeout; empresa 180,109 s |
+
+Ambas pruebas fallaron en la primera inferencia; sin respuesta completa, sin tokens ni desglose de fases, sin N3 y sin comparación de calidad. Dos registros ERROR por ejecución corresponden a una consulta fallida y su validación propagada: no son dos consultas. El menor tiempo de pared del grupo común no acredita aceleración. Las noticias representan ~73% de los bytes de entrada; hipótesis de costo elevado del contexto, todavía no causa comprobada. No extender el timeout como solución.
+
+Siguiente control: mismo modelo/contexto/corte/empresa/flujo actual, COMPRA únicamente, perfil sin-noticias, timeout de seguridad 90 s para limitar la espera. Si falla también, comprobar una consulta mínima y carga/cola/actividad de GPU antes de cambiar arquitectura. Si responde, comparar perfil resumen y luego evaluación precalculada y flujo común. Mantener calidad, no usar resultados sin noticias para operar. No integrar cambios.
