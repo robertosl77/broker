@@ -56,6 +56,8 @@ Las 20 consultas de un día (2/11, cortes 11:30 y 14:00, 5 empresas, compra y ve
 
 Ollama: 9 de 10 cortes con objetivo de compra y de venta; en uno no dio objetivo. Se pasa mucho en el máximo (2,50 %): promete subas que no ocurren.
 
+Lectura: Python erra prácticamente lo mismo que «azar» (solo la volatilidad, sin niveles de Murphy: 0,96 % y 0,61 %). Su ventaja sobre las IA viene de medir bien cuánto se mueve la acción, no de la lectura técnica; en un escenario al azar eso es lo esperable. Si los niveles de Murphy aportan algo solo se puede ver con datos reales.
+
 Con 10 cortes por intérprete es una muestra chica. Claude pone los objetivos más cerca del precio (más prudente) y por eso erra más el recorrido; Python acierta mejor la amplitud. Claude no informa `precio_invalidacion`, así que el proponente Python espera siempre por R2: el nivel 3 no se puede comparar así. `comparar_con_ollama.bat [MODELO] [DIRECCION]` arma esta tabla.
 
 ## Problemas habituales
