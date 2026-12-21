@@ -108,7 +108,7 @@ function anual(){const W=640,H=220,R=80,A=E.anual,lo=Math.min(...A),hi=Math.max(
  if(sr?.soporte)f.push(['Soporte',pesos(sr.soporte.valor)]);if(sr?.resistencia)f.push(['Resistencia',pesos(sr.resistencia.valor)]);
  $('ind').innerHTML=`<div class="sub" style="margin-bottom:8px">Primer corte del día</div><dl>${f.map(([a,b])=>`<dt>${a}</dt><dd>${esc(b)}</dd>`).join('')}</dl>`}
 function ir(n){if(!E.cortes.length){dibujar();detalle();return}k=Math.max(0,Math.min(E.cortes.length-1,n));$('rango').value=k;$('hora').textContent=E.cortes[k].hora;dibujar();detalle();
- document.querySelectorAll('#filas tr').forEach((t,j)=>t.classList.toggle('sel',j==k));history.replaceState(null,'','#'+E.simbolo+'-'+E.cortes[k].hora)}
+ document.querySelectorAll('#filas tr').forEach((t,j)=>t.classList.toggle('sel',j==k));try{history.replaceState(null,'','#'+E.simbolo+'-'+E.cortes[k].hora)}catch{/* visor embebido: no deja cambiar la dirección */}}
 function empresa(s,n=0){E=D.empresas.find(e=>e.simbolo==s)||D.empresas[0];$('rango').max=Math.max(0,E.cortes.length-1);
  $('tabs').innerHTML=D.empresas.map(e=>`<button data-s="${e.simbolo}" aria-pressed="${e==E}">${e.simbolo} <small>${e.cortes.filter(c=>c.despues?.resultado=='CUMPLIDA').length} cumplidas · ${e.operaciones.filter(o=>o.lado=='Compra').length} compras</small></button>`).join('');tabla();anual();ir(n)}
 function parar(){clearInterval(reloj);reloj=null;$('play').textContent='▶ Reproducir'}
