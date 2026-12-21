@@ -51,7 +51,9 @@ def datos_nivel1(asset, stamp):
         for i, p in enumerate(prices)
     ]
     cierres = asset["annual"][:-1]
-    anual = [{"t": d.isoformat(), "c": c} for d, c in zip(_dias_habiles_previos(day, len(cierres)), cierres)]
+    volumenes = asset.get("annual_volume") or []
+    anual = [{"t": d.isoformat(), "c": c, "v": volumenes[i] if i < len(volumenes) else None}
+             for i, (d, c) in enumerate(zip(_dias_habiles_previos(day, len(cierres)), cierres))]
     return {
         "ultimo": {"precio": prices[-1], "hora": barras[-1]["t"]},
         "intradiaria": {"marco": "5min", "barras": barras},

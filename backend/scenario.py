@@ -166,6 +166,8 @@ def snapshot(stamp, *, scripted=True):
             round(start * (0.86 + 0.12 * sin(i / 31) + rng.uniform(-0.04, 0.04)))
             for i in range(249)
         ] + [prices[-1]]
+        annual_volume_rng = Random("annual-volume" + day + symbol)
+        annual_volume = [annual_volume_rng.randint(40_000, 400_000) for _ in range(249)]
         volume_rng = Random("volume" + day + symbol)
         assets.append(
             dict(
@@ -174,6 +176,7 @@ def snapshot(stamp, *, scripted=True):
                 kind=kind,
                 lots=held,
                 annual=annual,
+                annual_volume=annual_volume,
                 prices=prices,
                 preopen=clock < "10:30",
                 volume=[volume_rng.randint(100, 2400) for _ in prices]

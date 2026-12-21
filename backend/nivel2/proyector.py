@@ -35,7 +35,7 @@ def calcular(solicitud, config, nombre=None):
     """Interpreta sin tocar la base. Devuelve (salida, motivo del rechazo o None, código)."""
     estrategia = solicitud["estrategia"]
     funcion, _ = INTERPRETES[nombre or config.get("nivel2.interprete") or INTERPRETE_ACTIVO]
-    resultados = ejecutar_estrategia(estrategia, solicitud["corte"], solicitud["instrumento"], solicitud["datos"])
+    resultados = ejecutar_estrategia(estrategia, solicitud["corte"], solicitud["instrumento"], solicitud["datos"], config)
     validas = [r for r in resultados if r["estado"] == "VALIDO"]
     try:
         salida = funcion({"intencion": solicitud["intencion"], "horizonte": solicitud["horizonte"],
@@ -55,7 +55,7 @@ def proyectar(c, account_id, solicitud, *, day, mode, interprete=None):
     config = settings.values(c, account_id)
     nombre = interprete or config.get("nivel2.interprete") or INTERPRETE_ACTIVO
     _, version = INTERPRETES[nombre]
-    resultados = ejecutar_estrategia(estrategia, solicitud["corte"], solicitud["instrumento"], solicitud["datos"])
+    resultados = ejecutar_estrategia(estrategia, solicitud["corte"], solicitud["instrumento"], solicitud["datos"], config)
     ident, ver = label(estrategia)
     log.record_level1(c, account_id, resultados, day=day, mode=mode, cut=solicitud["corte"],
                       strategy=ident, strategy_version=ver)

@@ -98,6 +98,19 @@ def test_estrategia_murphy_ejecuta_lo_que_declara():
     assert por_tecnica[("macd", "1D")]["estado"] == "VALIDO"
     assert por_tecnica[("macd", "1D")]["parametros"] == {"rapida": 12, "lenta": 26, "senal": 9}
     assert por_tecnica[("tendencia", "1D")]["codigo"] == "TECNICA_NO_REGISTRADA"
+    assert por_tecnica[("confirmacion_volumen", "1D")]["codigo"] == "PARAMETRO_AUSENTE"  # la estrategia no lo declara
+
+
+def test_parametros_ajustados_por_el_dueno_mandan():
+    ruta = Path(__file__).resolve().parents[1] / "docs" / "estrategias" / "murphy.json"
+    estrategia = json.loads(ruta.read_text(encoding="utf-8"))
+    config = {"tecnica.rsi.periodo": 5, "tecnica.rsi.sobrecompra": 80, "tecnica.confirmacion_volumen.dias": 3,
+              "tecnica.macd.senal": None, "otra.cosa": 1}
+    salida = ejecutor.ejecutar_estrategia(estrategia, CORTE, INSTRUMENTO, datos([100 + i for i in range(60)], 200), config)
+    por_tecnica = {(r["tecnica"], r["marco"]): r for r in salida}
+    assert por_tecnica[("rsi", "1D")]["parametros"] == {"periodo": 5, "sobreventa": 30, "sobrecompra": 80}
+    assert por_tecnica[("macd", "1D")]["parametros"] == {"rapida": 12, "lenta": 26, "senal": 9}  # vacío: sigue Murphy
+    assert por_tecnica[("confirmacion_volumen", "1D")]["parametros"] == {"dias": 3}
     assert len(salida) == sum(len(t["marcos"]) for t in estrategia["nivel_1"]["tecnicas"])
 
 
@@ -189,3 +202,39 @@ def test_macd_omite_sin_inventar():
     r = pedir(MACD, datos([100] * 30), tecnica="macd")
     assert r["codigo"] == "COBERTURA_INSUFICIENTE" and "34" in r["motivo"] and "30" in r["motivo"]
     assert pedir(MACD, datos([100] * 40), marco="5min", tecnica="macd")["codigo"] == "MARCO_NO_ADMITIDO"
+
+
+def con_volumen(cierres, volumenes):
+    d = datos(cierres)
+    for b, v in zip(d["anual"]["barras"], volumenes, strict=True):
+        b["v"] = v
+    return d
+
+
+def test_volumen_confirma_suba_y_baja_y_no_confirma_con_poco_volumen():
+    r = pedir({"dias": 3}, con_volumen([100, 101, 102, 103, 110], [10, 10, 10, 10, 40]), tecnica="confirmacion_volumen")
+    assert r["estado"] == "VALIDO", r["motivo"]
+    res = r["resultado"]
+    assert res == {"dias": 3, "volumen": 40, "volumen_promedio": 10, "relacion": 4.0, "sobre_promedio": True,
+                   "precio": "SUBE", "confirmacion": "CONFIRMA_SUBA", "hasta": "2026-12-17"}
+    assert r["cobertura"]["requeridas"] == 4
+    baja = pedir({"dias": 3}, con_volumen([100, 101, 102, 103, 90], [10, 10, 10, 10, 40]), tecnica="confirmacion_volumen")
+    assert baja["resultado"]["confirmacion"] == "CONFIRMA_BAJA"
+    flojo = pedir({"dias": 3}, con_volumen([100, 101, 102, 103, 110], [10, 10, 10, 10, 5]), tecnica="confirmacion_volumen")
+    assert flojo["resultado"]["confirmacion"] == "SIN_CONFIRMACION" and flojo["resultado"]["relacion"] == 0.5
+
+
+def test_volumen_intradiario_usa_barras_hasta_el_corte():
+    d = intradia([100 + i for i in range(20)])
+    r = pedir({"barras": 4}, d, marco="5min", tecnica="confirmacion_volumen")
+    assert r["estado"] == "VALIDO" and r["resultado"]["hasta"] == "2026-12-18T11:20:00-03:00"
+    assert r["resultado"]["barras"] == 4 and r["resultado"]["confirmacion"] == "SIN_CONFIRMACION"  # volumen parejo
+    assert pedir({"dias": 4}, d, marco="5min", tecnica="confirmacion_volumen")["codigo"] == "PARAMETRO_AUSENTE"
+
+
+def test_volumen_omite_sin_inventar():
+    assert pedir({}, datos([100] * 30), tecnica="confirmacion_volumen")["codigo"] == "PARAMETRO_AUSENTE"
+    assert pedir({"dias": 3}, datos([100] * 30), tecnica="confirmacion_volumen")["codigo"] == "DATOS_AUSENTES"
+    r = pedir({"dias": 20}, con_volumen([100] * 5, [1] * 5), tecnica="confirmacion_volumen")
+    assert r["codigo"] == "COBERTURA_INSUFICIENTE" and "21" in r["motivo"]
+    assert pedir({"dias": 2}, con_volumen([100] * 5, [0] * 5), tecnica="confirmacion_volumen")["codigo"] == "SIN_VOLUMEN"

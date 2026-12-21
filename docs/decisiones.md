@@ -519,3 +519,9 @@ La [auditoría](fichas/revision_grafo_noticias_v1.md) delega a desarrollo ventan
     (b) Devuelve MACD, señal e histograma en centavos, su sentido, la posición respecto de la señal y de cero, y los cruces del último día. No decide: lo interpreta el nivel 2. El intérprete de prueba sigue usando solo las medias móviles.
     (c) Sin cobertura o con parámetros inválidos se omite con motivo, sin interrumpir el corte.
 
+113. **Confirmación por volumen y parámetros de las técnicas en Parámetros** (titular, 21/12/2026: «tomemos los 20 esos»; «que eso aparezca en las parametrizaciones… una parte donde sean configuraciones de las técnicas, y la tarjeta sea la técnica… que se configure por días»). Tercera técnica de #43:
+    (a) `confirmacion_volumen` (Murphy, M:7) en 1D y 5min: compara el volumen de la última barra con el promedio de las anteriores y dice si confirma la suba, la baja o no confirma. 1D compara contra 20 días (titular). 5min compara contra 20 barras de 5 minutos: ESTIMADO, ajustable.
+    (b) Nueva sección del dueño «Técnicas del nivel 1» en Parámetros › Sistema, con una tarjeta por técnica: medias móviles (períodos), RSI (período, sobreventa, sobrecompra), MACD (rápida, lenta, señal) y volumen (días, barras). Rige para toda la aplicación, como la estrategia (I-039).
+    (c) Los valores iniciales son los de Murphy. Lo que guarde el dueño manda sobre la estrategia (`tecnica.<id>.<parametro>`), sin tocar el archivo de la estrategia ni su vigencia. Los parámetros usados quedan en el log de cada técnica para la calibración. Las líneas de medias móviles del gráfico usan los períodos configurados.
+    (d) El escenario simulado agrega un volumen diario inventado para que la técnica 1D funcione en la simulación.
+

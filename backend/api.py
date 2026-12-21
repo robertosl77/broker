@@ -99,7 +99,7 @@ class NewsSettings(BaseModel):
 
 class SettingChange(BaseModel):
     key: str = Field(min_length=1, max_length=80)
-    value: int | float | bool | str | None = None
+    value: int | float | bool | str | list[int] | None = None
 
 
 class StrategyChoice(BaseModel):
@@ -279,6 +279,7 @@ def create_app(db=None, verifier=verify):
             news_state = news.public_state(c, account_id, now)
             schedule[0] = news.news_step(c, account_id, now, view=news_state)
             real_schedule = news.real_agenda(c, account_id, now, view=news_state)
+            ma_periods = settings.get(c, "tecnica.medias_moviles.periodos")
             if run:
                 stamps = c.scalars(
                     sa.select(sim_cuts.c.stamp)
@@ -318,6 +319,7 @@ def create_app(db=None, verifier=verify):
             realEpoch=now.timestamp(),
             mode=mode,
             news=news_state,
+            maPeriods=ma_periods,
             online=bool(
                 current["heartbeat"] and time.time() - current["heartbeat"] < 50
             ),

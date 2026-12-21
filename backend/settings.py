@@ -57,6 +57,25 @@ DEFINITIONS = [
      "ESTIMADO. Pasado ese tiempo la consulta se da por fallida (incidencia crítica). Ajustar al medir en la PC."),
     ("ollama.contexto", "Contexto de Ollama", "tokens", "int", 8192,
      "ESTIMADO. Cuánto texto entra en cada consulta (técnicas, curva y reglas). Más contexto usa más memoria de video."),
+    # Técnicas del nivel 1 (decisión 113): valores iniciales de la estrategia de Murphy; el dueño los ajusta
+    ("tecnica.medias_moviles.periodos", "Períodos", "días", "intlist:1:250", [20, 50],
+     "Días de cada media sobre cierres diarios, separados por coma. La primera es la corta y la última la larga."),
+    ("tecnica.rsi.periodo", "Período", "días o barras", "range:2:250", 14,
+     "Cuántos cierres usa el índice: días en el gráfico anual y barras de 5 minutos en el intradiario."),
+    ("tecnica.rsi.sobreventa", "Sobreventa", "de 0 a 100", "range:1:99", 30,
+     "Por debajo de este valor se considera que la acción bajó de más."),
+    ("tecnica.rsi.sobrecompra", "Sobrecompra", "de 0 a 100", "range:1:99", 70,
+     "Por encima de este valor se considera que la acción subió de más. Tiene que ser mayor que la sobreventa."),
+    ("tecnica.macd.rapida", "Media rápida", "días", "range:1:250", 12,
+     "Días de la media exponencial corta. Tiene que ser menor que la lenta."),
+    ("tecnica.macd.lenta", "Media lenta", "días", "range:2:250", 26,
+     "Días de la media exponencial larga."),
+    ("tecnica.macd.senal", "Señal", "días", "range:1:250", 9,
+     "Días de la media de la línea MACD que sirve de señal."),
+    ("tecnica.confirmacion_volumen.dias", "Comparar con", "días", "range:1:250", 20,
+     "El volumen del último día cerrado se compara con el promedio de estos días anteriores."),
+    ("tecnica.confirmacion_volumen.barras", "Comparar en el día con", "barras de 5 min", "range:1:200", 20,
+     "ESTIMADO. En el gráfico intradiario, el volumen de la última barra se compara con el promedio de estas barras anteriores (20 barras son 100 minutos)."),
 ]
 BY_KEY = {d[0]: d for d in DEFINITIONS}
 # decisión 78: lo que cada usuario decide para su operación. El resto es del sistema: solo el dueño
@@ -92,6 +111,12 @@ def _coerce(kind, value):
         if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
             raise ValueError(f"Se esperaba un entero entre {low} y {high}.")
         return value
+    if kind.startswith("intlist:"):
+        low, high = (int(x) for x in kind.split(":")[1:])
+        if (not isinstance(value, list) or not value or len(value) > 5
+                or not all(isinstance(v, int) and not isinstance(v, bool) and low <= v <= high for v in value)):
+            raise ValueError(f"Se esperaba una lista de hasta 5 enteros entre {low} y {high}.")
+        return sorted(set(value))
     if kind.startswith("choice:"):
         if value not in kind[7:].split("|"):
             raise ValueError("Opción inválida.")

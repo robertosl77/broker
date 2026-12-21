@@ -111,6 +111,7 @@ type NewsStartup = {status:string; sessionDay:string; authorized:boolean; requir
 type NewsSchedule = {clock:"simulation"|"real";clockAt:number;incrementalMinutes:number; minMinutes:number; maxMinutes:number; agenda:boolean; agendaWindow:string; nextExecution:number|null; reason:string|null};
 type NewsState = {activity?:{status:string;detail:string};schedule?:NewsSchedule; startup?:NewsStartup; research?:{flows:Record<string,ResearchFlow>; scopes?:ResearchScope[]};progress?:NewsProgress|null; canManage:boolean;configured:boolean; graph:NewsGraph|null; status:string; detail:string};
 type Status = {
+  maPeriods?: number[];
   mode:"simulation"|"real";
   realEpoch:number;
   realAgenda:AgendaStep[];
@@ -264,7 +265,7 @@ function Marker({ o }: { o: Order }) {
   );
 }
 type CutMark = { stamp: string; i: number };
-const MA_PERIODS = [20, 50];  // periodos de medias_moviles en la estrategia vigente (Murphy 0.1.0)
+const MA_PERIODS = [20, 50];  // valor inicial de Murphy; el vigente llega en el estado (Parámetros › Técnicas, decisión 113)
 const stampMinutes = (stamp: string) => Number(stamp.slice(11, 13)) * 60 + Number(stamp.slice(14, 16));
 function Chart({
   a,
@@ -276,6 +277,7 @@ function Chart({
   onCut,
   decisions = [],
   highlight,
+  maPeriods = MA_PERIODS,
 }: {
   a: Asset;
   orders: Order[];
@@ -286,6 +288,7 @@ function Chart({
   onCut?: (stamp: string) => void;
   decisions?: Decision[];
   highlight?: (o: Order) => boolean;
+  maPeriods?: number[];
 }) {
   const [year, setYear] = useState(false),
     [trend, setTrend] = useState(true),
@@ -335,7 +338,7 @@ function Chart({
   })();
   // Medias móviles del nivel 1: sobre cierres diarios, con los periodos de la estrategia vigente (Murphy 0.1.0: 20 y 50)
   const closes = a.annual.slice(0, -1);
-  const movingAverages = MA_PERIODS.map((p) => ({
+  const movingAverages = maPeriods.map((p) => ({
     p,
     now: closes.length >= p ? closes.slice(-p).reduce((t, c) => t + c, 0) / p : null,
     series: a.annual.map((_, i) => (i >= p ? a.annual.slice(i - p, i).reduce((t, c) => t + c, 0) / p : null)),
@@ -512,7 +515,7 @@ function Chart({
         <button className={trend ? "" : "off"} aria-pressed={trend} onClick={() => setTrend(!trend)}>╱ Tendencia</button>
         <button className={averages ? "" : "off"} aria-pressed={averages} onClick={() => setAverages(!averages)}
           title={movingAverages.some((m) => m.now === null) ? "Faltan cierres diarios para alguna media" : "Técnica del nivel 1: medias móviles sobre cierres diarios"}>
-          ┄ Medias móviles {MA_PERIODS.join(" y ")} días
+          ┄ Medias móviles {maPeriods.join(" y ")} días
         </button>
         {!year && (
           <>
@@ -774,6 +777,7 @@ function Panel({ data, status, loaded }: { data: Cut; status: Status; loaded: st
                 cutStamp={chosenCut}
                 onCut={(t) => { pick(undefined); chooseCut((c) => (c === t ? undefined : t)); }}
                 decisions={(data.dayDecisions || []).filter((d) => d.symbol === symbol)}
+                maPeriods={status.maPeriods}
               />
               {chosenCut && cutStamp === chosenCut && <CutEvidence stamp={cutStamp} symbol={symbol} cut={cache[cutStamp] ?? (cutStamp === loaded ? data : undefined)} close={() => chooseCut(undefined)} />}
               <div className="sep">
@@ -1124,22 +1128,25 @@ function ScheduleInfo({schedule}: {schedule:NewsSchedule}) {
   </dl>;
 }
 
-type SettingItem = {key:string;label:string;unit:string;type:string;scope?:"sistema"|"usuario";value:number|boolean|string|null;default:number|boolean|string|null;help:string;confirmed?:boolean};
+type SettingValue = number|boolean|string|number[]|null;
+type SettingItem = {key:string;label:string;unit:string;type:string;scope?:"sistema"|"usuario";value:SettingValue;default:SettingValue;help:string;confirmed?:boolean};
 // decisión 103 (revisada): la pantalla no marca valores «estimados»; solo avisa si un parámetro quedó vacío.
 function Spinner({label}: {label?:string}) {
   return <span className="spinner-wrap" role="status"><span className="spinner" aria-hidden="true"/>{label && <span>{label}</span>}</span>;
 }
-function SettingRow({item, admin, context, onSaved}: {item:SettingItem; admin:boolean; context:string; onSaved:(items:SettingItem[])=>void}) {
+function SettingRow({item, admin, context, onSaved, bare=false}: {item:SettingItem; admin:boolean; context:string; onSaved:(items:SettingItem[])=>void; bare?:boolean}) {
   // decisión 101: los importes se guardan en centavos pero se muestran y se cargan en pesos
   const pesos = item.unit.startsWith("centavos");
   const unit = pesos ? item.unit.replace(/^centavos/, "pesos") : item.unit;
-  const show = (v:SettingItem["value"]) => v===null ? "" : typeof v==="boolean" ? (v?"si":"no") : pesos && typeof v==="number" ? String(v/100).replace(".",",") : String(v);
+  const list = item.type.startsWith("intlist:");
+  const show = (v:SettingItem["value"]) => v===null ? "" : Array.isArray(v) ? v.join(", ") : typeof v==="boolean" ? (v?"si":"no") : pesos && typeof v==="number" ? String(v/100).replace(".",",") : String(v);
   const [text, setText] = useState(show(item.value));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(()=>setText(show(item.value)),[item.value]);
   const textual = item.type==="url" || item.type==="model" || item.type==="time" || item.type.startsWith("choice:");
-  const parsed = (): number|boolean|string|null|undefined => {
+  const parsed = (): SettingValue|undefined => {
+    if (list) { const parts = text.split(/[,;\s]+/).filter(Boolean).map(Number); return parts.length && parts.every(n=>Number.isInteger(n)&&n>0) ? [...new Set(parts)].sort((x,y)=>x-y) : undefined; }
     if (item.type==="bool") return text==="si" ? true : text==="no" ? false : undefined;
     if (text.trim()==="") return item.type==="time" ? undefined : null;
     if (textual) return text.trim();
@@ -1147,6 +1154,7 @@ function SettingRow({item, admin, context, onSaved}: {item:SettingItem; admin:bo
     return !Number.isFinite(n) ? undefined : pesos ? Math.round(n*100) : n;
   };
   const value = parsed();
+  const same = JSON.stringify(value) === JSON.stringify(item.value);
   async function save() {
     setBusy(true); setError("");
     try { const d = await api<{items:SettingItem[]}>("settings", {key:item.key, value}, context); onSaved(d.items); }
@@ -1157,29 +1165,46 @@ function SettingRow({item, admin, context, onSaved}: {item:SettingItem; admin:bo
     ? <select value={text} disabled={!admin} onChange={e=>setText(e.target.value)}><option value="si">Sí</option><option value="no">No</option></select>
     : item.type.startsWith("choice:")
     ? <select value={text} disabled={!admin} onChange={e=>setText(e.target.value)}>{item.type.slice(7).split("|").map(o=><option key={o} value={o}>{o}</option>)}</select>
-    : <input id={"set-"+item.key} type={item.type==="time"?"time":"text"} className={textual?"wide":""} value={text} inputMode={textual ? "text" : "decimal"} disabled={!admin} placeholder="sin definir" onChange={e=>setText(e.target.value)}/>;
+    : <input id={"set-"+item.key} type={item.type==="time"?"time":"text"} className={textual||list?"wide":""} value={text} inputMode={textual||list ? "text" : "decimal"} disabled={!admin} placeholder="sin definir" onChange={e=>setText(e.target.value)}/>;
   const help = item.help.replace(/\s*\bESTIMADO\b[^.]*\.\s*/g, " ").trim();
-  return <li className="setting-card">
+  const Tag = bare ? "div" : "li";
+  return <Tag className={bare ? "setting-line" : "setting-card"}>
     <div className="setting-head">
       <label htmlFor={"set-"+item.key}>{item.label}</label>
       {item.value===null && <span className="pill bad">Sin definir</span>}
     </div>
     <div className="setting-control">
       <span className="input-group">{control}{item.type!=="bool" && !item.type.startsWith("choice:") && <span className="input-unit">{unit}</span>}</span>
-      {admin && <button type="button" className="btn-primary" disabled={busy||value===undefined||value===item.value} onClick={()=>void save()}>{busy ? <Spinner/> : "Guardar"}</button>}
+      {admin && <button type="button" className="btn-primary" disabled={busy||value===undefined||same} onClick={()=>void save()}>{busy ? <Spinner/> : "Guardar"}</button>}
     </div>
     <small className="setting-help">{(h=>h.charAt(0).toUpperCase()+h.slice(1))(help.replace(/^ESTIMADO\s*(\((decisión \d+)\))?[.,:]?\s*/,"").replace(/\s*\(decisi[oó]n(es)? [\d y,]+\)/g,""))}</small>
     {error && <small className="warning">{error}</small>}
-  </li>;
+  </Tag>;
 }
 // Agrupación de los parámetros por tema, en acordeón (pedido del titular, decisión 80)
 const AI_TITLE = "Inteligencia artificial (Ollama o Gemini)";
+const TECH_TITLE = "Técnicas del nivel 1";
+// decisión 113: una tarjeta por técnica, con todos sus parámetros adentro
+const TECHNIQUES: Record<string, {name:string; what:string}> = {
+  medias_moviles: {name:"Medias móviles", what:"Promedio de los cierres diarios"},
+  rsi: {name:"RSI", what:"Fuerza relativa de las subas frente a las bajas"},
+  macd: {name:"MACD", what:"Distancia entre una media rápida y una lenta"},
+  confirmacion_volumen: {name:"Confirmación por volumen", what:"Si el volumen acompaña el movimiento del precio"},
+};
+function TechniqueCards({items, context, onSaved}: {items:SettingItem[]; context:string; onSaved:(items:SettingItem[])=>void}) {
+  const ids = [...new Set(items.map(i=>i.key.split(".")[1]))];
+  return <ul className="card-grid">{ids.map(id=><li key={id} className="setting-card technique-card">
+    <div className="setting-head"><b>{TECHNIQUES[id]?.name ?? id}</b><small>{TECHNIQUES[id]?.what}</small></div>
+    {items.filter(i=>i.key.split(".")[1]===id).map(i=><SettingRow key={i.key} item={i} admin={true} context={context} onSaved={onSaved} bare/>)}
+  </li>)}</ul>;
+}
 const SETTING_GROUPS: {title:string; hint:string; match:(k:string)=>boolean}[] = [
   {title:"Mis operaciones", hint:"Cuánto compra Broker, con qué ganancia mínima y en qué horizonte", match:k=>k.startsWith("nivel3.cantidad")||k.startsWith("nivel3.horizonte")||k.startsWith("nivel3.ganancia")},
   {title:"Mi simulación", hint:"Con qué saldo arranca cada rueda ficticia", match:k=>k.startsWith("simulador.capital")},
   {title:"Costos de IOL", hint:"Comisiones de compra y de venta", match:k=>k.startsWith("nivel3.comision")},
   {title:"Ritmo y ejecución", hint:"Espera tras la apertura y cuánto se ejecuta por barra", match:k=>k.startsWith("nivel4.")||k.startsWith("simulador.participacion")},
   {title:"Noticias", hint:"Noticias del día anterior y búsqueda de novedades", match:k=>k.startsWith("noticias.")},
+  {title:TECH_TITLE, hint:"Cada técnica de análisis con sus parámetros", match:k=>k.startsWith("tecnica.")},
   {title:AI_TITLE, hint:"Motor de los niveles 2 y 3 y conexión de IA (Gemini) que usan también las noticias", match:k=>k.startsWith("nivel2.")||k.startsWith("nivel3.proponente")||k.startsWith("ollama.")},
 ];
 // decisión 93: en el grupo de IA solo se ve la configuración del motor elegido (Ollama, Gemini o prueba)
@@ -1208,7 +1233,8 @@ function SettingGroup({title, hint, items: all, context, onSaved, open, owner=fa
       {ai.motors.every(m=>m==="prueba") && <div className="engine-box"><b>Prueba</b><span>Sin IA: Python con reglas fijas. Sirve para probar el recorrido; no estima objetivos reales.</span></div>}
       {connection && <div className="engine-box"><b>Conexión de IA · noticias{ai.gemini?" y Gemini en "+ai.levels("gemini"):""}</b><span>Clave y modelo del dueño. La cuota es por proyecto de Google y la comparten todos sus usos.</span></div>}
       {connection && <div className="engine-connection"><ConnectionsManager context={context} refresh={connection}/></div>}
-    </> : <ul className="card-grid">{items.map(i=><SettingRow key={i.key} item={i} admin={true} context={context} onSaved={onSaved}/>)}</ul>}
+    </> : title === TECH_TITLE ? <TechniqueCards items={items} context={context} onSaved={onSaved}/>
+    : <ul className="card-grid">{items.map(i=><SettingRow key={i.key} item={i} admin={true} context={context} onSaved={onSaved}/>)}</ul>}
   </details>;
 }
 function SettingsPanel({context, refresh, focusAI=false}: {context:string; refresh:()=>Promise<void>; focusAI?:boolean}) {
