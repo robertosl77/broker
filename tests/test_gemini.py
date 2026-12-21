@@ -58,7 +58,7 @@ def test_sin_conexion_central_es_un_error_claro(db, acc, monkeypatch):  # noqa: 
     from backend import store
     monkeypatch.setattr(store, "connect", lambda: db)
     with pytest.raises(gemini_cliente.GeminiError, match="Parámetros"):
-        gemini_cliente.conexion()
+        gemini_cliente.conexiones()
 
 
 def test_nivel_3_con_gemini_usa_el_mismo_contrato(db, acc, monkeypatch):  # noqa: F811

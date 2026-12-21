@@ -1083,3 +1083,5 @@ body {
 #bkr .icon-legend-body > div { display:flex; align-items:center; gap:8px; }
 #bkr .legend-glyph { font-weight:700; letter-spacing:2px; min-width:34px; }
 #bkr .cut-line-head .chip { display:inline-block; }  /* texto corrido: no partir en columnas */
+#bkr .ai-add { display:flex; flex-wrap:wrap; align-items:center; gap:12px; }
+#bkr .ai-add button { border:1px solid var(--edge); font-size:12px; }

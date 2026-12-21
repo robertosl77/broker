@@ -1001,6 +1001,10 @@ function ConnectionsManager({context, refresh}:{context:string;refresh:()=>Promi
     finally {setBusy(false);}
   }
   const statuses:Record<string,string>={pending:"Pendiente de primera consulta",ok:"Disponible",quota:"Cuota agotada / límite",credentials:"Credencial inválida",network:"Sin conexión",error:"Error"};
+  // decisión 107: con varias claves, la que está en espera dice hasta cuándo
+  const statusText=(row:AIConnection)=>row.retry_at*1000>Date.now()&&(row.status==="quota"||row.status==="credentials")
+    ?(row.status==="quota"?"Sin cuota":"Clave rechazada")+" · se vuelve a usar a las "+new Date(row.retry_at*1000).toLocaleTimeString("es-AR",{timeZone:"America/Argentina/Buenos_Aires",hour:"2-digit",minute:"2-digit",hour12:false})
+    :statuses[row.status]||row.status;
   const saved=rows.find(r=>r.id===form?.id);
   const locked=busy||searching;
   const needsCatalog=!!form&&(!saved||saved.provider!==form.provider||!!form.key);
@@ -1008,14 +1012,15 @@ function ConnectionsManager({context, refresh}:{context:string;refresh:()=>Promi
     {!form&&message&&<p role="alert" className="warn">{message}</p>}
     {!loaded&&<Spinner label="Cargando configuración…"/>}
     {loaded&&!rows.length&&!form&&<button type="button" onClick={()=>setForm({provider:Object.keys(providers)[0],model:"",key:"",revision:0})}>Configurar conexión de IA</button>}
-    {rows.length>1&&<p role="status" className="warn">Hay conexiones de una versión anterior. Eliminá las que no uses hasta dejar una sola.</p>}
-    {!form&&rows.map(row=><article className="ai-connection" key={row.id}>
-      <div className="ai-connection-info"><b>{providers[row.provider]?.label||row.provider}</b><small>{row.model}</small><small className={"ai-connection-status "+row.status}>{statuses[row.status]||row.status}</small></div>
-      <div className="ai-connection-actions">{rows.length===1&&<button disabled={locked} type="button" onClick={()=>edit(row)}>Cambiar configuración</button>}<button disabled={locked} type="button" className="ai-danger" onClick={()=>setRemove(row.id)}>Eliminar</button></div>
+    {!form&&rows.map((row,i)=><article className="ai-connection" key={row.id}>
+      <div className="ai-connection-info"><b>{rows.length>1?"Clave "+(i+1)+" · ":""}{providers[row.provider]?.label||row.provider}</b><small>{row.model}</small><small className={"ai-connection-status "+row.status}>{statusText(row)}</small></div>
+      <div className="ai-connection-actions"><button disabled={locked} type="button" onClick={()=>edit(row)}>Cambiar</button><button disabled={locked} type="button" className="ai-danger" onClick={()=>setRemove(row.id)}>Eliminar</button></div>
       {remove===row.id&&<div className="ai-delete" role="alert"><span>¿Eliminar este proveedor?</span><button type="button" onClick={()=>setRemove(undefined)}>Cancelar</button><button type="button" className="ai-danger" disabled={locked} onClick={()=>void erase(row)}>Confirmar</button></div>}
     </article>)}
+    {loaded&&rows.length>0&&!form&&<div className="ai-add"><button type="button" disabled={locked} onClick={()=>{setModels([]);setMessage("");setForm({provider:rows[0].provider,model:"",key:"",revision:0});}}>+ Agregar otra clave</button>
+      <span className="sub">Se usan en orden. Si una se queda sin cuota, Broker sigue con la siguiente.</span></div>}
     {form&&<form className="ai-form" onSubmit={e=>{e.preventDefault();void save(form);}}>
-      <h4>{saved?"Cambiar conexión de IA":"Configurar conexión de IA"}</h4>
+      <h4>{saved?"Cambiar conexión de IA":rows.length?"Agregar otra clave":"Configurar conexión de IA"}</h4>
       <div className="ai-form-grid">
         <label>Proveedor<select value={form.provider} disabled={locked} onChange={e=>{setModels([]);setMessage("");setForm({...form,provider:e.target.value,model:"",key:""});}}>{Object.entries(providers).map(([id,p])=><option key={id} value={id}>{p.label}</option>)}</select></label>
         <label>API key<input type="password" disabled={locked} required={!saved||saved.provider!==form.provider} autoComplete="new-password" value={form.key} placeholder={saved?.provider===form.provider?"Conservar clave guardada":"Ingresá la clave del proveedor"} onChange={e=>{setModels([]);setMessage("");setForm({...form,key:e.target.value,model:""});}}/></label>
@@ -1029,7 +1034,7 @@ function ConnectionsManager({context, refresh}:{context:string;refresh:()=>Promi
         <button type="button" disabled={locked||(!form.key.trim()&&saved?.provider!==form.provider)} onClick={()=>void searchModels()}>{searching?"Buscando…":models.length?"Actualizar modelos":"Buscar modelos"}</button>
       </div>
       {message&&<p role="alert" className="ai-error">{message}</p>}
-      <p className="sub">La clave se guarda cifrada. Una clave de otro proyecto de Google trae su propia cuota: las búsquedas fallidas se reintentan al guardarla.</p>
+      <p className="sub">La clave se guarda cifrada. Una clave de otro proyecto de Google trae su propia cuota.</p>
       <div className="ai-form-actions"><button type="button" disabled={locked} onClick={()=>{setForm(undefined);setModels([]);setMessage("");}}>Cancelar</button><button className="ai-primary" disabled={locked||!form.model||(needsCatalog&&!models.some(m=>m.id===form.model))} type="submit">{busy?"Guardando…":"Guardar"}</button></div>
     </form>}
   </section>;

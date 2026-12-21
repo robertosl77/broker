@@ -1,6 +1,7 @@
 """Aceptación I-011 del ciclo de investigación con proveedor simulado y sin cuota real."""
 
 import json
+import time
 from datetime import datetime, timedelta
 
 import pytest
@@ -641,3 +642,42 @@ def test_worker_job_samples_real_clock_when_it_starts(setup):
     # El worker ya no proporciona un timestamp que pudo quedar viejo mientras preparaba un corte.
     assert news.run_due(db, account) == "historical"
     assert flows(db, account)["historical"]["completed"] == 1
+
+
+def test_varias_claves_se_usan_en_orden_y_la_agotada_cede_a_la_siguiente(setup, monkeypatch):
+    """Decisión 107: el dueño carga varias claves; con una sin cuota se sigue con la siguiente."""
+    from backend import gemini_cliente, store
+    db, account, _, _ = setup
+    news.save_connection(db, account, {"id": None, "revision": None, "provider": "GEMINI", "model": news.MODEL},
+                         "second_project_key_1234567890123456")
+    with db.connect() as c:
+        rows = news.candidates(c)
+    assert [r["priority"] for r in rows] == [1, 2]
+    monkeypatch.setattr(store, "connect", lambda: db)
+    monkeypatch.setattr(news, "ENFRIAMIENTO", {})
+    usadas = []
+
+    def post(url, headers, json, timeout):
+        usadas.append(headers["x-goog-api-key"])
+        if headers["x-goog-api-key"].startswith("fake"):
+            return type("R", (), {"status_code": 429, "text": "", "json": lambda self: {"error": {"details": [
+                {"violations": [{"quotaId": "GenerateRequestsPerDayPerProject"}]}]}}})()
+        return type("R", (), {"status_code": 200, "text": "", "json": lambda self: {
+            "candidates": [{"content": {"parts": [{"text": "{\"ok\": 1}"}]}}]}})()
+    salida, meta = gemini_cliente.chat({}, "s", {}, {}, post=post)
+    assert salida == {"ok": 1} and meta["clave"] == 2 and "por día" in meta["cambio_de_clave"][0]
+    # la primera queda en espera (en memoria, sin tocar la base): la próxima consulta va directo a la segunda
+    usadas.clear()
+    gemini_cliente.chat({}, "s", {}, {}, post=post)
+    assert [k[:6] for k in usadas] == ["second"]
+    with db.connect() as c:
+        listado = news.list_connections(c)
+    assert listado[0]["status"] == "quota" and listado[0]["retry_at"] > time.time() + 3000
+    assert listado[1]["status"] == "pending"
+    # sin ninguna clave libre: error de cuota claro
+    news.cool_down(rows[1]["id"], 60, "quota", "Gemini sin cuota (429).")
+    with pytest.raises(gemini_cliente.GeminiError, match="Gemini sin cuota"):
+        gemini_cliente.chat({}, "s", {}, {}, post=post)
+    # la búsqueda de noticias también toma la primera clave libre
+    news.ENFRIAMIENTO.clear()
+    assert [r["priority"] for r in news.usable(rows)] == [1, 2]
