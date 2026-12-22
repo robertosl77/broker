@@ -751,3 +751,15 @@ La [auditoría](fichas/revision_grafo_noticias_v1.md) delega a desarrollo ventan
     (b) Al activarla, y luego cada diez minutos, Broker lee sus listas de favoritos y suma las acciones y CEDEARs de la bolsa de Buenos Aires que falten, hasta el tope de 10. Las que no entran se nombran en pantalla.
     (c) Criterio del asistente: una archivada en Broker no vuelve sola, y quitar un favorito en IOL o apagar la casilla no archiva nada.
     (d) Broker solo lee los favoritos; no los cambia.
+
+147. **En Real, un solo bloque y es el de IOL** (titular, 22/12/2026: «deberia ser el mismo bloque pero que altere sus datos»; «estoy en real no quiero nada simulado»). Reemplaza la 145 (a) y (b):
+    (a) El resumen está en el mismo lugar en los dos modos. En Simulación muestra los valores simulados, con el saldo inicial de Parámetros. En Real muestra solo la cuenta de IOL: saldo, acciones y CEDEARs, ganancia si vendiera ahora y órdenes ejecutadas hoy.
+    (b) Se sincroniza solo: una vez por minuto con la pantalla a la vista, y en cada corte. Si IOL se corta, queda lo último leído con su hora, en ámbar. Con la clave rechazada, la pantalla no reintenta, para no arriesgar un bloqueo de la cuenta. «Desconectar» sigue borrando el acceso y lo guardado.
+    (c) «Órdenes», «En cartera» y «Compras pendientes» son los de IOL.
+    (d) Lo que Broker decide se muestra como propuesta y en condicional («Compraría», «Se habría hecho», «Habrían ganado hoy»), en el gráfico y en «Propuestas de Broker». No se envía a IOL. Las reglas y los registros internos no cambiaron, así que lo que estaba en marcha se conserva.
+    (e) Pendiente del titular: con cuánta plata decide Broker en Real. Mientras tanto sigue con el capital de Parámetros.
+
+148. **Hasta 20 empresas** (titular, 22/12/2026, tras ver el aviso de favoritos: «que significa no entra en el tope?»). Reemplaza el tope de 10 de las decisiones 142 (a) y 146 (b):
+    (a) El número es criterio del asistente: sus favoritos y las cinco de siempre superaban las 10. Medido con datos ficticios y el motor mecánico, un corte con 20 tarda alrededor de medio segundo y las cuatro estrategias, unos dos. Falta comprobar en una rueda real si IOL admite esa cantidad de consultas.
+    (b) Si IOL pide esperar, lo ya leído en esa vuelta se guarda, la franja de estado nombra las empresas que quedaron sin precio y queda en el registro. Broker reintenta a los dos minutos, empezando por ellas. El tramo que falte queda en blanco.
+    (c) El aviso de favoritos dice cuáles quedaron sin seguir y qué hacer.

@@ -113,10 +113,15 @@ def sincronizar(db, account, now):
         with db.begin() as c:
             anotar(c, row, e.codigo, str(e))
         return e
+    ahora, previo = int(time.time()), row["portfolio"] or {}
+    if portafolio["cash"] is not None:
+        portafolio["cash_at"] = ahora
+    else:  # IOL entregó las tenencias pero no el saldo: queda el último conocido, con su hora (decisión 147)
+        portafolio.update({k: previo.get(k) for k in ("cash", "cash_t1")}, cash_at=previo.get("cash_at") or (row["synced_at"] if previo.get("cash") is not None else None))
     with db.begin() as c:
         anotar(c, row, "ok")
         c.execute(iol_accounts.update().where(iol_accounts.c.account_id == account, iol_accounts.c.revision == row["revision"])
-                  .values(portfolio=portafolio, synced_at=int(time.time())))
+                  .values(portfolio=portafolio, synced_at=ahora))
     return None
 
 
@@ -135,4 +140,4 @@ def publico(c, account):
     return {"connected": conectada, "user": _usuario(row) if conectada else "", "paused": bool(row and row["paused"]),
             "status": row["status"] if row else "sin_conexion", "detail": row["detail"] if row else "",
             "syncedAt": row["synced_at"] if row else None, "positions": portafolio.get("positions") or [],
-            **{k: portafolio.get(k) for k in ("cash", "cash_t1", "value", "operations", "aside", "notice")}}
+            **{k: portafolio.get(k) for k in ("cash", "cash_t1", "cash_at", "value", "operations", "aside", "notice")}}

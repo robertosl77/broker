@@ -90,7 +90,8 @@ def conciliar(operaciones, posiciones, config):
             continue
         lotes = [dict(x) for x in por_empresa.get(simbolo, [])]
         cuenta = sum(x["cantidad"] for x in lotes)
-        fila = {"symbol": simbolo, "name": str(titulo.get("name") or simbolo)[:60], "kind": tipo, "qty": cantidad, "state": "OK", "lots": lotes}
+        fila = {"symbol": simbolo, "name": str(titulo.get("name") or simbolo)[:60], "kind": tipo, "qty": cantidad, "state": "OK", "lots": lotes,
+                "price": _centavos((p.get("market_value") or {}).get("current_price"))}
         costo = _centavos((p.get("cost_basis") or {}).get("average_entry_price"))
         if cantidad != int(cantidad) or cuenta > cantidad:
             fila.update(state="SIN_CONCILIAR", lots=[], detail=f"IOL informa {cantidad:g} y las operaciones dan {cuenta}.")

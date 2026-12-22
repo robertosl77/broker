@@ -488,7 +488,15 @@ def test_la_cuenta_muestra_saldo_y_operaciones_y_no_oculta_nada(base, iol):
     assert cuentas.sincronizar(base, "acc1", art("11:20:00")) is None
     with base.connect() as c:
         vista = cuentas.publico(c, "acc1")
-        assert vista["cash"] is None and "saldo" in vista["notice"] and len(vista["operations"]) == 3
+        # decisión 147: queda el último saldo conocido, con la hora en que se leyó
+        assert vista["cash"] == 123450 and vista["cash_at"] and "saldo" in vista["notice"] and len(vista["operations"]) == 3
+    assert vista["positions"][0]["price"] == 100000
+    iol.caido = 500  # IOL cortado: no se pierde nada de lo último leído
+    assert cuentas.sincronizar(base, "acc1", art("11:25:00")).codigo == "RED"
+    with base.connect() as c:
+        cortada = cuentas.publico(c, "acc1")
+    assert cortada["status"] == "RED" and all(cortada[k] == vista[k] for k in ("cash", "cash_at", "syncedAt", "value", "operations", "positions"))
+    iol.caido = None
     # el archivo para compartir no lleva nada de esto
     jornada_hasta(iol, base, "11:32:05")
     with base.connect() as c:
@@ -582,7 +590,7 @@ def test_que_empresas_se_pueden_agregar_y_archivar(base, iol, monkeypatch):
         run = jornada.rueda(c, "acc1")
         c.execute(sim_orders.insert().values(run_id=run["id"], account_id="acc1", symbol="GGAL", side="COMPRA", kind="PROGRAMADA", limit_price=1,
                   qty=1, filled_qty=0, reserved=1, state="PENDIENTE", created_stamp=f"{DIA} 10:40", created_index=2, processed_index=2))
-    with pytest.raises(ValueError, match="sin cerrar"):
+    with pytest.raises(ValueError, match="en marcha"):
         empresas.archivar(base, "acc1", "GGAL")
 
 
@@ -601,7 +609,7 @@ def test_seguir_los_favoritos_de_iol_es_opcional(base, iol, monkeypatch):
     monkeypatch.setattr(empresas, "MAXIMO", 6)
     empresas.usar_favoritos(base, "acc1", True)
     jornada.favoritos(base, art("10:01:00"))
-    assert [x["symbol"] for x in ver()["items"]][5:] == ["BMA"] and ver()["notice"] == "No entran por el tope de 6: KO"  # ni el bono ni el de Nueva York
+    assert [x["symbol"] for x in ver()["items"]][5:] == ["BMA"] and ver()["notice"] == "Broker sigue hasta 6 empresas y ya están completas. Quedaron sin seguir: KO. Archivá alguna para hacerles lugar"  # ni el bono ni el de Nueva York
     monkeypatch.setattr(empresas, "MAXIMO", 10)
     empresas.archivar(base, "acc1", "BMA")
     antes = len(iol.pedidos)
@@ -615,6 +623,33 @@ def test_seguir_los_favoritos_de_iol_es_opcional(base, iol, monkeypatch):
     iol.listas = "otra cosa"
     jornada.favoritos(base, art("10:34:00"))
     assert "formato inesperado" in ver()["notice"]
+
+
+def test_si_iol_pide_esperar_se_guarda_lo_leido_y_se_avisa(base, iol, monkeypatch):
+    """Decisión 148: el límite de consultas no deja huecos callados."""
+    cuentas.conectar(base, "acc1", "usuario", CLAVE, art("10:00:00"))
+    iol.ahora = art("10:31:05")
+    assert jornada.recolectar(base, iol.ahora) == 0
+    original, cotizaciones = iol.get, []
+
+    def limitado(url, params=None, **k):
+        if url.endswith("/quote"):
+            cotizaciones.append(url.split("/")[-2])
+            if len(cotizaciones) > 3:
+                return Respuesta(codigo=429)
+        return original(url, params, **k)
+    monkeypatch.setattr(iol, "get", limitado)
+    iol.ahora = art("10:32:05")
+    assert jornada.recolectar(base, iol.ahora) == 120
+    sin_precio = [s for s in ("EDN", "GGAL", "YPFD", "PAMP", "AAPL") if s not in cotizaciones[:3]]
+    with base.connect() as c:
+        e = jornada.estado(c, "acc1", iol.ahora)
+        assert e["phase"] == "error" and "esperar" in e["text"] and all(s in e["text"] for s in sin_precio)
+        assert c.scalar(sa.select(sa.func.count()).select_from(store.central_log).where(store.central_log.c.code == "IOL_LIMITE")) == 1
+    cotizaciones.clear()
+    iol.ahora = art("10:34:05")
+    jornada.recolectar(base, iol.ahora)
+    assert set(cotizaciones[:2]) == set(sin_precio)  # la vuelta siguiente empieza por las que faltaron
 
 
 # --- API ---------------------------------------------------------------------------------------------

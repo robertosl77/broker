@@ -693,13 +693,6 @@ body {
 #bkr .chart-bar i.uses { background:var(--teal); }
 #bkr .chart-bar i.late { background:var(--blue); animation:pulse 1.4s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { #bkr .chart-bar i.late { animation:none; } }
-#bkr .iol-account { margin-top:12px; padding:12px 16px; display:grid; gap:8px; }
-#bkr .iol-account-head { display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; }
-#bkr .iol-account-head h3 { margin:0; }
-#bkr .iol-account-row { display:flex; flex-wrap:wrap; gap:6px 28px; font-size:14px; color:var(--mut); }
-#bkr .iol-account-row b { margin-left:4px; color:var(--ink); font-size:16px; font-variant-numeric:tabular-nums; }
-#bkr .iol-account summary { cursor:pointer; font-size:13px; }
-#bkr .iol-operations { max-height:260px; overflow:auto; margin-top:6px; }
 #bkr .company-favorites { display:flex; align-items:baseline; gap:6px; margin-top:8px; font-size:12px; color:var(--mut); }
 #bkr .company-favorites input { width:auto; min-height:0; margin:0; }
 #bkr .iol-on { align-items:center; overflow-wrap:anywhere; }
@@ -1165,3 +1158,5 @@ body {
 #bkr .kept-title { margin:14px 0 4px; }
 #bkr .past-orders { margin-top:10px; border-top:1px solid var(--edge); padding-top:8px; }
 #bkr .past-orders > summary { cursor:pointer; font-size:13px; color:var(--mut); }
+#bkr .expert-title { align-self:center; padding:0 6px 0 8px; white-space:nowrap; }
+#bkr .alone-title { margin:14px 0 10px; }

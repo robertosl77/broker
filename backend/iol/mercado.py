@@ -217,6 +217,12 @@ def snapshot(c, stamp):
     return {"assets": assets, "orders": [], "cash": 0, "reserved": 0, "available": 0, "realized": 0, "openResult": 0, "fees": 0, "alerts": alertas}
 
 
+def primero_las_atrasadas(c, simbolos, dia):
+    """Las mismas empresas, empezando por la que hace más que no tiene precio hoy."""
+    ultimo = dict(c.execute(sa.select(market_ticks.c.symbol, sa.func.max(market_ticks.c.second)).where(market_ticks.c.day == dia).group_by(market_ticks.c.symbol)).all())
+    return sorted(simbolos, key=lambda s: ultimo.get(s, -1))
+
+
 def dias_guardados(c, hasta=None, cantidad=20):
     q = sa.select(market_ticks.c.day).distinct()
     if hasta:

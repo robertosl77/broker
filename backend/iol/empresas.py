@@ -22,7 +22,7 @@ from . import mercado
 from .cliente import IolError
 from .mercado import seguidas
 
-MAXIMO = 10  # tope inicial: IOL no publica cuántas consultas admite; Broker hace una por minuto y por empresa
+MAXIMO = 20  # decisión 148. IOL no publica cuántas consultas admite; Broker hace una por minuto y por empresa
 CON_OLLAMA = 5  # más no entran en un corte de 10 minutos (I-063)
 # lo que IOL cotiza y Broker no sigue, por cómo empieza el nombre del tipo; IOL no publica la lista
 OTROS_TIPOS = ("bon", "letr", "lett", "gov", "titul", "títul", "ons", "oblig", "option",
@@ -70,7 +70,7 @@ def archivar(db, account, simbolo):
         if len(actuales) == 1:
             raise ValueError("Tiene que quedar al menos una empresa.")
         if en_uso(c, simbolo):
-            raise ValueError(f"Hay una compra u orden simulada de {simbolo} sin cerrar. Se puede archivar cuando se venda o se venza.")
+            raise ValueError(f"Broker tiene una propuesta de {simbolo} en marcha. Se puede archivar cuando la cierre o se venza.")
         c.execute(watchlist.update().where(watchlist.c.symbol == simbolo).values(active=False))
         audit(c, account, "Empresas", f"Se archiva {simbolo}")
 
@@ -111,7 +111,7 @@ def traer_favoritos(db, account, cli, now):
             except ValueError:  # un bono, otra moneda o un símbolo que no opera acá
                 rechazadas.append(s)
         if afuera:
-            aviso = f"No entran por el tope de {MAXIMO}: {', '.join(afuera)}"
+            aviso = f"Broker sigue hasta {MAXIMO} empresas y ya están completas. Quedaron sin seguir: {', '.join(afuera)}. Archivá alguna para hacerles lugar"
     except IolError as e:
         aviso = f"No se pudieron leer tus favoritos: {e}"
     with transaction(db) as c:
