@@ -65,7 +65,8 @@ Simula la jornada completa con el motor mecánico y abre un reporte con la
 curva, la proyección, la decisión y las cuentas de cada corte. La misma fecha
 y curva dan siempre la misma jornada. No abre Broker ni envía órdenes:
     scripts\ver_jornada.bat [AAAA-MM-DD] [ESTRATEGIA] [CURVA]
-Sin ESTRATEGIA usa murphy (solo reglas de Murphy). Con roberto_ia usa Murphy
+Sin ESTRATEGIA usa murphy (solo reglas de Murphy). Con aziz usa la de Andrew Aziz
+(comprar y vender en el día, decisión 127). Con roberto_ia usa Murphy
 más los agregados propios (borrador; no queda activa en Broker).
 CURVA es el número que muestra Broker en «Hora simulada»: genera el reporte de
 esa simulación. Sin número usa la curva propia de la fecha.

@@ -87,6 +87,27 @@ DEFINITIONS = [
      "El volumen del último día cerrado se compara con el promedio de estos días anteriores."),
     ("tecnica.confirmacion_volumen.barras", "Comparar en el día con", "barras de 5 min", "range:1:200", 20,
      "ESTIMADO. En el gráfico intradiario, el volumen de la última barra se compara con el promedio de estas barras anteriores (20 barras son 100 minutos)."),
+    # Técnicas de Aziz (decisión 127). VWAP y cierre anterior no llevan parámetros
+    ("tecnica.soporte_resistencia_dia.tolerancia_pct", "Zona", "% del precio", "float", 0.4,
+     "ESTIMADO. Cuánto mide la zona alrededor de un soporte o resistencia (Aziz usa 7 centavos en una acción de 20 dólares). Broker vende o descarta la compra si el precio cierra por debajo de esa zona."),
+    ("tecnica.soporte_resistencia_dia.toques", "Toques mínimos", "veces", "range:2:10", 2,
+     "Cuántas veces tuvo que frenar el precio en el día en un nivel para tomarlo como soporte o resistencia."),
+    ("tecnica.medias_intradia.exponenciales", "Medias exponenciales", "barras", "intlist:1:250", [9, 20],
+     "Períodos separados por coma. La primera es la rápida: Broker la usa como soporte cuando la acción viene subiendo."),
+    ("tecnica.medias_intradia.simples", "Medias simples", "barras", "intlist:1:250", [50, 200],
+     "Períodos separados por coma. Aparecen cuando hay barras suficientes."),
+    ("tecnica.rango_apertura.minutos", "Minutos de apertura", "minutos", "range:5:60", 15,
+     "Cuánto dura el rango inicial de la rueda. Aziz usa 5, 15 o 30 y prefiere 15 o 30."),
+    ("tecnica.rango_apertura.atr_dias", "Movimiento diario habitual", "días", "range:2:60", 14,
+     "ESTIMADO. Días que se promedian para saber cuánto se mueve la acción en un día común. El rango de apertura tiene que ser menor."),
+    ("tecnica.patron_abcd.barras_sosten", "Barras que tiene que aguantar", "barras de 5 min", "range:1:12", 2,
+     "ESTIMADO. Cuántas barras seguidas sin un mínimo nuevo hacen falta para dar por bueno el piso del retroceso."),
+    ("tecnica.accion_en_juego.brecha_pct", "Salto de apertura", "%", "float", 2.0,
+     "Cuánto tiene que abrir por encima o por debajo del cierre anterior."),
+    ("tecnica.accion_en_juego.volumen_relativo", "Volumen contra lo habitual", "veces", "float", 1.0,
+     "Lo operado en el día tiene que superar esta cantidad de veces lo habitual a esa hora."),
+    ("tecnica.accion_en_juego.dias", "Comparar con", "días", "range:1:250", 20,
+     "ESTIMADO. Días que se promedian para conocer el volumen habitual."),
 ]
 BY_KEY = {d[0]: d for d in DEFINITIONS}
 # decisión 78: lo que cada usuario decide para su operación. El resto es del sistema: solo el dueño

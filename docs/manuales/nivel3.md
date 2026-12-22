@@ -30,6 +30,7 @@ Validación de una propuesta: APROBADA, AJUSTADA (se redujo la cantidad al máxi
 4. Ganancia de la operación (decisión 101). La compra no se frena por ganancia: busca el precio más bajo que prevé el nivel 2; el neto esperado contra la salida prevista queda solo como dato. Al vender: precio menos el costo del lote, menos los costos de venta, tiene que llegar a «Ganancia mínima por operación» (preferencia del usuario, en pesos por acción) por cada acción, o al delta de la estrategia si es mayor; si no, se espera.
 5. Lote existente para vender.
 6. Revisión de una orden pendiente (decisión 106): un cambio se prevalida con estos mismos controles antes de cancelar la orden; si no pasa, la orden sigue como estaba. La orden nueva es solo por lo que quedaba sin ejecutar.
+7. Con una estrategia que corta pérdidas (Aziz, decisión 127): la compra lleva stop obligatorio, y las ventas por stop o por fin de la rueda no pasan por el control 4.
 
 ## Cómo probar
 1. Ejecutar `python3 -m pytest -q tests/test_nivel3.py tests/test_nivel3_ollama.py tests/test_revision.py tests/test_settings.py`.

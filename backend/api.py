@@ -104,6 +104,7 @@ class SettingChange(BaseModel):
 
 class StrategyChoice(BaseModel):
     id: str = Field(min_length=1, max_length=64)
+    horizon: str = Field(default="INTRADIA", max_length=16)
 
 
 class NewsModels(BaseModel):
@@ -422,11 +423,11 @@ def create_app(db=None, verifier=verify):
         body: StrategyChoice, session: Annotated[tuple[str, str], Depends(scoped_user)]
     ):
         try:
-            strategies.activate(db, session[0], body.id, news.is_admin)
+            strategies.activate(db, session[0], body.id, news.is_admin, body.horizon)
         except PermissionError:
             raise HTTPException(403) from None
         except ValueError:
-            raise HTTPException(400, "Estrategia inexistente") from None
+            raise HTTPException(400, "Estrategia o plazo no disponible") from None
         except FileExistsError:
             raise HTTPException(409, "Esa estrategia ya está vigente") from None
         with db.connect() as c:

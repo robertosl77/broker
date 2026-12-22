@@ -32,6 +32,26 @@ Sin precio, sin barras para medir la volatilidad o con la rueda cerrada: INDETER
 - **Venta**: el lote más barato, inmediata si el precio ya llegó al máximo previsto, programada en ese máximo si no. La ganancia mínima la controla Python después (decisión 101). No vende por stop: los lotes esperan (decisión 108).
 - **Orden pendiente**: se mantiene si el precio nuevo está dentro de la tolerancia (1 %); si no, se modifica o se cancela. Es de Broker para todas las estrategias (decisión 106), no de Murphy.
 
+## Aziz: operar en el día
+Decisión 127. Código: `backend/nivel2/aziz.py`, `backend/nivel3/proponente_aziz.py` y `backend/nivel3/salidas.py`. La estrategia elige estos módulos con `modulo_mecanico`.
+
+**Compra** (inmediata, solo si se cumple alguna; si se cumplen varias, la de mejor relación entre ganancia y riesgo):
+
+| Estrategia | Cuándo | Meta | Stop |
+|---|---|---|---|
+| ABCD | Subió, retrocedió y el piso del retroceso aguanta | El máximo anterior | Debajo del piso |
+| Media móvil | Viene subiendo y frena en la media de 9 barras | Próximo nivel | Debajo de la media |
+| VWAP | Está arriba del VWAP y frena en él | Próximo nivel | Debajo del VWAP |
+| Soporte | Frena en un soporte | Próximo nivel | Debajo del soporte |
+| De rojo a verde | Sube hacia el cierre anterior con volumen alto | El cierre anterior | Debajo del nivel de apoyo |
+| Ruptura de apertura | Recién supera el rango de los primeros minutos | Próximo nivel | Debajo del VWAP |
+
+Además pide 2 a 1, no arriesgar más del 2 % de la cuenta, y no agregar a una posición que pierde. No compra desde las 16:00.
+
+**Venta**: la mitad en el primer nivel y el resto en el siguiente; vendida la mitad, el stop sube al precio de entrada. Si el precio cae debajo del stop, o desde las 16:10, vende todo aunque pierda. El stop se revisa en cada corte de 10 minutos, así que la venta puede salir más abajo.
+
+La ganancia mínima de «Parámetros» rige para las ventas en un nivel, no para el stop ni para el fin de la rueda.
+
 ## Los agregados de «Roberto IA»
 Van en `configuracion.parametros` de `docs/estrategias/roberto_ia.json`. Lo demás es igual a Murphy.
 

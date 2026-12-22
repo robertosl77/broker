@@ -44,6 +44,7 @@ def calcular(solicitud, config, nombre=None):
                           "instrucciones": (estrategia.get("nivel_2") or {}).get("instrucciones_ollama"),
                           "reglas": [r.get("descripcion") for r in (estrategia.get("nivel_2") or {}).get("reglas") or []],
                           "parametros": (estrategia.get("configuracion") or {}).get("parametros") or {},
+                          "modulo": (estrategia.get("nivel_2") or {}).get("modulo_mecanico"),
                           "datos": solicitud["datos"], "config": config,
                           "noticias": solicitud.get("noticias")})
         return salida, contrato.validar_salida(salida, solicitud), "SALIDA_INVALIDA"

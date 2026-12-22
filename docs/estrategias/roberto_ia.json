@@ -40,6 +40,14 @@
     "horizontes_habilitados": [
       "INTRADIA"
     ],
+    "plazos": [
+      {
+        "id": "INTRADIA",
+        "ajuste": "RECOMENDADO",
+        "motivo": "Armada para comprar y vender en el día.",
+        "referencia": null
+      }
+    ],
     "marcos_temporales": [
       "1M",
       "1W",

@@ -1369,22 +1369,32 @@ function SettingRow({item, admin, context, onSaved, bare=false}: {item:SettingIt
 const AI_TITLE = "Inteligencia artificial (Ollama o Gemini)";
 const TECH_TITLE = "Técnicas del nivel 1";
 // decisión 113: una tarjeta por técnica, con todos sus parámetros adentro
-const TECHNIQUES: Record<string, {name:string; what:string; note?:string}> = {
+const TECHNIQUES: Record<string, {name:string; what:string; note?:string; sharedWith?:string[]}> = {
   medias_moviles: {name:"Medias móviles", what:"Promedio de los cierres diarios"},
-  tendencia: {name:"Tendencia", what:"Máximos y mínimos que suben, bajan o van de lado"},
+  tendencia: {name:"Tendencia", what:"Máximos y mínimos que suben, bajan o van de lado", sharedWith:["soporte_resistencia"]},
   rsi: {name:"RSI", what:"Fuerza relativa de las subas frente a las bajas"},
   macd: {name:"MACD", what:"Distancia entre una media rápida y una lenta"},
   confirmacion_volumen: {name:"Confirmación por volumen", what:"Si el volumen acompaña el movimiento del precio"},
   soporte_resistencia: {name:"Soportes y resistencias", what:"Precios donde la acción frenó varias veces", note:"La ventana de máximos y mínimos se toma de la técnica Tendencia."},
   patrones_precio: {name:"Patrones de precio", what:"Doble techo, doble piso y hombro-cabeza-hombro", note:"No tiene parámetros propios: la ventana se toma de Tendencia y la tolerancia de Soportes y resistencias."},
+  vwap: {name:"VWAP", what:"Precio medio del día según el volumen: arriba mandan los compradores", note:"No tiene parámetros."},
+  soporte_resistencia_dia: {name:"Soportes y resistencias del día", what:"Precios donde la acción frenó varias veces en la rueda", note:"La ventana de máximos y mínimos se toma de la técnica Tendencia."},
+  medias_intradia: {name:"Medias del día", what:"Promedios sobre el gráfico de 5 minutos"},
+  cierre_anterior: {name:"Cierre anterior", what:"El precio con el que terminó el día previo", note:"No tiene parámetros."},
+  rango_apertura: {name:"Ruptura de apertura", what:"Cuando el precio supera el máximo de los primeros minutos"},
+  patron_abcd: {name:"Patrón ABCD", what:"Sube, retrocede sin perder el piso y vuelve a subir"},
+  accion_en_juego: {name:"Acción en juego", what:"Si ese día se mueve más que lo habitual"},
 };
-function TechniqueCards({items, context, onSaved}: {items:SettingItem[]; context:string; onSaved:(items:SettingItem[])=>void}) {
+// decisión 127: primero las técnicas de la estrategia vigente; las de las demás quedan plegadas
+function TechniqueCards({items, context, onSaved, active}: {items:SettingItem[]; context:string; onSaved:(items:SettingItem[])=>void; active?:string[]}) {
   // también las técnicas sin parámetros propios (decisión 117), para que su tarjeta diga de dónde los toma
   const ids = [...new Set([...items.map(i=>i.key.split(".")[1]), ...Object.keys(TECHNIQUES).filter(k=>TECHNIQUES[k].note)])];
-  return <ul className="card-grid">{ids.map(id=><li key={id} className="setting-card technique-card">
+  const cards = (list:string[]) => <ul className="card-grid">{list.map(id=><li key={id} className="setting-card technique-card">
     <div className="setting-head"><b>{TECHNIQUES[id]?.name ?? id}</b><small>{TECHNIQUES[id]?.what}</small>{TECHNIQUES[id]?.note && <small className="technique-note">↳ {TECHNIQUES[id].note}</small>}</div>
     {items.filter(i=>i.key.split(".")[1]===id).map(i=><SettingRow key={i.key} item={i} admin={true} context={context} onSaved={onSaved} bare/>)}
   </li>)}</ul>;
+  const own = ids.filter(id=>!active||active.includes(id)||(TECHNIQUES[id]?.sharedWith||[]).some(x=>active.includes(x))), rest = ids.filter(id=>!own.includes(id));
+  return <>{cards(own)}{rest.length>0 && <details className="other-techniques"><summary>Técnicas de otras estrategias ({rest.length})</summary>{cards(rest)}</details>}</>;
 }
 const SETTING_GROUPS: {title:string; hint:string; match:(k:string)=>boolean}[] = [
   {title:"Mis operaciones", hint:"Cuánto compra Broker, con qué ganancia mínima y en qué horizonte", match:k=>k.startsWith("nivel3.cantidad")||k.startsWith("nivel3.horizonte")||k.startsWith("nivel3.ganancia")},
@@ -1402,7 +1412,7 @@ function aiVisible(items:SettingItem[]) {
   const levels = (m:string) => ["nivel 2","nivel 3"].filter((_,k)=>motors[k]===m).join(" y ");
   return {motors, ollama, gemini, levels, shown: items.filter(i=>!i.key.startsWith("ollama.") || ollama)};
 }
-function SettingGroup({title, hint, items: all, context, onSaved, open, owner=false, connection}: {title:string; hint:string; items:SettingItem[]; context:string; onSaved:(items:SettingItem[])=>void; open:boolean; owner?:boolean; connection?:()=>Promise<void>}) {
+function SettingGroup({title, hint, items: all, context, onSaved, open, owner=false, connection, techniques}: {title:string; hint:string; items:SettingItem[]; context:string; onSaved:(items:SettingItem[])=>void; open:boolean; owner?:boolean; connection?:()=>Promise<void>; techniques?:string[]}) {
   const ai = title === AI_TITLE ? aiVisible(all) : null;
   const items = ai ? ai.shown : all;
   const missing = items.filter(i=>i.value===null).length;
@@ -1421,15 +1431,19 @@ function SettingGroup({title, hint, items: all, context, onSaved, open, owner=fa
       {ai.motors.every(m=>m==="prueba") && <div className="engine-box"><b>Prueba</b><span>Sin IA: Python con reglas fijas. Sirve para probar el recorrido; no estima objetivos reales.</span></div>}
       {connection && <div className="engine-box"><b>Conexión de IA · noticias{ai.gemini?" y Gemini en "+ai.levels("gemini"):""}</b><span>Clave y modelo del dueño. La cuota es por proyecto de Google y la comparten todos sus usos.</span></div>}
       {connection && <div className="engine-connection"><ConnectionsManager context={context} refresh={connection}/></div>}
-    </> : title === TECH_TITLE ? <TechniqueCards items={items} context={context} onSaved={onSaved}/>
+    </> : title === TECH_TITLE ? <TechniqueCards items={items} context={context} onSaved={onSaved} active={techniques}/>
     : <ul className="card-grid">{items.map(i=><SettingRow key={i.key} item={i} admin={true} context={context} onSaved={onSaved}/>)}</ul>}
   </details>;
 }
 function SettingsPanel({context, refresh, focusAI=false}: {context:string; refresh:()=>Promise<void>; focusAI?:boolean}) {
   const [data, setData] = useState<{items:SettingItem[];admin:boolean}>();
   const [error, setError] = useState("");
+  const [strategy, setStrategy] = useState<StrategyState>();
+  const loadStrategy = () => api<StrategyState>("strategies", undefined, context).then(setStrategy).catch(()=>setError("No se pudo leer la estrategia vigente."));
+  useEffect(()=>{void loadStrategy();},[context]);
   useEffect(()=>{ api<{items:SettingItem[];admin:boolean}>("settings", undefined, context).then(setData).catch(()=>setError("No se pudieron leer los parámetros.")); },[context]);
-  if (!data) return error ? <p className="warning">{error}</p> : <Spinner label="Cargando parámetros…"/>;
+  if (!data || !strategy) return error ? <p className="warning">{error}</p> : <Spinner label="Cargando parámetros…"/>;
+  const inUse = strategy.available.find(x=>x.id===strategy.active.id);
   const onSaved = (items:SettingItem[]) => setData({...data, items});
   const groups = (scope:"usuario"|"sistema") => {
     const items = data.items.filter(i=>!i.key.startsWith("grafico.")&&(i.scope==="usuario")===(scope==="usuario"));
@@ -1439,71 +1453,85 @@ function SettingsPanel({context, refresh, focusAI=false}: {context:string; refre
     return rest.length ? [...out, {title:"Otros", hint:"Parámetros sin tema asignado", match:()=>true, items:rest}] : out;
   };
   return <div className="settings-panel" aria-label="Parámetros de funcionamiento">
+    <details className="accordion owner" open={!focusAI}>
+      <summary>
+        <span className="accordion-title"><b>Estrategia y plazo</b><small>Con las reglas de qué autor opera Broker y para qué plazo</small></span>
+        <span className="accordion-badges"><span className="pill">{inUse?.autor || strategy.active.id}</span></span>
+      </summary>
+      <StrategyPanel data={strategy} context={context} onChange={async()=>{await loadStrategy(); await refresh();}}/>
+    </details>
     <header className="section-head"><h4>Mis preferencias</h4>
     <small>Rigen solo para tu cuenta desde el próximo corte. Si un parámetro obligatorio está sin definir, Broker no opera con él.</small></header>
-    {groups("usuario").map((g,i)=><SettingGroup key={g.title} {...g} context={context} onSaved={onSaved} open={i===0}/>)}
+    {groups("usuario").map(g=><SettingGroup key={g.title} {...g} context={context} onSaved={onSaved} open={false}/>)}
     {data.admin && <>
       <header className="section-head"><h4>Sistema</h4></header>
-      {groups("sistema").map(g=><SettingGroup key={g.title} {...g} context={context} onSaved={onSaved} open={focusAI&&g.title===AI_TITLE} owner connection={g.title===AI_TITLE?refresh:undefined}/>)}
+      {groups("sistema").map(g=><SettingGroup key={g.title} {...g} context={context} onSaved={onSaved} open={focusAI&&g.title===AI_TITLE} owner connection={g.title===AI_TITLE?refresh:undefined} techniques={inUse?.tecnicas}/>)}
     </>}
   </div>;
 }
 
-type StrategyInfo = {id:string;nombre:string|null;autor:string|null;version:string|null;estado:string|null};
+type StrategyTerm = {id:string;nombre:string;recomendado:boolean;motivo:string|null;disponible:boolean};
+type StrategyInfo = {id:string;nombre:string|null;autor:string|null;version:string|null;estado:string|null;plazos:StrategyTerm[];tecnicas:string[]};
 type StrategyState = {
   available: StrategyInfo[];
-  active: {id:string;version:string|null;since:number|null;default:boolean};
-  history: {id:number;strategy_id:string;version:string|null;start_at:number;end_at:number|null}[];
+  active: {id:string;version:string|null;horizon:string;since:number|null;default:boolean};
+  history: {id:number;strategy_id:string;version:string|null;horizon:string;start_at:number;end_at:number|null}[];
   admin: boolean;
 };
-function StrategyPanel({context, notify}: {context:string; notify:()=>void}) {
-  const [data, setData] = useState<StrategyState>();
-  const [choice, setChoice] = useState("");
+// decisión 127: la estrategia y el plazo se eligen juntos, dentro de Parámetros
+function StrategyPanel({data, context, onChange}: {data:StrategyState; context:string; onChange:()=>Promise<void>}) {
+  const [choice, setChoice] = useState(data.active.id);
+  const [horizon, setHorizon] = useState(data.active.horizon);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  async function load() {
-    try { const d = await api<StrategyState>("strategies", undefined, context); setData(d); setChoice(c=>c||d.active.id); }
-    catch { setError("No se pudo leer la estrategia vigente."); }
+  const info = (id:string) => data.available.find(x=>x.id===id);
+  const name = (id:string) => (info(id)?.autor || id) + (info(id)?.nombre ? " · " + info(id)?.nombre : "");
+  const term = (id:string, h:string) => info(id)?.plazos.find(p=>p.id===h);
+  const terms = info(choice)?.plazos || [];
+  const chosen = term(choice, horizon);
+  function pick(id:string) {
+    setChoice(id);
+    const free = info(id)?.plazos.filter(p=>p.disponible) || [];
+    if (!free.some(p=>p.id===horizon)) setHorizon(free[0]?.id || "");
   }
-  useEffect(()=>{void load();},[context]);
   async function activate() {
     setBusy(true); setError("");
-    try { await api("strategies/activate", {id:choice}, context); await load(); notify(); }
+    try { await api("strategies/activate", {id:choice, horizon}, context); await onChange(); }
     catch (e) { setError(String((e as Error).message)==="409" ? "Esa estrategia ya está vigente." : "No se pudo cambiar la estrategia."); }
     finally { setBusy(false); }
   }
-  if (!data) return error ? <p className="warning">{error}</p> : <Spinner label="Cargando estrategia…"/>;
-  const info = (id:string) => data.available.find(x=>x.id===id);
-  const name = (id:string) => (info(id)?.nombre || id) + (info(id)?.autor ? " · " + info(id)?.autor : "");
+  const same = choice===data.active.id && horizon===data.active.horizon && !data.active.default;
   return <div className="strategy-panel" aria-label="Estrategia vigente">
     <div className="card-grid two">
       <section className="card">
         <div className="card-kicker">Estrategia vigente <span className="pill ok">En uso</span></div>
-        <h4>{info(data.active.id)?.nombre || data.active.id}</h4>
+        <h4>{info(data.active.id)?.autor || data.active.id}</h4>
         <dl className="facts">
-          <dt>Autor</dt><dd>{info(data.active.id)?.autor || "s/d"}</dd>
-          <dt>Versión</dt><dd>{data.active.version || "s/d"}</dd>
+          <dt>Estrategia</dt><dd>{info(data.active.id)?.nombre || "s/d"}</dd>
+          <dt>Plazo</dt><dd>{term(data.active.id, data.active.horizon)?.nombre || data.active.horizon}</dd>
           <dt>Desde</dt><dd>{data.active.since ? artDate(data.active.since)+" ART" : "Por defecto (todavía no se eligió)"}</dd>
         </dl>
-        <small>Hay una única estrategia para toda la aplicación. Un cambio cierra la anterior y no afecta a un corte ya iniciado.</small>
       </section>
       <section className="card">
         <div className="card-kicker">Cambiar estrategia</div>
-        {data.admin ? <div className="setting-control">
-          <select value={choice} onChange={e=>setChoice(e.target.value)} aria-label="Estrategia">
-            {data.available.map(x=><option key={x.id} value={x.id}>{name(x.id)} (v{x.version}, {x.estado})</option>)}
-          </select>
-          <button type="button" className="btn-primary" disabled={busy||(choice===data.active.id&&!data.active.default)} onClick={()=>void activate()}>{busy ? <Spinner/> : "Usar esta estrategia"}</button>
+        {data.admin ? <div className="strategy-form">
+          <label>Autor <select value={choice} onChange={e=>pick(e.target.value)}>
+            {data.available.map(x=><option key={x.id} value={x.id}>{name(x.id)}</option>)}
+          </select></label>
+          <label>Plazo <select value={horizon} onChange={e=>setHorizon(e.target.value)}>
+            {terms.map(p=><option key={p.id} value={p.id} disabled={!p.disponible}>{p.nombre}{p.recomendado?" · recomendado":""}{p.disponible?"":" (versión 2)"}</option>)}
+          </select></label>
+          <small className="strategy-why">{chosen?.motivo}</small>
+          <button type="button" className="btn-primary" disabled={busy||same||!chosen?.disponible} onClick={()=>void activate()}>{busy ? <Spinner/> : "Usar esta estrategia"}</button>
         </div> : <small>Solo el dueño de la aplicación puede cambiarla.</small>}
         {error && <small className="warning">{error}</small>}
       </section>
     </div>
-    <section className="card">
-      <div className="card-kicker">Historial de vigencias</div>
-      {data.history.length ? <table className="mini-table"><thead><tr><th>Estrategia</th><th>Versión</th><th>Desde</th><th>Hasta</th></tr></thead>
-        <tbody>{data.history.map(h=><tr key={h.id}><td>{name(h.strategy_id)}</td><td>{h.version || "s/d"}</td><td>{artDate(h.start_at)}</td><td>{h.end_at ? artDate(h.end_at) : <span className="pill ok">Vigente</span>}</td></tr>)}</tbody></table>
-        : <small>Sin cambios registrados.</small>}
-    </section>
+    {data.history.length>0 && <details className="card strategy-history">
+      <summary>Historial</summary>
+      <table className="mini-table"><thead><tr><th>Estrategia</th><th>Plazo</th><th>Desde</th><th>Hasta</th></tr></thead>
+        <tbody>{data.history.map(h=><tr key={h.id}><td>{name(h.strategy_id)}</td><td>{term(h.strategy_id,h.horizon)?.nombre || h.horizon}</td><td>{artDate(h.start_at)}</td><td>{h.end_at ? artDate(h.end_at) : <span className="pill ok">Vigente</span>}</td></tr>)}</tbody></table>
+    </details>}
   </div>;
 }
 
@@ -1674,7 +1702,7 @@ function App() {
     [busy, lock] = useState(false);
   const [pendingPause, setPendingPause] = useState<{accountContext: string; revision: number}>();
   const mode = status?.mode ?? "simulation";
-  const [expanded, setExpanded] = useState<"clock"|"agenda"|"news"|"strategy"|"settings"|null>(null);
+  const [expanded, setExpanded] = useState<"clock"|"agenda"|"news"|"settings"|null>(null);
   const [focusAI, setFocusAI] = useState(false);
   const [startTime, setStartTime] = useState("10:00");
   const [repeatCurve, setRepeatCurve] = useState(false);  // decisión 126: por defecto, cada rueda nueva trae otra curva
@@ -1873,7 +1901,6 @@ function App() {
                 {mode === "simulation" && <PendingCut status={status}/>}
                 {(()=>{const ind=agendaIndicator(agendaSteps, status, mode==="real"); return <button aria-expanded={expanded==="agenda"} title={ind.text} onClick={()=>setExpanded(expanded==="agenda"?null:"agenda")}>Línea de tiempo <span className={"state-dot "+ind.cls} role="img" aria-label={ind.text}/> ⌄</button>;})()}
                 <button aria-expanded={expanded==="settings"} onClick={()=>{setFocusAI(false);setExpanded(expanded==="settings"?null:"settings");}}>Parámetros ⌄</button>
-                <button aria-expanded={expanded==="strategy"} onClick={()=>setExpanded(expanded==="strategy"?null:"strategy")}>Estrategia ⌄</button>
                 <button aria-expanded={expanded==="news"} onClick={()=>setExpanded(expanded==="news"?null:"news")}>Grafo de noticias <span className={"state-dot "+newsIndicator(status.news).cls} title={newsIndicator(status.news).text} role="img" aria-label={newsIndicator(status.news).text}/> ⌄</button>
               </div>
               {expanded==="clock" && mode==="simulation" && <form className="toolbar-content clock-controls" onSubmit={startSimulation}>
@@ -1886,7 +1913,6 @@ function App() {
               </form>}
               {expanded==="agenda" && <div className="toolbar-content"><Agenda key={mode} steps={mode==="real"?status.realAgenda:status.agenda} real={mode==="real"}/></div>}
               {expanded==="settings" && <div className="toolbar-content"><SettingsPanel key={status.accountContext+(focusAI?":ia":"")} context={status.accountContext} refresh={refresh} focusAI={focusAI}/></div>}
-              {expanded==="strategy" && <div className="toolbar-content"><StrategyPanel key={status.accountContext} context={status.accountContext} notify={()=>void refresh()}/></div>}
               {expanded==="news" && <div className="toolbar-content"><NewsPanel key={status.accountContext} status={status} refresh={refresh} openSettings={()=>{setFocusAI(true);setExpanded("settings");}}/></div>}
             </div>
             {mode === "real" ? <section className="panel pad real-unavailable">

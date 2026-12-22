@@ -30,6 +30,9 @@ def controlar(propuesta, contexto, config):
     if accion == "COMPRAR":
         if any(o["lado"] == "COMPRA" for o in contexto.get("ordenes_pendientes", [])):
             return _veto("ORDEN_PENDIENTE", "Ya hay una compra pendiente de este instrumento: se mantiene y no se emite otra.")
+        stop = propuesta.get("stop")
+        if contexto.get("exige_stop") and (stop is None or stop >= precio):
+            return _veto("SIN_STOP", "No hay un stop definido debajo de la compra: esta estrategia no opera sin él.")
         cantidad = min(propuesta_cant, config["nivel3.cantidad_maxima_compra"])
         if cantidad <= 0:
             return _veto("CANTIDAD_INVALIDA", "La cantidad máxima configurada es cero.")
@@ -67,7 +70,8 @@ def controlar(propuesta, contexto, config):
         delta = delta_unidad if minimo is None else max(delta_unidad or 0, minimo)
         calculos = {"bruto": bruto, "costo_lote": costo_lote, "costo_venta": costo_salida,
                     "neto_esperado": neto, "delta_minimo": None if delta is None else delta * cantidad}
-        if delta is not None and neto < delta * cantidad:
+        # decisión 127: cortar la pérdida en el stop o cerrar en el día no espera una ganancia mínima
+        if delta is not None and neto < delta * cantidad and not propuesta.get("salida_obligada"):
             return _veto("DELTA_INSUFICIENTE", "La venta no deja la ganancia mínima por acción, ya descontadas las comisiones.", cantidad, calculos)
     return {"validacion": "AJUSTADA" if cantidad != propuesta_cant else "APROBADA",
             "cantidad_validada": cantidad, "vetos": [], "calculos": calculos}

@@ -153,6 +153,11 @@ def initialize(db):
         for columna, inicial in (("speed", 1), ("curve", 0)):
             if columna not in columnas:
                 c.execute(sa.text(f"ALTER TABLE broker_sim_runs ADD COLUMN {columna} INTEGER NOT NULL DEFAULT {inicial}"))
+        # bases creadas antes de la decisión 127: stop de cada compra y plazo de cada vigencia
+        for tabla, columna, tipo in (("broker_sim_orders", "stop_price", "INTEGER"), ("broker_sim_lots", "stop_price", "INTEGER"),
+                                     ("broker_strategy_terms", "horizon", "VARCHAR(16) NOT NULL DEFAULT 'INTRADIA'")):
+            if columna not in {col["name"] for col in sa.inspect(c).get_columns(tabla)}:
+                c.execute(sa.text(f"ALTER TABLE {tabla} ADD COLUMN {columna} {tipo}"))
         insert = sqlite_insert if c.dialect.name == "sqlite" else pg_insert
         c.execute(
             insert(news_platform)
@@ -358,6 +363,7 @@ sim_orders = sa.Table(
     sa.Column("created_stamp", sa.String(16), nullable=False),
     sa.Column("created_index", sa.Integer, nullable=False),
     sa.Column("processed_index", sa.Integer, nullable=False),
+    sa.Column("stop_price", sa.Integer, nullable=True),  # decisión 127: solo estrategias que venden en el stop
 )
 sim_lots = sa.Table(
     "broker_sim_lots",
@@ -371,6 +377,7 @@ sim_lots = sa.Table(
     sa.Column("state", sa.String(20), nullable=False),
     sa.Column("order_id", sa.Integer, nullable=False),
     sa.Column("opened_stamp", sa.String(16), nullable=False),
+    sa.Column("stop_price", sa.Integer, nullable=True),
 )
 sim_fills = sa.Table(
     "broker_sim_fills",
@@ -418,6 +425,7 @@ strategy_terms = sa.Table(
     sa.Column("id", sa.Integer, primary_key=True),
     sa.Column("strategy_id", sa.String(64), nullable=False),
     sa.Column("version", sa.String(32), nullable=True),
+    sa.Column("horizon", sa.String(16), nullable=False, server_default="INTRADIA"),  # decisión 127
     sa.Column("start_at", sa.BigInteger, nullable=False),
     sa.Column("end_at", sa.BigInteger, nullable=True),
     sa.Column("changed_by", sa.ForeignKey(accounts.c.id), nullable=False),

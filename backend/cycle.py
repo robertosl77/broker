@@ -57,7 +57,7 @@ def run_cut(c, account_id, stamp, snapshot, strategy, mode="simulacion", run_id=
     datos = {a["symbol"]: datos_nivel1(a, stamp) for a in assets}
     decisiones = []
     revisados = {o["id"] for _, _, o in pasos if o}
-    for intencion, asset, orden in pasos:
+    for pos, (intencion, asset, orden) in enumerate(pasos):
         # la cartera se vuelve a leer: una compra anterior de este mismo corte ya reservó saldo
         cartera = simulado.cartera(c, run_id, asset["symbol"], config, abierto) if run_id else carteras[asset["symbol"]]
         if orden:
@@ -76,6 +76,8 @@ def run_cut(c, account_id, stamp, snapshot, strategy, mode="simulacion", run_id=
             corte=corte, datos=datos[asset["symbol"]], cartera=cartera, estrategia=strategy, config=config,
             day=day, mode=mode, intermediario=_Simulado if run_id else None, run_id=run_id, revision=orden)
         decisiones.append(decision)
+        if (decision.get("propuesta_original") or {}).get("salida_obligada") and decision.get("orden_id") and not orden:
+            pasos.insert(pos + 1, (intencion, asset, None))  # decisión 127: puede haber otro lote que también tenga que salir
         if decision["estado"] == "INTERRUMPIDA":
             name, version = label(strategy)
             log.record(c, account_id, day=day, mode=mode, level="4", component="nivel4", cut=corte,

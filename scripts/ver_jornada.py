@@ -2,7 +2,7 @@ r"""Simula una jornada completa con el motor mecánico y genera un reporte HTML 
 
   .venv\Scripts\python.exe -m scripts.ver_jornada                      -> la jornada de hoy
   .venv\Scripts\python.exe -m scripts.ver_jornada --fecha 2026-12-21   -> la de otro día
-  .venv\Scripts\python.exe -m scripts.ver_jornada --estrategia roberto_ia   -> con otra estrategia (por defecto, Murphy)
+  .venv\Scripts\python.exe -m scripts.ver_jornada --estrategia aziz   -> con otra estrategia (por defecto, Murphy)
   .venv\Scripts\python.exe -m scripts.ver_jornada --curva 4821   -> la curva de una simulación de Broker (decisión 126)
   .venv\Scripts\python.exe -m scripts.ver_jornada --cada 2   -> con cortes cada 2 minutos (Broker usa 10)
 
@@ -145,7 +145,7 @@ def simular(dia, estrategia_id="murphy", cada=10, curva=0):
                          "tecnicas": {k: v for k, v in tecnicas.items() if k.endswith(" 1D")},
                          "cortes": cortes, "ordenes": _ordenes(simbolo, vistas)})
     return {"fecha": dia.isoformat(), "apertura": APERTURA, "cada": cada, "curva": curva, "ratio_minimo": parametros.get("ratio_beneficio_riesgo_minimo"),
-            "estrategia": estrategia["identificacion"]["autor" if estrategia_id == "murphy" else "nombre"],
+            "estrategia": estrategia["identificacion"]["nombre" if estrategia_id == "roberto_ia" else "autor"],
             "con_comisiones": bool(parametros.get("comisiones_en_beneficio_riesgo")), "empresas": empresas,
             "comision_compra_pct": config["nivel3.comision_compra_pct"],
             "comision_venta_pct": config["nivel3.comision_venta_intradia_pct"]}
@@ -159,7 +159,7 @@ def reporte(datos):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--fecha", type=date.fromisoformat, default=date.today(), help="AAAA-MM-DD (por defecto, hoy)")
-    p.add_argument("--estrategia", default="murphy", help="Archivo de docs/estrategias, sin .json (murphy, roberto_ia)")
+    p.add_argument("--estrategia", default="murphy", help="Archivo de docs/estrategias, sin .json (murphy, aziz, roberto_ia)")
     p.add_argument("--curva", type=int, default=0, help="Número de curva de una simulación de Broker (por defecto, la de la fecha)")
     p.add_argument("--cada", type=int, choices=(1, 2, 5, 10), default=10, help="Minutos entre cortes (por defecto, 10)")
     p.add_argument("--salida", help="Archivo HTML a generar (por defecto, reportes/jornada-FECHA.html)")

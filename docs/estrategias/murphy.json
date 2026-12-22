@@ -40,6 +40,32 @@
     "horizontes_habilitados": [
       "INTRADIA"
     ],
+    "plazos": [
+      {
+        "id": "INTRADIA",
+        "ajuste": "POSIBLE",
+        "motivo": "Murphy dice que sus principios valen también en el día, pero no es su fuerte.",
+        "referencia": "M:1"
+      },
+      {
+        "id": "CORTO",
+        "ajuste": "POSIBLE",
+        "motivo": "Días o pocas semanas: lo usa sobre todo para elegir el momento de entrar.",
+        "referencia": "M:4"
+      },
+      {
+        "id": "MEDIANO",
+        "ajuste": "RECOMENDADO",
+        "motivo": "Semanas a meses: la tendencia intermedia es el foco de su método.",
+        "referencia": "M:4"
+      },
+      {
+        "id": "LARGO",
+        "ajuste": "POSIBLE",
+        "motivo": "Meses a años: los gráficos largos sirven para ver la tendencia mayor y las metas, no para elegir el momento de entrar.",
+        "referencia": "M:8"
+      }
+    ],
     "marcos_temporales": [
       "1M",
       "1W",
