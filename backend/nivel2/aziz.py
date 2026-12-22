@@ -105,6 +105,15 @@ def _mejor(jugadas, siguientes, ultimo, ancho):
     return max(completas, key=lambda j: j["ratio"]) if completas else None
 
 
+def _juego(tecnicas):
+    """(está en juego, texto) según la técnica accion_en_juego; (False, por qué) si no se pudo medir."""
+    juego = base._resultado(tecnicas, "accion_en_juego", "5min")
+    if not juego:
+        return False, "no se pudo medir si la acción está en juego"
+    texto = f"abrió {juego['brecha_apertura_pct']:+.1f} % y opera {juego['volumen_relativo']:.1f} veces lo habitual"
+    return juego["en_juego"], texto.replace(".", ",")
+
+
 def _contexto(tecnicas):
     """Lo que Aziz mira además del nivel: quién manda y si la acción está en juego."""
     textos = []
@@ -113,10 +122,8 @@ def _contexto(tecnicas):
         lado = {"ARRIBA": "arriba", "ABAJO": "abajo"}.get(vwap["posicion"], "en la línea")
         quien = {"ARRIBA": "mandan los compradores", "ABAJO": "mandan los vendedores"}.get(vwap["posicion"], "sin dominio")
         textos.append(f"Precio {lado} del VWAP ({base.pesos(vwap['valor'])}): {quien}.")
-    juego = base._resultado(tecnicas, "accion_en_juego", "5min")
-    if juego:
-        textos.append(f"{'En juego' if juego['en_juego'] else 'No está en juego'}: abrió {juego['brecha_apertura_pct']:+.1f} % "
-                      f"y opera {juego['volumen_relativo']:.1f} veces lo habitual.".replace(".", ",", 2))
+    movida, texto = _juego(tecnicas)
+    textos.append(f"{'En juego' if movida else 'No está en juego'}: {texto}.")
     return textos
 
 
@@ -143,9 +150,12 @@ def interpretar(entrada):
     recorrido = [{"hora": corte, "precio": ultimo, "tipo": "CORTE"}]
     if compra:
         cierres = [b["c"] for b in base.serie(entrada.get("datos"), "5min", corte)]
-        apertura = (entrada.get("parametros") or {}).get("minutos_apertura") or 0
+        parametros = entrada.get("parametros") or {}
+        apertura = parametros.get("minutos_apertura") or 0
+        movida, medida = _juego(tecnicas)
+        permitida = movida or not parametros.get("solo_acciones_en_juego")  # regla 7: solo acciones en juego (decisión 129)
         cumplidas = _jugadas(tecnicas, candidatos, cierres, ultimo, ancho, base.BARRAS_POR_RUEDA - n >= apertura / 5)
-        jugada = _mejor(cumplidas, siguientes, ultimo, ancho)
+        jugada = _mejor(cumplidas, siguientes, ultimo, ancho) if permitida else None
         if jugada:
             objetivo, salida, stop = ultimo, jugada["meta"], jugada["stop"]
             sentido = "ALCISTA"
@@ -158,7 +168,8 @@ def interpretar(entrada):
             objetivo, texto = debajo[-1]
             salida, stop = siguientes[0][0] if siguientes else None, round(objetivo * (1 - ancho))
             fundamentos.append(f"Soporte más cercano: {texto}.")
-            extra["espera"] = ("Se cumple una estrategia, pero no hay un nivel por encima que marque hasta dónde puede subir."
+            extra["espera"] = (f"No es una acción en juego hoy: {medida}. Aziz solo opera las que se mueven mucho ese día (regla 7)."
+                               if not permitida else "Se cumple una estrategia, pero no hay un nivel por encima que marque hasta dónde puede subir."
                                if cumplidas else "No se cumple ninguna estrategia de Aziz: falta que el precio frene en un nivel, "
                                                  "que aguante un retroceso o que rompa la apertura.")
         b_obj = 1 if jugada else min(base._barras_para(log(objetivo / ultimo), sigma, n), max(1, n - 1))

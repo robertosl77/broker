@@ -51,7 +51,7 @@ backend/simulation_inputs.py   traduce el escenario simulado al formato de entra
 | cierre_anterior | 1D | – | `valor`, `color` (ROJO o VERDE) |
 | rango_apertura | 5min | `minutos`, `atr_dias` | `maximo`, `minimo`, `rango_valido`, `atr`, `ruptura`, `reciente` |
 | patron_abcd | 5min | `barras_sosten` | `estado` (SIN_PATRON, FORMANDOSE, SOSTENIDO), puntos `a`, `b`, `c` |
-| accion_en_juego | 5min | `brecha_pct`, `volumen_relativo`, `dias` | `brecha_apertura_pct`, `volumen_relativo`, `en_juego` (informa, no decide) |
+| accion_en_juego | 5min | `brecha_pct`, `volumen_relativo`, `dias` | `brecha_apertura_pct`, `volumen_relativo`, `en_juego` (con Aziz es obligatorio para comprar, decisión 129) |
 
 Las seis últimas son de la estrategia de Aziz (decisión 127). Como la curva trae un solo precio por barra, el VWAP usa ese precio; con máximo y mínimo usa el precio típico.
 

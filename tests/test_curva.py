@@ -24,6 +24,17 @@ def test_la_curva_depende_de_la_fecha_y_del_numero():
     assert precios("2026-12-21 12:00", curva=7)["EDN"][0] == precios(curva=7)["EDN"][0][:19]
 
 
+def test_cada_simulacion_trae_una_o_dos_acciones_en_juego():
+    assert scenario.en_juego("2026-12-21", 0) == {}
+    for curva in range(1, 30):
+        movidas = scenario.en_juego("2026-12-21", curva)
+        assert len(movidas) in (1, 2) and movidas == scenario.en_juego("2026-12-21", curva)
+        todas = precios(curva=curva)
+        for simbolo, (dia, anual, volumen) in todas.items():
+            salto = abs(dia[0] / anual[-2] - 1)
+            assert (salto >= .024 and sum(volumen) > 6 * 100 * len(volumen)) if simbolo in movidas else max(volumen) <= 2400
+
+
 def test_los_precios_puestos_a_mano_son_solo_de_la_curva_propia_del_18():
     assert precios("2026-12-18 16:30")["YPFD"][0][24] == 3600000
     assert precios("2026-12-18 16:30", curva=7)["YPFD"][0][24] != 3600000

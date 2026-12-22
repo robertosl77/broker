@@ -8,7 +8,7 @@ import pytest
 import sqlalchemy as sa
 from test_news_cycle import setup as news_setup  # noqa: F401
 
-from backend import settings, store, strategies
+from backend import scenario, settings, store, strategies
 from backend.nivel1.contrato import MARCO_DATOS
 from backend.nivel1.ejecutor import ejecutar, ejecutar_estrategia
 from backend.nivel2 import aziz, contrato
@@ -109,6 +109,8 @@ def test_ninguna_tecnica_mira_despues_del_corte():
 # --- nivel 2
 
 def proyectar(cierres, intencion="COMPRA", **k):
+    # en juego: abre 3 % o más por encima del cierre anterior y opera más que lo habitual
+    k = {"volumen": [200] * len(cierres), "anual": [9600 + 100 * (i % 2) for i in range(60)]} | k
     sol = {"intencion": intencion, "horizonte": "INTRADIA", "corte": hora(len(cierres) - 1),
            "instrumento": {"simbolo": "X"}, "datos": datos(cierres, **k), "estrategia": AZIZ}
     salida, motivo, _ = calcular(sol, CONFIG)
@@ -129,6 +131,13 @@ def test_sin_estrategia_cumplida_proyecta_y_explica_que_falta():
     e = proyectar([10500, 10480, 10470, 10440, 10420, 10400, 10380, 10350, 10340, 10320, 10300, 10280, 10260, 10230])["escenarios"][0]
     assert "jugada" not in e and "No se cumple ninguna estrategia" in e["espera"]
     assert e["direccion"] == "BAJISTA" and e["objetivo_precio"] < 10230
+
+
+@pytest.mark.parametrize("cambio", [{"volumen": [90] * len(ABCD)}, {"anual": [9990 + 20 * (i % 2) for i in range(60)]}])
+def test_si_no_esta_en_juego_no_hay_compra_aunque_se_cumpla_el_abcd(cambio):
+    e = proyectar(ABCD, **cambio)["escenarios"][0]  # sin volumen, o sin salto de apertura
+    assert "jugada" not in e and "No es una acción en juego" in e["espera"]
+    assert "No es una acción en juego" in proponer({**entrada(), "proyeccion": {"escenarios": [e]}})["motivo"]
 
 
 @pytest.mark.parametrize(("cierres", "frena"), [
@@ -249,8 +258,10 @@ def test_jornadas_completas_compra_corta_perdidas_y_no_deja_nada_abierto(monkeyp
     monkeypatch.setattr(settings, "DEFINITIONS", [(*d[:4], cantidad, d[5]) if d[0] == "nivel3.cantidad_maxima_compra" else d
                                                   for d in settings.DEFINITIONS])
     compradas = perdidas = 0
-    for curva in (1, 2, 3):
+    for curva in range(1, 7):
+        movidas = scenario.en_juego(DIA, curva)
         for e in simular(date.fromisoformat(DIA), "aziz", curva=curva)["empresas"]:
+            assert not e["ordenes"] or e["simbolo"] in movidas  # regla 7: nunca compra una acción que no está en juego
             total = dict.fromkeys(("Compra", "Venta"), 0)
             for o in e["ordenes"]:
                 assert o["modalidad"] == "Inmediata" or o["lado"] == "Venta"

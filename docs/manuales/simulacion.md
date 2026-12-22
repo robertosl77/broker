@@ -52,3 +52,6 @@ Pruebas: `python -m pytest -q tests/test_velocidad.py`.
 2. Para comparar un cambio de parámetro sobre la misma curva, tildar **Repetir la misma curva** antes de tocar «Nueva simulación».
 3. El número que aparece en «Curva actual» identifica la curva. Con él y la fecha se genera el reporte corte por corte: `scripts\ver_jornada.bat 2026-12-21 murphy 4821` ([manual](ver_jornada.md)).
 Pruebas: `python -m pytest -q tests/test_curva.py`.
+
+## Acciones en juego (decisión 129)
+Cada simulación nueva trae una o dos acciones muy movidas: abren con un salto de 2,5 a 5 %, se mueven el doble y operan más. Son las únicas que compra Aziz. Hacia dónde van después es al azar. La curva 0 no tiene.

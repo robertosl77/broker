@@ -101,13 +101,23 @@ def semilla(day, symbol, curva=0):
     return day + symbol + (f"#{curva}" if curva else "")
 
 
-def curve(day, symbol, start, count, curva=0):
+def en_juego(day, curva):
+    """{símbolo: salto de apertura} de las acciones «en juego» de esa simulación (decisión 129): una o dos de las cinco, que
+    abren con un salto de 2,5 a 5 %, se mueven el doble y operan mucho más. Se siguen moviendo al azar: el salto no anticipa
+    para dónde van. La curva 0 no tiene, para no cambiar la jornada de siempre. Valores inventados."""
+    if not curva:
+        return {}
+    rng = Random(f"en-juego{day}#{curva}")
+    return {s: rng.choice((-1, 1)) * rng.uniform(0.025, 0.05) for s in rng.sample([a[0] for a in ASSETS], rng.randint(1, 2))}
+
+
+def curve(day, symbol, start, count, curva=0, amplitud=1):
     rng = Random(semilla(day, symbol, curva))
     points = [start]
     for i in range(1, count + 1):
         points.append(
             round(
-                points[-1] + start * (rng.uniform(-0.004, 0.004) + 0.001 * sin(i / 6))
+                points[-1] + start * amplitud * (rng.uniform(-0.004, 0.004) + 0.001 * sin(i / 6))
             )
         )
     if day == "2026-12-18" and not curva:  # precios puestos a mano para el ejemplo del panel
@@ -163,16 +173,22 @@ def snapshot(stamp, *, scripted=True, curva=0):
         )
     assets = []
     opened = 0
+    movidas = en_juego(day, curva)
     for symbol, name, kind, start in ASSETS:
-        prices = curve(day, symbol, start, count, curva)
         base = semilla(day, symbol, curva)
-        held = [{"id": k, "cost": cost} for k, (s, cost) in lots.items() if s == symbol]
-        opened += sum(prices[-1] - x["cost"] for x in held)
         rng = Random("annual" + base)
         annual = [
             round(start * (0.86 + 0.12 * sin(i / 31) + rng.uniform(-0.04, 0.04)))
             for i in range(249)
-        ] + [prices[-1]]
+        ]
+        salto = movidas.get(symbol)
+        if salto is not None:
+            prices = curve(day, symbol, round(annual[-1] * (1 + salto)), count, curva, amplitud=2)
+        else:
+            prices = curve(day, symbol, start, count, curva)
+        annual.append(prices[-1])
+        held = [{"id": k, "cost": cost} for k, (s, cost) in lots.items() if s == symbol]
+        opened += sum(prices[-1] - x["cost"] for x in held)
         annual_volume_rng = Random("annual-volume" + base)
         annual_volume = [annual_volume_rng.randint(40_000, 400_000) for _ in range(249)]
         volume_rng = Random("volume" + base)
@@ -186,7 +202,7 @@ def snapshot(stamp, *, scripted=True, curva=0):
                 annual_volume=annual_volume,
                 prices=prices,
                 preopen=clock < "10:30",
-                volume=[volume_rng.randint(100, 2400) for _ in prices]
+                volume=[volume_rng.randint(100, 2400) * (6 if salto is not None else 1) for _ in prices]
                 if clock >= "10:30"
                 else [0],
                 **indicators(prices),

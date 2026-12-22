@@ -35,6 +35,8 @@ Sin precio, sin barras para medir la volatilidad o con la rueda cerrada: INDETER
 ## Aziz: operar en el día
 Decisión 127. Código: `backend/nivel2/aziz.py`, `backend/nivel3/proponente_aziz.py` y `backend/nivel3/salidas.py`. La estrategia elige estos módulos con `modulo_mecanico`.
 
+Solo opera **acciones en juego** (decisión 129): las que abrieron con un salto de 2 % o más y operan más volumen que el habitual. En las demás espera y lo dice en el motivo.
+
 **Compra** (inmediata, solo si se cumple alguna; si se cumplen varias, la de mejor relación entre ganancia y riesgo):
 
 | Estrategia | Cuándo | Meta | Stop |
