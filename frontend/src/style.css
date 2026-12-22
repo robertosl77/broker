@@ -686,6 +686,10 @@ body {
 #bkr .company-row.editable .company > .end { align-self:flex-start; }
 #bkr .company-act { position:absolute; right:12px; bottom:11px; min-height:0; padding:2px 0; border:0; background:none; color:var(--blue); font-size:12px; opacity:0; }
 #bkr .company-act.on, #bkr .company-row:hover .company-act, #bkr .company-row:focus-within .company-act, #bkr .company.on + .company-act { opacity:1; }
+#bkr .experts { display:flex; flex-wrap:wrap; gap:4px; margin-left:auto; margin-right:12px; }
+#bkr .experts button { display:flex; flex-direction:column; align-items:center; min-width:84px; padding:4px 8px; line-height:1.25; }
+#bkr .experts small { font-size:11px; font-weight:400; font-variant-numeric:tabular-nums; }
+#bkr .experts i { display:inline-block; width:7px; height:7px; margin-right:5px; border-radius:50%; background:var(--teal); vertical-align:1px; }
 #bkr .iol-on { align-items:center; overflow-wrap:anywhere; }
 
 /* Una sola franja de trabajo; detalles bajo demanda. */

@@ -36,7 +36,9 @@ def calcular(parametros, datos, corte, marco):
     if habitual <= 0:
         raise Omitida("No hubo volumen en el período de comparación.", cob, "SIN_VOLUMEN")
     brecha = 100 * (hoy[0]["c"] / previas[-1]["c"] - 1)
-    relativo = sum(b["v"] for b in hoy) / habitual
+    # `va`: lo operado en todo el día según IOL, que incluye los tramos sin datos (decisión 144)
+    operado = hoy[-1]["va"] if "va" in hoy[-1] else sum(b["v"] for b in hoy)
+    relativo = operado / habitual
     return {
         "brecha_apertura_pct": round(brecha, 2),
         "volumen_relativo": round(relativo, 2),

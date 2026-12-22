@@ -697,7 +697,7 @@ La [auditoría](fichas/revision_grafo_noticias_v1.md) delega a desarrollo ventan
 
 138. **Una única estrategia para operar y una sola cuenta de IOL a la vista** (titular, 22/12/2026: «me marea lo de las dos estrategias. solo deberiamos ver en las calibraciones lo que haria una estrategia o la otra. al momento de operar deberia haber una unica regla»; «deberia aparecer una leyenda de conectado a iol con la cuenta x y la opcion de desconectar»):
     (a) Vuelve a regir I-039 sin excepciones: Broker opera con la estrategia de «Estrategia y plazo», con precios reales y en la simulación. Quedan sin efecto los puntos 135 (c) y 137 (e), y la idea de dos cuentas con estrategias distintas. Si una cuenta había elegido otra, ya no se usa.
-    (b) Las demás estrategias se ven solo en la calibración: el repaso de cierre recorre la misma jornada con cada una.
+    (b) Las demás estrategias se ven solo en la calibración: el repaso de cierre recorre la misma jornada con cada una. Ampliado por la 144.
     (c) Mi cuenta de IOL muestra «Conectado a IOL con la cuenta …» y «Desconectar». Para usar otra, se desconecta y se conecta la nueva. El usuario de IOL lo ve solo su dueño; la clave no se muestra.
     (d) Dos cuentas de Broker todavía pueden conectar la misma de IOL.
 
@@ -732,3 +732,9 @@ La [auditoría](fichas/revision_grafo_noticias_v1.md) delega a desarrollo ventan
 143. **Volumen de la historia de IOL y sentido de la proyección** (titular, 22/12/2026: «ok adelante con las correcciones mientras esten alineadas a su libro»). No cambia ninguna regla ni umbral de los autores:
     (a) Aziz informaba «opera 0,0 veces lo habitual». La causa probable es que IOL da el volumen diario en pesos y el del día en acciones; no documenta la unidad. Broker la deduce con los datos de todas las empresas y compara siempre acciones con acciones. La regla 7 sigue igual: salto de apertura de 2 % o más y volumen mayor que el habitual (A:4).
     (b) La proyección general (141 a) buscaba siempre primero el soporte, así que apuntaba para abajo aun con tendencia alcista. Ahora va hacia donde apunta la tendencia, como la define Murphy: alcista, hacia la resistencia; bajista, hacia el soporte; sin tendencia, hacia el nivel más cercano. Sin nivel, usa lo que la acción se viene moviendo. No interviene en la decisión de la estrategia.
+
+144. **El mismo gráfico según cada estrategia** (titular, 22/12/2026: «el mismo grafico tener la posibilidad de ver el grafico segun murphy, segun aziz»; «quien opera es el que esta seleccionado en parametros pero de esa manera podriamos ver el resultado de varios expertos al mismo tiempo»). Amplía la 138 (b): las otras estrategias se ven también durante la rueda.
+    (a) Arriba del gráfico, en Real, hay un botón por estrategia con su resultado del día. Elegir uno cambia las letras de cada corte, los motivos, las órdenes simuladas y los lotes que se miran. La línea del nivel 2 es la misma (141). El punto verde marca la que opera, que se elige solo en Parámetros; elegir un botón no la cambia.
+    (b) La que opera muestra lo que Broker hizo en vivo. Las demás se recorren desde la apertura con los precios guardados: cada corte ve solo lo que se sabía a esa hora. Usan el motor mecánico y las mismas reglas del repaso de cierre, así que no consultan a IOL ni a una IA. Se calculan después del corte en vivo, para no demorarlo.
+    (c) Se guarda solo el último día. La simulación no lo tiene.
+    (d) Volumen después de un hueco sin precios: la barra siguiente recibía de golpe lo operado en todo el hueco, y eso podía darle a Aziz o a Murphy una confirmación falsa. Ahora recibe solo su parte. El total del día informado por IOL se conserva para el volumen relativo.

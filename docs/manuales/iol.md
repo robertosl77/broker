@@ -1,6 +1,6 @@
 # IOL: precios reales, sincronización y repaso de cierre
 
-Decisiones [135, 136, 142 y 143](../decisiones.md). Broker analiza cada corte con los precios reales de IOL. **Nunca envía una orden**: lo que decide comprar o vender queda simulado.
+Decisiones [135, 136, 142, 143 y 144](../decisiones.md). Broker analiza cada corte con los precios reales de IOL. **Nunca envía una orden**: lo que decide comprar o vender queda simulado.
 
 ## Requisitos
 
@@ -11,13 +11,14 @@ Decisiones [135, 136, 142 y 143](../decisiones.md). Broker analiza cada corte co
 ## Uso
 
 1. Parámetros › **Mi cuenta de IOL**: usuario, clave y «Conectar». Si IOL los rechaza, no se guardan. Queda «Conectado a IOL con la cuenta …». Cada cuenta de Broker tiene una sola de IOL; para usar otra, tocá «Desconectar» y conectá la nueva.
-2. Broker opera con una única estrategia, la de **Estrategia y plazo**. Las demás solo se comparan en la tabla de calibración.
+2. Broker opera con una única estrategia, la de **Estrategia y plazo**. Las demás se miran en el gráfico y se comparan en la tabla de calibración, sin operar.
 3. Pasá a **Real**. El primer corte sale pocos minutos después de recibir precios.
 
 ## Qué se ve
 
 - **Franja de estado**: verde, en orden; azul titilante, trabajando; ámbar, aviso; rojo, problema; gris, inactivo. «Pausar» detiene los análisis de tu cuenta; los precios se siguen guardando.
 - **Gráfico y decisiones**: la curva va minuto a minuto y suma puntos en cada corte (10 minutos). IOL dibuja cada operación, por eso su curva tiene más picos; el mínimo y el máximo del día sí se incluyen. La línea punteada es lo que prevé el nivel 2 para la hora siguiente: es la misma con cualquier estrategia y va hacia donde apunta la tendencia. El detalle del corte muestra ese valor y, aparte, el precio de la estrategia. Si cambiás de estrategia, los cortes anteriores conservan la que tenían. Tocá un corte para ver por qué decidió.
+- **Según cada estrategia**: los botones de arriba del gráfico muestran la misma jornada como la habría hecho cada una, con su resultado del día en pesos. El punto verde marca la que opera; elegir otro botón no la cambia. Se actualizan segundos después de cada corte. Al abrir Broker o cambiar empresas o parámetros se recalculan, y puede llevar unos minutos.
 - **Calibración**: «En vivo» es lo que hizo Broker con tu motor. Después de las 18:05 se suman las demás estrategias, recorridas con los mismos precios y el motor mecánico.
   - *Error de precio*: entre paréntesis, lo que se habría equivocado quien dijera «no cambia». Broker sirve si es menor.
   - *Momento*: 100 es haber comprado en el mínimo del día o vendido en el máximo.
@@ -47,7 +48,7 @@ Con **Real** elegido, en el bloque **Empresas**, a la izquierda del gráfico. Es
 
 ## Cómo funciona
 
-`backend/iol/`: `cliente.py` (consultas permitidas), `cuentas.py` (conexión cifrada por cuenta), `mercado.py` (muestras por minuto, barras de 5 minutos e historia diaria), `conciliacion.py` (lotes), `empresas.py` (empresas en seguimiento), `jornada.py` (cortes) y `repaso.py` (cierre). Tablas: `broker_iol_accounts`, `broker_market_ticks`, `broker_market_daily`, `broker_market_reviews`, `broker_watchlist`. Los registros llevan `mode = real`. El stop de Aziz se revisa cada 5 minutos, pero recién al llegar el corte de 10.
+`backend/iol/`: `cliente.py` (consultas permitidas), `cuentas.py` (conexión cifrada por cuenta), `mercado.py` (muestras por minuto, barras de 5 minutos e historia diaria), `conciliacion.py` (lotes), `empresas.py` (empresas en seguimiento), `jornada.py` (cortes) `repaso.py` (cierre) y `comparadas.py` (la jornada según cada estrategia). Tablas: `broker_iol_accounts`, `broker_market_ticks`, `broker_market_daily`, `broker_market_reviews`, `broker_watchlist`, `broker_strategy_cuts`. Los registros llevan `mode = real`. El stop de Aziz se revisa cada 5 minutos, pero recién al llegar el corte de 10.
 
 Volumen: IOL no documenta si el volumen diario viene en pesos o en acciones. Broker lo deduce comparándolo con lo operado en el día y lo pasa a acciones. «Descargar jornada» indica qué dedujo (`annual_volume_source`).
 

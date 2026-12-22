@@ -426,6 +426,7 @@ function Chart({
   chartHidden = [],
   context,
   day,
+  experts,
 }: {
   a: Asset;
   orders: Order[];
@@ -444,6 +445,7 @@ function Chart({
   chartHidden?: string[];
   context?: string;
   day?: string;
+  experts?: React.ReactNode;
 }) {
   const [year, setYear] = useState(false),
     // decisión 116: de entrada se ve todo; lo que el usuario apaga se guarda en su cuenta y se recuerda
@@ -570,7 +572,8 @@ function Chart({
             </div>
           )}
         </div>
-        <div className="tabs end">
+        {experts}
+        <div className={"tabs" + (experts ? "" : " end")}>
           <button className={!year ? "on" : ""} onClick={() => setYear(false)}>
             Intradiaria
           </button>
@@ -874,6 +877,28 @@ function CompaniesAlone({context}: {context: string}) {
   const store = useCompanies(context, true);
   return <div className="main" style={{marginTop: 12}}><CompanyList assets={[]} orders={[]} store={store} choose={() => undefined}/></div>;
 }
+// decisión 144: la misma jornada según cada estrategia. Solo cambia lo que se mira: opera la de Parámetros
+type Expert = {id: string; stamp: string | null; result: number | null; buys: number | null; sells: number | null};
+type ExpertDay = {stamp: string | null; decisions: Decision[]; orders: Order[]; assets: Pick<Asset, "symbol" | "lots" | "realized" | "openResult">[]};
+function useExperts(context: string, real: boolean, loaded: string, viewed?: string) {
+  const [list, setList] = useState<Expert[]>([]), [days, setDays] = useState<Record<string, ExpertDay>>({});
+  useEffect(() => {
+    if (!real) return;
+    let live = true, timer: ReturnType<typeof setTimeout>;
+    // se calculan después del corte en vivo: se vuelve a mirar hasta que estén al día
+    const load = async (tries: number) => {
+      const [rows, day] = await Promise.all([api<Expert[]>("iol/strategies", undefined, context).catch(() => undefined),
+        viewed ? api<ExpertDay>("iol/strategy?id=" + viewed, undefined, context).catch(() => undefined) : undefined]);
+      if (!live) return;
+      if (rows) setList(rows);
+      if (viewed && day) setDays((d) => ({...d, [viewed]: day}));
+      if (tries && (!rows || rows.some((r) => (r.stamp || "") < loaded))) timer = setTimeout(() => void load(tries - 1), 5000);
+    };
+    void load(60);
+    return () => { live = false; clearTimeout(timer); };
+  }, [context, real, loaded, viewed]);
+  return {list, day: viewed ? days[viewed] : undefined};
+}
 function Panel({ data, status, loaded }: { data: Cut; status: Status; loaded: string }) {
   const [page, go] = useState(0),
     [wanted, choose] = useState("EDN"),
@@ -884,7 +909,11 @@ function Panel({ data, status, loaded }: { data: Cut; status: Status; loaded: st
   // decisión 142: en Real se ven las empresas en seguimiento; una archivada desaparece enseguida
   const store = useCompanies(status.accountContext, status.mode === "real"), items = store.list?.items;
   const active = items ? data.assets.filter((x) => items.some((i) => i.symbol === x.symbol)) : data.assets, followed = active.length ? active : items ? [] : data.assets;
-  const a = followed.find((x) => x.symbol === wanted) || followed[0] || data.assets[0], symbol = a.symbol;
+  const inUse = status.real.strategy, isReal = status.mode === "real";
+  const [picked, setExpert] = useState<string>(), expert = isReal && picked !== inUse ? picked : undefined;
+  const experts = useExperts(status.accountContext, isReal, loaded, expert), seen = expert ? experts.day : undefined;
+  const market = followed.find((x) => x.symbol === wanted) || followed[0] || data.assets[0], symbol = market.symbol;
+  const a: Asset = expert ? {...market, lots: [], realized: 0, openResult: 0, ...seen?.assets.find((x) => x.symbol === symbol)} : market;
   const day = (status.stamps[0] || "").slice(0, 10);
   const stampsOfDay = status.stamps.filter((t) => t.startsWith(day)).slice().reverse();
   const cuts: CutMark[] = stampsOfDay.map((t) => ({ stamp: t, i: Math.max(0, Math.min(Math.max(0, a.prices.length - 1), (stampMinutes(t) - 630) / 5)) }));
@@ -898,7 +927,7 @@ function Panel({ data, status, loaded }: { data: Cut; status: Status; loaded: st
     return () => { live = false; };
   }, [cutStamp, chosenCut]);
   const orders = data.orders.slice().reverse(),
-    specific = orders.filter((o) => o.symbol === symbol),
+    specific = (expert ? (seen?.orders || []).slice().reverse() : orders).filter((o) => o.symbol === symbol),
     selected = specific.find(o => o.at === selection?.at && o.lot === selection?.lot && o.day === selection?.day),
     // decisión 131: las de hoy van en el gráfico; de los días anteriores, primero lo que sigue sin vender
     today = specific.filter((o) => !o.day || o.day === day), before = specific.filter((o) => o.day && o.day < day),
@@ -1027,6 +1056,12 @@ function Panel({ data, status, loaded }: { data: Cut; status: Status; loaded: st
             <section className="panel pad">
               <Chart
                 a={a}
+                experts={experts.list.length > 1 && <div className="experts" role="group" aria-label="Ver la jornada según cada estrategia">{experts.list.map((e) => {
+                  const on = e.id === (expert || inUse);
+                  return <button key={e.id} type="button" className={on ? "on" : ""} aria-pressed={on} onClick={() => { pick(undefined); setExpert(e.id); }}
+                    title={(e.id === inUse ? "Es la que opera (Parámetros)" : "Solo para mirar, con el motor mecánico. No opera") + (e.result === null ? ". Calculando…" : ". Hoy: " + e.buys + " C · " + e.sells + " V. Resultado del día con los gastos de lo operado; lo no vendido, al último precio")}>
+                    <span>{e.id === inUse && <i aria-label="Opera"/>}{quien(e.id)}</span><small className={(e.result || 0) < 0 ? "neg" : (e.result || 0) > 0 ? "pos" : ""}>{e.result === null ? "…" : money(e.result)}</small></button>;
+                })}</div>}
                 orders={today}
                 day={day}
                 picked={selected}
@@ -1035,7 +1070,7 @@ function Panel({ data, status, loaded }: { data: Cut; status: Status; loaded: st
                 cuts={cuts}
                 cutStamp={chosenCut}
                 onCut={(t) => { pick(undefined); chooseCut((c) => (c === t ? undefined : t)); }}
-                decisions={(data.dayDecisions || []).filter((d) => d.symbol === symbol)}
+                decisions={((expert ? seen?.decisions : data.dayDecisions) || []).filter((d) => d.symbol === symbol)}
                 projections={(data.dayProjections || []).filter((p) => p.symbol === symbol)}
                 summary={data.projectionSummary?.[symbol]}
                 maPeriods={status.maPeriods}
@@ -1044,10 +1079,10 @@ function Panel({ data, status, loaded }: { data: Cut; status: Status; loaded: st
                 chartHidden={status.chartHidden}
                 context={status.accountContext}
               />
-              {chosenCut && cutStamp === chosenCut && <CutEvidence stamp={cutStamp} symbol={symbol} cut={cache[cutStamp] ?? (cutStamp === loaded ? data : undefined)} close={() => chooseCut(undefined)}
+              {chosenCut && cutStamp === chosenCut && <CutEvidence stamp={cutStamp} symbol={symbol} cut={expert ? seen && {...data, decisions: seen.decisions.filter((d) => d.stamp === cutStamp.slice(11))} : cache[cutStamp] ?? (cutStamp === loaded ? data : undefined)} close={() => chooseCut(undefined)}
                 projection={(data.dayProjections || []).find((p) => p.symbol === symbol && p.stamp === cutStamp.slice(11))} />}
               <div className="sep">
-                <h3>Decisiones del día</h3>
+                <h3>Decisiones del día{expert ? " según " + quien(expert) : ""}</h3>
                 <div className="sub">
                   {a.lots.length
                     ? a.lots.length + (a.lots.length === 1 ? " lote abierto" : " lotes abiertos") + ". Tocá una orden para ver su costo y su motivo."

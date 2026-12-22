@@ -72,32 +72,42 @@ def medir(vista, dia, previa=None):
             "calidad_compra": _promedio(entradas), "calidad_venta": _promedio(salidas)}
 
 
+def nueva_rueda(c, estrategia_id, primer_dia):
+    """Cuenta y rueda propias de esa estrategia en la base aparte."""
+    cuenta = f"{CUENTA}-{estrategia_id}"
+    c.execute(store.accounts.insert().values(id=cuenta, google_sub=cuenta, email="repaso@example.test"))
+    run = {"id": cuenta, "account_id": cuenta, "real_anchor": 0, "virtual_anchor": 0, "speed": 1, "curve": 0, "first_day": primer_dia, "source": "iol"}
+    c.execute(sim_runs.insert().values(**run))
+    return run
+
+
+def un_corte(c, run, stamp, estrategia):
+    """Analiza ese corte con los precios que había a esa hora. Sin cotizaciones no hay corte, salvo el de cierre."""
+    data = mercado.snapshot(c, stamp)
+    if not data["assets"] or (stamp[11:] != HORA_CIERRE and all(a["stale"] for a in data["assets"])):
+        return False
+    return simulation.store_cut(c, run, datetime.strptime(stamp, "%Y-%m-%d %H:%M"), data=data, estrategia=estrategia)
+
+
 def recorrer(db, estrategia_id, dias):
     """Las ruedas de `dias` con esa estrategia. `db`: una base aparte que ya tiene los precios. Devuelve {día: último corte}."""
-    cuenta, estrategia, cierres = f"{CUENTA}-{estrategia_id}", strategies.load(estrategia_id), {}
+    estrategia, cierres = strategies.load(estrategia_id), {}
     with db.begin() as c:
-        c.execute(store.accounts.insert().values(id=cuenta, google_sub=cuenta, email="repaso@example.test"))
-        run = {"id": cuenta, "account_id": cuenta, "real_anchor": 0, "virtual_anchor": 0, "speed": 1, "curve": 0,
-               "first_day": dias[0], "source": "iol"}
-        c.execute(sim_runs.insert().values(**run))
+        run = nueva_rueda(c, estrategia_id, dias[0])
     for dia in dias:
         for m in range(APERTURA, CIERRE + 1, 10):
-            stamp = f"{dia} {m // 60:02d}:{m % 60:02d}"
             with db.begin() as c:
-                data = mercado.snapshot(c, stamp)
-                if data["assets"] and (m == CIERRE or not all(a["stale"] for a in data["assets"])):
-                    simulation.store_cut(c, run, datetime.strptime(stamp, "%Y-%m-%d %H:%M"), data=data, estrategia=estrategia)
+                un_corte(c, run, f"{dia} {m // 60:02d}:{m % 60:02d}", estrategia)
         with db.connect() as c:
-            vista = c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.run_id == cuenta, sim_cuts.c.stamp == f"{dia} {HORA_CIERRE}"))
+            vista = c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp == f"{dia} {HORA_CIERRE}"))
         if vista:
             cierres[dia] = vista
     return cierres
 
 
-def comparar(db, dia):
-    """Recorre las últimas ruedas hasta `dia` con cada estrategia y devuelve sus medidas."""
+def base_aparte(db, dias):
+    """Base en memoria con los precios de `dias`, las empresas y los parámetros de Broker, y siempre el motor mecánico."""
     with db.connect() as c:
-        dias = mercado.dias_guardados(c, dia, RUEDAS)
         ticks = [dict(r) for r in c.execute(sa.select(market_ticks).where(market_ticks.c.day.in_(dias))).mappings()]
         diarias = [dict(r) for r in c.execute(sa.select(market_daily)).mappings()]
         empresas = [dict(r) for r in c.execute(sa.select(store.watchlist)).mappings()]
@@ -112,11 +122,18 @@ def comparar(db, dia):
         c.execute(store.watchlist.delete())
         c.execute(store.watchlist.insert(), empresas)
         motores = ("nivel2.interprete", "nivel3.proponente")
-        # los parámetros del sistema son los de Broker; el motor, el mismo para todas
         c.execute(store.settings.delete())
         c.execute(store.settings.insert(), [
             *({**p, "updated_by": CUENTA} for p in parametros if p["key"] in settings.BY_KEY and p["key"] not in motores),
             *({"key": k, "value": "mecanico", "updated_at": 0, "updated_by": CUENTA} for k in motores)])
+    return memoria
+
+
+def comparar(db, dia):
+    """Recorre las últimas ruedas hasta `dia` con cada estrategia y devuelve sus medidas."""
+    with db.connect() as c:
+        dias = mercado.dias_guardados(c, dia, RUEDAS)
+    memoria = base_aparte(db, dias)
     token, filas = log.EN_SILENCIO.set(True), []
     try:
         for ident in elegibles():
@@ -164,7 +181,7 @@ def en_vivo(c, run, dia):
     def vista(stamp):
         return c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp == stamp))
     ultima = vista(del_dia[-1])
-    return {"estrategia": ultima.get("strategy"), "cortes": len(del_dia), **medir(ultima, dia, vista(antes[-1]) if antes else None)}
+    return {"estrategia": ultima.get("strategy"), "cortes": len(del_dia), "hasta": del_dia[-1], **medir(ultima, dia, vista(antes[-1]) if antes else None)}
 
 
 def archivo(c, account, run, dia):

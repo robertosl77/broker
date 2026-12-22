@@ -23,7 +23,7 @@ from pydantic import BaseModel, Field, SecretStr, StrictBool
 from requests.exceptions import RequestException
 
 from . import news, panel_simulado, settings, strategies, version
-from .iol import cuentas, empresas, jornada, repaso
+from .iol import comparadas, cuentas, empresas, jornada, repaso
 from .iol.cliente import IolError
 from .news_providers import list_models
 from .simulation import (
@@ -647,6 +647,22 @@ def create_app(db=None, verifier=verify):
             run = jornada.rueda(c, session[0])
             dia = jornada.ultimo_dia(c, run)
             return {"day": dia, "live": repaso.en_vivo(c, run, dia) if dia else None, "comparison": repaso.leer(c, dia) if dia else None}
+
+    @app.get("/api/iol/strategies")
+    def iol_strategies(session: Annotated[tuple[str, str], Depends(scoped_user)]):
+        with db.connect() as c:
+            run = jornada.rueda(c, session[0])
+            dia = jornada.ultimo_dia(c, run)
+            return comparadas.resumen(c, run, dia, strategies.label(strategies.active(c))[0]) if dia else []
+
+    @app.get("/api/iol/strategy")
+    def iol_strategy(id: str, session: Annotated[tuple[str, str], Depends(scoped_user)]):
+        """La jornada según otra estrategia, solo para mirarla (decisión 144)."""
+        if id not in cuentas.elegibles():
+            raise HTTPException(404, "Esa estrategia no está disponible.")
+        with db.connect() as c:
+            dia = jornada.ultimo_dia(c, jornada.rueda(c, session[0]))
+            return comparadas.leer(c, id, dia or "-")
 
     @app.get("/api/iol/export")
     def iol_export(session: Annotated[tuple[str, str], Depends(scoped_user)]):

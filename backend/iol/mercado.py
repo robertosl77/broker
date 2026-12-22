@@ -102,14 +102,17 @@ def guardar_historia(c, simbolo, barras, hoy):
 
 
 def barras(c, simbolo, stamp):
-    """(precios, volúmenes, faltantes, al_dia) de la rueda hasta el corte, sin mirar nada posterior a él."""
+    """(precios, volúmenes, acumulados, faltantes, al_dia) de la rueda hasta el corte, sin mirar nada posterior a él.
+
+    IOL informa lo operado en el día. Después de un hueco (Broker apagado) la barra siguiente recibiría de golpe el volumen de todo el
+    hueco: se le deja solo su parte (decisión 144) y el total del día queda en `acumulados`."""
     ultima = indice_barra(stamp)
     filas = c.execute(sa.select(market_ticks).where(
         market_ticks.c.symbol == simbolo, market_ticks.c.day == stamp[:10],
         market_ticks.c.second <= (APERTURA + 5 * ultima) * 60 + TOLERANCIA).order_by(market_ticks.c.second)).mappings().all()
     if not filas:
-        return [], [], [], False
-    precios, volumenes, faltan, i, acumulado, ultimo = [], [], [], 0, 0, None
+        return [], [], [], [], False
+    precios, volumenes, acumulados, faltan, i, acumulado, ultimo = [], [], [], [], 0, 0, None
     for k in range(ultima + 1):
         limite = (APERTURA + 5 * k) * 60 + TOLERANCIA
         nueva = None
@@ -118,7 +121,8 @@ def barras(c, simbolo, stamp):
             i += 1
         if nueva:
             precios.append(nueva["price"])
-            volumenes.append(max(0, nueva["volume"] - acumulado))
+            hueco = next((n for n in range(k) if k - 1 - n not in faltan), k)  # barras seguidas sin dato antes de esta
+            volumenes.append(round(max(0, nueva["volume"] - acumulado) / (hueco + 1)))
             acumulado, ultimo = max(acumulado, nueva["volume"]), nueva["price"]
         elif k == 0 and filas[0]["open_price"]:  # Broker arrancó tarde: el precio de apertura lo informa IOL
             ultimo = filas[0]["open_price"]
@@ -128,7 +132,8 @@ def barras(c, simbolo, stamp):
             precios.append(ultimo if ultimo is not None else filas[0]["price"])
             volumenes.append(0)
             faltan.append(k)
-    return precios, volumenes, faltan, not faltan or faltan[-1] != ultima
+        acumulados.append(acumulado)
+    return precios, volumenes, acumulados, faltan, not faltan or faltan[-1] != ultima
 
 
 def recorrido(c, simbolo, stamp):
@@ -194,7 +199,7 @@ def snapshot(c, stamp):
     """Mismo formato que `scenario.snapshot`, con precios de IOL. Solo las empresas con precio e historia."""
     assets, en_pesos = [], historia_en_pesos(c, stamp)
     for simbolo, nombre, tipo in seguidas(c):
-        precios, volumen, faltan, al_dia = barras(c, simbolo, stamp)
+        precios, volumen, acumulados, faltan, al_dia = barras(c, simbolo, stamp)
         diarias = c.execute(sa.select(market_daily).where(market_daily.c.symbol == simbolo, market_daily.c.day < stamp[:10])
                             .order_by(market_daily.c.day.desc()).limit(RUEDAS)).mappings().all()[::-1]
         if not precios or not diarias:
@@ -204,7 +209,7 @@ def snapshot(c, stamp):
                            annual_dates=[d["day"] for d in diarias], annual_version="iol",
                            annual_volume=[round(d["volume"] * 100 / d["close"]) if en_pesos else d["volume"] for d in diarias],
                            annual_volume_source="pesos" if en_pesos else "acciones",
-                           prices=precios, volume=volumen, missing=faltan, stale=not al_dia, preopen=False, **indicators(precios)))
+                           prices=precios, volume=volumen, volume_day=acumulados, missing=faltan, stale=not al_dia, preopen=False, **indicators(precios)))
     alertas = []
     atrasadas = [a["symbol"] for a in assets if a["stale"]]
     if atrasadas:

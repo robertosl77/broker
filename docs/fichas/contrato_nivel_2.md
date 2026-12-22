@@ -4,7 +4,7 @@
 
 > **Vigencia I-039:** [contrato de estrategia global](estrategia_global.md). Una estrategia operativa para toda la aplicación; ninguna asignación por empresa o lote. Las referencias históricas incompatibles quedan superadas.
 
-> **Decisión 141 (22/12/2026):** la proyección que se muestra y se calibra es una sola por empresa y corte, igual con cualquier estrategia. Los precios con que decide cada estrategia siguen siendo los suyos.
+> **Decisión 141 (22/12/2026):** la proyección que se muestra y se calibra es una sola por empresa y corte, igual con cualquier estrategia. Los precios con que decide cada estrategia siguen siendo los suyos. Va hacia donde apunta la tendencia; sin tendencia, hacia el nivel más cercano (decisión 143).
 
 ## Alcance y fuentes normativas
 Consolidación de la minuta 02, 19/12/2026. Prevalece para Broker sobre resúmenes históricos que limitan la salida a un extremo aislado. Fuentes: [proyección](proyeccion.md), [decisiones I-024/I-026/I-027/I-032](../decisiones.md), [motor](motor_decisiones_detalle.md), [calibración](calibracion.md). La planilla y el Plan Maestro externo corresponden a antecedentes/operación actual y no sustituyen esta especificación. No modifica las minutas 03–05 ni autoriza implementación.

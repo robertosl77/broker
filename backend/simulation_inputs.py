@@ -50,6 +50,7 @@ def datos_nivel1(asset, stamp):
             "t": (apertura + timedelta(minutes=5 * i)).isoformat() + ZONA,
             "c": p,
             "v": volume[i] if i < len(volume) else None,
+            **({"va": asset["volume_day"][i]} if asset.get("volume_day") else {}),
         }
         for i, p in enumerate(prices) if i not in faltan
     ]

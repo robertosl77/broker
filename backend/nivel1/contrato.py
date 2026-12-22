@@ -4,7 +4,7 @@ Solicitud (misma forma con datos simulados o reales; importes en centavos):
   {"tecnica": id, "parametros": {...}, "corte": ISO con zona,
    "instrumento": {"simbolo", "moneda"},
    "datos": {"ultimo": {"precio", "hora"},
-             "intradiaria": {"marco": "5min", "barras": [{"t", "c", "v"}]},
+             "intradiaria": {"marco": "5min", "barras": [{"t", "c", "v", "va"}]},
              "anual": {"marco": "1D", "normalizada": bool, "version", "barras": [{"t", "c"}]},
              "grafo": {"referencia": ...} | None}}
 Respuesta:

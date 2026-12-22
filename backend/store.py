@@ -147,6 +147,14 @@ market_daily = sa.Table(
     sa.Column("fetched", sa.String(10), nullable=False),  # día en que se pidió a IOL
 )
 # Comparación de cierre: una jornada real recorrida por cada estrategia (calibración)
+# La jornada de hoy según cada estrategia, para mirarla en el gráfico (decisión 144). Solo guarda el último día.
+strategy_cuts = sa.Table(
+    "broker_strategy_cuts",
+    meta,
+    sa.Column("strategy_id", sa.String(64), primary_key=True),
+    sa.Column("stamp", sa.String(16), primary_key=True),
+    sa.Column("data", sa.JSON().with_variant(JSONB, "postgresql"), nullable=False),
+)
 market_reviews = sa.Table(
     "broker_market_reviews",
     meta,

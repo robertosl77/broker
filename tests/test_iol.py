@@ -11,6 +11,7 @@ from backend import central_log, news, settings, store, strategies
 from backend.intermediario import simulado
 from backend.iol import (
     cliente,
+    comparadas,
     conciliacion,
     cuentas,
     empresas,
@@ -220,9 +221,10 @@ def test_barras_reales_con_faltantes(base):
     with base.begin() as c:
         for hora, precio, volumen in (("10:31:10", 100, 10), ("10:34:50", 101, 30), ("10:35:30", 102, 35), ("10:46:00", 105, 90)):
             c.execute(market_ticks.insert().values(symbol="GGAL", day=DIA, second=mercado.segundo(art(hora)), price=precio, volume=volumen, open_price=99))
-        precios, volumen, faltan, al_dia = mercado.barras(c, "GGAL", f"{DIA} 10:50")
-    # 10:30 sin muestra a tiempo → la apertura que informa IOL; 10:40 y 10:50 sin dato: se arrastra, sin volumen
-    assert precios == [99, 102, 102, 105, 105] and volumen == [0, 35, 0, 55, 0] and faltan == [2, 4] and not al_dia
+        precios, volumen, acumulados, faltan, al_dia = mercado.barras(c, "GGAL", f"{DIA} 10:50")
+    # 10:30 sin muestra a tiempo → la apertura que informa IOL; 10:40 y 10:50 sin dato: se arrastra, sin volumen; lo operado en el hueco no
+    # se le carga entero a la barra de las 10:45 (decisión 144)
+    assert precios == [99, 102, 102, 105, 105] and volumen == [0, 35, 0, 28, 0] and acumulados == [0, 35, 35, 90, 90] and faltan == [2, 4] and not al_dia
     with base.connect() as c:  # un corte anterior no ve lo que vino después
         assert mercado.barras(c, "GGAL", f"{DIA} 10:35")[0] == [99, 102]
 
@@ -460,6 +462,36 @@ def test_volumen_relativo_con_la_historia_en_pesos_o_en_acciones(base, en_pesos)
     salida, _ = accion_en_juego.calcular({"brecha_pct": 2, "volumen_relativo": 1.5, "dias": 20}, datos_nivel1(data["assets"][0], f"{DIA} 11:30"),
                                          f"{DIA}T11:30:00-03:00", "5min")
     assert salida["volumen_relativo"] == pytest.approx(3000 / (10_000 * 13 / 90), abs=0.01)
+
+
+# --- la jornada según cada estrategia (decisión 144) -------------------------------------------------
+def test_la_jornada_segun_cada_estrategia_coincide_con_el_repaso(base, iol):
+    cuentas.conectar(base, "acc1", "usuario", CLAVE, art("10:00:00"))
+    jornada_hasta(iol, base, "11:02:05")
+    mirador, dia = comparadas.Comparadas(base), {}
+    while mirador.paso():
+        pass
+    jornada_hasta(iol, base, "11:32:05", desde="11:03:05")
+    with base.connect() as c:
+        vivos = c.execute(sa.select(sim_cuts.c.stamp, sim_cuts.c.data)).all()
+    while mirador.paso():
+        pass
+    with base.connect() as c:
+        assert c.execute(sa.select(sim_cuts.c.stamp, sim_cuts.c.data)).all() == vivos  # no toca lo que Broker hizo en vivo
+        for ident in cuentas.elegibles():
+            dia[ident] = comparadas.leer(c, ident, DIA)
+            assert dia[ident]["stamp"] == f"{DIA} 11:30" and {d["stamp"] for d in dia[ident]["decisions"]} >= {"10:40", "11:00", "11:10", "11:30"}
+        # corte a corte da lo mismo que recorrerla de una vez
+        memoria = repaso.base_aparte(base, [DIA])
+    for ident, visto in dia.items():
+        with memoria.begin() as c:
+            run, estrategia = repaso.nueva_rueda(c, ident, DIA), strategies.load(ident)
+            for hora in ("10:30", "10:40", "10:50", "11:00", "11:10", "11:20", "11:30"):
+                repaso.un_corte(c, run, f"{DIA} {hora}", estrategia)
+            entera = c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp == f"{DIA} 11:30"))
+        assert [(d["stamp"], d["symbol"], d["motivo"]) for d in visto["decisions"]] == [(d["stamp"], d["symbol"], d["motivo"]) for d in entera["dayDecisions"]]
+        assert (visto["result"], visto["buys"], visto["sells"]) == tuple(repaso.medir(entera, DIA)[k] for k in ("del_dia", "compras", "ventas"))
+    assert not comparadas.Comparadas(base).paso()  # al reabrir Broker no se recorre de nuevo lo que ya está
 
 
 # --- empresas en seguimiento (decisión 142) ----------------------------------------------------------
