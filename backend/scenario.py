@@ -111,6 +111,16 @@ def en_juego(day, curva):
     return {s: rng.choice((-1, 1)) * rng.uniform(0.025, 0.05) for s in rng.sample([a[0] for a in ASSETS], rng.randint(1, 2))}
 
 
+def en_caida(day, curva):
+    """{símbolo: salto de apertura} de la acción «en caída» de esa simulación (decisión 130): una sola, que no está en juego, cerró
+    ayer en su mínimo de 10 días, abre 1 a 1,8 % abajo y ese día se mueve el triple. Sin ella casi ninguna simulación daría la caída que
+    busca Connors. También se mueve al azar: puede seguir cayendo o no. La curva 0 no tiene. Valores inventados."""
+    if not curva:
+        return {}
+    rng, movidas = Random(f"en-caida{day}#{curva}"), en_juego(day, curva)
+    return {rng.choice([a[0] for a in ASSETS if a[0] not in movidas]): -rng.uniform(0.01, 0.018)}
+
+
 def curve(day, symbol, start, count, curva=0, amplitud=1):
     rng = Random(semilla(day, symbol, curva))
     points = [start]
@@ -173,7 +183,7 @@ def snapshot(stamp, *, scripted=True, curva=0):
         )
     assets = []
     opened = 0
-    movidas = en_juego(day, curva)
+    movidas, caidas = en_juego(day, curva), en_caida(day, curva)
     for symbol, name, kind, start in ASSETS:
         base = semilla(day, symbol, curva)
         rng = Random("annual" + base)
@@ -184,6 +194,9 @@ def snapshot(stamp, *, scripted=True, curva=0):
         salto = movidas.get(symbol)
         if salto is not None:
             prices = curve(day, symbol, round(annual[-1] * (1 + salto)), count, curva, amplitud=2)
+        elif symbol in caidas:
+            annual[-1] = round(min(annual[-10:-1]) * 0.995)
+            prices = curve(day, symbol, round(annual[-1] * (1 + caidas[symbol])), count, curva, amplitud=3)
         else:
             prices = curve(day, symbol, start, count, curva)
         annual.append(prices[-1])

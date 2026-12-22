@@ -52,8 +52,10 @@ backend/simulation_inputs.py   traduce el escenario simulado al formato de entra
 | rango_apertura | 5min | `minutos`, `atr_dias` | `maximo`, `minimo`, `rango_valido`, `atr`, `ruptura`, `reciente` |
 | patron_abcd | 5min | `barras_sosten` | `estado` (SIN_PATRON, FORMANDOSE, SOSTENIDO), puntos `a`, `b`, `c` |
 | accion_en_juego | 5min | `brecha_pct`, `volumen_relativo`, `dias` | `brecha_apertura_pct`, `volumen_relativo`, `en_juego` (con Aziz es obligatorio para comprar, decisión 129) |
+| caida_dia | 1D | `dias`, `caida_pct` | `cierre_anterior`, `en_minimo`, `limite`, `alcanzada` (Connors, decisión 130) |
+| media_salida | 1D | `dias` | `nivel`, `valor`, `posicion`; el precio de ahora cuenta como cierre de hoy (Connors, decisión 130) |
 
-Las seis últimas son de la estrategia de Aziz (decisión 127). Como la curva trae un solo precio por barra, el VWAP usa ese precio; con máximo y mínimo usa el precio típico.
+Las seis anteriores a esas dos son de la estrategia de Aziz (decisión 127). Como la curva trae un solo precio por barra, el VWAP usa ese precio; con máximo y mínimo usa el precio típico.
 
 ### Tendencia (Murphy, M:4)
 Un cierre es máximo si supera a los `ventana` cierres anteriores y ninguno de los `ventana` siguientes lo supera (mínimo, al revés). Solo cuenta si ya tiene esas barras posteriores, así que la técnica reacciona con retraso: una suba fuerte sin retrocesos no cambia la tendencia hasta que se confirma un máximo o un mínimo nuevo. Se comparan los últimos `cantidad`: alcista si máximos y mínimos suben, bajista si bajan, lateral en otro caso. La línea de tendencia une los mínimos en una alcista y los máximos en una bajista, prolongada hasta la última barra. Semanal y mensual agrupan los días cerrados (cierre del último día de cada semana o mes); con un año de datos el mensual casi nunca alcanza y se omite. El gráfico de la empresa dibuja la línea con esta misma regla sobre lo que se ve (intradiario o anual) y marca los puntos usados; en lateral dibuja los dos bordes. Con Murphy, ventana 5 y cantidad 2 (aprobados por el titular, ajustables).

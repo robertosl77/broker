@@ -55,3 +55,5 @@ Pruebas: `python -m pytest -q tests/test_curva.py`.
 
 ## Acciones en juego (decisión 129)
 Cada simulación nueva trae una o dos acciones muy movidas: abren con un salto de 2,5 a 5 %, se mueven el doble y operan más. Son las únicas que compra Aziz. Hacia dónde van después es al azar. La curva 0 no tiene.
+
+También trae una acción en caída: cerró en su precio más bajo de 10 días y se mueve el triple. Es la que suele comprar Connors (decisión 130), en una de cada cuatro simulaciones. La venta llega días después: para verla, [varias semanas seguidas](ver_semanas.md).

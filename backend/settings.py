@@ -108,6 +108,15 @@ DEFINITIONS = [
      "Lo operado en el día tiene que superar esta cantidad de veces lo habitual a esa hora."),
     ("tecnica.accion_en_juego.dias", "Comparar con", "días", "range:1:250", 20,
      "ESTIMADO. Días que se promedian para conocer el volumen habitual."),
+    # Técnicas de Connors (decisión 130, borrador)
+    ("tecnica.caida_dia.dias", "Mínimo de los últimos", "días", "range:2:60", 10,
+     "El día anterior tiene que haber cerrado en el precio más bajo de estos días."),
+    ("tecnica.caida_dia.caida_pct", "Caída en el día", "%", "float", 5.0,
+     "Cuánto más tiene que caer hoy, contra el cierre anterior, para comprar. Connors midió 5, 7 y 10. Con menos, Broker compra más seguido."),
+    ("tecnica.media_tendencia.periodos", "Promedio largo", "días", "intlist:1:250", [200],
+     "Solo se compran acciones que cerraron por encima de este promedio."),
+    ("tecnica.media_salida.dias", "Promedio corto", "días", "range:2:60", 5,
+     "Se vende cuando la acción cierra por encima de este promedio."),
 ]
 BY_KEY = {d[0]: d for d in DEFINITIONS}
 # decisión 78: lo que cada usuario decide para su operación. El resto es del sistema: solo el dueño

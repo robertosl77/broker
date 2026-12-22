@@ -1412,6 +1412,9 @@ const TECHNIQUES: Record<string, {name:string; what:string; note?:string; shared
   rango_apertura: {name:"Ruptura de apertura", what:"Cuando el precio supera el máximo de los primeros minutos"},
   patron_abcd: {name:"Patrón ABCD", what:"Sube, retrocede sin perder el piso y vuelve a subir"},
   accion_en_juego: {name:"Acción en juego", what:"Si ese día se mueve más que lo habitual"},
+  caida_dia: {name:"Caída en el día", what:"Cerró ayer en su precio más bajo y hoy cae más"},
+  media_tendencia: {name:"Promedio largo", what:"Si la acción viene subiendo a largo plazo"},
+  media_salida: {name:"Promedio corto de salida", what:"Si la acción ya rebotó"},
 };
 // decisión 127: primero las técnicas de la estrategia vigente; las de las demás quedan plegadas
 function TechniqueCards({items, context, onSaved, active}: {items:SettingItem[]; context:string; onSaved:(items:SettingItem[])=>void; active?:string[]}) {

@@ -1,0 +1,301 @@
+{
+  "schema_version": "0.1.0",
+  "identificacion": {
+    "id": "connors",
+    "nombre": "Comprar la caída y esperar el rebote",
+    "autor": "Larry Connors (borrador)",
+    "version": "0.1.0",
+    "estado": "BORRADOR",
+    "habilitada": false
+  },
+  "fuentes": [
+    {
+      "id": "C",
+      "titulo": "Short Term Trading Strategies That Work (Connors y Alvarez, 2008). Leído de un RESUMEN de 8 páginas hecho por un lector, no del libro",
+      "edicion": null,
+      "isbn": null
+    }
+  ],
+  "principios": [
+    {
+      "id": "P1",
+      "descripcion": "Comprar caídas, no rupturas.",
+      "origen": "AUTOR",
+      "referencia": "C:II"
+    },
+    {
+      "id": "P2",
+      "descripcion": "Operar solo acciones que están por encima de su media de 200 días.",
+      "origen": "AUTOR",
+      "referencia": "C:IV"
+    },
+    {
+      "id": "P3",
+      "descripcion": "No usar stops: en sus pruebas empeoran el resultado, y peor cuanto más ajustados.",
+      "origen": "AUTOR",
+      "referencia": "C:VI"
+    },
+    {
+      "id": "P4",
+      "descripcion": "Quedarse con la acción de un día para el otro.",
+      "origen": "AUTOR",
+      "referencia": "C:VII"
+    },
+    {
+      "id": "P5",
+      "descripcion": "No vender perdiendo: si la acción baja, conservarla hasta que suba. Lo pidió el titular; Connors a veces vende perdiendo.",
+      "origen": "ADAPTACION",
+      "referencia": "decisión 130"
+    }
+  ],
+  "configuracion": {
+    "horizontes_habilitados": [
+      "INTRADIA",
+      "CORTO"
+    ],
+    "plazos": [
+      {
+        "id": "CORTO",
+        "ajuste": "RECOMENDADO",
+        "operativo": true,
+        "motivo": "Borrador, hecho con un resumen del libro. Compra una caída del día y la conserva los días que haga falta hasta que suba.",
+        "referencia": "C:VIII"
+      }
+    ],
+    "marcos_temporales": [
+      "1D"
+    ],
+    "mercados": [
+      "ACCIONES",
+      "CEDEARS"
+    ],
+    "parametros": {
+      "no_vender_perdiendo": true,
+      "lotes_maximos": 1
+    },
+    "modo": "HIBRIDO"
+  },
+  "datos_requeridos": [
+    {
+      "id": "ohlcv_normalizado_multimarco",
+      "obligatorio": true
+    },
+    {
+      "id": "cotizacion_actual",
+      "obligatorio": true
+    },
+    {
+      "id": "grafo_noticias",
+      "obligatorio": true
+    },
+    {
+      "id": "posiciones_y_lotes",
+      "obligatorio": true
+    },
+    {
+      "id": "capital",
+      "obligatorio": true
+    },
+    {
+      "id": "ordenes_pendientes",
+      "obligatorio": true
+    },
+    {
+      "id": "costos",
+      "obligatorio": true
+    }
+  ],
+  "nivel_1": {
+    "tecnicas": [
+      {
+        "id": "caida_dia",
+        "modulo_ref": "caida_dia",
+        "marcos": [
+          "1D"
+        ],
+        "parametros": {
+          "dias": 10,
+          "caida_pct": 5
+        },
+        "referencia": "C:VIII",
+        "registro_verificado": true
+      },
+      {
+        "id": "media_tendencia",
+        "modulo_ref": "medias_moviles",
+        "marcos": [
+          "1D"
+        ],
+        "parametros": {
+          "periodos": [
+            200
+          ]
+        },
+        "referencia": "C:IV",
+        "registro_verificado": true
+      },
+      {
+        "id": "media_salida",
+        "modulo_ref": "media_salida",
+        "marcos": [
+          "1D"
+        ],
+        "parametros": {
+          "dias": 5
+        },
+        "referencia": "C:XIII",
+        "registro_verificado": true
+      }
+    ]
+  },
+  "nivel_2": {
+    "modulo_mecanico": "connors",
+    "secuencia": [
+      "caida_dia",
+      "media_tendencia",
+      "media_salida",
+      "interpretacion"
+    ],
+    "reglas": [
+      {
+        "id": "E1",
+        "descripcion": "Si ayer cerró en su mínimo de 10 días y por encima de su media de 200 días, comprar si hoy cae un 5 % más.",
+        "origen": "AUTOR",
+        "referencia": "C:VIII"
+      },
+      {
+        "id": "E2",
+        "descripcion": "Vender cuando cierra por encima de su media de 5 días.",
+        "origen": "AUTOR",
+        "referencia": "C:XIII"
+      }
+    ],
+    "instrucciones_ollama": [
+      "Aplicar las reglas de Connors. El objetivo de compra es el precio 5 % por debajo del cierre anterior, solo si ese cierre es el mínimo de 10 días y está por encima de la media de 200 días; si no, decir qué falta. El objetivo de venta es la media de 5 días. No inventar indicadores, objetivos ni horarios. No emitir órdenes."
+    ],
+    "salida": [
+      "direccion",
+      "objetivo_precio",
+      "horizonte",
+      "incertidumbre",
+      "fundamentos",
+      "invalidacion",
+      "estado",
+      "intencion",
+      "escenarios",
+      "recorrido_temporal",
+      "momento_objetivo",
+      "referencias_evidencia"
+    ]
+  },
+  "nivel_3": {
+    "modulo_mecanico": "connors",
+    "secuencia": [
+      "validar_datos",
+      "evaluar_proyeccion",
+      "evaluar_riesgo",
+      "evaluar_posiciones",
+      "decidir",
+      "validar_politica_global",
+      "persistir"
+    ],
+    "reglas": [
+      {
+        "id": "D1",
+        "descripcion": "Comprar al precio de la caída: enseguida si ya llegó, si no con una orden que espera todo el día.",
+        "origen": "AUTOR",
+        "referencia": "C:VIII",
+        "accion": "COMPRAR",
+        "condicion_ref": "caida_alcanzada"
+      },
+      {
+        "id": "D2",
+        "descripcion": "Vender cerca del cierre si el precio está por encima de su media de 5 días. Broker mira desde las 16:10 porque no puede operar justo en el cierre.",
+        "origen": "ADAPTACION",
+        "referencia": "C:XIII",
+        "accion": "VENDER",
+        "condicion_ref": "rebote"
+      },
+      {
+        "id": "D3",
+        "descripcion": "No vender perdiendo, contadas las comisiones.",
+        "origen": "ADAPTACION",
+        "referencia": "decisión 130",
+        "accion": "ESPERAR",
+        "condicion_ref": "venta_en_perdida"
+      },
+      {
+        "id": "D4",
+        "descripcion": "Esperar si no se cumple la caída.",
+        "origen": "AUTOR",
+        "referencia": "C:VIII",
+        "accion": "ESPERAR",
+        "condicion_ref": "sin_senal_valida"
+      }
+    ],
+    "instrucciones_ollama": [
+      "Comprar solo en el precio de la caída que informa el nivel 2. Vender solo cerca del cierre, por encima de la media de 5 días y nunca perdiendo. Justificar la decisión con evidencia; no eludir restricciones Python."
+    ],
+    "acciones": [
+      "COMPRAR",
+      "VENDER",
+      "ESPERAR"
+    ],
+    "modalidades": [
+      "INMEDIATA",
+      "PROGRAMADA"
+    ],
+    "gestion_posiciones": [
+      {
+        "id": "G1",
+        "descripcion": "Una sola compra abierta por empresa. Otro libro del autor permite una segunda más abajo: a revisar con el texto completo.",
+        "origen": "ADAPTACION",
+        "referencia": "decisión 130"
+      }
+    ]
+  },
+  "riesgo": {
+    "reglas": [
+      {
+        "id": "R1",
+        "descripcion": "Sin stop. Una acción puede seguir bajando mucho tiempo con la plata inmovilizada.",
+        "origen": "AUTOR",
+        "referencia": "C:VI"
+      }
+    ],
+    "parametros": {
+      "riesgo_maximo_por_operacion": null,
+      "exposicion_maxima": null
+    },
+    "politica_global_obligatoria": true
+  },
+  "invalidacion": [],
+  "calibracion": {
+    "metricas_proyeccion": [
+      "error_absoluto",
+      "acierto_direccion",
+      "objetivo_alcanzado_en_horizonte"
+    ],
+    "metricas_decision": [
+      "resultado_neto",
+      "drawdown",
+      "dias_hasta_vender"
+    ],
+    "comparacion_retrospectiva": true,
+    "control_sobreajuste": [
+      "separar_datos_temporalmente",
+      "registrar_versiones",
+      "evitar_datos_futuros"
+    ]
+  },
+  "validacion": {
+    "pendientes": [
+      "BORRADOR: conseguir el libro completo y revisar cada regla contra el texto",
+      "La ganancia media de 2 % que midió el autor en EE.UU. salía a los 5 días fijos, no con la media de 5 días ni conservando las que pierden",
+      "Sin aplicar: volumen medio de 250.000 acciones en 100 días y precio mayor que 5 dólares; hay que traducirlos al mercado local",
+      "Sin desarrollar: RSI de 2 días (la ganancia media, 0,79 %, es menor que la comisión de ida y vuelta), RSI acumulado, Double 7's, fin de mes y VIX",
+      "Medir con historia real antes de habilitar"
+    ],
+    "aprobacion_requerida": true
+  }
+}

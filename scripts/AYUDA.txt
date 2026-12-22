@@ -68,8 +68,15 @@ y curva dan siempre la misma jornada. No abre Broker ni envía órdenes:
 Sin ESTRATEGIA usa murphy (solo reglas de Murphy). Con aziz usa la de Andrew Aziz
 (comprar y vender en el día, decisión 127). Con roberto_ia usa Murphy
 más los agregados propios (borrador; no queda activa en Broker).
+Con connors usa la de Larry Connors (borrador, decisión 130).
 CURVA es el número que muestra Broker en «Hora simulada»: genera el reporte de
 esa simulación. Sin número usa la curva propia de la fecha.
+
+VER VARIAS SEMANAS SEGUIDAS (decisión 130)
+Simula hasta un año con la estrategia de Connors (borrador) y abre un reporte
+con cada compra, cuántos días la conservó y a cuánto vendió. Precios inventados.
+Tarda uno o dos minutos. No abre Broker ni envía órdenes:
+    scripts\ver_semanas.bat [SEMANAS] [CURVA]
 
 Para usar PostgreSQL en vez de la base SQLite local, configurá BROKER_DEMO_DB
 antes de instalar y usá el mismo valor al arrancar. Consultá el manual

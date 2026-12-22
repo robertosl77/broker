@@ -54,6 +54,16 @@ Además pide 2 a 1, no arriesgar más del 2 % de la cuenta, y no agregar a una p
 
 La ganancia mínima de «Parámetros» rige para las ventas en un nivel, no para el stop ni para el fin de la rueda.
 
+## Connors: comprar la caída y esperar el rebote
+**BORRADOR** (decisión 130): hecho con un resumen, no con el libro. Código: `backend/nivel2/connors.py` y `backend/nivel3/proponente_connors.py`.
+
+- **Compra:** ayer cerró en su mínimo de 10 días y por encima de su media de 200 → orden 5 % por debajo de ese cierre. Una sola compra abierta por empresa.
+- **Venta:** desde las 16:10, si el precio está por encima de su media de 5 días y no se pierde. La orden sale con límite en el precio de ese momento; a las 16:20 acompaña al precio si hace falta. Si no se ejecuta, se vuelve a mirar al día siguiente.
+- **Sin stop:** si baja, se conserva sin plazo.
+- El porcentaje de caída y los días se cambian en Parámetros › Técnicas del nivel 1.
+
+Prueba automática: `python -m pytest -q tests/test_connors.py`.
+
 ## Los agregados de «Roberto IA»
 Van en `configuracion.parametros` de `docs/estrategias/roberto_ia.json`. Lo demás es igual a Murphy.
 

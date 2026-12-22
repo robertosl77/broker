@@ -113,7 +113,8 @@ def simular(dia, estrategia_id="murphy", cada=10, curva=0):
         c.execute(store.accounts.insert().values(id=CUENTA, google_sub=CUENTA, email="jornada@example.test"))
     for clave in ("nivel2.interprete", "nivel3.proponente"):
         settings.save(db, CUENTA, clave, "mecanico", lambda *_: True)
-    strategies.activate(db, CUENTA, estrategia_id, lambda *_: True)  # solo en esta base en memoria
+    plazos = {s["id"]: [p["id"] for p in s["plazos"] if p["disponible"]] for s in strategies.available()}.get(estrategia_id)
+    strategies.activate(db, CUENTA, estrategia_id, lambda *_: True, (plazos or ["INTRADIA"])[0])  # solo en esta base en memoria
     with db.begin() as c:
         inicio = datetime.combine(dia, time(APERTURA // 60, APERTURA % 60), simulation.ZONE)
         run = simulation.start(c, CUENTA, inicio.time(), inicio, day=dia, curve=curva)
@@ -159,7 +160,7 @@ def reporte(datos):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--fecha", type=date.fromisoformat, default=date.today(), help="AAAA-MM-DD (por defecto, hoy)")
-    p.add_argument("--estrategia", default="murphy", help="Archivo de docs/estrategias, sin .json (murphy, aziz, roberto_ia)")
+    p.add_argument("--estrategia", default="murphy", help="Archivo de docs/estrategias, sin .json (murphy, aziz, connors, roberto_ia)")
     p.add_argument("--curva", type=int, default=0, help="Número de curva de una simulación de Broker (por defecto, la de la fecha)")
     p.add_argument("--cada", type=int, choices=(1, 2, 5, 10), default=10, help="Minutos entre cortes (por defecto, 10)")
     p.add_argument("--salida", help="Archivo HTML a generar (por defecto, reportes/jornada-FECHA.html)")

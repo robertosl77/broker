@@ -1,9 +1,9 @@
 # Estrategias y vigencias
 
-Estado: primera entrega (decisiones 59, 62 y 127, issue #51).
+Estado: primera entrega (decisiones 59, 62, 127 y 130, issue #51).
 
 ## Qué hace
-Hay una sola estrategia vigente para toda la aplicación. Cada autor tiene su template en `docs/estrategias` (hoy, Murphy, Aziz y Roberto IA). Cambiar de estrategia cierra la anterior y abre la nueva con su fecha de inicio; el historial se conserva. Cada corte de la simulación usa la estrategia vigente y la deja anotada en el log central, con su versión.
+Hay una sola estrategia vigente para toda la aplicación. Cada autor tiene su template en `docs/estrategias` (hoy, Murphy, Aziz, Connors y Roberto IA). Cambiar de estrategia cierra la anterior y abre la nueva con su fecha de inicio; el historial se conserva. Cada corte de la simulación usa la estrategia vigente y la deja anotada en el log central, con su versión.
 
 ## Cómo probar
 1. Iniciar sesión en Broker con una cuenta administradora.
@@ -20,15 +20,17 @@ Hay una sola estrategia vigente para toda la aplicación. Cada autor tiene su te
 |---|---|
 | `murphy.json` | Solo lo que dice Murphy. Es la que rige si no se elige otra. |
 | `aziz.json` | Andrew Aziz, para comprar y vender en el día (decisión 127). Borrador, elegible. Detalle en [motor mecánico](interprete_python.md#aziz-operar-en-el-día). |
+| `connors.json` | Larry Connors, para comprar una caída y esperar el rebote (decisión 130). **Borrador hecho con un resumen, no con el libro.** Elegible. Detalle en [motor mecánico](interprete_python.md#connors-comprar-la-caída-y-esperar-el-rebote). |
 | `roberto_ia.json` | «Roberto IA»: Murphy más los agregados propios y el delta de $ 50 (I-034). Borrador, no activa. |
 
 Lo que no diga el libro no se agrega a `murphy.json` ni al motor para Murphy: va como parámetro en «Roberto IA». Los parámetros están en [motor mecánico](interprete_python.md#los-agregados-de-roberto-ia).
 
 ## Plazo (decisión 127)
-Cada estrategia declara en `configuracion.plazos` para qué plazos sirve: `id` (INTRADIA, CORTO, MEDIANO o LARGO), `ajuste` (RECOMENDADO o POSIBLE), `motivo` y `referencia`. El plazo elegido queda en la vigencia y en el historial. Broker hoy opera solo INTRADIA.
+Cada estrategia declara en `configuracion.plazos` para qué plazos sirve: `id` (INTRADIA, CORTO, MEDIANO o LARGO), `ajuste` (RECOMENDADO o POSIBLE), `motivo` y `referencia`. El plazo elegido queda en la vigencia y en el historial. Broker hoy opera solo INTRADIA; una estrategia puede habilitar otro con `operativo: true` (Connors, CORTO).
 
 | Estrategia | Intradiaria | Corto | Mediano | Largo |
 |---|---|---|---|---|
 | Murphy | Posible | Posible | Recomendado | Posible |
 | Aziz | Recomendado | – | – | – |
+| Connors (borrador) | – | Recomendado | – | – |
 | Roberto IA | Recomendado | – | – | – |

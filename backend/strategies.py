@@ -15,7 +15,8 @@ from .store import strategy_terms, transaction
 CARPETA = Path(__file__).resolve().parents[1] / "docs" / "estrategias"
 POR_DEFECTO = "murphy"  # se usa mientras nadie haya elegido otra
 # Plazos (decisión 127): cada estrategia declara en `configuracion.plazos` para cuáles sirve y para cuál se recomienda.
-# La versión 1 solo opera en el día; los demás se muestran y se habilitan en la versión 2.
+# La versión 1 solo opera en el día; los demás se muestran y se habilitan en la versión 2, salvo que la estrategia declare
+# `operativo` en ese plazo: Connors decide en el día pero espera el rebote los días que haga falta (decisión 130).
 PLAZOS = {"INTRADIA": "Intradiaria", "CORTO": "Corto plazo", "MEDIANO": "Mediano plazo", "LARGO": "Largo plazo"}
 PLAZOS_OPERATIVOS = ("INTRADIA",)
 
@@ -23,7 +24,7 @@ PLAZOS_OPERATIVOS = ("INTRADIA",)
 def _plazos(estrategia):
     declarados = (estrategia.get("configuracion") or {}).get("plazos") or [{"id": "INTRADIA"}]
     return [{"id": p["id"], "nombre": PLAZOS[p["id"]], "recomendado": p.get("ajuste") == "RECOMENDADO",
-             "motivo": p.get("motivo"), "disponible": p["id"] in PLAZOS_OPERATIVOS} for p in declarados]
+             "motivo": p.get("motivo"), "disponible": p["id"] in PLAZOS_OPERATIVOS or p.get("operativo") is True} for p in declarados]
 
 
 def available():
