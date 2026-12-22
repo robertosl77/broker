@@ -1,12 +1,12 @@
 # Reporte de la jornada corte por corte
 
-Estado: en la rama `analisis-compra` desde el 21/12/2026 (decisión 123).
+Estado: en `version-1` desde el 21/12/2026 (decisiones 123 y 125).
 
 ## Para qué sirve
 Ver una jornada simulada completa y entender por qué Broker compró o esperó en cada corte, sobre todo cuando la proyección acertó.
 
 ## Cómo se usa
-1. Actualizar la rama: `git fetch`, `git checkout analisis-compra` y `git pull`.
+1. Actualizar: `git checkout version-1` y `git pull`.
 2. Ejecutar `scripts\ver_jornada.bat`, o `scripts\ver_jornada.bat 2026-12-21` para otra fecha. Usa la estrategia Murphy; para ver otra: `scripts\ver_jornada.bat 2026-12-21 roberto_ia`. Tarda unos segundos y abre el reporte en el navegador. No hace falta tener Broker abierto.
 3. Elegir la empresa arriba y moverse con las flechas, la barra, «Reproducir» o tocando una fila de la tabla.
 4. Para decidir sin saber el final, destildar «Mostrar lo que pasó después».
