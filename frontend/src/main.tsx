@@ -1779,10 +1779,11 @@ function IolCard({context, refresh, open, data, setData}: {context:string; refre
   const [busy, setBusy] = useState(""), [error, setError] = useState("");
   async function run(what:string, path:string, body:object) {
     setBusy(what); setError("");
-    try { setData(await api<IolState>("iol/"+path, body, context)); setUser(""); setPassword(""); await refresh(); }
+    try { setData(await api<IolState>("iol/"+path, body, context)); setUser(""); setPassword(""); setChanging(false); await refresh(); }
     catch (e) { setError((e as Error).message); }
     finally { setBusy(""); }
   }
+  const [changing, setChanging] = useState(false);  // una sola cuenta de IOL por cuenta de Broker: los campos reemplazan, no suman
   const bad = data?.connected && !["ok","sin_probar"].includes(data.status);
   return <details className="accordion owner" open={open}>
     <summary>
@@ -1791,13 +1792,15 @@ function IolCard({context, refresh, open, data, setData}: {context:string; refre
     </summary>
     <div className="iol-card">
       {!data ? <Spinner label="Consultando…"/> : <>
-        <form className="iol-form" onSubmit={e=>{e.preventDefault(); void run("connect","connect",{user,password});}}>
-          <label>Usuario de IOL <input autoComplete="off" value={user} onChange={e=>setUser(e.target.value)} required maxLength={200} placeholder={data.connected?"Guardado":""}/></label>
-          <label>Clave de IOL <input type="password" autoComplete="new-password" value={password} onChange={e=>setPassword(e.target.value)} required maxLength={200} placeholder={data.connected?"Guardada":""}/></label>
-          <button type="submit" className="btn-primary" disabled={!!busy||!user||!password}>{busy==="connect"?<Spinner label="Probando…"/>:data.connected?"Cambiar":"Conectar"}</button>
-        </form>
-        {data.connected && <div className="iol-form">
+        {(!data.connected || changing) && <form className="iol-form" onSubmit={e=>{e.preventDefault(); void run("connect","connect",{user,password});}}>
+          <label>Usuario de IOL <input autoComplete="off" value={user} onChange={e=>setUser(e.target.value)} required maxLength={200}/></label>
+          <label>Clave de IOL <input type="password" autoComplete="new-password" value={password} onChange={e=>setPassword(e.target.value)} required maxLength={200}/></label>
+          <button type="submit" className="btn-primary" disabled={!!busy||!user||!password}>{busy==="connect"?<Spinner label="Probando…"/>:data.connected?"Reemplazar":"Conectar"}</button>
+          {data.connected && <button type="button" disabled={!!busy} onClick={()=>{setChanging(false);setUser("");setPassword("");setError("");}}>Cancelar</button>}
+        </form>}
+        {data.connected && !changing && <div className="iol-form">
           <button type="button" disabled={!!busy} onClick={()=>void run("sync","sync",{})}>{busy==="sync"?<Spinner label="Consultando…"/>:"Probar ahora"}</button>
+          <button type="button" disabled={!!busy} title="Reemplaza el usuario y la clave de IOL de tu cuenta" onClick={()=>setChanging(true)}>Cambiar</button>
           <button type="button" disabled={!!busy} onClick={()=>void run("disconnect","disconnect",{})}>Desconectar</button>
         </div>}
         <small className={error||bad?"warning":""} role="status">{error || (bad ? data.detail : data.connected ? (data.syncedAt ? "Última consulta: "+artDate(data.syncedAt*1000)+" ART." : "Conectada.") : "Se guardan cifrados en esta PC y no se muestran más.")}</small>

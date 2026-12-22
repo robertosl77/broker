@@ -10,7 +10,7 @@ Decisiones [135 y 136](../decisiones.md). Broker analiza cada corte con los prec
 
 ## Uso
 
-1. Parámetros › **Mi cuenta de IOL**: usuario, clave y «Conectar». Si IOL los rechaza, no se guardan.
+1. Parámetros › **Mi cuenta de IOL**: usuario, clave y «Conectar». Si IOL los rechaza, no se guardan. Cada cuenta de Broker tiene una sola de IOL; «Cambiar» la reemplaza.
 2. La estrategia se elige en **Estrategia y plazo** y vale para todo. Solo si querés otra con precios reales, cambiala ahí mismo en «En mi cuenta, con precios reales».
 3. Pasá a **Real**. El primer corte sale pocos minutos después de recibir precios.
 
