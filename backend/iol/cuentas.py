@@ -1,8 +1,8 @@
 """La conexión de cada cuenta de Broker con SU cuenta de IOL (decisión 135).
 
 Cada usuario carga su usuario y su clave; no hay una general. Se guardan cifrados en la base local, con la misma llave que las
-claves de noticias, y nunca vuelven a la pantalla. Dos cuentas de Broker pueden usar la misma de IOL: cada una con su
-estrategia, su rueda y sus decisiones. Se guarda la conexión solo si IOL la acepta."""
+claves de noticias; la clave nunca vuelve a la pantalla y el usuario solo lo ve su dueño. Dos cuentas de Broker pueden usar la
+misma de IOL. La estrategia es la general, una sola para operar (I-039, decisión 138). Se guarda la conexión solo si IOL la acepta."""
 
 import json
 import threading
@@ -68,7 +68,7 @@ def conectar(db, account, usuario, clave, now):
 
 
 def desconectar(db, account):
-    """Borra el acceso y las tenencias. La estrategia elegida y lo ya analizado se conservan."""
+    """Borra el acceso y las tenencias. Lo ya analizado se conserva."""
     with exclusive(db, account) as (c, _):
         previa = fila(c, account)
         if previa:
@@ -77,29 +77,16 @@ def desconectar(db, account):
             audit(c, account, "IOL", "Cuenta de IOL desconectada")
 
 
-def configurar(db, account, estrategia=None, pausada=None):
-    """`estrategia`: la de esta cuenta con precios reales; «» vuelve a la general. Rige desde el corte siguiente."""
-    if estrategia and estrategia not in elegibles():
-        raise ValueError("Estrategia no disponible.")
+def pausar(db, account, pausada):
     with exclusive(db, account) as (c, _):
         if not fila(c, account):
             raise LookupError
-        if estrategia is not None:
-            c.execute(iol_accounts.update().where(iol_accounts.c.account_id == account).values(strategy_id=estrategia or None))
-            audit(c, account, "IOL", f"Estrategia con precios reales: {estrategia or 'la general'}")
-        if pausada is not None:
-            c.execute(iol_accounts.update().where(iol_accounts.c.account_id == account).values(paused=pausada))
-            audit(c, account, "IOL", "Análisis con precios reales " + ("en pausa" if pausada else "en marcha"))
+        c.execute(iol_accounts.update().where(iol_accounts.c.account_id == account).values(paused=pausada))
+        audit(c, account, "IOL", "Análisis con precios reales " + ("en pausa" if pausada else "en marcha"))
 
 
 def elegibles():
     return [s["id"] for s in strategies.available() if any(p["disponible"] for p in s["plazos"])]
-
-
-def estrategia_de(c, row):
-    if row and row["strategy_id"] in elegibles():
-        return strategies.load(row["strategy_id"])
-    return strategies.active(c)
 
 
 def anotar(c, row, estado, detalle=""):
@@ -128,12 +115,18 @@ def sincronizar(db, account, now):
     return None
 
 
+def _usuario(row):
+    """Con qué usuario de IOL está conectada, para que lo vea su dueño. Vacío si no se puede leer."""
+    try:
+        return json.loads(news.cipher().decrypt(row["secret"].encode()))["usuario"]
+    except (OSError, ValueError, KeyError, InvalidToken):
+        return ""
+
+
 def publico(c, account):
-    """Lo que puede ver el panel: nunca el usuario ni la clave."""
+    """Lo que puede ver el panel de esa cuenta: nunca la clave."""
     row = fila(c, account)
-    general = strategies.label(strategies.active(c))[0]
-    nombres = [{"id": s["id"], "nombre": s["nombre"], "autor": s["autor"]} for s in strategies.available() if s["id"] in elegibles()]
-    return {"connected": bool(row and row["secret"]), "strategy": (row or {}).get("strategy_id") or "", "general": general,
-            "strategies": nombres, "paused": bool(row and row["paused"]), "status": row["status"] if row else "sin_conexion",
-            "detail": row["detail"] if row else "", "syncedAt": row["synced_at"] if row else None,
-            "positions": ((row["portfolio"] if row else None) or {}).get("positions") or []}
+    conectada = bool(row and row["secret"])
+    return {"connected": conectada, "user": _usuario(row) if conectada else "", "paused": bool(row and row["paused"]),
+            "status": row["status"] if row else "sin_conexion", "detail": row["detail"] if row else "",
+            "syncedAt": row["synced_at"] if row else None, "positions": ((row["portfolio"] if row else None) or {}).get("positions") or []}

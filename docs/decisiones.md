@@ -694,3 +694,9 @@ La [auditoría](fichas/revision_grafo_noticias_v1.md) delega a desarrollo ventan
     (c) La simulación pasa al día siguiente a las 18:30. Un número de curva anotado antes repite los mismos precios hasta las 16:30 del primer día y después sigue; los días siguientes cambian. Las mediciones anteriores se hicieron con ruedas hasta las 16:30.
     (d) Las noticias incrementales llegan de entrada hasta las 18:00; si el dueño ya guardó otro horario, se respeta el suyo.
     (e) **La estrategia se elige en un solo lugar** (titular: «xq tenemos doble configuracion de estrategia??»): sale de Mi cuenta de IOL. En Estrategia y plazo queda la general y, si la cuenta está conectada, la opción de usar otra solo ahí con precios reales. De entrada es la misma.
+
+138. **Una única estrategia para operar y una sola cuenta de IOL a la vista** (titular, 22/12/2026: «me marea lo de las dos estrategias. solo deberiamos ver en las calibraciones lo que haria una estrategia o la otra. al momento de operar deberia haber una unica regla»; «deberia aparecer una leyenda de conectado a iol con la cuenta x y la opcion de desconectar»):
+    (a) Vuelve a regir I-039 sin excepciones: Broker opera con la estrategia de «Estrategia y plazo», con precios reales y en la simulación. Quedan sin efecto los puntos 135 (c) y 137 (e), y la idea de dos cuentas con estrategias distintas. Si una cuenta había elegido otra, ya no se usa.
+    (b) Las demás estrategias se ven solo en la calibración: el repaso de cierre recorre la misma jornada con cada una.
+    (c) Mi cuenta de IOL muestra «Conectado a IOL con la cuenta …» y «Desconectar». Para usar otra, se desconecta y se conecta la nueva. El usuario de IOL lo ve solo su dueño; la clave no se muestra.
+    (d) Dos cuentas de Broker todavía pueden conectar la misma de IOL.

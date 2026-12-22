@@ -307,7 +307,7 @@ def precalcular(db, account_id, stamp, run_id=None, data=None, estrategia=None, 
     Con SQLite la transacción del corte bloquea toda la base; con Ollama cada consulta tarda decenas de segundos.
     Solo lee la base. Devuelve {clave: (salida, motivo, código)} para `proyector.PRECALCULADAS`. Las ventas que
     surjan de ejecuciones del propio corte (no previstas acá) se interpretan en el momento, como antes.
-    Con precios de IOL (decisión 135) recibe los datos, la estrategia de la cuenta, cómo saber si sigue en marcha y los lotes que
+    Con precios de IOL (decisión 135) recibe los datos, la estrategia, cómo saber si sigue en marcha y los lotes que
     hay en IOL, cuya venta también se evalúa."""
     sigue = sigue or (lambda: vigente(db, account_id, run_id))
     cartera_iol = cartera_iol or {}

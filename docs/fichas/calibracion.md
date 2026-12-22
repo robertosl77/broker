@@ -38,7 +38,7 @@ Hay tres motores, cuatro estrategias, noticias sí o no y muchos parámetros: pr
 |---|---|---|---|---|
 | 0. Datos | Conexión con IOL, precios, historia y sincronización | Todo | Cortes completos, barras faltantes, acciones iguales a las de IOL | Una rueda entera sin huecos |
 | 1. Proyección (nivel 2) | El motor: la IA elegida contra el mecánico | Estrategia | Error de precio contra «no cambia» y dirección | El titular elige el motor con esos números |
-| 2. Estrategia | Murphy, Aziz, Connors, Roberto IA | Motor | Compras, ventas y resultado neto; dos cuentas en paralelo si hace falta | El titular elige la estrategia |
+| 2. Estrategia | Murphy, Aziz, Connors, Roberto IA | Motor | Compras, ventas y resultado neto; se comparan solo en el repaso de cierre | El titular elige la estrategia |
 | 3. Decisión (nivel 3) | Si compró y vendió a tiempo | Motor y estrategia | Momento de compra y venta; qué frenó cada operación | Las esperas y los vetos tienen explicación |
 | 4. Noticias (I-069) | Con y sin grafo | Todo lo anterior | Diferencia en error y dirección, mismos cortes | Se sabe si aportan |
 | 5. Órdenes reales | — | — | — | Solo con autorización expresa del titular |

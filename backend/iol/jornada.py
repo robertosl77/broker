@@ -1,7 +1,7 @@
 """La jornada con precios reales (decisión 135): Broker decide con lo que pasa en IOL y NO envía ninguna orden.
 
-Es una rueda igual a la simulada (mismos niveles, controles y registro) con tres diferencias: el reloj es el real, los precios
-son de IOL y la estrategia es la de la cuenta. Las órdenes van al intermediario simulado, que las da por ejecutadas solo si el
+Es una rueda igual a la simulada (mismos niveles, estrategia, controles y registro) con dos diferencias: el reloj es el real y los precios
+son de IOL. Las órdenes van al intermediario simulado, que las da por ejecutadas solo si el
 precio real pasó por ahí. No existe ningún camino hacia IOL para una orden: el cliente solo sabe consultar.
 
 Lo que hay de verdad en IOL se lee en cada corte y va aparte: Broker opina si vendería esos lotes, sin mezclarlos con los
@@ -16,7 +16,7 @@ from datetime import datetime, timedelta
 import sqlalchemy as sa
 
 from .. import central_log as log
-from .. import news, settings, simulation
+from .. import news, settings, simulation, strategies
 from ..intermediario import simulado
 from ..nivel2.proyector import PRECALCULADAS
 from ..nivel3 import decisor
@@ -117,7 +117,7 @@ def avanzar(db, account, now):
     error = cuentas.sincronizar(db, account, now)  # lo comprado o vendido a mano se ve en este corte
     with db.connect() as c:
         row, config = dict(cuentas.fila(c, account)), settings.values(c, account)
-        estrategia, run = cuentas.estrategia_de(c, row), rueda(c, account)
+        estrategia, run = strategies.active(c), rueda(c, account)
     if run is None:
         with exclusive(db, account) as (c, _):
             run = _crear(c, account, now)
@@ -234,7 +234,7 @@ def estado(c, account, now):
     cortes = c.scalars(sa.select(sim_cuts.c.stamp).where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp >= ultimo[:10])
                        .order_by(sim_cuts.c.stamp.desc())).all() if ultimo else []
     base = {"connected": bool(row and row["secret"]), "paused": bool(row and row["paused"]), "runId": run["id"] if run else None,
-            "stamps": cortes, "strategy": cuentas.strategies.label(cuentas.estrategia_de(c, row))[0]}
+            "stamps": cortes, "strategy": strategies.label(strategies.active(c))[0]}
     return {**base, **dict(zip(("phase", "text"), _situacion(c, row, cortes, now), strict=True))}
 
 

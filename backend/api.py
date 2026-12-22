@@ -133,9 +133,8 @@ class IolAccess(BaseModel):
     password: SecretStr = Field(min_length=1, max_length=200)
 
 
-class IolOptions(BaseModel):
-    strategy: str | None = Field(default=None, max_length=64)  # «» vuelve a la estrategia general
-    paused: StrictBool | None = None
+class IolPause(BaseModel):
+    paused: StrictBool
 
 
 class SimulationStart(BaseModel):
@@ -588,24 +587,15 @@ def create_app(db=None, verifier=verify):
             raise HTTPException(500, "No se pudo guardar la clave cifrada en esta PC.") from None
         return iol_publico(session[0])
 
-    @app.post("/api/iol/sync")
-    def iol_sync(session: Annotated[tuple[str, str], Depends(scoped_user)]):
-        error = cuentas.sincronizar(db, session[0], datetime.now(ZONE))
-        if error:
-            raise HTTPException(502, str(error))
-        return iol_publico(session[0])
-
     @app.post("/api/iol/disconnect")
     def iol_disconnect(session: Annotated[tuple[str, str], Depends(scoped_user)]):
         cuentas.desconectar(db, session[0])
         return iol_publico(session[0])
 
-    @app.post("/api/iol/options")
-    def iol_options(body: IolOptions, session: Annotated[tuple[str, str], Depends(scoped_user)]):
+    @app.post("/api/iol/pause")
+    def iol_pause(body: IolPause, session: Annotated[tuple[str, str], Depends(scoped_user)]):
         try:
-            cuentas.configurar(db, session[0], body.strategy, body.paused)
-        except ValueError as e:
-            raise HTTPException(400, str(e)) from None
+            cuentas.pausar(db, session[0], body.paused)
         except LookupError:
             raise HTTPException(409, "Conectá primero tu cuenta de IOL.") from None
         return iol_publico(session[0])

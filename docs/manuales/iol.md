@@ -10,11 +10,9 @@ Decisiones [135 y 136](../decisiones.md). Broker analiza cada corte con los prec
 
 ## Uso
 
-1. Parámetros › **Mi cuenta de IOL**: usuario, clave y «Conectar». Si IOL los rechaza, no se guardan. Cada cuenta de Broker tiene una sola de IOL; «Cambiar» la reemplaza.
-2. La estrategia se elige en **Estrategia y plazo** y vale para todo. Solo si querés otra con precios reales, cambiala ahí mismo en «En mi cuenta, con precios reales».
+1. Parámetros › **Mi cuenta de IOL**: usuario, clave y «Conectar». Si IOL los rechaza, no se guardan. Queda «Conectado a IOL con la cuenta …». Cada cuenta de Broker tiene una sola de IOL; para usar otra, tocá «Desconectar» y conectá la nueva.
+2. Broker opera con una única estrategia, la de **Estrategia y plazo**. Las demás solo se comparan en la tabla de calibración.
 3. Pasá a **Real**. El primer corte sale pocos minutos después de recibir precios.
-
-Para comparar dos estrategias en vivo, entrá con otra cuenta de Google, conectá el mismo usuario de IOL y elegí otra estrategia.
 
 ## Qué se ve
 
@@ -32,7 +30,7 @@ Ejemplo ficticio: comprás 3 GGAL a mano a las 10:45. En el corte de las 10:50 a
 
 | Mensaje | Qué hacer |
 |---|---|
-| IOL rechazó el usuario o la clave | Volvé a cargarlos en Mi cuenta de IOL |
+| IOL rechazó el usuario o la clave | Revisalos. Si ya estabas conectado, tocá «Desconectar» y volvé a conectar |
 | IOL no informa precios de hoy | Es feriado, o Broker estuvo apagado durante la rueda |
 | No coincide con tus operaciones | IOL tiene menos acciones de las que dan tus operaciones del último año (por ejemplo, una transferencia). Broker no opina sobre esa empresa |
 | IOL pidió esperar | Broker espera cinco minutos y sigue |

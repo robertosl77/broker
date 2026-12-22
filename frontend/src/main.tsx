@@ -90,7 +90,7 @@ type Cut = {
 // Decisión 135: lo que la cuenta tiene de verdad en IOL y qué haría Broker con eso (nunca lo opera)
 type Holding = IolPosition & {cost: number; price: number | null; opinion: {estado: string; accion: string | null; motivo: string | null; limite: number | null; cantidad: number | null} | null};
 type IolPosition = {symbol: string; name: string; kind: string; qty: number; state: string; detail?: string; lots: {id: string; cantidad: number; costo: number; abierto: string; origen: string}[]};
-type IolState = {connected: boolean; strategy: string; general: string; strategies: {id: string; nombre: string | null; autor: string | null}[]; paused: boolean; status: string; detail: string; syncedAt: number | null; positions: IolPosition[]};
+type IolState = {connected: boolean; user: string; paused: boolean; status: string; detail: string; syncedAt: number | null; positions: IolPosition[]};
 type RealState = {connected: boolean; paused: boolean; runId: string | null; stamps: string[]; strategy: string; phase: "idle" | "running" | "ok" | "warning" | "error"; text: string};
 type Medida = {estrategia: string; cortes?: number; compras: number; ventas: number; realizado: number; abierto: number; total: number; del_dia: number; comisiones: number; proyecciones: number; error_pct: number | null; error_sin_cambio_pct: number | null; direccion_pct: number | null; calidad_compra: number | null; calidad_venta: number | null};
 type Review = {day: string | null; live: Medida | null; comparison: {dia: string; ruedas: string[]; estrategias: Medida[]; faltantes: Record<string, number>} | null};
@@ -1524,7 +1524,7 @@ function SettingsPanel({context, refresh, focusAI=false, focusIol=false}: {conte
         <span className="accordion-title"><b>Estrategia y plazo</b><small>Con las reglas de qué autor opera Broker y para qué plazo</small></span>
         <span className="accordion-badges"><span className="pill">{inUse?.autor || strategy.active.id}</span></span>
       </summary>
-      <StrategyPanel data={strategy} context={context} iol={iol} setIol={setIol} onChange={async()=>{await loadStrategy(); await loadIol(); await refresh();}}/>
+      <StrategyPanel data={strategy} context={context} onChange={async()=>{await loadStrategy(); await refresh();}}/>
     </details>
     <header className="section-head"><h4>Mis preferencias</h4>
     <small>Rigen solo para tu cuenta desde el próximo corte. Si un parámetro obligatorio está sin definir, Broker no opera con él.</small></header>
@@ -1545,7 +1545,7 @@ type StrategyState = {
   admin: boolean;
 };
 // decisión 127: la estrategia y el plazo se eligen juntos, dentro de Parámetros
-function StrategyPanel({data, context, onChange, iol, setIol}: {data:StrategyState; context:string; onChange:()=>Promise<void>; iol?:IolState; setIol:(d:IolState)=>void}) {
+function StrategyPanel({data, context, onChange}: {data:StrategyState; context:string; onChange:()=>Promise<void>}) {
   const [choice, setChoice] = useState(data.active.id);
   const [horizon, setHorizon] = useState(data.active.horizon);
   const [error, setError] = useState("");
@@ -1566,12 +1566,6 @@ function StrategyPanel({data, context, onChange, iol, setIol}: {data:StrategySta
     catch (e) { setError(String((e as Error).message)==="409" ? "Esa estrategia ya está vigente." : "No se pudo cambiar la estrategia."); }
     finally { setBusy(false); }
   }
-  async function chooseReal(strategy:string) {  // decisión 137: la de esta cuenta con precios reales, en el mismo lugar que la general
-    setBusy(true); setError("");
-    try { setIol(await api<IolState>("iol/options", {strategy}, context)); await onChange(); }
-    catch (e) { setError((e as Error).message); }
-    finally { setBusy(false); }
-  }
   const same = choice===data.active.id && horizon===data.active.horizon && !data.active.default;
   return <div className="strategy-panel" aria-label="Estrategia vigente">
     <div className="card-grid two">
@@ -1583,10 +1577,6 @@ function StrategyPanel({data, context, onChange, iol, setIol}: {data:StrategySta
           <dt>Plazo</dt><dd>{term(data.active.id, data.active.horizon)?.nombre || data.active.horizon}</dd>
           <dt>Desde</dt><dd>{data.active.since ? artDate(data.active.since)+" ART" : "Por defecto (todavía no se eligió)"}</dd>
         </dl>
-        {iol?.connected && <label className="real-strategy" title="Para comparar dos estrategias a la vez con dos cuentas de Broker. No cambia la simulación">En mi cuenta, con precios reales <select value={iol.strategy} disabled={busy} onChange={e=>void chooseReal(e.target.value)}>
-          <option value="">Usar esta misma</option>
-          {iol.strategies.filter(x=>x.id!==data.active.id||x.id===iol.strategy).map(x=><option key={x.id} value={x.id}>{"Usar "+quien(x.id)}</option>)}
-        </select></label>}
       </section>
       <section className="card">
         <div className="card-kicker">Cambiar estrategia</div>
@@ -1779,11 +1769,10 @@ function IolCard({context, refresh, open, data, setData}: {context:string; refre
   const [busy, setBusy] = useState(""), [error, setError] = useState("");
   async function run(what:string, path:string, body:object) {
     setBusy(what); setError("");
-    try { setData(await api<IolState>("iol/"+path, body, context)); setUser(""); setPassword(""); setChanging(false); await refresh(); }
+    try { setData(await api<IolState>("iol/"+path, body, context)); setUser(""); setPassword(""); await refresh(); }
     catch (e) { setError((e as Error).message); }
     finally { setBusy(""); }
   }
-  const [changing, setChanging] = useState(false);  // una sola cuenta de IOL por cuenta de Broker: los campos reemplazan, no suman
   const bad = data?.connected && !["ok","sin_probar"].includes(data.status);
   return <details className="accordion owner" open={open}>
     <summary>
@@ -1792,18 +1781,17 @@ function IolCard({context, refresh, open, data, setData}: {context:string; refre
     </summary>
     <div className="iol-card">
       {!data ? <Spinner label="Consultando…"/> : <>
-        {(!data.connected || changing) && <form className="iol-form" onSubmit={e=>{e.preventDefault(); void run("connect","connect",{user,password});}}>
+        {!data.connected && <form className="iol-form" onSubmit={e=>{e.preventDefault(); void run("connect","connect",{user,password});}}>
           <label>Usuario de IOL <input autoComplete="off" value={user} onChange={e=>setUser(e.target.value)} required maxLength={200}/></label>
           <label>Clave de IOL <input type="password" autoComplete="new-password" value={password} onChange={e=>setPassword(e.target.value)} required maxLength={200}/></label>
-          <button type="submit" className="btn-primary" disabled={!!busy||!user||!password}>{busy==="connect"?<Spinner label="Probando…"/>:data.connected?"Reemplazar":"Conectar"}</button>
-          {data.connected && <button type="button" disabled={!!busy} onClick={()=>{setChanging(false);setUser("");setPassword("");setError("");}}>Cancelar</button>}
+          <button type="submit" className="btn-primary" disabled={!!busy||!user||!password}>{busy==="connect"?<Spinner label="Probando…"/>:"Conectar"}</button>
         </form>}
-        {data.connected && !changing && <div className="iol-form">
-          <button type="button" disabled={!!busy} onClick={()=>void run("sync","sync",{})}>{busy==="sync"?<Spinner label="Consultando…"/>:"Probar ahora"}</button>
-          <button type="button" disabled={!!busy} title="Reemplaza el usuario y la clave de IOL de tu cuenta" onClick={()=>setChanging(true)}>Cambiar</button>
+        {/* decisión 138: una sola cuenta de IOL por cuenta de Broker; para usar otra se desconecta esta */}
+        {data.connected && <div className="iol-form iol-on">
+          <span>Conectado a IOL{data.user && <> con la cuenta <b>{data.user}</b></>}</span>
           <button type="button" disabled={!!busy} onClick={()=>void run("disconnect","disconnect",{})}>Desconectar</button>
         </div>}
-        <small className={error||bad?"warning":""} role="status">{error || (bad ? data.detail : data.connected ? (data.syncedAt ? "Última consulta: "+artDate(data.syncedAt*1000)+" ART." : "Conectada.") : "Se guardan cifrados en esta PC y no se muestran más.")}</small>
+        <small className={error||bad?"warning":""} role="status">{error || (bad ? data.detail : data.connected ? "Última consulta: "+(data.syncedAt ? artDate(data.syncedAt*1000)+" ART." : "—") : "Se guardan cifrados en esta PC. La clave no se muestra más.")}</small>
       </>}
     </div>
   </details>;
@@ -1963,7 +1951,7 @@ function App() {
   async function pauseReal() {
     if (!status || busy) return;
     lock(true);
-    try { await api("iol/options", {paused: !status.real.paused}, status.accountContext); await refresh(); }
+    try { await api("iol/pause", {paused: !status.real.paused}, status.accountContext); await refresh(); }
     catch (e) { msg((e as Error).message); }
     finally { lock(false); }
   }

@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 import pytest
 import sqlalchemy as sa
 
-from backend import central_log, news, settings, store
+from backend import central_log, news, settings, store, strategies
 from backend.iol import cliente, conciliacion, cuentas, jornada, mercado, repaso
 from backend.iol.cliente import Cliente, IolError
 from backend.scenario import ASSETS, snapshot
@@ -161,10 +161,14 @@ def test_cada_cuenta_guarda_su_conexion_cifrada(base, iol):
         assert cuentas.fila(c, "acc1")["secret"] == "" and cuentas.publico(c, "acc1")["positions"] == []
 
 
-def test_dos_cuentas_con_la_misma_de_iol_y_estrategias_distintas(base, iol):
-    for cuenta, estrategia in (("acc1", "murphy"), ("acc2", "aziz")):
+def elegir(db, estrategia):
+    strategies.activate(db, "acc1", estrategia, lambda *_: True)
+
+
+def test_dos_cuentas_con_la_misma_de_iol_y_una_sola_estrategia(base, iol):
+    elegir(base, "aziz")
+    for cuenta in ("acc1", "acc2"):
         cuentas.conectar(base, cuenta, "usuario", CLAVE, art("10:00:00"))
-        cuentas.configurar(base, cuenta, estrategia=estrategia)
     hechos = jornada_hasta(iol, base, "10:52:05", ("acc1", "acc2"))
     assert hechos == [f"{DIA} {h}" for h in ("10:30", "10:30", "10:40", "10:40", "10:50", "10:50")]
     with base.connect() as c:
@@ -172,9 +176,18 @@ def test_dos_cuentas_con_la_misma_de_iol_y_estrategias_distintas(base, iol):
                   .join(sim_cuts, sim_cuts.c.run_id == sim_runs.c.id))}
         # los precios son del mercado: una sola copia para las dos cuentas
         assert c.scalar(sa.select(sa.func.count()).select_from(market_ticks)) == 23 * len(ASSETS)
-    assert usadas == {"acc1": "murphy", "acc2": "aziz"}
-    with pytest.raises(ValueError):
-        cuentas.configurar(base, "acc1", estrategia="inventada")
+    assert usadas == {"acc1": "aziz", "acc2": "aziz"}
+
+
+def test_la_estrategia_que_una_cuenta_habia_elegido_aparte_ya_no_rige(base, iol):
+    """Bases con la columna de las decisiones 135 y 137: queda guardada, pero nadie la lee."""
+    cuentas.conectar(base, "acc1", "usuario", CLAVE, art("10:00:00"))
+    with base.begin() as c:
+        c.execute(sa.text("ALTER TABLE broker_iol_accounts ADD COLUMN strategy_id VARCHAR(64)"))
+        c.execute(sa.text("UPDATE broker_iol_accounts SET strategy_id = 'aziz'"))
+    assert jornada_hasta(iol, base, "10:31:05") == [f"{DIA} 10:30"]
+    with base.connect() as c:
+        assert c.scalar(sa.select(sim_cuts.c.data))["strategy"] == "murphy"
 
 
 # --- precios -----------------------------------------------------------------------------------------
@@ -219,7 +232,7 @@ def test_iol_caido_omite_el_corte_y_lo_registra_una_vez(base, iol):
 # --- jornada completa --------------------------------------------------------------------------------
 def test_jornada_completa_sin_enviar_nada_y_repaso(base, iol):
     cuentas.conectar(base, "acc1", "usuario", CLAVE, art("10:00:00"))
-    cuentas.configurar(base, "acc1", estrategia="aziz")
+    elegir(base, "aziz")
     hechos = jornada_hasta(iol, base, "18:06:05")
     assert len(hechos) == 46 and hechos[-1] == f"{DIA} 18:00"
     with base.connect() as c:
@@ -262,7 +275,7 @@ def test_sigue_al_dia_siguiente_y_vence_lo_que_quedo(base, iol):
 
 def test_en_pausa_no_analiza_pero_guarda_precios(base, iol):
     cuentas.conectar(base, "acc1", "usuario", CLAVE, art("10:00:00"))
-    cuentas.configurar(base, "acc1", pausada=True)
+    cuentas.pausar(base, "acc1", True)
     assert jornada_hasta(iol, base, "10:45:05") == []
     with base.connect() as c:
         assert mercado.hay_rueda(c, DIA)
@@ -345,20 +358,18 @@ def test_api_por_cuenta(api, db, iol, monkeypatch, tmp_path):
     monkeypatch.setattr(news, "KEY_FILE", tmp_path / "llave")
     login(api)
     assert api.get("/api/status").json()["real"]["connected"] is False
-    assert api.post("/api/iol/options", json={"paused": True}).status_code == 409
+    assert api.post("/api/iol/pause", json={"paused": True}).status_code == 409
     mala = api.post("/api/iol/connect", json={"user": "usuario", "password": "mala"})
     assert mala.status_code == 400 and "mala" not in mala.text
     r = api.post("/api/iol/connect", json={"user": "usuario", "password": CLAVE})
-    assert r.status_code == 200 and r.json()["connected"] and CLAVE not in r.text and '"usuario"' not in r.text
-    assert api.post("/api/iol/options", json={"strategy": "aziz"}).json()["strategy"] == "aziz"
-    assert api.post("/api/iol/options", json={"strategy": "nada"}).status_code == 400
+    assert r.status_code == 200 and r.json()["connected"] and CLAVE not in r.text and r.json()["user"] == "usuario"
     assert api.get("/api/iol/export").status_code == 404
     cuenta = api.headers["X-Broker-Account"]
     jornada_hasta(iol, db, "10:31:05", (cuenta,))
     real = api.get("/api/status").json()["real"]
-    assert real["stamps"] == [f"{DIA} 10:30"] and real["strategy"] == "aziz"
+    assert real["stamps"] == [f"{DIA} 10:30"] and real["strategy"] == "murphy"
     corte = api.get("/api/cut", params={"stamp": real["stamps"][0], "runId": real["runId"]}).json()
-    assert corte["strategy"] == "aziz" and corte["holdings"] == [] and len(corte["assets"]) == 5
+    assert corte["strategy"] == "murphy" and corte["holdings"] == [] and len(corte["assets"]) == 5
     assert api.get("/api/iol/review").json()["live"]["cortes"] == 1 and "broker-jornada-" in api.get("/api/iol/export").headers["content-disposition"]
     api.headers["X-Broker-Account"] = "otra"
     assert api.get("/api/iol").status_code == 409

@@ -105,7 +105,6 @@ iol_accounts = sa.Table(
     meta,
     sa.Column("account_id", sa.ForeignKey(accounts.c.id), primary_key=True),
     sa.Column("secret", sa.Text, nullable=False),
-    sa.Column("strategy_id", sa.String(64)),  # estrategia de la observación de esta cuenta; vacío: la general
     sa.Column("paused", sa.Boolean, nullable=False),
     sa.Column("run_id", sa.ForeignKey(sim_runs.c.id)),  # la rueda con precios reales en curso
     sa.Column("status", sa.String(16), nullable=False),  # ok, sin_probar o el código del error
