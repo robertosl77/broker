@@ -1,8 +1,12 @@
 """Datos de ejemplo sin conexión a cuentas ni precios externos. Importes en centavos."""
 
+from datetime import date, timedelta
 from math import sin
 from random import Random
 from statistics import mean
+from threading import Lock
+
+from .simulation_inputs import BARRAS_POR_RUEDA, CIERRE
 
 ASSETS = [
     ("EDN", "Edenor", "Acción", 122000),
@@ -95,16 +99,42 @@ def indicators(prices):
     }
 
 
-def curve(day, symbol, start, count):
-    rng = Random(day + symbol)
+def semilla(day, symbol, curva=0):
+    """De acá sale todo lo inventado de una empresa. `curva` distingue simulaciones del mismo día (decisión 126);
+    la 0 es la de siempre: depende solo de la fecha."""
+    return day + symbol + (f"#{curva}" if curva else "")
+
+
+def en_juego(day, curva):
+    """{símbolo: salto de apertura} de las acciones «en juego» de esa simulación (decisión 129): una o dos de las cinco, que
+    abren con un salto de 2,5 a 5 %, se mueven el doble y operan mucho más. Se siguen moviendo al azar: el salto no anticipa
+    para dónde van. La curva 0 no tiene, para no cambiar la jornada de siempre. Valores inventados."""
+    if not curva:
+        return {}
+    rng = Random(f"en-juego{day}#{curva}")
+    return {s: rng.choice((-1, 1)) * rng.uniform(0.025, 0.05) for s in rng.sample([a[0] for a in ASSETS], rng.randint(1, 2))}
+
+
+def en_caida(day, curva):
+    """{símbolo: salto de apertura} de la acción «en caída» de esa simulación (decisión 130): una sola, que no está en juego, cerró
+    ayer en su mínimo de 10 días, abre 1 a 1,8 % abajo y ese día se mueve el triple. Sin ella casi ninguna simulación daría la caída que
+    busca Connors. También se mueve al azar: puede seguir cayendo o no. La curva 0 no tiene. Valores inventados."""
+    if not curva:
+        return {}
+    rng, movidas = Random(f"en-caida{day}#{curva}"), en_juego(day, curva)
+    return {rng.choice([a[0] for a in ASSETS if a[0] not in movidas]): -rng.uniform(0.01, 0.018)}
+
+
+def curve(day, symbol, start, count, curva=0, amplitud=1):
+    rng = Random(semilla(day, symbol, curva))
     points = [start]
     for i in range(1, count + 1):
         points.append(
             round(
-                points[-1] + start * (rng.uniform(-0.004, 0.004) + 0.001 * sin(i / 6))
+                points[-1] + start * amplitud * (rng.uniform(-0.004, 0.004) + 0.001 * sin(i / 6))
             )
         )
-    if day == "2026-12-18":
+    if day == "2026-12-18" and not curva:  # precios puestos a mano para el ejemplo del panel
         anchors = {
             "EDN": {10: 119000, 30: 124000, 48: 125000, 60: 126000},
             "GGAL": {22: 510000, 60: 516000},
@@ -116,9 +146,73 @@ def curve(day, symbol, start, count):
     return points
 
 
-def snapshot(stamp, *, scripted=True):
+BARRAS = BARRAS_POR_RUEDA + 1  # precios de una rueda completa, cada 5 minutos
+SALTO_NOCTURNO, DERIVA = 0.01, 0.0007  # ESTIMADO: desvío entre un cierre y la apertura siguiente; `curve` sube 0,07 % por rueda
+_CADENAS, _CANDADO = {}, Lock()
+
+
+def dia_habil_siguiente(day):
+    """El próximo día de lunes a viernes. No conoce feriados: el calendario real vendrá de IOL."""
+    d = date.fromisoformat(day) + timedelta(days=1)
+    while d.weekday() >= 5:
+        d += timedelta(days=1)
+    return d.isoformat()
+
+
+def _primer_dia(day, symbol, start, curva, count):
+    """(cierres anteriores, volúmenes diarios anteriores, precios del día, volúmenes del día) del día en que empieza la simulación."""
+    base, salto, caida = semilla(day, symbol, curva), en_juego(day, curva).get(symbol), en_caida(day, curva).get(symbol)
+    rng = Random("annual" + base)
+    annual = [round(start * (0.86 + 0.12 * sin(i / 31) + rng.uniform(-0.04, 0.04))) for i in range(249)]
+    if salto is not None:
+        prices = curve(day, symbol, round(annual[-1] * (1 + salto)), count, curva, amplitud=2)
+    elif caida is not None:
+        annual[-1] = round(min(annual[-10:-1]) * 0.995)
+        prices = curve(day, symbol, round(annual[-1] * (1 + caida)), count, curva, amplitud=3)
+    else:
+        prices = curve(day, symbol, start, count, curva)
+    rng_diario, rng_dia = Random("annual-volume" + base), Random("volume" + base)
+    return (annual, [rng_diario.randint(40_000, 400_000) for _ in range(249)], prices,
+            [rng_dia.randint(100, 2400) * (6 if salto is not None else 1) for _ in prices])
+
+
+def _continuar(day, symbol, previo, curva):
+    """Una rueda que sigue a otra (decisión 131): abre cerca del cierre anterior y se mueve al azar, sin tendencia. También hay una o dos
+    acciones en juego por día; la caída que busca Connors no se fuerza: aparece sola o no aparece."""
+    salto, base = en_juego(day, curva).get(symbol), semilla(day, symbol, curva)
+    apertura = salto if salto is not None else Random("salto" + base).gauss(-DERIVA, SALTO_NOCTURNO)
+    # curva -1: los precios puestos a mano del 18/12 son solo de la curva 0 en su primer día
+    prices = curve(day, symbol, round(previo * (1 + apertura)), BARRAS - 1, curva or -1, amplitud=2 if salto is not None else 1)
+    rng = Random("volume" + base)
+    return prices, [rng.randint(100, 2400) * (6 if salto is not None else 1) for _ in prices]
+
+
+def _rueda(day, symbol, start, curva, desde, count):
+    """Lo mismo que `_primer_dia`, para un día posterior al del comienzo. Los días ya calculados se recuerdan."""
+    with _CANDADO:
+        clave = (symbol, curva, desde)
+        if clave not in _CADENAS:
+            while len(_CADENAS) >= 40:  # ocho simulaciones de cinco empresas
+                _CADENAS.pop(next(iter(_CADENAS)))
+            annual, volumen, prices, volume = _primer_dia(desde, symbol, start, curva, BARRAS - 1)
+            _CADENAS[clave] = {"annual": annual, "volumen": volumen, "dias": [desde], "ruedas": [(prices, volume)]}
+        cadena = _CADENAS[clave]
+        dias, ruedas = cadena["dias"], cadena["ruedas"]
+        while dias[-1] < day:
+            siguiente = dia_habil_siguiente(dias[-1])
+            ruedas.append(_continuar(siguiente, symbol, ruedas[-1][0][-1], curva))
+            dias.append(siguiente)
+        n = dias.index(day)
+        prices, volume = ruedas[n]
+        previos = ruedas[max(0, n - 249):n]
+        return ([*cadena["annual"], *(p[-1] for p, _ in previos)][-249:], [*cadena["volumen"], *(sum(v) for _, v in previos)][-249:],
+                prices[:count + 1], volume[:count + 1])
+
+
+def snapshot(stamp, *, scripted=True, curva=0, desde=None):
+    """`desde`: el día en que empezó la simulación (decisión 131). Los siguientes continúan sus precios; sin él, el día es único."""
     day, clock = stamp.split()
-    count = max(0, (min(990, int(clock[:2]) * 60 + int(clock[3:])) - 630) // 5)
+    count = max(0, (min(CIERRE, int(clock[:2]) * 60 + int(clock[3:])) - 630) // 5)
     sample = scripted and day == "2026-12-18"
     lots = {"A": ("EDN", 112000), "D": ("YPFD", 3520000)} if sample else {}
     cash = 10000000
@@ -158,15 +252,11 @@ def snapshot(stamp, *, scripted=True):
     assets = []
     opened = 0
     for symbol, name, kind, start in ASSETS:
-        prices = curve(day, symbol, start, count)
+        annual, annual_volume, prices, volume = (_rueda(day, symbol, start, curva, desde, count) if desde and desde < day
+                                                 else _primer_dia(day, symbol, start, curva, count))
+        annual = [*annual, prices[-1]]
         held = [{"id": k, "cost": cost} for k, (s, cost) in lots.items() if s == symbol]
         opened += sum(prices[-1] - x["cost"] for x in held)
-        rng = Random("annual" + day + symbol)
-        annual = [
-            round(start * (0.86 + 0.12 * sin(i / 31) + rng.uniform(-0.04, 0.04)))
-            for i in range(249)
-        ] + [prices[-1]]
-        volume_rng = Random("volume" + day + symbol)
         assets.append(
             dict(
                 symbol=symbol,
@@ -174,11 +264,10 @@ def snapshot(stamp, *, scripted=True):
                 kind=kind,
                 lots=held,
                 annual=annual,
+                annual_volume=annual_volume,
                 prices=prices,
                 preopen=clock < "10:30",
-                volume=[volume_rng.randint(100, 2400) for _ in prices]
-                if clock >= "10:30"
-                else [0],
+                volume=volume if clock >= "10:30" else [0],
                 **indicators(prices),
             )
         )

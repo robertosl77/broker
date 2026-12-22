@@ -1,0 +1,179 @@
+"""Repaso de cierre (calibración, decisión 136): la misma jornada real recorrida con cada estrategia.
+
+Terminada la rueda (18:05) toma los precios guardados de las últimas ruedas y las recorre con cada estrategia, siempre con el motor
+mecánico, la misma plata inicial y las mismas comisiones: lo único que cambia es la estrategia. Corre en una base en memoria;
+no toca las decisiones que Broker tomó en vivo ni consulta a IOL ni a una IA.
+
+Medidas, por separado como piden las bases:
+- proyección (nivel 2): cuánto se equivocó en el precio de la hora siguiente y cuántas veces acertó la dirección, contra la
+  referencia de suponer que el precio no cambia;
+- decisión (nivel 3): qué tan cerca del mínimo del día compró y del máximo vendió (100 es el mejor precio posible);
+- resultado: lo realizado, ya con comisiones, y lo que quedó sin vender al precio de cierre."""
+
+from datetime import datetime
+from time import time
+
+import sqlalchemy as sa
+
+from .. import central_log as log
+from .. import settings, simulation, store, strategies
+from ..simulation_inputs import APERTURA, CIERRE, HORA_CIERRE
+from ..store import market_daily, market_reviews, market_ticks, sim_cuts, sim_runs
+from . import mercado
+from .cuentas import elegibles
+
+RUEDAS = 10  # las que se recorren seguidas, con los lotes pasando de un día al otro
+DESDE = CIERRE + 5  # minutos: ya cerró la última barra
+CUENTA = "repaso"
+
+
+def _promedio(xs):
+    return round(sum(xs) / len(xs), 2) if xs else None
+
+
+def sin_cambio(proyecciones, precios):
+    """Error que habría tenido suponer que el precio se queda quieto, en las mismas proyecciones ya vencidas."""
+    errores = []
+    for p in proyecciones:
+        if not (p.get("evaluacion") or {}).get("completa"):
+            continue
+        serie, inicio = precios.get(p["symbol"], []), p["puntos"][0]["precio"]
+        reales = [serie[i] for x in p["puntos"][1:] if 0 <= (i := (int(x["hora"][:2]) * 60 + int(x["hora"][3:]) - APERTURA) // 5) < len(serie)]
+        if reales:
+            errores.append(sum(abs(inicio - r) / r * 100 for r in reales) / len(reales))
+    return _promedio(errores)
+
+
+def medir(vista, dia, previa=None):
+    """Lo que dejó una jornada, a partir de su último corte. `previa`: el cierre del día anterior, para aislar el del día."""
+    precios = {a["symbol"]: [p for i, p in enumerate(a["prices"]) if i not in (a.get("missing") or ())] for a in vista["assets"]}
+    completos = {a["symbol"]: a["prices"] for a in vista["assets"]}
+    entradas, salidas, compras, ventas = [], [], 0, 0
+    for o in vista.get("orders") or []:
+        if o.get("day") != dia or not o.get("fills"):
+            continue
+        compra = o["side"] == "Compra"
+        compras, ventas = compras + compra, ventas + (not compra)
+        serie = precios.get(o["symbol"]) or []
+        if serie and max(serie) > min(serie):
+            precio = sum(f["price"] * f["qty"] for f in o["fills"]) / sum(f["qty"] for f in o["fills"])
+            alto = min(100, max(0, 100 * (precio - min(serie)) / (max(serie) - min(serie))))
+            (entradas if compra else salidas).append(100 - alto if compra else alto)
+    proyecciones = vista.get("dayProjections") or []
+    hechas = [p["evaluacion"] for p in proyecciones if (p.get("evaluacion") or {}).get("completa")]
+    total = vista["realized"] + vista["openResult"]
+    return {"compras": compras, "ventas": ventas, "realizado": vista["realized"], "abierto": vista["openResult"], "total": total,
+            "del_dia": total - ((previa["realized"] + previa["openResult"]) if previa else 0), "comisiones": vista["fees"],
+            "proyecciones": len(hechas), "error_pct": _promedio([e["error_medio_pct"] for e in hechas]),
+            "error_sin_cambio_pct": sin_cambio(proyecciones, completos),
+            "direccion_pct": round(100 * sum(bool(e["direccion_acertada"]) for e in hechas) / len(hechas)) if hechas else None,
+            "calidad_compra": _promedio(entradas), "calidad_venta": _promedio(salidas)}
+
+
+def recorrer(db, estrategia_id, dias):
+    """Las ruedas de `dias` con esa estrategia. `db`: una base aparte que ya tiene los precios. Devuelve {día: último corte}."""
+    cuenta, estrategia, cierres = f"{CUENTA}-{estrategia_id}", strategies.load(estrategia_id), {}
+    with db.begin() as c:
+        c.execute(store.accounts.insert().values(id=cuenta, google_sub=cuenta, email="repaso@example.test"))
+        run = {"id": cuenta, "account_id": cuenta, "real_anchor": 0, "virtual_anchor": 0, "speed": 1, "curve": 0,
+               "first_day": dias[0], "source": "iol"}
+        c.execute(sim_runs.insert().values(**run))
+    for dia in dias:
+        for m in range(APERTURA, CIERRE + 1, 10):
+            stamp = f"{dia} {m // 60:02d}:{m % 60:02d}"
+            with db.begin() as c:
+                data = mercado.snapshot(c, stamp)
+                if data["assets"] and (m == CIERRE or not all(a["stale"] for a in data["assets"])):
+                    simulation.store_cut(c, run, datetime.strptime(stamp, "%Y-%m-%d %H:%M"), data=data, estrategia=estrategia)
+        with db.connect() as c:
+            vista = c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.run_id == cuenta, sim_cuts.c.stamp == f"{dia} {HORA_CIERRE}"))
+        if vista:
+            cierres[dia] = vista
+    return cierres
+
+
+def comparar(db, dia):
+    """Recorre las últimas ruedas hasta `dia` con cada estrategia y devuelve sus medidas."""
+    with db.connect() as c:
+        dias = mercado.dias_guardados(c, dia, RUEDAS)
+        ticks = [dict(r) for r in c.execute(sa.select(market_ticks).where(market_ticks.c.day.in_(dias))).mappings()]
+        diarias = [dict(r) for r in c.execute(sa.select(market_daily)).mappings()]
+        parametros = [dict(r) for r in c.execute(sa.select(store.settings)).mappings()]
+    memoria = sa.create_engine("sqlite://", poolclass=sa.pool.StaticPool, connect_args={"check_same_thread": False})
+    store.initialize(memoria)
+    with memoria.begin() as c:
+        c.execute(store.accounts.insert().values(id=CUENTA, google_sub=CUENTA, email="repaso@example.test"))
+        for tabla, filas in ((market_ticks, ticks), (market_daily, diarias)):
+            if filas:
+                c.execute(tabla.insert(), filas)
+        motores = ("nivel2.interprete", "nivel3.proponente")
+        # los parámetros del sistema son los de Broker; el motor, el mismo para todas
+        c.execute(store.settings.delete())
+        c.execute(store.settings.insert(), [
+            *({**p, "updated_by": CUENTA} for p in parametros if p["key"] in settings.BY_KEY and p["key"] not in motores),
+            *({"key": k, "value": "mecanico", "updated_at": 0, "updated_by": CUENTA} for k in motores)])
+    token, filas = log.EN_SILENCIO.set(True), []
+    try:
+        for ident in elegibles():
+            cierres = recorrer(memoria, ident, dias)
+            if dia in cierres:
+                previos = [d for d in cierres if d < dia]
+                filas.append({"estrategia": ident, **medir(cierres[dia], dia, cierres[max(previos)] if previos else None)})
+    finally:
+        log.EN_SILENCIO.reset(token)
+        memoria.dispose()
+    with db.connect() as c:
+        faltan = {a["symbol"]: len(a["missing"]) for a in mercado.snapshot(c, f"{dia} {HORA_CIERRE}")["assets"] if a["missing"]}
+    return {"dia": dia, "cierre": HORA_CIERRE, "ruedas": dias, "estrategias": filas, "faltantes": faltan}
+
+
+def leer(c, dia):
+    return c.scalar(sa.select(market_reviews.c.data).where(market_reviews.c.day == dia))
+
+
+def pendientes(db, now):
+    """Hace el repaso de la última rueda terminada que no lo tenga. Devuelve el día, o None si no había nada que hacer."""
+    with db.connect() as c:
+        dias = mercado.dias_guardados(c, now.date().isoformat(), 2)
+        if dias and dias[-1] == now.date().isoformat() and now.hour * 60 + now.minute < DESDE:
+            dias = dias[:-1]
+        # uno hecho antes de la decisión 137 llegaba hasta las 16:30: el de la última rueda se rehace completo
+        if not dias or (leer(c, dias[-1]) or {}).get("cierre") == HORA_CIERRE:
+            return None
+    datos = comparar(db, dias[-1])
+    with db.begin() as c:
+        c.execute(market_reviews.delete().where(market_reviews.c.day == dias[-1]))
+        c.execute(market_reviews.insert().values(day=dias[-1], created_at=int(time()), data=datos))
+    return dias[-1]
+
+
+def en_vivo(c, run, dia):
+    """Las mismas medidas sobre lo que Broker decidió en vivo, con el motor y la estrategia elegidos."""
+    if not run:
+        return None
+    cortes = c.scalars(sa.select(sim_cuts.c.stamp).where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp <= f"{dia} {HORA_CIERRE}")
+                       .order_by(sim_cuts.c.stamp)).all()
+    del_dia, antes = [s for s in cortes if s[:10] == dia], [s for s in cortes if s[:10] < dia]
+    if not del_dia:
+        return None
+    def vista(stamp):
+        return c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp == stamp))
+    ultima = vista(del_dia[-1])
+    return {"estrategia": ultima.get("strategy"), "cortes": len(del_dia), **medir(ultima, dia, vista(antes[-1]) if antes else None)}
+
+
+def archivo(c, account, run, dia):
+    """La jornada para revisarla con una IA. Sin saldo, tenencias, operaciones de IOL ni datos de la cuenta: solo precios del
+    mercado y decisiones de Broker con órdenes simuladas."""
+    cortes = dict(c.execute(sa.select(sim_cuts.c.stamp, sim_cuts.c.data).where(
+        sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp >= dia, sim_cuts.c.stamp <= f"{dia} {HORA_CIERRE}").order_by(sim_cuts.c.stamp)).all())
+    if not cortes:
+        return None
+    ultima, config = cortes[max(cortes)], settings.values(c, account)
+    return {"formato": "broker-jornada-1", "dia": dia, "motores": {k: config.get(k) for k in ("nivel2.interprete", "nivel3.proponente", "ollama.modelo")},
+            "parametros": {k: v for k, v in config.items() if k.startswith(("nivel3.", "nivel4.", "tecnica."))},
+            "estrategia_por_corte": {s[11:]: d.get("strategy") for s, d in cortes.items()},
+            "precios": [{k: a.get(k) for k in ("symbol", "prices", "volume", "missing", "annual", "annual_dates")} for a in ultima["assets"]],
+            "decisiones": ultima.get("dayDecisions"), "proyecciones": ultima.get("dayProjections"),
+            "ordenes_simuladas": [o for o in ultima["orders"] if o.get("day") == dia],
+            "en_vivo": en_vivo(c, run, dia), "comparacion": leer(c, dia)}

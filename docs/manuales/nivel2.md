@@ -47,3 +47,15 @@ Qué recibe el modelo: técnicas válidas del nivel 1, las últimas 36 barras de
 Con `ollama` o `gemini`, la consulta incluye el campo `noticias`: el subgrafo de la empresa al corte, armado por Python sin consultar a ninguna IA (ver [noticias](noticias.md#consulta-para-los-niveles-2-y-3)). Las instrucciones piden tratarlas como evidencia, distinguir hechos de rumores y estimaciones, no convertir un impacto indirecto en causa confirmada y citar por id la noticia que influya. La versión del grafo, su huella y la cobertura quedan en el registro del nivel 2 y en la decisión.
 
 Cómo probar: con el grafo cargado y el intérprete en Gemini u Ollama, iniciar una simulación, esperar el primer corte con decisiones y tocar su línea en el gráfico de una empresa. Debe aparecer «Noticias consideradas: N hechos» (o «Sin noticias de la empresa en el grafo»).
+
+## Con Python, sin IA (decisión 120)
+Elegir **Intérprete del nivel 2** = `mecánico` (motor Python). Lee las siete técnicas de Murphy, calcula dirección, objetivo, horario y recorrido sin consultar a nadie y en milisegundos. Detalle, reglas y medición: [Intérprete Python](interprete_python.md).
+
+## Seguimiento de la proyección de la hora siguiente (decisión 121)
+En cada corte Broker guarda lo que el nivel 2 previó para la hora siguiente de cada empresa y lo compara con lo que hizo el precio.
+1. Iniciar una simulación con cualquier motor y esperar dos o tres cortes.
+2. En el gráfico de la empresa, la línea punteada azul «Proyección HH:MM» sale del último corte y llega una hora más adelante. Al pasar el mouse se ven el resultado y los motivos.
+3. Tocar un corte anterior: la línea pasa a ser la de ese corte, encima de lo que pasó de verdad. Al pie del recuadro del corte, «Proyección de la hora siguiente» muestra el error medio y si acertó la dirección; al desplegarlo, los motivos.
+4. En la cabecera del gráfico, «Proyecciones: N · error medio · dirección» resume las horas ya cumplidas de la empresa.
+5. El botón «Proyección», debajo del gráfico, la oculta o la muestra (se recuerda por usuario).
+Pruebas: `python -m pytest -q tests/test_seguimiento.py`.

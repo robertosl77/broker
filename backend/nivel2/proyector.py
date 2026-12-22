@@ -35,7 +35,7 @@ def calcular(solicitud, config, nombre=None):
     """Interpreta sin tocar la base. Devuelve (salida, motivo del rechazo o None, código)."""
     estrategia = solicitud["estrategia"]
     funcion, _ = INTERPRETES[nombre or config.get("nivel2.interprete") or INTERPRETE_ACTIVO]
-    resultados = ejecutar_estrategia(estrategia, solicitud["corte"], solicitud["instrumento"], solicitud["datos"])
+    resultados = ejecutar_estrategia(estrategia, solicitud["corte"], solicitud["instrumento"], solicitud["datos"], config)
     validas = [r for r in resultados if r["estado"] == "VALIDO"]
     try:
         salida = funcion({"intencion": solicitud["intencion"], "horizonte": solicitud["horizonte"],
@@ -43,6 +43,8 @@ def calcular(solicitud, config, nombre=None):
                           "ultimo": (solicitud["datos"] or {}).get("ultimo"), "tecnicas": validas,
                           "instrucciones": (estrategia.get("nivel_2") or {}).get("instrucciones_ollama"),
                           "reglas": [r.get("descripcion") for r in (estrategia.get("nivel_2") or {}).get("reglas") or []],
+                          "parametros": (estrategia.get("configuracion") or {}).get("parametros") or {},
+                          "modulo": (estrategia.get("nivel_2") or {}).get("modulo_mecanico"),
                           "datos": solicitud["datos"], "config": config,
                           "noticias": solicitud.get("noticias")})
         return salida, contrato.validar_salida(salida, solicitud), "SALIDA_INVALIDA"
@@ -55,7 +57,7 @@ def proyectar(c, account_id, solicitud, *, day, mode, interprete=None):
     config = settings.values(c, account_id)
     nombre = interprete or config.get("nivel2.interprete") or INTERPRETE_ACTIVO
     _, version = INTERPRETES[nombre]
-    resultados = ejecutar_estrategia(estrategia, solicitud["corte"], solicitud["instrumento"], solicitud["datos"])
+    resultados = ejecutar_estrategia(estrategia, solicitud["corte"], solicitud["instrumento"], solicitud["datos"], config)
     ident, ver = label(estrategia)
     log.record_level1(c, account_id, resultados, day=day, mode=mode, cut=solicitud["corte"],
                       strategy=ident, strategy_version=ver)

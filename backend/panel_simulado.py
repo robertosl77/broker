@@ -55,6 +55,9 @@ def resumen_decisiones(decisiones):
              "noticias": _noticias(d.get("proyeccion") or {}),
              # decisión 92: qué propuso el nivel 3 y con qué números lo frenó Python, para verlo en el corte
              "salida": (d.get("proyeccion") or {}).get("salida_prevista"),
+             "corte": d.get("corte"), "recorrido": (d.get("proyeccion") or {}).get("recorrido"),
+             "interprete": (d.get("proyeccion") or {}).get("interprete_nombre"),
+             "motivos": (d.get("proyeccion") or {}).get("motivos"),
              "propuesta": _propuesta(d.get("propuesta_original")),
              "calculos": {k: (d.get("calculos") or {}).get(k) for k in
                           ("neto_esperado", "costo_compra", "costo_venta_previsto", "costo_venta", "delta_minimo")}}
@@ -164,7 +167,7 @@ def vista(c, run_id, config, data, decisiones):
     for o in ordenes:
         ejec = por_orden.get(o["id"], [])
         filas.append({
-            "symbol": o["symbol"], "at": o["created_stamp"][11:16], "side": LADO[o["side"]],
+            "symbol": o["symbol"], "day": o["created_stamp"][:10], "at": o["created_stamp"][11:16], "side": LADO[o["side"]],
             "kind": MODALIDAD.get(o["kind"], o["kind"]),
             "target": o["limit_price"] if o["limit_price"] is not None else (ejec[0]["price"] if ejec else None),
             "lot": f"L{o['lot_id']}" if o["lot_id"] else "—",  # id interno; el panel muestra el número del par
@@ -183,7 +186,7 @@ def vista(c, run_id, config, data, decisiones):
     assets = []
     for a in data["assets"]:
         held = [{"id": f"L{x['id']}", "cost": round(x["cost_remaining"] / x["qty_remaining"]), "qty": x["qty_remaining"],
-                 "pair": numero.get(x["order_id"])}
+                 "pair": numero.get(x["order_id"]), "day": x["opened_stamp"][:10], "price": por_orden[x["order_id"]][0]["price"]}
                 for x in lotes if x["symbol"] == a["symbol"] and x["qty_remaining"] > 0]
         abierto_simbolo = sum((ultimo.get(a["symbol"], 0) - x["cost"]) * x["qty"] for x in held)
         abierto += abierto_simbolo

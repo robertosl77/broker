@@ -6,7 +6,9 @@ El nivel 1 recibe exactamente este formato también con datos reales de IOL; no 
 from datetime import date, datetime, timedelta
 
 ZONA = "-03:00"
-APERTURA, CIERRE = 630, 990  # minutos desde las 00:00: 10:30 y 16:30
+APERTURA, CIERRE = 630, 1080  # minutos desde las 00:00: 10:30 y 18:00, el horario de BYMA desde el 2/11/2026 (decisión 137)
+HORA_CIERRE = f"{CIERRE // 60:02d}:{CIERRE % 60:02d}"
+BARRAS_POR_RUEDA = (CIERRE - APERTURA) // 5  # de 5 minutos
 
 
 def minutos(stamp):
@@ -42,20 +44,25 @@ def datos_nivel1(asset, stamp):
     day, clock = stamp.split()
     apertura = datetime.fromisoformat(f"{day}T10:30:00")
     prices, volume = asset["prices"], asset["volume"]
+    faltan = set(asset.get("missing") or ())  # decisión 135: con precios reales, una barra sin dato no se le muestra a nadie
     barras = [
         {
             "t": (apertura + timedelta(minutes=5 * i)).isoformat() + ZONA,
             "c": p,
             "v": volume[i] if i < len(volume) else None,
         }
-        for i, p in enumerate(prices)
+        for i, p in enumerate(prices) if i not in faltan
     ]
     cierres = asset["annual"][:-1]
-    anual = [{"t": d.isoformat(), "c": c} for d, c in zip(_dias_habiles_previos(day, len(cierres)), cierres)]
+    volumenes = asset.get("annual_volume") or []
+    dias = asset.get("annual_dates")
+    dias = [date.fromisoformat(d) for d in dias] if dias else _dias_habiles_previos(day, len(cierres))
+    anual = [{"t": d.isoformat(), "c": c, "v": volumenes[i] if i < len(volumenes) else None}
+             for i, (d, c) in enumerate(zip(dias, cierres))]
     return {
-        "ultimo": {"precio": prices[-1], "hora": barras[-1]["t"]},
+        "ultimo": {"precio": prices[-1], "hora": barras[-1]["t"] if barras else f"{day}T{clock}:00{ZONA}"},
         "intradiaria": {"marco": "5min", "barras": barras},
-        "anual": {"marco": "1D", "normalizada": True, "version": "escenario", "barras": anual},
+        "anual": {"marco": "1D", "normalizada": True, "version": asset.get("annual_version") or "escenario", "barras": anual},
         "grafo": None,
     }
 

@@ -5,6 +5,7 @@ seguimiento son cosas distintas; el seguimiento se cambia agregando eventos, nun
 una espera deliberada no es una incidencia. La gravedad la fija la estrategia (aún sin definir): queda vacía.
 """
 
+import contextvars
 import json
 import logging
 import os
@@ -35,8 +36,11 @@ if not console.handlers:
 console.setLevel(logging.INFO)
 
 
+EN_SILENCIO = contextvars.ContextVar("registro_en_silencio", default=False)  # repasar una jornada entera taparía la consola
+
+
 def _console_enabled():
-    return os.getenv("BROKER_LOG_CONSOLE", "1").strip().lower() not in ("0", "false", "no", "off")
+    return not EN_SILENCIO.get() and os.getenv("BROKER_LOG_CONSOLE", "1").strip().lower() not in ("0", "false", "no", "off")
 
 
 def _line(r):

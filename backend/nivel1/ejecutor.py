@@ -19,14 +19,36 @@ def ejecutar(solicitud, marco):
     return c.respuesta(solicitud, modulo.VERSION, marco, c.VALIDO, None, cob, resultado)
 
 
-def ejecutar_estrategia(estrategia, corte, instrumento, datos):
+def parametros(estrategia, tecnica, config=None):
+    """Parámetros de la técnica. Los generales de la estrategia con el prefijo de la técnica
+    (`rsi_sobreventa` en `configuracion.parametros`) la completan; los propios de la técnica mandan.
+    Por encima de todo, lo que el dueño ajustó en Parámetros › Técnicas (`tecnica.<id>.<parametro>`, decisión 113)."""
+    ident = tecnica.get("id") or tecnica.get("modulo_ref") or ""
+    generales = ((estrategia.get("configuracion") or {}).get("parametros")) or {}
+    prefijo = f"{ident}_"
+    base = {k[len(prefijo):]: v for k, v in generales.items() if ident and k.startswith(prefijo)}
+    ajustes = {}
+    if config and ident:
+        marca = f"tecnica.{ident}."
+        ajustes = {k[len(marca):]: v for k, v in config.items() if k.startswith(marca) and v is not None}
+    # parámetros que una técnica toma de otra (decisión 115), por ejemplo la ventana de la tendencia
+    modulo = TECNICAS.get(tecnica.get("modulo_ref") or ident)
+    compartidos = {}
+    for nombre, (otra, clave) in (getattr(modulo, "COMPARTIDOS", None) or {}).items():
+        valor = (config or {}).get(f"tecnica.{otra}.{clave}")
+        if valor is not None:
+            compartidos[nombre] = valor
+    return {**base, **(tecnica.get("parametros") or {}), **compartidos, **ajustes}
+
+
+def ejecutar_estrategia(estrategia, corte, instrumento, datos, config=None):
     """Corre las técnicas que declara el bloque `nivel_1.tecnicas` de la estrategia, una vez por marco."""
     salida = []
     for t in (estrategia.get("nivel_1") or {}).get("tecnicas") or []:
         for marco in t.get("marcos") or []:
             solicitud = {
                 "tecnica": t.get("modulo_ref") or t.get("id"),
-                "parametros": t.get("parametros") or {},
+                "parametros": parametros(estrategia, t, config),
                 "corte": corte,
                 "instrumento": instrumento,
                 "datos": datos,

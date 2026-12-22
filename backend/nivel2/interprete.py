@@ -67,7 +67,7 @@ ESQUEMA = {
 
 SISTEMA = """Sos el proyector (nivel 2) de Broker, un sistema de análisis intradiario de acciones argentinas.
 Interpretás resultados de técnicas ya calculadas por Python y la curva intradiaria reciente, y proyectás el
-recorrido probable del precio hasta el cierre de la rueda (16:30, hora de Buenos Aires).
+recorrido probable del precio hasta el cierre de la rueda (18:00, hora de Buenos Aires).
 Reglas obligatorias:
 - Todos los precios están en PESOS, con hasta dos decimales (por ejemplo 1220.5). Respondé en la misma unidad
   y con la misma cantidad de cifras que el último precio: si el último es 36214.54, un objetivo cercano es 36300.
@@ -78,7 +78,7 @@ Reglas obligatorias:
   el último precio. No combines extremos de escenarios distintos.
 - Exactamente un escenario con principal=true. Agregá alternativas solo si están sustentadas.
 - recorrido_temporal: puntos en orden cronológico; el primero es el corte con el último precio (tipo "CORTE").
-  Las horas en formato ISO con zona -03:00, del mismo día y no después de las 16:30.
+  Las horas en formato ISO con zona -03:00, del mismo día y no después de las 18:00.
 - No inventes indicadores, datos, horarios ni probabilidades. Si no hay un objetivo defendible, objetivo_precio
   null y estado PARCIAL; si la evidencia no alcanza para proyectar, estado INDETERMINADO sin escenarios.
 - fundamentos: citá las técnicas o barras que usaste. invalidacion: qué precio o hecho invalida el escenario.
@@ -88,7 +88,8 @@ Respondé SOLO el objeto JSON pedido."""
 
 # Broker trabaja en centavos; al modelo se le habla en pesos porque con números de siete cifras se come dígitos
 # (visto con YPFD: 3.600.000 centavos → objetivo 362.500). Se convierte a la ida y a la vuelta.
-CLAVES_PRECIO = {"precio", "valor", "ultimo", "c", "objetivo_precio"}
+CLAVES_PRECIO = {"precio", "valor", "ultimo", "c", "objetivo_precio",
+                 "macd", "macd_senal", "histograma", "histograma_anterior"}  # MACD: diferencias de precio
 
 
 def a_pesos(x, clave=None):
@@ -170,3 +171,9 @@ def gemini(entrada):
 
 
 INTERPRETES[NOMBRE_GEMINI] = (gemini, VERSION_GEMINI)
+
+
+# Python (decisión 120): interpreta las técnicas sin IA, con las reglas de la estrategia vigente.
+from . import python as _python
+
+INTERPRETES[_python.NOMBRE] = (_python.interpretar, _python.VERSION)

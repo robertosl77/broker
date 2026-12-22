@@ -3,7 +3,7 @@ setlocal EnableExtensions DisableDelayedExpansion
 pushd "%~dp0.." || exit /b 1
 
 if not exist ".venv\Scripts\python.exe" (
-    echo Falta el entorno de Python. Ejecute instalar.ps1 desde la raiz.
+    echo Falta el entorno de Python. Ejecute primero scripts\instalar.bat.
     goto :error
 )
 

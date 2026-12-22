@@ -143,7 +143,7 @@ def test_tras_la_apertura_se_espera_historia_antes_de_decidir(db, acc):
         config = settings.values(c, acc)
     assert not decide("2026-12-18 10:30", config)
     assert decide("2026-12-18 10:40", config)
-    assert not decide("2026-12-18 16:30", config)
+    assert not decide("2026-12-18 18:00", config)
 
 
 def test_la_decision_del_corte_lleva_el_valor_estimado_del_nivel_2():

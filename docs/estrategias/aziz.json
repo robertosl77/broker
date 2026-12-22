@@ -1,0 +1,470 @@
+{
+  "schema_version": "0.1.0",
+  "identificacion": {
+    "id": "aziz",
+    "nombre": "Operar en el día",
+    "autor": "Andrew Aziz",
+    "version": "0.3.0",
+    "estado": "BORRADOR",
+    "habilitada": false
+  },
+  "fuentes": [
+    {
+      "id": "A",
+      "titulo": "How to Day Trade for a Living",
+      "edicion": 3,
+      "isbn": null
+    }
+  ],
+  "principios": [
+    {
+      "id": "P1",
+      "descripcion": "No quedarse con acciones de un día para el otro, aunque haya que vender perdiendo (regla 3).",
+      "origen": "AUTOR",
+      "referencia": "A:2"
+    },
+    {
+      "id": "P2",
+      "descripcion": "El éxito sale de manejar el riesgo: entradas de poco riesgo y mucho potencial (regla 5).",
+      "origen": "AUTOR",
+      "referencia": "A:3"
+    },
+    {
+      "id": "P3",
+      "descripcion": "Usar solo niveles horizontales; las líneas de tendencia inclinadas son subjetivas.",
+      "origen": "AUTOR",
+      "referencia": "A:7"
+    },
+    {
+      "id": "P4",
+      "descripcion": "Los indicadores indican, no mandan (regla 10).",
+      "origen": "AUTOR",
+      "referencia": "A:7"
+    }
+  ],
+  "configuracion": {
+    "horizontes_habilitados": [
+      "INTRADIA"
+    ],
+    "plazos": [
+      {
+        "id": "INTRADIA",
+        "ajuste": "RECOMENDADO",
+        "motivo": "Es para lo único que está pensada: comprar y vender en el mismo día.",
+        "referencia": "A:2"
+      }
+    ],
+    "marcos_temporales": [
+      "1D",
+      "5min"
+    ],
+    "mercados": [
+      "ACCIONES",
+      "CEDEARS"
+    ],
+    "parametros": {
+      "ratio_beneficio_riesgo_minimo": 2,
+      "riesgo_maximo_cuenta_pct": 2,
+      "salida_en_stop": true,
+      "cerrar_en_el_dia": true,
+      "vender_mitad_en_el_primer_nivel": true,
+      "minutos_apertura": 90,
+      "solo_acciones_en_juego": true
+    },
+    "modo": "HIBRIDO"
+  },
+  "datos_requeridos": [
+    {
+      "id": "ohlcv_normalizado_multimarco",
+      "obligatorio": true
+    },
+    {
+      "id": "cotizacion_actual",
+      "obligatorio": true
+    },
+    {
+      "id": "grafo_noticias",
+      "obligatorio": true
+    },
+    {
+      "id": "posiciones_y_lotes",
+      "obligatorio": true
+    },
+    {
+      "id": "capital",
+      "obligatorio": true
+    },
+    {
+      "id": "ordenes_pendientes",
+      "obligatorio": true
+    },
+    {
+      "id": "costos",
+      "obligatorio": true
+    }
+  ],
+  "nivel_1": {
+    "tecnicas": [
+      {
+        "id": "vwap",
+        "modulo_ref": "vwap",
+        "marcos": [
+          "5min"
+        ],
+        "parametros": {},
+        "referencia": "A:7 (estrategia 6)",
+        "registro_verificado": true
+      },
+      {
+        "id": "medias_intradia",
+        "modulo_ref": "medias_intradia",
+        "marcos": [
+          "5min"
+        ],
+        "parametros": {
+          "exponenciales": [
+            9,
+            20
+          ],
+          "simples": [
+            50,
+            200
+          ]
+        },
+        "referencia": "A:5, A:7 (estrategia 5)",
+        "registro_verificado": true
+      },
+      {
+        "id": "soporte_resistencia",
+        "modulo_ref": "soporte_resistencia",
+        "marcos": [
+          "1D"
+        ],
+        "parametros": {},
+        "referencia": "A:7 (estrategia 7)",
+        "registro_verificado": true
+      },
+      {
+        "id": "soporte_resistencia_dia",
+        "modulo_ref": "soporte_resistencia",
+        "marcos": [
+          "5min"
+        ],
+        "parametros": {
+          "tolerancia_pct": 0.4,
+          "toques": 2
+        },
+        "referencia": "A:7 (estrategia 7)",
+        "registro_verificado": true
+      },
+      {
+        "id": "cierre_anterior",
+        "modulo_ref": "cierre_anterior",
+        "marcos": [
+          "1D"
+        ],
+        "parametros": {},
+        "referencia": "A:7 (estrategia 8)",
+        "registro_verificado": true
+      },
+      {
+        "id": "rango_apertura",
+        "modulo_ref": "rango_apertura",
+        "marcos": [
+          "5min"
+        ],
+        "parametros": {
+          "minutos": 15,
+          "atr_dias": 14
+        },
+        "referencia": "A:7 (estrategia 9)",
+        "registro_verificado": true
+      },
+      {
+        "id": "patron_abcd",
+        "modulo_ref": "patron_abcd",
+        "marcos": [
+          "5min"
+        ],
+        "parametros": {
+          "barras_sosten": 2
+        },
+        "referencia": "A:7 (estrategia 1)",
+        "registro_verificado": true
+      },
+      {
+        "id": "accion_en_juego",
+        "modulo_ref": "accion_en_juego",
+        "marcos": [
+          "5min"
+        ],
+        "parametros": {
+          "brecha_pct": 2,
+          "volumen_relativo": 1,
+          "dias": 20
+        },
+        "referencia": "A:4",
+        "registro_verificado": true
+      },
+      {
+        "id": "confirmacion_volumen",
+        "modulo_ref": "confirmacion_volumen",
+        "marcos": [
+          "5min"
+        ],
+        "parametros": {},
+        "referencia": "A:7 (estrategia 8)",
+        "registro_verificado": true
+      },
+      {
+        "id": "medias_moviles",
+        "modulo_ref": "medias_moviles",
+        "marcos": [
+          "1D"
+        ],
+        "parametros": {
+          "periodos": [
+            20,
+            50
+          ]
+        },
+        "referencia": "A:7 (estrategia 9)",
+        "registro_verificado": true
+      }
+    ]
+  },
+  "nivel_2": {
+    "modulo_mecanico": "aziz",
+    "secuencia": [
+      "vwap",
+      "medias_intradia",
+      "soporte_resistencia",
+      "soporte_resistencia_dia",
+      "cierre_anterior",
+      "rango_apertura",
+      "patron_abcd",
+      "accion_en_juego",
+      "confirmacion_volumen",
+      "medias_moviles",
+      "interpretacion"
+    ],
+    "reglas": [
+      {
+        "id": "E0",
+        "descripcion": "Operar solo acciones en juego: las que abren con un salto de 2 % o más y operan más volumen que el habitual (regla 7).",
+        "origen": "AUTOR",
+        "referencia": "A:4"
+      },
+      {
+        "id": "E1",
+        "descripcion": "ABCD: después de un máximo nuevo (B), comprar cerca del piso del retroceso (C) cuando aguanta; meta B o más; stop debajo de C.",
+        "origen": "AUTOR",
+        "referencia": "A:7"
+      },
+      {
+        "id": "E5",
+        "descripcion": "Media móvil: pasada la apertura, si la acción viene subiendo sobre la media de 9 barras, comprar pegado a esa media; stop debajo de ella, y sube o baja con ella.",
+        "origen": "AUTOR",
+        "referencia": "A:7"
+      },
+      {
+        "id": "E6",
+        "descripcion": "VWAP: con el precio arriba del VWAP y el VWAP actuando de soporte, comprar lo más cerca posible; stop si cierra debajo del VWAP de ese momento.",
+        "origen": "AUTOR",
+        "referencia": "A:7"
+      },
+      {
+        "id": "E7",
+        "descripcion": "Soporte o resistencia: comprar cerca de un soporte cuando el precio frena ahí; vender cerca de la próxima resistencia; stop si cierra debajo.",
+        "origen": "AUTOR",
+        "referencia": "A:7"
+      },
+      {
+        "id": "E8",
+        "descripcion": "De rojo a verde: si cotiza debajo del cierre anterior y sube hacia él con volumen alto, comprar con meta en ese cierre.",
+        "origen": "AUTOR",
+        "referencia": "A:7"
+      },
+      {
+        "id": "E9",
+        "descripcion": "Ruptura de apertura: comprar cuando el precio recién supera el rango de los primeros minutos, si ese rango es menor que lo que se mueve en un día; stop si cierra debajo del VWAP.",
+        "origen": "AUTOR",
+        "referencia": "A:7"
+      },
+      {
+        "id": "N1",
+        "descripcion": "La meta es el próximo nivel importante por encima del precio. Sin meta clara no se compra.",
+        "origen": "ADAPTACION",
+        "referencia": "A:7"
+      },
+      {
+        "id": "N2",
+        "descripcion": "Un nivel es una zona, no un número exacto.",
+        "origen": "AUTOR",
+        "referencia": "A:7"
+      }
+    ],
+    "instrucciones_ollama": [
+      "Aplicar las estrategias de Aziz para operar en el día. Explicar cuál se cumple y en qué nivel; si ninguna se cumple, decirlo. No usar líneas de tendencia inclinadas. No inventar indicadores ni objetivos. No emitir órdenes."
+    ],
+    "salida": [
+      "direccion",
+      "objetivo_precio",
+      "horizonte",
+      "incertidumbre",
+      "fundamentos",
+      "invalidacion",
+      "estado",
+      "intencion",
+      "escenarios",
+      "recorrido_temporal",
+      "momento_objetivo",
+      "referencias_evidencia"
+    ]
+  },
+  "nivel_3": {
+    "modulo_mecanico": "aziz",
+    "secuencia": [
+      "validar_datos",
+      "evaluar_proyeccion",
+      "evaluar_riesgo",
+      "evaluar_posiciones",
+      "decidir",
+      "validar_politica_global",
+      "persistir"
+    ],
+    "reglas": [
+      {
+        "id": "D1",
+        "descripcion": "Comprar solo cuando se cumple una de las estrategias, lo más cerca posible de su nivel.",
+        "origen": "AUTOR",
+        "referencia": "A:7",
+        "accion": "COMPRAR",
+        "condicion_ref": "estrategia_cumplida"
+      },
+      {
+        "id": "D2",
+        "descripcion": "Vender si el precio cierra debajo del stop, aceptando la pérdida.",
+        "origen": "AUTOR",
+        "referencia": "A:7",
+        "accion": "VENDER",
+        "condicion_ref": "stop_alcanzado"
+      },
+      {
+        "id": "D3",
+        "descripcion": "Vender todo antes del cierre: no quedarse con acciones para el día siguiente.",
+        "origen": "AUTOR",
+        "referencia": "A:2",
+        "accion": "VENDER",
+        "condicion_ref": "fin_de_rueda"
+      },
+      {
+        "id": "D4",
+        "descripcion": "Vender la mitad en el primer nivel, subir el stop al precio de entrada y dejar el resto para el nivel siguiente.",
+        "origen": "AUTOR",
+        "referencia": "A:7",
+        "accion": "VENDER",
+        "condicion_ref": "nivel_alcanzado"
+      },
+      {
+        "id": "D6",
+        "descripcion": "En la compra por media móvil no hay meta: se deja correr la suba y se vende cuando pierde la media. En la de rojo a verde se vende todo en la meta.",
+        "origen": "AUTOR",
+        "referencia": "A:7",
+        "accion": "VENDER",
+        "condicion_ref": "pierde_la_media"
+      },
+      {
+        "id": "D5",
+        "descripcion": "Esperar si no se cumple ninguna estrategia.",
+        "origen": "AUTOR",
+        "referencia": "A:7",
+        "accion": "ESPERAR",
+        "condicion_ref": "sin_senal_valida"
+      }
+    ],
+    "instrucciones_ollama": [
+      "Comprar solo si la acción está en juego y el nivel 2 informa una estrategia cumplida. Justificar la decisión con evidencia; no eludir restricciones Python."
+    ],
+    "acciones": [
+      "COMPRAR",
+      "VENDER",
+      "ESPERAR"
+    ],
+    "modalidades": [
+      "INMEDIATA",
+      "PROGRAMADA"
+    ],
+    "gestion_posiciones": [
+      {
+        "id": "G1",
+        "descripcion": "Agregar una sola vez, y solo a una posición que viene ganando. Nunca promediar a la baja.",
+        "origen": "AUTOR",
+        "referencia": "A:7"
+      }
+    ]
+  },
+  "riesgo": {
+    "reglas": [
+      {
+        "id": "R1",
+        "descripcion": "Ganar al menos el doble de lo que se arriesga: 2 a 1 como mínimo (regla 5).",
+        "origen": "AUTOR",
+        "referencia": "A:3"
+      },
+      {
+        "id": "R2",
+        "descripcion": "No entrar nunca sin saber dónde está el stop.",
+        "origen": "AUTOR",
+        "referencia": "A:7"
+      },
+      {
+        "id": "R3",
+        "descripcion": "No arriesgar más del 2 % de la cuenta en una operación.",
+        "origen": "AUTOR",
+        "referencia": "A:3"
+      }
+    ],
+    "parametros": {
+      "riesgo_maximo_por_operacion": null,
+      "exposicion_maxima": null
+    },
+    "politica_global_obligatoria": true
+  },
+  "invalidacion": [
+    {
+      "id": "I1",
+      "descripcion": "Un cierre de 5 minutos debajo del nivel de entrada anula la operación.",
+      "origen": "AUTOR",
+      "referencia": "A:7"
+    }
+  ],
+  "calibracion": {
+    "metricas_proyeccion": [
+      "error_absoluto",
+      "acierto_direccion",
+      "objetivo_alcanzado_en_horizonte"
+    ],
+    "metricas_decision": [
+      "resultado_neto",
+      "drawdown",
+      "ratio_beneficio_riesgo_realizado"
+    ],
+    "comparacion_retrospectiva": true,
+    "control_sobreajuste": [
+      "separar_datos_temporalmente",
+      "registrar_versiones",
+      "evitar_datos_futuros"
+    ]
+  },
+  "validacion": {
+    "pendientes": [
+      "Sin desarrollar: Bull Flag (2) y Reversiones (3 y 4). Necesitan velas con apertura, máximo y mínimo, y en parte gráficos de 1 minuto",
+      "Sin desarrollar: vender en corto. Broker solo compra para después vender",
+      "Acción en juego (regla 7): se exigen el salto de apertura y el volumen. Falta exigir también la noticia que la mueve, cuando el motor mecánico lea el grafo",
+      "Medidas propias a calibrar: ancho de la zona, barras que tiene que aguantar C, días del movimiento habitual y del volumen",
+      "Medir con historia real antes de habilitar"
+    ],
+    "aprobacion_requerida": true
+  }
+}

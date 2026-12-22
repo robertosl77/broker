@@ -1,0 +1,383 @@
+"""Conexión con IOL y jornada con precios reales sin órdenes (decisiones 135 y 136). IOL es ficticio: nunca sale a la red."""
+
+import json
+import re
+from datetime import datetime, timedelta
+
+import pytest
+import sqlalchemy as sa
+
+from backend import central_log, news, settings, store, strategies
+from backend.iol import cliente, conciliacion, cuentas, jornada, mercado, repaso
+from backend.iol.cliente import Cliente, IolError
+from backend.scenario import ASSETS, snapshot
+from backend.store import accounts, market_ticks, sim_cuts, sim_orders, sim_runs, state
+from backend.store import central_log as registro
+
+DIA = "2026-12-22"  # martes
+CLAVE = "clave-ficticia-123"
+
+
+def art(hora, dia=DIA):
+    return datetime.fromisoformat(f"{dia} {hora}").replace(tzinfo=mercado.ZONA)
+
+
+class Respuesta:
+    def __init__(self, data=None, codigo=200):
+        self.status_code, self._data = codigo, data
+
+    def json(self):
+        return {"meta": {}, "data": self._data, "error": None}
+
+
+class IolFicticio:
+    """Contesta como la API de IOL con la curva simulada de Broker. Guarda todo lo que se le pidió."""
+
+    def __init__(self):
+        self.pedidos, self.ahora, self.feriado, self.caido = [], art("10:30:05"), False, None
+        self.operaciones, self.posiciones, self.renueva = [], [], True
+
+    def post(self, url, json=None, **_):
+        self.pedidos.append(("POST", url))
+        if json["grant_type"] == "refresh_token" and not self.renueva:
+            return Respuesta(codigo=401)
+        if json["grant_type"] == "password" and json["password"] != CLAVE:
+            return Respuesta(codigo=401)
+        return Respuesta({"access_token": "t", "refresh_token": "r", "expires_in": 900})
+
+    def get(self, url, params=None, **_):
+        self.pedidos.append(("GET", url))
+        if self.caido:
+            return Respuesta(codigo=self.caido)
+        if url.endswith("/positions"):
+            return Respuesta({"positions": self.posiciones})
+        if url.endswith("/operations"):
+            return Respuesta(self.operaciones)
+        simbolo = re.search(r"market-data/(\w+)/", url).group(1)
+        a = next(x for x in snapshot(self.ahora.strftime("%Y-%m-%d %H:%M"), scripted=False, curva=30)["assets"] if x["symbol"] == simbolo)
+        if url.endswith("/bars"):
+            dias, d = [], self.ahora.date()
+            while len(dias) < len(a["annual"]) - 1:
+                d -= timedelta(days=1)
+                if d.weekday() < 5:
+                    dias.insert(0, d)
+            return Respuesta({"bars": [{"timestamp": int(art("17:00:00", x.isoformat()).timestamp()), "datetime": "", "close": p / 100, "volume": 1_000_000}
+                                       for x, p in zip(dias, a["annual"], strict=False)]})
+        dia = "2026-12-21" if self.feriado else self.ahora.date().isoformat()
+        return Respuesta({"prices": {"current": a["prices"][-1] / 100, "open": a["prices"][0] / 100},
+                          "volume": {"shares": sum(a["volume"]) + 1}, "last_updated": f"{dia}T{self.ahora:%H:%M:%S}-03:00"})
+
+
+@pytest.fixture
+def iol(monkeypatch):
+    falso = IolFicticio()
+    monkeypatch.setattr(cliente.requests, "Session", lambda: falso)
+    cuentas._clientes.clear()
+    return falso
+
+
+@pytest.fixture
+def base(db, monkeypatch, tmp_path):
+    store.initialize(db)
+    monkeypatch.delenv("BROKER_SECRETS_KEY", raising=False)
+    monkeypatch.setattr(news, "KEY_FILE", tmp_path / "llave")
+    monkeypatch.setattr(settings, "values", lambda c, account_id=None, _v=settings.values: {
+        **_v(c, account_id), "nivel2.interprete": "mecanico", "nivel3.proponente": "mecanico"})
+    with db.begin() as c:
+        for cuenta in ("acc1", "acc2"):
+            c.execute(accounts.insert().values(id=cuenta, google_sub=cuenta, email=f"{cuenta}@example.test"))
+            c.execute(state.insert().values(account_id=cuenta, paused=True, revision=0))
+    return db
+
+
+def minuto(iol, db, now, cuentas_=("acc1",)):
+    iol.ahora = now
+    jornada.recolectar(db, now)
+    return [jornada.avanzar(db, x, now) for x in cuentas_]
+
+
+def jornada_hasta(iol, db, hasta, cuentas_=("acc1",), desde="10:30:05", dia=DIA):
+    now, fin, hechos = art(desde, dia), art(hasta, dia), []
+    while now <= fin:
+        hechos += [x for x in minuto(iol, db, now, cuentas_) if x]
+        now += timedelta(minutes=1)
+    return hechos
+
+
+def operacion(n, tipo, cantidad, precio, hora, simbolo="GGAL", dia=DIA):
+    return {"order_id": n, "type": tipo, "status": "completed", "symbol": simbolo, "currency": "ARS", "order_date": f"{dia}T{hora}",
+            "execution_date": f"{dia}T{hora}", "executed": {"qty": cantidad, "price": precio}}
+
+
+def posicion(cantidad, costo, simbolo="GGAL", tipo="Acciones"):
+    return {"instrument": {"symbol": simbolo, "name": "Empresa", "type": tipo, "currency": "ARS"}, "quantity": cantidad,
+            "cost_basis": {"average_entry_price": costo}}
+
+
+# --- cliente: solo lectura ---------------------------------------------------------------------------
+def test_el_cliente_no_puede_enviar_ordenes(iol):
+    c = Cliente("usuario", CLAVE)
+    for ruta in ("/broker/orders", "/broker/accounts/AR/positions/../../orders", "/broker/market-data/GGAL/quote/x", "/auth/token"):
+        with pytest.raises(PermissionError):
+            c._get(ruta)
+    assert iol.pedidos == []  # se rechaza antes de salir a la red
+    publicos = {n for n in vars(Cliente) if not n.startswith("_")}
+    assert publicos == {"cotizacion", "historia", "tenencias", "operaciones"}
+
+
+def test_errores_claros_y_sin_la_clave(iol):
+    with pytest.raises(IolError) as e:
+        Cliente("usuario", "otra-clave").tenencias()
+    assert e.value.codigo == "CREDENCIALES" and "otra-clave" not in str(e.value)
+    c = Cliente("usuario", CLAVE)
+    for codigo, esperado in ((429, "LIMITE"), (403, "SIN_PERMISO"), (500, "RED")):
+        iol.caido = codigo
+        with pytest.raises(IolError) as e:
+            c.tenencias()
+        assert e.value.codigo == esperado
+    assert CLAVE not in repr(vars(e.value))
+
+
+def test_vencido_el_token_vuelve_a_entrar_con_la_clave(iol):
+    c = Cliente("usuario", CLAVE)
+    c.tenencias()
+    c._vence, iol.renueva = 0, False
+    assert c.tenencias() == [] and [m for m, _ in iol.pedidos].count("POST") == 3  # entrada, renovación rechazada, entrada
+
+
+# --- conexión por cuenta -----------------------------------------------------------------------------
+def test_cada_cuenta_guarda_su_conexion_cifrada(base, iol):
+    with pytest.raises(IolError):
+        cuentas.conectar(base, "acc1", "usuario", "mala", art("10:00:00"))
+    with base.connect() as c:
+        assert cuentas.publico(c, "acc1")["connected"] is False  # lo que IOL rechaza no se guarda
+    cuentas.conectar(base, "acc1", "usuario", CLAVE, art("10:00:00"))
+    with base.connect() as c:
+        guardado = cuentas.fila(c, "acc1")
+        assert CLAVE not in guardado["secret"] and "usuario" not in guardado["secret"]
+        assert CLAVE not in json.dumps(cuentas.publico(c, "acc1")) and cuentas.publico(c, "acc2")["connected"] is False
+    cuentas.desconectar(base, "acc1")
+    with base.connect() as c:
+        assert cuentas.fila(c, "acc1")["secret"] == "" and cuentas.publico(c, "acc1")["positions"] == []
+
+
+def elegir(db, estrategia):
+    strategies.activate(db, "acc1", estrategia, lambda *_: True)
+
+
+def test_dos_cuentas_con_la_misma_de_iol_y_una_sola_estrategia(base, iol):
+    elegir(base, "aziz")
+    for cuenta in ("acc1", "acc2"):
+        cuentas.conectar(base, cuenta, "usuario", CLAVE, art("10:00:00"))
+    hechos = jornada_hasta(iol, base, "10:52:05", ("acc1", "acc2"))
+    assert hechos == [f"{DIA} {h}" for h in ("10:30", "10:30", "10:40", "10:40", "10:50", "10:50")]
+    with base.connect() as c:
+        usadas = {r.account_id: r.data["strategy"] for r in c.execute(sa.select(sim_runs.c.account_id, sim_cuts.c.data)
+                  .join(sim_cuts, sim_cuts.c.run_id == sim_runs.c.id))}
+        # los precios son del mercado: una sola copia para las dos cuentas
+        assert c.scalar(sa.select(sa.func.count()).select_from(market_ticks)) == 23 * len(ASSETS)
+    assert usadas == {"acc1": "aziz", "acc2": "aziz"}
+
+
+def test_la_estrategia_que_una_cuenta_habia_elegido_aparte_ya_no_rige(base, iol):
+    """Bases con la columna de las decisiones 135 y 137: queda guardada, pero nadie la lee."""
+    cuentas.conectar(base, "acc1", "usuario", CLAVE, art("10:00:00"))
+    with base.begin() as c:
+        c.execute(sa.text("ALTER TABLE broker_iol_accounts ADD COLUMN strategy_id VARCHAR(64)"))
+        c.execute(sa.text("UPDATE broker_iol_accounts SET strategy_id = 'aziz'"))
+    assert jornada_hasta(iol, base, "10:31:05") == [f"{DIA} 10:30"]
+    with base.connect() as c:
+        assert c.scalar(sa.select(sim_cuts.c.data))["strategy"] == "murphy"
+
+
+# --- precios -----------------------------------------------------------------------------------------
+def test_barras_reales_con_faltantes(base):
+    with base.begin() as c:
+        for hora, precio, volumen in (("10:31:10", 100, 10), ("10:34:50", 101, 30), ("10:35:30", 102, 35), ("10:46:00", 105, 90)):
+            c.execute(market_ticks.insert().values(symbol="GGAL", day=DIA, second=mercado.segundo(art(hora)), price=precio, volume=volumen, open_price=99))
+        precios, volumen, faltan, al_dia = mercado.barras(c, "GGAL", f"{DIA} 10:50")
+    # 10:30 sin muestra a tiempo → la apertura que informa IOL; 10:40 y 10:50 sin dato: se arrastra, sin volumen
+    assert precios == [99, 102, 102, 105, 105] and volumen == [0, 35, 0, 55, 0] and faltan == [2, 4] and not al_dia
+    with base.connect() as c:  # un corte anterior no ve lo que vino después
+        assert mercado.barras(c, "GGAL", f"{DIA} 10:35")[0] == [99, 102]
+
+
+def test_historia_dudosa_se_recorta():
+    barras = [{"datetime": f"2026-12-{d} 17:00:00", "close": p, "volume": 1} for d, p in ((14, 300), (15, 310), (16, 31), (17, 32), (22, 33))]
+    serie, desde = mercado.cierres(barras, art("12:00:00").date())
+    assert [x[1] for x in serie] == [3100, 3200] and desde == "2026-12-16"  # posible split; hoy no entra
+
+
+def test_feriado_no_analiza_nada(base, iol):
+    cuentas.conectar(base, "acc1", "usuario", CLAVE, art("10:00:00"))
+    iol.feriado = True
+    assert jornada_hasta(iol, base, "10:55:05") == []
+    with base.connect() as c:
+        assert jornada.estado(c, "acc1", art("10:55:05"))["phase"] == "warning"
+
+
+def test_iol_caido_omite_el_corte_y_lo_registra_una_vez(base, iol):
+    cuentas.conectar(base, "acc1", "usuario", CLAVE, art("10:00:00"))
+    assert jornada_hasta(iol, base, "10:33:05") == [f"{DIA} 10:30"]
+    iol.caido = 500
+    assert jornada_hasta(iol, base, "10:45:05", desde="10:34:05") == []
+    with base.connect() as c:
+        filas = central_log.query(c, "acc1", code="IOL_SIN_DATOS")
+        assert len(filas) == 1 and filas[0]["severity"] == "CRITICA"
+        assert jornada.estado(c, "acc1", art("10:45:05"))["phase"] == "error"
+    iol.caido = None
+    assert jornada_hasta(iol, base, "10:52:05", desde="10:46:05") == [f"{DIA} 10:50"]
+
+
+# --- jornada completa --------------------------------------------------------------------------------
+def test_jornada_completa_sin_enviar_nada_y_repaso(base, iol):
+    cuentas.conectar(base, "acc1", "usuario", CLAVE, art("10:00:00"))
+    elegir(base, "aziz")
+    hechos = jornada_hasta(iol, base, "18:06:05")
+    assert len(hechos) == 46 and hechos[-1] == f"{DIA} 18:00"
+    with base.connect() as c:
+        run = jornada.rueda(c, "acc1")
+        cierre = c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.stamp == f"{DIA} 18:00"))
+        ordenes = c.execute(sa.select(sim_orders)).mappings().all()
+        assert set(c.scalars(sa.select(registro.c.mode).distinct())) == {"real"}
+        assert run["source"] == "iol" and all(o["run_id"] == run["id"] for o in ordenes)
+    assert cierre["projectionSummary"] and not [o for o in ordenes if o["state"] in ("PENDIENTE", "PARCIAL")]
+    # a IOL solo le llegaron el acceso y consultas
+    assert {u.rsplit("/", 1)[1] for m, u in iol.pedidos if m == "POST"} == {"token"}
+    assert all(any(p.fullmatch(u.removeprefix(cliente.BASE)) for p in cliente.PERMITIDAS) for m, u in iol.pedidos if m == "GET")
+
+    assert repaso.pendientes(base, art("18:04:00")) is None  # todavía no
+    assert repaso.pendientes(base, art("18:06:05")) == DIA and repaso.pendientes(base, art("18:07:05")) is None
+    with base.connect() as c:
+        r, vivo = repaso.leer(c, DIA), repaso.en_vivo(c, run, DIA)
+        datos = repaso.archivo(c, "acc1", run, DIA)
+    assert {f["estrategia"] for f in r["estrategias"]} == set(cuentas.elegibles()) and r["faltantes"] == {}
+    aziz = next(f for f in r["estrategias"] if f["estrategia"] == "aziz")
+    assert {k: vivo[k] for k in aziz} == aziz  # misma estrategia, mismo motor y mismos precios: mismo resultado
+    assert aziz["proyecciones"] and aziz["error_sin_cambio_pct"] is not None
+    texto = json.dumps(datos)
+    assert not any(x in texto for x in ("holdings", "saldo", "available", "example.test", CLAVE)) and datos["comparacion"] == r
+
+
+def test_sigue_al_dia_siguiente_y_vence_lo_que_quedo(base, iol):
+    cuentas.conectar(base, "acc1", "usuario", CLAVE, art("10:00:00"))
+    jornada_hasta(iol, base, "10:41:05")
+    with base.begin() as c:
+        run = jornada.rueda(c, "acc1")
+        c.execute(sim_orders.insert().values(run_id=run["id"], account_id="acc1", symbol="GGAL", side="COMPRA", kind="PROGRAMADA", limit_price=1,
+                  qty=1, filled_qty=0, reserved=1, state="PENDIENTE", created_stamp=f"{DIA} 10:40", created_index=2, processed_index=2))
+    assert jornada_hasta(iol, base, "10:31:05", dia="2026-12-23") == ["2026-12-23 10:30"]
+    with base.connect() as c:
+        assert c.scalars(sa.select(sim_orders.c.state).where(sim_orders.c.limit_price == 1)).all() == ["VENCIDA"]
+        assert jornada.rueda(c, "acc1")["id"] == run["id"]
+        assert jornada.estado(c, "acc1", art("10:32:00", "2026-12-23"))["stamps"] == ["2026-12-23 10:30"]
+
+
+def test_en_pausa_no_analiza_pero_guarda_precios(base, iol):
+    cuentas.conectar(base, "acc1", "usuario", CLAVE, art("10:00:00"))
+    cuentas.pausar(base, "acc1", True)
+    assert jornada_hasta(iol, base, "10:45:05") == []
+    with base.connect() as c:
+        assert mercado.hay_rueda(c, DIA)
+
+
+# --- sincronización (I-027, I-028) -------------------------------------------------------------------
+CONFIG = {"nivel3.comision_compra_pct": 0, "nivel3.comision_venta_pct": 0}
+
+
+def lotes(ops, cantidad, costo=100):
+    p = conciliacion.conciliar(ops, [posicion(cantidad, costo)], CONFIG)["positions"][0]
+    return p["state"], [(x["id"], x["cantidad"], x["costo"]) for x in p["lots"]]
+
+
+def test_cada_compra_a_mano_es_un_lote_y_no_se_duplica():
+    ops = [operacion(1, "Compra", 2, 100, "11:00:00"), operacion(2, "Compra", 1, 90, "12:00:00")]
+    assert lotes(ops + ops, 3) == ("OK", [("IOL-1", 2, 20000), ("IOL-2", 1, 9000)])
+    sin_ejecutar = {**operacion(3, "Compra", 0, 80, "12:30:00"), "status": "cancelled"}
+    assert lotes([*ops, sin_ejecutar], 3)[1] == lotes(ops, 3)[1]
+
+
+def test_la_venta_a_mano_sale_del_lote_que_menos_gana_sin_perder():
+    ops = [operacion(1, "Compra", 1, 80, "11:00:00"), operacion(2, "Compra", 1, 95, "11:10:00"), operacion(3, "Compra", 1, 120, "11:20:00")]
+    assert [x[0] for x in lotes([*ops, operacion(4, "Venta", 1, 100, "12:00:00")], 2)[1]] == ["IOL-1", "IOL-3"]
+    # si todos pierden, el que menos pierde; si empatan, el más antiguo
+    assert [x[0] for x in lotes([*ops, operacion(4, "Venta", 1, 70, "12:00:00")], 2)[1]] == ["IOL-2", "IOL-3"]
+    iguales = [operacion(1, "Compra", 1, 80, "11:00:00"), operacion(2, "Compra", 1, 80, "11:10:00")]
+    assert [x[0] for x in lotes([*iguales, operacion(4, "Venta", 1, 70, "12:00:00")], 1)[1]] == ["IOL-2"]
+
+
+def test_posicion_previa_y_diferencia_sin_explicar():
+    ops = [operacion(1, "Compra", 1, 100, "11:00:00")]
+    assert lotes(ops, 5, costo=50) == ("OK", [("IOL-PREVIO-GGAL", 4, 20000), ("IOL-1", 1, 10000)])
+    assert lotes(ops, 5, costo=None) == ("SIN_CONCILIAR", [])
+    assert lotes([operacion(1, "Compra", 3, 100, "11:00:00")], 2) == ("SIN_CONCILIAR", [])  # IOL tiene menos: no se adivina
+    assert conciliacion.conciliar([], [posicion(10, 1, "BONO", "Títulos públicos")], CONFIG) == {"positions": []}
+
+
+def test_lo_comprado_a_mano_aparece_en_el_corte_siguiente_sin_mezclarse(base, iol):
+    cuentas.conectar(base, "acc1", "usuario", CLAVE, art("10:00:00"))
+    jornada_hasta(iol, base, "10:42:05")
+    iol.operaciones, iol.posiciones = [operacion(7, "Compra", 3, 100, "10:45:00")], [posicion(3, 100)]
+    assert jornada_hasta(iol, base, "10:52:05", desde="10:43:05") == [f"{DIA} 10:50"]
+    with base.connect() as c:
+        cortes = dict(c.execute(sa.select(sim_cuts.c.stamp, sim_cuts.c.data)).all())
+        assert c.scalar(sa.select(sa.func.count()).select_from(sim_orders).where(sim_orders.c.side == "VENTA")) == 0
+    assert cortes[f"{DIA} 10:40"]["holdings"] == []
+    h = cortes[f"{DIA} 10:50"]["holdings"][0]
+    assert h["symbol"] == "GGAL" and h["qty"] == 3 and h["lots"][0]["origen"] == "MANUAL" and h["opinion"]["accion"] in ("VENDER", "ESPERAR")
+    assert all(not a["lots"] for a in cortes[f"{DIA} 10:50"]["assets"] if a["symbol"] == "GGAL")  # los simulados van aparte
+
+
+def test_con_ia_todo_se_consulta_antes_de_bloquear_la_base(base, iol, monkeypatch):
+    """Las propuestas para los lotes de IOL también se preparan afuera: Ollama tarda y la base no puede esperar."""
+    from backend.nivel2 import proyector, python
+    from backend.nivel3 import proponente, proponente_python
+    dentro, llamadas = [], []
+    monkeypatch.setitem(proyector.INTERPRETES, "ollama", (lambda *a, **k: (llamadas.append(bool(dentro)), python.interpretar(*a, **k))[1], "x"))
+    monkeypatch.setitem(proponente.PROPONENTES, "ollama", (lambda e: (llamadas.append(bool(dentro)), proponente_python.proponer(e))[1], "x"))
+    previo = settings.values
+    monkeypatch.setattr(settings, "values", lambda c, a=None: {**previo(c, a), "nivel2.interprete": "ollama", "nivel3.proponente": "ollama"})
+    original = jornada.simulation.store_cut
+    monkeypatch.setattr(jornada.simulation, "store_cut", lambda *a, **k: (dentro.append(1), original(*a, **k))[1])
+    iol.operaciones, iol.posiciones = [operacion(7, "Compra", 3, 100, "10:20:00")], [posicion(3, 100)]
+    cuentas.conectar(base, "acc1", "usuario", CLAVE, art("10:00:00"))
+    for h in ("10:30:05", "10:35:05", "10:40:05"):
+        iol.ahora = art(h)
+        jornada.recolectar(base, art(h))
+    assert jornada.avanzar(base, "acc1", art("10:41:10")) == f"{DIA} 10:40"
+    assert llamadas and not any(llamadas)
+    with base.connect() as c:
+        vista = c.scalar(sa.select(sim_cuts.c.data))
+    assert vista["holdings"][0]["opinion"] and any("noticias" in a for a in vista["alerts"])
+
+
+# --- API ---------------------------------------------------------------------------------------------
+def test_api_por_cuenta(api, db, iol, monkeypatch, tmp_path):
+    from test_broker import login
+    monkeypatch.delenv("BROKER_SECRETS_KEY", raising=False)
+    monkeypatch.setattr(news, "KEY_FILE", tmp_path / "llave")
+    login(api)
+    assert api.get("/api/status").json()["real"]["connected"] is False
+    assert api.post("/api/iol/pause", json={"paused": True}).status_code == 409
+    mala = api.post("/api/iol/connect", json={"user": "usuario", "password": "mala"})
+    assert mala.status_code == 400 and "mala" not in mala.text
+    r = api.post("/api/iol/connect", json={"user": "usuario", "password": CLAVE})
+    assert r.status_code == 200 and r.json()["connected"] and CLAVE not in r.text and r.json()["user"] == "usuario"
+    assert api.get("/api/iol/export").status_code == 404
+    cuenta = api.headers["X-Broker-Account"]
+    jornada_hasta(iol, db, "10:31:05", (cuenta,))
+    real = api.get("/api/status").json()["real"]
+    assert real["stamps"] == [f"{DIA} 10:30"] and real["strategy"] == "murphy"
+    corte = api.get("/api/cut", params={"stamp": real["stamps"][0], "runId": real["runId"]}).json()
+    assert corte["strategy"] == "murphy" and corte["holdings"] == [] and len(corte["assets"]) == 5
+    assert api.get("/api/iol/review").json()["live"]["cortes"] == 1 and "broker-jornada-" in api.get("/api/iol/export").headers["content-disposition"]
+    api.headers["X-Broker-Account"] = "otra"
+    assert api.get("/api/iol").status_code == 409
+
+
+def test_una_base_vieja_se_actualiza(db):
+    with db.begin() as c:
+        c.execute(sa.text("ALTER TABLE broker_sim_runs DROP COLUMN source"))
+    store.initialize(db)
+    with db.connect() as c:
+        assert "source" in {x["name"] for x in sa.inspect(c).get_columns("broker_sim_runs")}

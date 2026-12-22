@@ -19,7 +19,7 @@ import sqlalchemy as sa
 
 from .. import central_log as log
 from ..simulation_inputs import indice_barra
-from ..store import sim_fills, sim_lots, sim_orders, sim_replacements
+from ..store import sim_fills, sim_lots, sim_orders, sim_replacements, sim_runs
 
 PENDIENTES = ("PENDIENTE", "PARCIAL")
 
@@ -62,9 +62,21 @@ def cartera(c, run_id, symbol, config, mercado_abierto):
         if libres > 0:
             lotes.append({"id": lot["id"], "cantidad": libres,
                           "costo": round(lot["cost_remaining"] * libres / lot["qty_remaining"]),
-                          "abierto": lot["opened_stamp"]})  # para el costo de venta intradiaria (decisión 102)
+                          "abierto": lot["opened_stamp"],  # para el costo de venta intradiaria (decisión 102)
+                          **_salida(c, lot)})
     return {"saldo_disponible": disponible, "lotes": lotes, "mercado_abierto": mercado_abierto,
             "ordenes_pendientes": [_pendiente(c, o) for o in pendientes(c, run_id, symbol)]}
+
+
+def _salida(c, lot):
+    """Lo que hace falta para las ventas obligadas y para vender por mitades (decisión 127). Vacío si se compró sin stop
+    guardado: las demás estrategias ven el lote como siempre."""
+    if lot["stop_price"] is None:
+        return {}
+    compras = c.execute(sa.select(sim_fills.c.price, sim_fills.c.qty).where(sim_fills.c.order_id == lot["order_id"])).all()
+    return {"stop": lot["stop_price"], "comprada": lot["qty"], "restante": lot["qty_remaining"],
+            "meta": lot["target_price"], "jugada": lot["play"],
+            "entrada": round(sum(p * q for p, q in compras) / sum(q for _, q in compras))}
 
 
 def _pendiente(c, o):
@@ -78,7 +90,7 @@ def _pendiente(c, o):
         if lot and lot["qty_remaining"] > 0:
             cant = min(restante, lot["qty_remaining"])
             fila["lote"] = {"id": lot["id"], "cantidad": cant, "abierto": lot["opened_stamp"],
-                            "costo": round(lot["cost_remaining"] * cant / lot["qty_remaining"])}
+                            "costo": round(lot["cost_remaining"] * cant / lot["qty_remaining"]), **_salida(c, lot)}
     return fila
 
 
@@ -108,7 +120,8 @@ def enviar(c, account_id, run_id, orden, config):
         run_id=run_id, account_id=account_id, symbol=orden["symbol"], side=orden["side"], kind=orden["kind"],
         limit_price=orden["limit_price"] if orden["kind"] == "PROGRAMADA" else None, qty=orden["qty"],
         filled_qty=0, reserved=reservado, state="PENDIENTE", lot_id=orden.get("lot_id"),
-        decision_id=orden.get("decision_id"), created_stamp=orden["stamp"], created_index=idx, processed_index=idx))
+        decision_id=orden.get("decision_id"), stop_price=orden.get("stop"),
+        target_price=orden.get("meta"), play=orden.get("jugada"), created_stamp=orden["stamp"], created_index=idx, processed_index=idx))
     nueva = result.inserted_primary_key[0]
     if orden.get("reemplaza"):
         c.execute(sim_replacements.insert().values(run_id=run_id, order_id=nueva, replaces_id=orden["reemplaza"],
@@ -117,7 +130,9 @@ def enviar(c, account_id, run_id, orden, config):
 
 
 def _evento(c, account_id, order, stamp, kind, result, reason, detail):
-    log.record(c, account_id, day=stamp[:10], mode="simulacion", level="T", component="intermediario_simulado",
+    # con precios de IOL (decisión 135) la orden también es simulada: el modo dice de dónde salen los precios
+    origen = c.scalar(sa.select(sim_runs.c.source).where(sim_runs.c.id == order["run_id"]))
+    log.record(c, account_id, day=stamp[:10], mode="real" if origen == "iol" else "simulacion", level="T", component="intermediario_simulado",
                cut=f"{stamp[:10]}T{stamp[11:16]}:00-03:00", symbol=order["symbol"], kind=kind, result=result,
                reason=reason, origin_id=order["decision_id"], detail=detail)
 
@@ -126,6 +141,8 @@ def procesar(c, account_id, run_id, stamp, asset_prices, config):
     """Ejecuta lo que el mercado permitió desde el último corte. asset_prices: {symbol: (precios, volúmenes)}."""
     hasta = indice_barra(stamp)
     for order in pendientes(c, run_id):
+        if order["symbol"] not in asset_prices:
+            continue  # sin datos de esa empresa en este corte (decisión 135)
         precios, volumenes = asset_prices[order["symbol"]]
         restante = order["qty"] - order["filled_qty"]
         for i in range(order["processed_index"] + 1, min(hasta, len(precios) - 1) + 1):
@@ -175,7 +192,8 @@ def _ejecutar(c, account_id, run_id, order, stamp, bar, cantidad, precio, config
         if lot_id is None:  # una orden de compra con ejecución confirmada = un lote
             lot_id = c.execute(sim_lots.insert().values(
                 run_id=run_id, symbol=order["symbol"], qty=cantidad, qty_remaining=cantidad, cost_remaining=costo,
-                state="ABIERTO", order_id=order["id"], opened_stamp=stamp)).inserted_primary_key[0]
+                state="ABIERTO", order_id=order["id"], opened_stamp=stamp, stop_price=order["stop_price"],
+                target_price=order["target_price"], play=order["play"])).inserted_primary_key[0]
         else:
             c.execute(sim_lots.update().where(sim_lots.c.id == lot_id).values(
                 qty=sim_lots.c.qty + cantidad, qty_remaining=sim_lots.c.qty_remaining + cantidad,

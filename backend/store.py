@@ -61,6 +61,17 @@ sim_runs = sa.Table(
     sa.Column("account_id", sa.ForeignKey(accounts.c.id), nullable=False, index=True),
     sa.Column("real_anchor", sa.BigInteger, nullable=False),
     sa.Column("virtual_anchor", sa.BigInteger, nullable=False),
+    # decisión 122: velocidad del reloj simulado (1 = tiempo real; 10 = un corte de 10 minutos por minuto)
+    sa.Column("speed", sa.Integer, nullable=False, server_default="1"),
+    # decisión 126: número de la curva simulada (0 = la que depende solo de la fecha)
+    sa.Column("curve", sa.Integer, nullable=False, server_default="0"),
+    # decisión 131: la simulación sigue día tras día. Primer día simulado, momento real en que se inició y, si está en pausa,
+    # la hora simulada en que quedó detenida
+    sa.Column("first_day", sa.String(10)),
+    sa.Column("started_at", sa.BigInteger),
+    sa.Column("paused_at", sa.BigInteger),
+    # decisión 135: de dónde salen los precios. «simulado»: curva inventada; «iol»: precios reales con órdenes simuladas
+    sa.Column("source", sa.String(12), nullable=False, server_default="simulado"),
 )
 sim_active = sa.Table(
     "broker_sim_active",
@@ -85,6 +96,50 @@ sim_events = sa.Table(
     sa.Column("actual", sa.String(5), nullable=False),
     sa.Column("status", sa.String(12), nullable=False),
     sa.Column("detail", sa.String(255), nullable=False),
+)
+
+
+# Conexión de cada cuenta con SU cuenta de IOL (decisión 135). Usuario y clave cifrados; solo lectura.
+iol_accounts = sa.Table(
+    "broker_iol_accounts",
+    meta,
+    sa.Column("account_id", sa.ForeignKey(accounts.c.id), primary_key=True),
+    sa.Column("secret", sa.Text, nullable=False),
+    sa.Column("paused", sa.Boolean, nullable=False),
+    sa.Column("run_id", sa.ForeignKey(sim_runs.c.id)),  # la rueda con precios reales en curso
+    sa.Column("status", sa.String(16), nullable=False),  # ok, sin_probar o el código del error
+    sa.Column("detail", sa.String(255), nullable=False),
+    sa.Column("synced_at", sa.BigInteger),
+    sa.Column("portfolio", sa.JSON().with_variant(JSONB, "postgresql")),  # tenencias de IOL conciliadas en lotes
+    sa.Column("revision", sa.Integer, nullable=False),  # cambia con la conexión: descarta sesiones viejas
+)
+# Precios de IOL. Son del mercado, no de una cuenta: una sola copia sirve a todas. Importes en centavos.
+market_ticks = sa.Table(
+    "broker_market_ticks",
+    meta,
+    sa.Column("symbol", sa.String(16), primary_key=True),
+    sa.Column("day", sa.String(10), primary_key=True),
+    sa.Column("second", sa.Integer, primary_key=True),  # segundos desde las 00:00 ART
+    sa.Column("price", sa.Integer, nullable=False),
+    sa.Column("volume", sa.BigInteger, nullable=False),  # acumulado del día
+    sa.Column("open_price", sa.Integer),
+)
+market_daily = sa.Table(
+    "broker_market_daily",
+    meta,
+    sa.Column("symbol", sa.String(16), primary_key=True),
+    sa.Column("day", sa.String(10), primary_key=True),
+    sa.Column("close", sa.Integer, nullable=False),
+    sa.Column("volume", sa.BigInteger, nullable=False),
+    sa.Column("fetched", sa.String(10), nullable=False),  # día en que se pidió a IOL
+)
+# Comparación de cierre: una jornada real recorrida por cada estrategia (calibración)
+market_reviews = sa.Table(
+    "broker_market_reviews",
+    meta,
+    sa.Column("day", sa.String(10), primary_key=True),
+    sa.Column("created_at", sa.BigInteger, nullable=False),
+    sa.Column("data", sa.JSON().with_variant(JSONB, "postgresql"), nullable=False),
 )
 
 
@@ -144,6 +199,22 @@ def initialize(db):
     # Las tablas antiguas no se borran ni se exponen a otras cuentas.
     meta.create_all(db)
     with transaction(db) as c:
+        # bases creadas antes de las decisiones 122 y 126: se agregan las columnas sin tocar las ruedas guardadas
+        columnas = {col["name"] for col in sa.inspect(c).get_columns("broker_sim_runs")}
+        for columna, inicial in (("speed", 1), ("curve", 0)):
+            if columna not in columnas:
+                c.execute(sa.text(f"ALTER TABLE broker_sim_runs ADD COLUMN {columna} INTEGER NOT NULL DEFAULT {inicial}"))
+        # bases creadas antes de las decisiones 127 y 133: stop, meta y jugada de cada compra, y plazo de cada vigencia
+        for tabla, columna, tipo in (("broker_sim_orders", "stop_price", "INTEGER"), ("broker_sim_lots", "stop_price", "INTEGER"),
+                                     ("broker_sim_orders", "target_price", "INTEGER"), ("broker_sim_lots", "target_price", "INTEGER"),
+                                     ("broker_sim_orders", "play", "VARCHAR(8)"), ("broker_sim_lots", "play", "VARCHAR(8)"),
+                                     ("broker_strategy_terms", "horizon", "VARCHAR(16) NOT NULL DEFAULT 'INTRADIA'")):
+            if columna not in {col["name"] for col in sa.inspect(c).get_columns(tabla)}:
+                c.execute(sa.text(f"ALTER TABLE {tabla} ADD COLUMN {columna} {tipo}"))
+        for columna, tipo in (("first_day", "VARCHAR(10)"), ("started_at", "BIGINT"), ("paused_at", "BIGINT"),  # decisión 131
+                              ("source", "VARCHAR(12) NOT NULL DEFAULT 'simulado'")):  # decisión 135
+            if columna not in columnas:
+                c.execute(sa.text(f"ALTER TABLE broker_sim_runs ADD COLUMN {columna} {tipo}"))
         insert = sqlite_insert if c.dialect.name == "sqlite" else pg_insert
         c.execute(
             insert(news_platform)
@@ -349,6 +420,9 @@ sim_orders = sa.Table(
     sa.Column("created_stamp", sa.String(16), nullable=False),
     sa.Column("created_index", sa.Integer, nullable=False),
     sa.Column("processed_index", sa.Integer, nullable=False),
+    sa.Column("stop_price", sa.Integer, nullable=True),  # decisión 127: solo estrategias que venden en el stop
+    sa.Column("target_price", sa.Integer, nullable=True),  # decisión 133: meta fijada al comprar
+    sa.Column("play", sa.String(8), nullable=True),  # decisión 133: con qué estrategia de Aziz se compró (E1, E5…)
 )
 sim_lots = sa.Table(
     "broker_sim_lots",
@@ -362,6 +436,9 @@ sim_lots = sa.Table(
     sa.Column("state", sa.String(20), nullable=False),
     sa.Column("order_id", sa.Integer, nullable=False),
     sa.Column("opened_stamp", sa.String(16), nullable=False),
+    sa.Column("stop_price", sa.Integer, nullable=True),
+    sa.Column("target_price", sa.Integer, nullable=True),
+    sa.Column("play", sa.String(8), nullable=True),
 )
 sim_fills = sa.Table(
     "broker_sim_fills",
@@ -409,6 +486,7 @@ strategy_terms = sa.Table(
     sa.Column("id", sa.Integer, primary_key=True),
     sa.Column("strategy_id", sa.String(64), nullable=False),
     sa.Column("version", sa.String(32), nullable=True),
+    sa.Column("horizon", sa.String(16), nullable=False, server_default="INTRADIA"),  # decisión 127
     sa.Column("start_at", sa.BigInteger, nullable=False),
     sa.Column("end_at", sa.BigInteger, nullable=True),
     sa.Column("changed_by", sa.ForeignKey(accounts.c.id), nullable=False),

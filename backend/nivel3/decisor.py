@@ -10,9 +10,9 @@ decisión 106): MANTENER, MODIFICAR (cancelación + orden nueva por el remanente
 antes de cancelar) o CANCELAR."""
 
 from .. import central_log as log
-from ..nivel2.proyector import PRECALCULADAS, proyectar
+from ..nivel2.proyector import PRECALCULADAS, calcular, proyectar
 from ..strategies import label
-from . import controles, noticias
+from . import controles, noticias, salidas
 from .proponente import PROPONENTES, salida_prevista
 from .proponente import principal as escenario_principal
 
@@ -86,6 +86,20 @@ def decidir(c, account_id, *, intencion, instrumento, corte, datos, cartera, est
         base.update(estado="NO_EVALUABLE", motivo="El horizonte intradiario no está habilitado para operar.",
                     vetos=[{"codigo": "HORIZONTE_NO_HABILITADO", "motivo": "Habilitarlo en la aplicación."}])
         return cerrar(base)
+    ultimo = (datos.get("ultimo") or {}).get("precio")
+    if intencion == "VENTA":  # decisión 127: el stop y el fin de la rueda no esperan una proyección
+        forzada = salidas.obligada(estrategia, [revision["lote"]] if revision and revision.get("lote") else
+                                   [] if revision else cartera["lotes"], ultimo, corte, datos, config)
+        if forzada and revision and revision["tipo"] == "INMEDIATA":
+            forzada = {**forzada, "accion": "MANTENER", "motivo": "Se mantiene la venta inmediata: ya está en camino."}
+        if forzada:
+            base["propuesta_original"] = forzada
+            if revision:
+                forzada["accion"] = "MANTENER" if forzada["accion"] == "MANTENER" else "MODIFICAR"
+                return _revisar(c, account_id, base, forzada, revision, None, cartera, estrategia, config, corte, ultimo,
+                                intermediario, run_id, day, mode, ident, ver, simbolo, cerrar)
+            return _controlar_y_enviar(c, account_id, base, forzada, None, cartera, estrategia, config, corte, ultimo,
+                                       intermediario, run_id, day, mode, ident, ver, simbolo, cerrar)
     solicitud = {"intencion": intencion, "horizonte": "INTRADIA", "corte": corte,
                  "instrumento": instrumento, "datos": datos, "estrategia": estrategia}
     if usa_noticias(config):  # decisión 100: el nivel 3 reúne el subgrafo y el nivel 2 lo interpreta
@@ -100,7 +114,11 @@ def decidir(c, account_id, *, intencion, instrumento, corte, datos, cartera, est
                           "momento": principal.get("momento_objetivo") if principal else None,
                           "incertidumbre": principal.get("incertidumbre") if principal else None,
                           "fundamentos": (principal.get("fundamentos") or [])[:3] if principal else [],
-                          "noticias": solicitud.get("noticias_ref")}
+                          "noticias": solicitud.get("noticias_ref"),
+                          # decisión 121: recorrido previsto, para dibujar la hora siguiente y compararla con la realidad
+                          "recorrido": principal.get("recorrido_temporal") if principal else None,
+                          "interprete_nombre": (proy.get("interprete") or {}).get("nombre"),
+                          "motivos": (principal.get("fundamentos") or [])[:6] if principal else []}
     if proy["estado"] == "ERROR":
         base.update(estado="INTERRUMPIDA", motivo="Falló el nivel 2: " + (proy["motivo"] or ""),
                     incidencia_id=proy.get("incidencia_id"))
@@ -108,7 +126,6 @@ def decidir(c, account_id, *, intencion, instrumento, corte, datos, cartera, est
     if proy["estado"] == "INDETERMINADO":
         base.update(estado="NO_EVALUABLE", motivo="El nivel 2 no pudo proyectar: " + (proy["motivo"] or "evidencia insuficiente."))
         return cerrar(base, proy)
-    ultimo = (datos.get("ultimo") or {}).get("precio")
     rid = revision["id"] if revision else None
     previa = (PRECALCULADAS.get() or {}).get(clave(simbolo, intencion, corte, rid)) if not proponente else None
     if previa and previa[0] == firma(cartera, revision):
@@ -135,18 +152,36 @@ def decidir(c, account_id, *, intencion, instrumento, corte, datos, cartera, est
     if revision:
         return _revisar(c, account_id, base, propuesta, revision, salida, cartera, estrategia, config, corte, ultimo,
                         intermediario, run_id, day, mode, ident, ver, simbolo, lambda d: cerrar(d, proy))
+    if propuesta["accion"] == "COMPRAR" and salidas.parametros(estrategia).get("salida_en_stop"):
+        propuesta = base["propuesta_original"] = {**propuesta, "stop": _stop(propuesta, solicitud, config)}
+    return _controlar_y_enviar(c, account_id, base, propuesta, salida, cartera, estrategia, config, corte, ultimo,
+                               intermediario, run_id, day, mode, ident, ver, simbolo, lambda d: cerrar(d, proy))
+
+
+def _stop(propuesta, solicitud, config):
+    """El stop de la compra. Una IA propone sin él: se toma el del motor mecánico, el soporte más cercano (decisión 127)."""
+    if propuesta.get("stop") is not None:
+        return propuesta["stop"]
+    salida, motivo, _ = calcular(solicitud, config, "mecanico")
+    return None if motivo else (escenario_principal(salida) or {}).get("precio_invalidacion")
+
+
+def _controlar_y_enviar(c, account_id, base, propuesta, salida, cartera, estrategia, config, corte, ultimo,
+                        intermediario, run_id, day, mode, ident, ver, simbolo, cerrar):
+    """Una operación nueva: controles de Python, registro y, si corresponde, la orden."""
     veredicto = controles.controlar(
         propuesta, {"objetivo": salida, "saldo": cartera["saldo_disponible"],
                     "lotes": cartera["lotes"], "delta_por_unidad": _delta_por_unidad(estrategia),
                     "mercado_abierto": cartera.get("mercado_abierto", True),
-                    "ordenes_pendientes": cartera.get("ordenes_pendientes", []), "dia": corte[:10]}, config)
+                    "ordenes_pendientes": cartera.get("ordenes_pendientes", []), "dia": corte[:10],
+                    "exige_stop": bool(salidas.parametros(estrategia).get("salida_en_stop"))}, config)
     vetada = veredicto["validacion"] == "VETADA"
     base.update(estado="DECIDIDA", accion="ESPERAR" if vetada else propuesta["accion"],
                 motivo=(veredicto["vetos"][0]["motivo"] if vetada else propuesta["motivo"]),
                 cantidad_propuesta=propuesta["cantidad"], cantidad_validada=veredicto["cantidad_validada"],
                 precio_limite=propuesta["precio"], validacion=veredicto["validacion"],
                 vetos=veredicto["vetos"], calculos=veredicto["calculos"])
-    cerrar(base, proy)
+    cerrar(base)
     if intermediario and base["accion"] in ("COMPRAR", "VENDER") and base["cantidad_validada"]:
         _enviar_orden(c, account_id, intermediario, run_id, base, corte, ultimo, config, day, mode, ident, ver, simbolo)
     return base
@@ -201,7 +236,8 @@ def _enviar_orden(c, account_id, intermediario, run_id, decision, corte, ultimo,
     orden = {"symbol": simbolo, "side": lado or ("COMPRA" if decision["accion"] == "COMPRAR" else "VENTA"),
              "kind": original["modalidad"], "limit_price": decision["precio_limite"],
              "qty": decision["cantidad_validada"], "lot_id": original.get("lote"), "reemplaza": reemplaza,
-             "decision_id": decision["registro_id"], "stamp": f"{corte[:10]} {corte[11:16]}", "precio_referencia": ultimo}
+             "decision_id": decision["registro_id"], "stamp": f"{corte[:10]} {corte[11:16]}", "precio_referencia": ultimo,
+             "stop": original.get("stop"), "meta": original.get("meta"), "jugada": original.get("jugada")}
     decision["orden_id"] = intermediario.enviar(c, account_id, run_id, orden, config)
     log.record(c, account_id, day=day, mode=mode, level="3", component="nivel3", kind=log.ORDEN, cut=corte,
                symbol=simbolo, result="ENVIADA", origin_id=decision["registro_id"], strategy=ident,

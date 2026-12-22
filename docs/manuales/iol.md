@@ -1,0 +1,42 @@
+# IOL: precios reales, sincronización y repaso de cierre
+
+Decisiones [135 y 136](../decisiones.md). Broker analiza cada corte con los precios reales de IOL. **Nunca envía una orden**: lo que decide comprar o vender queda simulado.
+
+## Requisitos
+
+- Tu usuario y tu clave de IOL (los mismos de la web). No hace falta contratar ni activar nada.
+- Broker abierto, y la PC sin suspenderse, de 10:30 a 18:00 de lunes a viernes.
+- Un motor elegido en Parámetros › Inteligencia artificial (Ollama, Gemini o mecánico). Con «prueba» no hay proyecciones.
+
+## Uso
+
+1. Parámetros › **Mi cuenta de IOL**: usuario, clave y «Conectar». Si IOL los rechaza, no se guardan. Queda «Conectado a IOL con la cuenta …». Cada cuenta de Broker tiene una sola de IOL; para usar otra, tocá «Desconectar» y conectá la nueva.
+2. Broker opera con una única estrategia, la de **Estrategia y plazo**. Las demás solo se comparan en la tabla de calibración.
+3. Pasá a **Real**. El primer corte sale pocos minutos después de recibir precios.
+
+## Qué se ve
+
+- **Franja de estado**: verde, en orden; azul titilante, trabajando; ámbar, aviso; rojo, problema; gris, inactivo. «Pausar» detiene los análisis de tu cuenta; los precios se siguen guardando.
+- **Gráfico y decisiones**: igual que en la simulación. Tocá un corte para ver por qué decidió.
+- **Calibración**: «En vivo» es lo que hizo Broker con tu motor. Después de las 18:05 se suman las demás estrategias, recorridas con los mismos precios y el motor mecánico.
+  - *Error de precio*: entre paréntesis, lo que se habría equivocado quien dijera «no cambia». Broker sirve si es menor.
+  - *Momento*: 100 es haber comprado en el mínimo del día o vendido en el máximo.
+- **Lo que tenés en IOL**: tus acciones y CEDEARs en pesos y si Broker los vendería. Lo que compres a mano aparece en el corte siguiente.
+- **Descargar jornada**: archivo con precios y decisiones del día para revisarlo con Claude. No lleva saldo, acciones, operaciones ni datos de la cuenta.
+
+Ejemplo ficticio: comprás 3 GGAL a mano a las 10:45. En el corte de las 10:50 aparecen con su costo y «Esperaría». Las compras simuladas de Broker no se mezclan con esas.
+
+## Problemas habituales
+
+| Mensaje | Qué hacer |
+|---|---|
+| IOL rechazó el usuario o la clave | Revisalos. Si ya estabas conectado, tocá «Desconectar» y volvé a conectar |
+| IOL no informa precios de hoy | Es feriado, o Broker estuvo apagado durante la rueda |
+| No coincide con tus operaciones | IOL tiene menos acciones de las que dan tus operaciones del último año (por ejemplo, una transferencia). Broker no opina sobre esa empresa |
+| IOL pidió esperar | Broker espera cinco minutos y sigue |
+
+## Cómo funciona
+
+`backend/iol/`: `cliente.py` (consultas permitidas), `cuentas.py` (conexión cifrada por cuenta), `mercado.py` (muestras por minuto, barras de 5 minutos e historia diaria), `conciliacion.py` (lotes), `jornada.py` (cortes) y `repaso.py` (cierre). Tablas: `broker_iol_accounts`, `broker_market_ticks`, `broker_market_daily`, `broker_market_reviews`. Los registros llevan `mode = real`. El stop de Aziz se revisa cada 5 minutos, pero recién al llegar el corte de 10.
+
+Límites: comisiones estimadas en los lotes de IOL (el listado no las trae), solo acciones y CEDEARs en pesos, y opinión solo sobre las cinco empresas que sigue Broker.

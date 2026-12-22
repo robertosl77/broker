@@ -6,7 +6,7 @@ type Asset = {
   symbol: string;
   name: string;
   kind: string;
-  lots: { id: string; cost: number; qty?: number; pair?: number | null }[];
+  lots: { id: string; cost: number; qty?: number; pair?: number | null; day?: string; price?: number }[];
   realized?: number;
   openResult?: number;
   prices: number[];
@@ -18,6 +18,7 @@ type Asset = {
 };
 type Order = {
   symbol: string;
+  day?: string;  // día simulado en que se envió (decisión 131)
   at: string;
   kind: string;
   side: string;
@@ -55,6 +56,16 @@ type Decision = {
   stamp?: string;
 };
 type CutSummary = { resultado: string; evaluadas: number; por_tipo: Record<string, number>; ordenes_enviadas: number; omitidos?: string[] };
+// Decisión 121: recorrido que previó el nivel 2 para la hora siguiente, y cómo le fue contra la realidad
+type Projection = {
+  stamp: string; symbol: string; intencion: string; interprete?: string | null; direccion?: string | null;
+  puntos: {hora: string; precio: number}[]; motivos: string[];
+  evaluacion: {evaluados: number; total: number; hasta: string; completa: boolean; error_medio_pct: number; direccion_acertada: boolean | null} | null;
+};
+const pct = (n: number) => n.toLocaleString("es-AR", {maximumFractionDigits: 2}) + " %";
+const projectionText = (p?: Projection) => !p ? "" : !p.evaluacion ? "Se compara con la realidad a medida que pase la hora."
+  : (p.evaluacion.completa ? "Error medio " : "Hasta las " + p.evaluacion.hasta + ", error medio ") + pct(p.evaluacion.error_medio_pct)
+    + (p.evaluacion.direccion_acertada == null ? "" : p.evaluacion.direccion_acertada ? " · acertó la dirección" : " · no acertó la dirección");
 type Cut = {
   assets: Asset[];
   orders: Order[];
@@ -68,10 +79,21 @@ type Cut = {
   openResult: number;
   decisions?: Decision[];
   dayDecisions?: Decision[];
+  dayProjections?: Projection[];
+  projectionSummary?: Record<string, {evaluadas: number; error_medio_pct: number; direccion_pct: number}>;
   cutSummary?: CutSummary;
   source?: string;
   initial?: number;
+  strategy?: string;
+  holdings?: Holding[];
 };
+// Decisión 135: lo que la cuenta tiene de verdad en IOL y qué haría Broker con eso (nunca lo opera)
+type Holding = IolPosition & {cost: number; price: number | null; opinion: {estado: string; accion: string | null; motivo: string | null; limite: number | null; cantidad: number | null} | null};
+type IolPosition = {symbol: string; name: string; kind: string; qty: number; state: string; detail?: string; lots: {id: string; cantidad: number; costo: number; abierto: string; origen: string}[]};
+type IolState = {connected: boolean; user: string; paused: boolean; status: string; detail: string; syncedAt: number | null; positions: IolPosition[]};
+type RealState = {connected: boolean; paused: boolean; runId: string | null; stamps: string[]; strategy: string; phase: "idle" | "running" | "ok" | "warning" | "error"; text: string};
+type Medida = {estrategia: string; cortes?: number; compras: number; ventas: number; realizado: number; abierto: number; total: number; del_dia: number; comisiones: number; proyecciones: number; error_pct: number | null; error_sin_cambio_pct: number | null; direccion_pct: number | null; calidad_compra: number | null; calidad_venta: number | null};
+type Review = {day: string | null; live: Medida | null; comparison: {dia: string; ruedas: string[]; estrategias: Medida[]; faltantes: Record<string, number>} | null};
 // Estado de una orden: el simulador informa el estado exacto; el escenario escrito a mano solo la hora de ejecución.
 const hasTarget = (o: Order): o is Order & {target:number} => o.target !== null && o.target !== undefined;
 const isPending = (o: Order) => (o.state ? o.state === "PENDIENTE" || o.state === "PARCIAL" : !o.fill);
@@ -80,8 +102,16 @@ const orderState = (o: Order) =>
   : o.state === "VENCIDA" ? "Vencida"
   : o.state === "CANCELADA" ? "Cancelada" + (o.filled ? " (" + o.filled + " de " + o.qty + ")" : "")
   : o.fill ? "Ejecutada" : "Pendiente";
-const orderKey = (o: Order) => o.at + o.side + o.lot + o.symbol;
+const orderKey = (o: Order) => (o.day || "") + o.at + o.side + o.lot + o.symbol;
 // Una decisión del nivel 3 en palabras, con su símbolo y color para el gráfico.
+// decisión 122: velocidades del reloj simulado (factor y cómo se lee)
+const VELOCIDADES: [number, string][] = [[1, "x1 · tiempo real"], [60, "1 s = 1 min"], [300, "1 s = 5 min"], [600, "x10 · 1 s = 10 min"], [1800, "x30 · 1 s = 30 min"]];
+// decisión 131: la simulación sigue día tras día; «2026-12-22» se lee «22/12» y, en el reloj, «mar 22/12»
+const shortDay = (day: string) => day.slice(8, 10) + "/" + day.slice(5, 7);
+const weekDay = (day: string) => ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"][new Date(day + "T12:00:00Z").getUTCDay()] + " " + shortDay(day);
+const velocidad = (n: number) => (VELOCIDADES.find(([f]) => f === n)?.[1] ?? "x" + n);
+const ETIQUETA_OPCION: Record<string, string> = {mecanico: "mecánico"};  // decisión 120
+
 function decisionLabel(d: Decision) {
   if (d.estado === "INTERRUMPIDA") return { glyph: "!", tone: "neg", text: "Corte interrumpido" };
   if (d.estado === "NO_EVALUABLE") return { glyph: "?", tone: "muted", text: "No evaluable" };
@@ -111,11 +141,16 @@ type NewsStartup = {status:string; sessionDay:string; authorized:boolean; requir
 type NewsSchedule = {clock:"simulation"|"real";clockAt:number;incrementalMinutes:number; minMinutes:number; maxMinutes:number; agenda:boolean; agendaWindow:string; nextExecution:number|null; reason:string|null};
 type NewsState = {activity?:{status:string;detail:string};schedule?:NewsSchedule; startup?:NewsStartup; research?:{flows:Record<string,ResearchFlow>; scopes?:ResearchScope[]};progress?:NewsProgress|null; canManage:boolean;configured:boolean; graph:NewsGraph|null; status:string; detail:string};
 type Status = {
+  maPeriods?: number[];
+  trend?: {ventana: number; cantidad: number};
+  levels?: {tolerancia_pct: number; toques: number};
+  chartHidden?: string[];
   mode:"simulation"|"real";
   realEpoch:number;
   realAgenda:AgendaStep[];
+  real:RealState;
   news:NewsState;
-  simulation: {runId: string; virtualEpoch: number} | null;
+  simulation: {runId: string; virtualEpoch: number; speed?: number; curve?: number; stopped?: boolean} | null;
   agenda: AgendaStep[];
   accountContext: string;
   email: string;
@@ -159,6 +194,10 @@ async function api<T>(path: string, body?: object, context?: string): Promise<T>
   });
   if (!r.ok) {
     // Solo estas rutas devuelven mensajes de diagnóstico controlados del servidor.
+    if (path.startsWith("iol/")) {
+      const data = await r.json().catch(() => null);
+      throw Error(typeof data?.detail === "string" ? data.detail : "No se pudo completar. Volvé a intentar.");
+    }
     if (path === "news/models" || path === "news/connections") {
       const data = await r.json().catch(() => null);
       if (typeof data?.detail === "string") throw Error(data.detail);
@@ -264,8 +303,109 @@ function Marker({ o }: { o: Order }) {
   );
 }
 type CutMark = { stamp: string; i: number };
-const MA_PERIODS = [20, 50];  // periodos de medias_moviles en la estrategia vigente (Murphy 0.1.0)
+const MA_PERIODS = [20, 50];  // valor inicial de Murphy; el vigente llega en el estado (Parámetros › Técnicas, decisión 113)
+const TREND = {ventana: 5, cantidad: 2};
+const LEVELS = {tolerancia_pct: 1, toques: 2};  // valores iniciales; los vigentes llegan en el estado
+type TrendLine = {edge: "soporte" | "resistencia"; from: [number, number]; end: number; points: [number, number][]};
+// Igual que backend/nivel1/tecnicas/tendencia.py: un cierre es máximo si supera a los `ventana` anteriores y no es
+// superado por los `ventana` siguientes (mínimo, al revés); se comparan los últimos `cantidad`.
+function pivots(v: number[], ventana: number) {
+  const highs: number[] = [], lows: number[] = [];
+  for (let i = ventana; i < v.length - ventana; i++) {
+    const left = v.slice(i - ventana, i), right = v.slice(i + 1, i + 1 + ventana);
+    if (v[i] > Math.max(...left) && v[i] >= Math.max(...right)) highs.push(i);
+    if (v[i] < Math.min(...left) && v[i] <= Math.min(...right)) lows.push(i);
+  }
+  return {highs, lows};
+}
+// Igual que backend/nivel1/tecnicas/soporte_resistencia.py (decisión 115): soporte más cercano debajo del último
+// precio y resistencia más cercana arriba, agrupando máximos y mínimos a menos de `tolerancia` % entre sí.
+function priceLevels(v: number[], ventana: number, tolerancia: number, toques: number) {
+  const {highs, lows} = pivots(v, ventana);
+  const prices = [...highs, ...lows].map((i) => v[i]).sort((a, b) => a - b);
+  const groups: number[][] = [];
+  for (const p of prices) {
+    const g = groups[groups.length - 1];
+    if (g) { const mean = g.reduce((t, q) => t + q, 0) / g.length; if (Math.abs(p - mean) <= mean * tolerancia / 100) { g.push(p); continue; } }
+    groups.push([p]);
+  }
+  const levels = groups.filter((g) => g.length >= toques).map((g) => ({value: g.reduce((t, q) => t + q, 0) / g.length, touches: g.length}));
+  const last = v[v.length - 1];
+  const below = levels.filter((l) => l.value < last), above = levels.filter((l) => l.value > last);
+  return {support: below[below.length - 1] ?? null, resistance: above[0] ?? null};
+}
+// Igual que backend/nivel1/tecnicas/patrones_precio.py (decisión 117): doble techo, doble piso y hombro-cabeza-
+// hombro (normal e invertido) sobre los máximos y mínimos alternados; devuelve el más reciente que sigue vigente.
+type Pattern = {tipo: string; idx: number[]; signo: number; confirmado: boolean; alcanzado: boolean; neck0: [number, number]; neck1: [number, number]; objetivo: number};
+function pricePattern(v: number[], ventana: number, tolerancia: number): Pattern | null {
+  const {highs, lows} = pivots(v, ventana);
+  const pts = [...highs.map((i) => [i, 1]), ...lows.map((i) => [i, -1])].sort((a, b) => a[0] - b[0]);
+  const seq: number[][] = [];
+  for (const [i, t] of pts) {
+    const last = seq[seq.length - 1];
+    if (last && last[1] === t) { if (t * v[i] > t * v[last[0]]) last[0] = i; continue; }
+    seq.push([i, t]);
+  }
+  const near = (a: number, b: number) => Math.abs(a - b) <= ((a + b) / 2) * tolerancia / 100;
+  const found: {tipo: string; idx: number[]; signo: number}[] = [];
+  for (let k = 0; k < seq.length; k++) {
+    if (k + 4 < seq.length) {
+      const idx = seq.slice(k, k + 5).map((p) => p[0]), sg = seq[k][1];
+      const [s1, , cab, , s2] = idx.map((i) => v[i]);
+      if (sg * cab > sg * s1 && sg * cab > sg * s2 && near(s1, s2)) found.push({tipo: sg === 1 ? "Hombro-cabeza-hombro" : "Hombro-cabeza-hombro invertido", idx, signo: sg});
+    }
+    if (k + 2 < seq.length) {
+      const idx = seq.slice(k, k + 3).map((p) => p[0]), sg = seq[k][1];
+      const [a, m, b] = idx.map((i) => v[i]);
+      if (near(a, b) && sg * m < Math.min(sg * a, sg * b)) found.push({tipo: sg === 1 ? "Doble techo" : "Doble piso", idx, signo: sg});
+    }
+  }
+  const hch = found.filter((f) => f.tipo.startsWith("Hombro")).map((f) => new Set(f.idx));
+  const list = found.filter((f) => f.tipo.startsWith("Hombro") || !hch.some((g) => f.idx.every((i) => g.has(i))))
+    .sort((a, b) => a.idx[a.idx.length - 1] - b.idx[b.idx.length - 1] || a.idx.length - b.idx.length);
+  let best: Pattern | null = null;
+  for (const f of list) {
+    const ext = f.idx.filter((_, j) => j % 2 === 0).map((i) => v[i]);
+    const top = f.signo === 1 ? Math.max(...ext) : Math.min(...ext);
+    const after = v.slice(f.idx[f.idx.length - 1] + 1);
+    if (after.some((c) => f.signo * c > f.signo * top * (1 + f.signo * tolerancia / 100))) continue;
+    const necks = f.idx.filter((_, j) => j % 2 === 1).map((i) => [i, v[i]] as [number, number]);
+    const n0 = necks[0], n1 = necks[necks.length - 1];
+    const at = (i: number) => n1[0] === n0[0] ? n1[1] : n0[1] + (n1[1] - n0[1]) * (i - n0[0]) / (n1[0] - n0[0]);
+    const peak = f.tipo.startsWith("Hombro") ? f.idx[2] : f.idx[0];
+    const height = f.tipo.startsWith("Hombro") ? Math.abs(v[peak] - at(peak)) : Math.abs(ext.reduce((t, c) => t + c, 0) / ext.length - n0[1]);
+    const end = v.length - 1;
+    let ruptura = -1;
+    for (let j = f.idx[f.idx.length - 1] + 1; j <= end; j++) if (f.signo * v[j] < f.signo * at(j)) { ruptura = j; break; }
+    const objetivo = at(ruptura >= 0 ? ruptura : end) - f.signo * height;  // decisión 134: fijo desde la ruptura
+    const alcanzado = ruptura >= 0 && v.slice(ruptura).some((c) => f.signo * c <= f.signo * objetivo);
+    best = {...f, confirmado: ruptura >= 0, alcanzado, neck0: n0, neck1: [end, at(end)], objetivo};
+  }
+  return best;
+}
+function trendLines(v: number[], ventana: number, cantidad: number): {kind: "alcista" | "bajista" | "lateral"; lines: TrendLine[]} | null {
+  const {highs, lows} = pivots(v, ventana);
+  if (highs.length < cantidad || lows.length < cantidad) return null;
+  const h = highs.slice(-cantidad), l = lows.slice(-cantidad);
+  const dir = (idx: number[]) => idx.every((k, j) => j === 0 || v[k] > v[idx[j - 1]]) ? 1 : idx.every((k, j) => j === 0 || v[k] < v[idx[j - 1]]) ? -1 : 0;
+  const dh = dir(h), dl = dir(l);
+  const kind = dh === 1 && dl === 1 ? "alcista" : dh === -1 && dl === -1 ? "bajista" : "lateral";
+  const line = (idx: number[], edge: TrendLine["edge"]): TrendLine => {
+    const i0 = idx[0], i1 = idx[idx.length - 1], slope = i1 === i0 ? 0 : (v[i1] - v[i0]) / (i1 - i0);
+    return {edge, from: [i0, v[i0]], end: v[i1] + slope * (v.length - 1 - i1), points: idx.map((k) => [k, v[k]] as [number, number])};
+  };
+  const lines = kind === "alcista" ? [line(l, "soporte")] : kind === "bajista" ? [line(h, "resistencia")] : [line(l, "soporte"), line(h, "resistencia")];
+  return {kind, lines};
+}
 const stampMinutes = (stamp: string) => Number(stamp.slice(11, 13)) * 60 + Number(stamp.slice(14, 16));
+type Tag = {key: string; text: string; short: string; price: number; from: number; plain?: boolean; title?: string};
+/** Separa alturas para que los nombres no se pisen: conserva el orden y no se sale de los bordes. */
+function spread(ys: number[], gap: number, min: number, max: number) {
+  const order = ys.map((_, i) => i).sort((a, b) => ys[a] - ys[b]), out = [...ys];
+  order.forEach((i, k) => { out[i] = Math.max(out[i], k ? out[order[k - 1]] + gap : min); });
+  order.reverse().forEach((i, k) => { out[i] = Math.min(out[i], k ? out[order[k - 1]] - gap : max); });
+  return out;
+}
 function Chart({
   a,
   orders,
@@ -275,7 +415,15 @@ function Chart({
   cutStamp,
   onCut,
   decisions = [],
+  projections = [],
+  summary,
   highlight,
+  maPeriods = MA_PERIODS,
+  trendCfg = TREND,
+  levelCfg = LEVELS,
+  chartHidden = [],
+  context,
+  day,
 }: {
   a: Asset;
   orders: Order[];
@@ -285,15 +433,29 @@ function Chart({
   cutStamp?: string;
   onCut?: (stamp: string) => void;
   decisions?: Decision[];
+  projections?: Projection[];
+  summary?: {evaluadas: number; error_medio_pct: number; direccion_pct: number};
   highlight?: (o: Order) => boolean;
+  maPeriods?: number[];
+  trendCfg?: {ventana: number; cantidad: number};
+  levelCfg?: {tolerancia_pct: number; toques: number};
+  chartHidden?: string[];
+  context?: string;
+  day?: string;
 }) {
   const [year, setYear] = useState(false),
-    [trend, setTrend] = useState(true),
-    [averages, setAverages] = useState(false),
-    [showOrders, setShowOrders] = useState(true),
-    [showFills, setShowFills] = useState(true),  // líneas de programada a ejecución (decisión 104)
-    [volume, setVolume] = useState(true),
+    // decisión 116: de entrada se ve todo; lo que el usuario apaga se guarda en su cuenta y se recuerda
+    [hidden, setHidden] = useState<string[]>(chartHidden),
     [w, width] = useState(400);
+  const shown = (k: string) => !hidden.includes(k);
+  const toggle = (k: string) => {
+    const next = shown(k) ? [...hidden, k] : hidden.filter((h) => h !== k);
+    setHidden(next);
+    if (context) void api("settings", {key: "grafico.ocultos", value: next}, context).catch(() => undefined);
+  };
+  const trend = shown("tendencia"), levelsOn = shown("niveles"), patternOn = shown("patrones"), averages = shown("medias"),
+    showOrders = shown("operaciones"), showFills = shown("ejecuciones"), volume = shown("volumen"),
+    projOn = shown("proyeccion");
   const ref = useRef<HTMLDivElement>(null);
   // Medir el ancho antes de pintar: así el gráfico no aparece angosto y después se estira (salto de pantalla).
   useLayoutEffect(() => {
@@ -304,14 +466,24 @@ function Chart({
     r.observe(ref.current!);
     return () => r.disconnect();
   }, []);
-  const v = year ? a.annual : a.prices,
-    targets: number[] = [];
+  const v = year ? a.annual : a.prices;
+  // decisión 121: la proyección del corte elegido (o del último) desde el corte hasta una hora después. Se reserva
+  // siempre el lugar de esa hora a la derecha, haya o no proyección, para que el gráfico no salte al aparecer.
+  const extra = !year && projOn ? 12 : 0, last = v.length - 1 + extra;
+  const proj = !year && projOn ? (cutStamp ? projections.find((p) => p.stamp === cutStamp.slice(11)) : projections.at(-1)) : undefined;
+  const projPts = (proj?.puntos || []).map((p) => ({i: (Number(p.hora.slice(0, 2)) * 60 + Number(p.hora.slice(3, 5)) - 630) / 5, precio: p.precio}))
+    .filter((p) => p.i >= 0 && p.i <= last)
+    // el corte puede caer fuera de la grilla (10:59 al iniciar): la línea arranca donde se dibuja el corte
+    .map((p, k) => (k === 0 ? {...p, i: Math.min(p.i, v.length - 1)} : p));
+  const targets: number[] = projPts.map((p) => p.precio);
   const showVolume = !year && volume;
-  const floor = showVolume ? 176 : 212;
+  // decisión 128: cada cosa en su franja, para que nada se tape: hora del corte, decisiones, precio, volumen y horas;
+  // los nombres de las líneas van en una columna propia, entre el gráfico y la escala de precios
+  const floor = showVolume ? 312 : 372, top = year ? 24 : 66, narrow = w < 560, tagWidth = narrow ? 46 : 142;
   const lo = Math.min(...v, ...targets),
     hi = Math.max(...v, ...targets);
-  const x = (i: number) => 22 + (i * (w - 112)) / Math.max(1, v.length - 1),
-    y = (n: number) => floor - ((floor - 32) * (n - lo)) / Math.max(1, hi - lo);
+  const x = (i: number) => 22 + (i * (w - 126 - tagWidth)) / Math.max(1, last),
+    y = (n: number) => floor - ((floor - top) * (n - lo)) / Math.max(1, hi - lo);
   // compra debajo y venta arriba del precio: en un mismo corte pueden enviarse las dos y no deben taparse
   // decisión 104: la marca va sobre la curva, en el corte en que se envió; solo se separa si en ese mismo corte
   // hay una compra y una venta (para que no se tapen)
@@ -323,23 +495,40 @@ function Chart({
     p.map((n, i) => (n === null ? "" : x(i) + "," + y(n))).join(" ");
   const ticks =
     v.length === 1 ? [0] : [0, Math.floor((v.length - 1) / 2), v.length - 1];
-  // Línea de tendencia: recta de mínimos cuadrados sobre los precios que se ven
-  const fit = (() => {
-    const n = v.length;
-    if (n < 2) return null;
-    const mx = (n - 1) / 2, my = v.reduce((t, p) => t + p, 0) / n;
-    let num = 0, den = 0;
-    v.forEach((p, i) => { num += (i - mx) * (p - my); den += (i - mx) ** 2; });
-    const slope = den ? num / den : 0;
-    return { a: my - slope * mx, b: slope };
-  })();
+  // Línea de tendencia (decisión 114): misma regla que la técnica «tendencia» del nivel 1 (Murphy), sobre los
+  // precios que se ven. Alcista: une los últimos mínimos; bajista: los últimos máximos; lateral: los dos bordes.
+  const fit = trendLines(v, trendCfg.ventana, trendCfg.cantidad);
+  const sr = priceLevels(v, trendCfg.ventana, levelCfg.tolerancia_pct, levelCfg.toques);
+  const pat = pricePattern(v, trendCfg.ventana, levelCfg.tolerancia_pct);
   // Medias móviles del nivel 1: sobre cierres diarios, con los periodos de la estrategia vigente (Murphy 0.1.0: 20 y 50)
   const closes = a.annual.slice(0, -1);
-  const movingAverages = MA_PERIODS.map((p) => ({
+  const movingAverages = maPeriods.map((p) => ({
     p,
     now: closes.length >= p ? closes.slice(-p).reduce((t, c) => t + c, 0) / p : null,
     series: a.annual.map((_, i) => (i >= p ? a.annual.slice(i - p, i).reduce((t, c) => t + c, 0) / p : null)),
   }));
+  // Fuera de la escala que se ve, el nombre queda en el borde con una flecha, sin estirar el gráfico.
+  const inside = (n: number) => Math.min(hi, Math.max(lo, n));
+  const arrow = (n: number) => (n > hi ? " ↑" : n < lo ? " ↓" : "");
+  // en pantallas angostas los cortes quedan muy juntos: la decisión se ve como un punto de su color
+  const glyphR = Math.min(7.5, Math.max(2.5, (x(2) - x(0)) * 0.42));
+  const end = x(v.length - 1), tagX = w - 84 - tagWidth;
+  const tags: Tag[] = [];
+  if (levelsOn && sr.resistance) tags.push({key: "resistencia", text: "Resistencia", short: "Resist.", price: sr.resistance.value, from: end});
+  if (levelsOn && sr.support) tags.push({key: "soporte", text: "Soporte", short: "Soporte", price: sr.support.value, from: end});
+  if (patternOn && pat) {
+    tags.push({key: "patron", text: pat.tipo.replace("Hombro-cabeza-hombro", "HCH") + (pat.confirmado ? "" : " (en curso)"), short: "Patrón", price: pat.neck1[1], from: x(pat.neck1[0]), plain: true,
+      title: pat.tipo + (pat.confirmado ? " confirmado" : " formándose: falta que el precio cruce el cuello")});
+    if (pat.confirmado) tags.push({key: "patron", text: pat.alcanzado ? "Obj. alcanzado" : "Objetivo", short: "Objet.", price: pat.objetivo, from: end,
+      title: "Objetivo de " + pat.tipo.toLowerCase() + (pat.alcanzado ? " (ya alcanzado)" : "")});
+  }
+  if (averages) movingAverages.forEach((m, k) => m.now !== null && tags.push({key: "ma" + k, text: "MM" + m.p, short: "MM" + m.p, price: m.now, from: end,
+    title: "Media móvil de " + m.p + " días"}));
+  // decisión 131: a cuánto se compró lo que viene de otro día y sigue sin vender
+  if (!year && showOrders) a.lots.filter((l) => l.price && l.day && day && l.day < day).forEach((l) => tags.push({key: "compra", text: "C" + (l.pair ?? "") + " del " + shortDay(l.day!), short: "C" + (l.pair ?? ""), price: l.price!, from: end,
+    title: "Comprada el " + shortDay(l.day!) + " y todavía sin vender"}));
+  if (projPts.length > 1) tags.push({key: "proyeccion", text: "Proy. " + proj!.stamp, short: "Proy.", price: projPts.at(-1)!.precio, from: x(projPts.at(-1)!.i), title: "Proyección del corte de las " + proj!.stamp});
+  const tagYs = spread(tags.map((t) => y(inside(t.price))), 15, top - 4, floor);
   return (
     <>
       <div className="row">
@@ -355,8 +544,10 @@ function Chart({
             <div className="company-result">
               {a.lots.length > 0 && <span className="chip" title="Lo que ganarías o perderías si vendieras ahora lo que tenés, antes de los gastos de la venta">
                 Tenés {a.lots.length} {a.lots.length === 1 ? "lote" : "lotes"} · si vendieras ahora <b className={(a.openResult ?? 0) < 0 ? "neg" : "pos"}>{money(a.openResult ?? 0)}</b></span>}
-              {(a.realized ?? 0) !== 0 && <span className="chip" title="Ganancia o pérdida de las ventas ya hechas hoy, con todos los gastos descontados">
-                Ventas de hoy <b className={(a.realized ?? 0) < 0 ? "neg" : "pos"}>{money(a.realized ?? 0)}</b></span>}
+              {(a.realized ?? 0) !== 0 && <span className="chip" title="Ganancia o pérdida de las ventas ya hechas en esta simulación, con todos los gastos descontados">
+                Ventas <b className={(a.realized ?? 0) < 0 ? "neg" : "pos"}>{money(a.realized ?? 0)}</b></span>}
+              {summary && <span className="chip" title="Proyecciones de la hora siguiente ya cumplidas: distancia media entre lo previsto y lo que pasó, y veces que acertó si subía o bajaba">
+                Proyecciones: {summary.evaluadas} · error medio <b>{pct(summary.error_medio_pct)}</b> · dirección {summary.direccion_pct} %</span>}
             </div>
           )}
         </div>
@@ -372,7 +563,7 @@ function Chart({
       <div className="chart" ref={ref}>
         <svg
           className="plot"
-          viewBox={"0 0 " + w + " 255"}
+          viewBox={"0 0 " + w + " 404"}
           role="img"
           aria-label={"Precios ficticios en pesos de " + a.name}
         >
@@ -387,7 +578,7 @@ function Chart({
             : [0, 1, 2, 3, 4].map((i) => lo + ((hi - lo) * i) / 4)
           ).map((n) => (
             <g key={n}>
-              <path stroke="var(--edge)" d={"M10 " + y(n) + " H" + (w - 80)} />
+              <path stroke="var(--edge)" d={"M10 " + y(n) + " H" + (tagX - 6)} />
               <text textAnchor="end" x={w - 2} y={y(n) + 4}>
                 {money(n)}
               </text>
@@ -423,47 +614,69 @@ function Chart({
               role="button" tabIndex={0} aria-label={"Corte de las " + c.stamp.slice(11)}
               onClick={() => onCut?.(c.stamp)}
               onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onCut?.(c.stamp); } }}>
-              <rect x={x(c.i) - 6} y={20} width={12} height={floor - 20} fill="transparent" />
-              <line x1={x(c.i)} x2={x(c.i)} y1={26} y2={floor} />
-              {c.stamp === cutStamp && <text x={x(c.i)} y={18} textAnchor="middle">{c.stamp.slice(11)}</text>}
+              <rect x={x(c.i) - 6} y={18} width={12} height={floor - 18} fill="transparent" />
+              <line x1={x(c.i)} x2={x(c.i)} y1={18} y2={floor} />
+              {c.stamp === cutStamp && <text x={x(c.i)} y={12} textAnchor="middle">{c.stamp.slice(11)}</text>}
               {(() => {
                 const ds = decisions.filter((d) => d.stamp === c.stamp.slice(11));
                 if (!ds.length) return null;
                 const g = cutGlyph(ds);
                 return <g className={"decision-glyph " + g.tone}>
-                  <circle cx={x(c.i)} cy={34} r={6} />
-                  <text x={x(c.i)} y={37} textAnchor="middle">{g.glyph}</text>
+                  <circle cx={x(c.i)} cy={30} r={glyphR} />
+                  {glyphR >= 6 && <text x={x(c.i)} y={33.2} textAnchor="middle">{g.glyph}</text>}
                 </g>;
               })()}
               <title>{"Corte " + c.stamp.slice(11) + decisions.filter((d) => d.stamp === c.stamp.slice(11)).map((d) => "\n" + d.intencion.toLowerCase() + ": " + decisionLabel(d).text).join("")}</title>
             </g>
           ))}
-          {trend && fit && (
-            <line className="trend-line" x1={x(0)} y1={y(fit.a)} x2={x(v.length - 1)} y2={y(fit.a + fit.b * (v.length - 1))}>
-              <title>{"Tendencia " + (fit.b > 0 ? "alcista" : fit.b < 0 ? "bajista" : "lateral")}</title>
-            </line>
+          {projPts.length > 1 && (
+            <g className="projection">
+              <polyline points={projPts.map((p) => x(p.i) + "," + y(p.precio)).join(" ")} />
+              <circle cx={x(projPts[0].i)} cy={y(projPts[0].precio)} r={2.5} />
+              <title>{"Nivel 2 (" + (proj!.interprete === "mecanico" ? "mecánico" : proj!.interprete || "s/d") + "), corte " + proj!.stamp + ": recorrido previsto para la hora siguiente.\n" + projectionText(proj) + (proj!.motivos.length ? "\n· " + proj!.motivos.join("\n· ") : "")}</title>
+            </g>
           )}
+          {levelsOn && ([["soporte", sr.support], ["resistencia", sr.resistance]] as const).map(([name, l]) => l && (
+            <g key={name} className={"sr-level " + name}>
+              <line x1={x(0)} x2={x(v.length - 1)} y1={y(l.value)} y2={y(l.value)} />
+              <title>{(name === "soporte" ? "Soporte" : "Resistencia") + " $ " + Math.round(l.value).toLocaleString("es-AR") + " · " + l.touches + " toques"}</title>
+            </g>
+          ))}
+          {patternOn && pat && (
+            <g className="pattern">
+              <polyline points={pat.idx.map((i) => x(i) + "," + y(v[i])).join(" ")} />
+              <line className="neck" x1={x(pat.neck0[0])} y1={y(pat.neck0[1])} x2={x(pat.neck1[0])} y2={y(pat.neck1[1])} />
+              {pat.confirmado && !arrow(pat.objetivo) &&
+                <line className="goal" x1={x(Math.max(0, v.length - 1 - Math.round(v.length / 8)))} x2={end} y1={y(pat.objetivo)} y2={y(pat.objetivo)} />}
+              <title>{pat.tipo + (pat.confirmado ? " confirmado · objetivo $ " + Math.round(pat.objetivo).toLocaleString("es-AR") + (pat.alcanzado ? " (ya alcanzado)" : "") : " formándose: falta que el precio cruce el cuello")}</title>
+            </g>
+          )}
+          {trend && fit && fit.lines.map((l, k) => (
+            <g key={k} className={"trend " + fit.kind}>
+              <line className="trend-line" x1={x(l.from[0])} y1={y(l.from[1])} x2={x(v.length - 1)} y2={y(l.end)}>
+                <title>{"Tendencia " + fit.kind + (fit.kind === "lateral" ? " (" + l.edge + ")" : "")}</title>
+              </line>
+              {l.points.map(([i, p]) => <circle key={i} className="trend-pivot" cx={x(i)} cy={y(p)} r={2.5} />)}
+            </g>
+          ))}
           {averages && movingAverages.map((m, k) => year
             ? <polyline key={m.p} className={"ma-line ma" + k} points={points(m.series)} fill="none"><title>{"Media móvil de " + m.p + " días"}</title></polyline>
             : m.now !== null && (() => {
-                // fuera de la escala del día: se marca en el borde con una flecha, sin estirar el gráfico
-                const out = m.now > hi ? "↑" : m.now < lo ? "↓" : "";
-                const yy = y(Math.min(hi, Math.max(lo, m.now)));
-                return <g key={m.p} className={"ma-line ma" + k + (out ? " out" : "")}>
-                  {!out && <line x1={x(0)} x2={x(v.length - 1)} y1={yy} y2={yy} />}
-                  <text x={x(0) + 2 + k * 120} y={out === "↓" ? yy - 4 : out ? yy + 12 : yy - 4}>MM{m.p} {money(m.now)} {out}</text>
-                  <title>{"Media móvil de " + m.p + " días: " + money(m.now) + (out ? " (fuera de la escala del día)" : "")}</title>
+                if (arrow(m.now)) return null;
+                return <g key={m.p} className={"ma-line ma" + k}>
+                  <line x1={x(0)} x2={end} y1={y(m.now)} y2={y(m.now)} />
+                  <title>{"Media móvil de " + m.p + " días: " + money(m.now)}</title>
                 </g>;
               })())}
           {showVolume &&
             a.volume.map((qty, i) => {
-              const height = (32 * qty) / Math.max(1, ...a.volume);
+              const height = (38 * qty) / Math.max(1, ...a.volume);
               return (
                 <rect
                   key={i}
                   x={x(i) - 1}
                   width={Math.max(1, Math.min(7, (x(1) - x(0)) * 0.7))}
-                  y={222 - height}
+                  y={372 - height}
                   height={height}
                   fill={
                     a.prices[i] < a.prices[i - 1] ? "var(--red)" : "var(--teal)"
@@ -486,8 +699,15 @@ function Chart({
               <title>{o.side + (o.pair ? " " + o.pair : "") + " ejecutada " + f.at + " a " + money(f.price) + " · " + f.qty + (f.qty === 1 ? " acción" : " acciones") + (partes > 1 ? " (parte " + (k + 1) + " de " + partes + ")" : "")}</title>
             </g>;
           }))}
+          {tags.map((t, k) => (
+            <g key={t.key + t.text} className={"line-tag " + t.key}>
+              {!narrow && <polyline points={[Math.max(t.from, end) + 4, tagX - 12].map((px) => px + "," + y(inside(t.price))).join(" ") + " " + (tagX - 3) + "," + tagYs[k]} />}
+              <text x={tagX} y={tagYs[k] + 3.5}>{narrow ? t.short : t.text + (t.plain ? "" : " " + money(t.price)) + arrow(t.price)}</text>
+              <title>{(t.title || t.text) + ": " + money(t.price) + (arrow(t.price) ? " (fuera de la escala que se ve)" : "")}</title>
+            </g>
+          ))}
           {ticks.map((i, j) => (
-            <text key={i} x={x(i)} y={246} textAnchor="middle">
+            <text key={i} x={x(i)} y={394} textAnchor="middle">
               {year
                 ? ["−1 año", "−6 m", "Corte"][j]
                 : a.preopen ? "Referencia" : new Date((630 + i * 5) * 60000).toISOString().slice(11, 16)}
@@ -509,23 +729,30 @@ function Chart({
       </div>
       <div className="labels">
         <span className="pos">━ Precio</span>
-        <button className={trend ? "" : "off"} aria-pressed={trend} onClick={() => setTrend(!trend)}>╱ Tendencia</button>
-        <button className={averages ? "" : "off"} aria-pressed={averages} onClick={() => setAverages(!averages)}
+        <button className={trend ? "" : "off"} aria-pressed={trend} onClick={() => toggle("tendencia")}
+          title={fit ? "Técnica del nivel 1: tendencia " + fit.kind + " por máximos y mínimos" : "Todavía no hay máximos y mínimos suficientes"}>╱ Tendencia</button>
+        <button className={levelsOn ? "" : "off"} aria-pressed={levelsOn} onClick={() => toggle("niveles")}
+          title={sr.support || sr.resistance ? "Técnica del nivel 1: soporte y resistencia más cercanos al último precio" : "Todavía no hay niveles con toques suficientes"}>═ Soporte y resistencia</button>
+        <button className={patternOn ? "" : "off"} aria-pressed={patternOn} onClick={() => toggle("patrones")}
+          title={pat ? "Técnica del nivel 1: " + pat.tipo.toLowerCase() : "Sin patrón de precio vigente"}>◇ Patrón</button>
+        <button className={averages ? "" : "off"} aria-pressed={averages} onClick={() => toggle("medias")}
           title={movingAverages.some((m) => m.now === null) ? "Faltan cierres diarios para alguna media" : "Técnica del nivel 1: medias móviles sobre cierres diarios"}>
-          ┄ Medias móviles {MA_PERIODS.join(" y ")} días
+          ┄ Medias móviles {maPeriods.join(" y ")} días
         </button>
         {!year && (
           <>
-            <button className={showOrders ? "" : "off"} aria-pressed={showOrders} onClick={() => setShowOrders(!showOrders)}>● Operaciones</button>
-            <button className={showFills && showOrders ? "" : "off"} aria-pressed={showFills} disabled={!showOrders} onClick={() => setShowFills(!showFills)} title="Línea de cada orden programada hasta donde se ejecutó">└ Ejecuciones</button>
-            <button className={volume ? "" : "off"} aria-pressed={volume} onClick={() => setVolume(!volume)}>▥ Volumen</button>
+            <button className={showOrders ? "" : "off"} aria-pressed={showOrders} onClick={() => toggle("operaciones")}>● Operaciones</button>
+            <button className={showFills && showOrders ? "" : "off"} aria-pressed={showFills} disabled={!showOrders} onClick={() => toggle("ejecuciones")} title="Línea de cada orden programada hasta donde se ejecutó">└ Ejecuciones</button>
+            <button className={volume ? "" : "off"} aria-pressed={volume} onClick={() => toggle("volumen")}>▥ Volumen</button>
+            <button className={projOn ? "" : "off"} aria-pressed={projOn} onClick={() => toggle("proyeccion")}
+              title="Recorrido que previó el nivel 2 para la hora siguiente del corte elegido (o del último), para compararlo con lo que pasó">┈ Proyección</button>
           </>
         )}
       </div>
     </>
   );
 }
-function CutEvidence({ stamp, symbol, cut, close }: { stamp: string; symbol: string; cut?: Cut; close: () => void }) {
+function CutEvidence({ stamp, symbol, cut, close, projection }: { stamp: string; symbol: string; cut?: Cut; close: () => void; projection?: Projection }) {
   // Solo lo que decidió el nivel 3 en ese corte; las órdenes ya están en «Decisiones del día».
   // Mientras carga otro corte se deja visible el anterior (atenuado) para que la caja no se achique y crezca.
   const last = useRef<Cut | undefined>(undefined);
@@ -558,6 +785,10 @@ function CutEvidence({ stamp, symbol, cut, close }: { stamp: string; symbol: str
           {d.fundamentos?.length ? <ul className="sub fundamentos">{d.fundamentos.map((f, i) => <li key={i}>{f}</li>)}</ul> : null}
         </li>;
       })}</ul> : <p className="sub">En este corte no se evaluó esta empresa.</p>}
+      {projection && <details className="sub projection-note">
+        <summary>Proyección de la hora siguiente: {projectionText(projection)}</summary>
+        {projection.motivos.length ? <ul className="fundamentos">{projection.motivos.map((f, i) => <li key={i}>{f}</li>)}</ul> : null}
+      </details>}
     </section>
   );
 }
@@ -585,10 +816,13 @@ function Panel({ data, status, loaded }: { data: Cut; status: Status; loaded: st
   }, [cutStamp, chosenCut]);
   const orders = data.orders.slice().reverse(),
     specific = orders.filter((o) => o.symbol === symbol),
-    selected = specific.find(o => o.at === selection?.at && o.lot === selection?.lot);
+    selected = specific.find(o => o.at === selection?.at && o.lot === selection?.lot && o.day === selection?.day),
+    // decisión 131: las de hoy van en el gráfico; de los días anteriores, primero lo que sigue sin vender
+    today = specific.filter((o) => !o.day || o.day === day), before = specific.filter((o) => o.day && o.day < day),
+    kept = before.filter((o) => o.side === "Compra" && a.lots.some((l) => l.id === o.lot)), past = before.filter((o) => !kept.includes(o));
   // órdenes enviadas en el corte elegido (entre el corte anterior y este)
   const inCut = (o: Order) => {
-    if (!chosenCut) return false;
+    if (!chosenCut || (o.day && o.day !== day)) return false;
     const k = stampsOfDay.indexOf(chosenCut), t = Number(o.at.slice(0, 2)) * 60 + Number(o.at.slice(3));
     return t > (k > 0 ? stampMinutes(stampsOfDay[k - 1]) : -1) && t <= stampMinutes(chosenCut);
   };
@@ -633,7 +867,7 @@ function Panel({ data, status, loaded }: { data: Cut; status: Status; loaded: st
           className={"event " + (!page && selected === o ? "on" : !page && inCut(o) ? "in-cut" : "")}
           onClick={() => { chooseCut(undefined); open(o); }}
         >
-          <span>{o.at}</span>
+          <span>{o.day && o.day !== day && <small className="other-day">{shortDay(o.day)}</small>}{o.at}</span>
           <Marker o={o} />
           <span>
             {page === 1
@@ -677,7 +911,7 @@ function Panel({ data, status, loaded }: { data: Cut; status: Status; loaded: st
           <div className="stats panel">
             {[
               [
-                "Saldo disponible",
+                data.holdings ? "Saldo simulado" : "Saldo disponible",
                 money(data.available),
                 "Inicio " + money(data.initial ?? 10000000),
               ],
@@ -766,7 +1000,8 @@ function Panel({ data, status, loaded }: { data: Cut; status: Status; loaded: st
             <section className="panel pad">
               <Chart
                 a={a}
-                orders={specific}
+                orders={today}
+                day={day}
                 picked={selected}
                 highlight={inCut}
                 pick={pick}
@@ -774,8 +1009,16 @@ function Panel({ data, status, loaded }: { data: Cut; status: Status; loaded: st
                 cutStamp={chosenCut}
                 onCut={(t) => { pick(undefined); chooseCut((c) => (c === t ? undefined : t)); }}
                 decisions={(data.dayDecisions || []).filter((d) => d.symbol === symbol)}
+                projections={(data.dayProjections || []).filter((p) => p.symbol === symbol)}
+                summary={data.projectionSummary?.[symbol]}
+                maPeriods={status.maPeriods}
+                trendCfg={status.trend}
+                levelCfg={status.levels}
+                chartHidden={status.chartHidden}
+                context={status.accountContext}
               />
-              {chosenCut && cutStamp === chosenCut && <CutEvidence stamp={cutStamp} symbol={symbol} cut={cache[cutStamp] ?? (cutStamp === loaded ? data : undefined)} close={() => chooseCut(undefined)} />}
+              {chosenCut && cutStamp === chosenCut && <CutEvidence stamp={cutStamp} symbol={symbol} cut={cache[cutStamp] ?? (cutStamp === loaded ? data : undefined)} close={() => chooseCut(undefined)}
+                projection={(data.dayProjections || []).find((p) => p.symbol === symbol && p.stamp === cutStamp.slice(11))} />}
               <div className="sep">
                 <h3>Decisiones del día</h3>
                 <div className="sub">
@@ -783,7 +1026,9 @@ function Panel({ data, status, loaded }: { data: Cut; status: Status; loaded: st
                     ? a.lots.length + (a.lots.length === 1 ? " lote abierto" : " lotes abiertos") + ". Tocá una orden para ver su costo y su motivo."
                     : "Sin lotes abiertos"}
                 </div>
-                {rows(specific)}
+                {rows(today)}
+                {kept.length > 0 && <><h3 className="kept-title">De días anteriores, sin vender</h3>{rows(kept)}</>}
+                {past.length > 0 && <details className="past-orders"><summary>Otras órdenes de días anteriores ({past.length})</summary>{rows(past)}</details>}
               </div>
             </section>
           </div>
@@ -822,7 +1067,7 @@ function Panel({ data, status, loaded }: { data: Cut; status: Status; loaded: st
               </p>
             ))
           ) : (
-            <p>Sin incidencias simuladas.</p>
+            <p>Sin incidencias.</p>
           )}
         </div>
       )}
@@ -885,17 +1130,19 @@ function SimulationClock({ simulation }: {simulation: Status["simulation"]}) {
     if (!simulation) return;
     const base = simulation.virtualEpoch;
     const start = performance.now();
-    const max = new Date(base * 1000);
+    const at = new Date(base * 1000);
     // El servidor fija el reloj y su día. La animación local nunca cambia la agenda.
     setEpoch(base);
     const interval = window.setInterval(() => {
-      const elapsed = (performance.now() - start) / 1000;
-      const parts = new Intl.DateTimeFormat("es-AR", {timeZone:"America/Argentina/Buenos_Aires",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"}).format(max).split(":").map(Number);
-      setEpoch(base + Math.min(elapsed, 86399 - (parts[0]*3600+parts[1]*60+parts[2])));
+      const elapsed = (performance.now() - start) / 1000 * (simulation.speed || 1);  // decisión 122
+      const parts = new Intl.DateTimeFormat("es-AR", {timeZone:"America/Argentina/Buenos_Aires",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"}).format(at).split(":").map(Number);
+      const now = parts[0]*3600+parts[1]*60+parts[2];
+      // decisión 131: a las 18:30 el servidor pasa al día hábil siguiente; en pausa el reloj queda detenido
+      setEpoch(base + (simulation.stopped ? 0 : Math.min(elapsed, (now < 66600 ? 66599 : 86399) - now)));
     }, 250);
     return () => clearInterval(interval);
-  }, [simulation?.runId, simulation?.virtualEpoch]);
-  return <span className="sim-clock" aria-label="Hora simulada">{simulation ? new Date(epoch * 1000).toLocaleTimeString("es-AR", {timeZone:"America/Argentina/Buenos_Aires",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"}) : "—:—:—"}</span>;
+  }, [simulation?.runId, simulation?.virtualEpoch, simulation?.speed, simulation?.stopped]);
+  return <span className="sim-clock" aria-label="Hora simulada">{simulation ? weekDay(new Date(epoch * 1000).toLocaleDateString("en-CA", {timeZone:"America/Argentina/Buenos_Aires"})) + " · " + new Date(epoch * 1000).toLocaleTimeString("es-AR", {timeZone:"America/Argentina/Buenos_Aires",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"}) : "—:—:—"}</span>;
 }
 function PendingCut({status}: {status:Status}) {
   const clock = pendingCutClock(status);
@@ -919,7 +1166,7 @@ function pendingCutClock(status: Status): string | null {
   const parts = new Intl.DateTimeFormat("en-CA",{timeZone:"America/Argentina/Buenos_Aires",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(new Date(status.simulation.virtualEpoch*1000));
   const get = (t:string) => parts.find(p=>p.type===t)?.value || "";
   const minutes = Number(get("hour"))*60 + Number(get("minute"));
-  if (minutes < 630 || minutes >= 990) return null;
+  if (minutes < 630 || minutes >= 1080) return null;
   const floor = minutes - minutes % 10;
   const clock = String(Math.floor(floor/60)).padStart(2,"0")+":"+String(floor%60).padStart(2,"0");
   const stamp = get("year")+"-"+get("month")+"-"+get("day")+" "+clock;
@@ -930,7 +1177,7 @@ function Agenda({ steps, real }: {steps: AgendaStep[]; real:boolean}) {
   const [selected, select] = useState<string>();
   const current = steps.find(s => s.key === selected);
   return <section className="day-agenda" aria-label="Línea de tiempo de la jornada">
-    <div className="agenda-title"><h3>Línea de tiempo de la jornada</h3><span className="sub">{real ? "Horarios de referencia · IOL pendiente" : "Rueda ficticia · Noticias reales"}</span></div>
+    <div className="agenda-title"><h3>Línea de tiempo de la jornada</h3><span className="sub">{real ? "Precios de IOL · Órdenes solo simuladas" : "Rueda ficticia · Noticias reales"}</span></div>
     <ol className="agenda-track">{steps.map((step, index) => <li key={step.key} className={step.status === "ok" && steps[index + 1]?.status === "ok" ? "linked-complete" : ""}>
       <button type="button" className={"agenda-step " + step.status} aria-expanded={selected === step.key}
         aria-label={step.label + " · " + ({ok:"Completado",warning:"Con incidencias",error:"Error",pending:"Pendiente",running:"En curso"}[step.status])}
@@ -1124,22 +1371,25 @@ function ScheduleInfo({schedule}: {schedule:NewsSchedule}) {
   </dl>;
 }
 
-type SettingItem = {key:string;label:string;unit:string;type:string;scope?:"sistema"|"usuario";value:number|boolean|string|null;default:number|boolean|string|null;help:string;confirmed?:boolean};
+type SettingValue = number|boolean|string|number[]|null;
+type SettingItem = {key:string;label:string;unit:string;type:string;scope?:"sistema"|"usuario";value:SettingValue;default:SettingValue;help:string;confirmed?:boolean};
 // decisión 103 (revisada): la pantalla no marca valores «estimados»; solo avisa si un parámetro quedó vacío.
 function Spinner({label}: {label?:string}) {
   return <span className="spinner-wrap" role="status"><span className="spinner" aria-hidden="true"/>{label && <span>{label}</span>}</span>;
 }
-function SettingRow({item, admin, context, onSaved}: {item:SettingItem; admin:boolean; context:string; onSaved:(items:SettingItem[])=>void}) {
+function SettingRow({item, admin, context, onSaved, bare=false}: {item:SettingItem; admin:boolean; context:string; onSaved:(items:SettingItem[])=>void; bare?:boolean}) {
   // decisión 101: los importes se guardan en centavos pero se muestran y se cargan en pesos
   const pesos = item.unit.startsWith("centavos");
   const unit = pesos ? item.unit.replace(/^centavos/, "pesos") : item.unit;
-  const show = (v:SettingItem["value"]) => v===null ? "" : typeof v==="boolean" ? (v?"si":"no") : pesos && typeof v==="number" ? String(v/100).replace(".",",") : String(v);
+  const list = item.type.startsWith("intlist:");
+  const show = (v:SettingItem["value"]) => v===null ? "" : Array.isArray(v) ? v.join(", ") : typeof v==="boolean" ? (v?"si":"no") : pesos && typeof v==="number" ? String(v/100).replace(".",",") : String(v);
   const [text, setText] = useState(show(item.value));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(()=>setText(show(item.value)),[item.value]);
   const textual = item.type==="url" || item.type==="model" || item.type==="time" || item.type.startsWith("choice:");
-  const parsed = (): number|boolean|string|null|undefined => {
+  const parsed = (): SettingValue|undefined => {
+    if (list) { const parts = text.split(/[,;\s]+/).filter(Boolean).map(Number); return parts.length && parts.every(n=>Number.isInteger(n)&&n>0) ? [...new Set(parts)].sort((x,y)=>x-y) : undefined; }
     if (item.type==="bool") return text==="si" ? true : text==="no" ? false : undefined;
     if (text.trim()==="") return item.type==="time" ? undefined : null;
     if (textual) return text.trim();
@@ -1147,6 +1397,7 @@ function SettingRow({item, admin, context, onSaved}: {item:SettingItem; admin:bo
     return !Number.isFinite(n) ? undefined : pesos ? Math.round(n*100) : n;
   };
   const value = parsed();
+  const same = JSON.stringify(value) === JSON.stringify(item.value);
   async function save() {
     setBusy(true); setError("");
     try { const d = await api<{items:SettingItem[]}>("settings", {key:item.key, value}, context); onSaved(d.items); }
@@ -1156,30 +1407,64 @@ function SettingRow({item, admin, context, onSaved}: {item:SettingItem; admin:bo
   const control = item.type==="bool"
     ? <select value={text} disabled={!admin} onChange={e=>setText(e.target.value)}><option value="si">Sí</option><option value="no">No</option></select>
     : item.type.startsWith("choice:")
-    ? <select value={text} disabled={!admin} onChange={e=>setText(e.target.value)}>{item.type.slice(7).split("|").map(o=><option key={o} value={o}>{o}</option>)}</select>
-    : <input id={"set-"+item.key} type={item.type==="time"?"time":"text"} className={textual?"wide":""} value={text} inputMode={textual ? "text" : "decimal"} disabled={!admin} placeholder="sin definir" onChange={e=>setText(e.target.value)}/>;
+    ? <select value={text} disabled={!admin} onChange={e=>setText(e.target.value)}>{item.type.slice(7).split("|").map(o=><option key={o} value={o}>{ETIQUETA_OPCION[o] ?? o}</option>)}</select>
+    : <input id={"set-"+item.key} type={item.type==="time"?"time":"text"} className={textual||list?"wide":""} value={text} inputMode={textual||list ? "text" : "decimal"} disabled={!admin} placeholder="sin definir" onChange={e=>setText(e.target.value)}/>;
   const help = item.help.replace(/\s*\bESTIMADO\b[^.]*\.\s*/g, " ").trim();
-  return <li className="setting-card">
+  const Tag = bare ? "div" : "li";
+  return <Tag className={bare ? "setting-line" : "setting-card"}>
     <div className="setting-head">
       <label htmlFor={"set-"+item.key}>{item.label}</label>
       {item.value===null && <span className="pill bad">Sin definir</span>}
     </div>
     <div className="setting-control">
       <span className="input-group">{control}{item.type!=="bool" && !item.type.startsWith("choice:") && <span className="input-unit">{unit}</span>}</span>
-      {admin && <button type="button" className="btn-primary" disabled={busy||value===undefined||value===item.value} onClick={()=>void save()}>{busy ? <Spinner/> : "Guardar"}</button>}
+      {admin && <button type="button" className="btn-primary" disabled={busy||value===undefined||same} onClick={()=>void save()}>{busy ? <Spinner/> : "Guardar"}</button>}
     </div>
     <small className="setting-help">{(h=>h.charAt(0).toUpperCase()+h.slice(1))(help.replace(/^ESTIMADO\s*(\((decisión \d+)\))?[.,:]?\s*/,"").replace(/\s*\(decisi[oó]n(es)? [\d y,]+\)/g,""))}</small>
     {error && <small className="warning">{error}</small>}
-  </li>;
+  </Tag>;
 }
 // Agrupación de los parámetros por tema, en acordeón (pedido del titular, decisión 80)
 const AI_TITLE = "Inteligencia artificial (Ollama o Gemini)";
+const TECH_TITLE = "Técnicas del nivel 1";
+// decisión 113: una tarjeta por técnica, con todos sus parámetros adentro
+const TECHNIQUES: Record<string, {name:string; what:string; note?:string; sharedWith?:string[]}> = {
+  medias_moviles: {name:"Medias móviles", what:"Promedio de los cierres diarios"},
+  tendencia: {name:"Tendencia", what:"Máximos y mínimos que suben, bajan o van de lado", sharedWith:["soporte_resistencia", "rsi"], note:"La tolerancia para dar una tendencia por rota se toma de Soportes y resistencias."},
+  rsi: {name:"RSI", what:"Fuerza relativa de las subas frente a las bajas", note:"Para ver si el precio y el índice se contradicen, la ventana se toma de Tendencia."},
+  macd: {name:"MACD", what:"Distancia entre una media rápida y una lenta"},
+  confirmacion_volumen: {name:"Confirmación por volumen", what:"Si el volumen acompaña el movimiento del precio"},
+  soporte_resistencia: {name:"Soportes y resistencias", what:"Precios donde la acción frenó varias veces", note:"La ventana de máximos y mínimos se toma de la técnica Tendencia."},
+  patrones_precio: {name:"Patrones de precio", what:"Doble techo, doble piso y hombro-cabeza-hombro", note:"No tiene parámetros propios: la ventana se toma de Tendencia y la tolerancia de Soportes y resistencias."},
+  vwap: {name:"VWAP", what:"Precio medio del día según el volumen: arriba mandan los compradores", note:"No tiene parámetros."},
+  soporte_resistencia_dia: {name:"Soportes y resistencias del día", what:"Precios donde la acción frenó varias veces en la rueda", note:"La ventana de máximos y mínimos se toma de la técnica Tendencia."},
+  medias_intradia: {name:"Medias del día", what:"Promedios sobre el gráfico de 5 minutos"},
+  cierre_anterior: {name:"Cierre anterior", what:"El precio con el que terminó el día previo", note:"No tiene parámetros."},
+  rango_apertura: {name:"Ruptura de apertura", what:"Cuando el precio supera el máximo de los primeros minutos"},
+  patron_abcd: {name:"Patrón ABCD", what:"Sube, retrocede sin perder el piso y vuelve a subir"},
+  accion_en_juego: {name:"Acción en juego", what:"Si ese día se mueve más que lo habitual"},
+  caida_dia: {name:"Caída en el día", what:"Cerró ayer en su precio más bajo y hoy cae más"},
+  media_tendencia: {name:"Promedio largo", what:"Si la acción viene subiendo a largo plazo"},
+  media_salida: {name:"Promedio corto de salida", what:"Si la acción ya rebotó"},
+};
+// decisión 127: primero las técnicas de la estrategia vigente; las de las demás quedan plegadas
+function TechniqueCards({items, context, onSaved, active}: {items:SettingItem[]; context:string; onSaved:(items:SettingItem[])=>void; active?:string[]}) {
+  // también las técnicas sin parámetros propios (decisión 117), para que su tarjeta diga de dónde los toma
+  const ids = [...new Set([...items.map(i=>i.key.split(".")[1]), ...Object.keys(TECHNIQUES).filter(k=>TECHNIQUES[k].note)])];
+  const cards = (list:string[]) => <ul className="card-grid">{list.map(id=><li key={id} className="setting-card technique-card">
+    <div className="setting-head"><b>{TECHNIQUES[id]?.name ?? id}</b><small>{TECHNIQUES[id]?.what}</small>{TECHNIQUES[id]?.note && <small className="technique-note">↳ {TECHNIQUES[id].note}</small>}</div>
+    {items.filter(i=>i.key.split(".")[1]===id).map(i=><SettingRow key={i.key} item={i} admin={true} context={context} onSaved={onSaved} bare/>)}
+  </li>)}</ul>;
+  const own = ids.filter(id=>!active||active.includes(id)||(TECHNIQUES[id]?.sharedWith||[]).some(x=>active.includes(x))), rest = ids.filter(id=>!own.includes(id));
+  return <>{cards(own)}{rest.length>0 && <details className="other-techniques"><summary>Técnicas de otras estrategias ({rest.length})</summary>{cards(rest)}</details>}</>;
+}
 const SETTING_GROUPS: {title:string; hint:string; match:(k:string)=>boolean}[] = [
   {title:"Mis operaciones", hint:"Cuánto compra Broker, con qué ganancia mínima y en qué horizonte", match:k=>k.startsWith("nivel3.cantidad")||k.startsWith("nivel3.horizonte")||k.startsWith("nivel3.ganancia")},
   {title:"Mi simulación", hint:"Con qué saldo arranca cada rueda ficticia", match:k=>k.startsWith("simulador.capital")},
   {title:"Costos de IOL", hint:"Comisiones de compra y de venta", match:k=>k.startsWith("nivel3.comision")},
   {title:"Ritmo y ejecución", hint:"Espera tras la apertura y cuánto se ejecuta por barra", match:k=>k.startsWith("nivel4.")||k.startsWith("simulador.participacion")},
   {title:"Noticias", hint:"Noticias del día anterior y búsqueda de novedades", match:k=>k.startsWith("noticias.")},
+  {title:TECH_TITLE, hint:"Cada técnica de análisis con sus parámetros", match:k=>k.startsWith("tecnica.")},
   {title:AI_TITLE, hint:"Motor de los niveles 2 y 3 y conexión de IA (Gemini) que usan también las noticias", match:k=>k.startsWith("nivel2.")||k.startsWith("nivel3.proponente")||k.startsWith("ollama.")},
 ];
 // decisión 93: en el grupo de IA solo se ve la configuración del motor elegido (Ollama, Gemini o prueba)
@@ -1189,7 +1474,7 @@ function aiVisible(items:SettingItem[]) {
   const levels = (m:string) => ["nivel 2","nivel 3"].filter((_,k)=>motors[k]===m).join(" y ");
   return {motors, ollama, gemini, levels, shown: items.filter(i=>!i.key.startsWith("ollama.") || ollama)};
 }
-function SettingGroup({title, hint, items: all, context, onSaved, open, owner=false, connection}: {title:string; hint:string; items:SettingItem[]; context:string; onSaved:(items:SettingItem[])=>void; open:boolean; owner?:boolean; connection?:()=>Promise<void>}) {
+function SettingGroup({title, hint, items: all, context, onSaved, open, owner=false, connection, techniques}: {title:string; hint:string; items:SettingItem[]; context:string; onSaved:(items:SettingItem[])=>void; open:boolean; owner?:boolean; connection?:()=>Promise<void>; techniques?:string[]}) {
   const ai = title === AI_TITLE ? aiVisible(all) : null;
   const items = ai ? ai.shown : all;
   const missing = items.filter(i=>i.value===null).length;
@@ -1208,88 +1493,111 @@ function SettingGroup({title, hint, items: all, context, onSaved, open, owner=fa
       {ai.motors.every(m=>m==="prueba") && <div className="engine-box"><b>Prueba</b><span>Sin IA: Python con reglas fijas. Sirve para probar el recorrido; no estima objetivos reales.</span></div>}
       {connection && <div className="engine-box"><b>Conexión de IA · noticias{ai.gemini?" y Gemini en "+ai.levels("gemini"):""}</b><span>Clave y modelo del dueño. La cuota es por proyecto de Google y la comparten todos sus usos.</span></div>}
       {connection && <div className="engine-connection"><ConnectionsManager context={context} refresh={connection}/></div>}
-    </> : <ul className="card-grid">{items.map(i=><SettingRow key={i.key} item={i} admin={true} context={context} onSaved={onSaved}/>)}</ul>}
+    </> : title === TECH_TITLE ? <TechniqueCards items={items} context={context} onSaved={onSaved} active={techniques}/>
+    : <ul className="card-grid">{items.map(i=><SettingRow key={i.key} item={i} admin={true} context={context} onSaved={onSaved}/>)}</ul>}
   </details>;
 }
-function SettingsPanel({context, refresh, focusAI=false}: {context:string; refresh:()=>Promise<void>; focusAI?:boolean}) {
+function SettingsPanel({context, refresh, focusAI=false, focusIol=false}: {context:string; refresh:()=>Promise<void>; focusAI?:boolean; focusIol?:boolean}) {
   const [data, setData] = useState<{items:SettingItem[];admin:boolean}>();
   const [error, setError] = useState("");
+  const [strategy, setStrategy] = useState<StrategyState>();
+  const [iol, setIol] = useState<IolState>();
+  const loadIol = () => api<IolState>("iol", undefined, context).then(setIol).catch(()=>setError("No se pudo leer la conexión con IOL."));
+  useEffect(()=>{void loadIol();},[context]);
+  const loadStrategy = () => api<StrategyState>("strategies", undefined, context).then(setStrategy).catch(()=>setError("No se pudo leer la estrategia vigente."));
+  useEffect(()=>{void loadStrategy();},[context]);
   useEffect(()=>{ api<{items:SettingItem[];admin:boolean}>("settings", undefined, context).then(setData).catch(()=>setError("No se pudieron leer los parámetros.")); },[context]);
-  if (!data) return error ? <p className="warning">{error}</p> : <Spinner label="Cargando parámetros…"/>;
+  if (!data || !strategy) return error ? <p className="warning">{error}</p> : <Spinner label="Cargando parámetros…"/>;
+  const inUse = strategy.available.find(x=>x.id===strategy.active.id);
   const onSaved = (items:SettingItem[]) => setData({...data, items});
   const groups = (scope:"usuario"|"sistema") => {
-    const items = data.items.filter(i=>(i.scope==="usuario")===(scope==="usuario"));
+    const items = data.items.filter(i=>!i.key.startsWith("grafico.")&&(i.scope==="usuario")===(scope==="usuario"));
     const used = new Set<string>();
     const out = SETTING_GROUPS.map(g=>{const list=items.filter(i=>!used.has(i.key)&&g.match(i.key)); list.forEach(i=>used.add(i.key)); return {...g, items:list};}).filter(g=>g.items.length);
     const rest = items.filter(i=>!used.has(i.key));
     return rest.length ? [...out, {title:"Otros", hint:"Parámetros sin tema asignado", match:()=>true, items:rest}] : out;
   };
   return <div className="settings-panel" aria-label="Parámetros de funcionamiento">
+    <IolCard context={context} refresh={refresh} open={focusIol} data={iol} setData={setIol}/>
+    <details className="accordion owner" open={!focusAI&&!focusIol}>
+      <summary>
+        <span className="accordion-title"><b>Estrategia y plazo</b><small>Con las reglas de qué autor opera Broker y para qué plazo</small></span>
+        <span className="accordion-badges"><span className="pill">{inUse?.autor || strategy.active.id}</span></span>
+      </summary>
+      <StrategyPanel data={strategy} context={context} onChange={async()=>{await loadStrategy(); await refresh();}}/>
+    </details>
     <header className="section-head"><h4>Mis preferencias</h4>
     <small>Rigen solo para tu cuenta desde el próximo corte. Si un parámetro obligatorio está sin definir, Broker no opera con él.</small></header>
-    {groups("usuario").map((g,i)=><SettingGroup key={g.title} {...g} context={context} onSaved={onSaved} open={i===0}/>)}
+    {groups("usuario").map(g=><SettingGroup key={g.title} {...g} context={context} onSaved={onSaved} open={false}/>)}
     {data.admin && <>
       <header className="section-head"><h4>Sistema</h4></header>
-      {groups("sistema").map(g=><SettingGroup key={g.title} {...g} context={context} onSaved={onSaved} open={focusAI&&g.title===AI_TITLE} owner connection={g.title===AI_TITLE?refresh:undefined}/>)}
+      {groups("sistema").map(g=><SettingGroup key={g.title} {...g} context={context} onSaved={onSaved} open={focusAI&&g.title===AI_TITLE} owner connection={g.title===AI_TITLE?refresh:undefined} techniques={inUse?.tecnicas}/>)}
     </>}
   </div>;
 }
 
-type StrategyInfo = {id:string;nombre:string|null;autor:string|null;version:string|null;estado:string|null};
+type StrategyTerm = {id:string;nombre:string;recomendado:boolean;motivo:string|null;disponible:boolean};
+type StrategyInfo = {id:string;nombre:string|null;autor:string|null;version:string|null;estado:string|null;plazos:StrategyTerm[];tecnicas:string[]};
 type StrategyState = {
   available: StrategyInfo[];
-  active: {id:string;version:string|null;since:number|null;default:boolean};
-  history: {id:number;strategy_id:string;version:string|null;start_at:number;end_at:number|null}[];
+  active: {id:string;version:string|null;horizon:string;since:number|null;default:boolean};
+  history: {id:number;strategy_id:string;version:string|null;horizon:string;start_at:number;end_at:number|null}[];
   admin: boolean;
 };
-function StrategyPanel({context, notify}: {context:string; notify:()=>void}) {
-  const [data, setData] = useState<StrategyState>();
-  const [choice, setChoice] = useState("");
+// decisión 127: la estrategia y el plazo se eligen juntos, dentro de Parámetros
+function StrategyPanel({data, context, onChange}: {data:StrategyState; context:string; onChange:()=>Promise<void>}) {
+  const [choice, setChoice] = useState(data.active.id);
+  const [horizon, setHorizon] = useState(data.active.horizon);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  async function load() {
-    try { const d = await api<StrategyState>("strategies", undefined, context); setData(d); setChoice(c=>c||d.active.id); }
-    catch { setError("No se pudo leer la estrategia vigente."); }
+  const info = (id:string) => data.available.find(x=>x.id===id);
+  const name = (id:string) => (info(id)?.autor || id) + (info(id)?.nombre ? " · " + info(id)?.nombre : "");
+  const term = (id:string, h:string) => info(id)?.plazos.find(p=>p.id===h);
+  const terms = info(choice)?.plazos || [];
+  const chosen = term(choice, horizon);
+  function pick(id:string) {
+    setChoice(id);
+    const free = info(id)?.plazos.filter(p=>p.disponible) || [];
+    if (!free.some(p=>p.id===horizon)) setHorizon(free[0]?.id || "");
   }
-  useEffect(()=>{void load();},[context]);
   async function activate() {
     setBusy(true); setError("");
-    try { await api("strategies/activate", {id:choice}, context); await load(); notify(); }
+    try { await api("strategies/activate", {id:choice, horizon}, context); await onChange(); }
     catch (e) { setError(String((e as Error).message)==="409" ? "Esa estrategia ya está vigente." : "No se pudo cambiar la estrategia."); }
     finally { setBusy(false); }
   }
-  if (!data) return error ? <p className="warning">{error}</p> : <Spinner label="Cargando estrategia…"/>;
-  const info = (id:string) => data.available.find(x=>x.id===id);
-  const name = (id:string) => (info(id)?.nombre || id) + (info(id)?.autor ? " · " + info(id)?.autor : "");
+  const same = choice===data.active.id && horizon===data.active.horizon && !data.active.default;
   return <div className="strategy-panel" aria-label="Estrategia vigente">
     <div className="card-grid two">
       <section className="card">
         <div className="card-kicker">Estrategia vigente <span className="pill ok">En uso</span></div>
-        <h4>{info(data.active.id)?.nombre || data.active.id}</h4>
+        <h4>{info(data.active.id)?.autor || data.active.id}</h4>
         <dl className="facts">
-          <dt>Autor</dt><dd>{info(data.active.id)?.autor || "s/d"}</dd>
-          <dt>Versión</dt><dd>{data.active.version || "s/d"}</dd>
+          <dt>Estrategia</dt><dd>{info(data.active.id)?.nombre || "s/d"}</dd>
+          <dt>Plazo</dt><dd>{term(data.active.id, data.active.horizon)?.nombre || data.active.horizon}</dd>
           <dt>Desde</dt><dd>{data.active.since ? artDate(data.active.since)+" ART" : "Por defecto (todavía no se eligió)"}</dd>
         </dl>
-        <small>Hay una única estrategia para toda la aplicación. Un cambio cierra la anterior y no afecta a un corte ya iniciado.</small>
       </section>
       <section className="card">
         <div className="card-kicker">Cambiar estrategia</div>
-        {data.admin ? <div className="setting-control">
-          <select value={choice} onChange={e=>setChoice(e.target.value)} aria-label="Estrategia">
-            {data.available.map(x=><option key={x.id} value={x.id}>{name(x.id)} (v{x.version}, {x.estado})</option>)}
-          </select>
-          <button type="button" className="btn-primary" disabled={busy||(choice===data.active.id&&!data.active.default)} onClick={()=>void activate()}>{busy ? <Spinner/> : "Usar esta estrategia"}</button>
+        {data.admin ? <div className="strategy-form">
+          <label>Autor <select value={choice} onChange={e=>pick(e.target.value)}>
+            {data.available.map(x=><option key={x.id} value={x.id}>{name(x.id)}</option>)}
+          </select></label>
+          <label>Plazo <select value={horizon} onChange={e=>setHorizon(e.target.value)}>
+            {terms.map(p=><option key={p.id} value={p.id} disabled={!p.disponible}>{p.nombre}{p.recomendado?" · recomendado":""}{p.disponible?"":" (versión 2)"}</option>)}
+          </select></label>
+          <small className="strategy-why">{chosen?.motivo}</small>
+          <button type="button" className="btn-primary" disabled={busy||same||!chosen?.disponible} onClick={()=>void activate()}>{busy ? <Spinner/> : "Usar esta estrategia"}</button>
         </div> : <small>Solo el dueño de la aplicación puede cambiarla.</small>}
         {error && <small className="warning">{error}</small>}
       </section>
     </div>
-    <section className="card">
-      <div className="card-kicker">Historial de vigencias</div>
-      {data.history.length ? <table className="mini-table"><thead><tr><th>Estrategia</th><th>Versión</th><th>Desde</th><th>Hasta</th></tr></thead>
-        <tbody>{data.history.map(h=><tr key={h.id}><td>{name(h.strategy_id)}</td><td>{h.version || "s/d"}</td><td>{artDate(h.start_at)}</td><td>{h.end_at ? artDate(h.end_at) : <span className="pill ok">Vigente</span>}</td></tr>)}</tbody></table>
-        : <small>Sin cambios registrados.</small>}
-    </section>
+    {data.history.length>0 && <details className="card strategy-history">
+      <summary>Historial</summary>
+      <table className="mini-table"><thead><tr><th>Estrategia</th><th>Plazo</th><th>Desde</th><th>Hasta</th></tr></thead>
+        <tbody>{data.history.map(h=><tr key={h.id}><td>{name(h.strategy_id)}</td><td>{term(h.strategy_id,h.horizon)?.nombre || h.horizon}</td><td>{artDate(h.start_at)}</td><td>{h.end_at ? artDate(h.end_at) : <span className="pill ok">Vigente</span>}</td></tr>)}</tbody></table>
+    </details>}
   </div>;
 }
 
@@ -1451,6 +1759,79 @@ function NewsPanel({status, refresh, openSettings}: {status:Status; refresh:()=>
   </section>;
 }
 
+// La rueda que se está mirando: la simulada o la de precios reales
+const vista = (s: Status): Status => s.mode === "real" ? {...s, stamps: s.real.stamps, simulation: s.real.runId ? {runId: s.real.runId, virtualEpoch: s.realEpoch} : null} : s;
+const PHASE_DOT = {idle:"", running:"working", ok:"connected", warning:"incident", error:"error"};
+const quien = (id: string) => ({murphy:"Murphy", aziz:"Aziz", connors:"Connors", roberto_ia:"Roberto IA"} as Record<string,string>)[id] || id;
+// decisión 135: cada cuenta de Broker conecta su propia cuenta de IOL, solo para consultar
+function IolCard({context, refresh, open, data, setData}: {context:string; refresh:()=>Promise<void>; open:boolean; data?:IolState; setData:(d:IolState)=>void}) {
+  const [user, setUser] = useState(""), [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(""), [error, setError] = useState("");
+  async function run(what:string, path:string, body:object) {
+    setBusy(what); setError("");
+    try { setData(await api<IolState>("iol/"+path, body, context)); setUser(""); setPassword(""); await refresh(); }
+    catch (e) { setError((e as Error).message); }
+    finally { setBusy(""); }
+  }
+  const bad = data?.connected && !["ok","sin_probar"].includes(data.status);
+  return <details className="accordion owner" open={open}>
+    <summary>
+      <span className="accordion-title"><b>Mi cuenta de IOL</b><small>Precios reales y lo que tenés comprado. Broker solo consulta: nunca envía órdenes</small></span>
+      <span className="accordion-badges"><span className={"pill "+(bad?"bad":data?.connected?"ok":"")}>{!data?"…":bad?"Con problemas":data.connected?"Conectada":"Sin conectar"}</span></span>
+    </summary>
+    <div className="iol-card">
+      {!data ? <Spinner label="Consultando…"/> : <>
+        {!data.connected && <form className="iol-form" onSubmit={e=>{e.preventDefault(); void run("connect","connect",{user,password});}}>
+          <label>Usuario de IOL <input autoComplete="off" value={user} onChange={e=>setUser(e.target.value)} required maxLength={200}/></label>
+          <label>Clave de IOL <input type="password" autoComplete="new-password" value={password} onChange={e=>setPassword(e.target.value)} required maxLength={200}/></label>
+          <button type="submit" className="btn-primary" disabled={!!busy||!user||!password}>{busy==="connect"?<Spinner label="Probando…"/>:"Conectar"}</button>
+        </form>}
+        {/* decisión 138: una sola cuenta de IOL por cuenta de Broker; para usar otra se desconecta esta */}
+        {data.connected && <div className="iol-form iol-on">
+          <span>Conectado a IOL{data.user && <> con la cuenta <b>{data.user}</b></>}</span>
+          <button type="button" disabled={!!busy} onClick={()=>void run("disconnect","disconnect",{})}>Desconectar</button>
+        </div>}
+        <small className={error||bad?"warning":""} role="status">{error || (bad ? data.detail : data.connected ? "Última consulta: "+(data.syncedAt ? artDate(data.syncedAt*1000)+" ART." : "—") : "Se guardan cifrados en esta PC. La clave no se muestra más.")}</small>
+      </>}
+    </div>
+  </details>;
+}
+function Holdings({items}: {items: Holding[]}) {
+  return <section className="panel pad">
+    <h3>Lo que tenés en IOL</h3>
+    {!items.length ? <p className="sub">Sin acciones ni CEDEARs en pesos. Si comprás a mano, aparece en el corte siguiente.</p> :
+    <div className="table-scroll"><table className="mini-table"><thead><tr><th>Empresa</th><th>Cantidad</th><th>Costo</th><th>Vale ahora</th><th>Qué haría Broker</th></tr></thead>
+      <tbody>{items.map(h=>{
+        const value = h.price === null ? null : h.price * h.qty;
+        const sell = h.opinion?.accion === "VENDER";
+        return <tr key={h.symbol}><td><b>{h.symbol}</b><small className="sub"> {h.lots.length>1 ? h.lots.length+" lotes" : ""}</small></td><td>{h.qty}</td><td>{h.lots.length?money(h.cost):"—"}</td>
+          <td className={value===null||!h.lots.length?"":value>=h.cost?"pos":"neg"}>{value===null?"—":money(value)}</td>
+          <td title={h.opinion?.motivo || undefined}>{h.state!=="OK" ? <span className="warn" title={h.detail}>No coincide con tus operaciones: Broker no opina</span>
+            : !h.opinion ? <span className="sub">{h.price===null?"Broker no sigue esta empresa":"Sin opinión en este corte"}</span>
+            : sell ? <b>Vendería {h.opinion.cantidad}{h.opinion.limite?" a "+money(h.opinion.limite):""}</b> : "Esperaría"}</td></tr>;})}</tbody></table></div>}
+  </section>;
+}
+function Closing({context, stamp, done}: {context:string; stamp:string; done:boolean}) {
+  const [data, setData] = useState<Review>();
+  useEffect(()=>{ api<Review>("iol/review", undefined, context).then(setData).catch(()=>undefined); },[context, stamp, done]);
+  async function download() {
+    const r = await fetch("/api/iol/export", {headers:{"X-Broker-Account":context}});
+    if (!r.ok) return;
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(await r.blob()); link.download = "broker-jornada-"+(data?.day||"")+".json"; link.click();
+    URL.revokeObjectURL(link.href);
+  }
+  const c = data?.comparison, num = (n:number|null, tail="") => n===null ? "—" : n.toLocaleString("es-AR",{maximumFractionDigits:2})+tail;
+  const rows: [string, Medida][] = [...(data?.live ? [["En vivo · "+quien(data.live.estrategia), data.live] as [string, Medida]] : []), ...(c?.estrategias||[]).map(x=>[quien(x.estrategia), x] as [string, Medida])];
+  return <section className="panel pad">
+    <div className="row"><h3>Calibración{data?.day ? " del "+weekDay(data.day) : ""}</h3>{data?.live && <button type="button" className="end" title="Precios del día y decisiones de Broker, para revisarlos con Claude. No lleva tu saldo, tus acciones ni tus datos" onClick={()=>void download()}>Descargar jornada</button>}</div>
+    {!rows.length ? <p className="sub">Aparece con el primer corte del día.</p> :
+    <div className="table-scroll"><table className="mini-table"><thead><tr><th>Estrategia</th><th>Compras / ventas</th><th title="Ganado o perdido en el día con órdenes simuladas, ya con comisiones; lo no vendido, al último precio">Resultado del día</th>{c && <th title={"Sumando las últimas ruedas guardadas ("+c.ruedas.length+"), con las acciones pasando de un día al otro"}>Acumulado</th>}<th title="Cuánto se equivocó en el precio de la hora siguiente. Entre paréntesis, lo que se habría equivocado quien dijera «no cambia»: Broker tiene que ser menor">Error de precio</th><th title="De cada 100 veces, cuántas acertó si subía o bajaba">Dirección</th><th title="100 es comprar en el mínimo del día o vender en el máximo; 0, lo contrario">Momento compra / venta</th></tr></thead>
+      <tbody>{rows.map(([name,m])=><tr key={name}><td>{name}</td><td>{m.compras} / {m.ventas}</td><td className={m.del_dia<0?"neg":m.del_dia>0?"pos":""}>{money(m.del_dia)}</td>{c && <td>{money(m.total)}</td>}<td>{num(m.error_pct," %")}{m.error_sin_cambio_pct!==null&&<small className="sub"> ({num(m.error_sin_cambio_pct," %")})</small>}</td><td>{num(m.direccion_pct," %")}</td><td>{num(m.calidad_compra===null?null:Math.round(m.calidad_compra))} / {num(m.calidad_venta===null?null:Math.round(m.calidad_venta))}</td></tr>)}</tbody></table></div>}
+    <small className="sub">{c ? "Todas las estrategias se recorrieron con los mismos precios y con el motor mecánico."+(Object.keys(c.faltantes).length?" Faltaron precios en algunos momentos del día.":"") : "La comparación entre estrategias se hace sola después de las 18:05."}</small>
+  </section>;
+}
+
 function App() {
   const [status, setStatus] = useState<Status>(),
     [stamp, setStamp] = useState(""),
@@ -1460,9 +1841,12 @@ function App() {
     [busy, lock] = useState(false);
   const [pendingPause, setPendingPause] = useState<{accountContext: string; revision: number}>();
   const mode = status?.mode ?? "simulation";
-  const [expanded, setExpanded] = useState<"clock"|"agenda"|"news"|"strategy"|"settings"|null>(null);
+  const [expanded, setExpanded] = useState<"clock"|"agenda"|"news"|"settings"|null>(null);
   const [focusAI, setFocusAI] = useState(false);
+  const [focusIol, setFocusIol] = useState(false);
   const [startTime, setStartTime] = useState("10:00");
+  const [repeatCurve, setRepeatCurve] = useState(false);  // decisión 126: por defecto, cada rueda nueva trae otra curva
+  const [speed, setSpeed] = useState(1);  // decisión 122: velocidad del reloj de la rueda nueva
   const latest = useRef("");
   const runContext = useRef("");
   const generation = useRef(0);
@@ -1495,15 +1879,16 @@ function App() {
     try {
       const s = await api<Status>("status");
       if (token !== generation.current) return;
-      const run = s.simulation?.runId || "";
+      const shown = vista(s);
+      const run = shown.simulation?.runId || "";
       const changed = context.current !== s.accountContext || runContext.current !== run;
       const previousLatest = latest.current;
-      latest.current = s.stamps[0] || "";
+      latest.current = shown.stamps[0] || "";
       runContext.current = run;
       context.current = s.accountContext;
       if (changed) { save(undefined); setLoadedStamp(""); setPendingPause(undefined); }
       setStatus(s);
-      setStamp(s.stamps[0] || "");
+      setStamp(shown.stamps[0] || "");
       msg("");
     } catch (e) {
       if (token === generation.current) {
@@ -1529,16 +1914,17 @@ function App() {
   }, []);
   useEffect(() => {
     if (status) {
-      const i = setInterval(refresh, 5000);
+      const i = setInterval(refresh, (status.simulation?.speed || 1) > 1 ? 1000 : 5000);  // decisión 122
       return () => clearInterval(i);
     }
-  }, [!!status]);
+  }, [!!status, (status?.simulation?.speed || 1) > 1]);
   useEffect(() => {
     if (!stamp || !status) return;
     let live = true;
-    api<Cut>("cut?stamp=" + encodeURIComponent(stamp) + "&runId=" + encodeURIComponent(status.simulation?.runId || ""), undefined, status.accountContext)
+    const runId = vista(status).simulation?.runId || "";
+    api<Cut>("cut?stamp=" + encodeURIComponent(stamp) + "&runId=" + encodeURIComponent(runId), undefined, status.accountContext)
       .then((x) => {
-        if (live && context.current === status.accountContext && runContext.current === (status.simulation?.runId || "")) { save(x); setLoadedStamp(stamp); }
+        if (live && context.current === status.accountContext && runContext.current === runId) { save(x); setLoadedStamp(stamp); }
       })
       .catch(() => {
         if (live) {
@@ -1549,7 +1935,7 @@ function App() {
     return () => {
       live = false;
     };
-  }, [stamp, status?.accountContext, status?.simulation?.runId]);
+  }, [stamp, status?.accountContext, status && vista(status).simulation?.runId]);
   async function changeMode(next:"simulation"|"real") {
     if (!status || busy || next===mode) return;
     lock(true);
@@ -1562,12 +1948,19 @@ function App() {
       msg("No se pudo cambiar el modo. Volvé a intentar.");
     } finally { lock(false); }
   }
+  async function pauseReal() {
+    if (!status || busy) return;
+    lock(true);
+    try { await api("iol/pause", {paused: !status.real.paused}, status.accountContext); await refresh(); }
+    catch (e) { msg((e as Error).message); }
+    finally { lock(false); }
+  }
   async function startSimulation(e: React.FormEvent) {
     e.preventDefault();
     if (!status || busy) return;
     lock(true);
     try {
-      await api("simulation/start", {clock:startTime, revision:status.revision}, status.accountContext);
+      await api("simulation/start", {clock:startTime, revision:status.revision, speed, repeatCurve:repeatCurve && !!status.simulation}, status.accountContext);
       await refresh();
     } catch {
       await refresh();
@@ -1632,7 +2025,7 @@ function App() {
               <button type="button" aria-pressed={mode === "simulation"} disabled={busy} onClick={()=>void changeMode("simulation")}>Simulación</button>
               <button type="button" aria-pressed={mode === "real"} disabled={busy} onClick={()=>void changeMode("real")}>Real</button>
             </div>
-            <span className="demo" title={status.email}>{mode === "simulation" ? "Datos ficticios" : "Sin conexión a IOL"}</span>
+            <span className="demo" title={status.email}>{mode === "simulation" ? "Datos ficticios" : "Sin envío de órdenes"}</span>
             <span className="user-chip end" title={status.news.canManage ? "Dueño de la aplicación" : "Usuario"}>
               <span className="user-avatar" aria-hidden="true">{(status.email || "?").slice(0,1).toUpperCase()}</span>
               <span className="user-mail">{status.email}</span>
@@ -1656,35 +2049,43 @@ function App() {
                 </button>}
                 {mode === "simulation" && <PendingCut status={status}/>}
                 {(()=>{const ind=agendaIndicator(agendaSteps, status, mode==="real"); return <button aria-expanded={expanded==="agenda"} title={ind.text} onClick={()=>setExpanded(expanded==="agenda"?null:"agenda")}>Línea de tiempo <span className={"state-dot "+ind.cls} role="img" aria-label={ind.text}/> ⌄</button>;})()}
-                <button aria-expanded={expanded==="settings"} onClick={()=>{setFocusAI(false);setExpanded(expanded==="settings"?null:"settings");}}>Parámetros ⌄</button>
-                <button aria-expanded={expanded==="strategy"} onClick={()=>setExpanded(expanded==="strategy"?null:"strategy")}>Estrategia ⌄</button>
+                <button aria-expanded={expanded==="settings"} onClick={()=>{setFocusAI(false);setFocusIol(false);setExpanded(expanded==="settings"?null:"settings");}}>Parámetros ⌄</button>
                 <button aria-expanded={expanded==="news"} onClick={()=>setExpanded(expanded==="news"?null:"news")}>Grafo de noticias <span className={"state-dot "+newsIndicator(status.news).cls} title={newsIndicator(status.news).text} role="img" aria-label={newsIndicator(status.news).text}/> ⌄</button>
               </div>
               {expanded==="clock" && mode==="simulation" && <form className="toolbar-content clock-controls" onSubmit={startSimulation}>
                 <label>Hora inicial <input type="time" required value={startTime} onChange={e=>setStartTime(e.target.value)} disabled={busy}/></label>
                 <input aria-label="Desplazar hora inicial" type="range" min={0} max={1439} step={1} value={Number(startTime.slice(0,2))*60+Number(startTime.slice(3))} disabled={busy} onChange={e=>{const m=Number(e.target.value);setStartTime(String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0"));}}/>
+                <label title="Velocidad del reloj simulado. Con «1 s = 10 min», cada segundo real es un corte de 10 minutos; con «1 s = 30 min», un día entero dura unos 17 segundos. Al terminar el día sigue con el siguiente. Pensado para el motor mecánico: con IA, si la consulta tarda más que el corte, ese corte se saltea.">Velocidad <select value={speed} onChange={e=>setSpeed(Number(e.target.value))} disabled={busy}>{VELOCIDADES.map(([n,t])=><option key={n} value={n}>{t}</option>)}</select></label>
+                <label title="Sin tildar, cada simulación nueva trae una curva distinta. Tildalo para repetir la misma, por ejemplo después de cambiar un parámetro."><input type="checkbox" checked={repeatCurve && !!status.simulation} onChange={e=>setRepeatCurve(e.target.checked)} disabled={busy || !status.simulation}/> Repetir la misma curva</label>
                 <button type="submit" className="btn-primary" disabled={busy}>{busy ? <Spinner label="Iniciando…"/> : status.simulation?"Nueva simulación":"Iniciar simulación"}</button>
-                <small>{busy?"Creando la rueda.":status.simulation?"Reemplaza la rueda actual y sigue "+(status.paused?"en pausa":"en marcha")+". Reloj 1:1 · Hora de Argentina":"Reloj 1:1 · Hora de Argentina"}</small>
+                <small>{busy?"Creando la rueda.":(status.simulation?"Reemplaza la rueda actual y sigue "+(status.paused?"en pausa":"en marcha")+". ":"")+"Reloj: "+velocidad(speed)+(status.simulation&&(status.simulation.speed||1)!==speed?" (la rueda actual: "+velocidad(status.simulation.speed||1)+")":"")+(status.simulation?" · Curva actual: "+(status.simulation.curve||"la del día"):"")+" · Hora de Argentina"}</small>
               </form>}
               {expanded==="agenda" && <div className="toolbar-content"><Agenda key={mode} steps={mode==="real"?status.realAgenda:status.agenda} real={mode==="real"}/></div>}
-              {expanded==="settings" && <div className="toolbar-content"><SettingsPanel key={status.accountContext+(focusAI?":ia":"")} context={status.accountContext} refresh={refresh} focusAI={focusAI}/></div>}
-              {expanded==="strategy" && <div className="toolbar-content"><StrategyPanel key={status.accountContext} context={status.accountContext} notify={()=>void refresh()}/></div>}
-              {expanded==="news" && <div className="toolbar-content"><NewsPanel key={status.accountContext} status={status} refresh={refresh} openSettings={()=>{setFocusAI(true);setExpanded("settings");}}/></div>}
+              {expanded==="settings" && <div className="toolbar-content"><SettingsPanel key={status.accountContext+(focusAI?":ia":focusIol?":iol":"")} context={status.accountContext} refresh={refresh} focusAI={focusAI} focusIol={focusIol}/></div>}
+              {expanded==="news" && <div className="toolbar-content"><NewsPanel key={status.accountContext} status={status} refresh={refresh} openSettings={()=>{setFocusIol(false);setFocusAI(true);setExpanded("settings");}}/></div>}
             </div>
-            {mode === "real" ? <section className="panel pad real-unavailable">
-              <h2>Modo real</h2>
-              <p>La integración con IOL todavía no está disponible. No se muestran precios simulados ni se envían órdenes reales desde este modo.</p>
-              {status.simulation && <p className="sub">El reloj y el estado de la simulación continúan en segundo plano.</p>}
-            </section> : <>
+            {mode === "real" && <div className="real-status panel" role="status">
+              <span className={"state-dot "+PHASE_DOT[status.real.phase]} aria-hidden="true"/>
+              <span>{status.real.text}</span>
+              {status.real.connected && <span className="pill">{quien(status.real.strategy)}</span>}
+              {status.real.connected
+                ? <button type="button" className="end" disabled={busy} title="La pausa detiene los análisis con precios reales de tu cuenta. Los precios se siguen guardando" onClick={()=>void pauseReal()}>{status.real.paused?"Reanudar":"Pausar"}</button>
+                : <button type="button" className="end btn-primary" onClick={()=>{setFocusAI(false);setFocusIol(true);setExpanded("settings");}}>Conectar mi cuenta</button>}
+            </div>}
+            {(mode === "simulation" || status.real.stamps.length>0) && <>
             {data?.iaAlert && <div role="alert" className={"ia-alert "+data.iaAlert.kind}><b>{data.iaAlert.kind==="cuota"?"Sin cuota de Gemini":"Corte interrumpido"}</b> {data.iaAlert.text}</div>}
             <div className="row" style={{ margin: "10px 0" }}>
               <h2>Resumen de la jornada</h2>
-              {loadedStamp && <span className="end sub" role="status">Actualizado al corte de las {loadedStamp.slice(11)} ART <IconLegend/></span>}
+              {loadedStamp && <span className="end sub" role="status">Actualizado al corte del {weekDay(loadedStamp.slice(0, 10))}, {loadedStamp.slice(11)} <IconLegend/></span>}
             </div>
-            {data && <Panel key={status.accountContext + (status.simulation?.runId || "preview")} data={data} status={status} loaded={loadedStamp} />}
+            {data && <Panel key={status.accountContext + (vista(status).simulation?.runId || "preview")} data={data} status={vista(status)} loaded={loadedStamp} />}
+            {data && mode === "real" && <div className="real-tables">
+              <Closing context={status.accountContext} stamp={loadedStamp} done={status.realAgenda.some(x=>x.key==="calibration"&&x.status==="ok")}/>
+              <Holdings items={data.holdings || []}/>
+            </div>}
             <div className="foot">
-              Importes en ARS · Escenarios independientes · Sin conexión a IOL ·
-              La pausa corresponde a tu cuenta
+              {mode === "real" ? "Importes en ARS · Precios de IOL · Compras y ventas simuladas: Broker no envía órdenes a IOL"
+                : "Importes en ARS · Escenarios independientes · Sin conexión a IOL · La pausa corresponde a tu cuenta"}
             </div>
             </>}
           </div>

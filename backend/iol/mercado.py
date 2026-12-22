@@ -1,0 +1,167 @@
+"""Precios reales de IOL en el formato que ya usa Broker (decisión 135).
+
+Broker toma la cotización de cada empresa una vez por minuto y la guarda. Con eso arma las barras de 5 minutos: la barra de las
+11:05 es la última cotización conocida a esa hora, con un minuto de tolerancia porque la consulta tarda. Una barra sin
+cotización (Broker apagado, IOL caído) queda marcada como faltante: las técnicas no la ven y ninguna orden se ejecuta en ella.
+
+El calendario sale de IOL: si ninguna cotización es de hoy, no hay rueda. Importes en centavos."""
+
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
+
+import sqlalchemy as sa
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+
+from ..scenario import ASSETS, indicators
+from ..simulation_inputs import APERTURA, CIERRE, indice_barra
+from ..store import market_daily, market_ticks
+from .cliente import IolError
+
+ZONA = ZoneInfo("America/Argentina/Buenos_Aires")
+TOLERANCIA = 60  # segundos después de la barra en que una cotización todavía cuenta para ella
+DESDE, HASTA = APERTURA * 60, CIERRE * 60
+RUEDAS = 249  # las mismas que el escenario simulado: un año
+SALTO_DUDOSO = 0.35  # ESTIMADO: un cambio mayor entre dos cierres parece un split sin ajustar, no un movimiento
+
+
+def _centavos(x):
+    if isinstance(x, bool) or not isinstance(x, (int, float)) or not x > 0:
+        return None
+    return round(x * 100)
+
+
+def momento(texto):
+    """Fecha de IOL en hora argentina. Puede venir con zona o sin ella (se toma como argentina); None si no se entiende."""
+    try:
+        t = datetime.fromisoformat(str(texto).strip())
+    except ValueError:
+        return None
+    return t.astimezone(ZONA) if t.tzinfo else t.replace(tzinfo=ZONA)
+
+
+def segundo(now):
+    return now.hour * 3600 + now.minute * 60 + now.second
+
+
+def tick(cotizacion, now):
+    """La cotización como fila a guardar, o None si no es de una rueda de hoy (feriado, todavía sin operaciones)."""
+    precios, volumen = cotizacion.get("prices") or {}, (cotizacion.get("volume") or {}).get("shares")
+    precio, actualizada = _centavos(precios.get("current")), momento(cotizacion.get("last_updated"))
+    if actualizada is None:  # sin fecha no se puede saber si hay rueda: no se confunde con un feriado
+        raise IolError("RESPUESTA", "IOL devolvió una cotización sin fecha.")
+    if precio is None or actualizada.date() != now.date() or not isinstance(volumen, (int, float)) or volumen <= 0:
+        return None
+    return {"day": now.date().isoformat(), "second": segundo(now), "price": precio, "volume": int(volumen),
+            "open_price": _centavos(precios.get("open"))}
+
+
+def _insertar(c, tabla, filas):
+    insert = sqlite_insert if c.dialect.name == "sqlite" else pg_insert
+    c.execute(insert(tabla).on_conflict_do_nothing(), filas)
+
+
+def guardar(c, simbolo, fila):
+    if fila:
+        _insertar(c, market_ticks, [{**fila, "symbol": simbolo}])
+
+
+def cierres(barras, hoy):
+    """[(día, cierre, volumen)] de las ruedas anteriores a hoy. Si hay un salto que parece un split sin ajustar, se descarta lo
+    anterior: las bases piden no usar una serie que no se pudo verificar."""
+    por_dia = {}
+    for b in barras:
+        cierre, sello = _centavos(b.get("close")), b.get("timestamp")
+        t = datetime.fromtimestamp(sello, ZONA) if isinstance(sello, (int, float)) and sello > 0 else momento(b.get("datetime"))
+        if cierre is None or t is None or t.date() >= hoy:
+            continue
+        previa = por_dia.get(t.date())
+        if previa is None or t >= previa[0]:
+            por_dia[t.date()] = (t, cierre, int(b.get("volume") or 0))
+    serie = [(d.isoformat(), x[1], x[2]) for d, x in sorted(por_dia.items())]
+    corte = max((i for i in range(1, len(serie)) if abs(serie[i][1] / serie[i - 1][1] - 1) > SALTO_DUDOSO), default=0)
+    return serie[corte:], serie[corte][0] if corte else None
+
+
+def falta_historia(c, simbolos, hoy):
+    listos = set(c.scalars(sa.select(market_daily.c.symbol).where(market_daily.c.fetched == hoy.isoformat()).distinct()))
+    return [s for s in simbolos if s not in listos]
+
+
+def guardar_historia(c, simbolo, barras, hoy):
+    """Reemplaza la historia de la empresa. Devuelve el día desde el que vale si hubo que descartar lo anterior."""
+    serie, desde = cierres(barras, hoy)
+    if not serie:
+        raise IolError("RESPUESTA", f"IOL no devolvió la historia de {simbolo}.")
+    c.execute(market_daily.delete().where(market_daily.c.symbol == simbolo))
+    c.execute(market_daily.insert(), [{"symbol": simbolo, "day": d, "close": p, "volume": v, "fetched": hoy.isoformat()} for d, p, v in serie])
+    return desde
+
+
+def barras(c, simbolo, stamp):
+    """(precios, volúmenes, faltantes, al_dia) de la rueda hasta el corte, sin mirar nada posterior a él."""
+    ultima = indice_barra(stamp)
+    filas = c.execute(sa.select(market_ticks).where(
+        market_ticks.c.symbol == simbolo, market_ticks.c.day == stamp[:10],
+        market_ticks.c.second <= (APERTURA + 5 * ultima) * 60 + TOLERANCIA).order_by(market_ticks.c.second)).mappings().all()
+    if not filas:
+        return [], [], [], False
+    precios, volumenes, faltan, i, acumulado, ultimo = [], [], [], 0, 0, None
+    for k in range(ultima + 1):
+        limite = (APERTURA + 5 * k) * 60 + TOLERANCIA
+        nueva = None
+        while i < len(filas) and filas[i]["second"] <= limite:
+            nueva = filas[i]
+            i += 1
+        if nueva:
+            precios.append(nueva["price"])
+            volumenes.append(max(0, nueva["volume"] - acumulado))
+            acumulado, ultimo = max(acumulado, nueva["volume"]), nueva["price"]
+        elif k == 0 and filas[0]["open_price"]:  # Broker arrancó tarde: el precio de apertura lo informa IOL
+            ultimo = filas[0]["open_price"]
+            precios.append(ultimo)
+            volumenes.append(0)
+        else:
+            precios.append(ultimo if ultimo is not None else filas[0]["price"])
+            volumenes.append(0)
+            faltan.append(k)
+    return precios, volumenes, faltan, not faltan or faltan[-1] != ultima
+
+
+def hay_rueda(c, dia):
+    return c.scalar(sa.select(market_ticks.c.day).where(market_ticks.c.day == dia).limit(1)) is not None
+
+
+def snapshot(c, stamp):
+    """Mismo formato que `scenario.snapshot`, con precios de IOL. Solo las empresas con precio e historia."""
+    assets = []
+    for simbolo, nombre, tipo in ((s, n, k) for s, n, k, _ in ASSETS):
+        precios, volumen, faltan, al_dia = barras(c, simbolo, stamp)
+        diarias = c.execute(sa.select(market_daily).where(market_daily.c.symbol == simbolo, market_daily.c.day < stamp[:10])
+                            .order_by(market_daily.c.day.desc()).limit(RUEDAS)).mappings().all()[::-1]
+        if not precios or not diarias:
+            continue
+        assets.append(dict(symbol=simbolo, name=nombre, kind=tipo, lots=[], annual=[*(d["close"] for d in diarias), precios[-1]],
+                           annual_dates=[d["day"] for d in diarias], annual_volume=[d["volume"] for d in diarias], annual_version="iol",
+                           prices=precios, volume=volumen, missing=faltan, stale=not al_dia, preopen=False, **indicators(precios)))
+    alertas = []
+    atrasadas = [a["symbol"] for a in assets if a["stale"]]
+    if atrasadas:
+        alertas.append(f"IOL no dio precio a las {stamp[11:]} de {', '.join(atrasadas)}: en este corte no se decidió sobre eso.")
+    return {"assets": assets, "orders": [], "cash": 0, "reserved": 0, "available": 0, "realized": 0, "openResult": 0, "fees": 0, "alerts": alertas}
+
+
+def dias_guardados(c, hasta=None, cantidad=20):
+    q = sa.select(market_ticks.c.day).distinct()
+    if hasta:
+        q = q.where(market_ticks.c.day <= hasta)
+    return sorted(c.scalars(q.order_by(market_ticks.c.day.desc()).limit(cantidad)))
+
+
+def desde_historia(hoy):
+    return (hoy - timedelta(days=375)).isoformat(), (hoy - timedelta(days=1)).isoformat()
+
+
+def en_horario(now):
+    """Lunes a viernes de 10:30 a 18:00. Los feriados se reconocen después: IOL no trae cotizaciones de hoy."""
+    return date.weekday(now.date()) < 5 and DESDE <= segundo(now) <= HASTA + TOLERANCIA
