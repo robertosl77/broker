@@ -779,4 +779,4 @@ La [auditoría](fichas/revision_grafo_noticias_v1.md) delega a desarrollo ventan
     (e) Si las vende a mano, se cierra también en Broker, al precio de IOL. Si había comprado de más, se supone que vendió primero lo que era solo suyo (criterio del asistente).
     (f) Las demás estrategias siguen con el saldo como si esa compra no se hubiera hecho, para compararlas parejo.
     (g) «Descargar jornada» no lleva esas operaciones: ni la marca, ni la hora, ni el precio.
-    (h) Por confirmar por el titular: si cuenta aunque haya comprado a otro precio. Mientras tanto, cuenta.
+    (h) Cuenta aunque haya comprado a otro precio. Es elección del asistente, no del titular, que puede cambiarla: la alternativa es que cuente solo al precio propuesto o más barato.
