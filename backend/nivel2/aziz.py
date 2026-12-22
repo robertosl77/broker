@@ -112,7 +112,10 @@ def _juego(tecnicas):
     if not juego:
         return False, "no se pudo medir si la acción está en juego"
     texto = f"abrió {juego['brecha_apertura_pct']:+.1f} % y opera {juego['volumen_relativo']:.1f} veces lo habitual"
-    return juego["en_juego"], texto.replace(".", ",")
+    texto = texto.replace(".", ",")
+    if "operado" in juego:  # los dos números que se comparan, para poder revisarlos (decisión 152)
+        texto += " ({:,} acciones contra {:,} a esta hora)".format(juego["operado"], juego["habitual"]).replace(",", ".")
+    return juego["en_juego"], texto
 
 
 def _contexto(tecnicas):

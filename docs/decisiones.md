@@ -785,3 +785,8 @@ La [auditoría](fichas/revision_grafo_noticias_v1.md) delega a desarrollo ventan
     (a) Está en Parámetros › Sistema › Empresas en seguimiento. Empieza en 20 y admite de 1 a 50 (criterio del asistente). Lo cambia solo el dueño, porque las consultas a IOL y los tiempos son de toda la aplicación.
     (b) Bajarlo no archiva ninguna: las que ya se siguen continúan y no se agregan otras hasta que haya lugar.
     (c) Al subirlo, los favoritos que esperaban lugar entran en el minuto siguiente.
+
+152. **La unidad del volumen de IOL se deduce para cada empresa** (22/12/2026: con la 143 ya instalada, Aziz seguía diciendo «opera 0,0 veces lo habitual» en un CEDEAR). Corrige la 143 (a), sin tocar la regla 7:
+    (a) Causa más probable, por confirmar con «Descargar jornada»: la unidad no es la misma para todas. Broker la decidía por mayoría y, si la mayoría viene en acciones y un CEDEAR en pesos, a ese lo comparaba mal. Ahora cada empresa se deduce por separado.
+    (b) El motivo de Aziz muestra los dos números que compara, en acciones: lo operado hoy y lo habitual a esa hora.
+    (c) Los cortes en vivo anteriores al arreglo no se rehacen y pudieron descartar compras por este error. El repaso de cierre del 22/12 sirve solo si se hace con esta corrección instalada.

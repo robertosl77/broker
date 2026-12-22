@@ -1,6 +1,6 @@
 # IOL: precios reales, sincronización y repaso de cierre
 
-Decisiones [135, 136, 142, 143, 144, 145, 146, 147, 148, 149, 150 y 151](../decisiones.md). Broker analiza cada corte con los precios reales de IOL. **Nunca envía una orden**: lo que decide se muestra como propuesta.
+Decisiones [135, 136, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151 y 152](../decisiones.md). Broker analiza cada corte con los precios reales de IOL. **Nunca envía una orden**: lo que decide se muestra como propuesta.
 
 ## Requisitos
 
@@ -55,6 +55,6 @@ Con **Real** elegido, en el bloque **Empresas**, a la izquierda del gráfico. Es
 
 `backend/iol/`: `cliente.py` (consultas permitidas), `cuentas.py` (conexión cifrada por cuenta), `mercado.py` (muestras por minuto, barras de 5 minutos e historia diaria), `conciliacion.py` (lotes), `empresas.py` (empresas en seguimiento), `enlaces.py` (une tus operaciones con las propuestas), `jornada.py` (cortes) `repaso.py` (cierre) y `comparadas.py` (la jornada según cada estrategia). Tablas: `broker_iol_accounts`, `broker_iol_favorites`, `broker_market_ticks`, `broker_market_daily`, `broker_market_reviews`, `broker_watchlist`, `broker_strategy_cuts`, `broker_iol_links`. Los registros llevan `mode = real`. El stop de Aziz se revisa cada 5 minutos, pero recién al llegar el corte de 10.
 
-Volumen: IOL no documenta si el volumen diario viene en pesos o en acciones. Broker lo deduce comparándolo con lo operado en el día y lo pasa a acciones. «Descargar jornada» indica qué dedujo (`annual_volume_source`).
+Volumen: IOL no documenta si el volumen diario viene en pesos o en acciones. Broker lo deduce para cada empresa, comparándolo con lo operado en el día, y lo pasa a acciones. El motivo de Aziz muestra los dos números que compara. «Descargar jornada» indica qué dedujo (`annual_volume_source`).
 
 Límites: comisiones estimadas en los lotes de IOL (el listado no las trae), solo acciones y CEDEARs en pesos, y opinión solo sobre las empresas en seguimiento.

@@ -42,6 +42,8 @@ def calcular(parametros, datos, corte, marco):
     return {
         "brecha_apertura_pct": round(brecha, 2),
         "volumen_relativo": round(relativo, 2),
+        "operado": round(operado),
+        "habitual": round(habitual),
         "brecha": abs(brecha) >= brecha_min,
         "volumen_alto": relativo > relativo_min,
         "en_juego": abs(brecha) >= brecha_min and relativo > relativo_min,

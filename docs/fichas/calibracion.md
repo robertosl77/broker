@@ -49,7 +49,9 @@ Cuántas ruedas necesita cada etapa está sin definir: un día bueno o malo no a
 
 ### Bitácora de revisiones
 
-Sin revisiones todavía. No anotar saldos, tenencias ni operaciones propias.
+No anotar saldos, tenencias ni operaciones propias.
+
+- **22/12/2026, en curso (etapa 0).** El volumen habitual de AAPL salía mal y Aziz pudo descartar compras por eso en los cortes en vivo (decisión 152). No comparar estrategias con esos cortes: usar solo el repaso de cierre hecho con la corrección instalada. Falta la revisión con «Descargar jornada».
 
 ## Pendientes e historial
 

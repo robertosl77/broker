@@ -475,6 +475,17 @@ def test_volumen_relativo_con_la_historia_en_pesos_o_en_acciones(base, en_pesos)
     assert salida["volumen_relativo"] == pytest.approx(3000 / (10_000 * 13 / 90), abs=0.01)
 
 
+def test_la_unidad_del_volumen_se_deduce_para_cada_empresa(base):
+    """Decisión 152: si IOL da los CEDEARs en pesos y las acciones locales en cantidad, la mayoría no decide por todas."""
+    with base.begin() as c:
+        for s, precio, factor in (("AAPL", 3_006_000, 30_060), ("EDN", 134_100, 1), ("GGAL", 568_500, 1), ("PAMP", 514_000, 1)):
+            c.execute(market_ticks.insert().values(symbol=s, day=DIA, second=mercado.segundo(art("11:30:05")), price=precio, volume=3000, open_price=precio))
+            c.execute(store.market_daily.insert(), [{"symbol": s, "day": f"2026-12-{d:02d}", "close": precio, "fetched": DIA, "volume": 10_000 * factor} for d in range(1, 21)])
+        data = mercado.snapshot(c, f"{DIA} 11:30")
+    assert {a["symbol"]: a["annual_volume_source"] for a in data["assets"]} == {"AAPL": "pesos", "EDN": "acciones", "GGAL": "acciones", "PAMP": "acciones"}
+    assert all(set(a["annual_volume"]) == {10_000} for a in data["assets"])
+
+
 # --- la cuenta de IOL a la vista (decisión 145) ------------------------------------------------------
 def test_la_cuenta_muestra_saldo_y_operaciones_y_no_oculta_nada(base, iol):
     iol.ars = {"available": {"t0": 1234.5, "t1": 2000}}
