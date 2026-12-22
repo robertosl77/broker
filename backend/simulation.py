@@ -22,6 +22,7 @@ from .store import (
     sim_orders,
     sim_runs,
     sim_strategy_cuts,
+    state,
 )
 
 ZONE = ZoneInfo("America/Argentina/Buenos_Aires")
@@ -65,6 +66,8 @@ def virtual_now(run, real_now):
     now = datetime.fromtimestamp(run["virtual_anchor"], ZONE)
     # decisión 122: el reloj simulado puede ir más rápido que el real (solo en simulación)
     elapsed = max(0, int(real_now.timestamp()) - run["real_anchor"]) * (run.get("speed") or 1)
+    if run.get("one_day"):  # decisión 157: no pasa al día siguiente
+        return min(now + timedelta(seconds=elapsed), max(now, datetime.combine(now.date(), time(CALIBRATION // 60, CALIBRATION % 60), ZONE)))
     # si se eligió una hora posterior al fin de la rueda, se ve unos minutos y sigue al otro día
     fin = max(datetime.combine(now.date(), FIN_DEL_DIA, ZONE), now + timedelta(minutes=10))
     queda = (fin - now).total_seconds()
@@ -76,6 +79,28 @@ def virtual_now(run, real_now):
     for _ in range(int(ruedas % 5)):
         dia = _dia_siguiente(dia)
     return datetime.combine(dia, COMIENZO_DEL_DIA, ZONE) + timedelta(seconds=resto)
+
+
+def dia_terminado(c, run):
+    """La simulación de un solo día (decisión 157) ya hizo el corte del cierre y quedó detenida."""
+    if not run.get("one_day") or not run.get("paused_at"):
+        return False
+    dia = datetime.fromtimestamp(run["paused_at"], ZONE).date().isoformat()
+    ultimo = c.scalar(sa.select(sa.func.max(sim_cuts.c.stamp)).where(sim_cuts.c.run_id == run["id"]))
+    return bool(ultimo) and ultimo >= f"{dia} {HORA_CIERRE}"
+
+
+def al_reanudar(c, run, real_now):
+    """Hora en la que sigue el reloj al reanudar: la misma, o la mañana siguiente si el día ya había terminado."""
+    now = reloj(c, run, real_now)
+    return datetime.combine(_dia_siguiente(now.date()), COMIENZO_DEL_DIA, ZONE) if dia_terminado(c, run) else now
+
+
+def _detener(c, run, real_now, now):
+    """Terminó el día y se había pedido no seguir: queda en pausa, con la jornada a la vista."""
+    fijar_reloj(c, run, real_now, now, detenido=True)
+    c.execute(state.update().where(state.c.account_id == run["account_id"]).values(paused=True, revision=state.c.revision + 1))
+    audit(c, run["account_id"], "Control", "La simulación terminó el día y se detuvo.")
 
 
 def _dia_siguiente(dia):
@@ -462,7 +487,7 @@ def cortes_omitidos(previo, stamp):
     return [f"{stamp[:10]} {clock_label(m)}" for m in range(OPEN, CLOSE, 10) if desde < m < hasta]
 
 
-VELOCIDADES = (1, 60, 300, 600, 1800)  # tiempo real, 1 s = 1 min, 5 min, 10 min y 30 min (titular)
+VELOCIDADES = (1, 60, 300, 600, 900)  # tiempo real, 1 s = 1 min, 5 min, 10 min y 15 min (titular)
 
 
 CURVAS = 9999
@@ -473,7 +498,7 @@ def curva_nueva(anterior=0):
     return choice([n for n in range(1, CURVAS + 1) if n != anterior])
 
 
-def start(c, account_id, hour, real_now, day: date | None = None, speed=1, curve=0, paused=False):
+def start(c, account_id, hour, real_now, day: date | None = None, speed=1, curve=0, paused=False, one_day=False):
     virtual = datetime.combine(day or real_now.astimezone(ZONE).date(), hour, ZONE)
     run = {
         "id": uuid.uuid4().hex,
@@ -485,6 +510,7 @@ def start(c, account_id, hour, real_now, day: date | None = None, speed=1, curve
         "first_day": virtual.date().isoformat(),
         "started_at": int(real_now.timestamp()),
         "paused_at": int(virtual.timestamp()) if paused else None,
+        "one_day": int(one_day),
     }
     c.execute(sim_runs.insert().values(**run))
     c.execute(sim_active.delete().where(sim_active.c.account_id == account_id))
@@ -520,9 +546,12 @@ def advance(c, run, real_now):
         _cortes_hasta(c, run, cut.strftime("%Y-%m-%d %H:%M"))
     if not in_window(now):
         if minute(now) >= CLOSE:
-            return store_cut(
+            created = store_cut(
                 c, run, now.replace(hour=CLOSE // 60, minute=CLOSE % 60, second=0, microsecond=0)
             )
+            if run.get("one_day") and minute(now) >= CALIBRATION:
+                _detener(c, run, real_now, now)
+            return created
         return False
     created = store_cut(c, run, cut)
     if not created and not c.scalar(

@@ -70,6 +70,8 @@ sim_runs = sa.Table(
     sa.Column("first_day", sa.String(10)),
     sa.Column("started_at", sa.BigInteger),
     sa.Column("paused_at", sa.BigInteger),
+    # decisión 157: 1 = se detiene al terminar el día; 0 = sigue con el siguiente
+    sa.Column("one_day", sa.Integer, nullable=False, server_default="0"),
     # decisión 135: de dónde salen los precios. «simulado»: curva inventada; «iol»: precios reales con órdenes simuladas
     sa.Column("source", sa.String(12), nullable=False, server_default="simulado"),
 )
@@ -252,9 +254,9 @@ def initialize(db):
     # Las tablas antiguas no se borran ni se exponen a otras cuentas.
     meta.create_all(db)
     with transaction(db) as c:
-        # bases creadas antes de las decisiones 122 y 126: se agregan las columnas sin tocar las ruedas guardadas
+        # bases creadas antes de las decisiones 122, 126 y 157: se agregan las columnas sin tocar las ruedas guardadas
         columnas = {col["name"] for col in sa.inspect(c).get_columns("broker_sim_runs")}
-        for columna, inicial in (("speed", 1), ("curve", 0)):
+        for columna, inicial in (("speed", 1), ("curve", 0), ("one_day", 0)):
             if columna not in columnas:
                 c.execute(sa.text(f"ALTER TABLE broker_sim_runs ADD COLUMN {columna} INTEGER NOT NULL DEFAULT {inicial}"))
         # bases creadas antes de las decisiones 127 y 133: stop, meta y jugada de cada compra, y plazo de cada vigencia

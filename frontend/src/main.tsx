@@ -119,11 +119,18 @@ const orderState = (o: Order, proposal = false) =>
 const orderKey = (o: Order) => (o.day || "") + o.at + o.side + o.lot + o.symbol;
 // Una decisión del nivel 3 en palabras, con su símbolo y color para el gráfico.
 // decisión 122: velocidades del reloj simulado (factor y cómo se lee)
-const VELOCIDADES: [number, string][] = [[1, "x1 · tiempo real"], [60, "1 s = 1 min"], [300, "1 s = 5 min"], [600, "x10 · 1 s = 10 min"], [1800, "x30 · 1 s = 30 min"]];
+const VELOCIDADES: [number, string][] = [[1, "x1 · tiempo real"], [60, "1 s = 1 min"], [300, "1 s = 5 min"], [600, "x10 · 1 s = 10 min"], [900, "x15 · 1 s = 15 min"]];
 // decisión 131: la simulación sigue día tras día; «2026-12-22» se lee «22/12» y, en el reloj, «mar 22/12»
 const shortDay = (day: string) => day.slice(8, 10) + "/" + day.slice(5, 7);
 const weekDay = (day: string) => ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"][new Date(day + "T12:00:00Z").getUTCDay()] + " " + shortDay(day);
-const velocidad = (n: number) => (VELOCIDADES.find(([f]) => f === n)?.[1] ?? "x" + n);
+const velocidad = (n: number) => (VELOCIDADES.find(([f]) => f === n)?.[1] ?? "1 s = " + n / 60 + " min");  // una rueda anterior conserva la suya
+// decisión 157: la hora inicial va de la apertura a la última media hora de la rueda
+const HORA_MINIMA = 630, HORA_MAXIMA = 1050;
+const enHora = (m: number) => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+const mediaHora = (hora: string, sentido: 1 | -1) => {
+  const m = hora ? Number(hora.slice(0, 2)) * 60 + Number(hora.slice(3)) : HORA_MINIMA;
+  return enHora(Math.max(HORA_MINIMA, Math.min(HORA_MAXIMA, sentido > 0 ? Math.floor(m / 30) * 30 + 30 : Math.ceil(m / 30) * 30 - 30)));
+};
 const ETIQUETA_OPCION: Record<string, string> = {mecanico: "mecánico", ollama: "Ollama", ollama_express: "Ollama express", gemini: "Gemini"};  // decisiones 120 y 155
 
 function decisionLabel(d: Decision) {
@@ -164,7 +171,7 @@ type Status = {
   realAgenda:AgendaStep[];
   real:RealState;
   news:NewsState;
-  simulation: {runId: string; virtualEpoch: number; speed?: number; curve?: number; stopped?: boolean} | null;
+  simulation: {runId: string; virtualEpoch: number; speed?: number; curve?: number; stopped?: boolean; oneDay?: boolean; dayDone?: boolean} | null;
   agenda: AgendaStep[];
   accountContext: string;
   email: string;
@@ -1229,11 +1236,13 @@ function SimulationClock({ simulation }: {simulation: Status["simulation"]}) {
       const elapsed = (performance.now() - start) / 1000 * (simulation.speed || 1);  // decisión 122
       const parts = new Intl.DateTimeFormat("es-AR", {timeZone:"America/Argentina/Buenos_Aires",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"}).format(at).split(":").map(Number);
       const now = parts[0]*3600+parts[1]*60+parts[2];
+      // decisión 157: si es un solo día, se detiene a las 18:10
+      const tope = simulation.oneDay ? 65400 : 66600;
       // decisión 131: a las 18:30 el servidor pasa al día hábil siguiente; en pausa el reloj queda detenido
-      setEpoch(base + (simulation.stopped ? 0 : Math.min(elapsed, (now < 66600 ? 66599 : 86399) - now)));
+      setEpoch(base + (simulation.stopped ? 0 : Math.min(elapsed, simulation.oneDay ? Math.max(0, tope - now) : (now < tope ? tope - 1 : 86399) - now)));
     }, 250);
     return () => clearInterval(interval);
-  }, [simulation?.runId, simulation?.virtualEpoch, simulation?.speed, simulation?.stopped]);
+  }, [simulation?.runId, simulation?.virtualEpoch, simulation?.speed, simulation?.stopped, simulation?.oneDay]);
   return <span className="sim-clock" aria-label="Hora simulada">{simulation ? weekDay(new Date(epoch * 1000).toLocaleDateString("en-CA", {timeZone:"America/Argentina/Buenos_Aires"})) + " · " + new Date(epoch * 1000).toLocaleTimeString("es-AR", {timeZone:"America/Argentina/Buenos_Aires",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"}) : "—:—:—"}</span>;
 }
 function PendingCut({status}: {status:Status}) {
@@ -2022,9 +2031,11 @@ function App() {
   const [expanded, setExpanded] = useState<"clock"|"agenda"|"news"|"settings"|null>(null);
   const [focusAI, setFocusAI] = useState(false);
   const [focusIol, setFocusIol] = useState(false);
-  const [startTime, setStartTime] = useState("10:00");
+  const [startTime, setStartTime] = useState(enHora(HORA_MINIMA));
   const [repeatCurve, setRepeatCurve] = useState(false);  // decisión 126: por defecto, cada rueda nueva trae otra curva
   const [speed, setSpeed] = useState(1);  // decisión 122: velocidad del reloj de la rueda nueva
+  const [oneDay, setOneDay] = useState<boolean>();  // decisión 157: sin tocarlo, lo mismo que la rueda actual
+  const soloUnDia = oneDay ?? status?.simulation?.oneDay ?? false;
   const latest = useRef("");
   const runContext = useRef("");
   const generation = useRef(0);
@@ -2139,7 +2150,7 @@ function App() {
     if (!status || busy) return;
     lock(true);
     try {
-      await api("simulation/start", {clock:startTime, revision:status.revision, speed, repeatCurve:repeatCurve && !!status.simulation}, status.accountContext);
+      await api("simulation/start", {clock:startTime, revision:status.revision, speed, repeatCurve:repeatCurve && !!status.simulation, oneDay:soloUnDia}, status.accountContext);
       await refresh();
     } catch {
       await refresh();
@@ -2223,7 +2234,7 @@ function App() {
                 {mode === "simulation" ? <button aria-expanded={expanded==="clock"} onClick={()=>setExpanded(expanded==="clock"?null:"clock")}><span>Hora simulada</span> <SimulationClock simulation={status.simulation}/> <span>⌄</span></button> : <RealClock epoch={status.realEpoch}/>}
                 {mode === "simulation" && <button type="button" disabled={busy} className="status broker-control" data-state={status.paused?"paused":status.online?"enabled":"offline"}
                   aria-label={status.paused?"Reanudar Broker":"Pausar Broker"} aria-describedby="broker-control-state" onClick={()=>{setExpanded(null);action();}}>
-                  <span id="broker-control-state" className="broker-control-state"><span className="state-dot" aria-hidden="true"/>{status.paused?"En pausa":status.online?"Habilitado":"Habilitado · Sin señal"}</span>
+                  <span id="broker-control-state" className="broker-control-state"><span className="state-dot" aria-hidden="true"/>{status.paused?(status.simulation?.dayDone?"Día terminado":"En pausa"):status.online?"Habilitado":"Habilitado · Sin señal"}</span>
                   <span className="broker-control-action"><span aria-hidden="true" className={status.paused?"control-play":"control-pause"}/>{status.paused?"Reanudar":"Pausar"}</span>
                 </button>}
                 {mode === "simulation" && <PendingCut status={status}/>}
@@ -2232,10 +2243,13 @@ function App() {
                 <button aria-expanded={expanded==="news"} onClick={()=>setExpanded(expanded==="news"?null:"news")}>Grafo de noticias <span className={"state-dot "+newsIndicator(status.news).cls} title={newsIndicator(status.news).text} role="img" aria-label={newsIndicator(status.news).text}/> ⌄</button>
               </div>
               {expanded==="clock" && mode==="simulation" && <form className="toolbar-content clock-controls" onSubmit={startSimulation}>
-                <label>Hora inicial <input type="time" required value={startTime} onChange={e=>setStartTime(e.target.value)} disabled={busy}/></label>
-                <input aria-label="Desplazar hora inicial" type="range" min={0} max={1439} step={1} value={Number(startTime.slice(0,2))*60+Number(startTime.slice(3))} disabled={busy} onChange={e=>{const m=Number(e.target.value);setStartTime(String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0"));}}/>
-                <label title="Velocidad del reloj simulado. Con «1 s = 10 min», cada segundo real es un corte de 10 minutos; con «1 s = 30 min», un día entero dura unos 17 segundos. Al terminar el día sigue con el siguiente. Pensado para el motor mecánico: con IA, si la consulta tarda más que el corte, ese corte se saltea.">Velocidad <select value={speed} onChange={e=>setSpeed(Number(e.target.value))} disabled={busy}>{VELOCIDADES.map(([n,t])=><option key={n} value={n}>{t}</option>)}</select></label>
+                <div className="start-hour"><label htmlFor="start-hour">Hora inicial</label>
+                  <button type="button" aria-label="Media hora antes" title="Media hora antes" disabled={busy || startTime <= enHora(HORA_MINIMA)} onClick={()=>setStartTime(mediaHora(startTime, -1))}>◀</button>
+                  <input id="start-hour" type="time" required value={startTime} onChange={e=>setStartTime(e.target.value)} disabled={busy}/>
+                  <button type="button" aria-label="Media hora después" title="Media hora después" disabled={busy || startTime >= enHora(HORA_MAXIMA)} onClick={()=>setStartTime(mediaHora(startTime, 1))}>▶</button></div>
+                <label title="Velocidad del reloj simulado. Con «1 s = 10 min», cada segundo real es un corte de 10 minutos; con «1 s = 15 min», un día entero dura unos 30 segundos. Pensado para el motor mecánico: con IA, si la consulta tarda más que el corte, ese corte se saltea.">Velocidad <select value={speed} onChange={e=>setSpeed(Number(e.target.value))} disabled={busy}>{VELOCIDADES.map(([n,t])=><option key={n} value={n}>{t}</option>)}</select></label>
                 <label title="Sin tildar, cada simulación nueva trae una curva distinta. Tildalo para repetir la misma, por ejemplo después de cambiar un parámetro."><input type="checkbox" checked={repeatCurve && !!status.simulation} onChange={e=>setRepeatCurve(e.target.checked)} disabled={busy || !status.simulation}/> Repetir la misma curva</label>
+                <label title="«Detenerse»: hace el cierre y la calibración del día y queda en pausa con esa jornada a la vista. «Reanudar» sigue con el día siguiente.">Al terminar el día <select value={soloUnDia?"1":""} onChange={e=>setOneDay(e.target.value==="1")} disabled={busy}><option value="">Seguir con el siguiente</option><option value="1">Detenerse</option></select></label>
                 <button type="submit" className="btn-primary" disabled={busy}>{busy ? <Spinner label="Iniciando…"/> : status.simulation?"Nueva simulación":"Iniciar simulación"}</button>
                 <small>{busy?"Creando la rueda.":(status.simulation?"Reemplaza la rueda actual y sigue "+(status.paused?"en pausa":"en marcha")+". ":"")+"Reloj: "+velocidad(speed)+(status.simulation&&(status.simulation.speed||1)!==speed?" (la rueda actual: "+velocidad(status.simulation.speed||1)+")":"")+(status.simulation?" · Curva actual: "+(status.simulation.curve||"la del día"):"")+" · Hora de Argentina"}</small>
               </form>}

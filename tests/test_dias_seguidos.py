@@ -18,6 +18,8 @@ def rueda(db, monkeypatch):
     store.initialize(db)
     monkeypatch.setattr(settings, "values", lambda c, account_id=None, _v=settings.values: {
         **_v(c, account_id), "nivel2.interprete": "mecanico", "nivel3.proponente": "mecanico"})
+    # media hora por segundo ya no se ofrece (decisión 157), pero las simulaciones que la tenían la conservan
+    monkeypatch.setattr(simulation, "VELOCIDADES", (*simulation.VELOCIDADES, 1800))
     with db.begin() as c:
         c.execute(accounts.insert().values(id="acc1", google_sub="acc1", email="a@example.test"))
         c.execute(state.insert().values(account_id="acc1", paused=False, revision=0))
@@ -153,10 +155,10 @@ def test_las_noticias_no_frenan_ni_gastan_en_los_dias_siguientes(rueda, db):
 def test_velocidad_nueva_y_pausa_desde_el_panel(news_setup):  # noqa: F811
     _, _, _, api = news_setup
     estado = api.get("/api/status").json()
-    r = api.post("/api/simulation/start", json={"clock": "10:30", "revision": estado["revision"], "speed": 1800})
+    r = api.post("/api/simulation/start", json={"clock": "10:30", "revision": estado["revision"], "speed": 900})
     assert r.status_code == 200
     estado = api.get("/api/status").json()
-    assert estado["simulation"]["speed"] == 1800 and estado["simulation"]["stopped"] == estado["paused"]
+    assert estado["simulation"]["speed"] == 900 and estado["simulation"]["stopped"] == estado["paused"]
     api.post("/api/control", json={"paused": True, "revision": estado["revision"]})
     assert api.get("/api/status").json()["simulation"]["stopped"]
 
@@ -165,9 +167,55 @@ def test_una_base_anterior_recibe_las_columnas(tmp_path):
     engine = sa.create_engine("sqlite:///" + str(tmp_path / "vieja.db"))
     store.initialize(engine)
     with engine.begin() as c:
-        for columna in ("first_day", "started_at", "paused_at"):
+        for columna in ("first_day", "started_at", "paused_at", "one_day"):
             c.execute(sa.text(f"ALTER TABLE broker_sim_runs DROP COLUMN {columna}"))
     store.initialize(engine)
     with engine.connect() as c:
-        assert {"first_day", "started_at", "paused_at"} <= {x["name"] for x in sa.inspect(c).get_columns("broker_sim_runs")}
+        assert {"first_day", "started_at", "paused_at", "one_day"} <= {x["name"] for x in sa.inspect(c).get_columns("broker_sim_runs")}
     assert simulation.primer_dia({"virtual_anchor": int(LUNES.timestamp())}) == date(2026, 12, 21).isoformat()
+
+
+def test_un_solo_dia_se_detiene_con_el_cierre_hecho(rueda, db):
+    rueda(speed=900, one_day=True)
+    for s in range(1, 60):
+        tick(db, LUNES + timedelta(seconds=s), "acc1")
+    assert cortes(db)[-1] == "2026-12-21 18:00" and len(cortes(db)) == 46
+    with db.connect() as c:
+        run, cuenta = actual(c), c.execute(sa.select(state)).mappings().one()
+        assert cuenta["paused"] and cuenta["revision"] == 1
+        assert hora(run, 9000) == "2026-12-21 18:10" and simulation.dia_terminado(c, run)
+        assert {"close", "calibration"} <= set(c.scalars(sa.select(sim_events.c.phase)))
+
+
+def test_un_solo_dia_al_reanudar_hace_el_siguiente_y_vuelve_a_detenerse(rueda, db):
+    rueda(speed=900, one_day=True)
+    for vuelta, dia in enumerate(("2026-12-21", "2026-12-22")):
+        inicio = LUNES + timedelta(hours=vuelta)
+        if vuelta:
+            with db.begin() as c:
+                simulation.fijar_reloj(c, actual(c), inicio, simulation.al_reanudar(c, actual(c), inicio))
+                c.execute(state.update().values(paused=False))
+        for s in range(1, 60):
+            tick(db, inicio + timedelta(seconds=s), "acc1")
+        assert cortes(db)[-1] == f"{dia} 18:00"
+        with db.connect() as c:
+            assert c.scalar(sa.select(state.c.paused))
+
+
+def test_un_solo_dia_pausado_a_mitad_sigue_en_el_mismo(rueda, db):
+    rueda(speed=900, one_day=True)
+    tick(db, LUNES + timedelta(seconds=6), "acc1")
+    with db.begin() as c:
+        run = simulation.fijar_reloj(c, actual(c), LUNES + timedelta(seconds=6), simulation.reloj(c, actual(c), LUNES + timedelta(seconds=6)), detenido=True)
+        assert not simulation.dia_terminado(c, run)
+        assert simulation.al_reanudar(c, run, LUNES + timedelta(hours=1)).strftime("%Y-%m-%d %H:%M") == "2026-12-21 12:00"
+
+
+def test_un_solo_dia_se_elige_desde_el_panel(news_setup):  # noqa: F811
+    _, _, _, api = news_setup
+    for pedido in (True, False):
+        estado = api.get("/api/status").json()
+        r = api.post("/api/simulation/start", json={"clock": "10:30", "revision": estado["revision"], "oneDay": pedido})
+        assert r.status_code == 200
+        rueda = api.get("/api/status").json()["simulation"]
+        assert rueda["oneDay"] is pedido and rueda["dayDone"] is False

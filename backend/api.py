@@ -37,7 +37,9 @@ from .news_providers import list_models
 from .simulation import (
     active_run,
     agenda,
+    al_reanudar,
     curva_nueva,
+    dia_terminado,
     fijar_reloj,
     in_window,
     reloj,
@@ -156,8 +158,9 @@ class Company(BaseModel):
 class SimulationStart(BaseModel):
     clock: str = Field(pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
     revision: int = Field(ge=0)
-    speed: Literal[1, 60, 300, 600, 1800] = 1  # decisiones 122 y 131
+    speed: Literal[1, 60, 300, 600, 900] = 1  # decisiones 122 y 157
     repeatCurve: bool = False  # decisión 126: volver a usar la curva de la rueda actual
+    oneDay: bool = False  # decisión 157: detenerse al terminar el día
 
 
 def create_app(db=None, verifier=verify):
@@ -312,6 +315,7 @@ def create_app(db=None, verifier=verify):
             now = datetime.now(ZONE)
             run = active_run(c, account_id)
             simulated = reloj(c, run, now) if run else None
+            day_done = bool(run) and dia_terminado(c, run)
             schedule = agenda(c, run, simulated)
             mode = news.selected_mode(c, account_id)
             news_state = news.public_state(c, account_id, now)
@@ -356,7 +360,8 @@ def create_app(db=None, verifier=verify):
             ],
             inWindow=in_window(simulated) if simulated else False,
             simulation={"runId": run["id"], "virtualEpoch": simulated.timestamp(), "speed": run.get("speed") or 1,
-                        "curve": run.get("curve") or 0, "stopped": bool(run.get("paused_at"))}
+                        "curve": run.get("curve") or 0, "stopped": bool(run.get("paused_at")),
+                        "oneDay": bool(run.get("one_day")), "dayDone": day_done}
             if run
             else None,
             agenda=schedule,
@@ -746,7 +751,7 @@ def create_app(db=None, verifier=verify):
             # decisión 126: cada simulación nueva trae otra curva, salvo que se pida repetir la actual
             actual = active_run(c, account_id)
             curva = (actual.get("curve") or 0) if actual else 0
-            run = start(c, account_id, hour, real, speed=body.speed, paused=bool(row["paused"]),
+            run = start(c, account_id, hour, real, speed=body.speed, paused=bool(row["paused"]), one_day=body.oneDay,
                         curve=curva if body.repeatCurve and actual else curva_nueva(curva))
             news.select_mode(c, account_id, "simulation")
             c.execute(
@@ -776,7 +781,7 @@ def create_app(db=None, verifier=verify):
                 run = active_run(c, account_id)
                 if run and (body.paused or run.get("paused_at")):  # decisión 131: en pausa el reloj simulado también se detiene
                     real = datetime.now(ZONE)
-                    fijar_reloj(c, run, real, reloj(c, run, real), detenido=body.paused)
+                    fijar_reloj(c, run, real, reloj(c, run, real) if body.paused else al_reanudar(c, run, real), detenido=body.paused)
                 c.execute(
                     state.update()
                     .where(state.c.account_id == account_id)

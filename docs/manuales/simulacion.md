@@ -40,9 +40,9 @@ Integrar el contrato de IOL real y un proveedor simulado equivalente, modelar ó
 
 Compilación TypeScript/Vite, Ruff y pruebas de backend: reloj 22:04 → 10:00, fin de semana, barras hasta el corte y prefijo estable, no duplicación por concurrencia, pausa/reanudación sin reproducir cortes, reinicio de rueda, aislamiento por cuenta, cierre/calibración sin ejecución ficticia de estrategia. Pruebas de navegador actualizadas para selector, agenda, reloj y tamaño móvil; faltan ejecutar en Windows/Chromium real y verificar PostgreSQL.
 
-## Velocidad del reloj (decisión 122)
+## Velocidad del reloj (decisiones 122 y 157)
 1. Abrir «Hora simulada» en la barra de arriba.
-2. Elegir la hora inicial y la **Velocidad**: «x1 · tiempo real», «1 s = 1 min», «1 s = 5 min» o «x10 · 1 s = 10 min» (cada segundo es un corte) o «x30 · 1 s = 30 min» (unos 14 segundos por día).
+2. Elegir la hora inicial (las flechas la mueven de a media hora; también se puede escribir) y la **Velocidad**: «x1 · tiempo real», «1 s = 1 min», «1 s = 5 min» o «x10 · 1 s = 10 min» (cada segundo es un corte) o «x15 · 1 s = 15 min» (unos 30 segundos por día).
 3. Tocar «Nueva simulación». El reloj y los cortes avanzan a esa velocidad, sin saltear cortes, y el panel se actualiza cada segundo.
 4. Usarla con el motor «mecánico». Con IA los cortes que se atrasan se omiten.
 Pruebas: `python -m pytest -q tests/test_velocidad.py`.
@@ -60,7 +60,7 @@ También trae una acción en caída: cerró en su precio más bajo de 10 días y
 
 ## Días seguidos (decisión 131)
 1. Elegir la hora inicial y la velocidad, y tocar «Nueva simulación». No hay que hacer nada más.
-2. A las 18:30 simuladas pasa a las 10:00 del día hábil siguiente. La barra muestra el día: «mar 22/12 · 11:20:00».
+2. Con **Al terminar el día** en «Seguir con el siguiente», a las 18:30 simuladas pasa a las 10:00 del día hábil siguiente. Con «Detenerse» (decisión 157) hace el cierre y la calibración, y a las 18:10 queda en pausa como «Día terminado»; «Reanudar» hace el día siguiente y vuelve a detenerse. La barra muestra el día: «mar 22/12 · 11:20:00».
 3. Los precios siguen desde el cierre anterior y lo comprado queda en cartera. En la empresa aparece «De días anteriores, sin vender» y, al costado del gráfico, el precio de esa compra («C1 del 22/12»).
 4. «Pausar» detiene también el reloj. Si se cierra Broker, al abrirlo sigue desde el último corte.
 5. El gráfico muestra el último día; los anteriores se ven en «Anual» por su cierre. De los días pasados no se guarda cada corte, solo el del cierre.
