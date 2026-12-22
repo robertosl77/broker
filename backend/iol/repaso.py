@@ -178,7 +178,7 @@ def archivo(c, account, run, dia):
     return {"formato": "broker-jornada-1", "dia": dia, "motores": {k: config.get(k) for k in ("nivel2.interprete", "nivel3.proponente", "ollama.modelo")},
             "parametros": {k: v for k, v in config.items() if k.startswith(("nivel3.", "nivel4.", "tecnica."))},
             "estrategia_por_corte": {s[11:]: d.get("strategy") for s, d in cortes.items()},
-            "precios": [{k: a.get(k) for k in ("symbol", "prices", "volume", "missing", "annual", "annual_dates")} for a in ultima["assets"]],
+            "precios": [{k: a.get(k) for k in ("symbol", "prices", "volume", "missing", "annual", "annual_dates", "annual_volume", "annual_volume_source")} for a in ultima["assets"]],
             "decisiones": ultima.get("dayDecisions"), "proyecciones": ultima.get("dayProjections"),
             "ordenes_simuladas": [o for o in ultima["orders"] if o.get("day") == dia],
             "en_vivo": en_vivo(c, run, dia), "comparacion": leer(c, dia)}

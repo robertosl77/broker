@@ -7,6 +7,8 @@ cotización (Broker apagado, IOL caído) queda marcada como faltante: las técni
 El calendario sale de IOL: si ninguna cotización es de hoy, no hay rueda. Importes en centavos."""
 
 from datetime import date, datetime, timedelta
+from math import sqrt
+from statistics import median
 from zoneinfo import ZoneInfo
 
 import sqlalchemy as sa
@@ -14,7 +16,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
 from ..scenario import indicators
-from ..simulation_inputs import APERTURA, CIERRE, indice_barra
+from ..simulation_inputs import APERTURA, BARRAS_POR_RUEDA, CIERRE, indice_barra
 from ..store import market_daily, market_ticks, watchlist
 from .cliente import IolError
 
@@ -164,6 +166,24 @@ def hay_rueda(c, dia):
     return c.scalar(sa.select(market_ticks.c.day).where(market_ticks.c.day == dia).limit(1)) is not None
 
 
+def historia_en_pesos(c, stamp):
+    """Si el volumen de la historia diaria viene en pesos y no en cantidad de acciones (decisión 143).
+
+    IOL no documenta la unidad. Se compara con lo operado hoy hasta el corte, que sí viene en acciones: si la historia es en pesos,
+    da de más tantas veces como vale la acción. Cada empresa vota y decide la mayoría."""
+    parte = (indice_barra(stamp) + 1) / BARRAS_POR_RUEDA
+    votos = []
+    for simbolo, *_ in seguidas(c):
+        hoy = c.execute(sa.select(market_ticks.c.volume, market_ticks.c.price).where(
+            market_ticks.c.symbol == simbolo, market_ticks.c.day == stamp[:10],
+            market_ticks.c.second <= (APERTURA + 5 * indice_barra(stamp)) * 60 + TOLERANCIA).order_by(market_ticks.c.second.desc()).limit(1)).first()
+        previos = c.scalars(sa.select(market_daily.c.volume).where(market_daily.c.symbol == simbolo, market_daily.c.day < stamp[:10])
+                            .order_by(market_daily.c.day.desc()).limit(20)).all()
+        if hoy and hoy.volume > 0 and previos:
+            votos.append(median(previos) * parte / hoy.volume > sqrt(hoy.price / 100))
+    return sum(votos) * 2 > len(votos)
+
+
 def seguidas(c):
     """[(símbolo, nombre, tipo)] de las empresas en seguimiento (decisión 142), en el orden en que se agregaron."""
     return [tuple(r) for r in c.execute(sa.select(watchlist.c.symbol, watchlist.c.name, watchlist.c.kind)
@@ -172,7 +192,7 @@ def seguidas(c):
 
 def snapshot(c, stamp):
     """Mismo formato que `scenario.snapshot`, con precios de IOL. Solo las empresas con precio e historia."""
-    assets = []
+    assets, en_pesos = [], historia_en_pesos(c, stamp)
     for simbolo, nombre, tipo in seguidas(c):
         precios, volumen, faltan, al_dia = barras(c, simbolo, stamp)
         diarias = c.execute(sa.select(market_daily).where(market_daily.c.symbol == simbolo, market_daily.c.day < stamp[:10])
@@ -181,7 +201,9 @@ def snapshot(c, stamp):
             continue
         curva, minimos, maximos = recorrido(c, simbolo, stamp)
         assets.append(dict(curve=curva, lows=minimos, highs=maximos, symbol=simbolo, name=nombre, kind=tipo, lots=[], annual=[*(d["close"] for d in diarias), precios[-1]],
-                           annual_dates=[d["day"] for d in diarias], annual_volume=[d["volume"] for d in diarias], annual_version="iol",
+                           annual_dates=[d["day"] for d in diarias], annual_version="iol",
+                           annual_volume=[round(d["volume"] * 100 / d["close"]) if en_pesos else d["volume"] for d in diarias],
+                           annual_volume_source="pesos" if en_pesos else "acciones",
                            prices=precios, volume=volumen, missing=faltan, stale=not al_dia, preopen=False, **indicators(precios)))
     alertas = []
     atrasadas = [a["symbol"] for a in assets if a["stale"]]

@@ -806,16 +806,85 @@ function CutEvidence({ stamp, symbol, cut, close, projection }: { stamp: string;
     </section>
   );
 }
+type Companies = {items:{symbol:string;name:string;kind:string}[]; archived:{symbol:string;name:string}[]; max:number; admin:boolean; slow:boolean};
+// decisión 142: empresas en seguimiento con precios reales; la simulación usa siempre las cinco de ejemplo
+function useCompanies(context: string, real: boolean) {
+  const [list, setList] = useState<Companies>(), [busy, setBusy] = useState(""), [note, setNote] = useState<{symbol: string; text: string}>();
+  useEffect(() => { if (real) void api<Companies>("companies", undefined, context).then(setList).catch(() => undefined); }, [context, real]);
+  async function run(path: "add" | "archive", symbol: string) {
+    setBusy(symbol); setNote(undefined);
+    try { setList(await api<Companies>("companies/" + path, {symbol}, context)); return true; }
+    catch (e) { setNote({symbol, text: (e as Error).message}); return false; }
+    finally { setBusy(""); }
+  }
+  return {list: real ? list : undefined, real, busy, note, run};
+}
+function CompanyList({assets, orders, symbol, choose, store, children}: {assets: Asset[]; orders: Order[]; symbol?: string; choose: (s: string) => void; store: ReturnType<typeof useCompanies>; children?: React.ReactNode}) {
+  const [q, search] = useState(""), [filter, setFilter] = useState(0);
+  const {list, real, busy, note, run} = store, admin = !!list?.admin, full = !!list && list.items.length >= list.max;
+  const text = q.trim().toLowerCase(), typed = q.trim().toUpperCase(), ARCHIVED = 4;
+  const matches = (x: {symbol: string; name: string; kind?: string}) => (x.symbol + " " + x.name + " " + (x.kind || "")).toLowerCase().includes(text);
+  const waiting = (s: string) => orders.some((o) => o.symbol === s && isPending(o));
+  const rows = filter === ARCHIVED ? [] : assets.filter((x) => matches(x) && (!filter || (filter === 1 && x.lots.length) || (filter === 2 && !x.lots.length) ||
+    (filter === 3 && orders.some((o) => o.symbol === x.symbol && isPending(o) && o.side === "Compra"))));
+  // recién agregadas: todavía no tuvieron un corte
+  const fresh = filter ? [] : (list?.items || []).filter((x) => matches(x) && !assets.some((y) => y.symbol === x.symbol));
+  const archived = filter === ARCHIVED ? (list?.archived || []).filter(matches) : [];
+  const addable = admin && filter !== ARCHIVED && /^[A-Z0-9.]{2,12}$/.test(typed) && !list!.items.some((x) => x.symbol === typed);
+  const add = async (s: string) => { if (await run("add", s)) { search(""); setFilter(0); } };
+  const said = (s: string, otherwise: string) => <span className={"sub" + (note?.symbol === s ? " warning" : "")} role={note?.symbol === s ? "alert" : undefined}>{note?.symbol === s ? note.text : otherwise}</span>;
+  const archive = (s: string) => admin && list!.items.length > 1 && <button type="button" className="company-act" disabled={!!busy} aria-label={"Archivar " + s}
+    title="Deja de seguirla. Conserva su historia y se puede volver a seguir" onClick={() => void run("archive", s)}>Archivar</button>;
+  const follow = (s: string, label: string) => <button type="button" className="company-act on" disabled={!!busy || full} title={full ? "Ya hay " + list!.max + ": archivá una para agregar otra" : "Se comprueba en IOL"}
+    aria-label={label + " " + s} onClick={() => void add(s)}>{busy === s ? "Buscando…" : label}</button>;
+  return (
+    <aside className="panel">
+      <div className="pad">
+        <h3 className="company-title">Empresas {list && <small className={list.slow ? "warning" : "sub"} title={list.slow ? "Con Ollama, más de cinco pueden no entrar en un corte de 10 minutos" : "Empresas en seguimiento"}>{list.items.length} de {list.max}</small>}</h3>
+        <form onSubmit={(e) => { e.preventDefault(); if (addable && !full && !busy) void add(typed); }}>
+          <input type="search" value={q} aria-label={admin ? "Buscar o agregar empresa" : "Buscar empresa"} placeholder={admin ? "Buscar o agregar (ej. BMA)" : "Empresa, símbolo o tipo"} onChange={(e) => search(e.target.value)} />
+        </form>
+        <div className="tabs" style={{ marginTop: 8 }}>
+          {["Todas", "Cartera", "Sin posición", "Compras pendientes", ...(real ? ["Archivadas"] : [])].map((t, k) =>
+            <button key={t} aria-pressed={filter === k} className={filter === k ? "on" : ""} onClick={() => setFilter(k)}>{t}</button>)}
+        </div>
+      </div>
+      {rows.map((x) => (
+        <div key={x.symbol} className={"company-row" + (admin ? " editable" : "")}>
+          <button className={"company " + (symbol === x.symbol ? "on" : "")} onClick={() => choose(x.symbol)}>
+            <span>
+              <b>{x.symbol}</b> <small>{x.kind}</small>
+              {said(x.symbol, x.lots.length ? "En cartera · " + x.lots.length : "Sin posición")}
+            </span>
+            <span className="end right">{money(x.prices.at(-1)!)}</span>
+          </button>
+          {!x.lots.length && !waiting(x.symbol) && archive(x.symbol)}
+        </div>
+      ))}
+      {fresh.map((x) => <div key={x.symbol} className="company-row editable"><div className="company"><span><b>{x.symbol}</b> <small>{x.kind}</small>{said(x.symbol, "Entra en el próximo corte")}</span></div>{archive(x.symbol)}</div>)}
+      {archived.map((x) => <div key={x.symbol} className="company-row editable"><div className="company"><span><b>{x.symbol}</b>{said(x.symbol, x.name)}</span></div>{admin && follow(x.symbol, "Seguir")}</div>)}
+      {addable && <div className="company-row editable"><div className="company"><span><b>{typed}</b>{said(typed, list!.archived.some((x) => x.symbol === typed) ? "Archivada" : "No está en seguimiento")}</span></div>{follow(typed, "Agregar")}</div>}
+      {!rows.length && !fresh.length && !archived.length && !addable && <div className="pad sub">{filter === ARCHIVED && !text ? "Ninguna archivada" : "Sin coincidencias"}</div>}
+      {children && <div className="pad sub">{children}</div>}
+    </aside>
+  );
+}
+// antes del primer corte ya se puede armar la lista
+function CompaniesAlone({context}: {context: string}) {
+  const store = useCompanies(context, true);
+  return <div className="main" style={{marginTop: 12}}><CompanyList assets={[]} orders={[]} store={store} choose={() => undefined}/></div>;
+}
 function Panel({ data, status, loaded }: { data: Cut; status: Status; loaded: string }) {
   const [page, go] = useState(0),
     [wanted, choose] = useState("EDN"),
-    [filter, setFilter] = useState(0),
-    [q, search] = useState(""),
     [orderFilter, of] = useState(0),
     [selection, pick] = useState<Order>(),
     [chosenCut, chooseCut] = useState<string>(),
     [cache, setCache] = useState<Record<string, Cut>>({});
-  const a = data.assets.find((x) => x.symbol === wanted) || data.assets[0], symbol = a.symbol;  // la elegida puede estar archivada (decisión 142)
+  // decisión 142: en Real se ven las empresas en seguimiento; una archivada desaparece enseguida
+  const store = useCompanies(status.accountContext, status.mode === "real"), items = store.list?.items;
+  const active = items ? data.assets.filter((x) => items.some((i) => i.symbol === x.symbol)) : data.assets, followed = active.length ? active : items ? [] : data.assets;
+  const a = followed.find((x) => x.symbol === wanted) || followed[0] || data.assets[0], symbol = a.symbol;
   const day = (status.stamps[0] || "").slice(0, 10);
   const stampsOfDay = status.stamps.filter((t) => t.startsWith(day)).slice().reverse();
   const cuts: CutMark[] = stampsOfDay.map((t) => ({ stamp: t, i: Math.max(0, Math.min(Math.max(0, a.prices.length - 1), (stampMinutes(t) - 630) / 5)) }));
@@ -851,26 +920,11 @@ function Panel({ data, status, loaded }: { data: Cut; status: Status; loaded: st
         {t}
       </button>
     ));
-  const companies = data.assets.filter(
-    (x) =>
-      (x.symbol + " " + x.name + " " + x.kind)
-        .toLowerCase()
-        .includes(q.trim().toLowerCase()) &&
-      (!filter ||
-        (filter === 1 && x.lots.length) ||
-        (filter === 2 && !x.lots.length) ||
-        (filter === 3 &&
-          orders.some(
-            (o) => o.symbol === x.symbol && isPending(o) && o.side === "Compra",
-          ))),
-  );
   const counts = (side: string) =>
     orders.filter((o) => o.fill && o.side === side).length;
   function open(o: Order) {
     choose(o.symbol);
     pick(o);
-    setFilter(0);
-    search("");
     go(0);
   }
   function rows(items: Order[]) {
@@ -964,53 +1018,12 @@ function Panel({ data, status, loaded }: { data: Cut; status: Status; loaded: st
             ))}
           </div>
           <div className="main">
-            <aside className="panel">
-              <div className="pad">
-                <h3>Empresas</h3>
-                <input
-                  type="search"
-                  value={q}
-                  aria-label="Buscar empresa"
-                  placeholder="Empresa, símbolo o tipo"
-                  onChange={(e) => search(e.target.value)}
-                />
-                <div className="tabs" style={{ marginTop: 8 }}>
-                  {tabs(
-                    ["Todas", "Cartera", "Sin posición", "Compras pendientes"],
-                    filter,
-                    setFilter,
-                  )}
-                </div>
-              </div>
-              {companies.map((x) => (
-                <button
-                  key={x.symbol}
-                  className={"company " + (symbol === x.symbol ? "on" : "")}
-                  onClick={() => {
-                    choose(x.symbol);
-                    pick(undefined);
-                  }}
-                >
-                  <span>
-                    <b>{x.symbol}</b> <small>{x.kind}</small>
-                    <span className="sub">
-                      {x.lots.length
-                        ? "En cartera · " + x.lots.length
-                        : "Sin posición"}
-                    </span>
-                  </span>
-                  <span className="end right">{money(x.prices.at(-1)!)}</span>
-                </button>
-              ))}
-              {!companies.length && (
-                <div className="pad sub">Sin coincidencias</div>
-              )}
-              <div className="pad sub">
-                Saldo {money(data.cash)}
-                <br />
-                Reservado {money(data.reserved)}
-              </div>
-            </aside>
+            <CompanyList assets={followed} orders={orders} symbol={symbol} store={store}
+              choose={(s) => { choose(s); pick(undefined); }}>
+              Saldo {money(data.cash)}
+              <br />
+              Reservado {money(data.reserved)}
+            </CompanyList>
             <section className="panel pad">
               <Chart
                 a={a}
@@ -1532,7 +1545,6 @@ function SettingsPanel({context, refresh, focusAI=false, focusIol=false}: {conte
   };
   return <div className="settings-panel" aria-label="Parámetros de funcionamiento">
     <IolCard context={context} refresh={refresh} open={focusIol} data={iol} setData={setIol}/>
-    <CompaniesCard context={context}/>
     <details className="accordion owner" open={!focusAI&&!focusIol}>
       <summary>
         <span className="accordion-title"><b>Estrategia y plazo</b><small>Con las reglas de qué autor opera Broker y para qué plazo</small></span>
@@ -1807,39 +1819,6 @@ function IolCard({context, refresh, open, data, setData}: {context:string; refre
         </div>}
         <small className={error||bad?"warning":""} role="status">{error || (bad ? data.detail : data.connected ? "Última consulta: "+(data.syncedAt ? artDate(data.syncedAt*1000)+" ART." : "—") : "Se guardan cifrados en esta PC. La clave no se muestra más.")}</small>
       </>}
-    </div>
-  </details>;
-}
-type Companies = {items:{symbol:string;name:string;kind:string}[]; archived:{symbol:string;name:string}[]; max:number; admin:boolean; slow:boolean};
-// decisión 142: una lista para toda la aplicación; la simulación sigue con sus cinco empresas
-function CompaniesCard({context}: {context:string}) {
-  const [data, setData] = useState<Companies>();
-  const [symbol, setSymbol] = useState(""), [busy, setBusy] = useState(""), [error, setError] = useState("");
-  useEffect(()=>{ api<Companies>("companies", undefined, context).then(setData).catch(()=>setError("No se pudieron leer las empresas.")); },[context]);
-  async function run(path:"add"|"archive", s:string) {
-    setBusy(path+s); setError("");
-    try { setData(await api<Companies>("companies/"+path, {symbol:s}, context)); if (path==="add") setSymbol(""); }
-    catch (e) { setError((e as Error).message); }
-    finally { setBusy(""); }
-  }
-  const full = !!data && data.items.length>=data.max;
-  return <details className="accordion owner">
-    <summary>
-      <span className="accordion-title"><b>Empresas en seguimiento</b><small>Las que Broker analiza en Real. La simulación usa siempre las cinco de ejemplo</small></span>
-      <span className="accordion-badges"><span className="pill">{data ? data.items.length+" de "+data.max : "…"}</span></span>
-    </summary>
-    <div className="iol-card">
-      {!data ? (error ? null : <Spinner label="Consultando…"/>) : <>
-        <ul className="company-chips">{data.items.map(x=><li key={x.symbol} title={x.kind}><b>{x.symbol}</b> <span>{x.name}</span>
-          {data.admin && <button type="button" disabled={!!busy||data.items.length===1} aria-label={"Archivar "+x.symbol} title="Deja de seguirla; se conserva su historia" onClick={()=>void run("archive",x.symbol)}>Archivar</button>}</li>)}</ul>
-        {data.admin && <form className="iol-form" onSubmit={e=>{e.preventDefault(); void run("add",symbol.trim().toUpperCase());}}>
-          <label>Símbolo en IOL <input value={symbol} onChange={e=>setSymbol(e.target.value.toUpperCase())} maxLength={12} autoComplete="off" placeholder="BMA" disabled={full}/></label>
-          <button type="submit" className="btn-primary" disabled={!!busy||full||!symbol.trim()}>{busy.startsWith("add")?<Spinner label="Buscando…"/>:"Agregar"}</button>
-        </form>}
-        {data.archived.length>0 && <ul className="company-chips off"><li className="plain">Archivadas</li>{data.archived.map(x=><li key={x.symbol} title={x.name}><b>{x.symbol}</b>
-          {data.admin && <button type="button" disabled={!!busy||full} aria-label={"Volver a seguir "+x.symbol} onClick={()=>void run("add",x.symbol)}>Volver a seguir</button>}</li>)}</ul>}
-      </>}
-      <small className={error||data?.slow?"warning":""} role="status">{error || (data?.slow ? "Con Ollama, más de cinco empresas pueden no entrar en un corte de 10 minutos." : !data?.admin ? "Solo el dueño de la aplicación puede cambiarlas." : full ? "Archivá una para agregar otra." : "Acciones y CEDEARs en pesos. Entran en el corte siguiente.")}</small>
     </div>
   </details>;
 }
@@ -2119,6 +2098,7 @@ function App() {
                 ? <button type="button" className="end" disabled={busy} title="La pausa detiene los análisis con precios reales de tu cuenta. Los precios se siguen guardando" onClick={()=>void pauseReal()}>{status.real.paused?"Reanudar":"Pausar"}</button>
                 : <button type="button" className="end btn-primary" onClick={()=>{setFocusAI(false);setFocusIol(true);setExpanded("settings");}}>Conectar mi cuenta</button>}
             </div>}
+            {mode === "real" && status.real.connected && !status.real.stamps.length && <CompaniesAlone key={status.accountContext} context={status.accountContext}/>}
             {(mode === "simulation" || status.real.stamps.length>0) && <>
             {data?.iaAlert && <div role="alert" className={"ia-alert "+data.iaAlert.kind}><b>{data.iaAlert.kind==="cuota"?"Sin cuota de Gemini":"Corte interrumpido"}</b> {data.iaAlert.text}</div>}
             <div className="row" style={{ margin: "10px 0" }}>

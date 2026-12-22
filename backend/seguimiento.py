@@ -79,7 +79,7 @@ def general(salida, simbolo, intencion, corte, stamp, referencia=False):
     if len(puntos) < 2:
         return None
     return {"stamp": stamp[11:16], "symbol": simbolo, "intencion": intencion, "interprete": "mecanico", "direccion": e["direccion"],
-            "puntos": puntos, "general": True, "referencia": referencia, "evaluacion": None, "motivos": e["fundamentos"]}
+            "puntos": puntos, "objetivo": e["objetivo_precio"], "general": True, "referencia": referencia, "evaluacion": None, "motivos": e["fundamentos"]}
 
 
 def _indice(hora):

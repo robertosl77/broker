@@ -280,17 +280,27 @@ def _proyecciones(decisiones, stamp, data, config):
     murphy = strategies.load("murphy")  # declara las técnicas generales; la estrategia en uso no participa
     configuracion = murphy["configuracion"]
     movimiento = {**murphy, "configuracion": {**configuracion, "parametros": {**configuracion["parametros"], "objetivo_por_volatilidad": True}}}
-    opciones = ((murphy, "COMPRA"), (murphy, "VENTA"), (movimiento, "COMPRA"))
     corte = f"{stamp[:10]}T{stamp[11:]}:00{ZONA}"
+
+    def prever(a, estrategia, intencion):
+        salida, error, _ = proyector.calcular({"intencion": intencion, "horizonte": "INTRADIA", "corte": corte, "estrategia": estrategia,
+                                               "instrumento": {"simbolo": a["symbol"], "moneda": "ARS"}, "datos": datos_nivel1(a, stamp)},
+                                              config, "mecanico")
+        return None if error else seguimiento.general(salida, a["symbol"], intencion, corte, stamp, referencia=con_ia)
+
     for a in faltan:
-        for estrategia, intencion in opciones:
-            salida, error, _ = proyector.calcular({"intencion": intencion, "horizonte": "INTRADIA", "corte": corte, "estrategia": estrategia,
-                                                   "instrumento": {"simbolo": a["symbol"], "moneda": "ARS"}, "datos": datos_nivel1(a, stamp)},
-                                                  config, "mecanico")
-            proyeccion = None if error else seguimiento.general(salida, a["symbol"], intencion, corte, stamp, referencia=con_ia)
-            if proyeccion:
-                propias.append(proyeccion)
-                break
+        # decisión 143: la línea va hacia donde apunta la tendencia; sin tendencia, hacia el nivel más cercano
+        abajo, arriba = prever(a, murphy, "COMPRA"), prever(a, murphy, "VENTA")
+        ultimo, guia = a["prices"][-1], abajo or arriba or prever(a, movimiento, "COMPRA")
+        if not guia:
+            continue
+        if guia["direccion"] == "ALCISTA":
+            elegida = arriba or prever(a, movimiento, "VENTA")
+        elif guia["direccion"] == "BAJISTA":
+            elegida = abajo or prever(a, movimiento, "COMPRA")
+        else:
+            elegida = min((p for p in (abajo, arriba) if p), key=lambda p: abs(p["objetivo"] - ultimo), default=None)
+        propias.append(elegida or guia)
     return propias
 
 

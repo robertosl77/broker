@@ -1,6 +1,6 @@
 # IOL: precios reales, sincronización y repaso de cierre
 
-Decisiones [135, 136 y 142](../decisiones.md). Broker analiza cada corte con los precios reales de IOL. **Nunca envía una orden**: lo que decide comprar o vender queda simulado.
+Decisiones [135, 136, 142 y 143](../decisiones.md). Broker analiza cada corte con los precios reales de IOL. **Nunca envía una orden**: lo que decide comprar o vender queda simulado.
 
 ## Requisitos
 
@@ -17,7 +17,7 @@ Decisiones [135, 136 y 142](../decisiones.md). Broker analiza cada corte con los
 ## Qué se ve
 
 - **Franja de estado**: verde, en orden; azul titilante, trabajando; ámbar, aviso; rojo, problema; gris, inactivo. «Pausar» detiene los análisis de tu cuenta; los precios se siguen guardando.
-- **Gráfico y decisiones**: la curva va minuto a minuto y suma puntos en cada corte (10 minutos). IOL dibuja cada operación, por eso su curva tiene más picos; el mínimo y el máximo del día sí se incluyen. La línea punteada es lo que prevé el nivel 2 para la hora siguiente: es la misma con cualquier estrategia. El detalle del corte muestra ese valor y, aparte, el precio de la estrategia. Si cambiás de estrategia, los cortes anteriores conservan la que tenían. Tocá un corte para ver por qué decidió.
+- **Gráfico y decisiones**: la curva va minuto a minuto y suma puntos en cada corte (10 minutos). IOL dibuja cada operación, por eso su curva tiene más picos; el mínimo y el máximo del día sí se incluyen. La línea punteada es lo que prevé el nivel 2 para la hora siguiente: es la misma con cualquier estrategia y va hacia donde apunta la tendencia. El detalle del corte muestra ese valor y, aparte, el precio de la estrategia. Si cambiás de estrategia, los cortes anteriores conservan la que tenían. Tocá un corte para ver por qué decidió.
 - **Calibración**: «En vivo» es lo que hizo Broker con tu motor. Después de las 18:05 se suman las demás estrategias, recorridas con los mismos precios y el motor mecánico.
   - *Error de precio*: entre paréntesis, lo que se habría equivocado quien dijera «no cambia». Broker sirve si es menor.
   - *Momento*: 100 es haber comprado en el mínimo del día o vendido en el máximo.
@@ -28,11 +28,11 @@ Ejemplo ficticio: comprás 3 GGAL a mano a las 10:45. En el corte de las 10:50 a
 
 ## Agregar o archivar empresas
 
-Parámetros › **Empresas en seguimiento**. Es una lista única para toda la aplicación, de 1 a 10 empresas, y la cambia solo el dueño. La simulación sigue con sus cinco de ejemplo.
+Con **Real** elegido, en el bloque **Empresas**, a la izquierda del gráfico. Es una lista única para toda la aplicación, de 1 a 10 empresas, y la cambia solo el dueño. La simulación sigue con sus cinco de ejemplo.
 
-- **Agregar**: escribí el símbolo como figura en IOL (por ejemplo, `BMA`). Broker comprueba que sea una acción o un CEDEAR en pesos, baja su último año y la suma en el corte siguiente. Hace falta tener IOL conectado.
+- **Agregar**: escribí en el buscador el símbolo como figura en IOL (por ejemplo, `BMA`) y tocá «Agregar» o Enter. Broker comprueba que sea una acción o un CEDEAR en pesos, baja su último año y la suma en el corte siguiente. Hace falta tener IOL conectado.
 - **Agregada con la rueda en marcha**: lo anterior queda en blanco en el gráfico, porque IOL no entrega ese tramo. La apertura, el mínimo y el máximo del día sí se conocen. Con Aziz, ese día no hay rango de apertura. Para tener el día completo, agregala antes de las 10:30.
-- **Archivar**: deja de seguirse, conserva su historia y queda abajo con «Volver a seguir». No se puede mientras tenga una compra simulada sin vender o una orden pendiente. No toca lo que tengas en IOL, que aparece sin opinión.
+- **Archivar**: el botón aparece al pasar el mouse por la empresa o elegirla. Deja de seguirse, conserva su historia y queda en «Archivadas», donde se reactiva con «Seguir». No se puede mientras tenga una compra simulada sin vender o una orden pendiente. No toca lo que tengas en IOL, que aparece sin opinión.
 - **Noticias**: no se buscan solas para las empresas nuevas, porque gastan tu cuota de Gemini. El motor mecánico no las usa.
 
 ## Problemas habituales
@@ -48,5 +48,7 @@ Parámetros › **Empresas en seguimiento**. Es una lista única para toda la ap
 ## Cómo funciona
 
 `backend/iol/`: `cliente.py` (consultas permitidas), `cuentas.py` (conexión cifrada por cuenta), `mercado.py` (muestras por minuto, barras de 5 minutos e historia diaria), `conciliacion.py` (lotes), `empresas.py` (empresas en seguimiento), `jornada.py` (cortes) y `repaso.py` (cierre). Tablas: `broker_iol_accounts`, `broker_market_ticks`, `broker_market_daily`, `broker_market_reviews`, `broker_watchlist`. Los registros llevan `mode = real`. El stop de Aziz se revisa cada 5 minutos, pero recién al llegar el corte de 10.
+
+Volumen: IOL no documenta si el volumen diario viene en pesos o en acciones. Broker lo deduce comparándolo con lo operado en el día y lo pasa a acciones. «Descargar jornada» indica qué dedujo (`annual_volume_source`).
 
 Límites: comisiones estimadas en los lotes de IOL (el listado no las trae), solo acciones y CEDEARs en pesos, y opinión solo sobre las empresas en seguimiento.

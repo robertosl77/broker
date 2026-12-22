@@ -19,7 +19,9 @@ from backend.iol import (
     repaso,
 )
 from backend.iol.cliente import Cliente, IolError
+from backend.nivel1.tecnicas import accion_en_juego
 from backend.scenario import ASSETS, snapshot
+from backend.simulation_inputs import datos_nivel1
 from backend.store import (
     accounts,
     market_ticks,
@@ -295,6 +297,10 @@ def test_la_proyeccion_es_la_misma_con_cualquier_estrategia(iol, tmp_path, monke
         lineas[ident], decisiones[ident] = vista["dayProjections"], [d["motivo"] for d in vista["dayDecisions"]]
         assert repaso.medir(vista, DIA)["proyecciones"] == 3 * len(ASSETS)  # las que ya cumplieron la hora: 10:30, 10:40 y 10:50
     assert lineas["murphy"] == lineas["aziz"] == lineas["connors"] and len(lineas["aziz"]) == 9 * len(ASSETS)
+    # decisión 143: una alcista no apunta para abajo, ni una bajista empieza subiendo
+    for p in lineas["aziz"]:
+        inicio, primero = p["puntos"][0]["precio"], p["puntos"][1]["precio"]
+        assert not (p["direccion"] == "ALCISTA" and primero < inicio) and not (p["direccion"] == "BAJISTA" and primero > inicio)
     assert decisiones["murphy"] != decisiones["aziz"] != decisiones["connors"]
 
 
@@ -438,6 +444,22 @@ def test_con_ia_todo_se_consulta_antes_de_bloquear_la_base(base, iol, monkeypatc
     with base.connect() as c:
         vista = c.scalar(sa.select(sim_cuts.c.data))
     assert vista["holdings"][0]["opinion"] and any("noticias" in a for a in vista["alerts"])
+
+
+@pytest.mark.parametrize("en_pesos", [True, False])
+def test_volumen_relativo_con_la_historia_en_pesos_o_en_acciones(base, en_pesos):
+    """Decisión 143: IOL no dice la unidad del volumen diario; la regla 7 de Aziz tiene que dar lo mismo."""
+    with base.begin() as c:
+        for s, precio in (("AAPL", 3_024_000), ("EDN", 134_200)):
+            c.execute(market_ticks.insert().values(symbol=s, day=DIA, second=mercado.segundo(art("11:30:05")), price=precio, volume=3000, open_price=precio))
+            c.execute(store.market_daily.insert(), [{"symbol": s, "day": f"2026-12-{d:02d}", "close": precio, "fetched": DIA,
+                                                    "volume": 10_000 * (precio // 100 if en_pesos else 1)} for d in range(1, 21)])
+        data = mercado.snapshot(c, f"{DIA} 11:30")
+    assert [set(a["annual_volume"]) for a in data["assets"]] == [{10_000}, {10_000}]
+    assert {a["annual_volume_source"] for a in data["assets"]} == {"pesos" if en_pesos else "acciones"}
+    salida, _ = accion_en_juego.calcular({"brecha_pct": 2, "volumen_relativo": 1.5, "dias": 20}, datos_nivel1(data["assets"][0], f"{DIA} 11:30"),
+                                         f"{DIA}T11:30:00-03:00", "5min")
+    assert salida["volumen_relativo"] == pytest.approx(3000 / (10_000 * 13 / 90), abs=0.01)
 
 
 # --- empresas en seguimiento (decisión 142) ----------------------------------------------------------
