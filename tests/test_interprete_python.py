@@ -266,3 +266,27 @@ def test_rueda_simulada_con_python_en_ambos_niveles(db, monkeypatch):
     assert decisiones and all(d["result"] != "INTERRUMPIDA" for d in decisiones)
     assert all(p["detail"]["interprete"]["nombre"] == "mecanico" for p in proyecciones)
     assert all(p["result"] in ("COMPLETO", "PARCIAL", "INDETERMINADO") for p in proyecciones)
+
+
+# --- decisión 134
+
+def test_con_la_tendencia_rota_o_el_rsi_en_contra_no_se_compra():
+    def con(rota=False, divergencia=None):
+        t = {"tecnica": "tendencia", "marco": "1D", "resultado": {"tendencia": "ALCISTA", "rota": rota}}
+        r = {"tecnica": "rsi", "marco": "1D", "resultado": {"rsi": 60, "zona": "NEUTRAL", "divergencia": divergencia}}
+        e = entrada("COMPRA", [t, r, sr([99000, 110000])], ZIGZAG)
+        salida = interprete.interpretar(e)
+        assert contrato.validar_salida(salida, e) is None
+        return salida["escenarios"][0], proponer("COMPRA", salida)
+    escenario, propuesta = con()
+    assert escenario["direccion"] == "ALCISTA" and propuesta["accion"] == "COMPRAR"
+    for caso, texto in (({"rota": True}, "la rompió"), ({"divergencia": "BAJISTA"}, "RSI")):
+        escenario, propuesta = con(**caso)
+        assert escenario["direccion"] == "NEUTRA" and propuesta["accion"] == "ESPERAR" and texto in propuesta["motivo"]
+
+
+def test_g1_mira_el_precio_de_la_compra_programada_y_no_el_de_ahora():
+    config = {**CONFIG, "nivel3.cantidad_maxima_compra": 10}
+    proy = proyeccion(98000, salida=120000, stop=97000)
+    assert "quedaría en pérdida" in proponer("COMPRA", proy, [{"id": 1, "cantidad": 5, "costo": 5 * 99000}], config=config)["motivo"]
+    assert proponer("COMPRA", proy, [{"id": 1, "cantidad": 5, "costo": 5 * 97500}], config=config)["accion"] == "COMPRAR"

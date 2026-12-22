@@ -28,7 +28,7 @@ El **horario** no sale de Murphy: es una estimación de Broker para poder dibuja
 Sin precio, sin barras para medir la volatilidad o con la rueda cerrada: INDETERMINADO.
 
 ## Nivel 3: cómo decide con Murphy
-- **Compra**: solo con dirección alcista (D1); con tendencia bajista o lateral espera. También espera si ya hay una compra pendiente, si hay un lote de la empresa en pérdida (G1), si no hay stop (R2), si no hay venta prevista o si el beneficio no llega a 3 veces el riesgo (R1). Beneficio y riesgo se miden en precios, sin comisiones. Si pasa: compra inmediata si el precio ya está en el soporte, programada en el soporte si no. Cantidad: la máxima por compra, sin pasar del saldo y, si ya hay lotes, menos que el último (G1). Un lote con la venta programada sigue contando hasta que se vende; vendido, se puede volver a comprar en el día.
+- **Compra**: solo con dirección alcista (D1); con tendencia bajista o lateral espera. También espera si la tendencia está rota (el cierre perdió el último mínimo o una línea con tres toques) o si el RSI diario diverge en contra (decisión 134). También espera si ya hay una compra pendiente, si hay un lote de la empresa en pérdida (G1), si no hay stop (R2), si no hay venta prevista o si el beneficio no llega a 3 veces el riesgo (R1). Beneficio y riesgo se miden en precios, sin comisiones. Si pasa: compra inmediata si el precio ya está en el soporte, programada en el soporte si no. Cantidad: la máxima por compra, sin pasar del saldo y, si ya hay lotes, menos que el último (G1). Un lote con la venta programada sigue contando hasta que se vende; vendido, se puede volver a comprar en el día.
 - **Venta**: el lote más barato, inmediata si el precio ya llegó al máximo previsto, programada en ese máximo si no. La ganancia mínima la controla Python después (decisión 101). No vende por stop: los lotes esperan (decisión 108).
 - **Orden pendiente**: se mantiene si el precio nuevo está dentro de la tolerancia (1 %); si no, se modifica o se cancela. Es de Broker para todas las estrategias (decisión 106), no de Murphy.
 
@@ -52,7 +52,7 @@ La meta se fija al comprar y no cambia. En media móvil, VWAP y soporte compra s
 
 Además pide 2 a 1, no arriesgar más del 2 % de la cuenta, y no agregar a una posición que pierde. No compra desde las 16:00.
 
-**Venta**: la mitad en el primer nivel y el resto en el siguiente; vendida la mitad, el stop sube al precio de entrada. Si el precio cae debajo del stop, o desde las 16:10, vende todo aunque pierda. El stop se revisa en cada corte de 10 minutos, así que la venta puede salir más abajo.
+**Venta**: la mitad en el primer nivel y el resto en el siguiente; vendida la mitad, el stop sube al precio de entrada. Si el precio cae debajo del stop, o desde las 16:10, vende todo aunque pierda. El stop se revisa en cada barra de 5 minutos (decisión 134) y la venta sale al precio de la siguiente, que puede ser más bajo.
 
 La ganancia mínima de «Parámetros» rige para las ventas en un nivel, no para el stop ni para el fin de la rueda.
 

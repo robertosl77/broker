@@ -3,13 +3,18 @@
 Parámetros: periodo (obligatorio, sin valor por defecto); sobreventa y sobrecompra (opcionales: si
 faltan, se informa el valor sin zona). Usa los cierres conocidos al corte del marco pedido: en 1D solo
 días cerrados; en 5min las barras hasta el corte.
+Divergencia: el precio hace un máximo más alto y el RSI uno más bajo, y el primero estaba en sobrecompra (BAJISTA); o un mínimo
+más bajo con el RSI más alto, el primero en sobreventa (ALCISTA). Compara los dos últimos máximos o mínimos confirmados de la
+técnica de tendencia (su `ventana`); sin ella no se informa.
 """
 
 from itertools import pairwise
 
 from ..contrato import Omitida, cobertura, serie
+from .tendencia import pivotes
 
 NOMBRE, VERSION, MARCOS = "rsi", "1", ("1D", "5min")
+COMPARTIDOS = {"ventana": ("tendencia", "ventana")}
 
 
 def _entero_positivo(x):
@@ -53,6 +58,23 @@ def zona(valor, sobreventa, sobrecompra):
     return "NEUTRAL"
 
 
+def divergencia(cierres, valores, ventana, sobreventa, sobrecompra):
+    """BAJISTA, ALCISTA o None, con los dos últimos máximos (o mínimos). Si están las dos, vale la más reciente."""
+    if not ventana or sobreventa is None:
+        return None
+    corrido = len(cierres) - len(valores)  # el RSI empieza después: cierres[i] se corresponde con valores[i - corrido]
+    altos, bajos = pivotes(cierres, ventana)
+    halladas = []
+    for puntos, signo, umbral, nombre in ((altos, 1, sobrecompra, "BAJISTA"), (bajos, -1, sobreventa, "ALCISTA")):
+        if len(puntos) < 2 or puntos[-2] < corrido:
+            continue
+        i, j = puntos[-2:]
+        a, b = valores[i - corrido], valores[j - corrido]
+        if None not in (a, b) and signo * cierres[j] > signo * cierres[i] and signo * b < signo * a and signo * a >= signo * umbral:
+            halladas.append((j, nombre))
+    return max(halladas)[1] if halladas else None
+
+
 def calcular(parametros, datos, corte, marco):
     parametros = parametros or {}
     periodo = parametros.get("periodo")
@@ -72,7 +94,8 @@ def calcular(parametros, datos, corte, marco):
     if len(barras) < requeridas:
         unidad = "cierres diarios" if marco == "1D" else "barras de 5 minutos"
         raise Omitida(f"Hacen falta {requeridas} {unidad} y hay {len(barras)}.", cob, "COBERTURA_INSUFICIENTE")
-    valores = wilder([b["c"] for b in barras], periodo)
+    cierres = [b["c"] for b in barras]
+    valores = wilder(cierres, periodo)
     if valores[-1] is None:
         raise Omitida(f"El precio no varió en las últimas {requeridas} barras.", cob, "SIN_VARIACION")
     actual = round(valores[-1], 2)
@@ -86,6 +109,7 @@ def calcular(parametros, datos, corte, marco):
         "rsi_anterior": anterior,
         "sentido": sentido,
         "zona": zona(actual, sobreventa, sobrecompra),
+        "divergencia": divergencia(cierres, valores, parametros.get("ventana"), sobreventa, sobrecompra),
         "umbrales": {"sobreventa": sobreventa, "sobrecompra": sobrecompra} if sobreventa is not None else None,
         "hasta": barras[-1]["t"],
     }, cob

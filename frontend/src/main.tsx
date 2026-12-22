@@ -363,7 +363,7 @@ function pricePattern(v: number[], ventana: number, tolerancia: number): Pattern
     const end = v.length - 1;
     let ruptura = -1;
     for (let j = f.idx[f.idx.length - 1] + 1; j <= end; j++) if (f.signo * v[j] < f.signo * at(j)) { ruptura = j; break; }
-    const objetivo = at(end) - f.signo * height;
+    const objetivo = at(ruptura >= 0 ? ruptura : end) - f.signo * height;  // decisión 134: fijo desde la ruptura
     const alcanzado = ruptura >= 0 && v.slice(ruptura).some((c) => f.signo * c <= f.signo * objetivo);
     best = {...f, confirmado: ruptura >= 0, alcanzado, neck0: n0, neck1: [end, at(end)], objetivo};
   }
@@ -1416,8 +1416,8 @@ const TECH_TITLE = "Técnicas del nivel 1";
 // decisión 113: una tarjeta por técnica, con todos sus parámetros adentro
 const TECHNIQUES: Record<string, {name:string; what:string; note?:string; sharedWith?:string[]}> = {
   medias_moviles: {name:"Medias móviles", what:"Promedio de los cierres diarios"},
-  tendencia: {name:"Tendencia", what:"Máximos y mínimos que suben, bajan o van de lado", sharedWith:["soporte_resistencia"]},
-  rsi: {name:"RSI", what:"Fuerza relativa de las subas frente a las bajas"},
+  tendencia: {name:"Tendencia", what:"Máximos y mínimos que suben, bajan o van de lado", sharedWith:["soporte_resistencia", "rsi"], note:"La tolerancia para dar una tendencia por rota se toma de Soportes y resistencias."},
+  rsi: {name:"RSI", what:"Fuerza relativa de las subas frente a las bajas", note:"Para ver si el precio y el índice se contradicen, la ventana se toma de Tendencia."},
   macd: {name:"MACD", what:"Distancia entre una media rápida y una lenta"},
   confirmacion_volumen: {name:"Confirmación por volumen", what:"Si el volumen acompaña el movimiento del precio"},
   soporte_resistencia: {name:"Soportes y resistencias", what:"Precios donde la acción frenó varias veces", note:"La ventana de máximos y mínimos se toma de la técnica Tendencia."},

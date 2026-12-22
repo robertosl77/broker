@@ -81,12 +81,15 @@ def comprar(entrada, escenario):
     if escenario.get("direccion") == "BAJISTA":
         return _esperar("La dirección prevista es bajista: no se compra contra la tendencia (Murphy).")
     parametros = _parametros(entrada)
+    if escenario.get("aviso") and not parametros.get("compra_en_lateral"):
+        return _esperar(escenario["aviso"] + " No se compra (D1).")
     if escenario.get("direccion") != "ALCISTA" and not parametros.get("compra_en_lateral"):
         return _esperar("No hay una tendencia alcista: Murphy compra retrocesos en tendencia alcista y, si no la hay, "
                         "se queda afuera (D1).")
-    perdedores = [x for x in _lotes_abiertos(entrada) if x["costo"] / x["cantidad"] > precio]
+    # contra el precio al que se compraría: con una compra programada más abajo, el lote puede quedar en pérdida (decisión 134)
+    perdedores = [x for x in _lotes_abiertos(entrada) if x["costo"] / x["cantidad"] > min(precio, objetivo)]
     if perdedores:
-        return _esperar("Hay un lote de esta empresa en pérdida: solo se agrega a posiciones ganadoras (G1).")
+        return _esperar("Hay un lote de esta empresa que está o quedaría en pérdida al comprar: solo se agrega a posiciones ganadoras (G1).")
     salida = entrada.get("salida_prevista")
     compra = min(precio, objetivo)
     if salida is None or salida <= compra:

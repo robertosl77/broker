@@ -4,8 +4,9 @@ Mismo contrato que `prueba`, `ollama` y `gemini`: misma entrada, misma salida, m
 (la misma entrada da siempre la misma proyección) y tarda milisegundos.
 
 Por defecto aplica SOLO reglas de la estrategia de Murphy (decisión 124):
-1. Dirección (P1): la tendencia del marco mayor disponible (1M, 1W o 1D). Las demás técnicas confirman o contradicen
-   (P2, P3): se informan en los fundamentos, no votan.
+1. Dirección (P1): la tendencia del marco mayor disponible (1M, 1W o 1D). Si esa tendencia está rota, o el RSI
+   diario diverge en contra, deja de ser alcista y se espera (`_aviso`, decisión 134). Las demás técnicas confirman o
+   contradicen (P2, P3): se informan en los fundamentos, no votan.
 2. Objetivo (PR1, PR2): COMPRA, el soporte más cercano por debajo del precio (niveles, líneas de tendencia, medias
    móviles, objetivo de un patrón bajista confirmado); VENTA, la resistencia más cercana por encima, o el objetivo
    de un patrón alcista confirmado. Sin ninguno: INDETERMINADO, no se inventa un precio (PR3).
@@ -68,12 +69,10 @@ def direccion(tecnicas, senales_netas=None):
     mayor = next(((m, r) for m in MARCOS_MAYORES if (r := _resultado(tecnicas, "tendencia", m))), None)
     if mayor:
         marco, r = mayor
-        senales.append((_signo(r.get("tendencia"), "ALCISTA", "BAJISTA"),
-                        f"Tendencia {marco} (marco mayor): {str(r.get('tendencia')).lower()}."))
+        senales.append((_de_tendencia(r), f"Tendencia {marco} (marco mayor): {_texto_tendencia(r)}."))
     menor = _resultado(tecnicas, "tendencia", "5min")
     if menor:
-        senales.append((_signo(menor.get("tendencia"), "ALCISTA", "BAJISTA"),
-                        f"Tendencia del día (5 min): {str(menor.get('tendencia')).lower()}."))
+        senales.append((_de_tendencia(menor), f"Tendencia del día (5 min): {_texto_tendencia(menor)}."))
     mm = _resultado(tecnicas, "medias_moviles", "1D")
     if mm and mm.get("posicion"):
         rel = {p.get("relacion") for p in mm["posicion"]}
@@ -98,14 +97,41 @@ def direccion(tecnicas, senales_netas=None):
     if rsi and rsi.get("zona") in ("SOBRECOMPRA", "SOBREVENTA"):  # P3: el oscilador solo advierte extremos
         s = -1 if rsi["zona"] == "SOBRECOMPRA" else 1
         senales.append((s, f"RSI en {rsi['zona'].lower()} ({rsi.get('rsi')}): advierte un posible giro."))
+    diario = _resultado(tecnicas, "rsi", "1D") or {}
+    if diario.get("divergencia"):
+        senales.append((_signo(diario["divergencia"], "ALCISTA", "BAJISTA"),
+                        f"Divergencia {diario['divergencia'].lower()} del RSI diario: el precio y el índice no se confirman."))
     puntaje = sum(s for s, _ in senales)
     if senales_netas:
         d = "ALCISTA" if puntaje >= senales_netas else "BAJISTA" if puntaje <= -senales_netas else "NEUTRA"
     elif mayor:
-        d = {"ALCISTA": "ALCISTA", "BAJISTA": "BAJISTA"}.get(mayor[1].get("tendencia"), "NEUTRA")
+        d = {1: "ALCISTA", -1: "BAJISTA"}.get(_de_tendencia(mayor[1]), "NEUTRA")
+        if d == "ALCISTA" and diario.get("divergencia") == "BAJISTA":
+            d = "NEUTRA"
     else:
         d = "INDETERMINADA"
     return d, puntaje, senales
+
+
+def _de_tendencia(r):
+    """+1 alcista, -1 bajista; 0 si es lateral o si la tendencia ya se rompió."""
+    return 0 if r.get("rota") else _signo(r.get("tendencia"), "ALCISTA", "BAJISTA")
+
+
+def _texto_tendencia(r):
+    return str(r.get("tendencia")).lower() + (", pero está rota" if r.get("rota") else "")
+
+
+def _aviso(tecnicas):
+    """Por qué una tendencia que venía alcista ya no alcanza para comprar, o None."""
+    mayor = next((r for m in MARCOS_MAYORES if (r := _resultado(tecnicas, "tendencia", m))), None)
+    if not mayor or mayor.get("tendencia") != "ALCISTA":
+        return None
+    if mayor.get("rota"):
+        return "La tendencia venía alcista, pero el precio la rompió: Murphy lo toma como aviso de cambio."
+    if (_resultado(tecnicas, "rsi", "1D") or {}).get("divergencia") == "BAJISTA":
+        return "El precio hizo un máximo más alto y el RSI diario no lo acompañó: Murphy lo toma como aviso de giro."
+    return None
 
 
 def _nombre_patron(p):
@@ -281,7 +307,7 @@ def interpretar(entrada):
                  "objetivo_precio": objetivo, "momento_objetivo": recorrido[1]["hora"],
                  "incertidumbre": incertidumbre, "fundamentos": fundamentos, "invalidacion": invalidacion,
                  "referencias_evidencia": [{"tecnica": t["tecnica"], "marco": t["marco"]} for t in tecnicas],
-                 "precio_invalidacion": stop}
+                 "precio_invalidacion": stop, **({"aviso": aviso} if (aviso := _aviso(tecnicas)) else {})}
     return {"estado": "PARCIAL" if sin_salida else "COMPLETO", "motivo": sin_salida,
             "intencion": entrada["intencion"], "horizonte": entrada["horizonte"], "escenarios": [escenario]}
 

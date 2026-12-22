@@ -6,7 +6,7 @@ resistencias (`tolerancia_pct`) para decidir cuándo dos precios son «casi igua
 Un patrón está CONFIRMADO cuando algún cierre posterior a su último punto cruza el cuello; si no, está FORMANDO.
 Un patrón cuyo precio ya superó el extremo que lo define (por ejemplo, un nuevo máximo por encima de un doble
 techo) queda anulado y no se informa. Objetivo (regla PR1 de Murphy): la altura del patrón proyectada desde el
-cuello en el sentido de la ruptura; se informa si el precio ya lo alcanzó después de la ruptura.
+cuello en el punto de la ruptura, y ahí queda fijo (antes de la ruptura es provisorio y sigue al cuello); se informa si el precio ya lo alcanzó después de la ruptura.
 """
 
 from ..contrato import Omitida, cobertura, serie
@@ -83,7 +83,7 @@ def buscar(cierres, ventana, tolerancia):
         cuello_hoy = _cuello(cuellos[0], cuellos[-1], ultimo)
         roto = [j for j in range(idx[-1] + 1, ultimo + 1)
                 if signo * cierres[j] < signo * _cuello(cuellos[0], cuellos[-1], j)]
-        objetivo = cuello_hoy - signo * altura
+        objetivo = (_cuello(cuellos[0], cuellos[-1], roto[0]) if roto else cuello_hoy) - signo * altura
         alcanzado = bool(roto) and any(signo * cierres[j] <= signo * objetivo for j in range(roto[0], ultimo + 1))
         salida.append({
             "tipo": tipo, "indices": idx, "objetivo_alcanzado": alcanzado, "direccion": "BAJISTA" if signo == 1 else "ALCISTA",

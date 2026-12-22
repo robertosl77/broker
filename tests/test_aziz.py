@@ -361,3 +361,38 @@ def test_la_estrategia_solo_declara_tecnicas_registradas_en_marcos_validos():
     for t in AZIZ["nivel_1"]["tecnicas"]:
         assert set(t["marcos"]) <= set(TECNICAS[t["modulo_ref"]].MARCOS) & set(MARCO_DATOS)
     assert proponente_aziz.SIN_TIEMPO > salidas.ULTIMAS_BARRAS  # nunca se compra cuando ya se está vendiendo todo
+
+
+# --- decisión 134: el stop se mira en cada barra de 5 minutos
+
+@pytest.mark.parametrize("programada", [False, True])
+def test_el_stop_se_mira_tambien_en_la_barra_entre_dos_cortes(programada):
+    from backend import cycle
+    from backend.intermediario import simulado
+    db = sa.create_engine("sqlite://", poolclass=sa.pool.StaticPool, connect_args={"check_same_thread": False})
+    store.initialize(db)
+    precios = [10000] * 7 + [9700, 9900]  # 11:05 pierde el stop de 9.800; a las 11:10 ya volvió
+    a = {"symbol": "EDN", "name": "Edenor", "prices": precios, "volume": [10000] * 9, "annual": [10000 + 10 * (i % 3) for i in range(250)],
+         "annual_volume": [100000] * 250}
+    with db.begin() as c:
+        c.execute(store.accounts.insert().values(id="a", google_sub="a", email="a@example.test"))
+        c.execute(store.sim_runs.insert().values(id="r", account_id="a", real_anchor=0, virtual_anchor=0))
+        config = settings.values(c, "a")
+        orden = {"symbol": "EDN", "side": "COMPRA", "kind": "INMEDIATA", "limit_price": 10000, "qty": 1, "stamp": f"{DIA} 10:40",
+                 "precio_referencia": 10000, "stop": 9800, "meta": 10900, "jugada": "E7"}
+        simulado.enviar(c, "a", "r", orden, config)
+        simulado.procesar(c, "a", "r", f"{DIA} 10:50", {"EDN": (precios, a["volume"])}, config)
+        lote_id = c.scalar(sa.select(store.sim_lots.c.id))
+        if programada:
+            simulado.enviar(c, "a", "r", {**orden, "side": "VENTA", "kind": "PROGRAMADA", "limit_price": 10900, "lot_id": lote_id,
+                                          "stamp": f"{DIA} 11:00", "stop": None}, config)
+        cycle.vigilar_stops(c, "a", f"{DIA} 11:10", [a], MURPHY, config, "simulacion", "r")
+        ventas = sa.select(store.sim_orders).where(store.sim_orders.c.side == "VENTA", store.sim_orders.c.kind == "INMEDIATA")
+        assert not c.execute(ventas).all()  # Murphy no vende por stop (decisión 108)
+        for _ in range(2):  # repetirlo no duplica la venta
+            cycle.vigilar_stops(c, "a", f"{DIA} 11:10", [a], AZIZ, config, "simulacion", "r")
+        venta, = c.execute(ventas).mappings().all()
+        assert venta["created_stamp"] == f"{DIA} 11:05"
+        simulado.procesar(c, "a", "r", f"{DIA} 11:10", {"EDN": (precios, a["volume"])}, config)
+        assert c.scalar(sa.select(store.sim_lots.c.qty_remaining)) == 0
+        assert c.scalar(sa.select(store.sim_fills.c.price).where(store.sim_fills.c.side == "VENTA")) == 9900

@@ -4,7 +4,7 @@
     "id": "murphy",
     "nombre": "Seguimiento de tendencia y confirmación",
     "autor": "John J. Murphy",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "estado": "BORRADOR",
     "habilitada": false
   },
@@ -122,7 +122,8 @@
         "marcos": [
           "1M",
           "1W",
-          "1D"
+          "1D",
+          "5min"
         ],
         "parametros": {},
         "referencia": "M:4",
@@ -281,6 +282,14 @@
         "referencia": "M:16",
         "accion": "VENDER",
         "condicion_ref": "stop_alcanzado"
+      },
+      {
+        "id": "D4",
+        "descripcion": "Si el precio pierde el último mínimo o una línea de tendencia con tres toques, o el RSI diario diverge en contra, la tendencia alcista deja de alcanzar para comprar: esperar.",
+        "origen": "AUTOR",
+        "referencia": "M:4, M:10",
+        "accion": "ESPERAR",
+        "condicion_ref": "tendencia_en_duda"
       },
       {
         "id": "D3",
