@@ -158,8 +158,10 @@ def initialize(db):
         for columna, inicial in (("speed", 1), ("curve", 0)):
             if columna not in columnas:
                 c.execute(sa.text(f"ALTER TABLE broker_sim_runs ADD COLUMN {columna} INTEGER NOT NULL DEFAULT {inicial}"))
-        # bases creadas antes de la decisión 127: stop de cada compra y plazo de cada vigencia
+        # bases creadas antes de las decisiones 127 y 133: stop, meta y jugada de cada compra, y plazo de cada vigencia
         for tabla, columna, tipo in (("broker_sim_orders", "stop_price", "INTEGER"), ("broker_sim_lots", "stop_price", "INTEGER"),
+                                     ("broker_sim_orders", "target_price", "INTEGER"), ("broker_sim_lots", "target_price", "INTEGER"),
+                                     ("broker_sim_orders", "play", "VARCHAR(8)"), ("broker_sim_lots", "play", "VARCHAR(8)"),
                                      ("broker_strategy_terms", "horizon", "VARCHAR(16) NOT NULL DEFAULT 'INTRADIA'")):
             if columna not in {col["name"] for col in sa.inspect(c).get_columns(tabla)}:
                 c.execute(sa.text(f"ALTER TABLE {tabla} ADD COLUMN {columna} {tipo}"))
@@ -372,6 +374,8 @@ sim_orders = sa.Table(
     sa.Column("created_index", sa.Integer, nullable=False),
     sa.Column("processed_index", sa.Integer, nullable=False),
     sa.Column("stop_price", sa.Integer, nullable=True),  # decisión 127: solo estrategias que venden en el stop
+    sa.Column("target_price", sa.Integer, nullable=True),  # decisión 133: meta fijada al comprar
+    sa.Column("play", sa.String(8), nullable=True),  # decisión 133: con qué estrategia de Aziz se compró (E1, E5…)
 )
 sim_lots = sa.Table(
     "broker_sim_lots",
@@ -386,6 +390,8 @@ sim_lots = sa.Table(
     sa.Column("order_id", sa.Integer, nullable=False),
     sa.Column("opened_stamp", sa.String(16), nullable=False),
     sa.Column("stop_price", sa.Integer, nullable=True),
+    sa.Column("target_price", sa.Integer, nullable=True),
+    sa.Column("play", sa.String(8), nullable=True),
 )
 sim_fills = sa.Table(
     "broker_sim_fills",

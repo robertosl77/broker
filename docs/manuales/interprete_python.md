@@ -42,11 +42,13 @@ Solo opera **acciones en juego** (decisión 129): las que abrieron con un salto 
 | Estrategia | Cuándo | Meta | Stop |
 |---|---|---|---|
 | ABCD | Subió, retrocedió y el piso del retroceso aguanta | El máximo anterior | Debajo del piso |
-| Media móvil | Viene subiendo y frena en la media de 9 barras | Próximo nivel | Debajo de la media |
-| VWAP | Está arriba del VWAP y frena en él | Próximo nivel | Debajo del VWAP |
+| Media móvil | Viene subiendo y frena en la media de 9 barras | Sin meta: sigue hasta que pierde la media | Debajo de la media de ese momento |
+| VWAP | Está arriba del VWAP y frena en él | Próximo nivel | Debajo del VWAP de ese momento |
 | Soporte | Frena en un soporte | Próximo nivel | Debajo del soporte |
-| De rojo a verde | Sube hacia el cierre anterior con volumen alto | El cierre anterior | Debajo del nivel de apoyo |
-| Ruptura de apertura | Recién supera el rango de los primeros minutos | Próximo nivel | Debajo del VWAP |
+| De rojo a verde | Sube hacia el cierre anterior con volumen alto | El cierre anterior, vende todo | Debajo del VWAP de ese momento |
+| Ruptura de apertura | Recién supera el rango de los primeros minutos | Próximo nivel | Debajo del VWAP de ese momento |
+
+La meta se fija al comprar y no cambia. En media móvil, VWAP y soporte compra solo si el precio sigue pegado al nivel (decisión 133).
 
 Además pide 2 a 1, no arriesgar más del 2 % de la cuenta, y no agregar a una posición que pierde. No compra desde las 16:00.
 

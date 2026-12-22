@@ -89,7 +89,7 @@ def decidir(c, account_id, *, intencion, instrumento, corte, datos, cartera, est
     ultimo = (datos.get("ultimo") or {}).get("precio")
     if intencion == "VENTA":  # decisión 127: el stop y el fin de la rueda no esperan una proyección
         forzada = salidas.obligada(estrategia, [revision["lote"]] if revision and revision.get("lote") else
-                                   [] if revision else cartera["lotes"], ultimo, corte)
+                                   [] if revision else cartera["lotes"], ultimo, corte, datos, config)
         if forzada and revision and revision["tipo"] == "INMEDIATA":
             forzada = {**forzada, "accion": "MANTENER", "motivo": "Se mantiene la venta inmediata: ya está en camino."}
         if forzada:
@@ -237,7 +237,7 @@ def _enviar_orden(c, account_id, intermediario, run_id, decision, corte, ultimo,
              "kind": original["modalidad"], "limit_price": decision["precio_limite"],
              "qty": decision["cantidad_validada"], "lot_id": original.get("lote"), "reemplaza": reemplaza,
              "decision_id": decision["registro_id"], "stamp": f"{corte[:10]} {corte[11:16]}", "precio_referencia": ultimo,
-             "stop": original.get("stop")}
+             "stop": original.get("stop"), "meta": original.get("meta"), "jugada": original.get("jugada")}
     decision["orden_id"] = intermediario.enviar(c, account_id, run_id, orden, config)
     log.record(c, account_id, day=day, mode=mode, level="3", component="nivel3", kind=log.ORDEN, cut=corte,
                symbol=simbolo, result="ENVIADA", origin_id=decision["registro_id"], strategy=ident,

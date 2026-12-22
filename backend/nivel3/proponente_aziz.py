@@ -2,9 +2,12 @@
 
 proponente_python.py deriva acá cuando la estrategia declara `nivel_3.modulo_mecanico: "aziz"`. Compra solo si el nivel 2
 informó una estrategia cumplida (D1), con 2 a 1 (R1), stop conocido (R2) y sin arriesgar más del 2 % de la cuenta (R3). Agrega una
-sola vez y solo si viene ganando (G1). Vende la mitad en el primer nivel y el resto en el siguiente (D4). El stop y el fin de
+sola vez y solo si viene ganando (G1). La meta se fija al comprar y no se mueve (decisión 133): vende la mitad ahí y el resto en
+el nivel siguiente (D4). De rojo a verde (E8) vende todo en la meta; la de la media móvil (E5) no tiene meta, sigue hasta que
+pierde la media (D6). El stop y el fin de
 rueda (D2, D3) no pasan por acá: son ventas obligadas (salidas.py)."""
 
+from ..nivel2.aziz import zona
 from .proponente import _esperar, _revision, entrada_revision, pesos, principal
 from .proponente_python import _lotes_abiertos, _parametros
 from .salidas import fin_de_rueda
@@ -53,14 +56,17 @@ def comprar(entrada, escenario):
     if cantidad < 1:
         return _esperar("No alcanza el saldo, o se arriesgaría más de lo permitido en una operación (R3).")
     return {"evaluable": True, "accion": "COMPRAR", "modalidad": "INMEDIATA", "precio": precio, "cantidad": cantidad, "lote": None,
-            "stop": stop, "motivo": f"Estrategia {jugada['nombre']}: compra a {pesos(precio)}, meta {pesos(meta)}, stop {pesos(stop)} "
+            "stop": stop, "meta": meta, "jugada": jugada["id"], "motivo": f"Estrategia {jugada['nombre']}: compra a {pesos(precio)}, meta {pesos(meta)}, stop {pesos(stop)} "
                                     f"({texto} a 1).",
             "fundamentos": (escenario.get("fundamentos") or [])[:3]}
 
 
-def _metas(escenario, lote):
-    """Niveles por encima del precio que además superan lo que costó cada acción: la meta nunca es vender perdiendo."""
-    unitario = lote["costo"] / lote["cantidad"]
+def _metas(escenario, lote, ancho):
+    """La meta fijada al comprar y los niveles que la siguen; sin meta guardada, los niveles por encima del precio. Siempre por
+    encima de lo que costó cada acción: la meta nunca es vender perdiendo."""
+    unitario, meta = lote["costo"] / lote["cantidad"], lote.get("meta")
+    if meta is not None and meta > unitario:
+        return [meta] + [v for v in escenario.get("niveles_siguientes") or [] if v > meta * (1 + ancho)]
     return [v for v in escenario.get("niveles_siguientes") or [escenario["objetivo_precio"]] if v > unitario]
 
 
@@ -80,23 +86,31 @@ def vender(entrada, escenario):
     lotes = entrada.get("lotes") or []
     if not lotes:
         return _esperar("No hay lote para vender.")
+    lotes = [x for x in lotes if x.get("jugada") != "E5"]
+    if not lotes:
+        return _esperar("Se deja correr la suba: se vende cuando pierda la media que la sostiene (D6).")
     lote = min(lotes, key=lambda x: x["costo"] / x["cantidad"])
-    metas, primera = _metas(escenario, lote), _otra_venta(entrada, lote)
+    metas, primera = _metas(escenario, lote, zona(entrada.get("config"))), _otra_venta(entrada, lote)
     if primera is not None:  # la mitad ya espera en el primer nivel: el resto va al siguiente
         metas = [v for v in metas if v > primera]
     if not metas:
         return _esperar("No hay un nivel por encima que marque dónde vender: se espera, con el stop puesto.")
     entero = lote.get("comprada") or lote["cantidad"]
-    if (_parametros(entrada).get("vender_mitad_en_el_primer_nivel") and primera is None and lote["cantidad"] == entero
-            and lote["cantidad"] > 1):
-        mitad = (lote["cantidad"] + 1) // 2
-        return _venta(metas[0], mitad, lote, f"Vende la mitad ({mitad}) en el primer nivel, {pesos(metas[0])}.", escenario)
-    return _venta(metas[0], lote["cantidad"], lote, f"Vende en el próximo nivel, {pesos(metas[0])}.", escenario)
+    if primera is None and lote["cantidad"] < entero and metas[0] == lote.get("meta") and len(metas) > 1:
+        metas = metas[1:]  # la primera mitad ya se vendió en la meta
+    cantidad, motivo = lote["cantidad"], f"Vende en el próximo nivel, {pesos(metas[0])}."
+    if (_parametros(entrada).get("vender_mitad_en_el_primer_nivel") and primera is None and cantidad == entero and cantidad > 1
+            and lote.get("jugada") != "E8"):
+        cantidad = (cantidad + 1) // 2
+        motivo = f"Vende la mitad ({cantidad}) en el primer nivel, {pesos(metas[0])}."
+    if metas[0] <= entrada["ultimo"]:  # ya llegó: se vende al precio actual, que es igual o mejor
+        return {**_venta(entrada["ultimo"], cantidad, lote, "Llegó a la meta. " + motivo, escenario), "modalidad": "INMEDIATA"}
+    return _venta(metas[0], cantidad, lote, motivo, escenario)
 
 
 def revisar(entrada):
-    """Una venta pendiente sigue a su nivel: se cambia si se movió más que la zona. Sin nivel nuevo, se mantiene."""
-    from ..nivel2.aziz import zona
+    """La venta con la meta fijada al comprar no se toca (decisión 133). Sin esa meta, sigue a su nivel: se cambia si se movió más
+    que la zona."""
     orden, escenario = entrada["revision"], principal(entrada["proyeccion"])
     if orden["lado"] == "COMPRA":
         nueva = proponer(entrada_revision(entrada))
@@ -106,7 +120,9 @@ def revisar(entrada):
     lote, limite = orden.get("lote"), orden.get("limite")
     if not lote or not limite:
         return {**_revision("MANTENER"), "motivo": "Se mantiene la venta: ya está en camino."}
-    metas, otra = _metas(escenario, lote), _otra_venta(entrada, lote, orden["id"])
+    if lote.get("meta") is not None:
+        return {**_revision("MANTENER"), "motivo": "Se mantiene la venta: la meta se fijó al comprar."}
+    metas, otra = _metas(escenario, lote, zona(entrada.get("config"))), _otra_venta(entrada, lote, orden["id"])
     if otra is not None and otra < limite:
         metas = [v for v in metas if v > otra]
     if not metas or abs(metas[0] - limite) <= limite * zona(entrada.get("config")):

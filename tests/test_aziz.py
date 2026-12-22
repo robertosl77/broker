@@ -141,8 +141,9 @@ def test_si_no_esta_en_juego_no_hay_compra_aunque_se_cumpla_el_abcd(cambio):
 
 
 @pytest.mark.parametrize(("cierres", "frena"), [
-    ([10100, 10010, 10020], True), ([10100, 9950, 10020], False), ([10100, 10080, 10090], False), ([10010, 10030, 10005], False)])
-def test_un_nivel_frena_si_lo_toco_no_lo_perdio_y_dejo_de_bajar(cierres, frena):
+    ([10100, 10010, 10020], True), ([10100, 9950, 10020], False), ([10100, 10080, 10090], False), ([10010, 10030, 10005], False),
+    ([10100, 10010, 10041], False)])  # ya se alejó del nivel: no se persigue
+def test_un_nivel_frena_si_lo_toco_no_lo_perdio_dejo_de_bajar_y_sigue_cerca(cierres, frena):
     assert aziz.frena_en(10000, cierres, 0.004) is frena
 
 
@@ -186,6 +187,7 @@ proponer = proponente_python.proponer
 def test_compra_inmediata_con_2_a_1_y_deja_el_stop():
     p = proponer(entrada())
     assert (p["accion"], p["modalidad"], p["precio"], p["stop"]) == ("COMPRAR", "INMEDIATA", 10000, 9960)
+    assert (p["meta"], p["jugada"]) == (10100, "E6")
 
 
 @pytest.mark.parametrize(("cambios", "motivo"), [
@@ -224,7 +226,48 @@ def test_revision_de_una_venta_sigue_a_su_nivel():
     assert (p["accion"], p["precio"], p["cantidad"]) == ("MODIFICAR", 10100, 1)
 
 
+def test_la_meta_fijada_al_comprar_no_se_mueve():
+    fijo = lote(meta=10200, jugada="E6")
+    assert proponer(entrada("VENTA", lotes=[fijo]))["precio"] == 10200  # aunque ahora haya un nivel antes, en 10100
+    orden = {"id": 7, "lado": "VENTA", "tipo": "PROGRAMADA", "cantidad": 1, "limite": 10200, "lote": fijo}
+    assert proponer(entrada("VENTA", pendientes=[orden], revision=orden))["accion"] == "MANTENER"
+    p = proponer(entrada("VENTA", ultimo=10250, lotes=[fijo]))  # ya la pasó: vende enseguida, al precio de ahora
+    assert (p["modalidad"], p["precio"], p["cantidad"]) == ("INMEDIATA", 10250, 1)
+
+
+def test_con_meta_fija_vende_la_mitad_ahi_y_el_resto_en_el_nivel_que_sigue():
+    p = proponer(entrada("VENTA", lotes=[lote(cantidad=5, meta=10100, jugada="E6")]))
+    assert (p["cantidad"], p["precio"]) == (3, 10100)
+    vendida = lote(cantidad=2, meta=10100, jugada="E6", comprada=5, restante=2)
+    assert proponer(entrada("VENTA", lotes=[vendida]))["precio"] == 10300
+    assert proponer(entrada("VENTA", lotes=[lote(cantidad=5, meta=10100, jugada="E8")]))["cantidad"] == 5  # rojo a verde: todo
+
+
+def test_la_compra_por_media_movil_no_tiene_meta_y_no_tapa_a_otro_lote():
+    media = lote(1, meta=10100, jugada="E5", costo=9800)
+    assert "Se deja correr" in proponer(entrada("VENTA", lotes=[media]))["motivo"]
+    assert proponer(entrada("VENTA", lotes=[media, lote(2, meta=10100, jugada="E6")]))["lote"] == 2
+
+
 # --- stop y fin de la rueda
+
+def test_el_stop_sigue_al_vwap_o_a_la_media_y_en_un_soporte_queda_fijo():
+    cierres = [10000 + 20 * i for i in range(20)]
+    d, corte = datos(cierres), hora(19)
+    vwap = tecnica("vwap", cierres)["valor"]
+    media = tecnica("medias_intradia", cierres, {"exponenciales": [9, 20], "simples": [50, 200]})["medias"][0]["valor"]
+    def sale(jugada, ultimo, **k):
+        r = salidas.obligada(AZIZ, [lote(jugada=jugada, **k)], ultimo, corte, d, CONFIG)
+        return bool(r) and r["salida_obligada"] == "STOP"
+    for jugada, linea in (("E6", vwap), ("E8", vwap), ("E9", vwap), ("E5", media)):
+        piso = round(linea * .996)
+        assert sale(jugada, piso - 1) and not sale(jugada, piso), jugada
+    assert not sale("E7", 9800) and sale("E7", 9799) and not sale("E1", 9800)
+    assert not sale(None, 9800)
+    assert salidas.obligada(AZIZ, [lote(jugada="E6")], 9799, corte, {}, CONFIG)["salida_obligada"] == "STOP"  # sin datos, el de la compra
+
+
+# --- fin de la rueda
 
 def test_salida_obligada_por_stop_y_por_fin_de_rueda_solo_en_aziz():
     doce, tarde = f"{DIA}T12:00:00-03:00", f"{DIA}T16:10:00-03:00"
@@ -302,11 +345,14 @@ def test_una_base_anterior_recibe_las_columnas_nuevas():
     db = sa.create_engine("sqlite://", poolclass=sa.pool.StaticPool)
     store.initialize(db)
     with db.begin() as c:
-        for tabla, columna in (("broker_sim_orders", "stop_price"), ("broker_sim_lots", "stop_price"), ("broker_strategy_terms", "horizon")):
+        for tabla, columna in (("broker_sim_orders", "stop_price"), ("broker_sim_lots", "stop_price"), ("broker_strategy_terms", "horizon"),
+                               ("broker_sim_orders", "target_price"), ("broker_sim_lots", "target_price"),
+                               ("broker_sim_orders", "play"), ("broker_sim_lots", "play")):
             c.execute(sa.text(f"ALTER TABLE {tabla} DROP COLUMN {columna}"))
     store.initialize(db)
     with db.connect() as c:
-        assert "stop_price" in {x["name"] for x in sa.inspect(c).get_columns("broker_sim_lots")}
+        for tabla in ("broker_sim_orders", "broker_sim_lots"):
+            assert {"stop_price", "target_price", "play"} <= {x["name"] for x in sa.inspect(c).get_columns(tabla)}
         assert "horizon" in {x["name"] for x in sa.inspect(c).get_columns("broker_strategy_terms")}
 
 

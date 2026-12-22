@@ -51,10 +51,11 @@ def niveles(tecnicas):
 
 
 def frena_en(nivel, cierres, ancho):
-    """El precio tocó la zona del nivel en los últimos minutos, no la perdió y dejó de bajar."""
+    """El precio tocó la zona del nivel en los últimos minutos, no la perdió, dejó de bajar y sigue ahí: Aziz compra lo más
+    cerca posible del nivel (decisión 133)."""
     recientes = cierres[-TOQUE:]
     piso, techo = nivel * (1 - ancho), nivel * (1 + ancho)
-    return (len(recientes) == TOQUE and piso <= min(recientes) <= techo and recientes[-1] >= nivel
+    return (len(recientes) == TOQUE and piso <= min(recientes) <= techo and nivel <= recientes[-1] <= techo
             and recientes[-1] >= recientes[-2])
 
 

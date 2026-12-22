@@ -4,7 +4,7 @@
     "id": "aziz",
     "nombre": "Operar en el día",
     "autor": "Andrew Aziz",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "estado": "BORRADOR",
     "habilitada": false
   },
@@ -263,13 +263,13 @@
       },
       {
         "id": "E5",
-        "descripcion": "Media móvil: pasada la apertura, si la acción viene subiendo sobre la media de 9 barras, comprar cerca de esa media; stop debajo de ella.",
+        "descripcion": "Media móvil: pasada la apertura, si la acción viene subiendo sobre la media de 9 barras, comprar pegado a esa media; stop debajo de ella, y sube o baja con ella.",
         "origen": "AUTOR",
         "referencia": "A:7"
       },
       {
         "id": "E6",
-        "descripcion": "VWAP: con el precio arriba del VWAP y el VWAP actuando de soporte, comprar lo más cerca posible; stop si cierra debajo.",
+        "descripcion": "VWAP: con el precio arriba del VWAP y el VWAP actuando de soporte, comprar lo más cerca posible; stop si cierra debajo del VWAP de ese momento.",
         "origen": "AUTOR",
         "referencia": "A:7"
       },
@@ -365,6 +365,14 @@
         "referencia": "A:7",
         "accion": "VENDER",
         "condicion_ref": "nivel_alcanzado"
+      },
+      {
+        "id": "D6",
+        "descripcion": "En la compra por media móvil no hay meta: se deja correr la suba y se vende cuando pierde la media. En la de rojo a verde se vende todo en la meta.",
+        "origen": "AUTOR",
+        "referencia": "A:7",
+        "accion": "VENDER",
+        "condicion_ref": "pierde_la_media"
       },
       {
         "id": "D5",
