@@ -57,7 +57,7 @@ class IolFicticio:
         self.pedidos, self.ahora, self.feriado, self.caido = [], art("10:30:05"), False, None
         self.operaciones, self.posiciones, self.renueva = [], [], True
         self.listas = []
-        self.ars = {"currency": "ARS", "available": {"t0": 1234.5, "t1": 2000}}
+        self.ars = {"currency": "ARS", "available": {"t0": 100_000, "t1": 100_000}}
         self.otras, self.rotas = {"BMA": {"asset_type": "acciones"}, "KO": {"asset_type": "cedears"}, "AL30": {"asset_type": "bonos"}}, set()
 
     def post(self, url, json=None, **_):
@@ -472,6 +472,7 @@ def test_volumen_relativo_con_la_historia_en_pesos_o_en_acciones(base, en_pesos)
 
 # --- la cuenta de IOL a la vista (decisión 145) ------------------------------------------------------
 def test_la_cuenta_muestra_saldo_y_operaciones_y_no_oculta_nada(base, iol):
+    iol.ars = {"available": {"t0": 1234.5, "t1": 2000}}
     iol.operaciones = [operacion(1, "Compra", 3, 100, "10:45:00"), operacion(2, "sale", 3, 120, "11:00:00"),  # comprada y vendida: no queda tenencia
                        {**operacion(3, "purchase", None, None, "11:05:00", "ZZZ"), "status": "pending", "order": {"qty": 5, "price": 90}},
                        operacion(4, "dividend_payment", 1, 10, "11:06:00")]
@@ -501,7 +502,7 @@ def test_la_cuenta_muestra_saldo_y_operaciones_y_no_oculta_nada(base, iol):
     jornada_hasta(iol, base, "11:32:05")
     with base.connect() as c:
         archivo = json.dumps(repaso.archivo(c, "acc1", jornada.rueda(c, "acc1"), DIA))
-    assert not any(x in archivo for x in ("ZZZ", "123450", "holdings", "operations", '"cash"'))
+    assert not any(x in archivo for x in ("ZZZ", "123450", "holdings", "operations", '"cash"', "iol_cash", "saldo_disponible"))
 
 
 # --- la jornada según cada estrategia (decisión 144) -------------------------------------------------
@@ -527,7 +528,7 @@ def test_la_jornada_segun_cada_estrategia_coincide_con_el_repaso(base, iol):
         with memoria.begin() as c:
             run, estrategia = repaso.nueva_rueda(c, ident, DIA), strategies.load(ident)
             for hora in ("10:30", "10:40", "10:50", "11:00", "11:10", "11:20", "11:30"):
-                repaso.un_corte(c, run, f"{DIA} {hora}", estrategia)
+                repaso.un_corte(c, run, f"{DIA} {hora}", estrategia, 10_000_000)
             entera = c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp == f"{DIA} 11:30"))
         assert [(d["stamp"], d["symbol"], d["motivo"]) for d in visto["decisions"]] == [(d["stamp"], d["symbol"], d["motivo"]) for d in entera["dayDecisions"]]
         assert (visto["result"], visto["buys"], visto["sells"]) == tuple(repaso.medir(entera, DIA)[k] for k in ("del_dia", "compras", "ventas"))
@@ -650,6 +651,43 @@ def test_si_iol_pide_esperar_se_guarda_lo_leido_y_se_avisa(base, iol, monkeypatc
     iol.ahora = art("10:34:05")
     jornada.recolectar(base, iol.ahora)
     assert set(cotizaciones[:2]) == set(sin_precio)  # la vuelta siguiente empieza por las que faltaron
+
+
+def test_en_real_las_propuestas_usan_el_saldo_de_iol(base, iol):
+    """Decisión 149: ni el capital de Parámetros ni la plata ya comprometida en otras propuestas."""
+    iol.ars = {"available": {"t0": 50_000}}
+    cuentas.conectar(base, "acc1", "usuario", CLAVE, art("10:00:00"))
+    jornada_hasta(iol, base, "10:41:05")
+    with base.begin() as c:
+        run = jornada.rueda(c, "acc1")
+        config = simulado.con_saldo_real(settings.values(c, "acc1"), c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.stamp == f"{DIA} 10:40")))
+        assert simulado.saldo(c, run["id"], config)[2] == 5_000_000
+        c.execute(sim_orders.insert().values(run_id=run["id"], account_id="acc1", symbol="GGAL", side="COMPRA", kind="PROGRAMADA", limit_price=1,
+                  qty=1, filled_qty=0, reserved=1_000_000, state="PENDIENTE", created_stamp=f"{DIA} 10:40", created_index=2, processed_index=2))
+        c.execute(store.sim_lots.insert().values(run_id=run["id"], symbol="EDN", qty=1, qty_remaining=1, cost_remaining=1_500_000, state="ABIERTO",
+                  order_id=1, opened_stamp=f"{DIA} 10:40"))
+        assert simulado.saldo(c, run["id"], config) == (3_500_000, 1_000_000, 2_500_000)
+        assert simulado.saldo(c, run["id"], {**config, simulado.SALDO_REAL: 100})[2] == 0  # nunca negativo
+        assert repaso.saldo_en(repaso.saldos_de_iol(c), f"{DIA} 10:30") == 5_000_000
+        c.execute(store.sim_lots.delete())
+        c.execute(sim_orders.delete())
+    # el saldo que cambia en IOL rige en el corte siguiente; si IOL no lo da, el último conocido
+    iol.ars = {"available": {"t0": 80_000}}
+    jornada_hasta(iol, base, "10:51:05", desde="10:42:05")
+    iol.ars = None
+    jornada_hasta(iol, base, "11:01:05", desde="10:52:05")
+    with base.connect() as c:
+        vistos = [s for _, s in repaso.saldos_de_iol(c)]
+    assert vistos[-2:] == [8_000_000, 8_000_000]
+
+
+def test_sin_saldo_de_iol_no_se_proponen_compras(base, iol):
+    iol.ars = None
+    cuentas.conectar(base, "acc1", "usuario", CLAVE, art("10:00:00"))
+    jornada_hasta(iol, base, "10:41:05")
+    with base.connect() as c:
+        vista = c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.stamp == f"{DIA} 10:40"))
+    assert vista["available"] == 0 and any("no se proponen compras" in a for a in vista["alerts"])
 
 
 # --- API ---------------------------------------------------------------------------------------------

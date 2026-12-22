@@ -1,7 +1,7 @@
 """Repaso de cierre (calibración, decisión 136): la misma jornada real recorrida con cada estrategia.
 
 Terminada la rueda (18:05) toma los precios guardados de las últimas ruedas y las recorre con cada estrategia, siempre con el motor
-mecánico, la misma plata inicial y las mismas comisiones: lo único que cambia es la estrategia. Corre en una base en memoria;
+mecánico, el mismo saldo y las mismas comisiones: lo único que cambia es la estrategia. Corre en una base en memoria;
 no toca las decisiones que Broker tomó en vivo ni consulta a IOL ni a una IA.
 
 Medidas, por separado como piden las bases:
@@ -16,10 +16,10 @@ from time import time
 import sqlalchemy as sa
 
 from .. import central_log as log
-from .. import settings, simulation, store, strategies
+from .. import news, settings, simulation, store, strategies
 from ..simulation_inputs import APERTURA, CIERRE, HORA_CIERRE
 from ..store import market_daily, market_reviews, market_ticks, sim_cuts, sim_runs
-from . import mercado
+from . import cuentas, mercado
 from .cuentas import elegibles
 
 RUEDAS = 10  # las que se recorren seguidas, con los lotes pasando de un día al otro
@@ -81,15 +81,31 @@ def nueva_rueda(c, estrategia_id, primer_dia):
     return run
 
 
-def un_corte(c, run, stamp, estrategia):
+def saldos_de_iol(c):
+    """[(corte, saldo de IOL)] de la cuenta que lleva los cortes en vivo; si hay varias, la del dueño (decisión 149)."""
+    filas = cuentas.conectadas(c)
+    fila = next((f for f in filas if f["run_id"] and news.is_admin(c, f["account_id"])), None) or next((f for f in filas if f["run_id"]), None)
+    if not fila:
+        return []
+    saldo = sim_cuts.c.data["iol_cash"].as_integer()
+    return [tuple(x) for x in c.execute(sa.select(sim_cuts.c.stamp, saldo).where(sim_cuts.c.run_id == fila["run_id"], saldo.is_not(None)).order_by(sim_cuts.c.stamp))]
+
+
+def saldo_en(saldos, stamp):
+    """El que se conocía en ese corte; antes del primero, el primero. None si no hay ninguno: rige el capital de Parámetros."""
+    return next((s for t, s in reversed(saldos) if t <= stamp), saldos[0][1] if saldos else None)
+
+
+def un_corte(c, run, stamp, estrategia, saldo=None):
     """Analiza ese corte con los precios que había a esa hora. Sin cotizaciones no hay corte, salvo el de cierre."""
     data = mercado.snapshot(c, stamp)
     if not data["assets"] or (stamp[11:] != HORA_CIERRE and all(a["stale"] for a in data["assets"])):
         return False
+    data["iol_cash"] = saldo
     return simulation.store_cut(c, run, datetime.strptime(stamp, "%Y-%m-%d %H:%M"), data=data, estrategia=estrategia)
 
 
-def recorrer(db, estrategia_id, dias):
+def recorrer(db, estrategia_id, dias, saldos=()):
     """Las ruedas de `dias` con esa estrategia. `db`: una base aparte que ya tiene los precios. Devuelve {día: último corte}."""
     estrategia, cierres = strategies.load(estrategia_id), {}
     with db.begin() as c:
@@ -97,7 +113,8 @@ def recorrer(db, estrategia_id, dias):
     for dia in dias:
         for m in range(APERTURA, CIERRE + 1, 10):
             with db.begin() as c:
-                un_corte(c, run, f"{dia} {m // 60:02d}:{m % 60:02d}", estrategia)
+                stamp = f"{dia} {m // 60:02d}:{m % 60:02d}"
+                un_corte(c, run, stamp, estrategia, saldo_en(saldos, stamp))
         with db.connect() as c:
             vista = c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp == f"{dia} {HORA_CIERRE}"))
         if vista:
@@ -132,12 +149,12 @@ def base_aparte(db, dias):
 def comparar(db, dia):
     """Recorre las últimas ruedas hasta `dia` con cada estrategia y devuelve sus medidas."""
     with db.connect() as c:
-        dias = mercado.dias_guardados(c, dia, RUEDAS)
+        dias, saldos = mercado.dias_guardados(c, dia, RUEDAS), saldos_de_iol(c)
     memoria = base_aparte(db, dias)
     token, filas = log.EN_SILENCIO.set(True), []
     try:
         for ident in elegibles():
-            cierres = recorrer(memoria, ident, dias)
+            cierres = recorrer(memoria, ident, dias, saldos)
             if dia in cierres:
                 previos = [d for d in cierres if d < dia]
                 filas.append({"estrategia": ident, **medir(cierres[dia], dia, cierres[max(previos)] if previos else None)})

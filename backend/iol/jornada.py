@@ -124,6 +124,11 @@ def avanzar(db, account, now):
             run = _crear(c, account, now)
     if error:
         data["alerts"].append(f"No se pudieron actualizar tus tenencias de IOL: {error} Se muestran las últimas conocidas.")
+    # decisión 149: las compras se proponen con el saldo de IOL, el último conocido. Sin ninguno, no se propone comprar
+    data["iol_cash"] = (row["portfolio"] or {}).get("cash")
+    if data["iol_cash"] is None:
+        data["iol_cash"] = 0
+        data["alerts"].append("IOL todavía no informó tu saldo: en este corte no se proponen compras.")
 
     def sigue():
         with db.connect() as c:

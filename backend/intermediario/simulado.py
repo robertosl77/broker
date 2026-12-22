@@ -22,6 +22,7 @@ from ..simulation_inputs import indice_barra
 from ..store import sim_fills, sim_lots, sim_orders, sim_replacements, sim_runs
 
 PENDIENTES = ("PENDIENTE", "PARCIAL")
+SALDO_REAL = "iol.saldo"  # solo en memoria, durante el corte: no es un parámetro
 
 
 def _costo(monto, pct):
@@ -32,14 +33,30 @@ def _filas(c, query):
     return [dict(r) for r in c.execute(query).mappings()]
 
 
+def con_saldo_real(config, data):
+    """La configuración del corte. Si `data` trae el saldo de IOL, las compras se calculan con él y no con el capital de Parámetros."""
+    return {**config, SALDO_REAL: data["iol_cash"]} if (data or {}).get("iol_cash") is not None else config
+
+
+def _reservado(c, run_id):
+    return c.scalar(sa.select(sa.func.coalesce(sa.func.sum(sim_orders.c.reserved), 0)).where(
+        sim_orders.c.run_id == run_id, sim_orders.c.side == "COMPRA", sim_orders.c.state.in_(PENDIENTES))) or 0
+
+
 def saldo(c, run_id, config):
-    """(efectivo, reservado, disponible). Efectivo = capital + ventas - compras - costos."""
+    """(efectivo, reservado, disponible). Efectivo = capital + ventas - compras - costos.
+    Con el saldo de IOL (decisión 149) es ese saldo menos el costo de las compras propuestas que siguen abiertas: en IOL no se
+    hicieron, así que esa plata figura todavía como libre."""
+    if SALDO_REAL in config:
+        abiertos = c.scalar(sa.select(sa.func.coalesce(sa.func.sum(sim_lots.c.cost_remaining), 0)).where(
+            sim_lots.c.run_id == run_id, sim_lots.c.qty_remaining > 0)) or 0
+        efectivo, reservado = config[SALDO_REAL] - abiertos, _reservado(c, run_id)
+        return efectivo, reservado, max(0, efectivo - reservado)
     efectivo = config["simulador.capital_inicial"]
     for f in c.execute(sa.select(sim_fills).where(sim_fills.c.run_id == run_id)).mappings():
         monto = f["price"] * f["qty"]
         efectivo += (monto - f["fee"]) if f["side"] == "VENTA" else -(monto + f["fee"])
-    reservado = c.scalar(sa.select(sa.func.coalesce(sa.func.sum(sim_orders.c.reserved), 0)).where(
-        sim_orders.c.run_id == run_id, sim_orders.c.side == "COMPRA", sim_orders.c.state.in_(PENDIENTES))) or 0
+    reservado = _reservado(c, run_id)
     return efectivo, reservado, efectivo - reservado
 
 

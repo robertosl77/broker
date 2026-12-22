@@ -80,7 +80,7 @@ def run_cut(c, account_id, stamp, snapshot, strategy, mode="simulacion", run_id=
     day, clock = stamp.split()
     corte = f"{day}T{clock}:00{ZONA}"
     assets = snapshot["assets"]
-    config = settings.values(c, account_id)
+    config = simulado.con_saldo_real(settings.values(c, account_id), snapshot)
     abierto = mercado_abierto(stamp)
     if run_id:
         vigilar_stops(c, account_id, stamp, assets, strategy, config, mode, run_id)

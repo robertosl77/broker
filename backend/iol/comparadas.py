@@ -25,6 +25,7 @@ DE_LA_EMPRESA = ("symbol", "lots", "realized", "openResult")
 class Comparadas:
     def __init__(self, db):
         self.db, self.memoria, self.firma, self.cola = db, None, None, iter(())
+        self.saldos = []  # el de IOL en cada corte en vivo
         self.cierres = {}  # el último corte del día anterior de cada estrategia, para saber lo ganado hoy
 
     def _objetivo(self, c):
@@ -41,7 +42,7 @@ class Comparadas:
         if self.memoria is not None:
             self.memoria.dispose()
         with self.db.connect() as c:
-            dias = mercado.dias_guardados(c, dia, repaso.RUEDAS)
+            dias, self.saldos = mercado.dias_guardados(c, dia, repaso.RUEDAS), repaso.saldos_de_iol(c)
         self.memoria = repaso.base_aparte(self.db, dias)
         with self.memoria.begin() as c:
             self.ruedas = {i: (strategies.load(i), repaso.nueva_rueda(c, i, dias[0])) for i in elegibles()}
@@ -74,7 +75,7 @@ class Comparadas:
         ident, stamp = siguiente
         estrategia, run = self.ruedas[ident]
         with self.memoria.begin() as c:
-            if not repaso.un_corte(c, run, stamp, estrategia):
+            if not repaso.un_corte(c, run, stamp, estrategia, repaso.saldo_en(self.saldos, stamp)):
                 return True
             vista = c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp == stamp))
             # de los días anteriores solo importan los lotes, que están en sus tablas
@@ -87,6 +88,7 @@ class Comparadas:
 
     def _traer_precios(self, dia):
         with self.memoria.begin() as m, self.db.connect() as c:
+            self.saldos = repaso.saldos_de_iol(c)
             desde = m.scalar(sa.select(sa.func.max(market_ticks.c.second)).where(market_ticks.c.day == dia)) or 0
             filas = [dict(r) for r in c.execute(sa.select(market_ticks).where(market_ticks.c.day == dia, market_ticks.c.second > desde)).mappings()]
             if filas:

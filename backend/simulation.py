@@ -9,6 +9,7 @@ import sqlalchemy as sa
 
 from . import central_log as log
 from . import cycle, panel_simulado, seguimiento, settings, strategies
+from .intermediario import simulado
 from .nivel3.proponente import MOTORES_IA
 from .scenario import dia_habil_siguiente, snapshot
 from .simulation_inputs import APERTURA, CIERRE, HORA_CIERRE
@@ -243,7 +244,7 @@ def store_cut(c, run, now, data=None, estrategia=None):
     estrategia = estrategia or strategies.active(c)
     c.execute(sim_cuts.insert().values(run_id=run["id"], stamp=stamp, data=data))
     decisiones = cycle.run_cut(c, run["account_id"], stamp, data, estrategia, mode=mode, run_id=run["id"])
-    vista = panel_simulado.vista(c, run["id"], settings.values(c, run["account_id"]), data, decisiones)
+    vista = panel_simulado.vista(c, run["id"], simulado.con_saldo_real(settings.values(c, run["account_id"]), data), data, decisiones)
     vista["cutSummary"] = cycle.resumen(decisiones, None) | {"omitidos": omitidos}
     aviso = aviso_ia(decisiones, stamp)
     vista["strategy"] = strategies.label(estrategia)[0]
@@ -358,7 +359,7 @@ def precalcular(db, account_id, stamp, run_id=None, data=None, estrategia=None, 
     from .simulation_inputs import ZONA, datos_nivel1, decide
     from .store import sim_lots, sim_orders
     with db.connect() as c:
-        config = settings.values(c, account_id)
+        config = simulado.con_saldo_real(settings.values(c, account_id), data)
         if config.get("nivel2.interprete") not in MOTORES_IA or not stamp or not decide(stamp, config):
             return {}
         estrategia = estrategia or strategies.active(c)
@@ -402,7 +403,6 @@ def precalcular(db, account_id, stamp, run_id=None, data=None, estrategia=None, 
 def _precalcular_nivel3(db, cache, solicitud, config, estrategia, stamp, run_id, cartera_iol=None):
     """Propuesta del nivel 3 con Ollama, también fuera de la transacción (decisión 85). Se calcula con la
     cartera de ahora; el decisor la reutiliza solo si lotes y órdenes pendientes siguen iguales."""
-    from .intermediario import simulado
     from .nivel2 import proyector
     from .nivel3 import decisor
     from .simulation_inputs import mercado_abierto

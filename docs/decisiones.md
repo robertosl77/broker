@@ -757,9 +757,16 @@ La [auditoría](fichas/revision_grafo_noticias_v1.md) delega a desarrollo ventan
     (b) Se sincroniza solo: una vez por minuto con la pantalla a la vista, y en cada corte. Si IOL se corta, queda lo último leído con su hora, en ámbar. Con la clave rechazada, la pantalla no reintenta, para no arriesgar un bloqueo de la cuenta. «Desconectar» sigue borrando el acceso y lo guardado.
     (c) «Órdenes», «En cartera» y «Compras pendientes» son los de IOL.
     (d) Lo que Broker decide se muestra como propuesta y en condicional («Compraría», «Se habría hecho», «Habrían ganado hoy»), en el gráfico y en «Propuestas de Broker». No se envía a IOL. Las reglas y los registros internos no cambiaron, así que lo que estaba en marcha se conserva.
-    (e) Pendiente del titular: con cuánta plata decide Broker en Real. Mientras tanto sigue con el capital de Parámetros.
+    (e) Con cuánta plata decide Broker en Real: ver la 149.
 
 148. **Hasta 20 empresas** (titular, 22/12/2026, tras ver el aviso de favoritos: «que significa no entra en el tope?»). Reemplaza el tope de 10 de las decisiones 142 (a) y 146 (b):
     (a) El número es criterio del asistente: sus favoritos y las cinco de siempre superaban las 10. Medido con datos ficticios y el motor mecánico, un corte con 20 tarda alrededor de medio segundo y las cuatro estrategias, unos dos. Falta comprobar en una rueda real si IOL admite esa cantidad de consultas.
     (b) Si IOL pide esperar, lo ya leído en esa vuelta se guarda, la franja de estado nombra las empresas que quedaron sin precio y queda en el registro. Broker reintenta a los dos minutos, empezando por ellas. El tramo que falte queda en blanco.
     (c) El aviso de favoritos dice cuáles quedaron sin seguir y qué hacer.
+
+149. **En Real, Broker propone con el saldo de IOL** (titular, 22/12/2026, eligió «Mi saldo de IOL» y no el capital de Parámetros):
+    (a) Cada corte usa el saldo recién leído; si IOL no contesta, el último conocido. Si nunca se leyó, no propone compras y lo avisa.
+    (b) De ese saldo se descuenta lo que Broker ya propuso y sigue abierto o esperando precio, porque en IOL esa plata todavía figura libre. Límite conocido: si el titular hace a mano una compra propuesta, se descuenta dos veces hasta que Broker proponga venderla.
+    (c) Las demás estrategias y el repaso de cierre usan el mismo saldo en cada corte, para que la comparación sea pareja. Para los cortes anteriores a este cambio se toma el primer saldo conocido. Con varias cuentas conectadas rige el del dueño.
+    (d) El saldo no se le pasa a la IA (decisión 89) ni va en «Descargar jornada».
+    (e) La simulación sigue con el capital de Parámetros.

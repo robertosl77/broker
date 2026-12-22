@@ -1,6 +1,6 @@
 # IOL: precios reales, sincronización y repaso de cierre
 
-Decisiones [135, 136, 142, 143, 144, 145, 146, 147 y 148](../decisiones.md). Broker analiza cada corte con los precios reales de IOL. **Nunca envía una orden**: lo que decide se muestra como propuesta.
+Decisiones [135, 136, 142, 143, 144, 145, 146, 147, 148 y 149](../decisiones.md). Broker analiza cada corte con los precios reales de IOL. **Nunca envía una orden**: lo que decide se muestra como propuesta.
 
 ## Requisitos
 
@@ -19,7 +19,7 @@ Decisiones [135, 136, 142, 143, 144, 145, 146, 147 y 148](../decisiones.md). Bro
 - **Franja de estado**: verde, en orden; azul titilante, trabajando; ámbar, aviso; rojo, problema; gris, inactivo. «Pausar» detiene los análisis de tu cuenta; los precios se siguen guardando.
 - **Resumen**: en Real es tu cuenta de IOL: saldo disponible, acciones y CEDEARs, cuánto ganarías o perderías si vendieras ahora y órdenes ejecutadas hoy. Se lee solo cada minuto con la pantalla abierta. Si IOL se corta, queda el último dato con su hora, en ámbar. En Simulación, el mismo bloque muestra los valores simulados.
 - **Órdenes**: tus compras y ventas en IOL del último año (las 50 más nuevas).
-- **Propuestas de Broker**: lo que habría comprado o vendido. No se envía a IOL ni cambia tu saldo. «Espera el precio» es una compra o venta que se haría si la acción llega a ese valor.
+- **Propuestas de Broker**: lo que habría comprado o vendido. Se calcula con tu saldo de IOL, menos lo que ya tiene propuesto y sin cerrar. No se envía a IOL ni cambia tu saldo. «Espera el precio» es una compra o venta que se haría si la acción llega a ese valor.
 - **Gráfico y decisiones**: la curva va minuto a minuto y suma puntos en cada corte (10 minutos). IOL dibuja cada operación, por eso su curva tiene más picos; el mínimo y el máximo del día sí se incluyen. La línea punteada es lo que prevé el nivel 2 para la hora siguiente: es la misma con cualquier estrategia y va hacia donde apunta la tendencia. El detalle del corte muestra ese valor y, aparte, el precio de la estrategia. Si cambiás de estrategia, los cortes anteriores conservan la que tenían. Tocá un corte para ver por qué decidió.
 - **Según cada estrategia**: los botones de arriba del gráfico muestran la misma jornada como la habría hecho cada una, con su resultado del día en pesos. El punto verde marca la que opera; elegir otro botón no la cambia. El azul titilante, que todavía se está calculando. Si dos esperan en el mismo corte, el gráfico se ve igual y cambia el motivo en el detalle. Se actualizan segundos después de cada corte. Al abrir Broker o cambiar empresas o parámetros se recalculan, y puede llevar unos minutos.
 - **Calibración**: «En vivo» es lo que hizo Broker con tu motor. Después de las 18:05 se suman las demás estrategias, recorridas con los mismos precios y el motor mecánico.

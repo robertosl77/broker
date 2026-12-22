@@ -1104,7 +1104,7 @@ function Panel({ data, status, loaded, iol }: { data: Cut; status: Status; loade
               <div className="sep">
                 <h3>{isReal ? "Qué haría Broker según " + quien(expert || inUse) : "Decisiones del día"}</h3>
                 <div className="sub">
-                  {isReal ? "Propuestas: no se envían a IOL. Tocá una para ver el motivo." : a.lots.length
+                  {isReal ? "Propuestas con tu saldo de IOL. No se envían. Tocá una para ver el motivo." : a.lots.length
                     ? a.lots.length + (a.lots.length === 1 ? " lote abierto" : " lotes abiertos") + ". Tocá una orden para ver su costo y su motivo."
                     : "Sin lotes abiertos"}
                 </div>
