@@ -613,7 +613,7 @@ def test_simulation_outside_window_does_not_use_real_clock(setup):
         assert not schedule["agenda"]
         assert schedule["clock"] == "simulation"
         assert schedule["nextExecution"] is None
-        assert "otra simulación" in schedule["reason"]
+        assert "solo el primer día" in schedule["reason"]
     # Vista real vuelve a seguir el horario real, sin una segunda cola.
     assert api.post("/api/mode", json={"mode":"real"}).status_code == 200
     assert news.run_due(db, account, due) == "incremental"

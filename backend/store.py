@@ -65,6 +65,11 @@ sim_runs = sa.Table(
     sa.Column("speed", sa.Integer, nullable=False, server_default="1"),
     # decisión 126: número de la curva simulada (0 = la que depende solo de la fecha)
     sa.Column("curve", sa.Integer, nullable=False, server_default="0"),
+    # decisión 131: la simulación sigue día tras día. Primer día simulado, momento real en que se inició y, si está en pausa,
+    # la hora simulada en que quedó detenida
+    sa.Column("first_day", sa.String(10)),
+    sa.Column("started_at", sa.BigInteger),
+    sa.Column("paused_at", sa.BigInteger),
 )
 sim_active = sa.Table(
     "broker_sim_active",
@@ -158,6 +163,9 @@ def initialize(db):
                                      ("broker_strategy_terms", "horizon", "VARCHAR(16) NOT NULL DEFAULT 'INTRADIA'")):
             if columna not in {col["name"] for col in sa.inspect(c).get_columns(tabla)}:
                 c.execute(sa.text(f"ALTER TABLE {tabla} ADD COLUMN {columna} {tipo}"))
+        for columna, tipo in (("first_day", "VARCHAR(10)"), ("started_at", "BIGINT"), ("paused_at", "BIGINT")):  # decisión 131
+            if columna not in columnas:
+                c.execute(sa.text(f"ALTER TABLE broker_sim_runs ADD COLUMN {columna} {tipo}"))
         insert = sqlite_insert if c.dialect.name == "sqlite" else pg_insert
         c.execute(
             insert(news_platform)

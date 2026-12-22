@@ -423,13 +423,13 @@ def test_virtual_clock_weekend_and_progress(api, db):
     )
     assert not tick(db, real + timedelta(minutes=50), account)
     initialize(db)
-    # Reanudar no reproduce un barrido atrasado.
+    # En pausa el reloj simulado también se detiene (decisión 131): sigue desde el corte que venía.
     assert (
         api.post("/api/control", json={"paused": False, "revision": 2}).status_code
         == 200
     )
     assert tick(db, real + timedelta(minutes=60), account)
-    assert "2026-12-19 10:50" not in api.get("/api/status").json()["stamps"]
+    assert api.get("/api/status").json()["stamps"][0] == "2026-12-19 10:50"
 
 
 def test_start_endpoint_reset_and_access_scope(api, db):

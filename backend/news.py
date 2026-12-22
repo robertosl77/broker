@@ -26,7 +26,7 @@ from .news_queue import (
     sync_universe,
 )
 from .news_providers import PROVIDERS, NewsError, request_model
-from .simulation import PHASES, ZONE, active_run, clock_label, virtual_now
+from .simulation import PHASES, ZONE, active_run, clock_label, primer_dia, virtual_now
 from .store import (
     accounts,
     account_settings,
@@ -1035,6 +1035,21 @@ def agenda_clock(c, account, real_now):
     return "real", real_now.astimezone(ZONE)
 
 
+def _dia_continuado(c, account, trigger_at):
+    """En los días que siguen al primero de una simulación no se buscan novedades (decisión 131): la simulación no termina y
+    gastaría la cuota de Gemini en noticias que no son de esa fecha."""
+    run = active_run(c, account) if selected_mode(c, account) == "simulation" else None
+    return bool(run) and trigger_at.date().isoformat() > primer_dia(run)
+
+
+def jornada_de_noticias(c, account, now):
+    """Día real cuyas noticias exige I-040. Una simulación en marcha conserva el de su inicio: que pase la medianoche real no la
+    frena ni vuelve a preguntar (decisión 131)."""
+    run = active_run(c, account) if selected_mode(c, account) == "simulation" else None
+    inicio = datetime.fromtimestamp(run["started_at"], ZONE) if run and run.get("started_at") else now
+    return min(inicio, now)
+
+
 def run_research_cycle(db, account, now, holdings, watchlist, context_scopes,
                        history_ms=HISTORY_MS, window_ms=WINDOW_MS,
                        incremental_ms=None, incremental_allowed=True):
@@ -1048,7 +1063,8 @@ def run_research_cycle(db, account, now, holdings, watchlist, context_scopes,
         if incremental_ms is None:
             incremental_ms = incremental_minutes(c) * 60_000
         _, trigger_at = agenda_clock(c, account, now)
-        allowed = incremental_allowed and in_agenda(trigger_at, *news_window(c))
+        allowed = (incremental_allowed and in_agenda(trigger_at, *news_window(c))
+                   and not _dia_continuado(c, account, trigger_at))
     scopes, priority = sync_universe(db, account, holdings, watchlist,
                                      context_scopes, history_ms, cut, window_ms)
     if not scopes:
@@ -1127,7 +1143,7 @@ def schedule_state(c, account, at, progress=None):
     minutes = incremental_minutes(c)
     start, end = news_window(c)
     clock, trigger_at = agenda_clock(c, account, at)
-    inside = in_agenda(trigger_at, start, end)
+    inside = in_agenda(trigger_at, start, end) and not _dia_continuado(c, account, trigger_at)
     execution = None
     reason = None
     if not configured(c):
@@ -1144,10 +1160,10 @@ def schedule_state(c, account, at, progress=None):
             0, due - int(at.timestamp() * 1000))
         earliest = trigger_at + timedelta(milliseconds=wait)
         execution = next_agenda(earliest, start, end)
-        if clock == "simulation" and execution.date() != trigger_at.date():
-            # La rueda no cruza la medianoche: no anunciar una hora inalcanzable.
+        if clock == "simulation" and (execution.date() != trigger_at.date() or _dia_continuado(c, account, trigger_at)):
+            # Las novedades se buscan solo en el primer día simulado: no anunciar una hora inalcanzable.
             execution = None
-            reason = "No queda otro horario en esta jornada simulada. Iniciá otra simulación o elegí Real."
+            reason = "En la simulación las novedades se buscan solo el primer día."
         elif not inside:
             reason = "Fuera del horario diario; se retoma en la próxima actualización."
         elif progress["flows"]["incremental"]["remaining"]:
@@ -1241,7 +1257,7 @@ def _startup_view(coverage, previous, authorized, paused, session_day):
 def startup_state(c, account, now):
     """Lectura sin efectos para el panel; no registra ni levanta ninguna pausa."""
     scopes = research_scopes()
-    session_day, start, end = startup_interval(now)
+    session_day, start, end = startup_interval(jornada_de_noticias(c, account, now))
     coverage, previous, inherited = _startup_evaluate(
         c, account, session_day, scopes, start, end)
     paused = bool(c.scalar(sa.select(state_table.c.paused).where(
@@ -1268,8 +1284,8 @@ def startup_authorized(c, account, now):
 def startup_decision(db, account, now, decision=None, acknowledged_missing=None):
     """Registrar una respuesta explícita y revalidar la brecha bajo bloqueo."""
     scopes = research_scopes()
-    session_day, start, end = startup_interval(now)
     with exclusive(db, account) as (c, control):
+        session_day, start, end = startup_interval(jornada_de_noticias(c, account, now))
         coverage, previous, inherited = _startup_evaluate(
             c, account, session_day, scopes, start, end)
         missing = coverage["missing"]

@@ -9,9 +9,9 @@ El titular aprobó una aplicación con una única pantalla y selector Simulació
 1. Actualizar la rama version-1. Detener la aplicación, recompilar con `npm.cmd --prefix frontend run build` y ejecutar `scripts/iniciar.bat`. El arranque crea las tablas nuevas sin borrar las anteriores.
 2. Ingresar con Google y seleccionar **Simulación**. Antes de iniciar una rueda se conserva la vista histórica ficticia anterior; ya no genera cortes con el reloj real.
 3. Abrir **Hora simulada** y elegir **Hora inicial**, por ejemplo 10:00, y pulsar **Iniciar simulación**. Se crea una rueda con fecha local argentina del inicio (se permite fin de semana o feriado ficticio), una referencia de precio por instrumento si aún no hay rueda, y la agenda simulada vencida hasta ese instante. El reloj comienza a avanzar inmediatamente. El motor queda en pausa; pulsar **Reanudar Broker** para activar los cortes.
-4. Si la hora real de inicio es 22:04, a las 22:05 el reloj virtual marca 10:01. La fórmula es ancla virtual + tiempo transcurrido desde ancla real, sin aceleración, persistida en el servidor. No depende de la pestaña; continúa aunque se cierre sesión, se cierre el navegador o se reinicie la aplicación. Se usa la zona America/Argentina/Buenos_Aires. Una rueda es de un solo día: el reloj se limita a las 23:59:59 de ese día. Para otra jornada, pausar y elegir Nueva simulación.
+4. Si la hora real de inicio es 22:04, a las 22:05 el reloj virtual marca 10:01. La fórmula es ancla virtual + tiempo transcurrido desde ancla real, sin aceleración, persistida en el servidor. No depende de la pestaña; continúa aunque se cierre sesión, se cierre el navegador o se reinicie la aplicación. Se usa la zona America/Argentina/Buenos_Aires. La simulación sigue día tras día hasta que se elija Nueva simulación (decisión 131, más abajo).
 5. Durante la ventana de prueba se publica un corte de los cinco instrumentos cada diez minutos virtuales completos. Las barras de las curvas son de cinco minutos y solo se exponen barras hasta el corte. El worker revisa cada cinco segundos reales y el panel consulta cada cinco segundos. Cuando se visualiza el último corte, el panel avanza automáticamente; si se selecciona un corte anterior se mantiene esa selección. El cambio de cuenta o de rueda invalida la selección y consulta anteriores.
-6. **Nueva simulación** se puede usar en cualquier momento (decisión 76): reemplaza la rueda activa y conserva el estado de Pausa/Reanudar; el botón Nueva simulación crea otro identificador y conserva la ejecución previa en base. En esta versión no hay selector de cortes: el gráfico muestra siempre la jornada completa hasta el último corte, con una línea vertical por cada corte; al tocar una línea se abre debajo la evidencia de ese corte (precio, media de 5 barras, variaciones, volumen y las operaciones decididas desde el corte anterior, con su motivo); el selector de ruedas archivadas queda pendiente. En caso de pausa o suspensión del proceso, el reloj continúa y al reanudar no se reproducen barridos omitidos; se utiliza el último corte vigente sin duplicar registros.
+6. **Nueva simulación** se puede usar en cualquier momento (decisión 76): reemplaza la rueda activa y conserva el estado de Pausa/Reanudar; el botón Nueva simulación crea otro identificador y conserva la ejecución previa en base. En esta versión no hay selector de cortes: el gráfico muestra siempre la jornada completa hasta el último corte, con una línea vertical por cada corte; al tocar una línea se abre debajo la evidencia de ese corte (precio, media de 5 barras, variaciones, volumen y las operaciones decididas desde el corte anterior, con su motivo); el selector de ruedas archivadas queda pendiente. En pausa el reloj se detiene; al reanudar sigue desde ahí (decisión 131).
 
 ## Agenda de ejercicio
 
@@ -42,7 +42,7 @@ Compilación TypeScript/Vite, Ruff y pruebas de backend: reloj 22:04 → 10:00, 
 
 ## Velocidad del reloj (decisión 122)
 1. Abrir «Hora simulada» en la barra de arriba.
-2. Elegir la hora inicial y la **Velocidad**: «x1 · tiempo real», «1 s = 1 min», «1 s = 5 min» o «x10 · 1 s = 10 min» (cada segundo es un corte; la jornada entera dura 36 segundos).
+2. Elegir la hora inicial y la **Velocidad**: «x1 · tiempo real», «1 s = 1 min», «1 s = 5 min» o «x10 · 1 s = 10 min» (cada segundo es un corte) o «x60 · 1 s = 1 hora» (unos 7 segundos por día).
 3. Tocar «Nueva simulación». El reloj y los cortes avanzan a esa velocidad, sin saltear cortes, y el panel se actualiza cada segundo.
 4. Usarla con el motor «mecánico». Con IA los cortes que se atrasan se omiten.
 Pruebas: `python -m pytest -q tests/test_velocidad.py`.
@@ -56,4 +56,14 @@ Pruebas: `python -m pytest -q tests/test_curva.py`.
 ## Acciones en juego (decisión 129)
 Cada simulación nueva trae una o dos acciones muy movidas: abren con un salto de 2,5 a 5 %, se mueven el doble y operan más. Son las únicas que compra Aziz. Hacia dónde van después es al azar. La curva 0 no tiene.
 
-También trae una acción en caída: cerró en su precio más bajo de 10 días y se mueve el triple. Es la que suele comprar Connors (decisión 130), en una de cada cuatro simulaciones. La venta llega días después: para verla, [varias semanas seguidas](ver_semanas.md).
+También trae una acción en caída: cerró en su precio más bajo de 10 días y se mueve el triple. Es la que suele comprar Connors (decisión 130), en una de cada cuatro simulaciones. La venta llega días después: hay que dejar correr la simulación.
+
+## Días seguidos (decisión 131)
+1. Elegir la hora inicial y la velocidad, y tocar «Nueva simulación». No hay que hacer nada más.
+2. A las 17:00 simuladas pasa a las 10:00 del día hábil siguiente. La barra muestra el día: «mar 22/12 · 11:20:00».
+3. Los precios siguen desde el cierre anterior y lo comprado queda en cartera. En la empresa aparece «De días anteriores, sin vender» y, al costado del gráfico, el precio de esa compra («C1 del 22/12»).
+4. «Pausar» detiene también el reloj. Si se cierra Broker, al abrirlo sigue desde el último corte.
+5. El gráfico muestra el último día; los anteriores se ven en «Anual» por su cierre. De los días pasados no se guarda cada corte, solo el del cierre.
+
+El reporte `ver_jornada.bat` con el número de curva reproduce solo el primer día.
+Pruebas: `python -m pytest -q tests/test_dias_seguidos.py`.

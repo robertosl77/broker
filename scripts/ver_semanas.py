@@ -4,7 +4,7 @@ r"""Simula varias semanas seguidas y genera un reporte HTML con cada compra, cu�
   .venv\Scripts\python.exe -m scripts.ver_semanas --semanas 8 --estrategia murphy
   .venv\Scripts\python.exe -m scripts.ver_semanas --curva 4821         -> repite los mismos precios
 
-«Nueva simulación» dura un solo día y no muestra una venta que llega días después (decisión 130). Usa el mismo corte de la aplicación
+Muestra de una vez las ventas que llegan días después (decisión 130). Usa el mismo corte de la aplicación
 sobre una base en memoria: no toca la de Broker ni envía órdenes reales. Los precios son inventados, pero cada día sigue al anterior.
 Usa los valores iniciales de los parámetros; `--caida` cambia el de la caída."""
 

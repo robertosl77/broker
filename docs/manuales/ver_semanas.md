@@ -1,6 +1,6 @@
 # Varias semanas seguidas
 
-Decisión 130. «Nueva simulación» dura un solo día. Este reporte recorre los días uno detrás del otro con la misma cartera, para ver cuándo se vende lo que se compró días antes.
+Decisión 130. Recorre de una vez hasta un año de días seguidos con la misma cartera y muestra cada compra y su venta en una tabla. Para verlo en vivo, la simulación de Broker también sigue día tras día (decisión 131); los precios no son los mismos.
 
 ## Cómo usarlo
 1. Ejecutar `scripts\ver_semanas.bat` (52 semanas), o `scripts\ver_semanas.bat 26` para otra cantidad. Tarda uno o dos minutos y abre el reporte. No hace falta tener Broker abierto.

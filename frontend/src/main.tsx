@@ -6,7 +6,7 @@ type Asset = {
   symbol: string;
   name: string;
   kind: string;
-  lots: { id: string; cost: number; qty?: number; pair?: number | null }[];
+  lots: { id: string; cost: number; qty?: number; pair?: number | null; day?: string; price?: number }[];
   realized?: number;
   openResult?: number;
   prices: number[];
@@ -18,6 +18,7 @@ type Asset = {
 };
 type Order = {
   symbol: string;
+  day?: string;  // día simulado en que se envió (decisión 131)
   at: string;
   kind: string;
   side: string;
@@ -92,10 +93,13 @@ const orderState = (o: Order) =>
   : o.state === "VENCIDA" ? "Vencida"
   : o.state === "CANCELADA" ? "Cancelada" + (o.filled ? " (" + o.filled + " de " + o.qty + ")" : "")
   : o.fill ? "Ejecutada" : "Pendiente";
-const orderKey = (o: Order) => o.at + o.side + o.lot + o.symbol;
+const orderKey = (o: Order) => (o.day || "") + o.at + o.side + o.lot + o.symbol;
 // Una decisión del nivel 3 en palabras, con su símbolo y color para el gráfico.
 // decisión 122: velocidades del reloj simulado (factor y cómo se lee)
-const VELOCIDADES: [number, string][] = [[1, "x1 · tiempo real"], [60, "1 s = 1 min"], [300, "1 s = 5 min"], [600, "x10 · 1 s = 10 min"]];
+const VELOCIDADES: [number, string][] = [[1, "x1 · tiempo real"], [60, "1 s = 1 min"], [300, "1 s = 5 min"], [600, "x10 · 1 s = 10 min"], [3600, "x60 · 1 s = 1 hora"]];
+// decisión 131: la simulación sigue día tras día; «2026-12-22» se lee «22/12» y, en el reloj, «mar 22/12»
+const shortDay = (day: string) => day.slice(8, 10) + "/" + day.slice(5, 7);
+const weekDay = (day: string) => ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"][new Date(day + "T12:00:00Z").getUTCDay()] + " " + shortDay(day);
 const velocidad = (n: number) => (VELOCIDADES.find(([f]) => f === n)?.[1] ?? "x" + n);
 const ETIQUETA_OPCION: Record<string, string> = {mecanico: "mecánico"};  // decisión 120
 
@@ -136,7 +140,7 @@ type Status = {
   realEpoch:number;
   realAgenda:AgendaStep[];
   news:NewsState;
-  simulation: {runId: string; virtualEpoch: number; speed?: number; curve?: number} | null;
+  simulation: {runId: string; virtualEpoch: number; speed?: number; curve?: number; stopped?: boolean} | null;
   agenda: AgendaStep[];
   accountContext: string;
   email: string;
@@ -405,6 +409,7 @@ function Chart({
   levelCfg = LEVELS,
   chartHidden = [],
   context,
+  day,
 }: {
   a: Asset;
   orders: Order[];
@@ -422,6 +427,7 @@ function Chart({
   levelCfg?: {tolerancia_pct: number; toques: number};
   chartHidden?: string[];
   context?: string;
+  day?: string;
 }) {
   const [year, setYear] = useState(false),
     // decisión 116: de entrada se ve todo; lo que el usuario apaga se guarda en su cuenta y se recuerda
@@ -504,6 +510,9 @@ function Chart({
   }
   if (averages) movingAverages.forEach((m, k) => m.now !== null && tags.push({key: "ma" + k, text: "MM" + m.p, short: "MM" + m.p, price: m.now, from: end,
     title: "Media móvil de " + m.p + " días"}));
+  // decisión 131: a cuánto se compró lo que viene de otro día y sigue sin vender
+  if (!year && showOrders) a.lots.filter((l) => l.price && l.day && day && l.day < day).forEach((l) => tags.push({key: "compra", text: "C" + (l.pair ?? "") + " del " + shortDay(l.day!), short: "C" + (l.pair ?? ""), price: l.price!, from: end,
+    title: "Comprada el " + shortDay(l.day!) + " y todavía sin vender"}));
   if (projPts.length > 1) tags.push({key: "proyeccion", text: "Proy. " + proj!.stamp, short: "Proy.", price: projPts.at(-1)!.precio, from: x(projPts.at(-1)!.i), title: "Proyección del corte de las " + proj!.stamp});
   const tagYs = spread(tags.map((t) => y(inside(t.price))), 15, top - 4, floor);
   return (
@@ -521,8 +530,8 @@ function Chart({
             <div className="company-result">
               {a.lots.length > 0 && <span className="chip" title="Lo que ganarías o perderías si vendieras ahora lo que tenés, antes de los gastos de la venta">
                 Tenés {a.lots.length} {a.lots.length === 1 ? "lote" : "lotes"} · si vendieras ahora <b className={(a.openResult ?? 0) < 0 ? "neg" : "pos"}>{money(a.openResult ?? 0)}</b></span>}
-              {(a.realized ?? 0) !== 0 && <span className="chip" title="Ganancia o pérdida de las ventas ya hechas hoy, con todos los gastos descontados">
-                Ventas de hoy <b className={(a.realized ?? 0) < 0 ? "neg" : "pos"}>{money(a.realized ?? 0)}</b></span>}
+              {(a.realized ?? 0) !== 0 && <span className="chip" title="Ganancia o pérdida de las ventas ya hechas en esta simulación, con todos los gastos descontados">
+                Ventas <b className={(a.realized ?? 0) < 0 ? "neg" : "pos"}>{money(a.realized ?? 0)}</b></span>}
               {summary && <span className="chip" title="Proyecciones de la hora siguiente ya cumplidas: distancia media entre lo previsto y lo que pasó, y veces que acertó si subía o bajaba">
                 Proyecciones: {summary.evaluadas} · error medio <b>{pct(summary.error_medio_pct)}</b> · dirección {summary.direccion_pct} %</span>}
             </div>
@@ -793,10 +802,13 @@ function Panel({ data, status, loaded }: { data: Cut; status: Status; loaded: st
   }, [cutStamp, chosenCut]);
   const orders = data.orders.slice().reverse(),
     specific = orders.filter((o) => o.symbol === symbol),
-    selected = specific.find(o => o.at === selection?.at && o.lot === selection?.lot);
+    selected = specific.find(o => o.at === selection?.at && o.lot === selection?.lot && o.day === selection?.day),
+    // decisión 131: las de hoy van en el gráfico; de los días anteriores, primero lo que sigue sin vender
+    today = specific.filter((o) => !o.day || o.day === day), before = specific.filter((o) => o.day && o.day < day),
+    kept = before.filter((o) => o.side === "Compra" && a.lots.some((l) => l.id === o.lot)), past = before.filter((o) => !kept.includes(o));
   // órdenes enviadas en el corte elegido (entre el corte anterior y este)
   const inCut = (o: Order) => {
-    if (!chosenCut) return false;
+    if (!chosenCut || (o.day && o.day !== day)) return false;
     const k = stampsOfDay.indexOf(chosenCut), t = Number(o.at.slice(0, 2)) * 60 + Number(o.at.slice(3));
     return t > (k > 0 ? stampMinutes(stampsOfDay[k - 1]) : -1) && t <= stampMinutes(chosenCut);
   };
@@ -841,7 +853,7 @@ function Panel({ data, status, loaded }: { data: Cut; status: Status; loaded: st
           className={"event " + (!page && selected === o ? "on" : !page && inCut(o) ? "in-cut" : "")}
           onClick={() => { chooseCut(undefined); open(o); }}
         >
-          <span>{o.at}</span>
+          <span>{o.day && o.day !== day && <small className="other-day">{shortDay(o.day)}</small>}{o.at}</span>
           <Marker o={o} />
           <span>
             {page === 1
@@ -974,7 +986,8 @@ function Panel({ data, status, loaded }: { data: Cut; status: Status; loaded: st
             <section className="panel pad">
               <Chart
                 a={a}
-                orders={specific}
+                orders={today}
+                day={day}
                 picked={selected}
                 highlight={inCut}
                 pick={pick}
@@ -999,7 +1012,9 @@ function Panel({ data, status, loaded }: { data: Cut; status: Status; loaded: st
                     ? a.lots.length + (a.lots.length === 1 ? " lote abierto" : " lotes abiertos") + ". Tocá una orden para ver su costo y su motivo."
                     : "Sin lotes abiertos"}
                 </div>
-                {rows(specific)}
+                {rows(today)}
+                {kept.length > 0 && <><h3 className="kept-title">De días anteriores, sin vender</h3>{rows(kept)}</>}
+                {past.length > 0 && <details className="past-orders"><summary>Otras órdenes de días anteriores ({past.length})</summary>{rows(past)}</details>}
               </div>
             </section>
           </div>
@@ -1101,17 +1116,19 @@ function SimulationClock({ simulation }: {simulation: Status["simulation"]}) {
     if (!simulation) return;
     const base = simulation.virtualEpoch;
     const start = performance.now();
-    const max = new Date(base * 1000);
+    const at = new Date(base * 1000);
     // El servidor fija el reloj y su día. La animación local nunca cambia la agenda.
     setEpoch(base);
     const interval = window.setInterval(() => {
       const elapsed = (performance.now() - start) / 1000 * (simulation.speed || 1);  // decisión 122
-      const parts = new Intl.DateTimeFormat("es-AR", {timeZone:"America/Argentina/Buenos_Aires",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"}).format(max).split(":").map(Number);
-      setEpoch(base + Math.min(elapsed, 86399 - (parts[0]*3600+parts[1]*60+parts[2])));
+      const parts = new Intl.DateTimeFormat("es-AR", {timeZone:"America/Argentina/Buenos_Aires",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"}).format(at).split(":").map(Number);
+      const now = parts[0]*3600+parts[1]*60+parts[2];
+      // decisión 131: a las 17:00 el servidor pasa al día hábil siguiente; en pausa el reloj queda detenido
+      setEpoch(base + (simulation.stopped ? 0 : Math.min(elapsed, (now < 61200 ? 61199 : 86399) - now)));
     }, 250);
     return () => clearInterval(interval);
-  }, [simulation?.runId, simulation?.virtualEpoch, simulation?.speed]);
-  return <span className="sim-clock" aria-label="Hora simulada">{simulation ? new Date(epoch * 1000).toLocaleTimeString("es-AR", {timeZone:"America/Argentina/Buenos_Aires",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"}) : "—:—:—"}</span>;
+  }, [simulation?.runId, simulation?.virtualEpoch, simulation?.speed, simulation?.stopped]);
+  return <span className="sim-clock" aria-label="Hora simulada">{simulation ? weekDay(new Date(epoch * 1000).toLocaleDateString("en-CA", {timeZone:"America/Argentina/Buenos_Aires"})) + " · " + new Date(epoch * 1000).toLocaleTimeString("es-AR", {timeZone:"America/Argentina/Buenos_Aires",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"}) : "—:—:—"}</span>;
 }
 function PendingCut({status}: {status:Status}) {
   const clock = pendingCutClock(status);
@@ -1937,7 +1954,7 @@ function App() {
               {expanded==="clock" && mode==="simulation" && <form className="toolbar-content clock-controls" onSubmit={startSimulation}>
                 <label>Hora inicial <input type="time" required value={startTime} onChange={e=>setStartTime(e.target.value)} disabled={busy}/></label>
                 <input aria-label="Desplazar hora inicial" type="range" min={0} max={1439} step={1} value={Number(startTime.slice(0,2))*60+Number(startTime.slice(3))} disabled={busy} onChange={e=>{const m=Number(e.target.value);setStartTime(String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0"));}}/>
-                <label title="Velocidad del reloj simulado. Con «1 s = 10 min», cada segundo real es un corte de 10 minutos y la jornada entera dura 36 segundos. Pensado para el motor mecánico: con IA, si la consulta tarda más que el corte, ese corte se saltea.">Velocidad <select value={speed} onChange={e=>setSpeed(Number(e.target.value))} disabled={busy}>{VELOCIDADES.map(([n,t])=><option key={n} value={n}>{t}</option>)}</select></label>
+                <label title="Velocidad del reloj simulado. Con «1 s = 10 min», cada segundo real es un corte de 10 minutos; con «1 s = 1 hora», un día entero dura unos 7 segundos. Al terminar el día sigue con el siguiente. Pensado para el motor mecánico: con IA, si la consulta tarda más que el corte, ese corte se saltea.">Velocidad <select value={speed} onChange={e=>setSpeed(Number(e.target.value))} disabled={busy}>{VELOCIDADES.map(([n,t])=><option key={n} value={n}>{t}</option>)}</select></label>
                 <label title="Sin tildar, cada simulación nueva trae una curva distinta. Tildalo para repetir la misma, por ejemplo después de cambiar un parámetro."><input type="checkbox" checked={repeatCurve && !!status.simulation} onChange={e=>setRepeatCurve(e.target.checked)} disabled={busy || !status.simulation}/> Repetir la misma curva</label>
                 <button type="submit" className="btn-primary" disabled={busy}>{busy ? <Spinner label="Iniciando…"/> : status.simulation?"Nueva simulación":"Iniciar simulación"}</button>
                 <small>{busy?"Creando la rueda.":(status.simulation?"Reemplaza la rueda actual y sigue "+(status.paused?"en pausa":"en marcha")+". ":"")+"Reloj: "+velocidad(speed)+(status.simulation&&(status.simulation.speed||1)!==speed?" (la rueda actual: "+velocidad(status.simulation.speed||1)+")":"")+(status.simulation?" · Curva actual: "+(status.simulation.curve||"la del día"):"")+" · Hora de Argentina"}</small>
@@ -1954,7 +1971,7 @@ function App() {
             {data?.iaAlert && <div role="alert" className={"ia-alert "+data.iaAlert.kind}><b>{data.iaAlert.kind==="cuota"?"Sin cuota de Gemini":"Corte interrumpido"}</b> {data.iaAlert.text}</div>}
             <div className="row" style={{ margin: "10px 0" }}>
               <h2>Resumen de la jornada</h2>
-              {loadedStamp && <span className="end sub" role="status">Actualizado al corte de las {loadedStamp.slice(11)} ART <IconLegend/></span>}
+              {loadedStamp && <span className="end sub" role="status">Actualizado al corte del {weekDay(loadedStamp.slice(0, 10))}, {loadedStamp.slice(11)} <IconLegend/></span>}
             </div>
             {data && <Panel key={status.accountContext + (status.simulation?.runId || "preview")} data={data} status={status} loaded={loadedStamp} />}
             <div className="foot">
