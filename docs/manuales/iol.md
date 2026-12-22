@@ -1,6 +1,6 @@
 # IOL: precios reales, sincronización y repaso de cierre
 
-Decisiones [135, 136, 142, 143, 144 y 145](../decisiones.md). Broker analiza cada corte con los precios reales de IOL. **Nunca envía una orden**: lo que decide comprar o vender queda simulado.
+Decisiones [135, 136, 142, 143, 144, 145 y 146](../decisiones.md). Broker analiza cada corte con los precios reales de IOL. **Nunca envía una orden**: lo que decide comprar o vender queda simulado.
 
 ## Requisitos
 
@@ -34,6 +34,7 @@ Con **Real** elegido, en el bloque **Empresas**, a la izquierda del gráfico. Es
 
 - **Agregar**: escribí en el buscador el símbolo como figura en IOL (por ejemplo, `BMA`) y tocá «Agregar» o Enter. Broker comprueba que sea una acción o un CEDEAR en pesos, baja su último año y la suma en el corte siguiente. Hace falta tener IOL conectado.
 - **Agregada con la rueda en marcha**: lo anterior queda en blanco en el gráfico, porque IOL no entrega ese tramo. La apertura, el mínimo y el máximo del día sí se conocen. Con Aziz, ese día no hay rango de apertura. Para tener el día completo, agregala antes de las 10:30.
+- **Seguir mis favoritos de IOL**: casilla opcional en el mismo bloque. Suma las acciones y CEDEARs de tus listas de favoritos y las revisa cada diez minutos. Si no entran por el tope, lo dice. Una archivada no vuelve sola, y quitar un favorito en IOL no la archiva acá.
 - **Archivar**: el botón aparece al pasar el mouse por la empresa o elegirla. Deja de seguirse, conserva su historia y queda en «Archivadas», donde se reactiva con «Seguir». No se puede mientras tenga una compra simulada sin vender o una orden pendiente. No toca lo que tengas en IOL, que aparece sin opinión.
 - **Noticias**: no se buscan solas para las empresas nuevas, porque gastan tu cuota de Gemini. El motor mecánico no las usa.
 
@@ -50,7 +51,7 @@ Con **Real** elegido, en el bloque **Empresas**, a la izquierda del gráfico. Es
 
 ## Cómo funciona
 
-`backend/iol/`: `cliente.py` (consultas permitidas), `cuentas.py` (conexión cifrada por cuenta), `mercado.py` (muestras por minuto, barras de 5 minutos e historia diaria), `conciliacion.py` (lotes), `empresas.py` (empresas en seguimiento), `jornada.py` (cortes) `repaso.py` (cierre) y `comparadas.py` (la jornada según cada estrategia). Tablas: `broker_iol_accounts`, `broker_market_ticks`, `broker_market_daily`, `broker_market_reviews`, `broker_watchlist`, `broker_strategy_cuts`. Los registros llevan `mode = real`. El stop de Aziz se revisa cada 5 minutos, pero recién al llegar el corte de 10.
+`backend/iol/`: `cliente.py` (consultas permitidas), `cuentas.py` (conexión cifrada por cuenta), `mercado.py` (muestras por minuto, barras de 5 minutos e historia diaria), `conciliacion.py` (lotes), `empresas.py` (empresas en seguimiento), `jornada.py` (cortes) `repaso.py` (cierre) y `comparadas.py` (la jornada según cada estrategia). Tablas: `broker_iol_accounts`, `broker_iol_favorites`, `broker_market_ticks`, `broker_market_daily`, `broker_market_reviews`, `broker_watchlist`, `broker_strategy_cuts`. Los registros llevan `mode = real`. El stop de Aziz se revisa cada 5 minutos, pero recién al llegar el corte de 10.
 
 Volumen: IOL no documenta si el volumen diario viene en pesos o en acciones. Broker lo deduce comparándolo con lo operado en el día y lo pasa a acciones. «Descargar jornada» indica qué dedujo (`annual_volume_source`).
 

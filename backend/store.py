@@ -113,6 +113,16 @@ iol_accounts = sa.Table(
     sa.Column("portfolio", sa.JSON().with_variant(JSONB, "postgresql")),  # tenencias de IOL conciliadas en lotes
     sa.Column("revision", sa.Integer, nullable=False),  # cambia con la conexión: descarta sesiones viejas
 )
+# Opción de seguir en Broker los favoritos de IOL de esa cuenta (decisión 146).
+iol_favorites = sa.Table(
+    "broker_iol_favorites",
+    meta,
+    sa.Column("account_id", sa.ForeignKey(accounts.c.id), primary_key=True),
+    sa.Column("active", sa.Boolean, nullable=False),
+    sa.Column("checked_at", sa.BigInteger, nullable=False),
+    sa.Column("notice", sa.String(255), nullable=False),
+    sa.Column("rejected", sa.JSON().with_variant(JSONB, "postgresql"), nullable=False),  # los que no son acciones ni CEDEARs en pesos
+)
 # Precios de IOL. Son del mercado, no de una cuenta: una sola copia sirve a todas. Importes en centavos.
 market_ticks = sa.Table(
     "broker_market_ticks",

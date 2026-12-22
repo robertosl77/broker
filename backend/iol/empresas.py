@@ -9,7 +9,15 @@ import time
 
 import sqlalchemy as sa
 
-from ..store import audit, sim_lots, sim_orders, sim_runs, transaction, watchlist
+from ..store import (
+    audit,
+    iol_favorites,
+    sim_lots,
+    sim_orders,
+    sim_runs,
+    transaction,
+    watchlist,
+)
 from . import mercado
 from .cliente import IolError
 from .mercado import seguidas
@@ -67,6 +75,50 @@ def archivar(db, account, simbolo):
         audit(c, account, "Empresas", f"Se archiva {simbolo}")
 
 
+def opcion_favoritos(c, account):
+    return c.execute(sa.select(iol_favorites).where(iol_favorites.c.account_id == account)).mappings().first()
+
+
+def usar_favoritos(db, account, activa):
+    """Activa o apaga la opción (decisión 146). Apagarla no archiva nada."""
+    with transaction(db) as c:
+        valores = {"active": activa, "checked_at": 0, "notice": "", "rejected": []}
+        if not c.execute(iol_favorites.update().where(iol_favorites.c.account_id == account).values(**valores)).rowcount:
+            c.execute(iol_favorites.insert().values(account_id=account, **valores))
+        audit(c, account, "Empresas", "Seguir los favoritos de IOL: " + ("sí" if activa else "no"))
+
+
+def traer_favoritos(db, account, cli, now):
+    """Suma al seguimiento los favoritos de IOL que falten, hasta el tope. Una archivada no vuelve sola y dejar de ser favorita no
+    archiva. Si IOL falla queda el aviso y se intenta de nuevo en la próxima pasada."""
+    with db.connect() as c:
+        opcion = opcion_favoritos(c, account)
+        if not opcion or not opcion["active"]:
+            return
+        conocidas = set(c.scalars(sa.select(watchlist.c.symbol)))
+    aviso, rechazadas, afuera = "", list(opcion["rejected"]), []
+    try:
+        for s in cli.favoritos():
+            if s in conocidas or s in rechazadas:
+                continue
+            with db.connect() as c:
+                lleno = len(seguidas(c)) >= MAXIMO
+            if lleno:
+                afuera.append(s)
+                continue
+            try:
+                agregar(db, account, s, cli, now)
+            except ValueError:  # un bono, otra moneda o un símbolo que no opera acá
+                rechazadas.append(s)
+        if afuera:
+            aviso = f"No entran por el tope de {MAXIMO}: {', '.join(afuera)}"
+    except IolError as e:
+        aviso = f"No se pudieron leer tus favoritos: {e}"
+    with transaction(db) as c:
+        c.execute(iol_favorites.update().where(iol_favorites.c.account_id == account, iol_favorites.c.active).values(
+            checked_at=int(now.timestamp()), notice=aviso[:255], rejected=rechazadas))
+
+
 def en_uso(c, simbolo):
     """Si alguna cuenta tiene con precios reales un lote abierto o una orden simulada pendiente: sin precios quedarían colgados."""
     reales = sa.select(sim_runs.c.id).where(sim_runs.c.source == "iol")
@@ -74,12 +126,13 @@ def en_uso(c, simbolo):
                for t, estados in ((sim_lots, ("ABIERTO", "PARCIALMENTE_VENDIDO")), (sim_orders, ("PENDIENTE", "PARCIAL"))))
 
 
-def publico(c, es_dueno, config):
+def publico(c, account, es_dueno, config):
     items = [{"symbol": s, "name": n, "kind": k} for s, n, k in seguidas(c)]
     con_ollama = "ollama" in (config.get("nivel2.interprete"), config.get("nivel3.proponente"))
     archivadas = [{"symbol": s, "name": n} for s, n in c.execute(
         sa.select(watchlist.c.symbol, watchlist.c.name).where(~watchlist.c.active).order_by(watchlist.c.symbol))]
-    return {"items": items, "archived": archivadas, "max": MAXIMO, "admin": es_dueno, "slow": con_ollama and len(items) > CON_OLLAMA}
+    favoritos = opcion_favoritos(c, account) if es_dueno else None
+    return {"items": items, "favorites": bool(favoritos and favoritos["active"]), "notice": favoritos["notice"] if favoritos else "", "archived": archivadas, "max": MAXIMO, "admin": es_dueno, "slow": con_ollama and len(items) > CON_OLLAMA}
 
 
 def _hay_lugar(c, simbolo):

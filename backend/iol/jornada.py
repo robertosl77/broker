@@ -32,10 +32,11 @@ from ..simulation_inputs import (
     minutos,
 )
 from ..store import central_log, exclusive, iol_accounts, sim_cuts, sim_runs
-from . import cuentas, mercado, repaso
+from . import cuentas, empresas, mercado, repaso
 from .cliente import IolError
 
 logger = logging.getLogger(__name__)
+FAVORITOS_CADA = 600  # segundos
 SIN_RUEDA = 15  # minutos desde la apertura sin una sola cotización de hoy para dar el día por feriado
 
 
@@ -224,6 +225,15 @@ def _de_cada_una(simbolos, consulta):
     return salida
 
 
+def favoritos(db, now):
+    """Cada diez minutos, si el dueño lo pidió, suma al seguimiento sus favoritos nuevos de IOL (decisión 146)."""
+    with db.connect() as c:
+        filas = [row for row in cuentas.conectadas(c) if news.is_admin(c, row["account_id"])
+                 and (o := empresas.opcion_favoritos(c, row["account_id"])) and o["active"] and now.timestamp() - o["checked_at"] >= FAVORITOS_CADA]
+    for row in filas:
+        empresas.traer_favoritos(db, row["account_id"], cuentas.cliente(row), now)
+
+
 def mirar_mercado(db):
     """Hilo propio del motor: toma precios cada minuto y, terminada la rueda, compara las estrategias. Si una consulta tarda, no
     demora los cortes."""
@@ -234,6 +244,7 @@ def mirar_mercado(db):
                 now = datetime.now(mercado.ZONA)
                 if mercado.en_horario(now):
                     espera = recolectar(db, now)
+                favoritos(db, now)
                 repaso.pendientes(db, now)
             except Exception as exc:  # noqa: BLE001 - el mercado sigue aunque falle una pasada
                 logger.error("Precios de IOL: pasada interrumpida (%s)", type(exc).__name__)

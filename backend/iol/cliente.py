@@ -21,6 +21,7 @@ PERMITIDAS = tuple(re.compile(p) for p in (
     r"/broker/accounts/AR/positions",
     r"/broker/accounts/AR/balances",
     r"/broker/accounts/activities/operations",
+    r"/broker/watchlists",
 ))
 
 
@@ -123,6 +124,17 @@ class Cliente:
         if not isinstance(r, dict) or not isinstance(r.get("ars"), dict):
             raise IolError("RESPUESTA", "IOL devolvió el saldo con un formato inesperado.")
         return r["ars"]
+
+    def favoritos(self):
+        """Símbolos de Buenos Aires de todas las listas de favoritos, en su orden y sin repetir. IOL no documenta la forma exacta."""
+        r = self._get("/broker/watchlists")
+        if isinstance(r, dict):
+            r = next((r[k] for k in ("watchlists", "items", "results") if isinstance(r.get(k), list)), None)
+        if not isinstance(r, list):
+            raise IolError("RESPUESTA", "IOL devolvió los favoritos con un formato inesperado.")
+        sueltos = [x for e in r if isinstance(e, dict) for x in (e["items"] if isinstance(e.get("items"), list) else [e])]
+        return list(dict.fromkeys(str(x["symbol"]).strip().upper() for x in sueltos
+                                  if isinstance(x, dict) and x.get("symbol") and str(x.get("market") or "BCBA").upper() == "BCBA"))
 
     def operaciones(self, desde, hasta):
         r = self._get("/broker/accounts/activities/operations", {"start_date": desde, "end_date": hasta, "country": "AR", "state": "all"})

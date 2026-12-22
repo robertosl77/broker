@@ -137,6 +137,10 @@ class IolPause(BaseModel):
     paused: StrictBool
 
 
+class Favorites(BaseModel):
+    active: StrictBool
+
+
 class Company(BaseModel):
     symbol: str = Field(min_length=1, max_length=12)
 
@@ -613,7 +617,7 @@ def create_app(db=None, verifier=verify):
     # empresas en seguimiento (decisión 142): una lista para toda la aplicación, la cambia el dueño
     def empresas_publico(account_id):
         with db.connect() as c:
-            return empresas.publico(c, news.is_admin(c, account_id), settings.values(c, account_id))
+            return empresas.publico(c, account_id, news.is_admin(c, account_id), settings.values(c, account_id))
 
     def solo_dueno(account_id):
         with db.connect() as c:
@@ -645,6 +649,20 @@ def create_app(db=None, verifier=verify):
             empresas.archivar(db, session[0], body.symbol)
         except ValueError as e:
             raise HTTPException(400, str(e)) from None
+        return empresas_publico(session[0])
+
+    @app.post("/api/companies/favorites")
+    def follow_favorites(body: Favorites, session: Annotated[tuple[str, str], Depends(scoped_user)]):
+        """Opción de seguir los favoritos de IOL del dueño (decisión 146)."""
+        row = solo_dueno(session[0])
+        if not row or not row["secret"]:
+            raise HTTPException(409, "Conectá primero tu cuenta de IOL.")
+        empresas.usar_favoritos(db, session[0], body.active)
+        if body.active:
+            try:
+                empresas.traer_favoritos(db, session[0], cuentas.cliente(row), datetime.now(ZONE))
+            except IolError as e:
+                raise HTTPException(502, str(e)) from None
         return empresas_publico(session[0])
 
     @app.get("/api/iol/review")

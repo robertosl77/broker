@@ -700,6 +700,8 @@ body {
 #bkr .iol-account-row b { margin-left:4px; color:var(--ink); font-size:16px; font-variant-numeric:tabular-nums; }
 #bkr .iol-account summary { cursor:pointer; font-size:13px; }
 #bkr .iol-operations { max-height:260px; overflow:auto; margin-top:6px; }
+#bkr .company-favorites { display:flex; align-items:baseline; gap:6px; margin-top:8px; font-size:12px; color:var(--mut); }
+#bkr .company-favorites input { width:auto; min-height:0; margin:0; }
 #bkr .iol-on { align-items:center; overflow-wrap:anywhere; }
 
 /* Una sola franja de trabajo; detalles bajo demanda. */

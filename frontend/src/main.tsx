@@ -807,18 +807,25 @@ function CutEvidence({ stamp, symbol, cut, close, projection, who }: { stamp: st
     </section>
   );
 }
-type Companies = {items:{symbol:string;name:string;kind:string}[]; archived:{symbol:string;name:string}[]; max:number; admin:boolean; slow:boolean};
+type Companies = {items:{symbol:string;name:string;kind:string}[]; archived:{symbol:string;name:string}[]; max:number; admin:boolean; slow:boolean; favorites:boolean; notice:string};
 // decisión 142: empresas en seguimiento con precios reales; la simulación usa siempre las cinco de ejemplo
-function useCompanies(context: string, real: boolean) {
+function useCompanies(context: string, real: boolean, loaded = "") {
   const [list, setList] = useState<Companies>(), [busy, setBusy] = useState(""), [note, setNote] = useState<{symbol: string; text: string}>();
-  useEffect(() => { if (real) void api<Companies>("companies", undefined, context).then(setList).catch(() => undefined); }, [context, real]);
+  useEffect(() => { if (real) void api<Companies>("companies", undefined, context).then(setList).catch(() => undefined); }, [context, real, loaded]);
+  // decisión 146: opción de sumar los favoritos de IOL
+  async function favorites(active: boolean) {
+    setBusy("*"); setNote(undefined);
+    try { setList(await api<Companies>("companies/favorites", {active}, context)); }
+    catch (e) { setNote({symbol: "*", text: (e as Error).message}); }
+    finally { setBusy(""); }
+  }
   async function run(path: "add" | "archive", symbol: string) {
     setBusy(symbol); setNote(undefined);
     try { setList(await api<Companies>("companies/" + path, {symbol}, context)); return true; }
     catch (e) { setNote({symbol, text: (e as Error).message}); return false; }
     finally { setBusy(""); }
   }
-  return {list: real ? list : undefined, real, busy, note, run};
+  return {list: real ? list : undefined, real, busy, note, run, favorites};
 }
 function CompanyList({assets, orders, symbol, choose, store, children}: {assets: Asset[]; orders: Order[]; symbol?: string; choose: (s: string) => void; store: ReturnType<typeof useCompanies>; children?: React.ReactNode}) {
   const [q, search] = useState(""), [filter, setFilter] = useState(0);
@@ -849,6 +856,10 @@ function CompanyList({assets, orders, symbol, choose, store, children}: {assets:
           {["Todas", "Cartera", "Sin posición", "Compras pendientes", ...(real ? ["Archivadas"] : [])].map((t, k) =>
             <button key={t} aria-pressed={filter === k} className={filter === k ? "on" : ""} onClick={() => setFilter(k)}>{t}</button>)}
         </div>
+        {admin && <label className="company-favorites" title="Suma las acciones y CEDEARs de tus listas de favoritos de IOL. Una archivada no vuelve sola, y quitar un favorito en IOL no la archiva acá">
+          <input type="checkbox" checked={list!.favorites} disabled={!!busy} onChange={(e) => void store.favorites(e.target.checked)} />
+          <span className={note?.symbol === "*" || list!.notice ? "warning" : ""}>{busy === "*" ? "Leyendo tus favoritos…" : note?.symbol === "*" ? note.text : "Seguir mis favoritos de IOL" + (list!.notice ? ". " + list!.notice : "")}</span>
+        </label>}
       </div>
       {rows.map((x) => (
         <div key={x.symbol} className={"company-row" + (admin ? " editable" : "")}>
@@ -908,7 +919,7 @@ function Panel({ data, status, loaded }: { data: Cut; status: Status; loaded: st
     [chosenCut, chooseCut] = useState<string>(),
     [cache, setCache] = useState<Record<string, Cut>>({});
   // decisión 142: en Real se ven las empresas en seguimiento; una archivada desaparece enseguida
-  const store = useCompanies(status.accountContext, status.mode === "real"), items = store.list?.items;
+  const store = useCompanies(status.accountContext, status.mode === "real", loaded), items = store.list?.items;
   const active = items ? data.assets.filter((x) => items.some((i) => i.symbol === x.symbol)) : data.assets, followed = active.length ? active : items ? [] : data.assets;
   const inUse = status.real.strategy, isReal = status.mode === "real";
   const [picked, setExpert] = useState<string>(), expert = isReal && picked !== inUse ? picked : undefined;

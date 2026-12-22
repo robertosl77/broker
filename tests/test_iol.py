@@ -56,6 +56,7 @@ class IolFicticio:
     def __init__(self):
         self.pedidos, self.ahora, self.feriado, self.caido = [], art("10:30:05"), False, None
         self.operaciones, self.posiciones, self.renueva = [], [], True
+        self.listas = []
         self.ars = {"currency": "ARS", "available": {"t0": 1234.5, "t1": 2000}}
         self.otras, self.rotas = {"BMA": {"asset_type": "acciones"}, "KO": {"asset_type": "cedears"}, "AL30": {"asset_type": "bonos"}}, set()
 
@@ -73,6 +74,8 @@ class IolFicticio:
             return Respuesta(codigo=self.caido)
         if url.endswith("/positions"):
             return Respuesta({"positions": self.posiciones})
+        if url.endswith("/watchlists"):
+            return Respuesta(self.listas)
         if url.endswith("/balances"):
             return Respuesta({"ars": self.ars}) if self.ars else Respuesta(codigo=403)
         if url.endswith("/operations"):
@@ -151,7 +154,7 @@ def test_el_cliente_no_puede_enviar_ordenes(iol):
             c._get(ruta)
     assert iol.pedidos == []  # se rechaza antes de salir a la red
     publicos = {n for n in vars(Cliente) if not n.startswith("_")}
-    assert publicos == {"cotizacion", "empresa", "historia", "tenencias", "saldos", "operaciones"}
+    assert publicos == {"cotizacion", "empresa", "historia", "tenencias", "saldos", "favoritos", "operaciones"}
 
 
 def test_errores_claros_y_sin_la_clave(iol):
@@ -581,6 +584,37 @@ def test_que_empresas_se_pueden_agregar_y_archivar(base, iol, monkeypatch):
                   qty=1, filled_qty=0, reserved=1, state="PENDIENTE", created_stamp=f"{DIA} 10:40", created_index=2, processed_index=2))
     with pytest.raises(ValueError, match="sin cerrar"):
         empresas.archivar(base, "acc1", "GGAL")
+
+
+def test_seguir_los_favoritos_de_iol_es_opcional(base, iol, monkeypatch):
+    """Decisión 146."""
+    cuentas.conectar(base, "acc1", "usuario", CLAVE, art("10:00:00"))
+    iol.listas = [{"id": 1, "name": "Mis favoritos", "items": [{"symbol": s, "market": m} for s, m in (("AL30", "BCBA"), ("GGAL", "BCBA"), ("BMA", "BCBA"), ("TSLA", "NASDAQ"))]},
+                  {"id": 2, "name": "Otra", "items": [{"symbol": "BMA", "market": "BCBA"}, {"symbol": "KO", "market": "BCBA"}]}]
+    monkeypatch.setattr(news, "is_admin", lambda *_: True)
+
+    def ver():
+        with base.connect() as c:
+            return empresas.publico(c, "acc1", True, settings.values(c, "acc1"))
+    jornada.favoritos(base, art("10:00:00"))
+    assert len(ver()["items"]) == 5 and not ver()["favorites"]  # apagada de entrada
+    monkeypatch.setattr(empresas, "MAXIMO", 6)
+    empresas.usar_favoritos(base, "acc1", True)
+    jornada.favoritos(base, art("10:01:00"))
+    assert [x["symbol"] for x in ver()["items"]][5:] == ["BMA"] and ver()["notice"] == "No entran por el tope de 6: KO"  # ni el bono ni el de Nueva York
+    monkeypatch.setattr(empresas, "MAXIMO", 10)
+    empresas.archivar(base, "acc1", "BMA")
+    antes = len(iol.pedidos)
+    jornada.favoritos(base, art("10:05:00"))
+    assert len(iol.pedidos) == antes  # no pasaron diez minutos
+    jornada.favoritos(base, art("10:12:00"))
+    assert [x["symbol"] for x in ver()["items"]][5:] == ["KO"] and ver()["notice"] == ""  # la archivada no vuelve sola
+    iol.listas = []
+    jornada.favoritos(base, art("10:23:00"))
+    assert "KO" in [x["symbol"] for x in ver()["items"]]  # dejar de ser favorita no la archiva
+    iol.listas = "otra cosa"
+    jornada.favoritos(base, art("10:34:00"))
+    assert "formato inesperado" in ver()["notice"]
 
 
 # --- API ---------------------------------------------------------------------------------------------

@@ -745,3 +745,9 @@ La [auditoría](fichas/revision_grafo_noticias_v1.md) delega a desarrollo ventan
     (c) Causa encontrada: Broker leía las operaciones solo para armar los lotes que seguían en cartera. Una compra ya vendida o una orden pendiente no se veían en ningún lado.
     (d) Lo que IOL informa y Broker no sigue (bonos, dividendos, otra moneda) se cuenta en pantalla. Si el saldo no llega, se avisa y lo demás sigue.
     (e) «Descargar jornada» sigue sin llevar saldo, tenencias ni operaciones.
+
+146. **Seguir los favoritos de IOL, opcional** (titular, 22/12/2026: «las empresas marcadas en favorito en iol deberian aparecer en la lista de empresas seguidas en broker»):
+    (a) En el bloque «Empresas» hay una casilla, apagada de entrada. La cambia solo el dueño, porque la lista es de toda la aplicación.
+    (b) Al activarla, y luego cada diez minutos, Broker lee sus listas de favoritos y suma las acciones y CEDEARs de la bolsa de Buenos Aires que falten, hasta el tope de 10. Las que no entran se nombran en pantalla.
+    (c) Criterio del asistente: una archivada en Broker no vuelve sola, y quitar un favorito en IOL o apagar la casilla no archiva nada.
+    (d) Broker solo lee los favoritos; no los cambia.
