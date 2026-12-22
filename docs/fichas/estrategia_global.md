@@ -4,6 +4,8 @@
 
 Aprobado por Roberto el 19/12/2026. Minuta 04 cerrada. Prevalece sobre referencias anteriores a asignación por empresa o lote, incluida la mención de estrategia propia del lote en I-038. No altera la independencia económica de los lotes ni la coexistencia de órdenes aprobada.
 
+> **Decisión 135 (22/12/2026):** con precios reales y sin envío de órdenes, cada cuenta puede elegir su estrategia para compararlas. La simulación y, llegado el momento, las órdenes reales siguen este contrato salvo nueva decisión del titular.
+
 ## Configuración y vigencia
 La estrategia es una capa superior de configuración de toda la aplicación, como un filtro que cambia la interpretación de una misma realidad. Catálogo de múltiples estrategias instaladas; una sola estrategia operativa activa globalmente. No seleccionar estrategia por empresa, instrumento, lote, compra o venta. No mantener estrategias anteriores operando lotes heredados ni migrarlos individualmente. El titular selecciona una estrategia validada y su versión. Registrar historial de vigencias con identidad, versión inmutable del JSON, fecha y hora de inicio y fin; activar la nueva cierra la vigencia anterior. Conservar versiones históricas sin sobrescribir. Ejemplo ficticio: Roberto–ChatGPT vigente desde 04/01/2027 10:00 hasta 01/02/2027 10:00; Murphy desde ese instante. No implica fechas ni activaciones reales.
 

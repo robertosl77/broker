@@ -1,4 +1,4 @@
-"""API del panel. No contiene credenciales ni clientes para operar en IOL."""
+"""API del panel. No contiene credenciales. Con IOL solo consulta (decisión 135): no existe ningún envío de órdenes."""
 
 import hashlib
 import logging
@@ -23,6 +23,8 @@ from pydantic import BaseModel, Field, SecretStr, StrictBool
 from requests.exceptions import RequestException
 
 from . import news, panel_simulado, settings, strategies, version
+from .iol import cuentas, jornada, repaso
+from .iol.cliente import IolError
 from .news_providers import list_models
 from .simulation import (
     active_run,
@@ -124,6 +126,16 @@ class NewsModels(BaseModel):
 class NewsDelete(BaseModel):
     id: str = Field(pattern=r"^[a-f0-9]{32}$")
     revision: int = Field(ge=0)
+
+
+class IolAccess(BaseModel):
+    user: SecretStr = Field(min_length=1, max_length=200)
+    password: SecretStr = Field(min_length=1, max_length=200)
+
+
+class IolOptions(BaseModel):
+    strategy: str | None = Field(default=None, max_length=64)  # «» vuelve a la estrategia general
+    paused: StrictBool | None = None
 
 
 class SimulationStart(BaseModel):
@@ -289,7 +301,8 @@ def create_app(db=None, verifier=verify):
             mode = news.selected_mode(c, account_id)
             news_state = news.public_state(c, account_id, now)
             schedule[0] = news.news_step(c, account_id, now, view=news_state)
-            real_schedule = news.real_agenda(c, account_id, now, view=news_state)
+            real_schedule = jornada.agenda(c, account_id, now, news.news_step(c, account_id, now, view=news_state))
+            real = jornada.estado(c, account_id, now)
             ma_periods = settings.get(c, "tecnica.medias_moviles.periodos")
             trend = {k: settings.get(c, f"tecnica.tendencia.{k}") for k in ("ventana", "cantidad")}
             levels = {k: settings.get(c, f"tecnica.soporte_resistencia.{k}") for k in ("tolerancia_pct", "toques")}
@@ -334,6 +347,7 @@ def create_app(db=None, verifier=verify):
             agenda=schedule,
             realAgenda=real_schedule,
             realEpoch=now.timestamp(),
+            real=real,
             mode=mode,
             news=news_state,
             maPeriods=ma_periods,
@@ -522,6 +536,9 @@ def create_app(db=None, verifier=verify):
         account_id, _ = session
         with db.connect() as c:
             run = active_run(c, account_id)
+            real = jornada.rueda(c, account_id)
+            if real and runId == real["id"]:  # decisión 135: el corte de la jornada con precios de IOL
+                run = real
             if runId is not None and runId != (run["id"] if run else ""):
                 raise HTTPException(409)
             if run:
@@ -551,6 +568,64 @@ def create_app(db=None, verifier=verify):
         with exclusive(db, session[0]) as (c, _):
             news.select_mode(c, session[0], body.mode)
         return {"mode": body.mode}
+
+    # --- IOL (decisión 135): cada cuenta conecta la suya, solo lectura ---
+    def iol_publico(account_id):
+        with db.connect() as c:
+            return cuentas.publico(c, account_id)
+
+    @app.get("/api/iol")
+    def iol_state(session: Annotated[tuple[str, str], Depends(scoped_user)]):
+        return iol_publico(session[0])
+
+    @app.post("/api/iol/connect")
+    def iol_connect(body: IolAccess, session: Annotated[tuple[str, str], Depends(scoped_user)]):
+        try:
+            cuentas.conectar(db, session[0], body.user.get_secret_value().strip(), body.password.get_secret_value(), datetime.now(ZONE))
+        except IolError as e:
+            raise HTTPException(400 if e.codigo == "CREDENCIALES" else 502, str(e)) from None
+        except (OSError, ValueError):
+            raise HTTPException(500, "No se pudo guardar la clave cifrada en esta PC.") from None
+        return iol_publico(session[0])
+
+    @app.post("/api/iol/sync")
+    def iol_sync(session: Annotated[tuple[str, str], Depends(scoped_user)]):
+        error = cuentas.sincronizar(db, session[0], datetime.now(ZONE))
+        if error:
+            raise HTTPException(502, str(error))
+        return iol_publico(session[0])
+
+    @app.post("/api/iol/disconnect")
+    def iol_disconnect(session: Annotated[tuple[str, str], Depends(scoped_user)]):
+        cuentas.desconectar(db, session[0])
+        return iol_publico(session[0])
+
+    @app.post("/api/iol/options")
+    def iol_options(body: IolOptions, session: Annotated[tuple[str, str], Depends(scoped_user)]):
+        try:
+            cuentas.configurar(db, session[0], body.strategy, body.paused)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+        except LookupError:
+            raise HTTPException(409, "Conectá primero tu cuenta de IOL.") from None
+        return iol_publico(session[0])
+
+    @app.get("/api/iol/review")
+    def iol_review(session: Annotated[tuple[str, str], Depends(scoped_user)]):
+        with db.connect() as c:
+            run = jornada.rueda(c, session[0])
+            dia = jornada.ultimo_dia(c, run)
+            return {"day": dia, "live": repaso.en_vivo(c, run, dia) if dia else None, "comparison": repaso.leer(c, dia) if dia else None}
+
+    @app.get("/api/iol/export")
+    def iol_export(session: Annotated[tuple[str, str], Depends(scoped_user)]):
+        with db.connect() as c:
+            run = jornada.rueda(c, session[0])
+            dia = jornada.ultimo_dia(c, run)
+            datos = repaso.archivo(c, session[0], run, dia) if dia else None
+        if not datos:
+            raise HTTPException(404, "Todavía no hay una jornada para descargar.")
+        return JSONResponse(datos, headers={"Content-Disposition": f'attachment; filename="broker-jornada-{dia}.json"'})
 
     @app.post("/api/simulation/start")
     def start_simulation(

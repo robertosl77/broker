@@ -30,6 +30,27 @@ Elegir una empresa y un corte histórico. Conservar la propuesta original y repr
 
 Registrar por estrategia su versión, precio objetivo, plazo, fundamentos y posibles abstenciones. Solo después revelar el recorrido posterior y comparar si alcanzó el objetivo dentro del plazo, cuándo y a qué distancia quedó del extremo observado. Separar las simulaciones de las ejecuciones reales. Alcanzar un precio no demuestra que una orden se hubiera ejecutado.
 
+## Plan por etapas (decisión 136)
+
+Hay tres motores, cuatro estrategias, noticias sí o no y muchos parámetros: probar todo junto no dice qué mejoró. En cada etapa se cambia **una sola cosa** y el resto queda fijo. Se trabaja con los precios reales de IOL y sin enviar órdenes (decisión 135).
+
+| Etapa | Qué se prueba | Qué queda fijo | Qué se mira | Cuándo se pasa a la siguiente |
+|---|---|---|---|---|
+| 0. Datos | Conexión con IOL, precios, historia y sincronización | Todo | Cortes completos, barras faltantes, acciones iguales a las de IOL | Una rueda entera sin huecos |
+| 1. Proyección (nivel 2) | El motor: la IA elegida contra el mecánico | Estrategia | Error de precio contra «no cambia» y dirección | El titular elige el motor con esos números |
+| 2. Estrategia | Murphy, Aziz, Connors, Roberto IA | Motor | Compras, ventas y resultado neto; dos cuentas en paralelo si hace falta | El titular elige la estrategia |
+| 3. Decisión (nivel 3) | Si compró y vendió a tiempo | Motor y estrategia | Momento de compra y venta; qué frenó cada operación | Las esperas y los vetos tienen explicación |
+| 4. Noticias (I-069) | Con y sin grafo | Todo lo anterior | Diferencia en error y dirección, mismos cortes | Se sabe si aportan |
+| 5. Órdenes reales | — | — | — | Solo con autorización expresa del titular |
+
+Cuántas ruedas necesita cada etapa está sin definir: un día bueno o malo no alcanza para decidir. Se resuelve mirando las primeras.
+
+**Rutina del día.** Antes de las 10:30, Broker abierto y en modo Real. En horario, cada corte se puede mirar en el gráfico. Si no se puede, al cierre: tabla de calibración y «Descargar jornada» para revisarla con Claude. Cada revisión deja anotado acá qué se observó y qué única cosa se cambia para la rueda siguiente.
+
+### Bitácora de revisiones
+
+Sin revisiones todavía. No anotar saldos, tenencias ni operaciones propias.
+
 ## Pendientes e historial
 
 2026-12-19 · Primera síntesis de la conversación y del protocolo ADI. [I-004](../ideas.md#registro-de-ideas) queda abierta para definir métricas y criterios de validación.

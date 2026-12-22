@@ -1,4 +1,4 @@
-BROKER V1 | Windows 11 | Datos de demostración
+BROKER V1 | Windows 11
 
 ARRANQUE DIARIO
 1. Hacé doble clic en scripts\iniciar.bat.
@@ -59,6 +59,15 @@ Para compararlo con Claude y Ollama en los mismos cortes (unos 10 minutos):
     scripts\comparar_con_ollama.bat [MODELO]
 O a mano:
     .venv\Scripts\python.exe -m scripts.medir_interprete --interpretes python,ollama --modelo granite4.2:8b --dias 1 --horas 11:30,14:00
+
+PRECIOS REALES DE IOL, SIN ENVIAR ÓRDENES (decisión 135)
+En Parámetros > Mi cuenta de IOL cargá tu usuario y tu clave de IOL y pasá a
+«Real». Cada cuenta de Broker conecta la suya. Broker solo consulta: nunca
+envía órdenes. Tiene que estar abierto de 10:30 a 16:30 (los precios de cada
+minuto no se recuperan después) y la PC no tiene que suspenderse.
+La clave queda cifrada en la base; la llave es el archivo .broker-secrets.key
+(o la variable BROKER_SECRETS_KEY): no lo copies ni lo compartas.
+Guía: docs\manuales\iol.md
 
 VER UNA JORNADA CORTE POR CORTE (decisión 123)
 Simula la jornada completa con el motor mecánico y abre un reporte con la

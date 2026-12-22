@@ -671,8 +671,14 @@ body {
 #bkr .agenda-label { font-size: 12px; font-weight: 650; }
 #bkr .agenda-step small { font-size: 10px; }
 #bkr .agenda-detail { padding: 8px 5px 0; font-size: 12px; }
-#bkr .real-unavailable { display: grid; gap: 14px; max-width: 640px; margin: 18px auto; }
-#bkr .real-unavailable button { justify-self: start; }
+#bkr .real-status { display:flex; align-items:center; gap:10px; padding:8px 14px; margin-top:10px; min-height:46px; }
+#bkr .real-tables { display:grid; gap:12px; margin-top:12px; }
+#bkr .table-scroll { overflow-x:auto; }
+#bkr .table-scroll table { min-width:620px; }
+#bkr .iol-card { display:grid; gap:10px; padding:12px 14px 14px; }
+#bkr .iol-form { display:flex; flex-wrap:wrap; gap:10px; align-items:end; }
+#bkr .iol-form label { display:grid; gap:4px; font-size:13px; }
+#bkr .iol-form > button { min-width:8.5rem; }
 
 /* Una sola franja de trabajo; detalles bajo demanda. */
 #bkr .session-toolbar { margin: 0 0 12px; padding: 5px 8px; }

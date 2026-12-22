@@ -20,3 +20,4 @@ Actualizá el manual en la misma rama que modifica la función.
 - [Nivel 4 · Barrido del corte y panel de la simulación](nivel4.md)
 - [Reporte de la jornada corte por corte (decisión 123)](ver_jornada.md)
 - [Varias semanas seguidas (decisión 130)](ver_semanas.md)
+- [IOL: precios reales, sincronización y repaso de cierre (decisiones 135 y 136)](iol.md)

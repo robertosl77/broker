@@ -36,6 +36,8 @@ def pasos_del_corte(assets, carteras):
     pasos = []
     for lado, intencion in (("VENTA", "VENTA"), ("COMPRA", "COMPRA")):
         for a in assets:
+            if a.get("stale"):
+                continue  # decisión 135: IOL no dio su precio en este corte; no se decide con uno viejo
             cartera = carteras[a["symbol"]]
             pendientes = [o for o in cartera.get("ordenes_pendientes") or [] if o["lado"] == lado]
             pasos += [(intencion, a, o) for o in pendientes]
@@ -57,6 +59,8 @@ def vigilar_stops(c, account_id, stamp, assets, strategy, config, mode, run_id):
     assets = [{**a, "prices": a["prices"][:barra + 1], "volume": a["volume"][:barra + 1]} for a in assets]
     simulado.procesar(c, account_id, run_id, previo, {a["symbol"]: (a["prices"], a["volume"]) for a in assets}, config)
     for a in assets:
+        if barra in (a.get("missing") or ()):
+            continue
         cartera = simulado.cartera(c, run_id, a["symbol"], config, mercado_abierto(previo))
         ventas = [o for o in cartera["ordenes_pendientes"] if o["lado"] == "VENTA" and o["tipo"] == "PROGRAMADA" and o["lote"]]
         if not cartera["lotes"] and not ventas:

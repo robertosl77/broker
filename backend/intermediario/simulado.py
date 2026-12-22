@@ -19,7 +19,7 @@ import sqlalchemy as sa
 
 from .. import central_log as log
 from ..simulation_inputs import indice_barra
-from ..store import sim_fills, sim_lots, sim_orders, sim_replacements
+from ..store import sim_fills, sim_lots, sim_orders, sim_replacements, sim_runs
 
 PENDIENTES = ("PENDIENTE", "PARCIAL")
 
@@ -130,7 +130,9 @@ def enviar(c, account_id, run_id, orden, config):
 
 
 def _evento(c, account_id, order, stamp, kind, result, reason, detail):
-    log.record(c, account_id, day=stamp[:10], mode="simulacion", level="T", component="intermediario_simulado",
+    # con precios de IOL (decisión 135) la orden también es simulada: el modo dice de dónde salen los precios
+    origen = c.scalar(sa.select(sim_runs.c.source).where(sim_runs.c.id == order["run_id"]))
+    log.record(c, account_id, day=stamp[:10], mode="real" if origen == "iol" else "simulacion", level="T", component="intermediario_simulado",
                cut=f"{stamp[:10]}T{stamp[11:16]}:00-03:00", symbol=order["symbol"], kind=kind, result=result,
                reason=reason, origin_id=order["decision_id"], detail=detail)
 
@@ -139,6 +141,8 @@ def procesar(c, account_id, run_id, stamp, asset_prices, config):
     """Ejecuta lo que el mercado permitió desde el último corte. asset_prices: {symbol: (precios, volúmenes)}."""
     hasta = indice_barra(stamp)
     for order in pendientes(c, run_id):
+        if order["symbol"] not in asset_prices:
+            continue  # sin datos de esa empresa en este corte (decisión 135)
         precios, volumenes = asset_prices[order["symbol"]]
         restante = order["qty"] - order["filled_qty"]
         for i in range(order["processed_index"] + 1, min(hasta, len(precios) - 1) + 1):

@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 
 import sqlalchemy as sa
 
+from .iol import jornada
 from .news import run_due, startup_authorized
 from .nivel2.proyector import PRECALCULADAS
 from .simulation import active_run, advance, corte_pendiente, precalcular
@@ -115,6 +116,7 @@ def latir_siempre(db, cada=15):
 def run():
     db = connect()
     latir_siempre(db)
+    jornada.mirar_mercado(db)  # decisión 135: precios de IOL cada minuto, si alguna cuenta está conectada
     pool = ThreadPoolExecutor(max_workers=4)
     jobs = {}
     while True:
@@ -125,6 +127,12 @@ def run():
                 ).all()
             now = datetime.now(ZONE)
             for account_id in ids:
+                try:  # primero los precios reales: no esperan a la simulación
+                    corte = jornada.avanzar(db, account_id, datetime.now(ZONE))
+                    if corte:
+                        print(f"IOL: corte {corte[11:]} analizado con precios reales. No se envió ninguna orden.", flush=True)
+                except Exception as exc:  # noqa: BLE001 - la simulación y las otras cuentas siguen
+                    logger.error("Corte con precios de IOL interrumpido (%s)", type(exc).__name__)
                 try:
                     with db.connect() as c:
                         gate = startup_authorized(c, account_id, now)

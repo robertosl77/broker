@@ -84,7 +84,16 @@ type Cut = {
   cutSummary?: CutSummary;
   source?: string;
   initial?: number;
+  strategy?: string;
+  holdings?: Holding[];
 };
+// Decisión 135: lo que la cuenta tiene de verdad en IOL y qué haría Broker con eso (nunca lo opera)
+type Holding = IolPosition & {cost: number; price: number | null; opinion: {estado: string; accion: string | null; motivo: string | null; limite: number | null; cantidad: number | null} | null};
+type IolPosition = {symbol: string; name: string; kind: string; qty: number; state: string; detail?: string; lots: {id: string; cantidad: number; costo: number; abierto: string; origen: string}[]};
+type IolState = {connected: boolean; strategy: string; general: string; strategies: {id: string; nombre: string | null; autor: string | null}[]; paused: boolean; status: string; detail: string; syncedAt: number | null; positions: IolPosition[]};
+type RealState = {connected: boolean; paused: boolean; runId: string | null; stamps: string[]; strategy: string; phase: "idle" | "running" | "ok" | "warning" | "error"; text: string};
+type Medida = {estrategia: string; cortes?: number; compras: number; ventas: number; realizado: number; abierto: number; total: number; del_dia: number; comisiones: number; proyecciones: number; error_pct: number | null; error_sin_cambio_pct: number | null; direccion_pct: number | null; calidad_compra: number | null; calidad_venta: number | null};
+type Review = {day: string | null; live: Medida | null; comparison: {dia: string; ruedas: string[]; estrategias: Medida[]; faltantes: Record<string, number>} | null};
 // Estado de una orden: el simulador informa el estado exacto; el escenario escrito a mano solo la hora de ejecución.
 const hasTarget = (o: Order): o is Order & {target:number} => o.target !== null && o.target !== undefined;
 const isPending = (o: Order) => (o.state ? o.state === "PENDIENTE" || o.state === "PARCIAL" : !o.fill);
@@ -139,6 +148,7 @@ type Status = {
   mode:"simulation"|"real";
   realEpoch:number;
   realAgenda:AgendaStep[];
+  real:RealState;
   news:NewsState;
   simulation: {runId: string; virtualEpoch: number; speed?: number; curve?: number; stopped?: boolean} | null;
   agenda: AgendaStep[];
@@ -184,6 +194,10 @@ async function api<T>(path: string, body?: object, context?: string): Promise<T>
   });
   if (!r.ok) {
     // Solo estas rutas devuelven mensajes de diagnóstico controlados del servidor.
+    if (path.startsWith("iol/")) {
+      const data = await r.json().catch(() => null);
+      throw Error(typeof data?.detail === "string" ? data.detail : "No se pudo completar. Volvé a intentar.");
+    }
     if (path === "news/models" || path === "news/connections") {
       const data = await r.json().catch(() => null);
       if (typeof data?.detail === "string") throw Error(data.detail);
@@ -897,7 +911,7 @@ function Panel({ data, status, loaded }: { data: Cut; status: Status; loaded: st
           <div className="stats panel">
             {[
               [
-                "Saldo disponible",
+                data.holdings ? "Saldo simulado" : "Saldo disponible",
                 money(data.available),
                 "Inicio " + money(data.initial ?? 10000000),
               ],
@@ -1053,7 +1067,7 @@ function Panel({ data, status, loaded }: { data: Cut; status: Status; loaded: st
               </p>
             ))
           ) : (
-            <p>Sin incidencias simuladas.</p>
+            <p>Sin incidencias.</p>
           )}
         </div>
       )}
@@ -1163,7 +1177,7 @@ function Agenda({ steps, real }: {steps: AgendaStep[]; real:boolean}) {
   const [selected, select] = useState<string>();
   const current = steps.find(s => s.key === selected);
   return <section className="day-agenda" aria-label="Línea de tiempo de la jornada">
-    <div className="agenda-title"><h3>Línea de tiempo de la jornada</h3><span className="sub">{real ? "Horarios de referencia · IOL pendiente" : "Rueda ficticia · Noticias reales"}</span></div>
+    <div className="agenda-title"><h3>Línea de tiempo de la jornada</h3><span className="sub">{real ? "Precios de IOL · Órdenes solo simuladas" : "Rueda ficticia · Noticias reales"}</span></div>
     <ol className="agenda-track">{steps.map((step, index) => <li key={step.key} className={step.status === "ok" && steps[index + 1]?.status === "ok" ? "linked-complete" : ""}>
       <button type="button" className={"agenda-step " + step.status} aria-expanded={selected === step.key}
         aria-label={step.label + " · " + ({ok:"Completado",warning:"Con incidencias",error:"Error",pending:"Pendiente",running:"En curso"}[step.status])}
@@ -1483,7 +1497,7 @@ function SettingGroup({title, hint, items: all, context, onSaved, open, owner=fa
     : <ul className="card-grid">{items.map(i=><SettingRow key={i.key} item={i} admin={true} context={context} onSaved={onSaved}/>)}</ul>}
   </details>;
 }
-function SettingsPanel({context, refresh, focusAI=false}: {context:string; refresh:()=>Promise<void>; focusAI?:boolean}) {
+function SettingsPanel({context, refresh, focusAI=false, focusIol=false}: {context:string; refresh:()=>Promise<void>; focusAI?:boolean; focusIol?:boolean}) {
   const [data, setData] = useState<{items:SettingItem[];admin:boolean}>();
   const [error, setError] = useState("");
   const [strategy, setStrategy] = useState<StrategyState>();
@@ -1501,7 +1515,8 @@ function SettingsPanel({context, refresh, focusAI=false}: {context:string; refre
     return rest.length ? [...out, {title:"Otros", hint:"Parámetros sin tema asignado", match:()=>true, items:rest}] : out;
   };
   return <div className="settings-panel" aria-label="Parámetros de funcionamiento">
-    <details className="accordion owner" open={!focusAI}>
+    <IolCard context={context} refresh={refresh} open={focusIol}/>
+    <details className="accordion owner" open={!focusAI&&!focusIol}>
       <summary>
         <span className="accordion-title"><b>Estrategia y plazo</b><small>Con las reglas de qué autor opera Broker y para qué plazo</small></span>
         <span className="accordion-badges"><span className="pill">{inUse?.autor || strategy.active.id}</span></span>
@@ -1741,6 +1756,84 @@ function NewsPanel({status, refresh, openSettings}: {status:Status; refresh:()=>
   </section>;
 }
 
+// La rueda que se está mirando: la simulada o la de precios reales
+const vista = (s: Status): Status => s.mode === "real" ? {...s, stamps: s.real.stamps, simulation: s.real.runId ? {runId: s.real.runId, virtualEpoch: s.realEpoch} : null} : s;
+const PHASE_DOT = {idle:"", running:"working", ok:"connected", warning:"incident", error:"error"};
+const quien = (id: string) => ({murphy:"Murphy", aziz:"Aziz", connors:"Connors", roberto_ia:"Roberto IA"} as Record<string,string>)[id] || id;
+// decisión 135: cada cuenta de Broker conecta su propia cuenta de IOL, solo para consultar
+function IolCard({context, refresh, open}: {context:string; refresh:()=>Promise<void>; open:boolean}) {
+  const [data, setData] = useState<IolState>();
+  const [user, setUser] = useState(""), [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(""), [error, setError] = useState("");
+  useEffect(()=>{ api<IolState>("iol", undefined, context).then(setData).catch(()=>setError("No se pudo leer la conexión.")); },[context]);
+  async function run(what:string, path:string, body:object) {
+    setBusy(what); setError("");
+    try { setData(await api<IolState>("iol/"+path, body, context)); setUser(""); setPassword(""); await refresh(); }
+    catch (e) { setError((e as Error).message); }
+    finally { setBusy(""); }
+  }
+  const bad = data?.connected && !["ok","sin_probar"].includes(data.status);
+  return <details className="accordion owner" open={open}>
+    <summary>
+      <span className="accordion-title"><b>Mi cuenta de IOL</b><small>Precios reales y lo que tenés comprado. Broker solo consulta: nunca envía órdenes</small></span>
+      <span className="accordion-badges"><span className={"pill "+(bad?"bad":data?.connected?"ok":"")}>{!data?"…":bad?"Con problemas":data.connected?"Conectada":"Sin conectar"}</span></span>
+    </summary>
+    <div className="iol-card">
+      {!data ? <Spinner label="Consultando…"/> : <>
+        <form className="iol-form" onSubmit={e=>{e.preventDefault(); void run("connect","connect",{user,password});}}>
+          <label>Usuario de IOL <input autoComplete="off" value={user} onChange={e=>setUser(e.target.value)} required maxLength={200} placeholder={data.connected?"Guardado":""}/></label>
+          <label>Clave de IOL <input type="password" autoComplete="new-password" value={password} onChange={e=>setPassword(e.target.value)} required maxLength={200} placeholder={data.connected?"Guardada":""}/></label>
+          <button type="submit" className="btn-primary" disabled={!!busy||!user||!password}>{busy==="connect"?<Spinner label="Probando…"/>:data.connected?"Cambiar":"Conectar"}</button>
+        </form>
+        {data.connected && <div className="iol-form">
+          <label title="Rige solo para tu cuenta y solo con precios reales, desde el próximo corte">Estrategia <select value={data.strategy} disabled={!!busy} onChange={e=>void run("strategy","options",{strategy:e.target.value})}>
+            <option value="">La general ({quien(data.general)})</option>
+            {data.strategies.map(x=><option key={x.id} value={x.id}>{quien(x.id)}</option>)}
+          </select></label>
+          <button type="button" disabled={!!busy} onClick={()=>void run("sync","sync",{})}>{busy==="sync"?<Spinner label="Consultando…"/>:"Probar ahora"}</button>
+          <button type="button" disabled={!!busy} onClick={()=>void run("disconnect","disconnect",{})}>Desconectar</button>
+        </div>}
+        <small className={error||bad?"warning":""} role="status">{error || (bad ? data.detail : data.connected ? (data.syncedAt ? "Última consulta: "+artDate(data.syncedAt*1000)+" ART." : "Conectada.") : "Se guardan cifrados en esta PC y no se muestran más.")}</small>
+      </>}
+    </div>
+  </details>;
+}
+function Holdings({items}: {items: Holding[]}) {
+  return <section className="panel pad">
+    <h3>Lo que tenés en IOL</h3>
+    {!items.length ? <p className="sub">Sin acciones ni CEDEARs en pesos. Si comprás a mano, aparece en el corte siguiente.</p> :
+    <div className="table-scroll"><table className="mini-table"><thead><tr><th>Empresa</th><th>Cantidad</th><th>Costo</th><th>Vale ahora</th><th>Qué haría Broker</th></tr></thead>
+      <tbody>{items.map(h=>{
+        const value = h.price === null ? null : h.price * h.qty;
+        const sell = h.opinion?.accion === "VENDER";
+        return <tr key={h.symbol}><td><b>{h.symbol}</b><small className="sub"> {h.lots.length>1 ? h.lots.length+" lotes" : ""}</small></td><td>{h.qty}</td><td>{h.lots.length?money(h.cost):"—"}</td>
+          <td className={value===null||!h.lots.length?"":value>=h.cost?"pos":"neg"}>{value===null?"—":money(value)}</td>
+          <td title={h.opinion?.motivo || undefined}>{h.state!=="OK" ? <span className="warn" title={h.detail}>No coincide con tus operaciones: Broker no opina</span>
+            : !h.opinion ? <span className="sub">{h.price===null?"Broker no sigue esta empresa":"Sin opinión en este corte"}</span>
+            : sell ? <b>Vendería {h.opinion.cantidad}{h.opinion.limite?" a "+money(h.opinion.limite):""}</b> : "Esperaría"}</td></tr>;})}</tbody></table></div>}
+  </section>;
+}
+function Closing({context, stamp, done}: {context:string; stamp:string; done:boolean}) {
+  const [data, setData] = useState<Review>();
+  useEffect(()=>{ api<Review>("iol/review", undefined, context).then(setData).catch(()=>undefined); },[context, stamp, done]);
+  async function download() {
+    const r = await fetch("/api/iol/export", {headers:{"X-Broker-Account":context}});
+    if (!r.ok) return;
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(await r.blob()); link.download = "broker-jornada-"+(data?.day||"")+".json"; link.click();
+    URL.revokeObjectURL(link.href);
+  }
+  const c = data?.comparison, num = (n:number|null, tail="") => n===null ? "—" : n.toLocaleString("es-AR",{maximumFractionDigits:2})+tail;
+  const rows: [string, Medida][] = [...(data?.live ? [["En vivo · "+quien(data.live.estrategia), data.live] as [string, Medida]] : []), ...(c?.estrategias||[]).map(x=>[quien(x.estrategia), x] as [string, Medida])];
+  return <section className="panel pad">
+    <div className="row"><h3>Calibración{data?.day ? " del "+weekDay(data.day) : ""}</h3>{data?.live && <button type="button" className="end" title="Precios del día y decisiones de Broker, para revisarlos con Claude. No lleva tu saldo, tus acciones ni tus datos" onClick={()=>void download()}>Descargar jornada</button>}</div>
+    {!rows.length ? <p className="sub">Aparece con el primer corte del día.</p> :
+    <div className="table-scroll"><table className="mini-table"><thead><tr><th>Estrategia</th><th>Compras / ventas</th><th title="Ganado o perdido en el día con órdenes simuladas, ya con comisiones; lo no vendido, al último precio">Resultado del día</th>{c && <th title={"Sumando las últimas ruedas guardadas ("+c.ruedas.length+"), con las acciones pasando de un día al otro"}>Acumulado</th>}<th title="Cuánto se equivocó en el precio de la hora siguiente. Entre paréntesis, lo que se habría equivocado quien dijera «no cambia»: Broker tiene que ser menor">Error de precio</th><th title="De cada 100 veces, cuántas acertó si subía o bajaba">Dirección</th><th title="100 es comprar en el mínimo del día o vender en el máximo; 0, lo contrario">Momento compra / venta</th></tr></thead>
+      <tbody>{rows.map(([name,m])=><tr key={name}><td>{name}</td><td>{m.compras} / {m.ventas}</td><td className={m.del_dia<0?"neg":m.del_dia>0?"pos":""}>{money(m.del_dia)}</td>{c && <td>{money(m.total)}</td>}<td>{num(m.error_pct," %")}{m.error_sin_cambio_pct!==null&&<small className="sub"> ({num(m.error_sin_cambio_pct," %")})</small>}</td><td>{num(m.direccion_pct," %")}</td><td>{num(m.calidad_compra===null?null:Math.round(m.calidad_compra))} / {num(m.calidad_venta===null?null:Math.round(m.calidad_venta))}</td></tr>)}</tbody></table></div>}
+    <small className="sub">{c ? "Todas las estrategias se recorrieron con los mismos precios y con el motor mecánico."+(Object.keys(c.faltantes).length?" Faltaron precios en algunos momentos del día.":"") : "La comparación entre estrategias se hace sola después de las 16:35."}</small>
+  </section>;
+}
+
 function App() {
   const [status, setStatus] = useState<Status>(),
     [stamp, setStamp] = useState(""),
@@ -1752,6 +1845,7 @@ function App() {
   const mode = status?.mode ?? "simulation";
   const [expanded, setExpanded] = useState<"clock"|"agenda"|"news"|"settings"|null>(null);
   const [focusAI, setFocusAI] = useState(false);
+  const [focusIol, setFocusIol] = useState(false);
   const [startTime, setStartTime] = useState("10:00");
   const [repeatCurve, setRepeatCurve] = useState(false);  // decisión 126: por defecto, cada rueda nueva trae otra curva
   const [speed, setSpeed] = useState(1);  // decisión 122: velocidad del reloj de la rueda nueva
@@ -1787,15 +1881,16 @@ function App() {
     try {
       const s = await api<Status>("status");
       if (token !== generation.current) return;
-      const run = s.simulation?.runId || "";
+      const shown = vista(s);
+      const run = shown.simulation?.runId || "";
       const changed = context.current !== s.accountContext || runContext.current !== run;
       const previousLatest = latest.current;
-      latest.current = s.stamps[0] || "";
+      latest.current = shown.stamps[0] || "";
       runContext.current = run;
       context.current = s.accountContext;
       if (changed) { save(undefined); setLoadedStamp(""); setPendingPause(undefined); }
       setStatus(s);
-      setStamp(s.stamps[0] || "");
+      setStamp(shown.stamps[0] || "");
       msg("");
     } catch (e) {
       if (token === generation.current) {
@@ -1828,9 +1923,10 @@ function App() {
   useEffect(() => {
     if (!stamp || !status) return;
     let live = true;
-    api<Cut>("cut?stamp=" + encodeURIComponent(stamp) + "&runId=" + encodeURIComponent(status.simulation?.runId || ""), undefined, status.accountContext)
+    const runId = vista(status).simulation?.runId || "";
+    api<Cut>("cut?stamp=" + encodeURIComponent(stamp) + "&runId=" + encodeURIComponent(runId), undefined, status.accountContext)
       .then((x) => {
-        if (live && context.current === status.accountContext && runContext.current === (status.simulation?.runId || "")) { save(x); setLoadedStamp(stamp); }
+        if (live && context.current === status.accountContext && runContext.current === runId) { save(x); setLoadedStamp(stamp); }
       })
       .catch(() => {
         if (live) {
@@ -1841,7 +1937,7 @@ function App() {
     return () => {
       live = false;
     };
-  }, [stamp, status?.accountContext, status?.simulation?.runId]);
+  }, [stamp, status?.accountContext, status && vista(status).simulation?.runId]);
   async function changeMode(next:"simulation"|"real") {
     if (!status || busy || next===mode) return;
     lock(true);
@@ -1853,6 +1949,13 @@ function App() {
       await refresh();
       msg("No se pudo cambiar el modo. Volvé a intentar.");
     } finally { lock(false); }
+  }
+  async function pauseReal() {
+    if (!status || busy) return;
+    lock(true);
+    try { await api("iol/options", {paused: !status.real.paused}, status.accountContext); await refresh(); }
+    catch (e) { msg((e as Error).message); }
+    finally { lock(false); }
   }
   async function startSimulation(e: React.FormEvent) {
     e.preventDefault();
@@ -1924,7 +2027,7 @@ function App() {
               <button type="button" aria-pressed={mode === "simulation"} disabled={busy} onClick={()=>void changeMode("simulation")}>Simulación</button>
               <button type="button" aria-pressed={mode === "real"} disabled={busy} onClick={()=>void changeMode("real")}>Real</button>
             </div>
-            <span className="demo" title={status.email}>{mode === "simulation" ? "Datos ficticios" : "Sin conexión a IOL"}</span>
+            <span className="demo" title={status.email}>{mode === "simulation" ? "Datos ficticios" : "Sin envío de órdenes"}</span>
             <span className="user-chip end" title={status.news.canManage ? "Dueño de la aplicación" : "Usuario"}>
               <span className="user-avatar" aria-hidden="true">{(status.email || "?").slice(0,1).toUpperCase()}</span>
               <span className="user-mail">{status.email}</span>
@@ -1948,7 +2051,7 @@ function App() {
                 </button>}
                 {mode === "simulation" && <PendingCut status={status}/>}
                 {(()=>{const ind=agendaIndicator(agendaSteps, status, mode==="real"); return <button aria-expanded={expanded==="agenda"} title={ind.text} onClick={()=>setExpanded(expanded==="agenda"?null:"agenda")}>Línea de tiempo <span className={"state-dot "+ind.cls} role="img" aria-label={ind.text}/> ⌄</button>;})()}
-                <button aria-expanded={expanded==="settings"} onClick={()=>{setFocusAI(false);setExpanded(expanded==="settings"?null:"settings");}}>Parámetros ⌄</button>
+                <button aria-expanded={expanded==="settings"} onClick={()=>{setFocusAI(false);setFocusIol(false);setExpanded(expanded==="settings"?null:"settings");}}>Parámetros ⌄</button>
                 <button aria-expanded={expanded==="news"} onClick={()=>setExpanded(expanded==="news"?null:"news")}>Grafo de noticias <span className={"state-dot "+newsIndicator(status.news).cls} title={newsIndicator(status.news).text} role="img" aria-label={newsIndicator(status.news).text}/> ⌄</button>
               </div>
               {expanded==="clock" && mode==="simulation" && <form className="toolbar-content clock-controls" onSubmit={startSimulation}>
@@ -1960,23 +2063,31 @@ function App() {
                 <small>{busy?"Creando la rueda.":(status.simulation?"Reemplaza la rueda actual y sigue "+(status.paused?"en pausa":"en marcha")+". ":"")+"Reloj: "+velocidad(speed)+(status.simulation&&(status.simulation.speed||1)!==speed?" (la rueda actual: "+velocidad(status.simulation.speed||1)+")":"")+(status.simulation?" · Curva actual: "+(status.simulation.curve||"la del día"):"")+" · Hora de Argentina"}</small>
               </form>}
               {expanded==="agenda" && <div className="toolbar-content"><Agenda key={mode} steps={mode==="real"?status.realAgenda:status.agenda} real={mode==="real"}/></div>}
-              {expanded==="settings" && <div className="toolbar-content"><SettingsPanel key={status.accountContext+(focusAI?":ia":"")} context={status.accountContext} refresh={refresh} focusAI={focusAI}/></div>}
-              {expanded==="news" && <div className="toolbar-content"><NewsPanel key={status.accountContext} status={status} refresh={refresh} openSettings={()=>{setFocusAI(true);setExpanded("settings");}}/></div>}
+              {expanded==="settings" && <div className="toolbar-content"><SettingsPanel key={status.accountContext+(focusAI?":ia":focusIol?":iol":"")} context={status.accountContext} refresh={refresh} focusAI={focusAI} focusIol={focusIol}/></div>}
+              {expanded==="news" && <div className="toolbar-content"><NewsPanel key={status.accountContext} status={status} refresh={refresh} openSettings={()=>{setFocusIol(false);setFocusAI(true);setExpanded("settings");}}/></div>}
             </div>
-            {mode === "real" ? <section className="panel pad real-unavailable">
-              <h2>Modo real</h2>
-              <p>La integración con IOL todavía no está disponible. No se muestran precios simulados ni se envían órdenes reales desde este modo.</p>
-              {status.simulation && <p className="sub">El reloj y el estado de la simulación continúan en segundo plano.</p>}
-            </section> : <>
+            {mode === "real" && <div className="real-status panel" role="status">
+              <span className={"state-dot "+PHASE_DOT[status.real.phase]} aria-hidden="true"/>
+              <span>{status.real.text}</span>
+              {status.real.connected && <span className="pill">{quien(status.real.strategy)}</span>}
+              {status.real.connected
+                ? <button type="button" className="end" disabled={busy} title="La pausa detiene los análisis con precios reales de tu cuenta. Los precios se siguen guardando" onClick={()=>void pauseReal()}>{status.real.paused?"Reanudar":"Pausar"}</button>
+                : <button type="button" className="end btn-primary" onClick={()=>{setFocusAI(false);setFocusIol(true);setExpanded("settings");}}>Conectar mi cuenta</button>}
+            </div>}
+            {(mode === "simulation" || status.real.stamps.length>0) && <>
             {data?.iaAlert && <div role="alert" className={"ia-alert "+data.iaAlert.kind}><b>{data.iaAlert.kind==="cuota"?"Sin cuota de Gemini":"Corte interrumpido"}</b> {data.iaAlert.text}</div>}
             <div className="row" style={{ margin: "10px 0" }}>
               <h2>Resumen de la jornada</h2>
               {loadedStamp && <span className="end sub" role="status">Actualizado al corte del {weekDay(loadedStamp.slice(0, 10))}, {loadedStamp.slice(11)} <IconLegend/></span>}
             </div>
-            {data && <Panel key={status.accountContext + (status.simulation?.runId || "preview")} data={data} status={status} loaded={loadedStamp} />}
+            {data && <Panel key={status.accountContext + (vista(status).simulation?.runId || "preview")} data={data} status={vista(status)} loaded={loadedStamp} />}
+            {data && mode === "real" && <div className="real-tables">
+              <Closing context={status.accountContext} stamp={loadedStamp} done={status.realAgenda.some(x=>x.key==="calibration"&&x.status==="ok")}/>
+              <Holdings items={data.holdings || []}/>
+            </div>}
             <div className="foot">
-              Importes en ARS · Escenarios independientes · Sin conexión a IOL ·
-              La pausa corresponde a tu cuenta
+              {mode === "real" ? "Importes en ARS · Precios de IOL · Compras y ventas simuladas: Broker no envía órdenes a IOL"
+                : "Importes en ARS · Escenarios independientes · Sin conexión a IOL · La pausa corresponde a tu cuenta"}
             </div>
             </>}
           </div>

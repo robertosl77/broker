@@ -504,7 +504,7 @@ def test_indicator_historical_complete_incremental_pending_or_running(setup):
     with db.connect() as c:
         v = news.public_state(c, account, next_at)
         assert v["activity"] == {"status":"running", "detail":"Obteniendo noticias incrementales en segundo plano."}
-        assert news.real_agenda(c, account, next_at, view=v)[0]["status"] == "running"
+        assert news.news_step(c, account, next_at, view=v)["status"] == "running"
     # Una tarea abandonada no se considera una consulta viva, incluso si otro
     # proceso tiene el bloqueo central.
     with db.begin() as c:

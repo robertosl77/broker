@@ -26,7 +26,7 @@ from .news_queue import (
     sync_universe,
 )
 from .news_providers import PROVIDERS, NewsError, request_model
-from .simulation import PHASES, ZONE, active_run, clock_label, primer_dia, virtual_now
+from .simulation import ZONE, active_run, primer_dia, virtual_now
 from .store import (
     accounts,
     account_settings,
@@ -1376,26 +1376,6 @@ def news_step(c, account, now, run=None, view=None):
         "next": (datetime.fromtimestamp(next_at / 1000, ZONE).strftime("%d/%m %H:%M") +
                  (" sim." if schedule["clock"] == "simulation" else " ART")) if next_at else None,
     }
-
-
-def real_agenda(c, account, now, view=None):
-    steps = []
-    for key, label, planned in PHASES:
-        if key == "news":
-            steps.append(news_step(c, account, now, view=view))
-            continue
-        steps.append(
-            {
-                "key": key,
-                "label": label,
-                "planned": clock_label(planned),
-                "actual": None,
-                "status": "pending",
-                "detail": "IOL y calendario de mercado real pendientes de integración.",
-                "next": None,
-            }
-        )
-    return steps
 
 
 def graph_quality(graph):

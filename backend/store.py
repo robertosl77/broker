@@ -70,6 +70,8 @@ sim_runs = sa.Table(
     sa.Column("first_day", sa.String(10)),
     sa.Column("started_at", sa.BigInteger),
     sa.Column("paused_at", sa.BigInteger),
+    # decisión 135: de dónde salen los precios. «simulado»: curva inventada; «iol»: precios reales con órdenes simuladas
+    sa.Column("source", sa.String(12), nullable=False, server_default="simulado"),
 )
 sim_active = sa.Table(
     "broker_sim_active",
@@ -94,6 +96,51 @@ sim_events = sa.Table(
     sa.Column("actual", sa.String(5), nullable=False),
     sa.Column("status", sa.String(12), nullable=False),
     sa.Column("detail", sa.String(255), nullable=False),
+)
+
+
+# Conexión de cada cuenta con SU cuenta de IOL (decisión 135). Usuario y clave cifrados; solo lectura.
+iol_accounts = sa.Table(
+    "broker_iol_accounts",
+    meta,
+    sa.Column("account_id", sa.ForeignKey(accounts.c.id), primary_key=True),
+    sa.Column("secret", sa.Text, nullable=False),
+    sa.Column("strategy_id", sa.String(64)),  # estrategia de la observación de esta cuenta; vacío: la general
+    sa.Column("paused", sa.Boolean, nullable=False),
+    sa.Column("run_id", sa.ForeignKey(sim_runs.c.id)),  # la rueda con precios reales en curso
+    sa.Column("status", sa.String(16), nullable=False),  # ok, sin_probar o el código del error
+    sa.Column("detail", sa.String(255), nullable=False),
+    sa.Column("synced_at", sa.BigInteger),
+    sa.Column("portfolio", sa.JSON().with_variant(JSONB, "postgresql")),  # tenencias de IOL conciliadas en lotes
+    sa.Column("revision", sa.Integer, nullable=False),  # cambia con la conexión: descarta sesiones viejas
+)
+# Precios de IOL. Son del mercado, no de una cuenta: una sola copia sirve a todas. Importes en centavos.
+market_ticks = sa.Table(
+    "broker_market_ticks",
+    meta,
+    sa.Column("symbol", sa.String(16), primary_key=True),
+    sa.Column("day", sa.String(10), primary_key=True),
+    sa.Column("second", sa.Integer, primary_key=True),  # segundos desde las 00:00 ART
+    sa.Column("price", sa.Integer, nullable=False),
+    sa.Column("volume", sa.BigInteger, nullable=False),  # acumulado del día
+    sa.Column("open_price", sa.Integer),
+)
+market_daily = sa.Table(
+    "broker_market_daily",
+    meta,
+    sa.Column("symbol", sa.String(16), primary_key=True),
+    sa.Column("day", sa.String(10), primary_key=True),
+    sa.Column("close", sa.Integer, nullable=False),
+    sa.Column("volume", sa.BigInteger, nullable=False),
+    sa.Column("fetched", sa.String(10), nullable=False),  # día en que se pidió a IOL
+)
+# Comparación de cierre: una jornada real recorrida por cada estrategia (calibración)
+market_reviews = sa.Table(
+    "broker_market_reviews",
+    meta,
+    sa.Column("day", sa.String(10), primary_key=True),
+    sa.Column("created_at", sa.BigInteger, nullable=False),
+    sa.Column("data", sa.JSON().with_variant(JSONB, "postgresql"), nullable=False),
 )
 
 
@@ -165,7 +212,8 @@ def initialize(db):
                                      ("broker_strategy_terms", "horizon", "VARCHAR(16) NOT NULL DEFAULT 'INTRADIA'")):
             if columna not in {col["name"] for col in sa.inspect(c).get_columns(tabla)}:
                 c.execute(sa.text(f"ALTER TABLE {tabla} ADD COLUMN {columna} {tipo}"))
-        for columna, tipo in (("first_day", "VARCHAR(10)"), ("started_at", "BIGINT"), ("paused_at", "BIGINT")):  # decisión 131
+        for columna, tipo in (("first_day", "VARCHAR(10)"), ("started_at", "BIGINT"), ("paused_at", "BIGINT"),  # decisión 131
+                              ("source", "VARCHAR(12) NOT NULL DEFAULT 'simulado'")):  # decisión 135
             if columna not in columnas:
                 c.execute(sa.text(f"ALTER TABLE broker_sim_runs ADD COLUMN {columna} {tipo}"))
         insert = sqlite_insert if c.dialect.name == "sqlite" else pg_insert
