@@ -124,7 +124,7 @@ const VELOCIDADES: [number, string][] = [[1, "x1 · tiempo real"], [60, "1 s = 1
 const shortDay = (day: string) => day.slice(8, 10) + "/" + day.slice(5, 7);
 const weekDay = (day: string) => ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"][new Date(day + "T12:00:00Z").getUTCDay()] + " " + shortDay(day);
 const velocidad = (n: number) => (VELOCIDADES.find(([f]) => f === n)?.[1] ?? "x" + n);
-const ETIQUETA_OPCION: Record<string, string> = {mecanico: "mecánico"};  // decisión 120
+const ETIQUETA_OPCION: Record<string, string> = {mecanico: "mecánico", ollama: "Ollama", ollama_express: "Ollama express", gemini: "Gemini"};  // decisiones 120 y 155
 
 function decisionLabel(d: Decision) {
   if (d.estado === "INTERRUMPIDA") return { glyph: "!", tone: "neg", text: "Corte interrumpido" };
@@ -667,7 +667,7 @@ function Chart({
             <g className="projection">
               <polyline points={projPts.map((p) => x(p.i) + "," + y(p.precio)).join(" ")} />
               <circle cx={x(projPts[0].i)} cy={y(projPts[0].precio)} r={2.5} />
-              <title>{"Nivel 2 (" + (proj!.interprete === "mecanico" ? "mecánico" : proj!.interprete || "s/d") + ")" + (proj!.autor ? " según " + quien(proj!.autor) : "") + ", corte " + proj!.stamp + ": recorrido previsto.\n" + projectionText(proj) + (proj!.motivos.length ? "\n· " + proj!.motivos.join("\n· ") : "")}</title>
+              <title>{"Nivel 2 (" + (ETIQUETA_OPCION[proj!.interprete || ""] ?? (proj!.interprete || "s/d")) + ")" + (proj!.autor ? " según " + quien(proj!.autor) : "") + ", corte " + proj!.stamp + ": recorrido previsto.\n" + projectionText(proj) + (proj!.motivos.length ? "\n· " + proj!.motivos.join("\n· ") : "")}</title>
             </g>
           )}
           {levelsOn && ([["soporte", sr.support], ["resistencia", sr.resistance]] as const).map(([name, l]) => l && (
@@ -1592,7 +1592,7 @@ const SETTING_GROUPS: {title:string; hint:string; match:(k:string)=>boolean}[] =
 // decisión 93: en el grupo de IA solo se ve la configuración del motor elegido (Ollama o Gemini)
 function aiVisible(items:SettingItem[]) {
   const motors = items.filter(i=>i.key==="nivel2.interprete"||i.key==="nivel3.proponente").map(i=>String(i.value));
-  const ollama = motors.includes("ollama"), gemini = motors.includes("gemini");
+  const ollama = motors.includes("ollama") || motors.includes("ollama_express"), gemini = motors.includes("gemini");
   const levels = (m:string) => ["nivel 2","nivel 3"].filter((_,k)=>motors[k]===m).join(" y ");
   return {motors, ollama, gemini, levels, shown: items.filter(i=>!i.key.startsWith("ollama.") || ollama)};
 }
@@ -1610,7 +1610,7 @@ function SettingGroup({title, hint, items: all, context, onSaved, open, owner=fa
     </summary>
     {ai ? <>
       <ul className="card-grid">{items.filter(i=>!i.key.startsWith("ollama.")).map(i=><SettingRow key={i.key} item={i} admin={true} context={context} onSaved={onSaved}/>)}</ul>
-      {ai.ollama && <div className="engine-box"><b>Ollama · {ai.levels("ollama")}</b><span>Modelo local en esta PC o en la VM.</span></div>}
+      {ai.ollama && <div className="engine-box"><b>{["ollama", "ollama_express"].filter(m=>ai.motors.includes(m)).map(m=>ETIQUETA_OPCION[m] + " · " + ai.levels(m)).join(" — ")}</b><span>Modelo local en esta PC o en la VM.</span></div>}
       {ai.ollama && <ul className="card-grid">{items.filter(i=>i.key.startsWith("ollama.")).map(i=><SettingRow key={i.key} item={i} admin={true} context={context} onSaved={onSaved}/>)}</ul>}
       {connection && <div className="engine-box"><b>Conexión de IA · noticias{ai.gemini?" y Gemini en "+ai.levels("gemini"):""}</b><span>Clave y modelo del dueño. La cuota es por proyecto de Google y la comparten todos sus usos.</span></div>}
       {connection && <div className="engine-connection"><ConnectionsManager context={context} refresh={connection}/></div>}

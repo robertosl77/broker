@@ -802,3 +802,11 @@ La [auditoría](fichas/revision_grafo_noticias_v1.md) delega a desarrollo ventan
 154. **La curva usa el ancho del gráfico** (titular, 22/12/2026: «el grafico perdio espacio»). Con el gráfico fijo hasta las 18:00 (153 b) quedaba media pantalla vacía. Criterio del asistente:
     (a) Lo que falta de la rueda ocupa una franja fija a la derecha, 22 % del ancho, que se achica cerca del cierre. La proyección se acomoda ahí hasta donde termina, con esa hora escrita abajo; esas horas tienen su propia escala. La curva no se mueve al cambiar de corte o de autor.
     (b) Si las letras de los cortes no entran en una fila, van en dos. En un teléfono, cuando tampoco entran, quedan como puntos de color.
+
+155. **Ollama express es una opción más de los niveles 2 y 3** (titular, 22/12/2026: «como motor debemos tener ollama full (o simplemente ollama) y ollama express (junto con gemini y mecanico)»). Issue #55. El motor elegido no cambia solo. Lo que sigue es criterio del asistente:
+    (a) Usa el mismo modelo local que Ollama, con una consulta corta por empresa que sirve para la compra y la venta. Medido en la PC del titular con 45 casos simulados: 13 s por empresa contra 153 s, y menos error en el mínimo y el máximo.
+    (b) Falta medir con Ollama los dos ajustes posteriores a esa comparación (vendía sin haber llegado al máximo y proyectaba demasiadas bajas) y falta medir con precios reales.
+    (c) El modelo da un solo recorrido. El mínimo y el máximo son los de todo el recorrido, contando el precio del corte, así que siempre se ven los dos (153).
+    (d) No lee noticias por ahora: leer el grafo de una empresa tarda más que todo su análisis (I-068).
+    (e) Un punto fuera de la rueda se descarta y se anota; si no queda ninguno, o la respuesta no tiene motivo, orden de horas o escala de precios válidos, el corte se interrumpe (I-040). Si no cita ninguna técnica conocida, se anota y sigue.
+    (f) Los demás autores siguen con el motor mecánico (153 f): no suman consultas a Ollama.

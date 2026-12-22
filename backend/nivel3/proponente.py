@@ -2,6 +2,7 @@
 
 - `mecanico`: Python con las reglas de la estrategia, sin IA (proponente_python.py).
 - `ollama`: el modelo local interpreta la proyección del nivel 2, la cartera y la estrategia (decisión 85, #55).
+- `ollama_express`: lo mismo con consulta y respuesta cortas (decisión 155). `gemini`: la misma consulta en la nube.
 
 Ninguno inventa proyecciones ni objetivos: solo actúan con lo que entregó el nivel 2. Ninguno calcula dinero
 ni autoriza: Python controla, ajusta o veta después (controles.py).
@@ -160,11 +161,15 @@ def _consulta_revision(entrada):
     return consulta
 
 
-def _sistema(estrategia):
+def _reglas(estrategia):
     n3 = (estrategia or {}).get("nivel_3") or {}
     reglas = [r.get("descripcion") for r in (n3.get("reglas") or []) + (n3.get("gestion_posiciones") or []) if r.get("descripcion")]
     reglas += [i for i in n3.get("instrucciones_ollama") or [] if i]
-    return SISTEMA + ("\nReglas de la estrategia vigente:\n" + "\n".join("- " + r for r in reglas) if reglas else "")
+    return "\nReglas de la estrategia vigente:\n" + "\n".join("- " + r for r in reglas) if reglas else ""
+
+
+def _sistema(estrategia):
+    return SISTEMA + _reglas(estrategia)
 
 
 def validar(salida, entrada):
@@ -262,4 +267,13 @@ def python(entrada):
 
 
 PROPONENTES["mecanico"] = (python, "1")
-MOTORES_IA = ("ollama", "gemini")  # los que tardan: se precalculan fuera de la transacción
+
+
+def express(entrada):
+    """Decisión 155: Ollama con la consulta y la respuesta cortas (express.py)."""
+    from . import express as corto
+    return corto.proponer(entrada)
+
+
+PROPONENTES["ollama_express"] = (express, "1")
+MOTORES_IA = ("ollama", "ollama_express", "gemini")  # los que tardan: se precalculan fuera de la transacción

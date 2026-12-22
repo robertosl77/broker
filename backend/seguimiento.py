@@ -1,7 +1,7 @@
 """Seguimiento de las proyecciones del nivel 2 (decisión 121, pedido del titular 21/12/2026).
 
 En cada corte se guarda, por empresa, el recorrido que previó el nivel 2 para la HORA SIGUIENTE (cualquier motor:
-mecánico, Ollama o Gemini), con los motivos que dio. A medida que pasan las barras se compara con lo que hizo el
+mecánico, Ollama, Ollama express o Gemini), con los motivos que dio. A medida que pasan las barras se compara con lo que hizo el
 precio: error medio y si acertó la dirección. Se ve en el gráfico de la empresa (línea punteada desde el corte) y
 en el recuadro del corte; el resumen por empresa sirve para calibrar.
 
@@ -75,6 +75,11 @@ def proyeccion(simbolo, autor, corte, stamp, compra, venta, interprete="mecanico
     minimo = min(de_compra, key=lambda p: p["precio"], default=None)
     despues = [p for p in de_compra if minimo and _minutos(p["hora"]) > _minutos(minimo["hora"])]
     maximo = max(despues or de_venta, key=lambda p: p["precio"], default=None)
+    if interprete == "ollama_express" and de_compra:
+        # decisión 155: da un solo recorrido, que también puede subir primero o solo bajar. El mínimo y el máximo son los de todo
+        # el recorrido, contando el precio del corte, así que siempre están los dos
+        todos = [p for p in compra["recorrido"] if isinstance(p.get("precio"), (int, float))]
+        minimo, maximo = min(todos, key=lambda p: p["precio"]), max(todos, key=lambda p: p["precio"])
     falta = compra.get("falta") if minimo is None or maximo is None else None
     if maximo is None and minimo is None:
         falta = falta or venta.get("falta")
