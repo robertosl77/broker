@@ -5,7 +5,8 @@ mecánico, Ollama o Gemini), con los motivos que dio. A medida que pasan las bar
 precio: error medio y si acertó la dirección. Se ve en el gráfico de la empresa (línea punteada desde el corte) y
 en el recuadro del corte; el resumen por empresa sirve para calibrar.
 
-Qué recorrido se toma: el de la intención COMPRA si trae al menos un punto después del corte (es el más completo:
+La proyección es una por empresa y corte, igual con cualquier estrategia (decisión 141, `general`). Con IA es la que devolvió en
+el corte; ahí, qué recorrido se toma: el de la intención COMPRA si trae al menos un punto después del corte (es el más completo:
 mínimo y salida), si no el de VENTA. Entre dos puntos del recorrido el precio se interpola en línea recta; después
 del último, se mantiene."""
 
@@ -70,18 +71,15 @@ def del_corte(decisiones, stamp):
     return list(por_simbolo.values())
 
 
-FUENTES = {"Murphy": "los soportes y resistencias de Murphy", "movimiento": "lo que la acción se viene moviendo"}
-
-
-def de_referencia(salida, simbolo, intencion, corte, stamp, fuente):
-    """Proyección de `fuente` para un corte en que la estrategia no dejó un recorrido (decisiones 139 y 140)."""
+def general(salida, simbolo, intencion, corte, stamp, referencia=False):
+    """La proyección que no depende de la estrategia (decisión 141), o None si `salida` no trae un recorrido. `referencia`: completa
+    un corte en que la IA no dejó el suyo; se ve, pero no cuenta para medirla."""
     e = next((x for x in salida.get("escenarios") or [] if x.get("principal")), None)
     puntos = tramo(e["recorrido_temporal"], corte) if e else []
     if len(puntos) < 2:
         return None
     return {"stamp": stamp[11:16], "symbol": simbolo, "intencion": intencion, "interprete": "mecanico", "direccion": e["direccion"],
-            "puntos": puntos, "referencia": fuente, "evaluacion": None,
-            "motivos": [f"La estrategia no dejó un recorrido en este corte: la línea usa {FUENTES[fuente]} y no interviene en la decisión.", *e["fundamentos"]]}
+            "puntos": puntos, "general": True, "referencia": referencia, "evaluacion": None, "motivos": e["fundamentos"]}
 
 
 def _indice(hora):

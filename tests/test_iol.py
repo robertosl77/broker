@@ -252,18 +252,28 @@ def test_iol_caido_omite_el_corte_y_lo_registra_una_vez(base, iol):
     assert jornada_hasta(iol, base, "10:52:05", desde="10:46:05") == [f"{DIA} 10:50"]
 
 
-def test_connors_no_preve_un_recorrido_y_se_dibuja_la_referencia(base, iol):
-    """Decisión 139: la línea aparece igual en cada corte, sin cambiar la decisión ni contar para medir a Connors."""
-    strategies.activate(base, "acc1", "connors", lambda *_: True, "CORTO")
-    cuentas.conectar(base, "acc1", "usuario", CLAVE, art("10:00:00"))
-    jornada_hasta(iol, base, "11:55:05")
-    with base.connect() as c:
-        vista = c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.stamp == f"{DIA} 11:50"))
-    lineas = vista["dayProjections"]
-    assert {p["stamp"] for p in lineas if p["symbol"] == "GGAL"} == {"10:30", "10:40", "10:50", "11:00", "11:10", "11:20", "11:30", "11:40", "11:50"}
-    assert all(p["referencia"] == "Murphy" and len(p["puntos"]) == 13 for p in lineas) and vista["projectionSummary"]
-    assert all(d["recorrido"] is None or len(d["recorrido"]) == 1 for d in vista["dayDecisions"])
-    assert repaso.medir(vista, DIA)["proyecciones"] == 0
+def test_la_proyeccion_es_la_misma_con_cualquier_estrategia(iol, tmp_path, monkeypatch):
+    """Decisión 141: la línea es lo que devolvió el nivel 2; la estrategia decide después qué hacer con ella."""
+    monkeypatch.setattr(settings, "values", lambda c, account_id=None, _v=settings.values: {
+        **_v(c, account_id), "nivel2.interprete": "mecanico", "nivel3.proponente": "mecanico"})
+    lineas, decisiones = {}, {}
+    for ident, plazo in (("murphy", "INTRADIA"), ("aziz", "INTRADIA"), ("connors", "CORTO")):
+        cuentas._clientes.clear()
+        otra = sa.create_engine(f"sqlite:///{tmp_path}/{ident}.db")
+        store.initialize(otra)
+        with otra.begin() as c:
+            c.execute(accounts.insert().values(id="acc1", google_sub="a", email="a@example.test"))
+            c.execute(state.insert().values(account_id="acc1", paused=True, revision=0))
+        if ident != "murphy":
+            strategies.activate(otra, "acc1", ident, lambda *_: True, plazo)
+        cuentas.conectar(otra, "acc1", "usuario", CLAVE, art("10:00:00"))
+        jornada_hasta(iol, otra, "11:55:05")
+        with otra.connect() as c:
+            vista = c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.stamp == f"{DIA} 11:50"))
+        lineas[ident], decisiones[ident] = vista["dayProjections"], [d["motivo"] for d in vista["dayDecisions"]]
+        assert repaso.medir(vista, DIA)["proyecciones"] == 3 * len(ASSETS)  # las que ya cumplieron la hora: 10:30, 10:40 y 10:50
+    assert lineas["murphy"] == lineas["aziz"] == lineas["connors"] and len(lineas["aziz"]) == 9 * len(ASSETS)
+    assert decisiones["murphy"] != decisiones["aziz"] != decisiones["connors"]
 
 
 def test_cada_corte_tiene_proyeccion_aunque_no_haya_niveles(base, iol, monkeypatch):
@@ -283,7 +293,6 @@ def test_cada_corte_tiene_proyeccion_aunque_no_haya_niveles(base, iol, monkeypat
     with base.connect() as c:
         vista = c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.stamp == f"{DIA} 10:50"))
     assert len({(p["stamp"], p["symbol"]) for p in vista["dayProjections"]}) == 3 * len(ASSETS)
-    assert all(p["referencia"] for p in vista["dayProjections"])
     assert not [d for d in vista["dayDecisions"] if d["accion"] == "COMPRAR"]  # la línea no decide
 
 

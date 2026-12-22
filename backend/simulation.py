@@ -263,30 +263,33 @@ def store_cut(c, run, now, data=None, estrategia=None):
 
 
 def _proyecciones(decisiones, stamp, data, config):
-    """Las del corte y, para cada empresa que quedó sin recorrido, una de referencia (decisiones 139 y 140): con los soportes y
-    resistencias de Murphy o, si el precio no tiene ninguno cerca, con lo que se viene moviendo. Pasa con Connors, que no prevé
-    recorridos, en el corte de apertura, que no decide, y cuando no hay un nivel que mirar. Solo se dibuja: se calcula después de
-    decidir. Si el motor falló no se reemplaza su respuesta."""
+    """La proyección del nivel 2 de cada empresa en este corte: una sola, igual con cualquier estrategia (decisión 141).
+
+    Con el motor mecánico se arma con las técnicas generales (tendencia, soportes, resistencias y medias) y, si no hay ningún
+    nivel que mirar, con lo que la acción se viene moviendo. Con Ollama o Gemini es la que devolvió la IA en el corte: pedirle otra
+    duplicaría las consultas; si no dejó un recorrido se completa con la mecánica, como referencia. Se calcula después de decidir
+    y no interviene en la decisión. Si el motor falló no se reemplaza su respuesta."""
     from .nivel2 import proyector
     from .simulation_inputs import ZONA, datos_nivel1, mercado_abierto
-    propias = seguimiento.del_corte(decisiones, stamp)
+    con_ia = config.get("nivel2.interprete") in MOTORES_IA
+    propias = seguimiento.del_corte(decisiones, stamp) if con_ia else []
     hechas = {p["symbol"] for p in propias} | {d["symbol"] for d in decisiones if d["estado"] == "INTERRUMPIDA"}
     faltan = [a for a in data["assets"] if a["symbol"] not in hechas and not a.get("stale") and a["prices"]]
     if not faltan or not mercado_abierto(stamp):
         return propias
-    murphy = strategies.load("murphy")
+    murphy = strategies.load("murphy")  # declara las técnicas generales; la estrategia en uso no participa
     configuracion = murphy["configuracion"]
     movimiento = {**murphy, "configuracion": {**configuracion, "parametros": {**configuracion["parametros"], "objetivo_por_volatilidad": True}}}
-    opciones = (("Murphy", murphy, "COMPRA"), ("Murphy", murphy, "VENTA"), ("movimiento", movimiento, "COMPRA"))
+    opciones = ((murphy, "COMPRA"), (murphy, "VENTA"), (movimiento, "COMPRA"))
     corte = f"{stamp[:10]}T{stamp[11:]}:00{ZONA}"
     for a in faltan:
-        for nombre, estrategia, intencion in opciones:
+        for estrategia, intencion in opciones:
             salida, error, _ = proyector.calcular({"intencion": intencion, "horizonte": "INTRADIA", "corte": corte, "estrategia": estrategia,
                                                    "instrumento": {"simbolo": a["symbol"], "moneda": "ARS"}, "datos": datos_nivel1(a, stamp)},
                                                   config, "mecanico")
-            referencia = None if error else seguimiento.de_referencia(salida, a["symbol"], intencion, corte, stamp, nombre)
-            if referencia:
-                propias.append(referencia)
+            proyeccion = None if error else seguimiento.general(salida, a["symbol"], intencion, corte, stamp, referencia=con_ia)
+            if proyeccion:
+                propias.append(proyeccion)
                 break
     return propias
 

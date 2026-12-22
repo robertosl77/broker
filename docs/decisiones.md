@@ -713,3 +713,10 @@ La [auditoría](fichas/revision_grafo_noticias_v1.md) delega a desarrollo ventan
     (b) También tienen línea de referencia el corte de apertura (10:30), que no decide, y las empresas sin un soporte o una resistencia que mirar. Si tampoco hay niveles de Murphy, usa lo que la acción se viene moviendo («Proy. movimiento»). Si el motor falla no se reemplaza: se ve el aviso.
     (c) El detalle del corte muestra el valor previsto y su hora.
     Las líneas de referencia no intervienen en la decisión ni cuentan en la calibración.
+
+141. **La proyección es del nivel 2 y es la misma con cualquier estrategia** (titular, 22/12/2026: «la proyeccion se deberia armar con nivel 2 no tiene que ver con la estrategia, es entender que devolvio nivel 2»). Reemplaza la 139 (c) y los rótulos «Proy. Murphy» y «Proy. movimiento» de la 140 (b); cambia para la proyección lo que decían I-037 («cada estrategia genera sus propios escenarios») e I-039:
+    (a) Por empresa y corte hay una sola proyección. Con el motor mecánico se arma con las técnicas generales: tendencia, soportes, resistencias y medias; sin niveles cerca, con lo que la acción se viene moviendo. La elección de esas técnicas es criterio del asistente, a calibrar.
+    (b) Con Ollama o Gemini se muestra lo que devolvió la IA en el corte. Todavía recibe las reglas de la estrategia en uso; separarla exige otra consulta por empresa.
+    (c) El corte muestra «Nivel 2 prevé …» y, aparte, «Precio de la estrategia …», que es con el que decide.
+    (d) La calibración mide una vez la proyección (etapa 1) y, aparte, qué hace cada estrategia (etapa 2).
+    (e) Sin cambios: cada estrategia sigue decidiendo con sus propios precios. Que decidan a partir de la proyección única cambiaría compras y ventas: queda a decisión del titular.

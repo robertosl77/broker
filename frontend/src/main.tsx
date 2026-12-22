@@ -58,7 +58,7 @@ type Decision = {
 };
 type CutSummary = { resultado: string; evaluadas: number; por_tipo: Record<string, number>; ordenes_enviadas: number; omitidos?: string[] };
 // Decisión 121: recorrido que previó el nivel 2 para la hora siguiente, y cómo le fue contra la realidad
-type Projection = {referencia?: string; 
+type Projection = {general?: boolean; 
   stamp: string; symbol: string; intencion: string; interprete?: string | null; direccion?: string | null;
   puntos: {hora: string; precio: number}[]; motivos: string[];
   evaluacion: {evaluados: number; total: number; hasta: string; completa: boolean; error_medio_pct: number; direccion_acertada: boolean | null} | null;
@@ -531,7 +531,7 @@ function Chart({
   // decisión 131: a cuánto se compró lo que viene de otro día y sigue sin vender
   if (!year && showOrders) a.lots.filter((l) => l.price && l.day && day && l.day < day).forEach((l) => tags.push({key: "compra", text: "C" + (l.pair ?? "") + " del " + shortDay(l.day!), short: "C" + (l.pair ?? ""), price: l.price!, from: end,
     title: "Comprada el " + shortDay(l.day!) + " y todavía sin vender"}));
-  if (projPts.length > 1) tags.push({key: "proyeccion", text: "Proy. " + (proj!.referencia || proj!.stamp), short: "Proy.", price: projPts.at(-1)!.precio, from: x(projPts.at(-1)!.i), title: "Proyección del corte de las " + proj!.stamp + (proj!.referencia ? ", de referencia: la estrategia no dejó un recorrido" : "")});
+  if (projPts.length > 1) tags.push({key: "proyeccion", text: "Proy. " + proj!.stamp, short: "Proy.", price: projPts.at(-1)!.precio, from: x(projPts.at(-1)!.i), title: "Proyección del corte de las " + proj!.stamp});
   const tagYs = spread(tags.map((t) => y(inside(t.price))), 15, top - 4, floor);
   return (
     <>
@@ -776,10 +776,11 @@ function CutEvidence({ stamp, symbol, cut, close, projection }: { stamp: string;
         const frenada = d.veto && d.propuesta;
         return <li key={d.intencion + i}>
           <div className="cut-line-head"><b className={"decision-text " + l.tone}>{d.intencion === "VENTA" ? "Venta" : "Compra"} · {l.text}</b>
-            {d.estimado != null ? <span className="chip" title={d.intencion === "VENTA" ? "Máximo que el nivel 2 considera defendible para vender" : "Mínimo que el nivel 2 considera defendible para comprar"}>
+            {projection?.general ? <>
+              <span className="chip" title="Lo que devolvió el nivel 2 para la hora siguiente: es la misma con cualquier estrategia">Nivel 2 prevé <b>{money(projection.puntos.at(-1)!.precio)}</b> a las {projection.puntos.at(-1)!.hora}</span>
+              {d.estimado != null && <span className="chip" title="El precio con el que decide la estrategia en uso">Precio de la estrategia <b>{money(d.estimado)}</b></span>}</>
+              : d.estimado != null ? <span className="chip" title={d.intencion === "VENTA" ? "Máximo que el nivel 2 considera defendible para vender" : "Mínimo que el nivel 2 considera defendible para comprar"}>
               Nivel 2 estima <b>{money(d.estimado)}</b>{when ? " hacia las " + when : ""}{d.direccion ? " · " + d.direccion.toLowerCase() : ""}{d.incertidumbre ? " · incertidumbre " + d.incertidumbre.toLowerCase().split(/[,;(]/)[0].trim() : ""}</span>
-              : projection ? <span className="chip" title="La estrategia no estimó un valor en este corte: es una referencia y no interviene en la decisión">
-                Proyección de referencia <b>{money(projection.puntos.at(-1)!.precio)}</b> a las {projection.puntos.at(-1)!.hora}</span>
               : <span className="chip">Nivel 2 sin valor estimado</span>}</div>
           {frenada && <div className="veto-box">
             <div>Propuesta del nivel 3: {d.propuesta!.accion === "MODIFICAR" ? "cambiar la orden a" : d.propuesta!.accion === "COMPRAR" ? "compra" : "venta"} {(d.propuesta!.modalidad || "").toLowerCase()}{d.propuesta!.precio != null ? " a " + money(d.propuesta!.precio) : ""}.</div>
@@ -1834,7 +1835,7 @@ function Closing({context, stamp, done}: {context:string; stamp:string; done:boo
     {!rows.length ? <p className="sub">Aparece con el primer corte del día.</p> :
     <div className="table-scroll"><table className="mini-table"><thead><tr><th>Estrategia</th><th>Compras / ventas</th><th title="Ganado o perdido en el día con órdenes simuladas, ya con comisiones; lo no vendido, al último precio">Resultado del día</th>{c && <th title={"Sumando las últimas ruedas guardadas ("+c.ruedas.length+"), con las acciones pasando de un día al otro"}>Acumulado</th>}<th title="Cuánto se equivocó en el precio de la hora siguiente. Entre paréntesis, lo que se habría equivocado quien dijera «no cambia»: Broker tiene que ser menor">Error de precio</th><th title="De cada 100 veces, cuántas acertó si subía o bajaba">Dirección</th><th title="100 es comprar en el mínimo del día o vender en el máximo; 0, lo contrario">Momento compra / venta</th></tr></thead>
       <tbody>{rows.map(([name,m])=><tr key={name}><td>{name}</td><td>{m.compras} / {m.ventas}</td><td className={m.del_dia<0?"neg":m.del_dia>0?"pos":""}>{money(m.del_dia)}</td>{c && <td>{money(m.total)}</td>}<td>{num(m.error_pct," %")}{m.error_sin_cambio_pct!==null&&<small className="sub"> ({num(m.error_sin_cambio_pct," %")})</small>}</td><td>{num(m.direccion_pct," %")}</td><td>{num(m.calidad_compra===null?null:Math.round(m.calidad_compra))} / {num(m.calidad_venta===null?null:Math.round(m.calidad_venta))}</td></tr>)}</tbody></table></div>}
-    <small className="sub">{c ? "Todas las estrategias se recorrieron con los mismos precios y con el motor mecánico."+(Object.keys(c.faltantes).length?" Faltaron precios en algunos momentos del día.":"") : "La comparación entre estrategias se hace sola después de las 18:05."}</small>
+    <small className="sub">{c ? "Todas las estrategias se recorrieron con los mismos precios y la misma proyección, con el motor mecánico."+(Object.keys(c.faltantes).length?" Faltaron precios en algunos momentos del día.":"") : "La comparación entre estrategias se hace sola después de las 18:05."}</small>
   </section>;
 }
 
