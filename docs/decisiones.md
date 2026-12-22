@@ -719,4 +719,4 @@ La [auditoría](fichas/revision_grafo_noticias_v1.md) delega a desarrollo ventan
     (b) Con Ollama o Gemini se muestra lo que devolvió la IA en el corte. Todavía recibe las reglas de la estrategia en uso; separarla exige otra consulta por empresa.
     (c) El corte muestra «Nivel 2 prevé …» y, aparte, «Precio de la estrategia …», que es con el que decide.
     (d) La calibración mide una vez la proyección (etapa 1) y, aparte, qué hace cada estrategia (etapa 2).
-    (e) Sin cambios: cada estrategia sigue decidiendo con sus propios precios. Que decidan a partir de la proyección única cambiaría compras y ventas: queda a decisión del titular.
+    (e) Sin cambios: cada estrategia sigue decidiendo con sus propios precios. El titular lo confirmó el 22/12/2026: primero se mide si la proyección acierta.
