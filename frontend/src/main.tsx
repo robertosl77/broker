@@ -380,6 +380,14 @@ function trendLines(v: number[], ventana: number, cantidad: number): {kind: "alc
   return {kind, lines};
 }
 const stampMinutes = (stamp: string) => Number(stamp.slice(11, 13)) * 60 + Number(stamp.slice(14, 16));
+type Tag = {key: string; text: string; short: string; price: number; from: number; plain?: boolean; title?: string};
+/** Separa alturas para que los nombres no se pisen: conserva el orden y no se sale de los bordes. */
+function spread(ys: number[], gap: number, min: number, max: number) {
+  const order = ys.map((_, i) => i).sort((a, b) => ys[a] - ys[b]), out = [...ys];
+  order.forEach((i, k) => { out[i] = Math.max(out[i], k ? out[order[k - 1]] + gap : min); });
+  order.reverse().forEach((i, k) => { out[i] = Math.min(out[i], k ? out[order[k - 1]] - gap : max); });
+  return out;
+}
 function Chart({
   a,
   orders,
@@ -449,11 +457,13 @@ function Chart({
     .map((p, k) => (k === 0 ? {...p, i: Math.min(p.i, v.length - 1)} : p));
   const targets: number[] = projPts.map((p) => p.precio);
   const showVolume = !year && volume;
-  const floor = showVolume ? 176 : 212;
+  // decisión 128: cada cosa en su franja, para que nada se tape: hora del corte, decisiones, precio, volumen y horas;
+  // los nombres de las líneas van en una columna propia, entre el gráfico y la escala de precios
+  const floor = showVolume ? 312 : 372, top = year ? 24 : 66, narrow = w < 560, tagWidth = narrow ? 46 : 142;
   const lo = Math.min(...v, ...targets),
     hi = Math.max(...v, ...targets);
-  const x = (i: number) => 22 + (i * (w - 112)) / Math.max(1, last),
-    y = (n: number) => floor - ((floor - 32) * (n - lo)) / Math.max(1, hi - lo);
+  const x = (i: number) => 22 + (i * (w - 126 - tagWidth)) / Math.max(1, last),
+    y = (n: number) => floor - ((floor - top) * (n - lo)) / Math.max(1, hi - lo);
   // compra debajo y venta arriba del precio: en un mismo corte pueden enviarse las dos y no deben taparse
   // decisión 104: la marca va sobre la curva, en el corte en que se envió; solo se separa si en ese mismo corte
   // hay una compra y una venta (para que no se tapen)
@@ -477,6 +487,25 @@ function Chart({
     now: closes.length >= p ? closes.slice(-p).reduce((t, c) => t + c, 0) / p : null,
     series: a.annual.map((_, i) => (i >= p ? a.annual.slice(i - p, i).reduce((t, c) => t + c, 0) / p : null)),
   }));
+  // Fuera de la escala que se ve, el nombre queda en el borde con una flecha, sin estirar el gráfico.
+  const inside = (n: number) => Math.min(hi, Math.max(lo, n));
+  const arrow = (n: number) => (n > hi ? " ↑" : n < lo ? " ↓" : "");
+  // en pantallas angostas los cortes quedan muy juntos: la decisión se ve como un punto de su color
+  const glyphR = Math.min(7.5, Math.max(2.5, (x(2) - x(0)) * 0.42));
+  const end = x(v.length - 1), tagX = w - 84 - tagWidth;
+  const tags: Tag[] = [];
+  if (levelsOn && sr.resistance) tags.push({key: "resistencia", text: "Resistencia", short: "Resist.", price: sr.resistance.value, from: end});
+  if (levelsOn && sr.support) tags.push({key: "soporte", text: "Soporte", short: "Soporte", price: sr.support.value, from: end});
+  if (patternOn && pat) {
+    tags.push({key: "patron", text: pat.tipo.replace("Hombro-cabeza-hombro", "HCH") + (pat.confirmado ? "" : " (en curso)"), short: "Patrón", price: pat.neck1[1], from: x(pat.neck1[0]), plain: true,
+      title: pat.tipo + (pat.confirmado ? " confirmado" : " formándose: falta que el precio cruce el cuello")});
+    if (pat.confirmado) tags.push({key: "patron", text: pat.alcanzado ? "Obj. alcanzado" : "Objetivo", short: "Objet.", price: pat.objetivo, from: end,
+      title: "Objetivo de " + pat.tipo.toLowerCase() + (pat.alcanzado ? " (ya alcanzado)" : "")});
+  }
+  if (averages) movingAverages.forEach((m, k) => m.now !== null && tags.push({key: "ma" + k, text: "MM" + m.p, short: "MM" + m.p, price: m.now, from: end,
+    title: "Media móvil de " + m.p + " días"}));
+  if (projPts.length > 1) tags.push({key: "proyeccion", text: "Proy. " + proj!.stamp, short: "Proy.", price: projPts.at(-1)!.precio, from: x(projPts.at(-1)!.i), title: "Proyección del corte de las " + proj!.stamp});
+  const tagYs = spread(tags.map((t) => y(inside(t.price))), 15, top - 4, floor);
   return (
     <>
       <div className="row">
@@ -511,7 +540,7 @@ function Chart({
       <div className="chart" ref={ref}>
         <svg
           className="plot"
-          viewBox={"0 0 " + w + " 255"}
+          viewBox={"0 0 " + w + " 404"}
           role="img"
           aria-label={"Precios ficticios en pesos de " + a.name}
         >
@@ -526,7 +555,7 @@ function Chart({
             : [0, 1, 2, 3, 4].map((i) => lo + ((hi - lo) * i) / 4)
           ).map((n) => (
             <g key={n}>
-              <path stroke="var(--edge)" d={"M10 " + y(n) + " H" + (w - 80)} />
+              <path stroke="var(--edge)" d={"M10 " + y(n) + " H" + (tagX - 6)} />
               <text textAnchor="end" x={w - 2} y={y(n) + 4}>
                 {money(n)}
               </text>
@@ -562,16 +591,16 @@ function Chart({
               role="button" tabIndex={0} aria-label={"Corte de las " + c.stamp.slice(11)}
               onClick={() => onCut?.(c.stamp)}
               onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onCut?.(c.stamp); } }}>
-              <rect x={x(c.i) - 6} y={20} width={12} height={floor - 20} fill="transparent" />
-              <line x1={x(c.i)} x2={x(c.i)} y1={26} y2={floor} />
-              {c.stamp === cutStamp && <text x={x(c.i)} y={18} textAnchor="middle">{c.stamp.slice(11)}</text>}
+              <rect x={x(c.i) - 6} y={18} width={12} height={floor - 18} fill="transparent" />
+              <line x1={x(c.i)} x2={x(c.i)} y1={18} y2={floor} />
+              {c.stamp === cutStamp && <text x={x(c.i)} y={12} textAnchor="middle">{c.stamp.slice(11)}</text>}
               {(() => {
                 const ds = decisions.filter((d) => d.stamp === c.stamp.slice(11));
                 if (!ds.length) return null;
                 const g = cutGlyph(ds);
                 return <g className={"decision-glyph " + g.tone}>
-                  <circle cx={x(c.i)} cy={34} r={6} />
-                  <text x={x(c.i)} y={37} textAnchor="middle">{g.glyph}</text>
+                  <circle cx={x(c.i)} cy={30} r={glyphR} />
+                  {glyphR >= 6 && <text x={x(c.i)} y={33.2} textAnchor="middle">{g.glyph}</text>}
                 </g>;
               })()}
               <title>{"Corte " + c.stamp.slice(11) + decisions.filter((d) => d.stamp === c.stamp.slice(11)).map((d) => "\n" + d.intencion.toLowerCase() + ": " + decisionLabel(d).text).join("")}</title>
@@ -581,14 +610,12 @@ function Chart({
             <g className="projection">
               <polyline points={projPts.map((p) => x(p.i) + "," + y(p.precio)).join(" ")} />
               <circle cx={x(projPts[0].i)} cy={y(projPts[0].precio)} r={2.5} />
-              <text x={x(projPts.at(-1)!.i) - 2} y={y(projPts.at(-1)!.precio) - 6} textAnchor="end">Proyección {proj!.stamp}</text>
               <title>{"Nivel 2 (" + (proj!.interprete === "mecanico" ? "mecánico" : proj!.interprete || "s/d") + "), corte " + proj!.stamp + ": recorrido previsto para la hora siguiente.\n" + projectionText(proj) + (proj!.motivos.length ? "\n· " + proj!.motivos.join("\n· ") : "")}</title>
             </g>
           )}
           {levelsOn && ([["soporte", sr.support], ["resistencia", sr.resistance]] as const).map(([name, l]) => l && (
             <g key={name} className={"sr-level " + name}>
               <line x1={x(0)} x2={x(v.length - 1)} y1={y(l.value)} y2={y(l.value)} />
-              <text x={x(0) + 4} y={y(l.value) + (name === "soporte" ? 12 : -5)}>{name === "soporte" ? "Soporte" : "Resistencia"}</text>
               <title>{(name === "soporte" ? "Soporte" : "Resistencia") + " $ " + Math.round(l.value).toLocaleString("es-AR") + " · " + l.touches + " toques"}</title>
             </g>
           ))}
@@ -596,11 +623,8 @@ function Chart({
             <g className="pattern">
               <polyline points={pat.idx.map((i) => x(i) + "," + y(v[i])).join(" ")} />
               <line className="neck" x1={x(pat.neck0[0])} y1={y(pat.neck0[1])} x2={x(pat.neck1[0])} y2={y(pat.neck1[1])} />
-              {pat.confirmado && <>
-                <line className="goal" x1={x(Math.max(0, v.length - 1 - Math.round(v.length / 8)))} x2={x(v.length - 1)} y1={y(pat.objetivo)} y2={y(pat.objetivo)} />
-                <text x={x(Math.max(0, v.length - 1 - Math.round(v.length / 8)))} y={y(pat.objetivo) - 4}>{"Objetivo" + (pat.alcanzado ? " (alcanzado)" : "")}</text>
-              </>}
-              <text x={x(pat.idx[0])} y={y(v[pat.idx[0]]) + (pat.signo === 1 ? -8 : 16)}>{pat.tipo + (pat.confirmado ? "" : " (formándose)")}</text>
+              {pat.confirmado && !arrow(pat.objetivo) &&
+                <line className="goal" x1={x(Math.max(0, v.length - 1 - Math.round(v.length / 8)))} x2={end} y1={y(pat.objetivo)} y2={y(pat.objetivo)} />}
               <title>{pat.tipo + (pat.confirmado ? " confirmado · objetivo $ " + Math.round(pat.objetivo).toLocaleString("es-AR") + (pat.alcanzado ? " (ya alcanzado)" : "") : " formándose: falta que el precio cruce el cuello")}</title>
             </g>
           )}
@@ -615,24 +639,21 @@ function Chart({
           {averages && movingAverages.map((m, k) => year
             ? <polyline key={m.p} className={"ma-line ma" + k} points={points(m.series)} fill="none"><title>{"Media móvil de " + m.p + " días"}</title></polyline>
             : m.now !== null && (() => {
-                // fuera de la escala del día: se marca en el borde con una flecha, sin estirar el gráfico
-                const out = m.now > hi ? "↑" : m.now < lo ? "↓" : "";
-                const yy = y(Math.min(hi, Math.max(lo, m.now)));
-                return <g key={m.p} className={"ma-line ma" + k + (out ? " out" : "")}>
-                  {!out && <line x1={x(0)} x2={x(v.length - 1)} y1={yy} y2={yy} />}
-                  <text x={x(0) + 2 + k * 120} y={out === "↓" ? yy - 4 : out ? yy + 12 : yy - 4}>MM{m.p} {money(m.now)} {out}</text>
-                  <title>{"Media móvil de " + m.p + " días: " + money(m.now) + (out ? " (fuera de la escala del día)" : "")}</title>
+                if (arrow(m.now)) return null;
+                return <g key={m.p} className={"ma-line ma" + k}>
+                  <line x1={x(0)} x2={end} y1={y(m.now)} y2={y(m.now)} />
+                  <title>{"Media móvil de " + m.p + " días: " + money(m.now)}</title>
                 </g>;
               })())}
           {showVolume &&
             a.volume.map((qty, i) => {
-              const height = (32 * qty) / Math.max(1, ...a.volume);
+              const height = (38 * qty) / Math.max(1, ...a.volume);
               return (
                 <rect
                   key={i}
                   x={x(i) - 1}
                   width={Math.max(1, Math.min(7, (x(1) - x(0)) * 0.7))}
-                  y={222 - height}
+                  y={372 - height}
                   height={height}
                   fill={
                     a.prices[i] < a.prices[i - 1] ? "var(--red)" : "var(--teal)"
@@ -655,8 +676,15 @@ function Chart({
               <title>{o.side + (o.pair ? " " + o.pair : "") + " ejecutada " + f.at + " a " + money(f.price) + " · " + f.qty + (f.qty === 1 ? " acción" : " acciones") + (partes > 1 ? " (parte " + (k + 1) + " de " + partes + ")" : "")}</title>
             </g>;
           }))}
+          {tags.map((t, k) => (
+            <g key={t.key + t.text} className={"line-tag " + t.key}>
+              {!narrow && <polyline points={[Math.max(t.from, end) + 4, tagX - 12].map((px) => px + "," + y(inside(t.price))).join(" ") + " " + (tagX - 3) + "," + tagYs[k]} />}
+              <text x={tagX} y={tagYs[k] + 3.5}>{narrow ? t.short : t.text + (t.plain ? "" : " " + money(t.price)) + arrow(t.price)}</text>
+              <title>{(t.title || t.text) + ": " + money(t.price) + (arrow(t.price) ? " (fuera de la escala que se ve)" : "")}</title>
+            </g>
+          ))}
           {ticks.map((i, j) => (
-            <text key={i} x={x(i)} y={246} textAnchor="middle">
+            <text key={i} x={x(i)} y={394} textAnchor="middle">
               {year
                 ? ["−1 año", "−6 m", "Corte"][j]
                 : a.preopen ? "Referencia" : new Date((630 + i * 5) * 60000).toISOString().slice(11, 16)}

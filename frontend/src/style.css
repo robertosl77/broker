@@ -1117,3 +1117,14 @@ body {
 #bkr .cut-line-head .chip { display:inline-block; }  /* texto corrido: no partir en columnas */
 #bkr .ai-add { display:flex; flex-wrap:wrap; align-items:center; gap:12px; }
 #bkr .ai-add button { border:1px solid var(--edge); font-size:12px; }
+/* decisión 128: nombres de las líneas del gráfico, en su columna y con el color de su línea */
+#bkr .line-tag { --t:var(--mut); }
+#bkr .line-tag.soporte { --t:light-dark(#0a7fb0,#6cc8f0); }
+#bkr .line-tag.resistencia { --t:light-dark(#c2307a,#ff8cc6); }
+#bkr .line-tag.patron { --t:light-dark(#3d4a5c,#c9d3e0); }
+#bkr .line-tag.proyeccion { --t:light-dark(#c0268f,#f27ccb); }
+#bkr .line-tag.ma0 { --t:var(--gold); }
+#bkr .line-tag.ma1 { --t:light-dark(#62588d,#a99fd6); }
+#bkr .line-tag text { fill:var(--t); font-size:11px; font-weight:600; }
+#bkr .line-tag polyline { fill:none; stroke:var(--t); stroke-width:1; opacity:.45; }
+#bkr .decision-glyph text { font-size:9px; }

@@ -612,3 +612,8 @@ La [auditoría](fichas/revision_grafo_noticias_v1.md) delega a desarrollo ventan
     (f) Sin desarrollar: Bull Flag y las dos reversiones (necesitan velas con apertura, máximo y mínimo, y la curva trae un solo precio cada 5 minutos); vender en corto; y elegir solo acciones muy movidas ese día (se mide y se informa, no frena la compra).
     (g) Estimado, a calibrar: ancho de la zona (0,4 %), 2 barras de aguante en ABCD, 14 días de movimiento habitual, 20 días de volumen, 90 minutos de apertura, no comprar desde las 16:00 y vender todo desde las 16:10.
     (h) Medición con 30 curvas simuladas al azar: 126 compras, todas vendidas en el día; en promedio +0,11 % antes de comisiones y −0,61 % después. Con curvas al azar no dice si la estrategia sirve; sí muestra que la comisión de ida y vuelta (0,72 %) pesa más que el movimiento habitual. Falta medir con historia real.
+
+128. **Gráfico más alto y sin cosas encimadas** (titular, 21/12/2026: «deberíamos mejorar el gráfico, está todo junto … no hay que sacarle nada, lo que tiene está bien pero solapado»). No se quitó ningún elemento:
+    (a) El gráfico pasa de 255 a 404 de alto y se divide en franjas fijas: hora del corte elegido, decisiones de cada corte, precio, volumen y horas.
+    (b) Los nombres de las líneas (soporte, resistencia, medias, patrón, objetivo y proyección) salen de encima de la curva y van en una columna a la derecha, con su precio y el color de su línea. Si dos quedan a la misma altura se separan solos. La flecha indica que el valor está fuera de la escala que se ve.
+    (c) En el celular los nombres se abrevian y las decisiones se ven como puntos de color; el detalle sigue al tocar el corte.
