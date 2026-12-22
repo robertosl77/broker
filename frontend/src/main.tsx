@@ -96,7 +96,7 @@ const orderState = (o: Order) =>
 const orderKey = (o: Order) => (o.day || "") + o.at + o.side + o.lot + o.symbol;
 // Una decisión del nivel 3 en palabras, con su símbolo y color para el gráfico.
 // decisión 122: velocidades del reloj simulado (factor y cómo se lee)
-const VELOCIDADES: [number, string][] = [[1, "x1 · tiempo real"], [60, "1 s = 1 min"], [300, "1 s = 5 min"], [600, "x10 · 1 s = 10 min"], [3600, "x60 · 1 s = 1 hora"]];
+const VELOCIDADES: [number, string][] = [[1, "x1 · tiempo real"], [60, "1 s = 1 min"], [300, "1 s = 5 min"], [600, "x10 · 1 s = 10 min"], [1800, "x30 · 1 s = 30 min"]];
 // decisión 131: la simulación sigue día tras día; «2026-12-22» se lee «22/12» y, en el reloj, «mar 22/12»
 const shortDay = (day: string) => day.slice(8, 10) + "/" + day.slice(5, 7);
 const weekDay = (day: string) => ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"][new Date(day + "T12:00:00Z").getUTCDay()] + " " + shortDay(day);
@@ -1954,7 +1954,7 @@ function App() {
               {expanded==="clock" && mode==="simulation" && <form className="toolbar-content clock-controls" onSubmit={startSimulation}>
                 <label>Hora inicial <input type="time" required value={startTime} onChange={e=>setStartTime(e.target.value)} disabled={busy}/></label>
                 <input aria-label="Desplazar hora inicial" type="range" min={0} max={1439} step={1} value={Number(startTime.slice(0,2))*60+Number(startTime.slice(3))} disabled={busy} onChange={e=>{const m=Number(e.target.value);setStartTime(String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0"));}}/>
-                <label title="Velocidad del reloj simulado. Con «1 s = 10 min», cada segundo real es un corte de 10 minutos; con «1 s = 1 hora», un día entero dura unos 7 segundos. Al terminar el día sigue con el siguiente. Pensado para el motor mecánico: con IA, si la consulta tarda más que el corte, ese corte se saltea.">Velocidad <select value={speed} onChange={e=>setSpeed(Number(e.target.value))} disabled={busy}>{VELOCIDADES.map(([n,t])=><option key={n} value={n}>{t}</option>)}</select></label>
+                <label title="Velocidad del reloj simulado. Con «1 s = 10 min», cada segundo real es un corte de 10 minutos; con «1 s = 30 min», un día entero dura unos 14 segundos. Al terminar el día sigue con el siguiente. Pensado para el motor mecánico: con IA, si la consulta tarda más que el corte, ese corte se saltea.">Velocidad <select value={speed} onChange={e=>setSpeed(Number(e.target.value))} disabled={busy}>{VELOCIDADES.map(([n,t])=><option key={n} value={n}>{t}</option>)}</select></label>
                 <label title="Sin tildar, cada simulación nueva trae una curva distinta. Tildalo para repetir la misma, por ejemplo después de cambiar un parámetro."><input type="checkbox" checked={repeatCurve && !!status.simulation} onChange={e=>setRepeatCurve(e.target.checked)} disabled={busy || !status.simulation}/> Repetir la misma curva</label>
                 <button type="submit" className="btn-primary" disabled={busy}>{busy ? <Spinner label="Iniciando…"/> : status.simulation?"Nueva simulación":"Iniciar simulación"}</button>
                 <small>{busy?"Creando la rueda.":(status.simulation?"Reemplaza la rueda actual y sigue "+(status.paused?"en pausa":"en marcha")+". ":"")+"Reloj: "+velocidad(speed)+(status.simulation&&(status.simulation.speed||1)!==speed?" (la rueda actual: "+velocidad(status.simulation.speed||1)+")":"")+(status.simulation?" · Curva actual: "+(status.simulation.curve||"la del día"):"")+" · Hora de Argentina"}</small>

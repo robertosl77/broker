@@ -373,7 +373,7 @@ def cortes_omitidos(previo, stamp):
     return [f"{stamp[:10]} {clock_label(m)}" for m in range(OPEN, CLOSE, 10) if desde < m < hasta]
 
 
-VELOCIDADES = (1, 60, 300, 600, 3600)  # tiempo real, 1 s = 1 min, 5 min, 10 min y 1 hora (titular)
+VELOCIDADES = (1, 60, 300, 600, 1800)  # tiempo real, 1 s = 1 min, 5 min, 10 min y 30 min (titular)
 
 
 CURVAS = 9999

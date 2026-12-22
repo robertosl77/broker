@@ -22,7 +22,7 @@ def rueda(db, monkeypatch):
         c.execute(accounts.insert().values(id="acc1", google_sub="acc1", email="a@example.test"))
         c.execute(state.insert().values(account_id="acc1", paused=False, revision=0))
 
-    def iniciar(hora=time(10, 30), speed=3600, curve=30, **k):
+    def iniciar(hora=time(10, 30), speed=1800, curve=30, **k):
         with db.begin() as c:
             return simulation.start(c, "acc1", hora, LUNES, day=LUNES.date(), speed=speed, curve=curve, **k)
     return iniciar
@@ -43,10 +43,10 @@ def hora(run, segundos):
 
 def test_el_reloj_pasa_al_dia_siguiente_y_saltea_el_fin_de_semana(rueda):
     run = rueda(time(10, 0))
-    assert [hora(run, s) for s in (6, 7, 8)] == ["2026-12-21 16:00", "2026-12-22 10:00", "2026-12-22 11:00"]
-    assert hora(run, 7 * 4) == "2026-12-25 10:00" and hora(run, 7 * 5) == "2026-12-28 10:00"  # viernes y lunes
-    assert hora(run, 7 * 5 * 52) == "2027-12-20 10:00"
-    assert hora({**run, "virtual_anchor": int(LUNES.replace(hour=22).timestamp())}, 1) == "2026-12-22 10:50"  # de noche no espera
+    assert [hora(run, s) for s in (12, 14, 16)] == ["2026-12-21 16:00", "2026-12-22 10:00", "2026-12-22 11:00"]
+    assert hora(run, 14 * 4) == "2026-12-25 10:00" and hora(run, 14 * 5) == "2026-12-28 10:00"  # viernes y lunes
+    assert hora(run, 14 * 5 * 52) == "2027-12-20 10:00"
+    assert hora({**run, "virtual_anchor": int(LUNES.replace(hour=22).timestamp())}, 1) == "2026-12-22 10:20"  # de noche no espera
 
 
 def test_los_precios_siguen_a_los_del_dia_anterior():
@@ -70,7 +70,7 @@ def test_los_precios_siguen_a_los_del_dia_anterior():
 
 def test_avanza_varios_dias_sin_saltear_cortes_y_cada_dia_empieza_su_historial(rueda, db):
     rueda()
-    for s in range(1, 22):  # tres ruedas a 1 hora por segundo
+    for s in range(2, 44, 2):  # tres ruedas a 30 minutos por segundo
         tick(db, LUNES + timedelta(seconds=s), "acc1")
     vistos = cortes(db)
     dias = sorted({s[:10] for s in vistos})
@@ -92,7 +92,7 @@ def test_un_lote_comprado_un_dia_sigue_en_cartera_al_otro(rueda, db):
         c.execute(store.sim_orders.insert().values(
             run_id=run["id"], account_id="acc1", symbol="EDN", side="COMPRA", kind="INMEDIATA", qty=1, filled_qty=0, reserved=0,
             state="PENDIENTE", created_stamp="2026-12-21 10:30", created_index=0, processed_index=0))
-    for s in range(1, 12):
+    for s in range(2, 24, 2):
         tick(db, LUNES + timedelta(seconds=s), "acc1")
     with db.connect() as c:
         assert c.scalar(sa.select(sim_lots.c.opened_stamp)).startswith("2026-12-21")
@@ -153,10 +153,10 @@ def test_las_noticias_no_frenan_ni_gastan_en_los_dias_siguientes(rueda, db):
 def test_velocidad_nueva_y_pausa_desde_el_panel(news_setup):  # noqa: F811
     _, _, _, api = news_setup
     estado = api.get("/api/status").json()
-    r = api.post("/api/simulation/start", json={"clock": "10:30", "revision": estado["revision"], "speed": 3600})
+    r = api.post("/api/simulation/start", json={"clock": "10:30", "revision": estado["revision"], "speed": 1800})
     assert r.status_code == 200
     estado = api.get("/api/status").json()
-    assert estado["simulation"]["speed"] == 3600 and estado["simulation"]["stopped"] == estado["paused"]
+    assert estado["simulation"]["speed"] == 1800 and estado["simulation"]["stopped"] == estado["paused"]
     api.post("/api/control", json={"paused": True, "revision": estado["revision"]})
     assert api.get("/api/status").json()["simulation"]["stopped"]
 

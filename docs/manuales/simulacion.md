@@ -42,7 +42,7 @@ Compilación TypeScript/Vite, Ruff y pruebas de backend: reloj 22:04 → 10:00, 
 
 ## Velocidad del reloj (decisión 122)
 1. Abrir «Hora simulada» en la barra de arriba.
-2. Elegir la hora inicial y la **Velocidad**: «x1 · tiempo real», «1 s = 1 min», «1 s = 5 min» o «x10 · 1 s = 10 min» (cada segundo es un corte) o «x60 · 1 s = 1 hora» (unos 7 segundos por día).
+2. Elegir la hora inicial y la **Velocidad**: «x1 · tiempo real», «1 s = 1 min», «1 s = 5 min» o «x10 · 1 s = 10 min» (cada segundo es un corte) o «x30 · 1 s = 30 min» (unos 14 segundos por día).
 3. Tocar «Nueva simulación». El reloj y los cortes avanzan a esa velocidad, sin saltear cortes, y el panel se actualiza cada segundo.
 4. Usarla con el motor «mecánico». Con IA los cortes que se atrasan se omiten.
 Pruebas: `python -m pytest -q tests/test_velocidad.py`.

@@ -129,7 +129,7 @@ class NewsDelete(BaseModel):
 class SimulationStart(BaseModel):
     clock: str = Field(pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
     revision: int = Field(ge=0)
-    speed: Literal[1, 60, 300, 600, 3600] = 1  # decisiones 122 y 131
+    speed: Literal[1, 60, 300, 600, 1800] = 1  # decisiones 122 y 131
     repeatCurve: bool = False  # decisión 126: volver a usar la curva de la rueda actual
 
 
