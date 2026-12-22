@@ -596,3 +596,9 @@ La [auditoría](fichas/revision_grafo_noticias_v1.md) delega a desarrollo ventan
     (b) Debajo del gráfico, la lista de órdenes del día; al tocar una se va a su corte. Sin «Mostrar lo que pasó después» no aparecen las órdenes futuras ni cómo terminan.
     (c) «Compró» se usa solo para compras inmediatas; las programadas dicen «Programó la compra». Solo cambia el reporte. Manual: [Reporte de la jornada](manuales/ver_jornada.md).
     (d) A pedido del titular, `--cada` permite ver la misma jornada con cortes cada 1, 2, 5 o 10 minutos. Es solo del reporte: Broker sigue con cortes de 10.
+
+126. **Una curva nueva en cada simulación** (titular, 21/12/2026: «necesitaría que cada nueva simulación me genere un nuevo gráfico, porque si no, ¿cómo puedo validar yo que esté funcionando?»). Antes la curva dependía solo de la fecha: todas las simulaciones de un día eran iguales.
+    (a) «Nueva simulación» sortea un número de curva (1 a 9999, distinto del anterior), guardado con la rueda (columna `curve` de `broker_sim_runs`; las bases anteriores la reciben con 0 al arrancar). De ese número y la fecha salen los precios del día, el gráfico anual y los volúmenes. Dentro de una rueda la curva no cambia.
+    (b) «Repetir la misma curva» usa la de la rueda actual, para comparar un cambio de parámetro sobre la misma curva. «Hora simulada» muestra el número.
+    (c) Reporte de la jornada: acepta el número de curva. La 0 es la de siempre, la que depende solo de la fecha; los precios puestos a mano del 18/12 quedan solo en ella.
+    (d) La forma del gráfico anual es parecida en todas las curvas (sube hacia hoy): en 15 curvas probadas, 64 de 75 tendencias diarias fueron alcistas, 11 laterales y ninguna bajista.

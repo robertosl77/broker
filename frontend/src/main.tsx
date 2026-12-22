@@ -136,7 +136,7 @@ type Status = {
   realEpoch:number;
   realAgenda:AgendaStep[];
   news:NewsState;
-  simulation: {runId: string; virtualEpoch: number; speed?: number} | null;
+  simulation: {runId: string; virtualEpoch: number; speed?: number; curve?: number} | null;
   agenda: AgendaStep[];
   accountContext: string;
   email: string;
@@ -1677,6 +1677,7 @@ function App() {
   const [expanded, setExpanded] = useState<"clock"|"agenda"|"news"|"strategy"|"settings"|null>(null);
   const [focusAI, setFocusAI] = useState(false);
   const [startTime, setStartTime] = useState("10:00");
+  const [repeatCurve, setRepeatCurve] = useState(false);  // decisión 126: por defecto, cada rueda nueva trae otra curva
   const [speed, setSpeed] = useState(1);  // decisión 122: velocidad del reloj de la rueda nueva
   const latest = useRef("");
   const runContext = useRef("");
@@ -1782,7 +1783,7 @@ function App() {
     if (!status || busy) return;
     lock(true);
     try {
-      await api("simulation/start", {clock:startTime, revision:status.revision, speed}, status.accountContext);
+      await api("simulation/start", {clock:startTime, revision:status.revision, speed, repeatCurve:repeatCurve && !!status.simulation}, status.accountContext);
       await refresh();
     } catch {
       await refresh();
@@ -1879,8 +1880,9 @@ function App() {
                 <label>Hora inicial <input type="time" required value={startTime} onChange={e=>setStartTime(e.target.value)} disabled={busy}/></label>
                 <input aria-label="Desplazar hora inicial" type="range" min={0} max={1439} step={1} value={Number(startTime.slice(0,2))*60+Number(startTime.slice(3))} disabled={busy} onChange={e=>{const m=Number(e.target.value);setStartTime(String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0"));}}/>
                 <label title="Velocidad del reloj simulado. Con «1 s = 10 min», cada segundo real es un corte de 10 minutos y la jornada entera dura 36 segundos. Pensado para el motor mecánico: con IA, si la consulta tarda más que el corte, ese corte se saltea.">Velocidad <select value={speed} onChange={e=>setSpeed(Number(e.target.value))} disabled={busy}>{VELOCIDADES.map(([n,t])=><option key={n} value={n}>{t}</option>)}</select></label>
+                <label title="Sin tildar, cada simulación nueva trae una curva distinta. Tildalo para repetir la misma, por ejemplo después de cambiar un parámetro."><input type="checkbox" checked={repeatCurve && !!status.simulation} onChange={e=>setRepeatCurve(e.target.checked)} disabled={busy || !status.simulation}/> Repetir la misma curva</label>
                 <button type="submit" className="btn-primary" disabled={busy}>{busy ? <Spinner label="Iniciando…"/> : status.simulation?"Nueva simulación":"Iniciar simulación"}</button>
-                <small>{busy?"Creando la rueda.":(status.simulation?"Reemplaza la rueda actual y sigue "+(status.paused?"en pausa":"en marcha")+". ":"")+"Reloj: "+velocidad(speed)+(status.simulation&&(status.simulation.speed||1)!==speed?" (la rueda actual: "+velocidad(status.simulation.speed||1)+")":"")+" · Hora de Argentina"}</small>
+                <small>{busy?"Creando la rueda.":(status.simulation?"Reemplaza la rueda actual y sigue "+(status.paused?"en pausa":"en marcha")+". ":"")+"Reloj: "+velocidad(speed)+(status.simulation&&(status.simulation.speed||1)!==speed?" (la rueda actual: "+velocidad(status.simulation.speed||1)+")":"")+(status.simulation?" · Curva actual: "+(status.simulation.curve||"la del día"):"")+" · Hora de Argentina"}</small>
               </form>}
               {expanded==="agenda" && <div className="toolbar-content"><Agenda key={mode} steps={mode==="real"?status.realAgenda:status.agenda} real={mode==="real"}/></div>}
               {expanded==="settings" && <div className="toolbar-content"><SettingsPanel key={status.accountContext+(focusAI?":ia":"")} context={status.accountContext} refresh={refresh} focusAI={focusAI}/></div>}

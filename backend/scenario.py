@@ -95,8 +95,14 @@ def indicators(prices):
     }
 
 
-def curve(day, symbol, start, count):
-    rng = Random(day + symbol)
+def semilla(day, symbol, curva=0):
+    """De acá sale todo lo inventado de una empresa. `curva` distingue simulaciones del mismo día (decisión 126);
+    la 0 es la de siempre: depende solo de la fecha."""
+    return day + symbol + (f"#{curva}" if curva else "")
+
+
+def curve(day, symbol, start, count, curva=0):
+    rng = Random(semilla(day, symbol, curva))
     points = [start]
     for i in range(1, count + 1):
         points.append(
@@ -104,7 +110,7 @@ def curve(day, symbol, start, count):
                 points[-1] + start * (rng.uniform(-0.004, 0.004) + 0.001 * sin(i / 6))
             )
         )
-    if day == "2026-12-18":
+    if day == "2026-12-18" and not curva:  # precios puestos a mano para el ejemplo del panel
         anchors = {
             "EDN": {10: 119000, 30: 124000, 48: 125000, 60: 126000},
             "GGAL": {22: 510000, 60: 516000},
@@ -116,7 +122,7 @@ def curve(day, symbol, start, count):
     return points
 
 
-def snapshot(stamp, *, scripted=True):
+def snapshot(stamp, *, scripted=True, curva=0):
     day, clock = stamp.split()
     count = max(0, (min(990, int(clock[:2]) * 60 + int(clock[3:])) - 630) // 5)
     sample = scripted and day == "2026-12-18"
@@ -158,17 +164,18 @@ def snapshot(stamp, *, scripted=True):
     assets = []
     opened = 0
     for symbol, name, kind, start in ASSETS:
-        prices = curve(day, symbol, start, count)
+        prices = curve(day, symbol, start, count, curva)
+        base = semilla(day, symbol, curva)
         held = [{"id": k, "cost": cost} for k, (s, cost) in lots.items() if s == symbol]
         opened += sum(prices[-1] - x["cost"] for x in held)
-        rng = Random("annual" + day + symbol)
+        rng = Random("annual" + base)
         annual = [
             round(start * (0.86 + 0.12 * sin(i / 31) + rng.uniform(-0.04, 0.04)))
             for i in range(249)
         ] + [prices[-1]]
-        annual_volume_rng = Random("annual-volume" + day + symbol)
+        annual_volume_rng = Random("annual-volume" + base)
         annual_volume = [annual_volume_rng.randint(40_000, 400_000) for _ in range(249)]
-        volume_rng = Random("volume" + day + symbol)
+        volume_rng = Random("volume" + base)
         assets.append(
             dict(
                 symbol=symbol,

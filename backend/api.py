@@ -24,7 +24,7 @@ from requests.exceptions import RequestException
 
 from . import news, panel_simulado, settings, strategies, version
 from .news_providers import list_models
-from .simulation import active_run, agenda, in_window, start, virtual_now
+from .simulation import active_run, agenda, curva_nueva, in_window, start, virtual_now
 from .store import (
     accounts,
     audit,
@@ -121,6 +121,7 @@ class SimulationStart(BaseModel):
     clock: str = Field(pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
     revision: int = Field(ge=0)
     speed: Literal[1, 60, 300, 600] = 1  # decisión 122
+    repeatCurve: bool = False  # decisión 126: volver a usar la curva de la rueda actual
 
 
 def create_app(db=None, verifier=verify):
@@ -315,7 +316,8 @@ def create_app(db=None, verifier=verify):
                 {k: v for k, v in row.items() if k != "account_id"} for row in recent
             ],
             inWindow=in_window(simulated) if simulated else False,
-            simulation={"runId": run["id"], "virtualEpoch": simulated.timestamp(), "speed": run.get("speed") or 1}
+            simulation={"runId": run["id"], "virtualEpoch": simulated.timestamp(), "speed": run.get("speed") or 1,
+                        "curve": run.get("curve") or 0}
             if run
             else None,
             agenda=schedule,
@@ -551,7 +553,11 @@ def create_app(db=None, verifier=verify):
                 raise HTTPException(409)
             # decisión 76: cambiar la hora no exige pausar; la nueva rueda conserva la pausa o la marcha
             # decisión 79: no consulta a Ollama; el primer corte lo arma el motor
-            run = start(c, account_id, hour, real, speed=body.speed)
+            # decisión 126: cada simulación nueva trae otra curva, salvo que se pida repetir la actual
+            actual = active_run(c, account_id)
+            curva = (actual.get("curve") or 0) if actual else 0
+            run = start(c, account_id, hour, real, speed=body.speed,
+                        curve=curva if body.repeatCurve and actual else curva_nueva(curva))
             news.select_mode(c, account_id, "simulation")
             c.execute(
                 state.update()

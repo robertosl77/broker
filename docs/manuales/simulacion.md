@@ -47,3 +47,8 @@ Compilación TypeScript/Vite, Ruff y pruebas de backend: reloj 22:04 → 10:00, 
 4. Usarla con el motor «mecánico». Con IA los cortes que se atrasan se omiten.
 Pruebas: `python -m pytest -q tests/test_velocidad.py`.
 
+## Una curva nueva en cada simulación (decisión 126)
+1. Abrir «Hora simulada» y tocar «Nueva simulación»: cada vez trae otra curva del día y otro gráfico anual para todas las empresas.
+2. Para comparar un cambio de parámetro sobre la misma curva, tildar **Repetir la misma curva** antes de tocar «Nueva simulación».
+3. El número que aparece en «Curva actual» identifica la curva. Con él y la fecha se genera el reporte corte por corte: `scripts\ver_jornada.bat 2026-12-21 murphy 4821` ([manual](ver_jornada.md)).
+Pruebas: `python -m pytest -q tests/test_curva.py`.

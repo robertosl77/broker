@@ -7,7 +7,7 @@ Ver una jornada simulada completa y entender por qué Broker compró o esperó e
 
 ## Cómo se usa
 1. Actualizar: `git checkout version-1` y `git pull`.
-2. Ejecutar `scripts\ver_jornada.bat`, o `scripts\ver_jornada.bat 2026-12-21` para otra fecha. Usa la estrategia Murphy; para ver otra: `scripts\ver_jornada.bat 2026-12-21 roberto_ia`. Tarda unos segundos y abre el reporte en el navegador. No hace falta tener Broker abierto.
+2. Ejecutar `scripts\ver_jornada.bat`, o `scripts\ver_jornada.bat 2026-12-21` para otra fecha. Usa la estrategia Murphy; para ver otra: `scripts\ver_jornada.bat 2026-12-21 roberto_ia`. Para ver una simulación de Broker, agregar su número de curva: `scripts\ver_jornada.bat 2026-12-21 murphy 4821`. Tarda unos segundos y abre el reporte en el navegador. No hace falta tener Broker abierto.
 3. Elegir la empresa arriba y moverse con las flechas, la barra, «Reproducir» o tocando una fila de la tabla.
 4. Para decidir sin saber el final, destildar «Mostrar lo que pasó después».
 5. Ante una duda, «Copiar este corte» y pegarlo en el chat.
@@ -27,7 +27,7 @@ Para probar otro ritmo de cortes: `.venv\Scripts\python.exe -m scripts.ver_jorna
 | Análisis anual | Cierres del año e indicadores diarios. |
 
 ## A tener en cuenta
-- La curva es inventada y depende solo de la fecha: la misma fecha da la misma jornada, también en la pantalla de Broker. No prueba qué pasaría en el mercado real.
+- La curva es inventada y depende de la fecha y del número de curva (decisión 126): con los mismos dos da la misma jornada. Broker muestra el número en «Hora simulada». Sin número, el reporte usa la curva propia de la fecha. No prueba qué pasaría en el mercado real.
 - Usa el motor mecánico y los valores iniciales de los parámetros, no los que se hayan cambiado en «Parámetros».
 - «Se cumplió» no significa que se ganaba plata: hay que mirar «Ganaría».
 - No toca la base de Broker ni envía órdenes. El archivo queda en `reportes/`, que no se sube al repositorio.

@@ -2,6 +2,7 @@
 
 import uuid
 from datetime import date, datetime, time, timedelta
+from random import choice
 from zoneinfo import ZoneInfo
 
 import sqlalchemy as sa
@@ -151,7 +152,7 @@ def store_cut(c, run, now):
                    code="CORTES_OMITIDOS", severity="ADVERTENCIA",
                    reason=f"Se omitieron {len(omitidos)} cortes sin reproducirlos; se retoma con datos vigentes.",
                    detail={"omitidos": omitidos, "anterior": previo})
-    data = snapshot(stamp, scripted=False)
+    data = snapshot(stamp, scripted=False, curva=run.get("curve") or 0)
     c.execute(sim_cuts.insert().values(run_id=run["id"], stamp=stamp, data=data))
     decisiones = cycle.run_cut(c, run["account_id"], stamp, data, strategies.active(c), run_id=run["id"])
     vista = panel_simulado.vista(c, run["id"], settings.values(c, run["account_id"]), data, decisiones)
@@ -207,6 +208,7 @@ def precalcular(db, account_id, stamp, run_id=None):
         if config.get("nivel2.interprete") not in MOTORES_IA or not stamp or not decide(stamp, config):
             return {}
         estrategia = strategies.active(c)
+        curva = c.scalar(sa.select(sim_runs.c.curve).where(sim_runs.c.id == run_id)) or 0  # la misma que usará el corte
         # ventas: lotes abiertos y también compras pendientes, que pueden ejecutarse al empezar el corte
         con_lotes = (set(c.scalars(sa.select(sim_lots.c.symbol).where(
             sim_lots.c.run_id == run_id, sim_lots.c.qty_remaining > 0)))
@@ -217,7 +219,7 @@ def precalcular(db, account_id, stamp, run_id=None):
     motores = "/".join(sorted({config.get("nivel2.interprete"), config.get("nivel3.proponente")} & set(MOTORES_IA)))
     print(f"IA ({motores}): preparando el corte {stamp[11:]}; tarda unos segundos por empresa.", flush=True)
     cache = {}
-    for asset in snapshot(stamp, scripted=False)["assets"]:
+    for asset in snapshot(stamp, scripted=False, curva=curva)["assets"]:
         datos = datos_nivel1(asset, stamp)
         if not vigente(db, account_id, run_id):
             # «Nueva simulación» o pausa a mitad de la preparación: no se sigue consultando para una rueda
@@ -274,7 +276,15 @@ def cortes_omitidos(previo, stamp):
 VELOCIDADES = (1, 60, 300, 600)  # tiempo real, 1 s = 1 min, 1 s = 5 min, 1 s = 10 min (titular)
 
 
-def start(c, account_id, hour, real_now, day: date | None = None, speed=1):
+CURVAS = 9999
+
+
+def curva_nueva(anterior=0):
+    """Número de curva para una simulación nueva, distinto del de la anterior (decisión 126)."""
+    return choice([n for n in range(1, CURVAS + 1) if n != anterior])
+
+
+def start(c, account_id, hour, real_now, day: date | None = None, speed=1, curve=0):
     virtual = datetime.combine(day or real_now.astimezone(ZONE).date(), hour, ZONE)
     run = {
         "id": uuid.uuid4().hex,
@@ -282,6 +292,7 @@ def start(c, account_id, hour, real_now, day: date | None = None, speed=1):
         "real_anchor": int(real_now.timestamp()),
         "virtual_anchor": int(virtual.timestamp()),
         "speed": speed if speed in VELOCIDADES else 1,
+        "curve": curve,
     }
     c.execute(sim_runs.insert().values(**run))
     c.execute(sim_active.delete().where(sim_active.c.account_id == account_id))
@@ -300,7 +311,7 @@ def start(c, account_id, hour, real_now, day: date | None = None, speed=1):
         c,
         account_id,
         "Simulación",
-        f"Nueva rueda ficticia {run['id'][:8]} · {virtual:%Y-%m-%d %H:%M} · ritmo {run['speed']}:1",
+        f"Nueva rueda ficticia {run['id'][:8]} · {virtual:%Y-%m-%d %H:%M} · ritmo {run['speed']}:1 · curva {curve}",
     )
     return run
 

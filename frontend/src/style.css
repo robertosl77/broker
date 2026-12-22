@@ -689,6 +689,7 @@ body {
 #bkr .clock-controls { display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
 #bkr .clock-controls label { display:flex; align-items:center; gap:6px; font-size:12px; }
 #bkr .clock-controls input[type="time"] { width:auto; margin:0; }
+#bkr .clock-controls input[type="checkbox"] { width:auto; margin:0; accent-color:var(--teal); }
 #bkr .clock-controls input[type="range"] { width:min(230px,100%); margin:0; accent-color:var(--teal); }
 #bkr .day-agenda { margin:0; padding:0; }
 #bkr .agenda-step.ok .agenda-dot { background:var(--teal); color:white; }

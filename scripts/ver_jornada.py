@@ -3,11 +3,13 @@ r"""Simula una jornada completa con el motor mecánico y genera un reporte HTML 
   .venv\Scripts\python.exe -m scripts.ver_jornada                      -> la jornada de hoy
   .venv\Scripts\python.exe -m scripts.ver_jornada --fecha 2026-12-21   -> la de otro día
   .venv\Scripts\python.exe -m scripts.ver_jornada --estrategia roberto_ia   -> con otra estrategia (por defecto, Murphy)
+  .venv\Scripts\python.exe -m scripts.ver_jornada --curva 4821   -> la curva de una simulación de Broker (decisión 126)
   .venv\Scripts\python.exe -m scripts.ver_jornada --cada 2   -> con cortes cada 2 minutos (Broker usa 10)
 
 Usa el mismo corte de la aplicación (niveles 1 a 4, controles e intermediario simulado) sobre una base en memoria:
-no toca la base de Broker ni envía órdenes reales. La curva simulada depende solo de la fecha, así que la misma
-fecha da siempre la misma jornada, en cualquier PC y también en la pantalla de Broker. Los parámetros son los
+no toca la base de Broker ni envía órdenes reales. La curva simulada depende de la fecha y del número de
+curva: con los mismos dos da siempre la misma jornada, en cualquier PC. El número de la simulación en curso se ve en
+Broker, junto a «Nueva simulación»; sin número, es la curva propia de la fecha. Los parámetros son los
 valores iniciales de la aplicación, no los que cada uno haya cambiado, para que todos vean los mismos números."""
 
 import argparse
@@ -97,7 +99,7 @@ def _ordenes(simbolo, vistas):
     return salida
 
 
-def simular(dia, estrategia_id="murphy", cada=10):
+def simular(dia, estrategia_id="murphy", cada=10, curva=0):
     """Recorre la rueda completa del día con esa estrategia y devuelve los datos del reporte.
 
     `cada`: minutos entre cortes. La curva tiene un precio cada 5 minutos: con cortes más seguidos, los que caen entre
@@ -114,7 +116,7 @@ def simular(dia, estrategia_id="murphy", cada=10):
     strategies.activate(db, CUENTA, estrategia_id, lambda *_: True)  # solo en esta base en memoria
     with db.begin() as c:
         inicio = datetime.combine(dia, time(APERTURA // 60, APERTURA % 60), simulation.ZONE)
-        run = simulation.start(c, CUENTA, inicio.time(), inicio, day=dia)
+        run = simulation.start(c, CUENTA, inicio.time(), inicio, day=dia, curve=curva)
         for m in range(APERTURA + 10, CIERRE + 1, cada):
             simulation.store_cut(c, run, datetime.combine(dia, time(m // 60, m % 60), simulation.ZONE))
         config = settings.values(c, CUENTA)
@@ -142,7 +144,7 @@ def simular(dia, estrategia_id="murphy", cada=10):
         empresas.append({"simbolo": simbolo, "nombre": a["name"], "precios": a["prices"], "anual": a["annual"],
                          "tecnicas": {k: v for k, v in tecnicas.items() if k.endswith(" 1D")},
                          "cortes": cortes, "ordenes": _ordenes(simbolo, vistas)})
-    return {"fecha": dia.isoformat(), "apertura": APERTURA, "cada": cada, "ratio_minimo": parametros.get("ratio_beneficio_riesgo_minimo"),
+    return {"fecha": dia.isoformat(), "apertura": APERTURA, "cada": cada, "curva": curva, "ratio_minimo": parametros.get("ratio_beneficio_riesgo_minimo"),
             "estrategia": estrategia["identificacion"]["autor" if estrategia_id == "murphy" else "nombre"],
             "con_comisiones": bool(parametros.get("comisiones_en_beneficio_riesgo")), "empresas": empresas,
             "comision_compra_pct": config["nivel3.comision_compra_pct"],
@@ -158,11 +160,12 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--fecha", type=date.fromisoformat, default=date.today(), help="AAAA-MM-DD (por defecto, hoy)")
     p.add_argument("--estrategia", default="murphy", help="Archivo de docs/estrategias, sin .json (murphy, roberto_ia)")
+    p.add_argument("--curva", type=int, default=0, help="Número de curva de una simulación de Broker (por defecto, la de la fecha)")
     p.add_argument("--cada", type=int, choices=(1, 2, 5, 10), default=10, help="Minutos entre cortes (por defecto, 10)")
     p.add_argument("--salida", help="Archivo HTML a generar (por defecto, reportes/jornada-FECHA.html)")
     a = p.parse_args()
     os.environ.setdefault("BROKER_LOG_CONSOLE", "0")  # miles de líneas del log taparían el resultado
-    datos = simular(a.fecha, a.estrategia, a.cada)
+    datos = simular(a.fecha, a.estrategia, a.cada, a.curva)
     destino = Path(a.salida) if a.salida else RAIZ / "reportes" / f"jornada-{a.fecha}.html"
     destino.parent.mkdir(parents=True, exist_ok=True)
     destino.write_text(reporte(datos), encoding="utf-8")
