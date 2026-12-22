@@ -50,9 +50,9 @@ Solo opera **acciones en juego** (decisión 129): las que abrieron con un salto 
 
 La meta se fija al comprar y no cambia. En media móvil, VWAP y soporte compra solo si el precio sigue pegado al nivel (decisión 133).
 
-Además pide 2 a 1, no arriesgar más del 2 % de la cuenta, y no agregar a una posición que pierde. No compra desde las 16:00.
+Además pide 2 a 1, no arriesgar más del 2 % de la cuenta, y no agregar a una posición que pierde. No compra desde las 17:30.
 
-**Venta**: la mitad en el primer nivel y el resto en el siguiente; vendida la mitad, el stop sube al precio de entrada. Si el precio cae debajo del stop, o desde las 16:10, vende todo aunque pierda. El stop se revisa en cada barra de 5 minutos (decisión 134) y la venta sale al precio de la siguiente, que puede ser más bajo.
+**Venta**: la mitad en el primer nivel y el resto en el siguiente; vendida la mitad, el stop sube al precio de entrada. Si el precio cae debajo del stop, o desde las 17:40, vende todo aunque pierda. El stop se revisa en cada barra de 5 minutos (decisión 134) y la venta sale al precio de la siguiente, que puede ser más bajo.
 
 La ganancia mínima de «Parámetros» rige para las ventas en un nivel, no para el stop ni para el fin de la rueda.
 
@@ -60,7 +60,7 @@ La ganancia mínima de «Parámetros» rige para las ventas en un nivel, no para
 **BORRADOR** (decisión 130): hecho con un resumen, no con el libro. Código: `backend/nivel2/connors.py` y `backend/nivel3/proponente_connors.py`.
 
 - **Compra:** ayer cerró en su mínimo de 10 días y por encima de su media de 200 → orden 5 % por debajo de ese cierre. Una sola compra abierta por empresa.
-- **Venta:** desde las 16:10, si el precio está por encima de su media de 5 días y no se pierde. La orden sale con límite en el precio de ese momento; a las 16:20 acompaña al precio si hace falta. Si no se ejecuta, se vuelve a mirar al día siguiente.
+- **Venta:** desde las 17:40, si el precio está por encima de su media de 5 días y no se pierde. La orden sale con límite en el precio de ese momento; a las 17:50 acompaña al precio si hace falta. Si no se ejecuta, se vuelve a mirar al día siguiente.
 - **Sin stop:** si baja, se conserva sin plazo.
 - El porcentaje de caída y los días se cambian en Parámetros › Técnicas del nivel 1.
 

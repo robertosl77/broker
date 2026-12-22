@@ -5,13 +5,13 @@ Decisiones [135 y 136](../decisiones.md). Broker analiza cada corte con los prec
 ## Requisitos
 
 - Tu usuario y tu clave de IOL (los mismos de la web). No hace falta contratar ni activar nada.
-- Broker abierto, y la PC sin suspenderse, de 10:30 a 16:30 de lunes a viernes.
+- Broker abierto, y la PC sin suspenderse, de 10:30 a 18:00 de lunes a viernes.
 - Un motor elegido en Parámetros › Inteligencia artificial (Ollama, Gemini o mecánico). Con «prueba» no hay proyecciones.
 
 ## Uso
 
 1. Parámetros › **Mi cuenta de IOL**: usuario, clave y «Conectar». Si IOL los rechaza, no se guardan.
-2. Elegí la estrategia de esta cuenta. «La general» es la que está en Estrategia y plazo.
+2. La estrategia se elige en **Estrategia y plazo** y vale para todo. Solo si querés otra con precios reales, cambiala ahí mismo en «En mi cuenta, con precios reales».
 3. Pasá a **Real**. El primer corte sale pocos minutos después de recibir precios.
 
 Para comparar dos estrategias en vivo, entrá con otra cuenta de Google, conectá el mismo usuario de IOL y elegí otra estrategia.
@@ -20,7 +20,7 @@ Para comparar dos estrategias en vivo, entrá con otra cuenta de Google, conect�
 
 - **Franja de estado**: verde, en orden; azul titilante, trabajando; ámbar, aviso; rojo, problema; gris, inactivo. «Pausar» detiene los análisis de tu cuenta; los precios se siguen guardando.
 - **Gráfico y decisiones**: igual que en la simulación. Tocá un corte para ver por qué decidió.
-- **Calibración**: «En vivo» es lo que hizo Broker con tu motor. Después de las 16:35 se suman las demás estrategias, recorridas con los mismos precios y el motor mecánico.
+- **Calibración**: «En vivo» es lo que hizo Broker con tu motor. Después de las 18:05 se suman las demás estrategias, recorridas con los mismos precios y el motor mecánico.
   - *Error de precio*: entre paréntesis, lo que se habría equivocado quien dijera «no cambia». Broker sirve si es menor.
   - *Momento*: 100 es haber comprado en el mínimo del día o vendido en el máximo.
 - **Lo que tenés en IOL**: tus acciones y CEDEARs en pesos y si Broker los vendería. Lo que compres a mano aparece en el corte siguiente.

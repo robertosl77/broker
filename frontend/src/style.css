@@ -675,6 +675,7 @@ body {
 #bkr .real-tables { display:grid; gap:12px; margin-top:12px; }
 #bkr .table-scroll { overflow-x:auto; }
 #bkr .table-scroll table { min-width:620px; }
+#bkr .real-strategy { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:12px; font-size:13px; }
 #bkr .iol-card { display:grid; gap:10px; padding:12px 14px 14px; }
 #bkr .iol-form { display:flex; flex-wrap:wrap; gap:10px; align-items:end; }
 #bkr .iol-form label { display:grid; gap:4px; font-size:13px; }

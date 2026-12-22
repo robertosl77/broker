@@ -6,7 +6,9 @@ El nivel 1 recibe exactamente este formato también con datos reales de IOL; no 
 from datetime import date, datetime, timedelta
 
 ZONA = "-03:00"
-APERTURA, CIERRE = 630, 990  # minutos desde las 00:00: 10:30 y 16:30
+APERTURA, CIERRE = 630, 1080  # minutos desde las 00:00: 10:30 y 18:00, el horario de BYMA desde el 2/11/2026 (decisión 137)
+HORA_CIERRE = f"{CIERRE // 60:02d}:{CIERRE % 60:02d}"
+BARRAS_POR_RUEDA = (CIERRE - APERTURA) // 5  # de 5 minutos
 
 
 def minutos(stamp):

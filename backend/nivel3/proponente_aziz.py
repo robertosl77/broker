@@ -13,7 +13,7 @@ from .proponente_python import _lotes_abiertos, _parametros
 from .salidas import fin_de_rueda
 
 LOTES_MAXIMOS = 2  # la entrada y un solo agregado (A:7: 400 acciones y otras 400 si va a favor)
-SIN_TIEMPO = 6  # barras: desde las 16:00 no se compra; a las 16:10 ya se vende todo
+SIN_TIEMPO = 6  # barras: desde las 17:30 no se compra; a las 17:40 ya se vende todo
 
 
 def _cantidad(entrada, precio, stop):

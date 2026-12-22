@@ -23,8 +23,8 @@ def test_tramo_cada_5_minutos_hasta_la_hora_siguiente_interpolando():
 
 
 def test_tramo_no_pasa_del_cierre_y_sin_futuro_no_hay_tramo():
-    tarde = [{"hora": h("16:00"), "precio": 1000}, {"hora": h("16:30"), "precio": 1010}]
-    assert seguimiento.tramo(tarde, h("16:00"))[-1]["hora"] == "16:30"
+    tarde = [{"hora": h("17:30"), "precio": 1000}, {"hora": h("18:00"), "precio": 1010}]
+    assert seguimiento.tramo(tarde, h("17:30"))[-1]["hora"] == "18:00"
     assert seguimiento.tramo([{"hora": h("13:00"), "precio": 1000}], h("13:00")) == []
 
 

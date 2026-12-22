@@ -24,6 +24,7 @@ from ..panel_simulado import resumen_decisiones
 from ..simulation_inputs import (
     APERTURA,
     CIERRE,
+    HORA_CIERRE,
     ZONA,
     datos_nivel1,
     decide,
@@ -140,7 +141,7 @@ def avanzar(db, account, now):
         with exclusive(db, account) as (c, _):
             anterior = _ultimo(c, run)
             if anterior and anterior[:10] < stamp[:10]:
-                simulado.cerrar_rueda(c, account, run["id"], f"{anterior[:10]} 16:30")  # Broker se apagó antes del cierre
+                simulado.cerrar_rueda(c, account, run["id"], f"{anterior[:10]} {HORA_CIERRE}")  # Broker se apagó antes del cierre
             if not simulation.store_cut(c, run, datetime.strptime(stamp, "%Y-%m-%d %H:%M"), data=data, estrategia=estrategia):
                 return None
             vista = c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp == stamp))
@@ -272,7 +273,7 @@ def agenda(c, account, now, noticias):
         "history": ("ok", "Historia diaria de las cinco empresas recibida de IOL.") if historia else ("pending", "Se pide a IOL al abrir la rueda."),
         "cycle": (("ok" if m >= CIERRE else "running") if hechos else "pending",
                   f"{len(hechos)} cortes analizados hoy. No se envía ninguna orden a IOL." if hechos else "Sin cortes analizados hoy."),
-        "close": ("ok", "Rueda cerrada: lo pendiente venció.") if "16:30" in hechos else ("pending", "Al cierre vencen las órdenes simuladas pendientes."),
+        "close": ("ok", "Rueda cerrada: lo pendiente venció.") if HORA_CIERRE in hechos else ("pending", "Al cierre vencen las órdenes simuladas pendientes."),
         "calibration": ("ok", "Estrategias comparadas con los precios de hoy.") if revisada else ("pending", "Al terminar la rueda se comparan las estrategias."),
     }
     pasos = [noticias]

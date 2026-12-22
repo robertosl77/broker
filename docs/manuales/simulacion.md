@@ -22,8 +22,8 @@ Los horarios son datos de prueba, derivados del ejemplo de [orquestador](../fich
 | Grafo de noticias | 09:30 y cada 60 minutos hasta antes de cierre | Consulta real de Gemini según I-060; amarillo sin clave o ante fallo. Los grafos anteriores ficticios no cuentan como evidencia. Ver [noticias](noticias.md). |
 | Inicio de rueda | 10:30 | Habilitación de ventana ficticia. |
 | Históricos | 10:30 (o arranque posterior) | Curvas anuales sintéticas para los instrumentos de prueba. |
-| Ciclo de análisis | 10:30–16:20, cada 10 minutos | Barrido completo de los niveles 1 a 4 con el intermediario simulado; muestra el resumen del corte (decisión 73, [manual del nivel 4](nivel4.md)). Amarillo mientras el nivel 2 use el intérprete de prueba; rojo si el corte se interrumpe. |
-| Cierre de rueda | 16:30 | Último corte de cierre; cesan nuevos cortes. |
+| Ciclo de análisis | 10:30–17:50, cada 10 minutos | Barrido completo de los niveles 1 a 4 con el intermediario simulado; muestra el resumen del corte (decisión 73, [manual del nivel 4](nivel4.md)). Amarillo mientras el nivel 2 use el intérprete de prueba; rojo si el corte se interrumpe. |
+| Cierre de rueda | 18:00 | Último corte de cierre; cesan nuevos cortes. |
 | Calibración | 16:40 (referencia ficticia) | Amarillo: calibración pendiente; no se representa como ejecutada. |
 
 Estados de agenda: pendiente, OK simulado, con incidencias/pendientes y error. El log registra el identificador abreviado de la rueda y la hora virtual; el timestamp del log corresponde al instante efectivo real. Los estados son persistidos por rueda, no inferidos únicamente por hora. Las tareas vencidas en el inicio se preparan como escenario de arranque, y durante una pausa no se simulan nuevos ciclos. No hay consulta ni envío a IOL. Gemini sí se consulta de forma real según I-060.
@@ -60,7 +60,7 @@ También trae una acción en caída: cerró en su precio más bajo de 10 días y
 
 ## Días seguidos (decisión 131)
 1. Elegir la hora inicial y la velocidad, y tocar «Nueva simulación». No hay que hacer nada más.
-2. A las 17:00 simuladas pasa a las 10:00 del día hábil siguiente. La barra muestra el día: «mar 22/12 · 11:20:00».
+2. A las 18:30 simuladas pasa a las 10:00 del día hábil siguiente. La barra muestra el día: «mar 22/12 · 11:20:00».
 3. Los precios siguen desde el cierre anterior y lo comprado queda en cartera. En la empresa aparece «De días anteriores, sin vender» y, al costado del gráfico, el precio de esa compra («C1 del 22/12»).
 4. «Pausar» detiene también el reloj. Si se cierra Broker, al abrirlo sigue desde el último corte.
 5. El gráfico muestra el último día; los anteriores se ven en «Anual» por su cierre. De los días pasados no se guarda cada corte, solo el del cierre.

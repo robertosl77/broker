@@ -28,7 +28,7 @@ def datos(precio, anual=CAE, hora="12:00"):
     previo = date.fromisoformat(DIA) - timedelta(days=len(anual))
     t = f"{DIA}T{hora}:00-03:00"
     return {"ultimo": {"precio": precio, "hora": t}, "intradiaria": {"marco": "5min", "barras": [{"t": t, "c": precio, "v": 100}]},
-            "anual": {"marco": "1D", "barras": [{"t": (previo + timedelta(days=i)).isoformat(), "c": c, "v": 7200}
+            "anual": {"marco": "1D", "barras": [{"t": (previo + timedelta(days=i)).isoformat(), "c": c, "v": 9000}
                                                 for i, c in enumerate(anual)]}}
 
 
@@ -110,23 +110,23 @@ def test_no_inventa_precio_de_venta_ni_horario_ni_stop():
 
 def test_vende_solo_cerca_del_cierre_y_arriba_de_la_media_de_5_dias():
     barato = [lote(9000)]
-    assert "desde las 16:10" in decidir(10100, "VENTA", hora="15:00", lotes=barato)["motivo"]
-    assert "Todavía no rebotó" in decidir(10020, "VENTA", hora="16:10", lotes=barato)["motivo"]
-    r = decidir(10100, "VENTA", hora="16:10", lotes=barato)
+    assert "desde las 17:40" in decidir(10100, "VENTA", hora="15:00", lotes=barato)["motivo"]
+    assert "Todavía no rebotó" in decidir(10020, "VENTA", hora="17:40", lotes=barato)["motivo"]
+    r = decidir(10100, "VENTA", hora="17:40", lotes=barato)
     assert (r["accion"], r["modalidad"], r["precio"], r["lote"]) == ("VENDER", "PROGRAMADA", 10100, 1)
 
 
 def test_nunca_vende_perdiendo_aunque_no_haya_ganancia_minima():
-    assert "sería perdiendo" in decidir(10100, "VENTA", hora="16:10", lotes=[lote(10050)])["motivo"]  # la comisión come la diferencia
-    assert decidir(10100, "VENTA", hora="16:10", lotes=[lote(10030)])["accion"] == "VENDER"
+    assert "sería perdiendo" in decidir(10100, "VENTA", hora="17:40", lotes=[lote(10050)])["motivo"]  # la comisión come la diferencia
+    assert decidir(10100, "VENTA", hora="17:40", lotes=[lote(10030)])["accion"] == "VENDER"
     # y la ganancia mínima de Roberto sigue rigiendo en los controles
-    r = decidir(10100, "VENTA", hora="16:10", lotes=[lote(10030)])
+    r = decidir(10100, "VENTA", hora="17:40", lotes=[lote(10030)])
     v = controles.controlar(r, {"saldo": 0, "lotes": [lote(10030)], "objetivo": 10100, "dia": DIA}, CONFIG)
     assert v["vetos"][0]["codigo"] == "DELTA_INSUFICIENTE"
 
 
 def test_no_hay_ventas_obligadas_por_mucho_que_baje():
-    assert salidas.obligada(CONNORS, [lote(20000, stop=9000)], 5000, f"{DIA}T16:20:00-03:00") is None
+    assert salidas.obligada(CONNORS, [lote(20000, stop=9000)], 5000, f"{DIA}T17:50:00-03:00") is None
 
 
 def test_revision_de_ordenes_pendientes():
@@ -136,7 +136,7 @@ def test_revision_de_ordenes_pendientes():
     venta = {"id": 8, "lado": "VENTA", "tipo": "PROGRAMADA", "cantidad": 1, "limite": 10200, "lote": lote(9000)}
 
     def revisar(precio, orden=venta):
-        return decidir(precio, "VENTA", hora="16:20", revision=orden, pendientes=[orden])
+        return decidir(precio, "VENTA", hora="17:50", revision=orden, pendientes=[orden])
     r = revisar(10100)
     assert (r["accion"], r["precio"]) == ("MODIFICAR", 10100)  # sigue siendo rebote: acompaña al precio
     assert revisar(10020)["accion"] == "CANCELAR"  # dejó de estar arriba de la media
@@ -150,7 +150,7 @@ def test_cada_simulacion_trae_una_accion_en_caida_que_no_esta_en_juego():
     for curva in range(1, 30):
         (simbolo, salto), = scenario.en_caida(DIA, curva).items()
         assert simbolo not in scenario.en_juego(DIA, curva) and -.02 < salto < 0
-        anual = next(a["annual"] for a in scenario.snapshot(f"{DIA} 16:30", scripted=False, curva=curva)["assets"] if a["symbol"] == simbolo)
+        anual = next(a["annual"] for a in scenario.snapshot(f"{DIA} 18:00", scripted=False, curva=curva)["assets"] if a["symbol"] == simbolo)
         assert anual[-2] == min(anual[-11:-1]) and anual[-2] > sum(anual[-201:-1]) / 200
 
 
@@ -166,10 +166,10 @@ def test_jornadas_compra_la_caida_y_la_conserva():
 
 
 def test_varias_ruedas_compra_conserva_y_vende_otro_dia_sin_perder():
-    r = ver_semanas.simular(3, curva=4)
-    assert r == ver_semanas.simular(3, curva=4)  # misma curva, mismos precios
+    r = ver_semanas.simular(3, curva=2)
+    assert r == ver_semanas.simular(3, curva=2)  # misma curva, mismos precios
     vendidas = [o for o in r["operaciones"] if not o["abierta"]]
-    assert vendidas and all(o["resultado"] >= 5000 * o["cantidad"] and o["ruedas"] >= 1 and o["venta"][11:] >= "16:10" for o in vendidas)
+    assert vendidas and all(o["resultado"] >= 5000 * o["cantidad"] and o["ruedas"] >= 1 and o["venta"][11:] >= "17:40" for o in vendidas)
     pagina = ver_semanas.reporte(r)
     assert "Connors (borrador)" in pagina and vendidas[0]["simbolo"] in pagina
 

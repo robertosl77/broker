@@ -55,7 +55,7 @@ def vender(entrada, escenario):
     if not lotes:
         return _esperar("No hay lote para vender.")
     if not fin_de_rueda(entrada["corte"]):
-        return _esperar("Connors decide la venta con el cierre del día: se mira desde las 16:10.")
+        return _esperar("Connors decide la venta con el cierre del día: se mira desde las 17:40.")
     if precio <= nivel:
         return _esperar(f"Todavía no rebotó: para vender tiene que cerrar arriba de {pesos(nivel)} y está en {pesos(precio)}.")
     lote = min(lotes, key=lambda x: x["costo"] / x["cantidad"])

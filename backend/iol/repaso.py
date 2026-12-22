@@ -1,6 +1,6 @@
 """Repaso de cierre (calibración, decisión 136): la misma jornada real recorrida con cada estrategia.
 
-Después de las 16:35 toma los precios guardados de las últimas ruedas y las recorre con cada estrategia, siempre con el motor
+Terminada la rueda (18:05) toma los precios guardados de las últimas ruedas y las recorre con cada estrategia, siempre con el motor
 mecánico, la misma plata inicial y las mismas comisiones: lo único que cambia es la estrategia. Corre en una base en memoria;
 no toca las decisiones que Broker tomó en vivo ni consulta a IOL ni a una IA.
 
@@ -17,7 +17,7 @@ import sqlalchemy as sa
 
 from .. import central_log as log
 from .. import settings, simulation, store, strategies
-from ..simulation_inputs import APERTURA, CIERRE
+from ..simulation_inputs import APERTURA, CIERRE, HORA_CIERRE
 from ..store import market_daily, market_reviews, market_ticks, sim_cuts, sim_runs
 from . import mercado
 from .cuentas import elegibles
@@ -86,7 +86,7 @@ def recorrer(db, estrategia_id, dias):
                 if data["assets"] and (m == CIERRE or not all(a["stale"] for a in data["assets"])):
                     simulation.store_cut(c, run, datetime.strptime(stamp, "%Y-%m-%d %H:%M"), data=data, estrategia=estrategia)
         with db.connect() as c:
-            vista = c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.run_id == cuenta, sim_cuts.c.stamp == f"{dia} 16:30"))
+            vista = c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.run_id == cuenta, sim_cuts.c.stamp == f"{dia} {HORA_CIERRE}"))
         if vista:
             cierres[dia] = vista
     return cierres
@@ -123,8 +123,8 @@ def comparar(db, dia):
         log.EN_SILENCIO.reset(token)
         memoria.dispose()
     with db.connect() as c:
-        faltan = {a["symbol"]: len(a["missing"]) for a in mercado.snapshot(c, f"{dia} 16:30")["assets"] if a["missing"]}
-    return {"dia": dia, "ruedas": dias, "estrategias": filas, "faltantes": faltan}
+        faltan = {a["symbol"]: len(a["missing"]) for a in mercado.snapshot(c, f"{dia} {HORA_CIERRE}")["assets"] if a["missing"]}
+    return {"dia": dia, "cierre": HORA_CIERRE, "ruedas": dias, "estrategias": filas, "faltantes": faltan}
 
 
 def leer(c, dia):
@@ -137,10 +137,12 @@ def pendientes(db, now):
         dias = mercado.dias_guardados(c, now.date().isoformat(), 2)
         if dias and dias[-1] == now.date().isoformat() and now.hour * 60 + now.minute < DESDE:
             dias = dias[:-1]
-        if not dias or leer(c, dias[-1]) is not None:
+        # uno hecho antes de la decisión 137 llegaba hasta las 16:30: el de la última rueda se rehace completo
+        if not dias or (leer(c, dias[-1]) or {}).get("cierre") == HORA_CIERRE:
             return None
     datos = comparar(db, dias[-1])
     with db.begin() as c:
+        c.execute(market_reviews.delete().where(market_reviews.c.day == dias[-1]))
         c.execute(market_reviews.insert().values(day=dias[-1], created_at=int(time()), data=datos))
     return dias[-1]
 
@@ -149,7 +151,7 @@ def en_vivo(c, run, dia):
     """Las mismas medidas sobre lo que Broker decidió en vivo, con el motor y la estrategia elegidos."""
     if not run:
         return None
-    cortes = c.scalars(sa.select(sim_cuts.c.stamp).where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp <= f"{dia} 16:30")
+    cortes = c.scalars(sa.select(sim_cuts.c.stamp).where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp <= f"{dia} {HORA_CIERRE}")
                        .order_by(sim_cuts.c.stamp)).all()
     del_dia, antes = [s for s in cortes if s[:10] == dia], [s for s in cortes if s[:10] < dia]
     if not del_dia:
@@ -164,7 +166,7 @@ def archivo(c, account, run, dia):
     """La jornada para revisarla con una IA. Sin saldo, tenencias, operaciones de IOL ni datos de la cuenta: solo precios del
     mercado y decisiones de Broker con órdenes simuladas."""
     cortes = dict(c.execute(sa.select(sim_cuts.c.stamp, sim_cuts.c.data).where(
-        sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp >= dia, sim_cuts.c.stamp <= f"{dia} 16:30").order_by(sim_cuts.c.stamp)).all())
+        sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp >= dia, sim_cuts.c.stamp <= f"{dia} {HORA_CIERRE}").order_by(sim_cuts.c.stamp)).all())
     if not cortes:
         return None
     ultima, config = cortes[max(cortes)], settings.values(c, account)

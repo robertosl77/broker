@@ -14,13 +14,13 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
 from ..scenario import ASSETS, indicators
-from ..simulation_inputs import APERTURA, indice_barra
+from ..simulation_inputs import APERTURA, CIERRE, indice_barra
 from ..store import market_daily, market_ticks
 from .cliente import IolError
 
 ZONA = ZoneInfo("America/Argentina/Buenos_Aires")
 TOLERANCIA = 60  # segundos después de la barra en que una cotización todavía cuenta para ella
-DESDE, HASTA = APERTURA * 60, 18 * 3600  # se guardan precios hasta el cierre real (18:00), aunque Broker decida hasta 16:30
+DESDE, HASTA = APERTURA * 60, CIERRE * 60
 RUEDAS = 249  # las mismas que el escenario simulado: un año
 SALTO_DUDOSO = 0.35  # ESTIMADO: un cambio mayor entre dos cierres parece un split sin ajustar, no un movimiento
 

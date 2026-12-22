@@ -152,7 +152,7 @@ def main():
         ejemplo(dias(a.desde, 1)[0], a.ejemplo, estrategia, config)
     filas = []
     for dia in dias(a.desde, a.dias):
-        final = {x["symbol"]: x["prices"] for x in scenario.snapshot(f"{dia} 16:30", scripted=False)["assets"]}
+        final = {x["symbol"]: x["prices"] for x in scenario.snapshot(f"{dia} 18:00", scripted=False)["assets"]}
         for hora in a.horas.split(","):
             stamp, corte = f"{dia} {hora}", f"{dia}T{hora}:00{ZONA}"
             for asset in scenario.snapshot(stamp, scripted=False)["assets"]:
@@ -196,7 +196,7 @@ def ejemplo(dia, hora, estrategia, config):
     """Qué proyecta y qué decide Python en un corte, empresa por empresa, y qué pasó después."""
     from backend.nivel2.python import pesos
     stamp, corte = f"{dia} {hora}", f"{dia}T{hora}:00{ZONA}"
-    final = {x["symbol"]: x["prices"] for x in scenario.snapshot(f"{dia} 16:30", scripted=False)["assets"]}
+    final = {x["symbol"]: x["prices"] for x in scenario.snapshot(f"{dia} 18:00", scripted=False)["assets"]}
     print(f"EJEMPLO: corte {hora} del {dia} (escenario de prueba)\n")
     for asset in scenario.snapshot(stamp, scripted=False)["assets"]:
         datos = datos_nivel1(asset, stamp)

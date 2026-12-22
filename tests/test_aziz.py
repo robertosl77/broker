@@ -32,7 +32,7 @@ def datos(cierres, volumen=None, anual=None):
     return {"ultimo": {"precio": cierres[-1], "hora": hora(len(cierres) - 1)},
             "intradiaria": {"marco": "5min", "barras": [{"t": hora(i), "c": c, "v": v}
                                                         for i, (c, v) in enumerate(zip(cierres, volumen, strict=True))]},
-            "anual": {"marco": "1D", "barras": [{"t": (previo + timedelta(days=i)).isoformat(), "c": c, "v": 7200}
+            "anual": {"marco": "1D", "barras": [{"t": (previo + timedelta(days=i)).isoformat(), "c": c, "v": 9000}
                                                 for i, c in enumerate(anual)]}}
 
 
@@ -191,7 +191,7 @@ def test_compra_inmediata_con_2_a_1_y_deja_el_stop():
 
 
 @pytest.mark.parametrize(("cambios", "motivo"), [
-    ({"meta": 10079}, "2 a 1"), ({"jugada": False}, "estrategia"), ({"corte": "16:00"}, "poca rueda"),
+    ({"meta": 10079}, "2 a 1"), ({"jugada": False}, "estrategia"), ({"corte": "17:30"}, "poca rueda"),
     ({"lotes": [lote(costo=10100)]}, "promedia a la baja"), ({"lotes": [lote(1), lote(2)]}, "agregó una vez"),
     ({"saldo": 5000}, "saldo")])
 def test_cuando_no_compra(cambios, motivo):
@@ -270,7 +270,7 @@ def test_el_stop_sigue_al_vwap_o_a_la_media_y_en_un_soporte_queda_fijo():
 # --- fin de la rueda
 
 def test_salida_obligada_por_stop_y_por_fin_de_rueda_solo_en_aziz():
-    doce, tarde = f"{DIA}T12:00:00-03:00", f"{DIA}T16:10:00-03:00"
+    doce, tarde = f"{DIA}T12:00:00-03:00", f"{DIA}T17:40:00-03:00"
     assert salidas.obligada(AZIZ, [lote()], 9799, doce)["salida_obligada"] == "STOP"
     assert salidas.obligada(AZIZ, [lote()], 9800, doce) is None
     assert salidas.obligada(AZIZ, [lote()], 9900, tarde)["salida_obligada"] == "FIN_DE_RUEDA"
@@ -312,7 +312,7 @@ def test_jornadas_completas_compra_corta_perdidas_y_no_deja_nada_abierto(monkeyp
             assert total["Compra"] == total["Venta"], (curva, e["simbolo"])
             compradas += total["Compra"]
             perdidas += any("cayó por debajo del stop" in c["motivo"] for c in e["cortes"]) or any(
-                o["lado"] == "Venta" and o["modalidad"] == "Inmediata" and o["hora"] < "16:10" for o in e["ordenes"])
+                o["lado"] == "Venta" and o["modalidad"] == "Inmediata" and o["hora"] < "17:40" for o in e["ordenes"])
     assert compradas and perdidas
 
 

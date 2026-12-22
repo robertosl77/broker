@@ -10,7 +10,7 @@ from backend.store import accounts, sim_cuts, sim_runs
 from backend.worker import ZONE
 
 
-def precios(stamp="2026-12-21 16:30", **kw):
+def precios(stamp="2026-12-21 18:00", **kw):
     return {a["symbol"]: (a["prices"], a["annual"], a["volume"]) for a in scenario.snapshot(stamp, scripted=False, **kw)["assets"]}
 
 
@@ -36,8 +36,8 @@ def test_cada_simulacion_trae_una_o_dos_acciones_en_juego():
 
 
 def test_los_precios_puestos_a_mano_son_solo_de_la_curva_propia_del_18():
-    assert precios("2026-12-18 16:30")["YPFD"][0][24] == 3600000
-    assert precios("2026-12-18 16:30", curva=7)["YPFD"][0][24] != 3600000
+    assert precios("2026-12-18 18:00")["YPFD"][0][24] == 3600000
+    assert precios("2026-12-18 18:00", curva=7)["YPFD"][0][24] != 3600000
 
 
 def test_los_cortes_usan_la_curva_de_su_rueda(db):

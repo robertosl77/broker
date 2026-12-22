@@ -687,3 +687,10 @@ La [auditoría](fichas/revision_grafo_noticias_v1.md) delega a desarrollo ventan
     (c) Medidas separadas: error de precio en la hora siguiente contra la referencia «el precio no cambia»; acierto de dirección; momento de compra y venta (100 es el mínimo del día para comprar, el máximo para vender); y resultado neto. Un motor que no le gana a «no cambia» no aporta en el precio.
     (d) **La IA interpreta en vivo** (Ollama o Gemini, la elegida en Parámetros) y el motor mecánico queda de testigo. Claude revisa la jornada con el archivo de «Descargar jornada», que no lleva saldo, acciones, operaciones ni datos de la cuenta.
     (e) El motor mecánico **no usa el grafo de noticias**; solo lo leen Ollama y Gemini.
+
+137. **La rueda de Broker va de 10:30 a 18:00** (titular, 22/12/2026: «si extendamos el horario!»). Reemplaza las 16:30 de las bases y el punto (k) de la decisión 135, tanto con precios reales como en la simulación:
+    (a) Cortes de 10:30 a 17:50 y cierre a las 18:00, cuando vencen las órdenes pendientes. El horario está en un solo lugar del código (`simulation_inputs.py`).
+    (b) Lo que se medía contra el cierre se corre con él: Aziz no compra desde las 17:30 y vende todo desde las 17:40; Connors mira la venta desde las 17:40; el repaso de estrategias corre a las 18:05.
+    (c) La simulación pasa al día siguiente a las 18:30. Un número de curva anotado antes repite los mismos precios hasta las 16:30 del primer día y después sigue; los días siguientes cambian. Las mediciones anteriores se hicieron con ruedas hasta las 16:30.
+    (d) Las noticias incrementales llegan de entrada hasta las 18:00; si el dueño ya guardó otro horario, se respeta el suyo.
+    (e) **La estrategia se elige en un solo lugar** (titular: «xq tenemos doble configuracion de estrategia??»): sale de Mi cuenta de IOL. En Estrategia y plazo queda la general y, si la cuenta está conectada, la opción de usar otra solo ahí con precios reales. De entrada es la misma.

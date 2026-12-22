@@ -22,7 +22,7 @@ RAIZ = Path(__file__).resolve().parent.parent
 CUENTA = "semanas"
 HISTORIA = 249  # cierres diarios anteriores, como en el escenario de un día
 SALTO, PASO = 0.010, 0.0033  # ESTIMADO: desvíos entre un cierre y la apertura, y cada 5 minutos (unos 3 % por día en total)
-BARRAS = 73
+BARRAS = 91
 
 
 def dias_habiles(desde, cantidad):

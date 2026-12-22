@@ -448,7 +448,7 @@ def test_daily_hours_settings_permissions_and_midnight(setup, monkeypatch):
     db, account, provider, api = setup
     keys = ("noticias.hora_inicio_incremental", "noticias.hora_fin_incremental")
     with db.connect() as c:
-        assert news.news_window(c) == (news.clock_time(9, 30), news.clock_time(16, 30))
+        assert news.news_window(c) == (news.clock_time(9, 30), news.clock_time(18, 0))
     def save(key, value):
         return api.post("/api/settings", json={"key": key, "value": value})
     monkeypatch.setenv("BROKER_AI_ADMIN_EMAILS", "nobody@example.test")

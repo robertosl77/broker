@@ -220,11 +220,11 @@ def test_iol_caido_omite_el_corte_y_lo_registra_una_vez(base, iol):
 def test_jornada_completa_sin_enviar_nada_y_repaso(base, iol):
     cuentas.conectar(base, "acc1", "usuario", CLAVE, art("10:00:00"))
     cuentas.configurar(base, "acc1", estrategia="aziz")
-    hechos = jornada_hasta(iol, base, "16:36:05")
-    assert len(hechos) == 37 and hechos[-1] == f"{DIA} 16:30"
+    hechos = jornada_hasta(iol, base, "18:06:05")
+    assert len(hechos) == 46 and hechos[-1] == f"{DIA} 18:00"
     with base.connect() as c:
         run = jornada.rueda(c, "acc1")
-        cierre = c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.stamp == f"{DIA} 16:30"))
+        cierre = c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.stamp == f"{DIA} 18:00"))
         ordenes = c.execute(sa.select(sim_orders)).mappings().all()
         assert set(c.scalars(sa.select(registro.c.mode).distinct())) == {"real"}
         assert run["source"] == "iol" and all(o["run_id"] == run["id"] for o in ordenes)
@@ -233,8 +233,8 @@ def test_jornada_completa_sin_enviar_nada_y_repaso(base, iol):
     assert {u.rsplit("/", 1)[1] for m, u in iol.pedidos if m == "POST"} == {"token"}
     assert all(any(p.fullmatch(u.removeprefix(cliente.BASE)) for p in cliente.PERMITIDAS) for m, u in iol.pedidos if m == "GET")
 
-    assert repaso.pendientes(base, art("16:34:00")) is None  # todavía no
-    assert repaso.pendientes(base, art("16:36:05")) == DIA and repaso.pendientes(base, art("16:37:05")) is None
+    assert repaso.pendientes(base, art("18:04:00")) is None  # todavía no
+    assert repaso.pendientes(base, art("18:06:05")) == DIA and repaso.pendientes(base, art("18:07:05")) is None
     with base.connect() as c:
         r, vivo = repaso.leer(c, DIA), repaso.en_vivo(c, run, DIA)
         datos = repaso.archivo(c, "acc1", run, DIA)

@@ -1120,7 +1120,7 @@ def news_window(c):
         "noticias.hora_inicio_incremental", "noticias.hora_fin_incremental"))
 
 
-def in_agenda(at, start=clock_time(9, 30), end=clock_time(16, 30)):
+def in_agenda(at, start=clock_time(9, 30), end=clock_time(18, 0)):
     """Horario diario ART, sin depender del calendario bursátil; fin exclusivo."""
     local = at.astimezone(ZONE).time()
     if start == end:
@@ -1128,7 +1128,7 @@ def in_agenda(at, start=clock_time(9, 30), end=clock_time(16, 30)):
     return start <= local < end if start < end else local >= start or local < end
 
 
-def next_agenda(at, start=clock_time(9, 30), end=clock_time(16, 30)):
+def next_agenda(at, start=clock_time(9, 30), end=clock_time(18, 0)):
     at = at.astimezone(ZONE)
     if in_agenda(at, start, end):
         return at

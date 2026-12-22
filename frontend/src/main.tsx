@@ -1137,8 +1137,8 @@ function SimulationClock({ simulation }: {simulation: Status["simulation"]}) {
       const elapsed = (performance.now() - start) / 1000 * (simulation.speed || 1);  // decisión 122
       const parts = new Intl.DateTimeFormat("es-AR", {timeZone:"America/Argentina/Buenos_Aires",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"}).format(at).split(":").map(Number);
       const now = parts[0]*3600+parts[1]*60+parts[2];
-      // decisión 131: a las 17:00 el servidor pasa al día hábil siguiente; en pausa el reloj queda detenido
-      setEpoch(base + (simulation.stopped ? 0 : Math.min(elapsed, (now < 61200 ? 61199 : 86399) - now)));
+      // decisión 131: a las 18:30 el servidor pasa al día hábil siguiente; en pausa el reloj queda detenido
+      setEpoch(base + (simulation.stopped ? 0 : Math.min(elapsed, (now < 66600 ? 66599 : 86399) - now)));
     }, 250);
     return () => clearInterval(interval);
   }, [simulation?.runId, simulation?.virtualEpoch, simulation?.speed, simulation?.stopped]);
@@ -1166,7 +1166,7 @@ function pendingCutClock(status: Status): string | null {
   const parts = new Intl.DateTimeFormat("en-CA",{timeZone:"America/Argentina/Buenos_Aires",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(new Date(status.simulation.virtualEpoch*1000));
   const get = (t:string) => parts.find(p=>p.type===t)?.value || "";
   const minutes = Number(get("hour"))*60 + Number(get("minute"));
-  if (minutes < 630 || minutes >= 990) return null;
+  if (minutes < 630 || minutes >= 1080) return null;
   const floor = minutes - minutes % 10;
   const clock = String(Math.floor(floor/60)).padStart(2,"0")+":"+String(floor%60).padStart(2,"0");
   const stamp = get("year")+"-"+get("month")+"-"+get("day")+" "+clock;
@@ -1501,6 +1501,9 @@ function SettingsPanel({context, refresh, focusAI=false, focusIol=false}: {conte
   const [data, setData] = useState<{items:SettingItem[];admin:boolean}>();
   const [error, setError] = useState("");
   const [strategy, setStrategy] = useState<StrategyState>();
+  const [iol, setIol] = useState<IolState>();
+  const loadIol = () => api<IolState>("iol", undefined, context).then(setIol).catch(()=>setError("No se pudo leer la conexión con IOL."));
+  useEffect(()=>{void loadIol();},[context]);
   const loadStrategy = () => api<StrategyState>("strategies", undefined, context).then(setStrategy).catch(()=>setError("No se pudo leer la estrategia vigente."));
   useEffect(()=>{void loadStrategy();},[context]);
   useEffect(()=>{ api<{items:SettingItem[];admin:boolean}>("settings", undefined, context).then(setData).catch(()=>setError("No se pudieron leer los parámetros.")); },[context]);
@@ -1515,13 +1518,13 @@ function SettingsPanel({context, refresh, focusAI=false, focusIol=false}: {conte
     return rest.length ? [...out, {title:"Otros", hint:"Parámetros sin tema asignado", match:()=>true, items:rest}] : out;
   };
   return <div className="settings-panel" aria-label="Parámetros de funcionamiento">
-    <IolCard context={context} refresh={refresh} open={focusIol}/>
+    <IolCard context={context} refresh={refresh} open={focusIol} data={iol} setData={setIol}/>
     <details className="accordion owner" open={!focusAI&&!focusIol}>
       <summary>
         <span className="accordion-title"><b>Estrategia y plazo</b><small>Con las reglas de qué autor opera Broker y para qué plazo</small></span>
         <span className="accordion-badges"><span className="pill">{inUse?.autor || strategy.active.id}</span></span>
       </summary>
-      <StrategyPanel data={strategy} context={context} onChange={async()=>{await loadStrategy(); await refresh();}}/>
+      <StrategyPanel data={strategy} context={context} iol={iol} setIol={setIol} onChange={async()=>{await loadStrategy(); await loadIol(); await refresh();}}/>
     </details>
     <header className="section-head"><h4>Mis preferencias</h4>
     <small>Rigen solo para tu cuenta desde el próximo corte. Si un parámetro obligatorio está sin definir, Broker no opera con él.</small></header>
@@ -1542,7 +1545,7 @@ type StrategyState = {
   admin: boolean;
 };
 // decisión 127: la estrategia y el plazo se eligen juntos, dentro de Parámetros
-function StrategyPanel({data, context, onChange}: {data:StrategyState; context:string; onChange:()=>Promise<void>}) {
+function StrategyPanel({data, context, onChange, iol, setIol}: {data:StrategyState; context:string; onChange:()=>Promise<void>; iol?:IolState; setIol:(d:IolState)=>void}) {
   const [choice, setChoice] = useState(data.active.id);
   const [horizon, setHorizon] = useState(data.active.horizon);
   const [error, setError] = useState("");
@@ -1563,6 +1566,12 @@ function StrategyPanel({data, context, onChange}: {data:StrategyState; context:s
     catch (e) { setError(String((e as Error).message)==="409" ? "Esa estrategia ya está vigente." : "No se pudo cambiar la estrategia."); }
     finally { setBusy(false); }
   }
+  async function chooseReal(strategy:string) {  // decisión 137: la de esta cuenta con precios reales, en el mismo lugar que la general
+    setBusy(true); setError("");
+    try { setIol(await api<IolState>("iol/options", {strategy}, context)); await onChange(); }
+    catch (e) { setError((e as Error).message); }
+    finally { setBusy(false); }
+  }
   const same = choice===data.active.id && horizon===data.active.horizon && !data.active.default;
   return <div className="strategy-panel" aria-label="Estrategia vigente">
     <div className="card-grid two">
@@ -1574,6 +1583,10 @@ function StrategyPanel({data, context, onChange}: {data:StrategyState; context:s
           <dt>Plazo</dt><dd>{term(data.active.id, data.active.horizon)?.nombre || data.active.horizon}</dd>
           <dt>Desde</dt><dd>{data.active.since ? artDate(data.active.since)+" ART" : "Por defecto (todavía no se eligió)"}</dd>
         </dl>
+        {iol?.connected && <label className="real-strategy" title="Para comparar dos estrategias a la vez con dos cuentas de Broker. No cambia la simulación">En mi cuenta, con precios reales <select value={iol.strategy} disabled={busy} onChange={e=>void chooseReal(e.target.value)}>
+          <option value="">Usar esta misma</option>
+          {iol.strategies.filter(x=>x.id!==data.active.id||x.id===iol.strategy).map(x=><option key={x.id} value={x.id}>{"Usar "+quien(x.id)}</option>)}
+        </select></label>}
       </section>
       <section className="card">
         <div className="card-kicker">Cambiar estrategia</div>
@@ -1761,11 +1774,9 @@ const vista = (s: Status): Status => s.mode === "real" ? {...s, stamps: s.real.s
 const PHASE_DOT = {idle:"", running:"working", ok:"connected", warning:"incident", error:"error"};
 const quien = (id: string) => ({murphy:"Murphy", aziz:"Aziz", connors:"Connors", roberto_ia:"Roberto IA"} as Record<string,string>)[id] || id;
 // decisión 135: cada cuenta de Broker conecta su propia cuenta de IOL, solo para consultar
-function IolCard({context, refresh, open}: {context:string; refresh:()=>Promise<void>; open:boolean}) {
-  const [data, setData] = useState<IolState>();
+function IolCard({context, refresh, open, data, setData}: {context:string; refresh:()=>Promise<void>; open:boolean; data?:IolState; setData:(d:IolState)=>void}) {
   const [user, setUser] = useState(""), [password, setPassword] = useState("");
   const [busy, setBusy] = useState(""), [error, setError] = useState("");
-  useEffect(()=>{ api<IolState>("iol", undefined, context).then(setData).catch(()=>setError("No se pudo leer la conexión.")); },[context]);
   async function run(what:string, path:string, body:object) {
     setBusy(what); setError("");
     try { setData(await api<IolState>("iol/"+path, body, context)); setUser(""); setPassword(""); await refresh(); }
@@ -1786,10 +1797,6 @@ function IolCard({context, refresh, open}: {context:string; refresh:()=>Promise<
           <button type="submit" className="btn-primary" disabled={!!busy||!user||!password}>{busy==="connect"?<Spinner label="Probando…"/>:data.connected?"Cambiar":"Conectar"}</button>
         </form>
         {data.connected && <div className="iol-form">
-          <label title="Rige solo para tu cuenta y solo con precios reales, desde el próximo corte">Estrategia <select value={data.strategy} disabled={!!busy} onChange={e=>void run("strategy","options",{strategy:e.target.value})}>
-            <option value="">La general ({quien(data.general)})</option>
-            {data.strategies.map(x=><option key={x.id} value={x.id}>{quien(x.id)}</option>)}
-          </select></label>
           <button type="button" disabled={!!busy} onClick={()=>void run("sync","sync",{})}>{busy==="sync"?<Spinner label="Consultando…"/>:"Probar ahora"}</button>
           <button type="button" disabled={!!busy} onClick={()=>void run("disconnect","disconnect",{})}>Desconectar</button>
         </div>}
@@ -1830,7 +1837,7 @@ function Closing({context, stamp, done}: {context:string; stamp:string; done:boo
     {!rows.length ? <p className="sub">Aparece con el primer corte del día.</p> :
     <div className="table-scroll"><table className="mini-table"><thead><tr><th>Estrategia</th><th>Compras / ventas</th><th title="Ganado o perdido en el día con órdenes simuladas, ya con comisiones; lo no vendido, al último precio">Resultado del día</th>{c && <th title={"Sumando las últimas ruedas guardadas ("+c.ruedas.length+"), con las acciones pasando de un día al otro"}>Acumulado</th>}<th title="Cuánto se equivocó en el precio de la hora siguiente. Entre paréntesis, lo que se habría equivocado quien dijera «no cambia»: Broker tiene que ser menor">Error de precio</th><th title="De cada 100 veces, cuántas acertó si subía o bajaba">Dirección</th><th title="100 es comprar en el mínimo del día o vender en el máximo; 0, lo contrario">Momento compra / venta</th></tr></thead>
       <tbody>{rows.map(([name,m])=><tr key={name}><td>{name}</td><td>{m.compras} / {m.ventas}</td><td className={m.del_dia<0?"neg":m.del_dia>0?"pos":""}>{money(m.del_dia)}</td>{c && <td>{money(m.total)}</td>}<td>{num(m.error_pct," %")}{m.error_sin_cambio_pct!==null&&<small className="sub"> ({num(m.error_sin_cambio_pct," %")})</small>}</td><td>{num(m.direccion_pct," %")}</td><td>{num(m.calidad_compra===null?null:Math.round(m.calidad_compra))} / {num(m.calidad_venta===null?null:Math.round(m.calidad_venta))}</td></tr>)}</tbody></table></div>}
-    <small className="sub">{c ? "Todas las estrategias se recorrieron con los mismos precios y con el motor mecánico."+(Object.keys(c.faltantes).length?" Faltaron precios en algunos momentos del día.":"") : "La comparación entre estrategias se hace sola después de las 16:35."}</small>
+    <small className="sub">{c ? "Todas las estrategias se recorrieron con los mismos precios y con el motor mecánico."+(Object.keys(c.faltantes).length?" Faltaron precios en algunos momentos del día.":"") : "La comparación entre estrategias se hace sola después de las 18:05."}</small>
   </section>;
 }
 
@@ -2057,7 +2064,7 @@ function App() {
               {expanded==="clock" && mode==="simulation" && <form className="toolbar-content clock-controls" onSubmit={startSimulation}>
                 <label>Hora inicial <input type="time" required value={startTime} onChange={e=>setStartTime(e.target.value)} disabled={busy}/></label>
                 <input aria-label="Desplazar hora inicial" type="range" min={0} max={1439} step={1} value={Number(startTime.slice(0,2))*60+Number(startTime.slice(3))} disabled={busy} onChange={e=>{const m=Number(e.target.value);setStartTime(String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0"));}}/>
-                <label title="Velocidad del reloj simulado. Con «1 s = 10 min», cada segundo real es un corte de 10 minutos; con «1 s = 30 min», un día entero dura unos 14 segundos. Al terminar el día sigue con el siguiente. Pensado para el motor mecánico: con IA, si la consulta tarda más que el corte, ese corte se saltea.">Velocidad <select value={speed} onChange={e=>setSpeed(Number(e.target.value))} disabled={busy}>{VELOCIDADES.map(([n,t])=><option key={n} value={n}>{t}</option>)}</select></label>
+                <label title="Velocidad del reloj simulado. Con «1 s = 10 min», cada segundo real es un corte de 10 minutos; con «1 s = 30 min», un día entero dura unos 17 segundos. Al terminar el día sigue con el siguiente. Pensado para el motor mecánico: con IA, si la consulta tarda más que el corte, ese corte se saltea.">Velocidad <select value={speed} onChange={e=>setSpeed(Number(e.target.value))} disabled={busy}>{VELOCIDADES.map(([n,t])=><option key={n} value={n}>{t}</option>)}</select></label>
                 <label title="Sin tildar, cada simulación nueva trae una curva distinta. Tildalo para repetir la misma, por ejemplo después de cambiar un parámetro."><input type="checkbox" checked={repeatCurve && !!status.simulation} onChange={e=>setRepeatCurve(e.target.checked)} disabled={busy || !status.simulation}/> Repetir la misma curva</label>
                 <button type="submit" className="btn-primary" disabled={busy}>{busy ? <Spinner label="Iniciando…"/> : status.simulation?"Nueva simulación":"Iniciar simulación"}</button>
                 <small>{busy?"Creando la rueda.":(status.simulation?"Reemplaza la rueda actual y sigue "+(status.paused?"en pausa":"en marcha")+". ":"")+"Reloj: "+velocidad(speed)+(status.simulation&&(status.simulation.speed||1)!==speed?" (la rueda actual: "+velocidad(status.simulation.speed||1)+")":"")+(status.simulation?" · Curva actual: "+(status.simulation.curve||"la del día"):"")+" · Hora de Argentina"}</small>

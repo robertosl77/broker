@@ -6,6 +6,8 @@ from random import Random
 from statistics import mean
 from threading import Lock
 
+from .simulation_inputs import BARRAS_POR_RUEDA, CIERRE
+
 ASSETS = [
     ("EDN", "Edenor", "Acción", 122000),
     ("GGAL", "Grupo Galicia", "Acción", 510000),
@@ -144,7 +146,7 @@ def curve(day, symbol, start, count, curva=0, amplitud=1):
     return points
 
 
-BARRAS = 73  # precios de una rueda completa: 10:30 a 16:30, cada 5 minutos
+BARRAS = BARRAS_POR_RUEDA + 1  # precios de una rueda completa, cada 5 minutos
 SALTO_NOCTURNO, DERIVA = 0.01, 0.0007  # ESTIMADO: desvío entre un cierre y la apertura siguiente; `curve` sube 0,07 % por rueda
 _CADENAS, _CANDADO = {}, Lock()
 
@@ -210,7 +212,7 @@ def _rueda(day, symbol, start, curva, desde, count):
 def snapshot(stamp, *, scripted=True, curva=0, desde=None):
     """`desde`: el día en que empezó la simulación (decisión 131). Los siguientes continúan sus precios; sin él, el día es único."""
     day, clock = stamp.split()
-    count = max(0, (min(990, int(clock[:2]) * 60 + int(clock[3:])) - 630) // 5)
+    count = max(0, (min(CIERRE, int(clock[:2]) * 60 + int(clock[3:])) - 630) // 5)
     sample = scripted and day == "2026-12-18"
     lots = {"A": ("EDN", 112000), "D": ("YPFD", 3520000)} if sample else {}
     cash = 10000000

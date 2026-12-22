@@ -38,7 +38,7 @@ DEFINITIONS = [
      "Cada cuánto se buscan noticias nuevas, una vez terminado el histórico y dentro del horario configurado (todos los días; entre 5 y 1440)."),
     ("noticias.hora_inicio_incremental", "Desde", "hora ART", "time", "09:30",
      "Inicio diario de la actualización incremental según el reloj simulado o real seleccionado, incluidos fines de semana y feriados. Si ambas horas son iguales, funciona las 24 horas."),
-    ("noticias.hora_fin_incremental", "Hasta", "hora ART", "time", "16:30",
+    ("noticias.hora_fin_incremental", "Hasta", "hora ART", "time", "18:00",
      "Fin diario de la actualización incremental según el reloj seleccionado (no inicia consultas nuevas a partir de esta hora). Si es anterior al inicio, el rango atraviesa la medianoche."),
     ("noticias.si_faltan", "Si faltan noticias del día anterior", "preguntar / esperar / operar", "choice:preguntar|esperar|operar", "preguntar",
      "«preguntar»: Broker no opera y te pide confirmar cada jornada (I-040). «esperar»: no opera hasta que termine la carga, sin preguntar. «operar»: opera con las noticias disponibles, sin preguntar."),

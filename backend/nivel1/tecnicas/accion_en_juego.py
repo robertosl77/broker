@@ -6,11 +6,11 @@ habitual). La noticia que la mueve (el «catalizador») no la mide: sale del gra
 Parámetros (sin valores por defecto): `brecha_pct`, `volumen_relativo` y `dias` del promedio.
 """
 
+from ...simulation_inputs import BARRAS_POR_RUEDA
 from ..contrato import Omitida, cobertura, serie
 from .vwap import del_dia
 
 NOMBRE, VERSION, MARCOS = "accion_en_juego", "1", ("5min",)
-BARRAS_POR_RUEDA = 72  # 10:30 a 16:30
 
 
 def _positivo(x):

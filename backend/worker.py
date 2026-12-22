@@ -15,6 +15,7 @@ from .iol import jornada
 from .news import run_due, startup_authorized
 from .nivel2.proyector import PRECALCULADAS
 from .simulation import active_run, advance, corte_pendiente, precalcular
+from .simulation_inputs import APERTURA, CIERRE
 from .store import accounts, connect, exclusive, sim_active, sim_runs, state
 
 logger = logging.getLogger(__name__)
@@ -31,7 +32,7 @@ def slot(now):
     if local.weekday() >= 5 or local.date() in holidays:
         return None
     minute = local.hour * 60 + local.minute
-    if not 630 <= minute < 990:
+    if not APERTURA <= minute < CIERRE:
         return None
     return local.replace(minute=local.minute // 10 * 10).strftime("%Y-%m-%d %H:%M")
 

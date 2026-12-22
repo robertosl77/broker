@@ -72,7 +72,7 @@ Desde otra consola en la misma carpeta y con la misma base de datos, ejecutar lo
 
 El proceso consulta su estado cada cinco segundos. Sin rueda simulada iniciada, no genera nuevos cortes. El panel informa si recibió señal reciente, distingue la pausa de la ventana horaria y permite cambiar la habilitación. Cada cambio queda en Registro. Cerrar el navegador deja el proceso activo. Cerrar la consola del motor lo detiene. Aún no está instalado como servicio de Windows.
 
-Para probar feriados se puede definir BROKER_DEMO_HOLIDAYS en ambas consolas con fechas AAAA-MM-DD separadas por comas. Horario de prueba 10:30 a 16:30 sobre el reloj virtual de la rueda elegida, incluso días no hábiles; el cierre tiene su propio corte. Al reanudar se genera un corte de prueba por intervalo de diez minutos, sin reproducir períodos omitidos. El selector conserva el corte elegido al llegar otro. Al detener un proceso con Ctrl+C, el otro sigue independiente.
+Para probar feriados se puede definir BROKER_DEMO_HOLIDAYS en ambas consolas con fechas AAAA-MM-DD separadas por comas. Horario de prueba 10:30 a 18:00 sobre el reloj virtual de la rueda elegida, incluso días no hábiles; el cierre tiene su propio corte. Al reanudar se genera un corte de prueba por intervalo de diez minutos, sin reproducir períodos omitidos. El selector conserva el corte elegido al llegar otro. Al detener un proceso con Ctrl+C, el otro sigue independiente.
 
 ## Recorrido de comprobación
 

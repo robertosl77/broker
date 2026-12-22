@@ -11,10 +11,12 @@ del último, se mantiene."""
 
 from datetime import datetime, timedelta
 
+from .simulation_inputs import APERTURA, CIERRE
+
 HORIZONTE_MIN = 60  # el titular: «preferentemente la siguiente hora»
 PASO_MIN = 5
-APERTURA_MIN = 10 * 60 + 30
-CIERRE_MIN = 16 * 60 + 30
+APERTURA_MIN = APERTURA
+CIERRE_MIN = CIERRE
 
 
 def _minutos(hora):

@@ -153,7 +153,7 @@ def test_calendar(monkeypatch):
     assert slot(now(19)) is None
     assert slot(now(20)) is None
     assert slot(now(21, 10, 29)) is None
-    assert slot(now(21, 16, 30)) is None
+    assert slot(now(21, 18, 0)) is None
     assert slot(now(21, 10, 39)) == "2026-12-21 10:30"
     monkeypatch.setenv("BROKER_DEMO_HOLIDAYS", "2026-12-21")
     assert slot(now(21)) is None
@@ -474,8 +474,8 @@ def test_close_and_calibration_are_not_real_executions(api, db):
         api.post("/api/control", json={"paused": False, "revision": 0}).status_code
         == 200
     )
-    assert tick(db, real + timedelta(hours=6, minutes=30), account)
-    assert not tick(db, real + timedelta(hours=6, minutes=40), account)
+    assert tick(db, real + timedelta(hours=8), account)
+    assert not tick(db, real + timedelta(hours=8, minutes=10), account)
     with db.connect() as c:
         closed = c.execute(
             sa.select(sim_events.c.status).where(
@@ -489,9 +489,9 @@ def test_close_and_calibration_are_not_real_executions(api, db):
         ).scalar_one()
         assert closed == "ok" and calibration == "warning"
         assert c.scalar(sa.select(sa.func.count()).select_from(sim_cuts)) == 2
-    cut = api.get("/api/cut", params={"stamp": "2026-12-20 16:30"}).json()
+    cut = api.get("/api/cut", params={"stamp": "2026-12-20 18:00"}).json()
     assert cut["orders"] == []
-    assert len(cut["assets"][0]["prices"]) == 73
+    assert len(cut["assets"][0]["prices"]) == 91
 
 
 def test_single_news_provider_permissions_and_private_graph(

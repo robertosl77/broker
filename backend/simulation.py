@@ -11,7 +11,7 @@ from . import central_log as log
 from . import cycle, panel_simulado, seguimiento, settings, strategies
 from .nivel3.proponente import MOTORES_IA
 from .scenario import dia_habil_siguiente, snapshot
-from .simulation_inputs import APERTURA, CIERRE
+from .simulation_inputs import APERTURA, CIERRE, HORA_CIERRE
 from .store import (
     audit,
     central_log,
@@ -24,9 +24,9 @@ from .store import (
 
 ZONE = ZoneInfo("America/Argentina/Buenos_Aires")
 OPEN, CLOSE = APERTURA, CIERRE
-COMIENZO_DEL_DIA, FIN_DEL_DIA = time(10, 0), time(17, 0)  # decisión 131: fuera de esas horas no pasa nada y el reloj las saltea
+COMIENZO_DEL_DIA, FIN_DEL_DIA = time(10, 0), time(18, 30)  # decisión 131: fuera de esas horas no pasa nada y el reloj las saltea
 NEWS = tuple(range(570, CLOSE, 60))
-CALIBRATION = 1000
+CALIBRATION = CLOSE + 10
 PHASES = (
     ("news", "Grafo de noticias", NEWS[0]),
     ("open", "Inicio de rueda", OPEN),
@@ -68,7 +68,7 @@ def virtual_now(run, real_now):
     queda = (fin - now).total_seconds()
     if elapsed < queda:
         return now + timedelta(seconds=elapsed)
-    jornada = (FIN_DEL_DIA.hour - COMIENZO_DEL_DIA.hour) * 3600
+    jornada = (minute(FIN_DEL_DIA) - minute(COMIENZO_DEL_DIA)) * 60
     ruedas, resto = divmod(elapsed - queda, jornada)
     dia = _dia_siguiente(now.date()) + timedelta(weeks=int(ruedas // 5))
     for _ in range(int(ruedas % 5)):
@@ -115,7 +115,7 @@ def _cortes_hasta(c, run, stamp):
     if previo and previo[:10] < stamp[:10]:
         if minute(datetime.strptime(previo, "%Y-%m-%d %H:%M")) < CLOSE:
             desde = max(previo, f"{previo[:10]} 10:29")
-            faltan = [*cortes_omitidos(desde, f"{previo[:10]} 16:30"), f"{previo[:10]} 16:30"]
+            faltan = [*cortes_omitidos(desde, f"{previo[:10]} {HORA_CIERRE}"), f"{previo[:10]} {HORA_CIERRE}"]
         previo = f"{stamp[:10]} 10:29"
     for falta in faltan + cortes_omitidos(previo, stamp):
         store_cut(c, run, datetime.strptime(falta, "%Y-%m-%d %H:%M").replace(tzinfo=ZONE))
@@ -270,7 +270,9 @@ def olvidar_detalle(c, run, day):
 
     De los días pasados queda el corte del cierre. Del registro, pasados unos días, quedan las órdenes, las ejecuciones, las
     incidencias y las decisiones que originaron una orden. No toca el primer día ni otras simulaciones de fechas anteriores."""
-    c.execute(sim_cuts.delete().where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp < day, sa.func.substr(sim_cuts.c.stamp, 12) < "16:30"))
+    ultimos = c.scalars(sa.select(sa.func.max(sim_cuts.c.stamp)).where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp < day)
+                        .group_by(sa.func.substr(sim_cuts.c.stamp, 1, 10))).all()
+    c.execute(sim_cuts.delete().where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp < day, sim_cuts.c.stamp.not_in(ultimos)))
     limite = (date.fromisoformat(day) - timedelta(days=DIAS_CON_DETALLE + 2)).isoformat()
     con_orden = sa.select(sim_orders.c.decision_id).where(sim_orders.c.decision_id.is_not(None))
     c.execute(central_log.delete().where(
@@ -452,7 +454,7 @@ def advance(c, run, real_now):
     if not in_window(now):
         if minute(now) >= CLOSE:
             return store_cut(
-                c, run, now.replace(hour=16, minute=30, second=0, microsecond=0)
+                c, run, now.replace(hour=CLOSE // 60, minute=CLOSE % 60, second=0, microsecond=0)
             )
         return False
     created = store_cut(c, run, cut)

@@ -60,7 +60,7 @@ def test_murphy_no_lleva_agregados_y_roberto_ia_es_un_borrador():
 
 
 @pytest.mark.parametrize("parametros", [MURPHY, RIA], ids=["murphy", "roberto_ia"])
-@pytest.mark.parametrize("hora", ["10:40", "11:30", "13:00", "16:00", "16:20"])
+@pytest.mark.parametrize("hora", ["10:40", "11:30", "13:00", "16:00", "17:50"])
 def test_respeta_el_contrato_con_el_escenario(hora, parametros):
     stamp = f"2026-12-18 {hora}"
     corte = f"2026-12-18T{hora}:00{ZONA}"
@@ -80,7 +80,7 @@ def test_respeta_el_contrato_con_el_escenario(hora, parametros):
             esc = salida["escenarios"][0]
             ultimo = datos["ultimo"]["precio"]
             assert esc["objetivo_precio"] <= ultimo if intencion == "COMPRA" else esc["objetivo_precio"] >= ultimo
-            assert all(p["hora"] <= f"2026-12-18T16:30:00{ZONA}" for p in esc["recorrido_temporal"])
+            assert all(p["hora"] <= f"2026-12-18T18:00:00{ZONA}" for p in esc["recorrido_temporal"])
 
 
 def test_registrado_y_elegible():
@@ -141,7 +141,7 @@ def test_roberto_ia_suma_senales_netas():
 
 def test_indeterminado_sin_barras_o_con_la_rueda_cerrada():
     assert interprete.interpretar(entrada("COMPRA", [sr([99000])], ZIGZAG[:3]))["estado"] == "INDETERMINADO"
-    cerrado = entrada("COMPRA", [sr([99000])], ZIGZAG, corte="2026-12-18T16:30:00" + ZONA)
+    cerrado = entrada("COMPRA", [sr([99000])], ZIGZAG, corte="2026-12-18T18:00:00" + ZONA)
     assert interprete.interpretar(cerrado)["estado"] == "INDETERMINADO"
 
 

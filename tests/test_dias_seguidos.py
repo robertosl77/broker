@@ -43,17 +43,17 @@ def hora(run, segundos):
 
 def test_el_reloj_pasa_al_dia_siguiente_y_saltea_el_fin_de_semana(rueda):
     run = rueda(time(10, 0))
-    assert [hora(run, s) for s in (12, 14, 16)] == ["2026-12-21 16:00", "2026-12-22 10:00", "2026-12-22 11:00"]
-    assert hora(run, 14 * 4) == "2026-12-25 10:00" and hora(run, 14 * 5) == "2026-12-28 10:00"  # viernes y lunes
-    assert hora(run, 14 * 5 * 52) == "2027-12-20 10:00"
+    assert [hora(run, s) for s in (12, 17, 19)] == ["2026-12-21 16:00", "2026-12-22 10:00", "2026-12-22 11:00"]
+    assert hora(run, 17 * 4) == "2026-12-25 10:00" and hora(run, 17 * 5) == "2026-12-28 10:00"  # viernes y lunes
+    assert hora(run, 17 * 5 * 52) == "2027-12-20 10:00"
     assert hora({**run, "virtual_anchor": int(LUNES.replace(hour=22).timestamp())}, 1) == "2026-12-22 10:20"  # de noche no espera
 
 
 def test_los_precios_siguen_a_los_del_dia_anterior():
-    def rueda(dia, hora="16:30", curva=7):
+    def rueda(dia, hora="18:00", curva=7):
         return {a["symbol"]: a for a in scenario.snapshot(f"{dia} {hora}", scripted=False, curva=curva, desde="2026-12-21")["assets"]}
     lunes, martes, miercoles = (rueda(f"2026-12-{d}") for d in (21, 22, 23))
-    unico = {a["symbol"]: a for a in scenario.snapshot("2026-12-21 16:30", scripted=False, curva=7)["assets"]}
+    unico = {a["symbol"]: a for a in scenario.snapshot("2026-12-21 18:00", scripted=False, curva=7)["assets"]}
     assert lunes == unico  # el primer día es el de siempre
     movidas = scenario.en_juego("2026-12-22", 7)
     for s, a in martes.items():
@@ -75,11 +75,11 @@ def test_avanza_varios_dias_sin_saltear_cortes_y_cada_dia_empieza_su_historial(r
     vistos = cortes(db)
     dias = sorted({s[:10] for s in vistos})
     assert dias == ["2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24"][:len(dias)] and len(dias) >= 3
-    assert [s for s in vistos if s < dias[-1]] == [f"{d} 16:30" for d in dias[:-1]]  # del pasado queda el cierre
+    assert [s for s in vistos if s < dias[-1]] == [f"{d} 18:00" for d in dias[:-1]]  # del pasado queda el cierre
     with db.connect() as c:
-        cierre = c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.stamp == f"{dias[1]} 16:30"))
+        cierre = c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.stamp == f"{dias[1]} 18:00"))
         horas = [d["stamp"] for d in cierre["dayDecisions"]]
-        assert set(horas) == {f"{m // 60}:{m % 60:02d}" for m in range(640, 990, 10)}  # todos los cortes de ese día y solo de ese
+        assert set(horas) == {f"{m // 60}:{m % 60:02d}" for m in range(640, 1080, 10)}  # todos los cortes de ese día y solo de ese
         assert c.scalar(sa.select(sa.func.count()).select_from(sim_events).where(sim_events.c.key.like(f"cycle-%@{dias[1]}")))
         run = actual(c)
         agenda = simulation.agenda(c, run, datetime(2026, 12, 30, 10, 0, tzinfo=ZONE))

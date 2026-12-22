@@ -37,8 +37,8 @@ def test_la_misma_fecha_da_la_misma_jornada(datos):
 def test_un_corte_por_empresa_cada_diez_minutos(datos):
     assert [e["simbolo"] for e in datos["empresas"]] == ["EDN", "GGAL", "YPFD", "PAMP", "AAPL"]
     for e in datos["empresas"]:
-        assert e["cortes"][0]["hora"] == "10:40" and e["cortes"][-1]["hora"] == "16:20"
-        assert len(e["cortes"]) == 35
+        assert e["cortes"][0]["hora"] == "10:40" and e["cortes"][-1]["hora"] == "17:50"
+        assert len(e["cortes"]) == 44
         assert all(c["precio"] == e["precios"][c["i"]] for c in e["cortes"])
 
 

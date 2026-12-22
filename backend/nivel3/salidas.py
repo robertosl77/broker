@@ -10,7 +10,7 @@ from ..nivel2.aziz import zona
 from ..nivel2.python import barras_restantes
 from .proponente import pesos
 
-ULTIMAS_BARRAS = 4  # desde el corte de las 16:10: quedan cuatro barras para que la venta se ejecute completa
+ULTIMAS_BARRAS = 4  # desde el corte de las 17:40: quedan cuatro barras para que la venta se ejecute completa
 
 # decisión 133: la línea que sostiene la compra se mueve, y el stop con ella (A:7). En E1 y E7 el nivel es un precio fijo.
 SIGUE = {"E5": "medias_intradia", "E6": "vwap", "E8": "vwap", "E9": "vwap"}
