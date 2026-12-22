@@ -206,6 +206,19 @@ def test_g1_no_agrega_a_perdedoras_y_reduce_el_tamano():
     assert proponer("COMPRA", proy, ganador, config=config, parametros=RIA)["cantidad"] == 2  # la mitad
 
 
+def test_g1_cuenta_el_lote_que_ya_tiene_la_venta_programada():
+    proy, config = proyeccion(99000, salida=104000, stop=98800), {**CONFIG, "nivel3.cantidad_maxima_compra": 10}
+    def venta(cantidad, costo):
+        return {"id": 9, "lado": "VENTA", "tipo": "PROGRAMADA", "limite": 104000, "cantidad": cantidad,
+                "lote": {"id": 1, "cantidad": cantidad, "costo": cantidad * costo}}
+    p = proponer("COMPRA", proy, pendientes=[venta(4, 101000)], config=config)
+    assert p["accion"] == "ESPERAR" and "G1" in p["motivo"]  # en pérdida
+    assert proponer("COMPRA", proy, pendientes=[venta(1, 95000)], config=config)["accion"] == "ESPERAR"  # no hay menos que 1
+    libre = [{"id": 1, "cantidad": 2, "costo": 2 * 95000}]  # parte libre y parte en venta: es un solo lote de 4
+    assert proponer("COMPRA", proy, libre, pendientes=[venta(2, 95000)], config=config)["cantidad"] == 3
+    assert proponer("COMPRA", proy, config=config)["accion"] == "COMPRAR"  # ya vendido: puede volver a comprar
+
+
 def test_venta_elige_el_lote_mas_barato():
     lotes = [{"id": 1, "cantidad": 1, "costo": 99000}, {"id": 2, "cantidad": 3, "costo": 3 * 90000}]
     p = proponer("VENTA", proyeccion(102000), lotes)

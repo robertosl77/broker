@@ -28,11 +28,23 @@ def _parametros(entrada):
     return ((entrada.get("estrategia") or {}).get("configuracion") or {}).get("parametros") or {}
 
 
+def _lotes_abiertos(entrada):
+    """Todos los lotes sin vender de la empresa, para G1. `lotes` trae solo lo libre para vender: lo que ya tiene una
+    venta pendiente viaja en esa orden y sigue siendo una posición abierta hasta que se venda."""
+    abiertos = {}
+    for x in [*(entrada.get("lotes") or []),
+              *(o["lote"] for o in (entrada.get("cartera") or {}).get("ordenes_pendientes") or []
+                if o.get("lado") == "VENTA" and o.get("lote"))]:
+        previo = abiertos.get(x["id"], {"cantidad": 0, "costo": 0})
+        abiertos[x["id"]] = {"id": x["id"], "cantidad": previo["cantidad"] + x["cantidad"], "costo": previo["costo"] + x["costo"]}
+    return [abiertos[k] for k in sorted(abiertos)]
+
+
 def _cantidad_compra(entrada, precio):
     """La máxima por compra, sin pasar del saldo (con la comisión) ni del tamaño decreciente de G1."""
     config = entrada.get("config") or {}
     cantidad = config.get("nivel3.cantidad_maxima_compra") or 1
-    lotes = entrada.get("lotes") or []
+    lotes = _lotes_abiertos(entrada)
     if lotes:
         ultimo, fraccion = lotes[-1]["cantidad"], _parametros(entrada).get("agregado_maximo_del_ultimo_lote")
         cantidad = min(cantidad, ultimo - 1 if fraccion is None else int(ultimo * fraccion))
@@ -72,7 +84,7 @@ def comprar(entrada, escenario):
     if escenario.get("direccion") != "ALCISTA" and not parametros.get("compra_en_lateral"):
         return _esperar("No hay una tendencia alcista: Murphy compra retrocesos en tendencia alcista y, si no la hay, "
                         "se queda afuera (D1).")
-    perdedores = [x for x in entrada.get("lotes") or [] if x["costo"] / x["cantidad"] > precio]
+    perdedores = [x for x in _lotes_abiertos(entrada) if x["costo"] / x["cantidad"] > precio]
     if perdedores:
         return _esperar("Hay un lote de esta empresa en pérdida: solo se agrega a posiciones ganadoras (G1).")
     salida = entrada.get("salida_prevista")
