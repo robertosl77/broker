@@ -594,3 +594,4 @@ La [auditoría](fichas/revision_grafo_noticias_v1.md) delega a desarrollo ventan
     (a) Cada compra y venta se marca en el gráfico con el mismo código del panel: redonda inmediata, cuadrada programada, número de lote (C1, V1) y línea de raya y punto (decisión 104). A diferencia del panel, también se dibujan las que no se ejecutaron, con una ✕ donde se cancelaron, cambiaron de precio o vencieron.
     (b) Debajo del gráfico, la lista de órdenes del día; al tocar una se va a su corte. Sin «Mostrar lo que pasó después» no aparecen las órdenes futuras ni cómo terminan.
     (c) «Compró» se usa solo para compras inmediatas; las programadas dicen «Programó la compra». Solo cambia el reporte. Manual: [Reporte de la jornada](manuales/ver_jornada.md).
+    (d) A pedido del titular, `--cada` permite ver la misma jornada con cortes cada 1, 2, 5 o 10 minutos. Es solo del reporte: Broker sigue con cortes de 10.

@@ -20,7 +20,7 @@ svg{display:block;width:100%;height:auto;overflow:visible}svg text{fill:var(--mu
 .cols{display:grid;grid-template-columns:1.05fr 1fr;gap:12px}.cols .card{min-height:415px}
 .fr{font-size:16px;font-weight:600;margin:0 0 6px}dl{display:grid;grid-template-columns:1fr auto;gap:5px 14px;margin:0}dt{color:var(--mut)}dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
 .tot{font-weight:650;color:var(--ink);border-top:1px solid var(--edge);padding-top:5px}ul{margin:6px 0 0;padding-left:18px}li{margin:2px 0}
-.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:13.5px;font-variant-numeric:tabular-nums}
+.scroll{overflow:auto;max-height:1250px}.scroll th{position:sticky;top:0;background:var(--paper)}table{border-collapse:collapse;width:100%;font-size:13.5px;font-variant-numeric:tabular-nums}
 th{font-weight:600;color:var(--mut);text-align:right;padding:5px 8px;border-bottom:1px solid var(--edge);white-space:nowrap}td{text-align:right;padding:5px 8px;border-bottom:1px solid var(--edge);white-space:nowrap}
 th:first-child,td:first-child,th.l,td.l{text-align:left}tbody tr[data-k]{cursor:pointer}tbody tr[data-k]:hover,tr.sel{background:var(--wash)}
 .ord{overflow-y:auto;margin-top:10px;border-top:1px solid var(--edge)}.ord button{display:flex;gap:10px;align-items:center;width:100%;height:32px;border:0;border-radius:0;border-bottom:1px solid var(--edge);padding:0 4px;text-align:left;font-size:13.5px;background:none}
@@ -30,7 +30,7 @@ th:first-child,td:first-child,th.l,td.l{text-align:left}tbody tr[data-k]{cursor:
 @media(max-width:820px){.cols,.anual{grid-template-columns:1fr}main{padding:10px}}
 </style></head><body><main>
 <h1>Jornada simulada del <span id="fecha"></span></h1>
-<div class="sub">Estrategia: <b id="estr"></b>. Curva inventada, motor mecánico. La misma fecha da siempre la misma jornada. Los precios son por acción.</div>
+<div class="sub">Estrategia: <b id="estr"></b>. Cortes cada <span id="cada"></span> minutos. Curva inventada, motor mecánico, con un precio cada 5 minutos. La misma fecha da siempre la misma jornada. Los precios son por acción.</div>
 <div class="tabs" id="tabs"></div>
 <section class="card"><div class="bar"><button id="ant" aria-label="Corte anterior">◀</button><button id="play">▶ Reproducir</button><button id="sig" aria-label="Corte siguiente">▶|</button>
 <span class="hora" id="hora"></span><input type="range" id="rango" min="0" step="1" aria-label="Corte">
@@ -65,27 +65,27 @@ function proyectado(c,m){const r=c.recorrido;for(let j=1;j<r.length;j++){const a
 function dibujar(){
  const W=1180,H=400,L=8,R=92,T=34,B=26,P=E.precios,c=E.cortes[k];
  // escala fija para toda la empresa: que el gráfico no salte al cambiar de corte
- const v=[...P,...E.cortes.flatMap(c=>c.cuentas?[c.cuentas.compra,c.cuentas.salida,c.cuentas.stop]:[]),...E.ordenes.map(o=>o.precio)],lo=Math.min(...v),hi=Math.max(...v),m=(hi-lo)*.04;
+ const v=[...P,...E.cortes.flatMap(c=>c.cuentas?[c.cuentas.compra,c.cuentas.salida,c.cuentas.stop]:[]),...E.ordenes.map(o=>o.precio)],xc=barra(c?.hora??'10:30'),lo=Math.min(...v),hi=Math.max(...v),m=(hi-lo)*.04;
  const X=i=>L+(W-L-R)*i/(P.length-1),Y=p=>T+(H-T-B)*(hi+m-p)/(hi-lo+2*m),XH=h=>X((min(h)-D.apertura)/5);
  let s='';
  for(let j=0;j<5;j++){const p=lo+(hi-lo)*j/4;s+=`<line x1="${L}" x2="${W-R}" y1="${Y(p)}" y2="${Y(p)}" stroke="var(--edge)"/><text x="${W}" y="${Y(p)+4}" text-anchor="end">${pesos(p)}</text>`}
  for(let i=0;i<P.length;i+=12)s+=`<text x="${X(i)}" y="${H-6}" text-anchor="${i?i==P.length-1?'end':'middle':'start'}">${hora(i)}</text>`;
  if(!c){$('dia').innerHTML=`<svg viewBox="0 0 ${W} ${H}">${s}</svg>`;return}
  if($('todas').checked)E.cortes.forEach((o,j)=>{if(j!=k)s+=`<path d="${linea(o.recorrido.map(p=>[XH(p.hora),Y(p.precio)]))}" fill="none" stroke="var(--proy)" opacity=".28"/>`});
- if($('fut').checked)s+=`<path d="${linea(P.slice(c.i).map((p,i)=>[X(c.i+i),Y(p)]))}" fill="none" stroke="var(--teal)" stroke-width="2" opacity=".4"/>`;
- s+=`<path d="${linea(P.slice(0,c.i+1).map((p,i)=>[X(i),Y(p)]))}" fill="none" stroke="var(--teal)" stroke-width="2.5" stroke-linejoin="round"/>`;
- E.cortes.forEach((o,j)=>{const r=$('fut').checked?o.despues?.resultado:null,x=X(o.i);s+=`<g data-k="${j}" style="cursor:pointer"><title>${o.hora} · ${accion(o)}${r?' · '+RES[r][1]:''}</title><rect x="${x-14}" y="0" width="28" height="${T-6}" fill="transparent"/><circle cx="${x}" cy="13" r="${j==k?7:5}" fill="${r?RES[r][0]:'transparent'}" stroke="${j==k?'var(--blue)':r=='NO_BAJO'||!r?'var(--mut)':'none'}" stroke-width="${j==k?3:1.5}"/></g>`});
- s+=`<line x1="${X(c.i)}" x2="${X(c.i)}" y1="24" y2="${H-B}" stroke="var(--blue)" stroke-width="1.5"/>`;
+ if($('fut').checked)s+=`<path d="${linea([[X(xc),Y(c.precio)],...P.slice(c.i+1).map((p,i)=>[X(c.i+1+i),Y(p)])])}" fill="none" stroke="var(--teal)" stroke-width="2" opacity=".4"/>`;
+ s+=`<path d="${linea([...P.slice(0,c.i+1).map((p,i)=>[X(i),Y(p)]),[X(xc),Y(c.precio)]])}" fill="none" stroke="var(--teal)" stroke-width="2.5" stroke-linejoin="round"/>`;
+ E.cortes.forEach((o,j)=>{const r=$('fut').checked?o.despues?.resultado:null,x=X(barra(o.hora)),an=Math.min(14,(W-L-R)/E.cortes.length/2);s+=`<g data-k="${j}" style="cursor:pointer"><title>${o.hora} · ${accion(o)}${r?' · '+RES[r][1]:''}</title><rect x="${x-an}" y="0" width="${2*an}" height="${T-6}" fill="transparent"/><circle cx="${x}" cy="13" r="${j==k?7:Math.min(5,an*.8)}" fill="${r?RES[r][0]:'transparent'}" stroke="${j==k?'var(--blue)':r=='NO_BAJO'||!r?'var(--mut)':'none'}" stroke-width="${j==k?3:1.5}"/></g>`});
+ s+=`<line x1="${X(xc)}" x2="${X(xc)}" y1="24" y2="${H-B}" stroke="var(--blue)" stroke-width="1.5"/>`;
  const q=c.cuentas;
  if(q){const ys=[[q.salida,'Venta prevista','var(--proy)'],[q.compra,'Compra','var(--blue)'],[q.stop,'Stop','var(--red)']];let ult=-99;
-  for(const [p,n,col] of ys){let y=Y(p);s+=`<line x1="${X(c.i)}" x2="${W-R}" y1="${y}" y2="${y}" stroke="${col}" stroke-width="1.2" stroke-dasharray="2 4"/>`;
-   const ty=Math.max(y-5,ult+14);ult=ty;s+=`<text class="t" x="${c.i>P.length*.6?X(c.i)-8:W-R-4}" y="${ty}" text-anchor="end" stroke="var(--paper)" stroke-width="4" paint-order="stroke"><tspan>${n} ${pesos(p)}</tspan></text>`}}
+  for(const [p,n,col] of ys){let y=Y(p);s+=`<line x1="${X(xc)}" x2="${W-R}" y1="${y}" y2="${y}" stroke="${col}" stroke-width="1.2" stroke-dasharray="2 4"/>`;
+   const ty=Math.max(y-5,ult+14);ult=ty;s+=`<text class="t" x="${c.i>P.length*.6?X(xc)-8:W-R-4}" y="${ty}" text-anchor="end" stroke="var(--paper)" stroke-width="4" paint-order="stroke"><tspan>${n} ${pesos(p)}</tspan></text>`}}
  s+=`<path d="${linea(c.recorrido.map(p=>[XH(p.hora),Y(p.precio)]))}" fill="none" stroke="var(--proy)" stroke-width="2.5" stroke-dasharray="8 5"/>`;
  c.recorrido.slice(1).forEach(p=>s+=`<circle cx="${XH(p.hora)}" cy="${Y(p.precio)}" r="4.5" fill="var(--proy)" stroke="var(--paper)" stroke-width="2"/>`);
- s+=`<circle cx="${X(c.i)}" cy="${Y(c.precio)}" r="5" fill="var(--teal)" stroke="var(--paper)" stroke-width="2"/>`;
+ s+=`<circle cx="${X(xc)}" cy="${Y(c.precio)}" r="5" fill="var(--teal)" stroke="var(--paper)" stroke-width="2"/>`;
  // órdenes: la marca va donde se puso (compras debajo de la curva, ventas arriba) y la línea, al precio pedido, llega hasta donde terminó
- const tope=$('fut').checked?P.length-1:c.i,pila={};let marcas='';
- for(const o of E.ordenes){const i=barra(o.hora);if(i>tope)continue;const compra=o.lado=='Compra',clave=o.lado+i,n=pila[clave]=(pila[clave]??-1)+1,x=X(i),y=Math.max(T+11,Math.min(H-B-11,Y(P[i])+(compra?1:-1)*(24+23*n))),j=E.cortes.findIndex(q=>q.hora==o.hora),
+ const tope=$('fut').checked?P.length-1:xc,pila={};let marcas='';
+ for(const o of E.ordenes){const i=barra(o.hora);if(i>tope)continue;const compra=o.lado=='Compra',clave=o.lado+i,n=pila[clave]=(pila[clave]??-1)+1,x=X(i),y=Math.max(T+11,Math.min(H-B-11,Y(P[Math.floor(i)])+(compra?1:-1)*(24+23*n))),j=E.cortes.findIndex(q=>q.hora==o.hora),
   f=o.fin?barra(o.fin):P.length-1,sabe=f<=tope,x2=X(Math.min(f,tope)),yp=Y(o.precio),col=color(o),llena=o.ejecuciones.some(e=>e.i<=tope);
   if(o.modalidad=='Programada'){s+=`<path d="M${x} ${y}V${yp}H${x2}" fill="none" stroke="${col}" stroke-width="1.8" stroke-dasharray="10 3 2 3" opacity="${llena?1:.6}"/>`;
    if(sabe&&!hecha(o))s+=`<path d="M${x2-5} ${yp-5}l10 10m0-10l-10 10" stroke="${col}" stroke-width="2.5"/>`;
@@ -112,7 +112,7 @@ function detalle(){const c=E.cortes[k];if(!c){$('dec').textContent='Sin cortes e
  $('cta').innerHTML=!q?'En este corte no hay a la vez una compra, una venta y un stop previstos: no hay cuentas que hacer.':`<dl><dt>Precio de compra</dt><dd>${pesos(q.compra)}</dd><dt>Venta prevista</dt><dd>${pesos(q.salida)}</dd>${D.con_comisiones?`<dt>Diferencia</dt><dd>${pesos(q.bruto)}</dd><dt>Comisiones de comprar y vender</dt><dd>${pesos(-q.comisiones)}</dd>`:''}<dt class="tot">Ganaría</dt><dd class="tot">${pesos(q.beneficio)}</dd>
  <dt>Stop</dt><dd>${pesos(q.stop)}</dd><dt class="tot">Arriesgaría (caída al stop${D.con_comisiones?' y comisiones':''})</dt><dd class="tot">${pesos(q.riesgo)}</dd><dt>Relación</dt><dd>${num(q.ratio,2)} a 1</dd>`+(D.ratio_minimo==null?'':`<dt>Relación que pide la regla</dt><dd>${num(D.ratio_minimo,0)} a 1</dd><dt>Para cumplirla habría que vender a</dt><dd>${pesos(q.venta_minima)} (+${num((q.venta_minima/q.compra-1)*100)} %)</dd><dt>Precio más alto de la jornada</dt><dd>${$('fut').checked?pesos(Math.max(...E.precios)):'oculto'}</dd>`)+(D.con_comisiones?'':`<dt>Comisiones de comprar y vender (no entran en la regla)</dt><dd>${pesos(q.comisiones)}</dd>`)+'</dl>'}
 // alto fijo (el de la empresa con más órdenes, hasta 6): que la página no salte al cambiar de empresa ni de corte
-function ordenes(){const ver=$('fut').checked,ahora=E.cortes[k]?.i??0,filas=Math.min(6,Math.max(1,...D.empresas.map(e=>e.ordenes.length)));$('ord').style.height=filas*32+1+'px';
+function ordenes(){const ver=$('fut').checked,ahora=E.cortes[k]?barra(E.cortes[k].hora):0,filas=Math.min(6,Math.max(1,...D.empresas.map(e=>e.ordenes.length)));$('ord').style.height=filas*32+1+'px';
  const vis=E.ordenes.filter(o=>ver||barra(o.hora)<=ahora);
  $('ord').innerHTML=vis.map(o=>{const sabe=ver||(o.fin&&barra(o.fin)<=ahora);return`<button data-h="${o.hora}"><span class="m ${o.modalidad=='Programada'?'prog':''} ${sabe&&hecha(o)?'hecha':''}" style="--c:${color(o)}">${nom(o)}</span><span>${o.hora} · ${puesta(o)} a ${pesos(o.precio)}</span><span class="cuando">${sabe?fin(o):'pendiente'}</span></button>`}).join('')||`<div class="vacio">${ver?'No puso ninguna orden de compra ni de venta en la jornada.':'Todavía no puso ninguna orden.'}</div>`}
 function tabla(){$('filas').innerHTML=E.cortes.map((c,j)=>{const q=c.cuentas,d=c.despues;return`<tr data-k="${j}" tabindex="0"><td>${c.hora}</td><td>${pesos(c.precio)}</td><td>${pesos(q?.compra)}</td><td>${pesos(q?.salida)}</td><td>${pesos(q?.stop)}</td><td>${pesos(q?.beneficio)}</td><td>${pesos(q?.riesgo)}</td><td>${q?num(q.ratio,2)+' a 1':'–'}</td><td class="l">${!$('fut').checked?'oculto':d?punto(d.resultado)+RES[d.resultado][1]:'–'}</td><td class="l">${accion(c)}</td></tr>`}).join('')}
@@ -139,10 +139,10 @@ $('tabs').onclick=e=>{const b=e.target.closest('button');if(b)empresa(b.dataset.
 $('ord').onclick=e=>{const b=e.target.closest('button'),j=b?E.cortes.findIndex(c=>c.hora==b.dataset.h):-1;if(j>=0){parar();ir(j)}};
 $('filas').onclick=e=>{const t=e.target.closest('tr');if(t){parar();ir(+t.dataset.k)}};$('filas').onkeydown=e=>{if(e.key=='Enter')ir(+e.target.dataset.k)};
 $('ant').onclick=()=>{parar();ir(k-1)};$('sig').onclick=()=>{parar();ir(k+1)};$('rango').oninput=e=>{parar();ir(+e.target.value)};$('fut').onchange=()=>{tabla();ir(k)};$('todas').onchange=()=>ir(k);
-$('play').onclick=()=>{if(reloj)return parar();if(k>=E.cortes.length-1)ir(0);$('play').textContent='❚❚ Pausar';reloj=setInterval(()=>{ir(k+1);if(k>=E.cortes.length-1)parar()},1000)};
+$('play').onclick=()=>{if(reloj)return parar();if(k>=E.cortes.length-1)ir(0);$('play').textContent='❚❚ Pausar';reloj=setInterval(()=>{ir(k+1);if(k>=E.cortes.length-1)parar()},100*D.cada)};
 $('copiar').onclick=async()=>{const c=E.cortes[k];if(!c)return;const q=c.cuentas,t=`Jornada ${D.fecha} · ${E.simbolo} · corte ${c.hora} · precio ${pesos(c.precio)}`+(q?` · compra ${pesos(q.compra)} · venta ${pesos(q.salida)} · stop ${pesos(q.stop)} · relación ${num(q.ratio,2)} a 1`:'')+` · ${accion(c)}: ${c.motivo}`;
  let ok=true;try{await navigator.clipboard.writeText(t)}catch{const a=document.createElement('textarea');a.value=t;document.body.append(a);a.select();ok=document.execCommand('copy');a.remove()}
  $('copiar').textContent=ok?'Copiado ✓':'No se pudo copiar';setTimeout(()=>$('copiar').textContent='Copiar este corte',1500)};
-$('estr').textContent=D.estrategia;$('fecha').textContent=D.fecha.split('-').reverse().join('/');
+$('estr').textContent=D.estrategia;$('cada').textContent=D.cada;$('fecha').textContent=D.fecha.split('-').reverse().join('/');
 const [s0,h0]=decodeURIComponent(location.hash.slice(1)).split('-');empresa(s0,0);const j0=E.cortes.findIndex(c=>c.hora==h0);if(j0>0)ir(j0);
 </script></body></html>

@@ -42,6 +42,14 @@ def test_un_corte_por_empresa_cada_diez_minutos(datos):
         assert all(c["precio"] == e["precios"][c["i"]] for c in e["cortes"])
 
 
+def test_cortes_mas_seguidos_sobre_la_misma_curva():
+    base, dos = simular(DIA), simular(DIA, cada=2)
+    for a, b in zip(base["empresas"], dos["empresas"], strict=True):
+        assert a["precios"] == b["precios"] and len(b["cortes"]) == 5 * (len(a["cortes"]) - 1) + 5
+        assert {c["hora"] for c in a["cortes"]} <= {c["hora"] for c in b["cortes"]}
+        assert all(c["precio"] == b["precios"][c["i"]] for c in b["cortes"])
+
+
 def test_las_cuentas_coinciden_con_el_motivo_de_la_decision(datos):
     """Las cuentas se recalculan para el reporte: tienen que ser las mismas que usó el nivel 3 al decidir."""
     vistos = 0
