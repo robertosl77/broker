@@ -10,7 +10,7 @@ El titular aprobó una aplicación con una única pantalla y selector Simulació
 2. Ingresar con Google y seleccionar **Simulación**. Antes de iniciar una rueda se conserva la vista histórica ficticia anterior; ya no genera cortes con el reloj real.
 3. Abrir **Hora simulada** y elegir **Hora inicial**, por ejemplo 10:00, y pulsar **Iniciar simulación**. Se crea una rueda con fecha local argentina del inicio (se permite fin de semana o feriado ficticio), una referencia de precio por instrumento si aún no hay rueda, y la agenda simulada vencida hasta ese instante. El reloj comienza a avanzar inmediatamente. El motor queda en pausa; pulsar **Reanudar Broker** para activar los cortes.
 4. Si la hora real de inicio es 22:04, a las 22:05 el reloj virtual marca 10:01. La fórmula es ancla virtual + tiempo transcurrido desde ancla real, sin aceleración, persistida en el servidor. No depende de la pestaña; continúa aunque se cierre sesión, se cierre el navegador o se reinicie la aplicación. Se usa la zona America/Argentina/Buenos_Aires. La simulación sigue día tras día hasta que se elija Nueva simulación (decisión 131, más abajo).
-5. Durante la ventana de prueba se publica un corte de los cinco instrumentos cada diez minutos virtuales completos. Las barras de las curvas son de cinco minutos y solo se exponen barras hasta el corte. El worker revisa cada cinco segundos reales y el panel consulta cada cinco segundos. Cuando se visualiza el último corte, el panel avanza automáticamente; si se selecciona un corte anterior se mantiene esa selección. El cambio de cuenta o de rueda invalida la selección y consulta anteriores.
+5. Durante la ventana de prueba se publica un corte de las empresas en seguimiento cada diez minutos virtuales completos. Las barras de las curvas son de cinco minutos y solo se exponen barras hasta el corte. El worker revisa cada cinco segundos reales y el panel consulta cada cinco segundos. Cuando se visualiza el último corte, el panel avanza automáticamente; si se selecciona un corte anterior se mantiene esa selección. El cambio de cuenta o de rueda invalida la selección y consulta anteriores.
 6. **Nueva simulación** se puede usar en cualquier momento (decisión 76): reemplaza la rueda activa y conserva el estado de Pausa/Reanudar; el botón Nueva simulación crea otro identificador y conserva la ejecución previa en base. En esta versión no hay selector de cortes: el gráfico muestra siempre la jornada completa hasta el último corte, con una línea vertical por cada corte; al tocar una línea se abre debajo la evidencia de ese corte (precio, media de 5 barras, variaciones, volumen y las operaciones decididas desde el corte anterior, con su motivo); el selector de ruedas archivadas queda pendiente. En pausa el reloj se detiene; al reanudar sigue desde ahí (decisión 131).
 
 ## Agenda de ejercicio
@@ -24,7 +24,7 @@ Los horarios son datos de prueba, derivados del ejemplo de [orquestador](../fich
 | Históricos | 10:30 (o arranque posterior) | Curvas anuales sintéticas para los instrumentos de prueba. |
 | Ciclo de análisis | 10:30–17:50, cada 10 minutos | Barrido completo de los niveles 1 a 4 con el intermediario simulado; muestra el resumen del corte (decisión 73, [manual del nivel 4](nivel4.md)). Amarillo mientras el nivel 2 use el intérprete de prueba; rojo si el corte se interrumpe. |
 | Cierre de rueda | 18:00 | Último corte de cierre; cesan nuevos cortes. |
-| Calibración | 16:40 (referencia ficticia) | Amarillo: calibración pendiente; no se representa como ejecutada. |
+| Calibración | 18:10 | Las estrategias comparadas con los precios simulados del día (decisión 156). |
 
 Estados de agenda: pendiente, OK simulado, con incidencias/pendientes y error. El log registra el identificador abreviado de la rueda y la hora virtual; el timestamp del log corresponde al instante efectivo real. Los estados son persistidos por rueda, no inferidos únicamente por hora. Las tareas vencidas en el inicio se preparan como escenario de arranque, y durante una pausa no se simulan nuevos ciclos. No hay consulta ni envío a IOL. Gemini sí se consulta de forma real según I-060.
 
@@ -67,3 +67,12 @@ También trae una acción en caída: cerró en su precio más bajo de 10 días y
 
 El reporte `ver_jornada.bat` con el número de curva reproduce solo el primer día.
 Pruebas: `python -m pytest -q tests/test_dias_seguidos.py`.
+
+## Lo mismo que en Real (decisión 156)
+
+La pantalla y la operatoria son las de Real. Cambia la fuente: la curva es inventada, no hay conexión con IOL, la plata inicial sale de Parámetros y el reloj se puede acelerar.
+
+- **Estrategias.** Los botones sobre el gráfico muestran la misma jornada según cada una, con su resultado, su proyección y sus decisiones. El punto verde marca la que opera, que es la de Parámetros. Las demás son solo para mirar y usan el motor mecánico (`backend/expertos_sim.py`). Con el reloj acelerado van detrás de la simulación, una hora simulada como máximo.
+- **Empresas.** Escribir el símbolo en el buscador del bloque **Empresas** y tocar **Agregar**; **Archivar** la quita y desde **Archivadas** se vuelve a seguir. Entra o sale en el corte siguiente. Es una lista aparte de la de Real (`backend/empresas_sim.py`) y la cambia solo el dueño. No se comprueba en IOL: revisar que el símbolo esté bien escrito.
+- **Precio de partida de una agregada.** El último cierre que Broker tenga guardado de IOL o, si no hay, uno inventado.
+- **Calibración, «Descargar jornada» y «Lo que tenés»** funcionan igual, con los datos de la simulación.

@@ -105,22 +105,32 @@ def semilla(day, symbol, curva=0):
     return day + symbol + (f"#{curva}" if curva else "")
 
 
-def en_juego(day, curva):
+def _agregada(day, curva, simbolo):
+    """El azar propio de una empresa agregada, o None si es una de las cinco."""
+    return None if simbolo is None or simbolo in {a[0] for a in ASSETS} else Random(f"agregada{day}{simbolo}#{curva}")
+
+
+def en_juego(day, curva, simbolo=None):
     """{símbolo: salto de apertura} de las acciones «en juego» de esa simulación (decisión 129): una o dos de las cinco, que
     abren con un salto de 2,5 a 5 %, se mueven el doble y operan mucho más. Se siguen moviendo al azar: el salto no anticipa
     para dónde van. La curva 0 no tiene, para no cambiar la jornada de siempre. Valores inventados."""
     if not curva:
         return {}
     rng = Random(f"en-juego{day}#{curva}")
+    # las cinco de siempre se sortean entre ellas; una agregada (decisión 156) tiene su propio sorteo y no cambia las otras curvas
+    if (agregada := _agregada(day, curva, simbolo)) is not None:
+        return {simbolo: agregada.choice((-1, 1)) * agregada.uniform(0.025, 0.05)} if agregada.random() < 0.3 else {}
     return {s: rng.choice((-1, 1)) * rng.uniform(0.025, 0.05) for s in rng.sample([a[0] for a in ASSETS], rng.randint(1, 2))}
 
 
-def en_caida(day, curva):
+def en_caida(day, curva, simbolo=None):
     """{símbolo: salto de apertura} de la acción «en caída» de esa simulación (decisión 130): una sola, que no está en juego, cerró
     ayer en su mínimo de 10 días, abre 1 a 1,8 % abajo y ese día se mueve el triple. Sin ella casi ninguna simulación daría la caída que
     busca Connors. También se mueve al azar: puede seguir cayendo o no. La curva 0 no tiene. Valores inventados."""
     if not curva:
         return {}
+    if (agregada := _agregada(day, curva, simbolo)) is not None:
+        return {simbolo: -agregada.uniform(0.01, 0.018)} if 0.3 <= agregada.random() < 0.45 else {}
     rng, movidas = Random(f"en-caida{day}#{curva}"), en_juego(day, curva)
     return {rng.choice([a[0] for a in ASSETS if a[0] not in movidas]): -rng.uniform(0.01, 0.018)}
 
@@ -161,7 +171,7 @@ def dia_habil_siguiente(day):
 
 def _primer_dia(day, symbol, start, curva, count):
     """(cierres anteriores, volúmenes diarios anteriores, precios del día, volúmenes del día) del día en que empieza la simulación."""
-    base, salto, caida = semilla(day, symbol, curva), en_juego(day, curva).get(symbol), en_caida(day, curva).get(symbol)
+    base, salto, caida = semilla(day, symbol, curva), en_juego(day, curva, symbol).get(symbol), en_caida(day, curva, symbol).get(symbol)
     rng = Random("annual" + base)
     annual = [round(start * (0.86 + 0.12 * sin(i / 31) + rng.uniform(-0.04, 0.04))) for i in range(249)]
     if salto is not None:
@@ -179,7 +189,7 @@ def _primer_dia(day, symbol, start, curva, count):
 def _continuar(day, symbol, previo, curva):
     """Una rueda que sigue a otra (decisión 131): abre cerca del cierre anterior y se mueve al azar, sin tendencia. También hay una o dos
     acciones en juego por día; la caída que busca Connors no se fuerza: aparece sola o no aparece."""
-    salto, base = en_juego(day, curva).get(symbol), semilla(day, symbol, curva)
+    salto, base = en_juego(day, curva, symbol).get(symbol), semilla(day, symbol, curva)
     apertura = salto if salto is not None else Random("salto" + base).gauss(-DERIVA, SALTO_NOCTURNO)
     # curva -1: los precios puestos a mano del 18/12 son solo de la curva 0 en su primer día
     prices = curve(day, symbol, round(previo * (1 + apertura)), BARRAS - 1, curva or -1, amplitud=2 if salto is not None else 1)
@@ -190,9 +200,9 @@ def _continuar(day, symbol, previo, curva):
 def _rueda(day, symbol, start, curva, desde, count):
     """Lo mismo que `_primer_dia`, para un día posterior al del comienzo. Los días ya calculados se recuerdan."""
     with _CANDADO:
-        clave = (symbol, curva, desde)
+        clave = (symbol, start, curva, desde)
         if clave not in _CADENAS:
-            while len(_CADENAS) >= 40:  # ocho simulaciones de cinco empresas
+            while len(_CADENAS) >= 200:  # cuatro simulaciones con el máximo de empresas
                 _CADENAS.pop(next(iter(_CADENAS)))
             annual, volumen, prices, volume = _primer_dia(desde, symbol, start, curva, BARRAS - 1)
             _CADENAS[clave] = {"annual": annual, "volumen": volumen, "dias": [desde], "ruedas": [(prices, volume)]}
@@ -209,8 +219,8 @@ def _rueda(day, symbol, start, curva, desde, count):
                 prices[:count + 1], volume[:count + 1])
 
 
-def snapshot(stamp, *, scripted=True, curva=0, desde=None):
-    """`desde`: el día en que empezó la simulación (decisión 131). Los siguientes continúan sus precios; sin él, el día es único."""
+def snapshot(stamp, *, scripted=True, curva=0, desde=None, empresas=None):
+    """`empresas`: las que sigue la simulación (decisión 156), como `ASSETS`; sin ellas, las cinco de siempre. `desde`: el día en que empezó la simulación (decisión 131). Los siguientes continúan sus precios; sin él, el día es único."""
     day, clock = stamp.split()
     count = max(0, (min(CIERRE, int(clock[:2]) * 60 + int(clock[3:])) - 630) // 5)
     sample = scripted and day == "2026-12-18"
@@ -251,7 +261,7 @@ def snapshot(stamp, *, scripted=True, curva=0, desde=None):
         )
     assets = []
     opened = 0
-    for symbol, name, kind, start in ASSETS:
+    for symbol, name, kind, start in ASSETS if empresas is None else empresas:
         annual, annual_volume, prices, volume = (_rueda(day, symbol, start, curva, desde, count) if desde and desde < day
                                                  else _primer_dia(day, symbol, start, curva, count))
         annual = [*annual, prices[-1]]

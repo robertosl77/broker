@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 import sqlalchemy as sa
 
 from . import central_log as log
-from . import cycle, panel_simulado, seguimiento, settings, strategies
+from . import cycle, empresas_sim, panel_simulado, seguimiento, settings, strategies
 from .intermediario import simulado
 from .nivel3.proponente import MOTORES_IA
 from .scenario import dia_habil_siguiente, snapshot
@@ -21,6 +21,7 @@ from .store import (
     sim_events,
     sim_orders,
     sim_runs,
+    sim_strategy_cuts,
 )
 
 ZONE = ZoneInfo("America/Argentina/Buenos_Aires")
@@ -87,7 +88,35 @@ def primer_dia(run):
 
 
 def reloj(c, run, real_now):
-    """`virtual_now`, sin saltearse días: si el motor estuvo apagado o no dio abasto, sigue desde el último corte que hizo."""
+    """`virtual_now`, sin saltearse días: si el motor estuvo apagado o no dio abasto, sigue desde el último corte que hizo. Acelerado,
+    tampoco se adelanta más de una hora a las estrategias que se están comparando (decisión 156)."""
+    now = _sin_saltear_dias(c, run, real_now)
+    espera = _espera_de_expertos(c, run, real_now)
+    return min(now, espera) if espera else now
+
+
+VENTAJA = timedelta(hours=1)  # lo que la simulación puede adelantarse a las estrategias comparadas
+AL_TANTO = 20  # segundos sin noticias de las comparadas para dejar de esperarlas
+
+
+def _espera_de_expertos(c, run, real_now):
+    """Hasta qué hora simulada puede avanzar el reloj, o None. Solo espera mientras se estén calculando: si ese hilo no corre o ya
+    terminó, no frena nada."""
+    if run.get("paused_at") or (run.get("speed") or 1) <= 1:
+        return None
+    filas = c.execute(sa.select(sa.func.max(sim_strategy_cuts.c.stamp), sa.func.max(sim_strategy_cuts.c.made_at)).where(
+        sim_strategy_cuts.c.run_id == run["id"]).group_by(sim_strategy_cuts.c.strategy_id)).all()
+    if not filas or abs(real_now.timestamp() - max(f[1] for f in filas)) > AL_TANTO or not analiza_todo(c, run):
+        return None
+    atrasada = datetime.strptime(min(f[0] for f in filas), "%Y-%m-%d %H:%M").replace(tzinfo=ZONE)
+    if minute(atrasada) >= CLOSE:
+        atrasada = datetime.combine(_dia_siguiente(atrasada.date()), time(OPEN // 60, OPEN % 60), ZONE)
+    hecho = c.scalar(sa.select(sa.func.max(sim_cuts.c.stamp)).where(sim_cuts.c.run_id == run["id"]))
+    ultimo = datetime.strptime(hecho, "%Y-%m-%d %H:%M").replace(tzinfo=ZONE) if hecho else atrasada
+    return max(atrasada + VENTAJA, ultimo)
+
+
+def _sin_saltear_dias(c, run, real_now):
     now = virtual_now(run, real_now)
     previo = c.scalar(sa.select(sa.func.max(sim_cuts.c.stamp)).where(sim_cuts.c.run_id == run["id"]))
     if run.get("paused_at") or not previo or previo[:10] >= now.date().isoformat():
@@ -184,7 +213,7 @@ def prepare(c, run, now):
             OPEN,
             now,
             "ok",
-            "Históricos anuales sintéticos disponibles para cinco instrumentos.",
+            "Históricos anuales sintéticos disponibles.",
         )
     if current >= CLOSE:
         event(c, run, "close", "close", CLOSE, now, "ok", "Rueda ficticia cerrada.")
@@ -196,8 +225,8 @@ def prepare(c, run, now):
             "calibration",
             CALIBRATION,
             now,
-            "warning",
-            "Calibración pendiente de implementar; no se ejecutó.",
+            "ok",
+            "Las estrategias se comparan con los precios simulados del día.",
         )
 
 
@@ -217,9 +246,10 @@ def aviso_ia(decisiones, stamp):
     return {"kind": "cuota" if cuota else "motor", "text": texto, "detail": motivo, "stamp": stamp}
 
 
-def store_cut(c, run, now, data=None, estrategia=None):
+def store_cut(c, run, now, data=None, estrategia=None, empresas=None):
     """Analiza y guarda un corte. `data` y `estrategia` vienen dados en una rueda con precios de IOL (iol/jornada.py, decisión
-    135); en una simulación salen de la curva inventada y de la estrategia general."""
+    135); en una simulación salen de la curva inventada y de la estrategia general.
+    `empresas`: las que tenía ese corte, cuando se recorre de nuevo (expertos_sim.py); sin ellas, las que sigue la simulación."""
     stamp = now.strftime("%Y-%m-%d %H:%M")
     mode = "real" if data else "simulacion"
     if c.scalar(
@@ -240,7 +270,8 @@ def store_cut(c, run, now, data=None, estrategia=None):
     if data is None:
         if previo and previo[:10] < stamp[:10]:
             olvidar_detalle(c, run, stamp[:10])
-        data = snapshot(stamp, scripted=False, curva=run.get("curve") or 0, desde=primer_dia(run))
+        data = snapshot(stamp, scripted=False, curva=run.get("curve") or 0, desde=primer_dia(run),
+                        empresas=empresas_sim.seguidas(c) if empresas is None else empresas)
     estrategia = estrategia or strategies.active(c)
     c.execute(sim_cuts.insert().values(run_id=run["id"], stamp=stamp, data=data))
     decisiones = cycle.run_cut(c, run["account_id"], stamp, data, estrategia, mode=mode, run_id=run["id"])
@@ -356,6 +387,7 @@ def precalcular(db, account_id, stamp, run_id=None, data=None, estrategia=None, 
         estrategia = estrategia or strategies.active(c)
         rueda = c.execute(sa.select(sim_runs).where(sim_runs.c.id == run_id)).mappings().first()
         curva, desde = (rueda["curve"] or 0, primer_dia(rueda)) if rueda else (0, None)  # los mismos que usará el corte
+        empresas = empresas_sim.seguidas(c)
         # ventas: lotes abiertos y también compras pendientes, que pueden ejecutarse al empezar el corte
         con_lotes = (set(c.scalars(sa.select(sim_lots.c.symbol).where(
             sim_lots.c.run_id == run_id, sim_lots.c.qty_remaining > 0)))
@@ -367,7 +399,7 @@ def precalcular(db, account_id, stamp, run_id=None, data=None, estrategia=None, 
     motores = "/".join(sorted({config.get("nivel2.interprete"), config.get("nivel3.proponente")} & set(MOTORES_IA)))
     print(f"IA ({motores}): preparando el corte {stamp[11:]}; tarda unos segundos por empresa.", flush=True)
     cache = {}
-    for asset in (data or snapshot(stamp, scripted=False, curva=curva, desde=desde))["assets"]:
+    for asset in (data or snapshot(stamp, scripted=False, curva=curva, desde=desde, empresas=empresas))["assets"]:
         if asset.get("stale"):
             continue
         datos = datos_nivel1(asset, stamp)
@@ -457,6 +489,8 @@ def start(c, account_id, hour, real_now, day: date | None = None, speed=1, curve
     c.execute(sim_runs.insert().values(**run))
     c.execute(sim_active.delete().where(sim_active.c.account_id == account_id))
     c.execute(sim_active.insert().values(account_id=account_id, run_id=run["id"]))
+    from .expertos_sim import olvidar_otras
+    olvidar_otras(c, account_id)
     # decisión 79: con Ollama, «Nueva simulación» no consulta al modelo; el primer corte lo arma el motor
     # (fuera del bloqueo de la base, con el latido activo), igual que todos los demás
     # pero si a esa hora todavía no se decide (espera tras la apertura), el primer corte no consulta a Ollama y

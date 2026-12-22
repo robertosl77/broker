@@ -798,8 +798,8 @@ function Chart({
     </>
   );
 }
-function CutEvidence({ stamp, symbol, cut, close, projection, who }: { stamp: string; symbol: string; cut?: Cut; close: () => void; projection?: Projection; who?: string }) {
-  // Solo lo que decidió el nivel 3 en ese corte; las órdenes ya están en «Decisiones del día».
+function CutEvidence({ stamp, symbol, cut, close, projection, who }: { stamp: string; symbol: string; cut?: Cut; close: () => void; projection?: Projection; who: string }) {
+  // Solo lo que decidió el nivel 3 en ese corte; las órdenes ya están en la lista de abajo.
   // Mientras carga otro corte se deja visible el anterior (atenuado) para que la caja no se achique y crezca.
   const last = useRef<Cut | undefined>(undefined);
   if (cut) last.current = cut;
@@ -807,8 +807,8 @@ function CutEvidence({ stamp, symbol, cut, close, projection, who }: { stamp: st
   const decisions = (shown?.decisions || []).filter((d) => d.symbol === symbol);
   return (
     <section className={"cut-note" + (cut ? "" : " loading")} aria-label={"Corte de las " + stamp.slice(11)} aria-busy={!cut}>
-      <div className="cut-note-head"><span><b>Corte de las {stamp.slice(11)}{who && " según " + who}</b> {!cut && <Spinner/>}</span><button type="button" className="btn-ghost" onClick={close}>Cerrar</button></div>
-      {!shown ? <p className="sub">{who ? "Todavía se está calculando. Aparece solo." : "Cargando el corte…"}</p> : decisions.length ? <ul>{decisions.map((d, i) => {
+      <div className="cut-note-head"><span><b>Corte de las {stamp.slice(11)} según {who}</b> {!cut && <Spinner/>}</span><button type="button" className="btn-ghost" onClick={close}>Cerrar</button></div>
+      {!shown ? <p className="sub">Todavía se está calculando. Aparece solo.</p> : decisions.length ? <ul>{decisions.map((d, i) => {
         const l = decisionLabel(d);
         // solo una hora real (el modelo a veces devuelve texto en lugar de hora)
         const when = d.momento && /T\d\d:\d\d/.test(d.momento) ? d.momento.slice(11, 16) : (d.momento && /^\d\d:\d\d/.test(d.momento) ? d.momento.slice(0, 5) : null);
@@ -840,16 +840,17 @@ function CutEvidence({ stamp, symbol, cut, close, projection, who }: { stamp: st
   );
 }
 type Companies = {items:{symbol:string;name:string;kind:string}[]; archived:{symbol:string;name:string}[]; max:number; admin:boolean; slow:boolean; favorites:boolean; notice:string};
-// decisión 142: empresas en seguimiento con precios reales; la simulación usa siempre las cinco de ejemplo
+// decisión 142: empresas en seguimiento. La simulación tiene su propia lista (decisión 156)
 function useCompanies(context: string, real: boolean, loaded = "") {
   const [list, setList] = useState<Companies>(), [busy, setBusy] = useState(""), [note, setNote] = useState<{symbol: string; text: string}>();
-  useEffect(() => { if (real) void api<Companies>("companies", undefined, context).then(setList).catch(() => undefined); }, [context, real, loaded]);
+  const mode = real ? "" : "?mode=simulation";
+  // la de Real también cambia sola (favoritos de IOL): se relee en cada corte
+  useEffect(() => { void api<Companies>("companies" + mode, undefined, context).then(setList).catch(() => undefined); }, [context, mode, real && loaded]);
   useEffect(() => {  // el máximo se cambia en Parámetros
-    if (!real) return;
-    const again = () => void api<Companies>("companies", undefined, context).then(setList).catch(() => undefined);
+    const again = () => void api<Companies>("companies" + mode, undefined, context).then(setList).catch(() => undefined);
     window.addEventListener("broker:settings", again);
     return () => window.removeEventListener("broker:settings", again);
-  }, [context, real]);
+  }, [context, mode]);
   // decisión 146: opción de sumar los favoritos de IOL
   async function favorites(active: boolean) {
     setBusy("*"); setNote(undefined);
@@ -859,20 +860,19 @@ function useCompanies(context: string, real: boolean, loaded = "") {
   }
   async function run(path: "add" | "archive", symbol: string) {
     setBusy(symbol); setNote(undefined);
-    try { setList(await api<Companies>("companies/" + path, {symbol}, context)); return true; }
+    try { setList(await api<Companies>("companies/" + path + mode, {symbol}, context)); return true; }
     catch (e) { setNote({symbol, text: (e as Error).message}); return false; }
     finally { setBusy(""); }
   }
-  return {list: real ? list : undefined, real, busy, note, run, favorites};
+  return {list, real, busy, note, run, favorites};
 }
-function CompanyList({assets, orders, symbol, choose, store, account, children}: {account?: IolState; assets: Asset[]; orders: Order[]; symbol?: string; choose: (s: string) => void; store: ReturnType<typeof useCompanies>; children?: React.ReactNode}) {
+function CompanyList({assets, orders, symbol, choose, store, account}: {account?: IolState; assets: Asset[]; orders: Order[]; symbol?: string; choose: (s: string) => void; store: ReturnType<typeof useCompanies>}) {
   const [q, search] = useState(""), [filter, setFilter] = useState(0);
   const {list, real, busy, note, run} = store, admin = !!list?.admin, full = !!list && list.items.length >= list.max;
   const text = q.trim().toLowerCase(), typed = q.trim().toUpperCase(), ARCHIVED = 4;
   const matches = (x: {symbol: string; name: string; kind?: string}) => (x.symbol + " " + x.name + " " + (x.kind || "")).toLowerCase().includes(text);
-  const waiting = (s: string) => orders.some((o) => o.symbol === s && isPending(o));
   // decisión 147: en Real, lo que tenés y tus compras pendientes son las de IOL
-  const owned = (x: {symbol: string; lots?: unknown[]}) => real ? account?.positions.find((p) => p.symbol === x.symbol)?.qty || 0 : x.lots?.length || 0;
+  const owned = (x: {symbol: string; lots?: Asset["lots"]}) => real ? account?.positions.find((p) => p.symbol === x.symbol)?.qty || 0 : (x.lots || []).reduce((n, l) => n + (l.qty ?? 1), 0);
   const buying = (s: string) => real ? !!account?.operations?.some((o) => o.symbol === s && o.side === "Compra" && o.state === "Pendiente") : orders.some((o) => o.symbol === s && isPending(o) && o.side === "Compra");
   const rows = filter === ARCHIVED ? [] : assets.filter((x) => matches(x) && (!filter || (filter === 1 && owned(x)) || (filter === 2 && !owned(x)) || (filter === 3 && buying(x.symbol))));
   // recién agregadas: todavía no tuvieron un corte
@@ -883,7 +883,7 @@ function CompanyList({assets, orders, symbol, choose, store, account, children}:
   const said = (s: string, otherwise: string) => <span className={"sub" + (note?.symbol === s ? " warning" : "")} role={note?.symbol === s ? "alert" : undefined}>{note?.symbol === s ? note.text : otherwise}</span>;
   const archive = (s: string) => admin && list!.items.length > 1 && <button type="button" className="company-act" disabled={!!busy} aria-label={"Archivar " + s}
     title="Deja de seguirla. Conserva su historia y se puede volver a seguir" onClick={() => void run("archive", s)}>Archivar</button>;
-  const follow = (s: string, label: string) => <button type="button" className="company-act on" disabled={!!busy || full} title={full ? "Ya hay " + list!.max + " empresas: archivá una o subí el máximo en Parámetros" : "Se comprueba en IOL"}
+  const follow = (s: string, label: string) => <button type="button" className="company-act on" disabled={!!busy || full} title={full ? "Ya hay " + list!.max + " empresas: archivá una o subí el máximo en Parámetros" : real ? "Se comprueba en IOL" : "Con precios simulados"}
     aria-label={label + " " + s} onClick={() => void add(s)}>{busy === s ? "Buscando…" : label}</button>;
   return (
     <aside className="panel">
@@ -893,10 +893,10 @@ function CompanyList({assets, orders, symbol, choose, store, account, children}:
           <input type="search" value={q} aria-label={admin ? "Buscar o agregar empresa" : "Buscar empresa"} placeholder={admin ? "Buscar o agregar (ej. BMA)" : "Empresa, símbolo o tipo"} onChange={(e) => search(e.target.value)} />
         </form>
         <div className="tabs" style={{ marginTop: 8 }}>
-          {["Todas", "Cartera", "Sin posición", "Compras pendientes", ...(real ? ["Archivadas"] : [])].map((t, k) =>
+          {["Todas", "Cartera", "Sin posición", "Compras pendientes", "Archivadas"].map((t, k) =>
             <button key={t} aria-pressed={filter === k} className={filter === k ? "on" : ""} onClick={() => setFilter(k)}>{t}</button>)}
         </div>
-        {admin && <label className="company-favorites" title="Suma las acciones y CEDEARs de tus listas de favoritos de IOL. Una archivada no vuelve sola, y quitar un favorito en IOL no la archiva acá">
+        {admin && real && <label className="company-favorites" title="Suma las acciones y CEDEARs de tus listas de favoritos de IOL. Una archivada no vuelve sola, y quitar un favorito en IOL no la archiva acá">
           <input type="checkbox" checked={list!.favorites} disabled={!!busy} onChange={(e) => void store.favorites(e.target.checked)} />
           <span className={note?.symbol === "*" || list!.notice ? "warning" : ""}>{busy === "*" ? "Leyendo tus favoritos…" : note?.symbol === "*" ? note.text : "Seguir mis favoritos de IOL" + (list!.notice ? ". " + list!.notice : "")}</span>
         </label>}
@@ -910,14 +910,13 @@ function CompanyList({assets, orders, symbol, choose, store, account, children}:
             </span>
             <span className="end right">{money(x.prices.at(-1)!)}</span>
           </button>
-          {(real || (!x.lots.length && !waiting(x.symbol))) && archive(x.symbol)}
+          {archive(x.symbol)}
         </div>
       ))}
       {fresh.map((x) => <div key={x.symbol} className="company-row editable"><div className="company"><span><b>{x.symbol}</b> <small>{x.kind}</small>{said(x.symbol, (owned(x) ? "En cartera · " + owned(x).toLocaleString("es-AR") + ". " : "") + "Entra en el próximo corte")}</span></div>{archive(x.symbol)}</div>)}
       {archived.map((x) => <div key={x.symbol} className="company-row editable"><div className="company"><span><b>{x.symbol}</b>{said(x.symbol, x.name)}</span></div>{admin && follow(x.symbol, "Seguir")}</div>)}
       {addable && <div className="company-row editable"><div className="company"><span><b>{typed}</b>{said(typed, list!.archived.some((x) => x.symbol === typed) ? "Archivada" : "No está en seguimiento")}</span></div>{follow(typed, "Agregar")}</div>}
       {!rows.length && !fresh.length && !archived.length && !addable && <div className="pad sub">{filter === ARCHIVED && !text ? "Ninguna archivada" : "Sin coincidencias"}</div>}
-      {children && !real && <div className="pad sub">{children}</div>}
     </aside>
   );
 }
@@ -929,26 +928,39 @@ function CompaniesAlone({context, account}: {context: string; account?: IolState
 // decisión 144: la misma jornada según cada estrategia. Solo cambia lo que se mira: opera la de Parámetros
 type Expert = {id: string; stamp: string | null; result: number | null; buys: number | null; sells: number | null};
 type ExpertDay = {stamp: string | null; projections: Projection[]; decisions: Decision[]; orders: Order[]; assets: Pick<Asset, "symbol" | "lots" | "realized" | "openResult">[]};
-function useExperts(context: string, real: boolean, loaded: string, inUse: string) {
+// `run`: la simulación que se mira, o "" en Real. `fast`: reloj acelerado; ahí solo se trae la jornada de `wanted`, la que se está mirando
+function useExperts(context: string, run: string, on: boolean, fast: boolean, loaded: string, inUse: string, wanted?: string) {
   const [list, setList] = useState<Expert[]>([]), [days, setDays] = useState<Record<string, ExpertDay>>({});
-  const have = useRef<Record<string, string>>({});
+  const now = useRef({loaded, wanted, fast}), kick = useRef<() => void>(() => undefined);
+  now.current = {loaded, wanted, fast};
   useEffect(() => {
-    if (!real) return;
-    let live = true, timer: ReturnType<typeof setTimeout>;
-    // se calculan después del corte en vivo: se vuelve a mirar hasta que estén al día. Se traen todas, para que cambiar sea instantáneo
+    if (!on) return;
+    setList([]); setDays({});
+    const have: Record<string, string> = {}, query = run ? "runId=" + encodeURIComponent(run) : "";
+    let live = true, busy = false, again = false, timer: ReturnType<typeof setTimeout>;
+    // se calculan después del corte en vivo: se vuelve a mirar hasta que estén al día. En Real se traen todas, para que cambiar sea instantáneo
     const load = async () => {
-      const rows = await api<Expert[]>("iol/strategies", undefined, context).catch(() => undefined);
+      if (busy) { again = true; return; }
+      busy = true; again = false; clearTimeout(timer);
+      const rows = await api<Expert[]>("iol/strategies?" + query, undefined, context).catch(() => undefined);
       if (!live) return;
       if (rows) setList(rows);
-      await Promise.all((rows || []).filter((r) => r.id === inUse ? (have.current[r.id] || "") < loaded : r.stamp && have.current[r.id] !== r.stamp).map(async (r) => {
-        const day = await api<ExpertDay>("iol/strategy?id=" + r.id, undefined, context).catch(() => undefined);
-        if (live && day) { have.current[r.id] = day.stamp || ""; setDays((d) => ({...d, [r.id]: day})); }
+      const {loaded, wanted, fast} = now.current;
+      await Promise.all((rows || []).filter((r) => (!fast || r.id === wanted) && (r.id === inUse ? (have[r.id] || "") < loaded : r.stamp && have[r.id] !== r.stamp)).map(async (r) => {
+        const day = await api<ExpertDay>("iol/strategy?id=" + r.id + "&" + query, undefined, context).catch(() => undefined);
+        if (live && day) { have[r.id] = day.stamp || ""; setDays((d) => ({...d, [r.id]: day})); }
       }));
-      if (live && (!rows || rows.some((r) => ((r.id === inUse ? have.current[r.id] : r.stamp) || "") < loaded))) timer = setTimeout(() => void load(), 5000);
+      if (!live) return;
+      busy = false;
+      const behind = !rows || rows.some((r) => (!now.current.fast || r.id === now.current.wanted || r.id !== inUse) && ((r.id === inUse ? have[r.id] : r.stamp) || "") < now.current.loaded);
+      if (again) void load(); else if (behind) timer = setTimeout(() => void load(), now.current.fast ? 1000 : 5000);
     };
+    kick.current = () => void load();
     void load();
-    return () => { live = false; clearTimeout(timer); };
-  }, [context, real, loaded, inUse]);
+    return () => { live = false; clearTimeout(timer); kick.current = () => undefined; };
+  }, [context, run, on, inUse]);
+  const first = useRef(true);
+  useEffect(() => { if (first.current) first.current = false; else kick.current(); }, [loaded, wanted]);
   return {list, days};
 }
 function Panel({ data, status, loaded, iol }: { data: Cut; status: Status; loaded: string; iol: Iol }) {
@@ -958,20 +970,23 @@ function Panel({ data, status, loaded, iol }: { data: Cut; status: Status; loade
     [selection, pick] = useState<Order>(),
     [chosenCut, chooseCut] = useState<string>(),
     [cache, setCache] = useState<Record<string, Cut>>({});
-  // decisión 142: en Real se ven las empresas en seguimiento; una archivada desaparece enseguida
+  // decisión 142: se ven las empresas en seguimiento; una archivada desaparece enseguida
   const store = useCompanies(status.accountContext, status.mode === "real", loaded), items = store.list?.items;
   const active = items ? data.assets.filter((x) => items.some((i) => i.symbol === x.symbol)) : data.assets, followed = active.length ? active : items ? [] : data.assets;
   const PROPOSALS = 4, inUse = status.real.strategy, isReal = status.mode === "real";
-  const [picked, setExpert] = useState<string>(), expert = isReal && picked !== inUse ? picked : undefined;
-  const experts = useExperts(status.accountContext, isReal, loaded, inUse), seen = expert ? experts.days[expert] : undefined;
+  const day = (status.stamps[0] || "").slice(0, 10), run = isReal ? "" : status.simulation?.runId || "", fast = !isReal && (status.simulation?.speed || 1) > 1;
+  const [picked, setExpert] = useState<string>(), expert = picked !== inUse ? picked : undefined;
+  // la que opera ya trae sus proyecciones en cada corte; se la pide solo si algún corte del día se hizo con otra
+  const mixed = (data.dayProjections || []).some((p) => p.autor && p.autor !== inUse);
+  const experts = useExperts(status.accountContext, run, isReal || !!run, fast, loaded, inUse, expert || (mixed ? inUse : undefined));
+  const dayOf = (id: string) => (experts.days[id]?.stamp || "").startsWith(day) ? experts.days[id] : undefined, seen = expert ? dayOf(expert) : undefined;
   const market = followed.find((x) => x.symbol === wanted) || followed[0] || data.assets[0], symbol = market.symbol;
   // decisión 153: la proyección es la del autor que se mira. La de la estrategia en uso es la que hizo en vivo; los cortes que se
   // analizaron con otra (o antes de esta decisión) se completan con los que Broker recorrió después con ella.
-  const mine = expert || inUse, lived = (data.dayProjections || []).filter((p) => p.autor && (!isReal || p.autor === mine));
-  const redone = isReal ? (experts.days[mine]?.projections || []).filter((p) => expert || !lived.some((q) => q.stamp === p.stamp && q.symbol === p.symbol)) : [];
+  const mine = expert || inUse, lived = (data.dayProjections || []).filter((p) => p.autor === mine);
+  const redone = (dayOf(mine)?.projections || []).filter((p) => expert || !lived.some((q) => q.stamp === p.stamp && q.symbol === p.symbol));
   const projected = [...(expert ? [] : lived), ...redone].filter((p) => p.symbol === symbol).sort((p, q) => p.stamp.localeCompare(q.stamp));
   const a: Asset = expert ? {...market, lots: [], realized: 0, openResult: 0, ...seen?.assets.find((x) => x.symbol === symbol)} : market;
-  const day = (status.stamps[0] || "").slice(0, 10);
   const stampsOfDay = status.stamps.filter((t) => t.startsWith(day)).slice().reverse();
   const cuts: CutMark[] = stampsOfDay.map((t) => ({ stamp: t, i: Math.max(0, Math.min(Math.max(0, a.prices.length - 1), (stampMinutes(t) - 630) / 5)) }));
   const cutStamp = chosenCut && stampsOfDay.includes(chosenCut) ? chosenCut : stampsOfDay.at(-1);
@@ -1006,8 +1021,8 @@ function Panel({ data, status, loaded, iol }: { data: Cut; status: Status; loade
         {t}
       </button>
     ));
-  const counts = (side: string) =>
-    orders.filter((o) => o.fill && o.side === side).length;
+  // lo que hizo la simulación va en presente; lo de Real y lo de una estrategia que solo se mira, en condicional (decisiones 147 y 156)
+  const would = isReal || (!!expert && page === 0);
   function open(o: Order) {
     choose(o.symbol);
     pick(o);
@@ -1027,28 +1042,28 @@ function Panel({ data, status, loaded, iol }: { data: Cut; status: Status; loade
             {page === 1 || page === PROPOSALS
               ? o.symbol +
                 " · " +
-                data.assets.find((x) => x.symbol === o.symbol)?.kind +
+                (data.assets.find((x) => x.symbol === o.symbol)?.kind || "Archivada") +
                 " · "
               : ""}
-            {isReal ? (o.side === "Compra" ? "Compraría" : "Vendería") + (o.kind === "Programada" ? "" : " en el momento") : o.side + " " + o.kind.toLowerCase()}{hasTarget(o) ? " · " + money(o.target) : ""}{o.replaces ? " · reemplaza la de las " + o.replaces : ""}
+            {would ? (o.side === "Compra" ? "Compraría" : "Vendería") + (o.kind === "Programada" ? "" : " en el momento") : o.side + " " + o.kind.toLowerCase()}{hasTarget(o) ? " · " + money(o.target) : ""}{o.replaces ? " · reemplaza la de las " + o.replaces : ""}
           </span>
           <span className={"state " + (o.fill ? "pos" : isPending(o) ? "warn" : "sub")}>
-            {orderState(o, isReal)}
+            {orderState(o, would)}
           </span>
           {!page && selected === o && (
             <span className="detail">
               {o.reason}
               <small>
                 Lote {o.pair ?? o.lot}{(() => { const l = a.lots.find((x) => x.id === o.lot); return l ? " · costo " + money(l.cost) : ""; })()} · {o.qty ?? 1} {(o.qty ?? 1) === 1 ? "unidad" : "unidades"} ·{" "}
-                {o.iol ? (o.iol.price ? "En IOL: " + o.iol.qty + " a " + money(o.iol.price) + " a las " + o.iol.at : "En IOL") : (o.fills || []).length > 1 ? (o.fill ? (isReal ? "Se habría hecho en partes: " : "Ejecutada en partes: ") : orderState(o, isReal) + ": ") + o.fills!.map((f) => f.at + " " + f.qty + " a " + money(f.price)).join(" · ") : o.fill ? (isReal ? "Se habría hecho " : "Ejecución simulada ") + o.fill + (o.fills?.[0] ? " a " + money(o.fills[0].price) : "") : o.filled ? orderState(o, isReal) : isReal ? "No se envía a IOL" : "Sin ejecución"}{" "}
-                {o.net !== null ? (isReal ? "· Habría dejado " : "· Neto ") + money(o.net) : ""}
+                {o.iol ? (o.iol.price ? "En IOL: " + o.iol.qty + " a " + money(o.iol.price) + " a las " + o.iol.at : "En IOL") : (o.fills || []).length > 1 ? (o.fill ? (would ? "Se habría hecho en partes: " : "Ejecutada en partes: ") : orderState(o, would) + ": ") + o.fills!.map((f) => f.at + " " + f.qty + " a " + money(f.price)).join(" · ") : o.fill ? (would ? "Se habría hecho " : "Ejecución simulada ") + o.fill + (o.fills?.[0] ? " a " + money(o.fills[0].price) : "") : o.filled ? orderState(o, would) : isReal ? "No se envía a IOL" : "Sin ejecución"}{" "}
+                {o.net !== null ? (would ? "· Habría dejado " : "· Neto ") + money(o.net) : ""}
               </small>
             </span>
           )}
         </button>
       ))
     ) : (
-      <p className="sub pad">{isReal ? "Sin propuestas." : "Sin órdenes para esta selección."}</p>
+      <p className="sub pad">{would ? "Sin propuestas." : "Sin órdenes para esta selección."}</p>
     );
   }
   return (
@@ -1063,59 +1078,15 @@ function Panel({ data, status, loaded, iol }: { data: Cut; status: Status; loade
       </nav>
       {page === 0 && (
         <>
-          {isReal ? <IolStats iol={iol}/> : <div className="stats panel">
-            {[
-              [
-                data.holdings ? "Saldo simulado" : "Saldo disponible",
-                money(data.available),
-                "Inicio " + money(data.initial ?? 10000000),
-              ],
-              [
-                "Ganancia de ventas",
-                money(data.realized),
-                "Ya descontados los gastos (" + money(data.fees) + ")",
-              ],
-              [
-                "Si vendieras ahora",
-                money(data.openResult),
-                "Lo que tenés en cartera, antes de gastos",
-              ],
-              [
-                "Órdenes ejecutadas",
-                counts("Compra") + " C · " + counts("Venta") + " V",
-                orders.filter(isPending).length + " pendientes",
-              ],
-            ].map(([title, n, sub], i) => (
-              <div key={title} className="stat">
-                <div className="sub">{title}</div>
-                <div
-                  className={
-                    "num " +
-                    (i === 1 || i === 2
-                      ? Number(i === 1 ? data.realized : data.openResult) < 0
-                        ? "neg"
-                        : "pos"
-                      : "")
-                  }
-                >
-                  {n}
-                </div>
-                <div className="sub">{sub}</div>
-              </div>
-            ))}
-          </div>}
+          {isReal ? <IolStats iol={iol}/> : <SimStats data={data} day={day}/>}
           <div className="main">
             <CompanyList assets={followed} orders={orders} symbol={symbol} store={store} account={iol.data}
-              choose={(s) => { choose(s); pick(undefined); }}>
-              {!isReal && <>Saldo {money(data.cash)}
-              <br />
-              Reservado {money(data.reserved)}</>}
-            </CompanyList>
-            <section className="panel pad">
+              choose={(s) => { choose(s); pick(undefined); }}/>
+            <Proposals.Provider value={would}><section className="panel pad">
               <Chart
                 a={a}
                 experts={experts.list.length > 1 && [<small key="" className="sub expert-title">Habrían ganado hoy</small>, ...experts.list.map((e) => {
-                  const on = e.id === (expert || inUse), late = e.id !== inUse && (e.stamp || "") < loaded;
+                  const on = e.id === (expert || inUse), late = e.id !== inUse && (e.stamp || "") < (fast ? day : loaded);
                   return <button key={e.id} type="button" className={on ? "on" : ""} aria-pressed={on} onClick={() => { pick(undefined); setExpert(e.id); }}
                     title={(e.id === inUse ? "Es la elegida en Parámetros" : "Solo para mirar, con el motor mecánico") + (late ? ". Calculando" + (e.stamp ? ", va por las " + e.stamp.slice(11) : "") : "") + (e.result === null ? "" : ". Hoy habría hecho " + e.buys + " C · " + e.sells + " V y habría ganado " + money(e.result) + ", con gastos; lo no vendido, al último precio. No es plata de tu cuenta")}>
                     <i className={e.id === inUse ? "uses" : late ? "late" : ""} aria-label={e.id === inUse ? "Elegida" : late ? "Calculando" : undefined}/>{quien(e.id)} <small className={(e.result || 0) < 0 ? "neg" : (e.result || 0) > 0 ? "pos" : ""}>{e.result === null ? "…" : money(e.result)}</small></button>;
@@ -1137,20 +1108,20 @@ function Panel({ data, status, loaded, iol }: { data: Cut; status: Status; loade
                 chartHidden={status.chartHidden}
                 context={status.accountContext}
               />
-              {chosenCut && cutStamp === chosenCut && <CutEvidence key={expert || inUse} who={isReal ? quien(expert || (cache[cutStamp] ?? (cutStamp === loaded ? data : undefined))?.strategy || inUse) : undefined} stamp={cutStamp} symbol={symbol} cut={expert ? seen && (seen.stamp || "") >= cutStamp ? {...data, decisions: seen.decisions.filter((d) => d.stamp === cutStamp.slice(11))} : undefined : cache[cutStamp] ?? (cutStamp === loaded ? data : undefined)} close={() => chooseCut(undefined)}
+              {chosenCut && cutStamp === chosenCut && <CutEvidence key={expert || inUse} who={quien(expert || (cache[cutStamp] ?? (cutStamp === loaded ? data : undefined))?.strategy || inUse)} stamp={cutStamp} symbol={symbol} cut={expert ? seen && (seen.stamp || "") >= cutStamp ? {...data, decisions: seen.decisions.filter((d) => d.stamp === cutStamp.slice(11))} : undefined : cache[cutStamp] ?? (cutStamp === loaded ? data : undefined)} close={() => chooseCut(undefined)}
                 projection={projected.find((p) => p.stamp === cutStamp.slice(11))} />}
               <div className="sep">
-                <h3>{isReal ? "Qué haría Broker según " + quien(expert || inUse) : "Decisiones del día"}</h3>
+                <h3>{(would ? "Qué haría Broker según " : "Qué hizo Broker según ") + quien(expert || inUse)}</h3>
                 <div className="sub">
-                  {isReal ? "Propuestas con tu saldo de IOL. No se envían. Tocá una para ver el motivo." : a.lots.length
+                  {isReal ? "Propuestas con tu saldo de IOL. No se envían. Tocá una para ver el motivo." : expert ? "Solo para mirar: la simulación opera con " + quien(inUse) + ". Tocá una para ver el motivo." : a.lots.length
                     ? a.lots.length + (a.lots.length === 1 ? " lote abierto" : " lotes abiertos") + ". Tocá una orden para ver su costo y su motivo."
                     : "Sin lotes abiertos"}
                 </div>
                 {rows(today)}
-                {kept.length > 0 && <><h3 className="kept-title">{isReal ? "De días anteriores, todavía no vendería" : "De días anteriores, sin vender"}</h3>{rows(kept)}</>}
-                {past.length > 0 && <details className="past-orders"><summary>{isReal ? "Otras propuestas" : "Otras órdenes"} de días anteriores ({past.length})</summary>{rows(past)}</details>}
+                {kept.length > 0 && <><h3 className="kept-title">{would ? "De días anteriores, todavía no vendería" : "De días anteriores, sin vender"}</h3>{rows(kept)}</>}
+                {past.length > 0 && <details className="past-orders"><summary>{would ? "Otras propuestas" : "Otras órdenes"} de días anteriores ({past.length})</summary>{rows(past)}</details>}
               </div>
-            </section>
+            </section></Proposals.Provider>
           </div>
         </>
       )}
@@ -1966,6 +1937,30 @@ function IolStats({iol}: {iol: Iol}) {
     <div className="sub">{x.title}</div><div className={"num " + (x.tone || "")}>{x.n}</div><div className="sub" style={x.warn ? {color: "var(--gold)"} : undefined} role={x.title === "Saldo en IOL" ? "status" : undefined}>{x.sub || "\u00a0"}</div>
   </div>)}</div>;
 }
+// decisión 156: el mismo resumen de Real, con la plata y las acciones de la simulación
+function SimStats({data, day}: {data: Cut; day: string}) {
+  const mine = data.assets.filter((a) => a.lots.length), value = mine.reduce((n, a) => n + (a.prices.at(-1) || 0) * a.lots.reduce((m, l) => m + (l.qty ?? 1), 0), 0);
+  const today = data.orders.filter((o) => !o.day || o.day === day), done = (side: string) => today.filter((o) => o.fill && o.side === side).length, waiting = data.orders.filter(isPending).length;
+  const cells: {title: string; n: string; sub: string; tone?: string; hint?: string}[] = [
+    {title: "Saldo simulado", n: money(data.available), sub: "Inicio " + money(data.initial ?? 10000000) + (data.reserved ? " · Reservado " + money(data.reserved) : ""), hint: "Dinero disponible para comprar. El inicial se cambia en Parámetros"},
+    {title: "Acciones y CEDEARs", n: money(value), sub: mine.length === 1 ? "1 empresa" : mine.length + " empresas", hint: "Lo que tenés en la simulación, al último precio"},
+    {title: "Si vendieras ahora", n: money(data.openResult), tone: data.openResult ? (data.openResult < 0 ? "neg" : "pos") : "", sub: "Contra lo que pagaste, antes de gastos"},
+    {title: "Órdenes ejecutadas hoy", n: done("Compra") + " C · " + done("Venta") + " V", sub: waiting + (waiting === 1 ? " pendiente" : " pendientes") + " · Ventas: " + money(data.realized), hint: "Ventas: lo ganado o perdido en todas las ventas de la simulación, ya descontados los gastos (" + money(data.fees) + ")"},
+  ];
+  return <div className="stats panel" aria-label="La cuenta de la simulación">{cells.map((x) => <div key={x.title} className="stat" title={x.hint}>
+    <div className="sub">{x.title}</div><div className={"num " + (x.tone || "")}>{x.n}</div><div className="sub">{x.sub}</div>
+  </div>)}</div>;
+}
+// lo que hay comprado en la simulación, en el formato de las tenencias de IOL
+function simHoldings(data: Cut): Holding[] {
+  return data.assets.filter((a) => a.lots.length).map((a) => {
+    const own = [...(data.decisions || [])].filter((d) => d.symbol === a.symbol && d.intencion === "VENTA"), d = own.find((x) => x.accion === "VENDER") || own[0];
+    const order = data.orders.find((o) => o.symbol === a.symbol && o.side === "Venta" && isPending(o)), left = order ? (order.qty ?? 1) - (order.filled ?? 0) : 0;
+    return {symbol: a.symbol, name: a.name, kind: a.kind, state: "OK", price: a.prices.at(-1) ?? null, qty: a.lots.reduce((n, l) => n + (l.qty ?? 1), 0), cost: a.lots.reduce((n, l) => n + l.cost * (l.qty ?? 1), 0),
+      lots: a.lots.map((l) => ({id: l.id, cantidad: l.qty ?? 1, costo: l.cost * (l.qty ?? 1), abierto: l.day || "", origen: "simulación"})),
+      opinion: order ? {estado: "ORDEN", accion: "VENDER", motivo: order.reason, limite: order.target, cantidad: left} : d ? {estado: d.estado, accion: d.accion, motivo: d.motivo, limite: d.limite, cantidad: d.cantidad} : null};
+  });
+}
 function IolOrders({iol: {data}}: {iol: Iol}) {
   const ops = data?.operations || [], aside = Object.entries(data?.aside || {}).map(([k, n]) => n + " " + k).join(" · ");
   return <section className="panel pad sep" aria-label="Tus órdenes en IOL">
@@ -1975,13 +1970,13 @@ function IolOrders({iol: {data}}: {iol: Iol}) {
     {aside && <p className="sub">IOL también informa, y Broker no sigue: {aside}.</p>}
   </section>;
 }
-function Holdings({items: seen, positions}: {items: Holding[]; positions?: IolPosition[]}) {
+function Holdings({items: seen, positions, simulated}: {items: Holding[]; positions?: IolPosition[]; simulated?: boolean}) {
   // lo que hay, de la última lectura de la cuenta; la opinión, del último corte
   const items: Holding[] = positions ? positions.map((p) => { const old = seen.find((x) => x.symbol === p.symbol);
     return {...p, cost: p.lots.reduce((n, l) => n + l.costo, 0), price: p.price ?? old?.price ?? null, opinion: old?.opinion ?? null}; }) : seen;
   return <section className="panel pad">
-    <h3>Lo que tenés en IOL</h3>
-    {!items.length ? <p className="sub">Sin acciones ni CEDEARs en pesos. Si comprás a mano, aparece en el corte siguiente.</p> :
+    <h3>{simulated ? "Lo que tenés en la simulación" : "Lo que tenés en IOL"}</h3>
+    {!items.length ? <p className="sub">{simulated ? "Sin acciones ni CEDEARs. Aparecen cuando Broker compra." : "Sin acciones ni CEDEARs en pesos. Si comprás a mano, aparece en el corte siguiente."}</p> :
     <div className="table-scroll"><table className="mini-table"><thead><tr><th>Empresa</th><th>Cantidad</th><th>Costo</th><th>Vale ahora</th><th>Qué haría Broker</th></tr></thead>
       <tbody>{items.map(h=>{
         const value = h.price == null ? null : h.price * h.qty;
@@ -1993,24 +1988,25 @@ function Holdings({items: seen, positions}: {items: Holding[]; positions?: IolPo
             : sell ? <b>Vendería {h.opinion.cantidad}{h.opinion.limite?" a "+money(h.opinion.limite):""}</b> : "Esperaría"}</td></tr>;})}</tbody></table></div>}
   </section>;
 }
-function Closing({context, stamp, done}: {context:string; stamp:string; done:boolean}) {
+function Closing({context, stamp, done, run}: {context:string; stamp:string; done:boolean; run?:string}) {
+  const query = run ? "?runId=" + encodeURIComponent(run) : "";
   const [data, setData] = useState<Review>();
-  useEffect(()=>{ api<Review>("iol/review", undefined, context).then(setData).catch(()=>undefined); },[context, stamp, done]);
+  useEffect(()=>{ api<Review>("iol/review" + query, undefined, context).then(setData).catch(()=>undefined); },[context, stamp, done, query]);
   async function download() {
-    const r = await fetch("/api/iol/export", {headers:{"X-Broker-Account":context}});
+    const r = await fetch("/api/iol/export" + query, {headers:{"X-Broker-Account":context}});
     if (!r.ok) return;
     const link = document.createElement("a");
-    link.href = URL.createObjectURL(await r.blob()); link.download = "broker-jornada-"+(data?.day||"")+".json"; link.click();
+    link.href = URL.createObjectURL(await r.blob()); link.download = (run?"broker-simulacion-":"broker-jornada-")+(data?.day||"")+".json"; link.click();
     URL.revokeObjectURL(link.href);
   }
   const c = data?.comparison, num = (n:number|null, tail="") => n===null ? "—" : n.toLocaleString("es-AR",{maximumFractionDigits:2})+tail;
-  const rows: [string, Medida][] = [...(data?.live ? [["En vivo · "+quien(data.live.estrategia), data.live] as [string, Medida]] : []), ...(c?.estrategias||[]).map(x=>[quien(x.estrategia), x] as [string, Medida])];
+  const rows: [string, Medida][] = [...(data?.live ? [[(run ? "En la simulación · " : "En vivo · ")+quien(data.live.estrategia), data.live] as [string, Medida]] : []), ...(c?.estrategias||[]).map(x=>[quien(x.estrategia), x] as [string, Medida])];
   return <section className="panel pad">
     <div className="row"><h3>Calibración{data?.day ? " del "+weekDay(data.day) : ""}</h3>{data?.live && <button type="button" className="end" title="Precios del día y decisiones de Broker, para revisarlos con Claude. No lleva tu saldo, tus acciones ni tus datos" onClick={()=>void download()}>Descargar jornada</button>}</div>
     {!rows.length ? <p className="sub">Aparece con el primer corte del día.</p> :
     <div className="table-scroll"><table className="mini-table"><thead><tr><th>Estrategia</th><th>Habría comprado / vendido</th><th title="Ganado o perdido en el día si se hubieran hecho las propuestas, ya con comisiones; lo no vendido, al último precio">Habría ganado</th>{c && <th title={"Sumando las últimas ruedas guardadas ("+c.ruedas.length+"), con las acciones pasando de un día al otro"}>Acumulado</th>}<th title="Cuánto se equivocó en el precio de la hora siguiente. Entre paréntesis, lo que se habría equivocado quien dijera «no cambia»: Broker tiene que ser menor">Error de precio</th><th title="De cada 100 veces, cuántas acertó si subía o bajaba">Dirección</th><th title="100 es comprar en el mínimo del día o vender en el máximo; 0, lo contrario">Momento compra / venta</th></tr></thead>
       <tbody>{rows.map(([name,m])=><tr key={name}><td>{name}</td><td>{m.compras} / {m.ventas}</td><td className={m.del_dia<0?"neg":m.del_dia>0?"pos":""}>{money(m.del_dia)}</td>{c && <td>{money(m.total)}</td>}<td>{num(m.error_pct," %")}{m.error_sin_cambio_pct!==null&&<small className="sub"> ({num(m.error_sin_cambio_pct," %")})</small>}</td><td>{num(m.direccion_pct," %")}</td><td>{num(m.calidad_compra===null?null:Math.round(m.calidad_compra))} / {num(m.calidad_venta===null?null:Math.round(m.calidad_venta))}</td></tr>)}</tbody></table></div>}
-    <small className="sub">{c ? "Todas las estrategias se recorrieron con los mismos precios y la misma proyección, con el motor mecánico."+(Object.keys(c.faltantes).length?" Faltaron precios en algunos momentos del día.":"") : "La comparación entre estrategias se hace sola después de las 18:05."}</small>
+    <small className="sub">{c ? "Todas las estrategias se recorrieron con los mismos precios, cada una con su proyección, con el motor mecánico."+(Object.keys(c.faltantes).length?" Faltaron precios en algunos momentos del día.":"") : run ? "La comparación aparece sola cuando cada estrategia tiene su primer corte del día." : "La comparación entre estrategias se hace sola después de las 18:05."}</small>
   </section>;
 }
 
@@ -2263,6 +2259,10 @@ function App() {
               {loadedStamp && <span className="end sub" role="status">Actualizado al corte del {weekDay(loadedStamp.slice(0, 10))}, {loadedStamp.slice(11)} <IconLegend proposals={mode === "real"}/></span>}
             </div>
             {data && <Proposals.Provider value={mode === "real"}><Panel key={status.accountContext + (vista(status).simulation?.runId || "preview")} data={data} status={vista(status)} loaded={loadedStamp} iol={iol} /></Proposals.Provider>}
+            {data && mode === "simulation" && status.simulation && <div className="real-tables">
+              <Closing key={status.simulation.runId} context={status.accountContext} stamp={loadedStamp} done={false} run={status.simulation.runId}/>
+              <Holdings items={simHoldings(data)} simulated/>
+            </div>}
             {data && mode === "real" && <div className="real-tables">
               <Closing context={status.accountContext} stamp={loadedStamp} done={status.realAgenda.some(x=>x.key==="calibration"&&x.status==="ok")}/>
               <Holdings items={data.holdings || []} positions={iol.data?.syncedAt ? iol.data.positions : undefined}/>

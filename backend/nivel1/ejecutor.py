@@ -1,7 +1,14 @@
 """Ejecuta técnicas del nivel 1. Nunca lanza: devuelve VALIDO, OMITIDO (con motivo) o FALLIDO (con motivo)."""
 
+import contextvars
+import json
+
 from . import contrato as c
 from .registro import TECNICAS
+
+# Al recorrer la misma jornada con varias estrategias, el resultado de una técnica con los mismos precios y parámetros se calcula una
+# sola vez (decisión 156). Es un diccionario por corte; apagado (None) en el análisis en vivo.
+RECORDADAS = contextvars.ContextVar("tecnicas_recordadas", default=None)
 
 
 def ejecutar(solicitud, marco):
@@ -53,5 +60,12 @@ def ejecutar_estrategia(estrategia, corte, instrumento, datos, config=None):
                 "instrumento": instrumento,
                 "datos": datos,
             }
-            salida.append(ejecutar(solicitud, marco))
+            hechas = RECORDADAS.get()
+            if hechas is None:
+                salida.append(ejecutar(solicitud, marco))
+                continue
+            clave = (corte, instrumento["simbolo"], solicitud["tecnica"], marco, json.dumps(solicitud["parametros"], sort_keys=True, default=str))
+            if clave not in hechas:
+                hechas[clave] = ejecutar(solicitud, marco)
+            salida.append(hechas[clave])
     return salida

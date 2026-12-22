@@ -22,7 +22,15 @@ from google.oauth2.id_token import verify_oauth2_token
 from pydantic import BaseModel, Field, SecretStr, StrictBool
 from requests.exceptions import RequestException
 
-from . import news, panel_simulado, settings, strategies, version
+from . import (
+    empresas_sim,
+    expertos_sim,
+    news,
+    panel_simulado,
+    settings,
+    strategies,
+    version,
+)
 from .iol import comparadas, cuentas, empresas, jornada, repaso
 from .iol.cliente import IolError
 from .news_providers import list_models
@@ -617,8 +625,11 @@ def create_app(db=None, verifier=verify):
         return iol_publico(session[0])
 
     # empresas en seguimiento (decisión 142): una lista para toda la aplicación, la cambia el dueño
-    def empresas_publico(account_id):
+    # la simulación tiene la suya, separada (decisión 156)
+    def empresas_publico(account_id, mode="real"):
         with db.connect() as c:
+            if mode == "simulation":
+                return empresas_sim.publico(c, news.is_admin(c, account_id), settings.values(c, account_id))
             return empresas.publico(c, account_id, news.is_admin(c, account_id), settings.values(c, account_id))
 
     def solo_dueno(account_id):
@@ -628,12 +639,18 @@ def create_app(db=None, verifier=verify):
             return cuentas.fila(c, account_id)
 
     @app.get("/api/companies")
-    def companies(session: Annotated[tuple[str, str], Depends(scoped_user)]):
-        return empresas_publico(session[0])
+    def companies(session: Annotated[tuple[str, str], Depends(scoped_user)], mode: Literal["real", "simulation"] = "real"):
+        return empresas_publico(session[0], mode)
 
     @app.post("/api/companies/add")
-    def add_company(body: Company, session: Annotated[tuple[str, str], Depends(scoped_user)]):
+    def add_company(body: Company, session: Annotated[tuple[str, str], Depends(scoped_user)], mode: Literal["real", "simulation"] = "real"):
         row = solo_dueno(session[0])
+        if mode == "simulation":
+            try:
+                empresas_sim.agregar(db, session[0], body.symbol)
+            except ValueError as e:
+                raise HTTPException(400, str(e)) from None
+            return empresas_publico(session[0], mode)
         if not row or not row["secret"]:
             raise HTTPException(409, "Conectá primero tu cuenta de IOL: Broker comprueba ahí el símbolo.")
         try:
@@ -645,13 +662,13 @@ def create_app(db=None, verifier=verify):
         return empresas_publico(session[0])
 
     @app.post("/api/companies/archive")
-    def archive_company(body: Company, session: Annotated[tuple[str, str], Depends(scoped_user)]):
+    def archive_company(body: Company, session: Annotated[tuple[str, str], Depends(scoped_user)], mode: Literal["real", "simulation"] = "real"):
         solo_dueno(session[0])
         try:
-            empresas.archivar(db, session[0], body.symbol)
+            (empresas_sim if mode == "simulation" else empresas).archivar(db, session[0], body.symbol)
         except ValueError as e:
             raise HTTPException(400, str(e)) from None
-        return empresas_publico(session[0])
+        return empresas_publico(session[0], mode)
 
     @app.post("/api/companies/favorites")
     def follow_favorites(body: Favorites, session: Annotated[tuple[str, str], Depends(scoped_user)]):
@@ -667,38 +684,52 @@ def create_app(db=None, verifier=verify):
                 raise HTTPException(502, str(e)) from None
         return empresas_publico(session[0])
 
+    # la jornada según cada estrategia (decisión 144). Con `runId`, la de la simulación en curso (decisión 156)
+    def jornada_vista(c, account_id, run_id):
+        """(rueda, su último día, id de la simulación o None si es la real)."""
+        if not run_id:
+            run = jornada.rueda(c, account_id)
+            return run, jornada.ultimo_dia(c, run), None
+        run = active_run(c, account_id)
+        if not run or run["id"] != run_id:
+            raise HTTPException(404, "Esa simulación ya no está en curso.")
+        return run, jornada.ultimo_dia(c, run), run_id
+
     @app.get("/api/iol/review")
-    def iol_review(session: Annotated[tuple[str, str], Depends(scoped_user)]):
+    def iol_review(session: Annotated[tuple[str, str], Depends(scoped_user)], runId: str = ""):
         with db.connect() as c:
-            run = jornada.rueda(c, session[0])
-            dia = jornada.ultimo_dia(c, run)
-            return {"day": dia, "live": repaso.en_vivo(c, run, dia) if dia else None, "comparison": repaso.leer(c, dia) if dia else None}
+            run, dia, simulada = jornada_vista(c, session[0], runId)
+            if not dia:
+                return {"day": dia, "live": None, "comparison": None}
+            return {"day": dia, "live": repaso.en_vivo(c, run, dia),
+                    "comparison": expertos_sim.comparacion(c, simulada, dia) if simulada else repaso.leer(c, dia)}
 
     @app.get("/api/iol/strategies")
-    def iol_strategies(session: Annotated[tuple[str, str], Depends(scoped_user)]):
+    def iol_strategies(session: Annotated[tuple[str, str], Depends(scoped_user)], runId: str = ""):
         with db.connect() as c:
-            run = jornada.rueda(c, session[0])
-            dia = jornada.ultimo_dia(c, run)
-            return comparadas.resumen(c, run, dia, strategies.label(strategies.active(c))[0]) if dia else []
+            run, dia, simulada = jornada_vista(c, session[0], runId)
+            return comparadas.resumen(c, run, dia, strategies.label(strategies.active(c))[0], simulada) if dia else []
 
     @app.get("/api/iol/strategy")
-    def iol_strategy(id: str, session: Annotated[tuple[str, str], Depends(scoped_user)]):
+    def iol_strategy(id: str, session: Annotated[tuple[str, str], Depends(scoped_user)], runId: str = ""):
         """La jornada según otra estrategia, solo para mirarla (decisión 144)."""
         if id not in cuentas.elegibles():
             raise HTTPException(404, "Esa estrategia no está disponible.")
         with db.connect() as c:
-            dia = jornada.ultimo_dia(c, jornada.rueda(c, session[0]))
-            return comparadas.leer(c, id, dia or "-")
+            _, dia, simulada = jornada_vista(c, session[0], runId)
+            return comparadas.leer(c, id, dia or "-", simulada)
 
     @app.get("/api/iol/export")
-    def iol_export(session: Annotated[tuple[str, str], Depends(scoped_user)]):
+    def iol_export(session: Annotated[tuple[str, str], Depends(scoped_user)], runId: str = ""):
         with db.connect() as c:
-            run = jornada.rueda(c, session[0])
-            dia = jornada.ultimo_dia(c, run)
+            run, dia, simulada = jornada_vista(c, session[0], runId)
             datos = repaso.archivo(c, session[0], run, dia) if dia else None
+            if datos and simulada:
+                datos |= {"fuente": "simulación", "curva": run["curve"], "comparacion": expertos_sim.comparacion(c, simulada, dia)}
         if not datos:
             raise HTTPException(404, "Todavía no hay una jornada para descargar.")
-        return JSONResponse(datos, headers={"Content-Disposition": f'attachment; filename="broker-jornada-{dia}.json"'})
+        nombre = "simulacion" if simulada else "jornada"
+        return JSONResponse(datos, headers={"Content-Disposition": f'attachment; filename="broker-{nombre}-{dia}.json"'})
 
     @app.post("/api/simulation/start")
     def start_simulation(

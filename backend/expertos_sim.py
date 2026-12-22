@@ -1,0 +1,144 @@
+"""La simulación en curso según cada estrategia, corte a corte (decisión 156): lo mismo que se ve en Real (decisión 144).
+
+Recorre la misma curva inventada, con el mismo capital y las mismas comisiones, siempre con el motor mecánico y en una base en
+memoria. No toca lo que decidió la simulación. Sigue el ritmo del reloj acelerado; si no da abasto, el reloj la espera
+(`simulation.reloj`). Si Broker se reinicia, retoma desde los últimos días simulados, no desde el principio."""
+
+from datetime import datetime
+
+import sqlalchemy as sa
+
+from . import empresas_sim, news, simulation, store, strategies
+from .iol import comparadas, repaso
+from .iol.cuentas import elegibles
+from .nivel1.ejecutor import RECORDADAS
+from .scenario import dia_habil_siguiente
+from .store import sim_active, sim_cuts, sim_runs, sim_strategy_cuts
+
+RUEDAS = 3  # días simulados que se vuelven a recorrer al empezar
+
+
+def elegida(c):
+    """La simulación que alguien está mirando, o None. En Real no se calcula: ahí la computadora es para los precios reales."""
+    for run in c.execute(sa.select(sim_runs).join(sim_active, sim_active.c.run_id == sim_runs.c.id).order_by(sim_runs.c.started_at.desc())).mappings():
+        if news.selected_mode(c, run["account_id"]) == "simulation":
+            return dict(run)
+    return None
+
+
+class Expertos:
+    def __init__(self, db):
+        self.db, self.memoria, self.firma, self.cola, self.empresas = db, None, None, iter(()), ({}, None)
+        self.cierres = {}  # el último corte del día anterior de cada estrategia, para saber lo ganado hoy
+
+    def _parametros(self, c, account):
+        filas = [(t.name, r.key, r.value) for t in (store.settings, store.account_settings)
+                 for r in c.execute(sa.select(t.c.key, t.c.value).where(t.c.account_id == account if t is store.account_settings else sa.true()))]
+        return sorted((a, k, str(v)) for a, k, v in filas if not k.startswith(("grafico.", "iol.", "ollama.", "noticias.")) and k != news.MODE_KEY)
+
+    def _empezar(self, run, objetivo):
+        if self.memoria is not None:
+            self.memoria.dispose()
+        self.memoria = repaso.base_aparte(self.db, [])
+        with self.db.connect() as c:
+            propios = [dict(r) for r in c.execute(sa.select(store.account_settings).where(store.account_settings.c.account_id == run["account_id"])).mappings()]
+            guardados = set(c.scalars(sa.select(sim_cuts.c.stamp).where(sim_cuts.c.run_id == run["id"])))
+        dias = [simulation.primer_dia(run)]
+        while dias[-1] < objetivo[:10]:
+            dias.append(dia_habil_siguiente(dias[-1]))
+        self.dias = len(dias[-RUEDAS:])
+        self.ruedas = {}
+        with self.memoria.begin() as c:
+            for i in elegibles():
+                rueda = repaso.nueva_rueda(c, i, simulation.primer_dia(run)) | {"curve": run["curve"], "source": "simulado"}
+                c.execute(sim_runs.update().where(sim_runs.c.id == rueda["id"]).values(curve=run["curve"], source="simulado"))
+                if propios:
+                    c.execute(store.account_settings.insert(), [{**p, "account_id": rueda["account_id"]} for p in propios])
+                self.ruedas[i] = (strategies.load(i), rueda)
+        self.cierres = {}
+        primero = min((s for s in guardados if s[:10] == dias[-1]), default="") if len(dias) == 1 else ""
+        self.cola = iter([(i, s) for d in dias[-RUEDAS:] for s in self._cortes(d, guardados) if primero <= s <= objetivo for i in self.ruedas])
+        self.hasta = objetivo
+
+    @staticmethod
+    def _cortes(dia, guardados):
+        """Los de cada 10 minutos y los que hizo la simulación fuera de esa grilla (el primero, a la hora en que empezó)."""
+        return sorted({*comparadas.cortes(dia), *(s for s in guardados if s[:10] == dia)})
+
+    def _que_seguia(self, c, run, stamp):
+        """Las empresas que tenía la simulación en ese corte (o en el siguiente que se conserve)."""
+        if self.empresas[1] != (run["id"], stamp):
+            data = c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp >= stamp).order_by(sim_cuts.c.stamp).limit(1))
+            self.empresas = (empresas_sim.de_simbolos(c, [a["symbol"] for a in data["assets"]]) if data else empresas_sim.seguidas(c), (run["id"], stamp))
+        return self.empresas[0]
+
+    def paso(self):
+        """Recorre un corte con una estrategia. Devuelve False si no hay nada pendiente."""
+        with self.db.connect() as c:
+            run = elegida(c)
+            objetivo = c.scalar(sa.select(sa.func.max(sim_cuts.c.stamp)).where(sim_cuts.c.run_id == run["id"])) if run else None
+            if not objetivo:
+                return False
+            if self.memoria is None and self._completas(c, run, objetivo):  # al abrir Broker: si ya está todo guardado, no se recorre de nuevo
+                return False
+            firma = run["id"], self._parametros(c, run["account_id"])
+        if firma != self.firma:
+            self._empezar(run, objetivo)
+            self.firma = firma
+        siguiente = next(self.cola, None)
+        if siguiente is None and objetivo > self.hasta:
+            with self.db.connect() as c:
+                guardados = set(c.scalars(sa.select(sim_cuts.c.stamp).where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp > self.hasta)))
+            dias = [self.hasta[:10]]
+            while dias[-1] < objetivo[:10]:
+                dias.append(dia_habil_siguiente(dias[-1]))
+            self.dias += len(dias) - 1
+            self.cola = iter([(i, s) for d in dias for s in self._cortes(d, guardados) if self.hasta < s <= objetivo for i in self.ruedas])
+            self.hasta = objetivo
+            siguiente = next(self.cola, None)
+        if siguiente is None:
+            return False
+        ident, stamp = siguiente
+        estrategia, rueda = self.ruedas[ident]
+        with self.db.connect() as c:
+            empresas = self._que_seguia(c, run, stamp)
+        if getattr(self, "corte", None) != stamp:
+            self.corte, self.tecnicas = stamp, {}
+        token = RECORDADAS.set(self.tecnicas)
+        try:
+            with self.memoria.begin() as c:
+                if not simulation.store_cut(c, rueda, datetime.strptime(stamp, "%Y-%m-%d %H:%M"), estrategia=estrategia, empresas=empresas):
+                    return True
+                vista = c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.run_id == rueda["id"], sim_cuts.c.stamp == stamp))
+                c.execute(sim_cuts.delete().where(sim_cuts.c.run_id == rueda["id"], sim_cuts.c.stamp < stamp))
+        finally:
+            RECORDADAS.reset(token)
+        medida = {"estrategia": ident, **repaso.medir(vista, stamp[:10], self.cierres.get(ident))}
+        with self.db.begin() as c:
+            if c.scalar(sa.select(sim_active.c.run_id).where(sim_active.c.run_id == run["id"])):  # pudo empezar otra mientras tanto
+                comparadas.guardar(c, ident, stamp, vista, medida, run["id"], ruedas=self.dias)
+        if stamp[11:] == simulation.HORA_CIERRE:
+            self.cierres[ident] = {k: vista[k] for k in ("realized", "openResult")}
+        return True
+
+    @staticmethod
+    def _completas(c, run, objetivo):
+        hechas = dict(c.execute(sa.select(sim_strategy_cuts.c.strategy_id, sa.func.max(sim_strategy_cuts.c.stamp)).where(
+            sim_strategy_cuts.c.run_id == run["id"]).group_by(sim_strategy_cuts.c.strategy_id)).all())
+        return all(hechas.get(i, "") >= objetivo for i in elegibles())
+
+
+def olvidar_otras(c, account):
+    """Al empezar una simulación nueva, lo comparado en las anteriores de esa cuenta ya no se mira."""
+    c.execute(sim_strategy_cuts.delete().where(sim_strategy_cuts.c.run_id.in_(
+        sa.select(sim_runs.c.id).where(sim_runs.c.account_id == account, sim_runs.c.id.not_in(sa.select(sim_active.c.run_id))))))
+
+
+def comparacion(c, run_id, dia):
+    """Las medidas de cada estrategia al último corte, en el formato del repaso de cierre de Real. None hasta que estén todas."""
+    filas = [comparadas.ultima(c, i, dia, run_id) for i in elegibles()]
+    if not all(filas):
+        return None
+    return {"dia": dia, "cierre": min(f.stamp for f in filas)[11:], "ruedas": list(range(min(f.data["ruedas"] for f in filas))),
+            "estrategias": [f.data["measure"] for f in filas], "faltantes": {}}
+

@@ -13,12 +13,18 @@ import sqlalchemy as sa
 from .. import central_log as log
 from .. import store, strategies
 from ..simulation_inputs import APERTURA, CIERRE
-from ..store import market_daily, market_ticks, sim_cuts, sim_runs, strategy_cuts
+from ..store import (
+    market_daily,
+    market_ticks,
+    sim_cuts,
+    sim_runs,
+    sim_strategy_cuts,
+    strategy_cuts,
+)
 from . import mercado, repaso
 from .cuentas import elegibles
 
 logger = logging.getLogger(__name__)
-ESPERA = 5  # segundos entre dos miradas cuando no hay nada que hacer
 DE_LA_EMPRESA = ("symbol", "lots", "realized", "openResult")
 
 
@@ -47,7 +53,7 @@ class Comparadas:
         with self.memoria.begin() as c:
             self.ruedas = {i: (strategies.load(i), repaso.nueva_rueda(c, i, dias[0])) for i in elegibles()}
         self.cierres = {}
-        self.cola = iter([(i, s) for d in dias for s in _cortes(d) if s <= hasta for i in self.ruedas])
+        self.cola = iter([(i, s) for d in dias for s in cortes(d) if s <= hasta for i in self.ruedas])
         self.hasta = hasta
 
     def paso(self):
@@ -68,7 +74,7 @@ class Comparadas:
         siguiente = next(self.cola, None)
         if siguiente is None and objetivo > self.hasta:
             self._traer_precios(objetivo[:10])
-            self.cola = iter([(i, s) for s in _cortes(objetivo[:10]) if self.hasta < s <= objetivo for i in self.ruedas])
+            self.cola = iter([(i, s) for s in cortes(objetivo[:10]) if self.hasta < s <= objetivo for i in self.ruedas])
             self.hasta = objetivo
             siguiente = next(self.cola, None)
         if siguiente is None:
@@ -96,34 +102,50 @@ class Comparadas:
                 m.execute(market_ticks.insert(), filas)
 
     def _guardar(self, ident, stamp, vista):
-        hoy = repaso.medir(vista, stamp[:10], self.cierres.get(ident))
-        datos = {"result": hoy["del_dia"], "buys": hoy["compras"], "sells": hoy["ventas"], "decisions": vista["decisions"], "orders": vista["orders"],
-                 "projections": vista["dayProjections"],
-                 "assets": [{k: a.get(k) for k in DE_LA_EMPRESA} for a in vista["assets"]]}
         with self.db.begin() as c:
-            c.execute(strategy_cuts.delete().where(sa.or_(
-                sa.func.substr(strategy_cuts.c.stamp, 1, 10) != stamp[:10],
-                sa.and_(strategy_cuts.c.strategy_id == ident, strategy_cuts.c.stamp == stamp))))
-            # las proyecciones de todo el día van solo en el último corte
-            previa = c.execute(sa.select(strategy_cuts).where(strategy_cuts.c.strategy_id == ident).order_by(strategy_cuts.c.stamp.desc()).limit(1)).first()
-            if previa and previa.data.get("projections") and previa.stamp < stamp:
-                c.execute(strategy_cuts.update().where(strategy_cuts.c.strategy_id == ident, strategy_cuts.c.stamp == previa.stamp).values(
-                    data={k: v for k, v in previa.data.items() if k != "projections"}))
-            c.execute(strategy_cuts.insert().values(strategy_id=ident, stamp=stamp, data=datos))
+            guardar(c, ident, stamp, vista, {"estrategia": ident, **repaso.medir(vista, stamp[:10], self.cierres.get(ident))})
 
 
-def _cortes(dia):
+def _tabla(run_id):
+    """Dónde se guarda: la jornada real es una para toda la aplicación; cada simulación tiene la suya (decisión 156)."""
+    if run_id is None:
+        return strategy_cuts, sa.true()
+    return sim_strategy_cuts, sim_strategy_cuts.c.run_id == run_id
+
+
+def guardar(c, ident, stamp, vista, medida, run_id=None, **mas):
+    t, propias = _tabla(run_id)
+    datos = {"result": medida["del_dia"], "buys": medida["compras"], "sells": medida["ventas"], "decisions": vista["decisions"], "orders": vista["orders"],
+             "projections": vista["dayProjections"], "measure": medida, **mas,
+             "assets": [{k: a.get(k) for k in DE_LA_EMPRESA} for a in vista["assets"]]}
+    c.execute(t.delete().where(propias, t.c.strategy_id == ident if run_id else sa.true(), sa.or_(
+        sa.func.substr(t.c.stamp, 1, 10) != stamp[:10], sa.and_(t.c.strategy_id == ident, t.c.stamp == stamp))))
+    # las proyecciones de todo el día van solo en el último corte
+    previa = c.execute(sa.select(t).where(propias, t.c.strategy_id == ident).order_by(t.c.stamp.desc()).limit(1)).first()
+    if previa and previa.data.get("projections") and previa.stamp < stamp:
+        c.execute(t.update().where(propias, t.c.strategy_id == ident, t.c.stamp == previa.stamp).values(
+            data={k: v for k, v in previa.data.items() if k != "projections"}))
+    c.execute(t.insert().values(strategy_id=ident, stamp=stamp, data=datos, **({"run_id": run_id, "made_at": int(time.time())} if run_id else {})))
+
+
+def ultima(c, ident, dia, run_id=None):
+    t, propias = _tabla(run_id)
+    return c.execute(sa.select(t.c.stamp, t.c.data).where(propias, t.c.strategy_id == ident, t.c.stamp.startswith(dia))
+                     .order_by(t.c.stamp.desc()).limit(1)).first()
+
+
+def cortes(dia):
     return [f"{dia} {m // 60:02d}:{m % 60:02d}" for m in range(APERTURA, CIERRE + 1, 10)]
 
 
 def _ultimo_corte(objetivo):
-    return max((s for s in _cortes(objetivo[:10]) if s <= objetivo), default="")
+    return max((s for s in cortes(objetivo[:10]) if s <= objetivo), default="")
 
 
-def leer(c, ident, dia):
+def leer(c, ident, dia, run_id=None):
     """Lo que esa estrategia lleva hecho en `dia`: sus decisiones y proyecciones de cada corte, sus órdenes simuladas y sus lotes."""
-    filas = c.execute(sa.select(strategy_cuts.c.stamp, strategy_cuts.c.data).where(
-        strategy_cuts.c.strategy_id == ident, strategy_cuts.c.stamp.startswith(dia)).order_by(strategy_cuts.c.stamp)).all()
+    t, propias = _tabla(run_id)
+    filas = c.execute(sa.select(t.c.stamp, t.c.data).where(propias, t.c.strategy_id == ident, t.c.stamp.startswith(dia)).order_by(t.c.stamp)).all()
     if not filas:
         return {"stamp": None, "result": None, "buys": 0, "sells": 0, "decisions": [], "orders": [], "assets": [], "projections": []}
     ultima = filas[-1].data
@@ -132,12 +154,9 @@ def leer(c, ident, dia):
             "decisions": [{**d, "stamp": f.stamp[11:]} for f in filas for d in f.data["decisions"]]}
 
 
-def resumen(c, run, dia, en_uso):
+def resumen(c, run, dia, en_uso, run_id=None):
     """El resultado de hoy de cada estrategia, para compararlas de un vistazo. La que opera muestra lo que Broker hizo en vivo."""
-    ultimos = sa.select(strategy_cuts.c.strategy_id, sa.func.max(strategy_cuts.c.stamp).label("stamp")).where(
-        strategy_cuts.c.stamp.startswith(dia)).group_by(strategy_cuts.c.strategy_id).subquery()
-    filas = {r.strategy_id: r for r in c.execute(sa.select(strategy_cuts).join(ultimos, sa.and_(
-        ultimos.c.strategy_id == strategy_cuts.c.strategy_id, ultimos.c.stamp == strategy_cuts.c.stamp)))}
+    filas = {i: ultima(c, i, dia, run_id) for i in elegibles()}
     vivo = repaso.en_vivo(c, run, dia)
     salida = []
     for ident in elegibles():
@@ -150,19 +169,29 @@ def resumen(c, run, dia, en_uso):
 
 
 def mirar(db):
-    """Hilo propio: después de cada corte en vivo, lo recorre con cada estrategia."""
+    """Hilo propio: después de cada corte en vivo, lo recorre con cada estrategia. Primero la jornada real; si ahí no hay nada
+    pendiente, la simulación que se esté mirando (decisión 156)."""
+    from ..expertos_sim import Expertos
+
     def ciclo():
         log.EN_SILENCIO.set(True)
-        comparadas = Comparadas(db)
+        vivas, simuladas = Comparadas(db), Expertos(db)
         while True:
-            inicio, hubo = time.monotonic(), False
+            inicio, hubo, simula = time.monotonic(), False, False
             try:
-                hubo = comparadas.paso()
+                hubo = vivas.paso()
             except Exception as exc:  # noqa: BLE001 - es solo para mirar: nunca detiene la jornada
                 logger.error("Comparación en vivo: pasada interrumpida (%s)", type(exc).__name__)
-                comparadas = Comparadas(db)
+                vivas = Comparadas(db)
                 time.sleep(60)
-            time.sleep(time.monotonic() - inicio if hubo else ESPERA)
+            if not hubo:
+                try:
+                    simula = simuladas.paso()
+                except Exception as exc:  # noqa: BLE001 - ídem: la simulación sigue sin la comparación
+                    logger.error("Comparación de la simulación: pasada interrumpida (%s)", type(exc).__name__)
+                    simuladas = Expertos(db)
+                    time.sleep(10)
+            time.sleep(time.monotonic() - inicio if hubo else 0 if simula else 1)
     hilo = threading.Thread(target=ciclo, daemon=True, name="comparadas")
     hilo.start()
     return hilo

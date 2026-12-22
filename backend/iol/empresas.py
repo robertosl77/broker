@@ -2,7 +2,7 @@
 
 Es una sola lista para toda la aplicación, porque los precios se guardan una vez y sirven a todas las cuentas. La cambia el dueño.
 Empieza con las cinco de siempre. Al agregar una se comprueba en IOL que exista y opere en pesos, y se baja su último año.
-La simulación con datos ficticios no la usa: sus curvas son inventadas y siguen siendo cinco."""
+La simulación tiene la suya, aparte (empresas_sim.py, decisión 156)."""
 
 import re
 import time

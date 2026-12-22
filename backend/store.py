@@ -147,6 +147,28 @@ watchlist = sa.Table(
     sa.Column("added_at", sa.BigInteger, nullable=False),
     sa.Column("position", sa.Integer, nullable=False),
 )
+# Las de la simulación: lista propia, con el precio del que parte su curva inventada (decisión 156).
+sim_companies = sa.Table(
+    "broker_sim_companies",
+    meta,
+    sa.Column("symbol", sa.String(16), primary_key=True),
+    sa.Column("name", sa.String(60), nullable=False),
+    sa.Column("kind", sa.String(16), nullable=False),
+    sa.Column("start", sa.Integer, nullable=False),
+    sa.Column("active", sa.Boolean, nullable=False),
+    sa.Column("added_at", sa.BigInteger, nullable=False),
+    sa.Column("position", sa.Integer, nullable=False),
+)
+# La simulación en curso según cada estrategia, corte a corte, para mirarla (decisión 156)
+sim_strategy_cuts = sa.Table(
+    "broker_sim_strategy_cuts",
+    meta,
+    sa.Column("run_id", sa.ForeignKey(sim_runs.c.id), primary_key=True),
+    sa.Column("strategy_id", sa.String(64), primary_key=True),
+    sa.Column("stamp", sa.String(16), primary_key=True),
+    sa.Column("made_at", sa.BigInteger, nullable=False),
+    sa.Column("data", sa.JSON().with_variant(JSONB, "postgresql"), nullable=False),
+)
 market_daily = sa.Table(
     "broker_market_daily",
     meta,
@@ -256,6 +278,8 @@ def initialize(db):
         from .scenario import ASSETS
         c.execute(insert(watchlist).on_conflict_do_nothing(index_elements=[watchlist.c.symbol]), [  # una archivada sigue archivada
             {"symbol": s, "name": n, "kind": k, "active": True, "added_at": 0, "position": i} for i, (s, n, k, _) in enumerate(ASSETS)])
+        c.execute(insert(sim_companies).on_conflict_do_nothing(index_elements=[sim_companies.c.symbol]), [
+            {"symbol": s, "name": n, "kind": k, "start": p, "active": True, "added_at": 0, "position": i} for i, (s, n, k, p) in enumerate(ASSETS)])
 
 
 def migrate_legacy(c, account_id, subject):

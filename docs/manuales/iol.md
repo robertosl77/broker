@@ -32,7 +32,7 @@ Ejemplo ficticio: comprás 3 GGAL a mano a las 10:45. En el corte de las 10:50 a
 
 ## Agregar o archivar empresas
 
-Con **Real** elegido, en el bloque **Empresas**, a la izquierda del gráfico. Es una lista única para toda la aplicación, de hasta 20 empresas (el máximo se cambia en Parámetros › Sistema › Empresas en seguimiento; bajarlo no archiva ninguna), y la cambia solo el dueño. La simulación sigue con sus cinco de ejemplo.
+Con **Real** elegido, en el bloque **Empresas**, a la izquierda del gráfico. Es una lista única para toda la aplicación, de hasta 20 empresas (el máximo se cambia en Parámetros › Sistema › Empresas en seguimiento; bajarlo no archiva ninguna), y la cambia solo el dueño. La simulación tiene su propia lista, que se maneja igual (ver [simulación](simulacion.md)).
 
 - **Agregar**: escribí en el buscador el símbolo como figura en IOL (por ejemplo, `BMA`) y tocá «Agregar» o Enter. Broker comprueba que sea una acción o un CEDEAR en pesos, baja su último año y la suma en el corte siguiente. Hace falta tener IOL conectado.
 - **Agregada con la rueda en marcha**: lo anterior queda en blanco en el gráfico, porque IOL no entrega ese tramo. La apertura, el mínimo y el máximo del día sí se conocen. Con Aziz, ese día no hay rango de apertura. Para tener el día completo, agregala antes de las 10:30.
