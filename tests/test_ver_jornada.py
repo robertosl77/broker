@@ -54,6 +54,24 @@ def test_las_cuentas_coinciden_con_el_motivo_de_la_decision(datos):
     assert vistos > 50
 
 
+def test_las_ordenes_dicen_cuando_se_pusieron_y_como_terminaron():
+    """18/12: Murphy pone compras y ventas programadas; unas se ejecutan, otras se cancelan y una cambia de precio."""
+    e = next(e for e in simular(date(2026, 12, 18))["empresas"] if e["simbolo"] == "YPFD")
+    ordenes = e["ordenes"]
+    assert {o["lado"] for o in ordenes} == {"Compra", "Venta"}
+    horas = {c["hora"] for c in e["cortes"]}
+    for o in ordenes:
+        assert o["hora"] in horas and o["fin"] > o["hora"]
+        assert (o["estado"] == "EJECUTADA") == bool(o["ejecuciones"])
+        for f in o["ejecuciones"]:  # se ejecuta a su precio, cuando la curva lo toca
+            real = e["precios"][f["i"]]
+            assert f["precio"] == o["precio"] and (real <= o["precio"] if o["lado"] == "Compra" else real >= o["precio"])
+    for o in (o for o in ordenes if o["reemplaza"]):
+        anterior = next(a for a in ordenes if (a["lado"], a["lote"], a["hora"]) == (o["lado"], o["lote"], o["reemplaza"]))
+        assert anterior["cambiada"] and anterior["fin"] == o["hora"]
+    assert any(o["reemplaza"] for o in ordenes)
+
+
 def test_el_reporte_lleva_los_datos_y_no_se_puede_cortar_el_script(datos):
     html = reporte({**datos, "fecha": "</script>"})
     crudo = re.search(r'id="datos">(.*?)</script>', html, re.DOTALL).group(1)

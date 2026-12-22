@@ -21,6 +21,7 @@ RAIZ = Path(__file__).resolve().parent.parent
 PLANTILLA = Path(__file__).with_suffix(".html")
 CUENTA = "jornada"
 EXTREMOS = {"MINIMO", "SALIDA"}
+VIVAS = {"PENDIENTE", "PARCIAL"}  # estados de una orden que todavía puede ejecutarse
 
 
 def que_paso(futuro, compra, salida, stop):
@@ -72,6 +73,29 @@ def _corte(decision, registros, precios, indice, config, parametros):
     return fila
 
 
+def _ordenes(simbolo, vistas):
+    """Las órdenes de una empresa en toda la rueda: cuándo se puso cada una, a qué precio y cómo terminó.
+
+    `fin` es la hora en que se ejecutó o, si no, la del corte en que dejó de estar pendiente. `cambiada`: otra orden la
+    reemplazó con un precio nuevo (decisión 106)."""
+    cortes = sorted(vistas)
+    def propias(stamp):
+        return [o for o in vistas[stamp]["orders"] if o["symbol"] == simbolo]
+    finales = propias(cortes[-1])
+    cambiadas = {(o["side"], o["pair"], o["replaces"]) for o in finales if o["replaces"]}
+    salida = []
+    for n, o in enumerate(finales):  # el panel las devuelve siempre en el orden en que se crearon
+        fin = o["fill"]
+        if fin is None and o["state"] not in VIVAS:
+            fin = next((s[11:] for s in cortes if len(propias(s)) > n and propias(s)[n]["state"] not in VIVAS), None)
+        salida.append({"lado": o["side"], "modalidad": o["kind"], "hora": o["at"], "precio": o["target"], "lote": o["pair"],
+                       "cantidad": o["qty"], "estado": o["state"], "fin": fin, "reemplaza": o["replaces"],
+                       "cambiada": (o["side"], o["pair"], o["at"]) in cambiadas,
+                       "ejecuciones": [{"i": f["bar"], "hora": f["at"], "precio": f["price"], "cantidad": f["qty"]}
+                                       for f in o["fills"]]})
+    return salida
+
+
 def simular(dia, estrategia_id="murphy"):
     """Recorre la rueda completa del día con esa estrategia y devuelve los datos del reporte."""
     from backend import settings, simulation, store, strategies
@@ -111,11 +135,9 @@ def simular(dia, estrategia_id="murphy"):
             propios = registros.get((simbolo, stamp[11:]), [])
             cortes.append(_corte(d, propios, a["prices"], indice_barra(stamp), config, parametros))
             tecnicas = tecnicas or _tecnicas(propios)  # las diarias son iguales en toda la rueda
-        ordenes = [{"lado": o["side"], "modalidad": o["kind"], "hora": o["at"], "estado": o["state"], "precio": f["price"],
-                    "i": f["bar"], "ejecutada": f["at"]} for o in final["orders"] if o["symbol"] == simbolo for f in o["fills"]]
         empresas.append({"simbolo": simbolo, "nombre": a["name"], "precios": a["prices"], "anual": a["annual"],
                          "tecnicas": {k: v for k, v in tecnicas.items() if k.endswith(" 1D")},
-                         "cortes": cortes, "operaciones": ordenes})
+                         "cortes": cortes, "ordenes": _ordenes(simbolo, vistas)})
     return {"fecha": dia.isoformat(), "apertura": APERTURA, "ratio_minimo": parametros.get("ratio_beneficio_riesgo_minimo"),
             "estrategia": estrategia["identificacion"]["autor" if estrategia_id == "murphy" else "nombre"],
             "con_comisiones": bool(parametros.get("comisiones_en_beneficio_riesgo")), "empresas": empresas,
@@ -142,9 +164,11 @@ def main():
     print(f"Jornada {a.fecha} con la estrategia {datos['estrategia']}: qué habría pasado con cada proyección de compra\n")
     for e in datos["empresas"]:
         hechas = [x["despues"]["resultado"] for x in e["cortes"] if x["despues"]]
-        compras = sum(o["lado"] == "Compra" for o in e["operaciones"])
+        puestas = [o for o in e["ordenes"] if not o["reemplaza"]]  # cambiarle el precio a una orden no es otra orden
+        lados = " · ".join(f"{t}s: {sum(o['lado'] == t for o in puestas)} (ejecutadas: "
+                           f"{sum(o['lado'] == t and bool(o['ejecuciones']) for o in e['ordenes'])})" for t in ("Compra", "Venta"))
         print(f"  {e['simbolo']:<5} {len(e['cortes'])} cortes · proyección cumplida en {hechas.count('CUMPLIDA')} · "
-              f"compras ejecutadas: {compras}")
+              f"{lados}")
     print(f"\nReporte: {destino}")
 
 

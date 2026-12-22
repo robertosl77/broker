@@ -16,10 +16,12 @@ Ver una jornada simulada completa y entender por qué Broker compró o esperó e
 | Parte | Contenido |
 |---|---|
 | Gráfico | Precio hasta el corte (verde), lo que pasó después (verde claro), proyección del corte (fucsia) y los precios de compra, venta y stop. |
+| Marcas C1, V1… | Dónde se puso cada orden: C compra (verde), V venta (azul); redonda, inmediata; cuadrada, programada. El número une cada compra con su venta. La línea de raya y punto va al precio pedido y llega hasta donde terminó: ●, se ejecutó; ✕, se canceló, cambió de precio o venció. Rellena: se ejecutó. |
+| Lista de órdenes | Debajo del gráfico: hora, precio y cómo terminó cada orden. Al tocar una, o su marca, el reporte va a ese corte. |
 | Puntos de arriba | Un punto por corte: verde, la proyección se cumplió; ámbar, bajó a la compra y no llegó a la venta; vacío, nunca bajó a la compra. |
 | Qué decidió Broker | Decisión, motivo textual del nivel 3 y fundamentos del nivel 2. |
 | Las cuentas | Ganancia y riesgo como los mide la estrategia (Murphy, sin comisiones, que se muestran aparte), relación entre ambos y a qué precio habría que vender para cumplir la regla de la estrategia. |
-| Todos los cortes | La jornada entera en una tabla. |
+| Todos los cortes | La jornada entera en una tabla. «Decisión» dice qué orden se puso en ese corte, también las ventas. |
 | Análisis anual | Cierres del año e indicadores diarios. |
 
 ## A tener en cuenta

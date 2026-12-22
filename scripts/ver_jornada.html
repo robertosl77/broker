@@ -23,6 +23,9 @@ svg{display:block;width:100%;height:auto;overflow:visible}svg text{fill:var(--mu
 .scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:13.5px;font-variant-numeric:tabular-nums}
 th{font-weight:600;color:var(--mut);text-align:right;padding:5px 8px;border-bottom:1px solid var(--edge);white-space:nowrap}td{text-align:right;padding:5px 8px;border-bottom:1px solid var(--edge);white-space:nowrap}
 th:first-child,td:first-child,th.l,td.l{text-align:left}tbody tr[data-k]{cursor:pointer}tbody tr[data-k]:hover,tr.sel{background:var(--wash)}
+.ord{overflow-y:auto;margin-top:10px;border-top:1px solid var(--edge)}.ord button{display:flex;gap:10px;align-items:center;width:100%;height:32px;border:0;border-radius:0;border-bottom:1px solid var(--edge);padding:0 4px;text-align:left;font-size:13.5px;background:none}
+.ord button:hover{background:var(--wash)}.ord .cuando{margin-left:auto;color:var(--mut);white-space:nowrap}.ord .vacio{line-height:32px;color:var(--mut);font-size:13.5px}
+.m{display:inline-flex;align-items:center;justify-content:center;flex:none;width:24px;height:22px;border:2px solid var(--c);color:var(--c);border-radius:50%;font-size:11px;font-weight:700;background:var(--paper)}.m.prog{border-radius:4px}.ley b.m{display:inline-flex}.m.hecha{background:var(--c);color:var(--paper)}
 .p{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}.anual{display:grid;grid-template-columns:1.5fr 1fr;gap:18px}
 @media(max-width:820px){.cols,.anual{grid-template-columns:1fr}main{padding:10px}}
 </style></head><body><main>
@@ -34,7 +37,9 @@ th:first-child,td:first-child,th.l,td.l{text-align:left}tbody tr[data-k]{cursor:
 <label><input type="checkbox" id="fut" checked>Mostrar lo que pasó después</label><label><input type="checkbox" id="todas">Todas las proyecciones</label><button id="copiar">Copiar este corte</button></div>
 <div id="dia"></div>
 <div class="ley"><span><i style="border-color:var(--teal)"></i>Precio hasta el corte</span><span><i style="border-color:var(--teal);opacity:.4"></i>Lo que pasó después</span><span><i style="border-color:var(--proy);border-top-style:dashed"></i>Proyección del corte</span>
-<span><b style="background:var(--teal)"></b>Proyección cumplida</span><span><b style="background:var(--gold)"></b>Bajó, pero no llegó a la venta</span><span><b style="border:2px solid var(--mut)"></b>No bajó al precio de compra</span></div></section>
+<span><b style="background:var(--teal)"></b>Proyección cumplida</span><span><b style="background:var(--gold)"></b>Bajó, pero no llegó a la venta</span><span><b style="border:2px solid var(--mut)"></b>No bajó al precio de compra</span></div>
+<div class="ley"><span><b class="m hecha" style="--c:var(--teal);width:20px;height:20px;border-radius:50%">C</b>Compra inmediata</span><span><b class="m prog hecha" style="--c:var(--teal);width:20px;height:20px;border-radius:4px">C</b>Compra programada</span><span><b class="m hecha" style="--c:var(--blue);width:20px;height:20px;border-radius:50%">V</b>Venta inmediata</span><span><b class="m prog hecha" style="--c:var(--blue);width:20px;height:20px;border-radius:4px">V</b>Venta programada</span><span>Rellena y con ●: se ejecutó</span><span>Hueca y con ✕: se canceló, cambió o venció</span></div>
+<div class="ord" id="ord"></div></section>
 <div class="cols"><section class="card"><h2>Qué decidió Broker y por qué</h2><div id="dec"></div></section><section class="card"><h2>Las cuentas de esa compra</h2><div id="cta"></div></section></div>
 <section class="card"><h2>Todos los cortes</h2><div class="scroll"><table><thead><tr><th>Corte</th><th>Precio</th><th>Compra</th><th>Venta</th><th>Stop</th><th>Ganaría</th><th>Arriesgaría</th><th>Relación</th><th class="l">Qué pasó después</th><th class="l">Decisión</th></tr></thead><tbody id="filas"></tbody></table></div></section>
 <section class="card"><h2>Análisis anual</h2><div class="anual"><div id="anio"></div><div id="ind"></div></div></section>
@@ -46,16 +51,21 @@ const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&g
 const min=h=>+h.slice(0,2)*60+ +h.slice(3),hora=i=>{const m=D.apertura+5*i;return String(m/60|0).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
 const RES={CUMPLIDA:['var(--teal)','Se cumplió'],NO_LLEGO:['var(--gold)','Bajó, no llegó a la venta'],NO_BAJO:['transparent','No bajó a la compra']};
 const punto=r=>`<span class="p" style="background:${RES[r][0]}${r=='NO_BAJO'?';border:2px solid var(--mut)':''}"></span>`;
-const ACC={COMPRAR:'Compró',ESPERAR:'Esperó',MANTENER:'Mantuvo la orden',MODIFICAR:'Cambió la orden',CANCELAR:'Canceló la orden'};
+const ACC={COMPRAR:'Quiso comprar',ESPERAR:'Esperó',MANTENER:'Mantuvo la orden',MODIFICAR:'Cambió la orden',CANCELAR:'Canceló la orden'};
 let E=D.empresas[0],k=0,reloj=null;
-const accion=c=>c.accion?ACC[c.accion]||c.accion:'No pudo evaluar';
+const nom=o=>o.lado[0]+o.lote,color=o=>o.lado=='Compra'?'var(--teal)':'var(--blue)',hecha=o=>o.ejecuciones.length>0;
+const puesta=o=>(o.reemplaza?'Cambió el precio de la '+o.lado.toLowerCase():o.modalidad=='Programada'?'Programó la '+o.lado.toLowerCase():o.lado=='Compra'?'Compró':'Vendió')+' '+nom(o);
+const fin=o=>{const n=o.ejecuciones.reduce((s,f)=>s+f.cantidad,0);return n>=o.cantidad?'se ejecutó a las '+o.fin:(n?`se ejecutó en parte (${n} de ${o.cantidad}) y `:'')+(o.cambiada?'cambió de precio a las '+o.fin:o.estado=='VENCIDA'||!o.fin?'venció al cierre':'se canceló a las '+o.fin)};
+// lo que hizo en el corte: las órdenes que puso (compras y ventas) y, si no puso una compra, qué decidió sobre comprar
+const accion=c=>{const os=E.ordenes.filter(o=>o.hora==c.hora),t=os.map(puesta);if(!os.some(o=>o.lado=='Compra'))t.unshift(c.accion?ACC[c.accion]||c.accion:'No pudo evaluar');return t.join(' · ')};
+const barra=h=>(min(h)-D.apertura)/5;
 function linea(pts){return pts.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)).join('')}
 // valor de la línea de proyección del corte a esa hora (recta entre sus puntos), o null si no llega hasta ahí
 function proyectado(c,m){const r=c.recorrido;for(let j=1;j<r.length;j++){const a=min(r[j-1].hora),b=min(r[j].hora);if(m>=a&&m<=b&&b>a)return r[j-1].precio+(r[j].precio-r[j-1].precio)*(m-a)/(b-a)}return null}
 function dibujar(){
  const W=1180,H=400,L=8,R=92,T=34,B=26,P=E.precios,c=E.cortes[k];
  // escala fija para toda la empresa: que el gráfico no salte al cambiar de corte
- const v=[...P,...E.cortes.flatMap(c=>c.cuentas?[c.cuentas.compra,c.cuentas.salida,c.cuentas.stop]:[])],lo=Math.min(...v),hi=Math.max(...v),m=(hi-lo)*.04;
+ const v=[...P,...E.cortes.flatMap(c=>c.cuentas?[c.cuentas.compra,c.cuentas.salida,c.cuentas.stop]:[]),...E.ordenes.map(o=>o.precio)],lo=Math.min(...v),hi=Math.max(...v),m=(hi-lo)*.04;
  const X=i=>L+(W-L-R)*i/(P.length-1),Y=p=>T+(H-T-B)*(hi+m-p)/(hi-lo+2*m),XH=h=>X((min(h)-D.apertura)/5);
  let s='';
  for(let j=0;j<5;j++){const p=lo+(hi-lo)*j/4;s+=`<line x1="${L}" x2="${W-R}" y1="${Y(p)}" y2="${Y(p)}" stroke="var(--edge)"/><text x="${W}" y="${Y(p)+4}" text-anchor="end">${pesos(p)}</text>`}
@@ -73,7 +83,15 @@ function dibujar(){
  s+=`<path d="${linea(c.recorrido.map(p=>[XH(p.hora),Y(p.precio)]))}" fill="none" stroke="var(--proy)" stroke-width="2.5" stroke-dasharray="8 5"/>`;
  c.recorrido.slice(1).forEach(p=>s+=`<circle cx="${XH(p.hora)}" cy="${Y(p.precio)}" r="4.5" fill="var(--proy)" stroke="var(--paper)" stroke-width="2"/>`);
  s+=`<circle cx="${X(c.i)}" cy="${Y(c.precio)}" r="5" fill="var(--teal)" stroke="var(--paper)" stroke-width="2"/>`;
- for(const o of E.operaciones)if(o.i<=c.i||$('fut').checked)s+=`<g><title>${o.lado} ${o.ejecutada} a ${pesos(o.precio)}</title><rect x="${X(o.i)-10}" y="${Y(o.precio)-10}" width="20" height="20" rx="4" fill="${o.lado=='Compra'?'var(--teal)':'var(--blue)'}"/><text x="${X(o.i)}" y="${Y(o.precio)+4}" text-anchor="middle" style="fill:var(--paper);font-weight:700">${o.lado[0]}</text></g>`;
+ // órdenes: la marca va donde se puso (compras debajo de la curva, ventas arriba) y la línea, al precio pedido, llega hasta donde terminó
+ const tope=$('fut').checked?P.length-1:c.i,pila={};let marcas='';
+ for(const o of E.ordenes){const i=barra(o.hora);if(i>tope)continue;const compra=o.lado=='Compra',clave=o.lado+i,n=pila[clave]=(pila[clave]??-1)+1,x=X(i),y=Math.max(T+11,Math.min(H-B-11,Y(P[i])+(compra?1:-1)*(24+23*n))),j=E.cortes.findIndex(q=>q.hora==o.hora),
+  f=o.fin?barra(o.fin):P.length-1,sabe=f<=tope,x2=X(Math.min(f,tope)),yp=Y(o.precio),col=color(o),llena=o.ejecuciones.some(e=>e.i<=tope);
+  if(o.modalidad=='Programada'){s+=`<path d="M${x} ${y}V${yp}H${x2}" fill="none" stroke="${col}" stroke-width="1.8" stroke-dasharray="10 3 2 3" opacity="${llena?1:.6}"/>`;
+   if(sabe&&!hecha(o))s+=`<path d="M${x2-5} ${yp-5}l10 10m0-10l-10 10" stroke="${col}" stroke-width="2.5"/>`;
+   for(const e of o.ejecuciones)if(e.i<=tope)s+=`<circle cx="${X(e.i)}" cy="${Y(e.precio)}" r="5.5" fill="${col}" stroke="var(--paper)" stroke-width="2"/>`}
+  marcas+=`<g ${j<0?'':`data-k="${j}" style="cursor:pointer"`}><title>${o.hora} · ${puesta(o)} a ${pesos(o.precio)}${sabe?' · '+fin(o):''}</title><rect x="${x-13}" y="${y-11}" width="26" height="22" rx="${o.modalidad=='Programada'?4:11}" fill="${llena?col:'var(--paper)'}" stroke="${col}" stroke-width="2"/><text x="${x}" y="${y+4}" text-anchor="middle" style="fill:${llena?'var(--paper)':col};font-weight:700">${nom(o)}</text></g>`}
+ s+=marcas;
  s+=`<g id="cruz" style="display:none;pointer-events:none"><line y1="${T}" y2="${H-B}" stroke="var(--mut)" stroke-dasharray="3 3"/><text class="t" y="${H-B-6}" stroke="var(--paper)" stroke-width="4" paint-order="stroke"></text><text class="t" y="${H-B-22}" stroke="var(--paper)" stroke-width="4" paint-order="stroke"></text></g>`;
  $('dia').innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Precio de ${E.simbolo} y proyección del corte ${c.hora}">${s}</svg>`;
  const svg=$('dia').firstChild,cruz=$('cruz');
@@ -93,6 +111,10 @@ function detalle(){const c=E.cortes[k];if(!c){$('dec').textContent='Sin cortes e
  const q=c.cuentas;
  $('cta').innerHTML=!q?'En este corte no hay a la vez una compra, una venta y un stop previstos: no hay cuentas que hacer.':`<dl><dt>Precio de compra</dt><dd>${pesos(q.compra)}</dd><dt>Venta prevista</dt><dd>${pesos(q.salida)}</dd>${D.con_comisiones?`<dt>Diferencia</dt><dd>${pesos(q.bruto)}</dd><dt>Comisiones de comprar y vender</dt><dd>${pesos(-q.comisiones)}</dd>`:''}<dt class="tot">Ganaría</dt><dd class="tot">${pesos(q.beneficio)}</dd>
  <dt>Stop</dt><dd>${pesos(q.stop)}</dd><dt class="tot">Arriesgaría (caída al stop${D.con_comisiones?' y comisiones':''})</dt><dd class="tot">${pesos(q.riesgo)}</dd><dt>Relación</dt><dd>${num(q.ratio,2)} a 1</dd>`+(D.ratio_minimo==null?'':`<dt>Relación que pide la regla</dt><dd>${num(D.ratio_minimo,0)} a 1</dd><dt>Para cumplirla habría que vender a</dt><dd>${pesos(q.venta_minima)} (+${num((q.venta_minima/q.compra-1)*100)} %)</dd><dt>Precio más alto de la jornada</dt><dd>${$('fut').checked?pesos(Math.max(...E.precios)):'oculto'}</dd>`)+(D.con_comisiones?'':`<dt>Comisiones de comprar y vender (no entran en la regla)</dt><dd>${pesos(q.comisiones)}</dd>`)+'</dl>'}
+// alto fijo (el de la empresa con más órdenes, hasta 6): que la página no salte al cambiar de empresa ni de corte
+function ordenes(){const ver=$('fut').checked,ahora=E.cortes[k]?.i??0,filas=Math.min(6,Math.max(1,...D.empresas.map(e=>e.ordenes.length)));$('ord').style.height=filas*32+1+'px';
+ const vis=E.ordenes.filter(o=>ver||barra(o.hora)<=ahora);
+ $('ord').innerHTML=vis.map(o=>{const sabe=ver||(o.fin&&barra(o.fin)<=ahora);return`<button data-h="${o.hora}"><span class="m ${o.modalidad=='Programada'?'prog':''} ${sabe&&hecha(o)?'hecha':''}" style="--c:${color(o)}">${nom(o)}</span><span>${o.hora} · ${puesta(o)} a ${pesos(o.precio)}</span><span class="cuando">${sabe?fin(o):'pendiente'}</span></button>`}).join('')||`<div class="vacio">${ver?'No puso ninguna orden de compra ni de venta en la jornada.':'Todavía no puso ninguna orden.'}</div>`}
 function tabla(){$('filas').innerHTML=E.cortes.map((c,j)=>{const q=c.cuentas,d=c.despues;return`<tr data-k="${j}" tabindex="0"><td>${c.hora}</td><td>${pesos(c.precio)}</td><td>${pesos(q?.compra)}</td><td>${pesos(q?.salida)}</td><td>${pesos(q?.stop)}</td><td>${pesos(q?.beneficio)}</td><td>${pesos(q?.riesgo)}</td><td>${q?num(q.ratio,2)+' a 1':'–'}</td><td class="l">${!$('fut').checked?'oculto':d?punto(d.resultado)+RES[d.resultado][1]:'–'}</td><td class="l">${accion(c)}</td></tr>`}).join('')}
 function anual(){const W=640,H=220,R=80,A=E.anual,lo=Math.min(...A),hi=Math.max(...A),X=i=>(W-R)*i/(A.length-1),Y=p=>8+(H-30)*(hi-p)/(hi-lo);
  const mm=n=>A.map((_,i)=>i>=n?[X(i),Y(A.slice(i-n,i).reduce((a,b)=>a+b)/n)]:null).filter(Boolean);
@@ -107,12 +129,14 @@ function anual(){const W=640,H=220,R=80,A=E.anual,lo=Math.min(...A),hi=Math.max(
  if(vo)f.push(['Volumen del último día',vo.confirmacion.toLowerCase().replaceAll('_',' ')]);
  if(sr?.soporte)f.push(['Soporte',pesos(sr.soporte.valor)]);if(sr?.resistencia)f.push(['Resistencia',pesos(sr.resistencia.valor)]);
  $('ind').innerHTML=`<div class="sub" style="margin-bottom:8px">Primer corte del día</div><dl>${f.map(([a,b])=>`<dt>${a}</dt><dd>${esc(b)}</dd>`).join('')}</dl>`}
-function ir(n){if(!E.cortes.length){dibujar();detalle();return}k=Math.max(0,Math.min(E.cortes.length-1,n));$('rango').value=k;$('hora').textContent=E.cortes[k].hora;dibujar();detalle();
+function ir(n){if(!E.cortes.length){dibujar();detalle();ordenes();return}k=Math.max(0,Math.min(E.cortes.length-1,n));$('rango').value=k;$('hora').textContent=E.cortes[k].hora;dibujar();detalle();ordenes();
  document.querySelectorAll('#filas tr').forEach((t,j)=>t.classList.toggle('sel',j==k));try{history.replaceState(null,'','#'+E.simbolo+'-'+E.cortes[k].hora)}catch{/* visor embebido: no deja cambiar la dirección */}}
+const cuantas=(e,l)=>{const o=e.ordenes.filter(o=>o.lado==l),n=o.filter(o=>!o.reemplaza).length;return n+' '+l.toLowerCase()+(n==1?'':'s')+(n?` (${o.filter(hecha).length} ejec.)`:'')};
 function empresa(s,n=0){E=D.empresas.find(e=>e.simbolo==s)||D.empresas[0];$('rango').max=Math.max(0,E.cortes.length-1);
- $('tabs').innerHTML=D.empresas.map(e=>`<button data-s="${e.simbolo}" aria-pressed="${e==E}">${e.simbolo} <small>${e.cortes.filter(c=>c.despues?.resultado=='CUMPLIDA').length} cumplidas · ${e.operaciones.filter(o=>o.lado=='Compra').length} compras</small></button>`).join('');tabla();anual();ir(n)}
+ $('tabs').innerHTML=D.empresas.map(e=>`<button data-s="${e.simbolo}" aria-pressed="${e==E}">${e.simbolo} <small>${e.cortes.filter(c=>c.despues?.resultado=='CUMPLIDA').length} cumplidas · ${cuantas(e,'Compra')}${e.ordenes.some(o=>o.lado=='Venta')?' · '+cuantas(e,'Venta'):''}</small></button>`).join('');tabla();anual();ir(n)}
 function parar(){clearInterval(reloj);reloj=null;$('play').textContent='▶ Reproducir'}
 $('tabs').onclick=e=>{const b=e.target.closest('button');if(b)empresa(b.dataset.s,k)};
+$('ord').onclick=e=>{const b=e.target.closest('button'),j=b?E.cortes.findIndex(c=>c.hora==b.dataset.h):-1;if(j>=0){parar();ir(j)}};
 $('filas').onclick=e=>{const t=e.target.closest('tr');if(t){parar();ir(+t.dataset.k)}};$('filas').onkeydown=e=>{if(e.key=='Enter')ir(+e.target.dataset.k)};
 $('ant').onclick=()=>{parar();ir(k-1)};$('sig').onclick=()=>{parar();ir(k+1)};$('rango').oninput=e=>{parar();ir(+e.target.value)};$('fut').onchange=()=>{tabla();ir(k)};$('todas').onchange=()=>ir(k);
 $('play').onclick=()=>{if(reloj)return parar();if(k>=E.cortes.length-1)ir(0);$('play').textContent='❚❚ Pausar';reloj=setInterval(()=>{ir(k+1);if(k>=E.cortes.length-1)parar()},1000)};

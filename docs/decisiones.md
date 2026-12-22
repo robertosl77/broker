@@ -588,3 +588,8 @@ La [auditoría](fichas/revision_grafo_noticias_v1.md) delega a desarrollo ventan
     (c) No es de Murphy y queda como parte de Broker, para cualquier estrategia: el horario estimado, que solo sirve para dibujar, y la tolerancia de 1 % para no cambiar una orden pendiente por diferencias insignificantes (decisión 106).
     (d) Nueva estrategia `docs/estrategias/roberto_ia.json` («Roberto IA», nombre aprobado por el titular; es el perfil que las bases llaman «Roberto–ChatGPT»). Parte de Murphy y suma los agregados de (a) y el delta de $ 50 (I-034). Es un BORRADOR y no está activa: rige Murphy. Con ella el motor decide igual que antes de este cambio.
     (e) Manual: [motor mecánico](manuales/interprete_python.md).
+
+125. **Órdenes en el reporte de la jornada** (titular, 21/12/2026: «le está faltando los indicadores de en qué momento se puso una compra, en qué momento se puso una venta … para lo inmediato y lo programado … así no me la paso buscando en cada corte si hizo la compra»):
+    (a) Cada compra y venta se marca en el gráfico con el mismo código del panel: redonda inmediata, cuadrada programada, número de lote (C1, V1) y línea de raya y punto (decisión 104). A diferencia del panel, también se dibujan las que no se ejecutaron, con una ✕ donde se cancelaron, cambiaron de precio o vencieron.
+    (b) Debajo del gráfico, la lista de órdenes del día; al tocar una se va a su corte. Sin «Mostrar lo que pasó después» no aparecen las órdenes futuras ni cómo terminan.
+    (c) «Compró» se usa solo para compras inmediatas; las programadas dicen «Programó la compra». Solo cambia el reporte. Manual: [Reporte de la jornada](manuales/ver_jornada.md).
