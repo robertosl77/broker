@@ -36,6 +36,8 @@ def test_solo_el_administrador_cambia_y_se_validan_los_tipos(setup, monkeypatch)
     # decisión 116: lo oculto del gráfico lo guarda cada usuario común
     assert api.post("/api/settings", json={"key": "grafico.ocultos", "value": ["medias"]}).status_code == 200
     assert by_key(api.get("/api/settings").json())["grafico.ocultos"]["value"] == ["medias"]
+    # la proyección también se apaga desde la leyenda: si no se admite, no se recuerda ni eso ni lo que se apague después
+    assert api.post("/api/settings", json={"key": "grafico.ocultos", "value": ["medias", "proyeccion"]}).status_code == 200
     propio = api.post("/api/settings", json={"key": "nivel3.cantidad_maxima_compra", "value": 3}).json()
     assert by_key(propio)["nivel3.cantidad_maxima_compra"]["value"] == 3
     with db.connect() as c:
