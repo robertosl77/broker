@@ -10,7 +10,14 @@ import sqlalchemy as sa
 
 from .intermediario import simulado
 from .simulation_inputs import APERTURA
-from .store import central_log, sim_fills, sim_lots, sim_orders, sim_replacements
+from .store import (
+    central_log,
+    iol_links,
+    sim_fills,
+    sim_lots,
+    sim_orders,
+    sim_replacements,
+)
 
 LADO = {"COMPRA": "Compra", "VENTA": "Venta"}
 MODALIDAD = {"INMEDIATA": "Inmediata", "PROGRAMADA": "Programada"}
@@ -124,6 +131,14 @@ def vista(c, run_id, config, data, decisiones):
     # decisión 106: orden nueva → la que reemplazó (cancelación + orden por el remanente, mismo objetivo)
     reemplaza = dict(c.execute(sa.select(sim_replacements.c.order_id, sim_replacements.c.replaces_id)
                                .where(sim_replacements.c.run_id == run_id)).all())
+    unidas = {}  # decisión 150: propuestas que el titular hizo a mano en IOL
+    for e in c.execute(sa.select(iol_links).where(iol_links.c.run_id == run_id)).mappings():
+        u = unidas.setdefault(e["order_id"], {"qty": 0, "left": 0, "price": e["price"], "at": e["stamp"][11:]})
+        u["qty"], u["left"] = u["qty"] + e["qty"], u["left"] + e["qty"] - e["sold"]
+    def a_mano(o):
+        if o["side"] == "COMPRA":
+            return {k: unidas[o["id"]][k] for k in ("qty", "price", "at")} if o["id"] in unidas else None
+        return {"qty": o["qty"]} if unidas and o["decision_id"] is None else None
     motivos = _motivos(c, [o["decision_id"] for o in ordenes])
     por_orden = {}
     for f in fills:
@@ -175,7 +190,8 @@ def vista(c, run_id, config, data, decisiones):
             # decisión 104: dónde se ejecutó, para unir en el gráfico el envío con la ejecución
             # cada ejecución, también las parciales: barra, hora, precio y cantidad
             "fills": [{"bar": f["bar"], "at": _hora_barra(f["bar"]), "price": f["price"], "qty": f["qty"]} for f in ejec],
-            "reason": motivos.get(o["decision_id"]) or "Sin motivo registrado.",
+            "reason": motivos.get(o["decision_id"]) or ("La vendiste a mano en IOL." if a_mano(o) else "Sin motivo registrado."),
+            **({"iol": a_mano(o)} if a_mano(o) else {}),
             "net": neto_orden.get(o["id"]),
             "state": o["state"], "qty": o["qty"], "filled": o["filled_qty"],
             "replaces": hora_orden.get(reemplaza.get(o["id"])),  # hora de envío de la orden que reemplaza
@@ -186,7 +202,8 @@ def vista(c, run_id, config, data, decisiones):
     assets = []
     for a in data["assets"]:
         held = [{"id": f"L{x['id']}", "cost": round(x["cost_remaining"] / x["qty_remaining"]), "qty": x["qty_remaining"],
-                 "pair": numero.get(x["order_id"]), "day": x["opened_stamp"][:10], "price": por_orden[x["order_id"]][0]["price"]}
+                 "pair": numero.get(x["order_id"]), "day": x["opened_stamp"][:10], "price": por_orden[x["order_id"]][0]["price"],
+                 **({"iol": True} if unidas.get(x["order_id"], {}).get("left") else {})}
                 for x in lotes if x["symbol"] == a["symbol"] and x["qty_remaining"] > 0]
         abierto_simbolo = sum((ultimo.get(a["symbol"], 0) - x["cost"]) * x["qty"] for x in held)
         abierto += abierto_simbolo

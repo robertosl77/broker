@@ -766,7 +766,17 @@ La [auditoría](fichas/revision_grafo_noticias_v1.md) delega a desarrollo ventan
 
 149. **En Real, Broker propone con el saldo de IOL** (titular, 22/12/2026, eligió «Mi saldo de IOL» y no el capital de Parámetros):
     (a) Cada corte usa el saldo recién leído; si IOL no contesta, el último conocido. Si nunca se leyó, no propone compras y lo avisa.
-    (b) De ese saldo se descuenta lo que Broker ya propuso y sigue abierto o esperando precio, porque en IOL esa plata todavía figura libre. Límite conocido: si el titular hace a mano una compra propuesta, se descuenta dos veces hasta que Broker proponga venderla.
+    (b) De ese saldo se descuenta lo que Broker ya propuso y sigue abierto o esperando precio, porque en IOL esa plata todavía figura libre. Lo que el titular hizo a mano no se descuenta de nuevo: ver la 150.
     (c) Las demás estrategias y el repaso de cierre usan el mismo saldo en cada corte, para que la comparación sea pareja. Para los cortes anteriores a este cambio se toma el primer saldo conocido. Con varias cuentas conectadas rige el del dueño.
     (d) El saldo no se le pasa a la IA (decisión 89) ni va en «Descargar jornada».
     (e) La simulación sigue con el capital de Parámetros.
+
+150. **Una compra a mano en IOL cumple la propuesta de Broker** (pedido del titular del 22/12/2026: sincronizar lo que compra él, porque Broker no envía órdenes; aplica I-027, I-028, I-030, I-035 D y 108 c):
+    (a) La compra cumple la propuesta si es de la misma empresa, posterior al corte que la propuso, y la propuesta seguía viva: esperando su precio, o ya dada por hecha y sin vender. Si hay varias, la más antigua. Si la propuesta venció, se canceló o Broker ya la dio por vendida, la compra es solo del titular.
+    (b) Si compra más de lo propuesto, el resto es solo suyo. Si compra menos, lo que falta sigue como propuesta.
+    (c) La plata no se descuenta dos veces, tampoco mientras su orden espera en IOL. Si la propuesta todavía esperaba, se da por hecha al precio y la hora de IOL.
+    (d) En pantalla dice «La compraste en IOL» y deja de contarse como supuesta. La opinión de venta sobre esas acciones usa el stop y la meta de la propuesta.
+    (e) Si las vende a mano, se cierra también en Broker, al precio de IOL. Si había comprado de más, se supone que vendió primero lo que era solo suyo (criterio del asistente).
+    (f) Las demás estrategias siguen con el saldo como si esa compra no se hubiera hecho, para compararlas parejo.
+    (g) «Descargar jornada» no lleva esas operaciones: ni la marca, ni la hora, ni el precio.
+    (h) Por confirmar por el titular: si cuenta aunque haya comprado a otro precio. Mientras tanto, cuenta.

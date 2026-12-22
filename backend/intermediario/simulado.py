@@ -19,10 +19,17 @@ import sqlalchemy as sa
 
 from .. import central_log as log
 from ..simulation_inputs import indice_barra
-from ..store import sim_fills, sim_lots, sim_orders, sim_replacements, sim_runs
+from ..store import (
+    iol_links,
+    sim_fills,
+    sim_lots,
+    sim_orders,
+    sim_replacements,
+    sim_runs,
+)
 
 PENDIENTES = ("PENDIENTE", "PARCIAL")
-SALDO_REAL = "iol.saldo"  # solo en memoria, durante el corte: no es un parámetro
+SALDO_REAL, EN_ESPERA = "iol.saldo", "iol.en_espera"  # solo en memoria, durante el corte: no son parámetros
 
 
 def _costo(monto, pct):
@@ -35,7 +42,28 @@ def _filas(c, query):
 
 def con_saldo_real(config, data):
     """La configuración del corte. Si `data` trae el saldo de IOL, las compras se calculan con él y no con el capital de Parámetros."""
-    return {**config, SALDO_REAL: data["iol_cash"]} if (data or {}).get("iol_cash") is not None else config
+    return {**config, SALDO_REAL: data["iol_cash"], EN_ESPERA: data.get("iol_waiting") or []} if (data or {}).get("iol_cash") is not None else config
+
+
+def cubierto(c, run_id, config):
+    """(costo de lotes, reserva de compras) que el titular ya pagó o apartó en IOL al hacer a mano lo propuesto (decisión 150): esa
+    plata ya no está en su saldo y no se descuenta otra vez."""
+    unidas = dict(c.execute(sa.select(iol_links.c.order_id, sa.func.sum(iol_links.c.qty - iol_links.c.sold)).where(iol_links.c.run_id == run_id)
+                            .group_by(iol_links.c.order_id)).all())
+    lotes = sum(round(x["cost_remaining"] * min(unidas.get(x["order_id"], 0), x["qty_remaining"]) / x["qty_remaining"])
+                for x in _filas(c, sa.select(sim_lots).where(sim_lots.c.run_id == run_id, sim_lots.c.qty_remaining > 0)))
+    reserva, espera = 0, [list(x) for x in config.get(EN_ESPERA) or []]
+    for o in pendientes(c, run_id):
+        if o["side"] != "COMPRA":
+            continue
+        restante = falta = o["qty"] - o["filled_qty"]
+        for x in espera:
+            if x[0] == o["symbol"] and x[1] > o["created_stamp"]:
+                n = min(falta, x[2])
+                x[2] -= n
+                falta -= n
+        reserva += round(o["reserved"] * (restante - falta) / restante) if restante else 0
+    return lotes, reserva
 
 
 def _reservado(c, run_id):
@@ -50,7 +78,8 @@ def saldo(c, run_id, config):
     if SALDO_REAL in config:
         abiertos = c.scalar(sa.select(sa.func.coalesce(sa.func.sum(sim_lots.c.cost_remaining), 0)).where(
             sim_lots.c.run_id == run_id, sim_lots.c.qty_remaining > 0)) or 0
-        efectivo, reservado = config[SALDO_REAL] - abiertos, _reservado(c, run_id)
+        lotes, reserva = cubierto(c, run_id, config)
+        efectivo, reservado = config[SALDO_REAL] - abiertos + lotes, _reservado(c, run_id) - reserva
         return efectivo, reservado, max(0, efectivo - reservado)
     efectivo = config["simulador.capital_inicial"]
     for f in c.execute(sa.select(sim_fills).where(sim_fills.c.run_id == run_id)).mappings():

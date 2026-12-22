@@ -488,6 +488,19 @@ sim_fills = sa.Table(
     sa.Column("price", sa.Integer, nullable=False),
     sa.Column("fee", sa.Integer, nullable=False),
 )
+# decisión 150: qué operación de IOL hecha a mano cumplió una propuesta de Broker, y cuántas de esas unidades ya vendió el titular
+iol_links = sa.Table(
+    "broker_iol_links",
+    meta,
+    sa.Column("id", sa.Integer, primary_key=True),
+    sa.Column("run_id", sa.ForeignKey(sim_runs.c.id), nullable=False, index=True),
+    sa.Column("order_id", sa.Integer, nullable=False),
+    sa.Column("iol_id", sa.String(40), nullable=False),
+    sa.Column("qty", sa.Integer, nullable=False),
+    sa.Column("sold", sa.Integer, nullable=False),
+    sa.Column("price", sa.Integer, nullable=False),
+    sa.Column("stamp", sa.String(16), nullable=False),
+)
 # I-029 / decisión 106: una orden que reemplaza a otra (cancelación + nueva orden por el remanente), mismo objetivo
 sim_replacements = sa.Table(
     "broker_sim_replacements",

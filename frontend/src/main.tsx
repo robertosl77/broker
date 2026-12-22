@@ -6,7 +6,7 @@ type Asset = {
   symbol: string;
   name: string;
   kind: string;
-  lots: { id: string; cost: number; qty?: number; pair?: number | null; day?: string; price?: number }[];
+  lots: { id: string; cost: number; qty?: number; pair?: number | null; day?: string; price?: number; iol?: boolean }[];
   realized?: number;
   openResult?: number;
   prices: number[];
@@ -34,6 +34,7 @@ type Order = {
   qty?: number;
   filled?: number;
   pair?: number | null;
+  iol?: {qty: number; price?: number; at?: string};  // decisión 150: la hiciste a mano en IOL
   replaces?: string | null;  // hora de la orden que esta reemplaza (decisión 106)
 };
 type Decision = {
@@ -103,7 +104,7 @@ const isPending = (o: Order) => (o.state ? o.state === "PENDIENTE" || o.state ==
 // decisión 147: en Real Broker propone y no envía nada. Lo suyo se dice en condicional; operaciones y tenencias son solo las de IOL
 const Proposals = createContext(false);
 const orderState = (o: Order, proposal = false) =>
-  proposal ? (o.state === "PARCIAL" ? "Se habría hecho en parte" : o.state === "VENCIDA" ? "No se dio" : o.state === "CANCELADA" ? "Retirada" : o.fill ? "Se habría hecho" : "Espera el precio") :
+  proposal ? (o.iol ? (o.side === "Compra" ? "La compraste en IOL" : "La vendiste en IOL") : o.state === "PARCIAL" ? "Se habría hecho en parte" : o.state === "VENCIDA" ? "No se dio" : o.state === "CANCELADA" ? "Retirada" : o.fill ? "Se habría hecho" : "Espera el precio") :
   o.state === "PARCIAL" ? "Parcial " + o.filled + " de " + o.qty
   : o.state === "VENCIDA" ? "Vencida"
   : o.state === "CANCELADA" ? "Cancelada" + (o.filled ? " (" + o.filled + " de " + o.qty + ")" : "")
@@ -457,6 +458,8 @@ function Chart({
     [hidden, setHidden] = useState<string[]>(chartHidden),
     [w, width] = useState(400);
   const proposal = useContext(Proposals);  // decisión 147: en Real, lo de Broker va en condicional
+  const supposed = a.lots.filter((l) => !l.iol);  // lo que compraste a mano se ve como tuyo, no como propuesta (decisión 150)
+  const supposedResult = supposed.length === a.lots.length ? a.openResult ?? 0 : supposed.reduce((n, l) => n + ((a.prices.at(-1) || 0) - l.cost) * (l.qty ?? 1), 0);
   const shown = (k: string) => !hidden.includes(k);
   const toggle = (k: string) => {
     const next = shown(k) ? [...hidden, k] : hidden.filter((h) => h !== k);
@@ -573,8 +576,8 @@ function Chart({
           {/* Siempre presente (aunque vacía) para que cambiar de empresa no mueva la pantalla */}
           {(
             <div className="company-result">
-              {a.lots.length > 0 && <span className="chip" title={proposal ? "Lo que darían las compras propuestas si se hubieran hecho. No es de tu cuenta" : "Lo que ganarías o perderías si vendieras ahora lo que tenés, antes de los gastos de la venta"}>
-                {proposal ? "Broker habría comprado" : "Tenés"} {a.lots.length} {a.lots.length === 1 ? "lote" : "lotes"} · {proposal ? "hoy daría" : "si vendieras ahora"} <b className={(a.openResult ?? 0) < 0 ? "neg" : "pos"}>{money(a.openResult ?? 0)}</b></span>}
+              {supposed.length > 0 && <span className="chip" title={proposal ? "Lo que darían las compras propuestas si se hubieran hecho. No es de tu cuenta" : "Lo que ganarías o perderías si vendieras ahora lo que tenés, antes de los gastos de la venta"}>
+                {proposal ? "Broker habría comprado" : "Tenés"} {supposed.length} {supposed.length === 1 ? "lote" : "lotes"} · {proposal ? "hoy daría" : "si vendieras ahora"} <b className={supposedResult < 0 ? "neg" : "pos"}>{money(supposedResult)}</b></span>}
               {(a.realized ?? 0) !== 0 && <span className="chip" title={proposal ? "Lo que habrían dejado las ventas propuestas, con todos los gastos descontados. No es de tu cuenta" : "Ganancia o pérdida de las ventas ya hechas en esta simulación, con todos los gastos descontados"}>
                 {proposal ? "Sus ventas habrían dejado" : "Ventas"} <b className={(a.realized ?? 0) < 0 ? "neg" : "pos"}>{money(a.realized ?? 0)}</b></span>}
               {summary && <span className="chip" title="Proyecciones de la hora siguiente ya cumplidas: distancia media entre lo previsto y lo que pasó, y veces que acertó si subía o bajaba">
@@ -1002,7 +1005,7 @@ function Panel({ data, status, loaded, iol }: { data: Cut; status: Status; loade
               {o.reason}
               <small>
                 Lote {o.pair ?? o.lot}{(() => { const l = a.lots.find((x) => x.id === o.lot); return l ? " · costo " + money(l.cost) : ""; })()} · {o.qty ?? 1} {(o.qty ?? 1) === 1 ? "unidad" : "unidades"} ·{" "}
-                {(o.fills || []).length > 1 ? (o.fill ? (isReal ? "Se habría hecho en partes: " : "Ejecutada en partes: ") : orderState(o, isReal) + ": ") + o.fills!.map((f) => f.at + " " + f.qty + " a " + money(f.price)).join(" · ") : o.fill ? (isReal ? "Se habría hecho " : "Ejecución simulada ") + o.fill + (o.fills?.[0] ? " a " + money(o.fills[0].price) : "") : o.filled ? orderState(o, isReal) : isReal ? "No se envía a IOL" : "Sin ejecución"}{" "}
+                {o.iol ? (o.iol.price ? "En IOL: " + o.iol.qty + " a " + money(o.iol.price) + " a las " + o.iol.at : "En IOL") : (o.fills || []).length > 1 ? (o.fill ? (isReal ? "Se habría hecho en partes: " : "Ejecutada en partes: ") : orderState(o, isReal) + ": ") + o.fills!.map((f) => f.at + " " + f.qty + " a " + money(f.price)).join(" · ") : o.fill ? (isReal ? "Se habría hecho " : "Ejecución simulada ") + o.fill + (o.fills?.[0] ? " a " + money(o.fills[0].price) : "") : o.filled ? orderState(o, isReal) : isReal ? "No se envía a IOL" : "Sin ejecución"}{" "}
                 {o.net !== null ? (isReal ? "· Habría dejado " : "· Neto ") + money(o.net) : ""}
               </small>
             </span>

@@ -87,7 +87,7 @@ def saldos_de_iol(c):
     fila = next((f for f in filas if f["run_id"] and news.is_admin(c, f["account_id"])), None) or next((f for f in filas if f["run_id"]), None)
     if not fila:
         return []
-    saldo = sim_cuts.c.data["iol_cash"].as_integer()
+    saldo = sa.func.coalesce(sim_cuts.c.data["iol_cash_free"].as_integer(), sim_cuts.c.data["iol_cash"].as_integer())
     return [tuple(x) for x in c.execute(sa.select(sim_cuts.c.stamp, saldo).where(sim_cuts.c.run_id == fila["run_id"], saldo.is_not(None)).order_by(sim_cuts.c.stamp))]
 
 
@@ -214,5 +214,7 @@ def archivo(c, account, run, dia):
             "estrategia_por_corte": {s[11:]: d.get("strategy") for s, d in cortes.items()},
             "precios": [{k: a.get(k) for k in ("symbol", "prices", "volume", "missing", "annual", "annual_dates", "annual_volume", "annual_volume_source")} for a in ultima["assets"]],
             "decisiones": ultima.get("dayDecisions"), "proyecciones": ultima.get("dayProjections"),
-            "ordenes_simuladas": [o for o in ultima["orders"] if o.get("day") == dia],
+            # lo que el titular hizo a mano no sale de su PC: ni la marca, ni la hora, ni el precio de su operación (decisión 150)
+            "ordenes_simuladas": [{k: v for k, v in o.items() if not o.get("iol") or k not in ("iol", "fill", "fills", "net", "state", "filled")}
+                                  for o in ultima["orders"] if o.get("day") == dia and not (o.get("iol") and o["side"] == "Venta")],
             "en_vivo": en_vivo(c, run, dia), "comparacion": leer(c, dia)}

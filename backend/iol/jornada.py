@@ -32,7 +32,7 @@ from ..simulation_inputs import (
     minutos,
 )
 from ..store import central_log, exclusive, iol_accounts, sim_cuts, sim_runs
-from . import cuentas, empresas, mercado, repaso
+from . import cuentas, empresas, enlaces, mercado, repaso
 from .cliente import IolError
 
 logger = logging.getLogger(__name__)
@@ -82,14 +82,15 @@ def pendiente(c, account, now):
     return dict(row), stamp
 
 
-def _cartera(posicion, stamp, config):
+def _cartera(posicion, stamp, config, salidas):
     """Los lotes de IOL como los ve el nivel 3. Una posición anterior al período consultado no tiene fecha de compra."""
     return {"saldo_disponible": 0, "mercado_abierto": mercado_abierto(stamp), "ordenes_pendientes": [],
-            "lotes": [{k: x[k] for k in ("id", "cantidad", "costo", "abierto")} for x in posicion["lots"]]}
+            "lotes": [{**{k: x[k] for k in ("id", "cantidad", "costo", "abierto")}, **({**salidas[x["id"]], "restante": x["cantidad"]} if x["id"] in salidas else {})}
+                      for x in posicion["lots"]]}
 
 
-def _carteras(row, stamp, config):
-    return {p["symbol"]: _cartera(p, stamp, config) for p in (row["portfolio"] or {}).get("positions") or [] if p["state"] == "OK" and p["lots"]}
+def _carteras(row, stamp, config, salidas):
+    return {p["symbol"]: _cartera(p, stamp, config, salidas) for p in (row["portfolio"] or {}).get("positions") or [] if p["state"] == "OK" and p["lots"]}
 
 
 def _incidencia(c, account, stamp, texto):
@@ -129,12 +130,18 @@ def avanzar(db, account, now):
     if data["iol_cash"] is None:
         data["iol_cash"] = 0
         data["alerts"].append("IOL todavía no informó tu saldo: en este corte no se proponen compras.")
+    data["iol_waiting"] = enlaces.en_espera(row["portfolio"])
+    with exclusive(db, account) as (c, _):  # decisión 150: lo que el titular hizo a mano cumple la propuesta, no se suma a ella
+        enlaces.sincronizar(c, account, run, row["portfolio"], config)
+        # para las demás estrategias: el saldo como si nada de lo propuesto se hubiera comprado
+        data["iol_cash_free"] = data["iol_cash"] + sum(simulado.cubierto(c, run["id"], simulado.con_saldo_real(config, data)))
 
     def sigue():
         with db.connect() as c:
             actual = cuentas.fila(c, account)
         return bool(actual["secret"]) and not actual["paused"] and actual["revision"] == row["revision"]
-    carteras = _carteras(row, stamp, config)
+    with db.connect() as c:
+        carteras = _carteras(row, stamp, config, enlaces.salidas(c, run))
     cache = simulation.precalcular(db, account, stamp, run["id"], data=data, estrategia=estrategia, sigue=sigue, cartera_iol=carteras)
     if not sigue():
         return None

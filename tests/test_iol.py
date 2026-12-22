@@ -15,6 +15,7 @@ from backend.iol import (
     conciliacion,
     cuentas,
     empresas,
+    enlaces,
     jornada,
     mercado,
     repaso,
@@ -688,6 +689,82 @@ def test_sin_saldo_de_iol_no_se_proponen_compras(base, iol):
     with base.connect() as c:
         vista = c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.stamp == f"{DIA} 10:40"))
     assert vista["available"] == 0 and any("no se proponen compras" in a for a in vista["alerts"])
+
+
+# --- lo propuesto que el titular hace a mano (decisión 150) -------------------------------------------
+def _propuesta(base, simbolo="GGAL", **cambios):
+    with base.begin() as c:
+        run = jornada.rueda(c, "acc1")
+        return c.execute(sim_orders.insert().values(**{
+            "run_id": run["id"], "account_id": "acc1", "symbol": simbolo, "side": "COMPRA", "kind": "PROGRAMADA", "limit_price": 1, "qty": 1, "filled_qty": 0,
+            "reserved": 600_000, "state": "PENDIENTE", "created_stamp": f"{DIA} 10:40", "created_index": 2, "processed_index": 2, **cambios})).inserted_primary_key[0]
+
+
+def _corte(base, hora):
+    with base.connect() as c:
+        return c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.stamp == f"{DIA} {hora}"))
+
+
+def _sin_propuestas_nuevas(monkeypatch):
+    monkeypatch.setattr("backend.cycle.decide", lambda *_: False)
+
+
+def test_comprar_a_mano_lo_propuesto_no_descuenta_dos_veces(base, iol, monkeypatch):
+    _sin_propuestas_nuevas(monkeypatch)
+    iol.ars = {"available": {"t0": 50_000}}
+    cuentas.conectar(base, "acc1", "usuario", CLAVE, art("10:00:00"))
+    jornada_hasta(iol, base, "10:41:05")
+    orden = _propuesta(base, stop_price=490_000, target_price=530_000, play="E5")
+    # compra 3 (más de lo propuesto) antes de que llegue al precio: queda un lote a su precio real; IOL ya descontó la plata
+    iol.operaciones, iol.posiciones, iol.ars = [operacion(1, "Compra", 3, 5000, "10:44:00")], [posicion(3, 5000)], {"available": {"t0": 35_000}}
+    jornada_hasta(iol, base, "10:51:05", desde="10:42:05")
+    vista = _corte(base, "10:50")
+    compra = next(o for o in vista["orders"] if o["side"] == "Compra")
+    assert (compra["state"], compra["iol"]) == ("EJECUTADA", {"qty": 1, "price": 500_000, "at": "10:44"})
+    lote = next(a for a in vista["assets"] if a["symbol"] == "GGAL")["lots"][0]
+    assert lote["price"] == 500_000 and lote["iol"]
+    assert vista["available"] == 3_500_000 and vista["iol_cash_free"] == 3_500_000 + lote["cost"]
+    with base.connect() as c:
+        salidas = enlaces.salidas(c, jornada.rueda(c, "acc1"))
+        assert salidas["IOL-1"]["stop"] == 490_000 and repaso.saldos_de_iol(c)[-1][1] == vista["iol_cash_free"]
+    jornada_hasta(iol, base, "11:01:05", desde="10:52:05")  # leerla otra vez no la duplica
+    assert len(_corte(base, "11:00")["orders"]) == 1 and _corte(base, "11:00")["available"] == 3_500_000
+    # vende todo a mano: se cierra también acá, al precio de IOL
+    iol.operaciones.append(operacion(2, "Venta", 3, 5200, "11:04:00"))
+    iol.posiciones, iol.ars = [], {"available": {"t0": 50_500}}
+    jornada_hasta(iol, base, "11:21:05", desde="11:02:05")
+    vista = _corte(base, "11:20")
+    venta = [o for o in vista["orders"] if o["side"] == "Venta"]
+    assert len(venta) == 1 and venta[0]["iol"] and venta[0]["fills"][0]["price"] == 520_000 and venta[0]["reason"] == "La vendiste a mano en IOL."
+    assert vista["available"] == 5_050_000 and not any(a["lots"] for a in vista["assets"])
+    with base.connect() as c:
+        assert c.scalar(sa.select(sim_orders.c.state).where(sim_orders.c.id == orden)) == "EJECUTADA"
+        archivo = json.dumps(repaso.archivo(c, "acc1", jornada.rueda(c, "acc1"), DIA)["ordenes_simuladas"])
+    assert '"iol"' not in archivo and "520000" not in archivo and "500000" not in archivo
+
+
+def test_que_compras_a_mano_no_cumplen_una_propuesta(base, iol, monkeypatch):
+    _sin_propuestas_nuevas(monkeypatch)
+    cuentas.conectar(base, "acc1", "usuario", CLAVE, art("10:00:00"))
+    jornada_hasta(iol, base, "10:41:05")
+    _propuesta(base)
+    _propuesta(base, "PAMP", state="CANCELADA", reserved=0)
+    iol.operaciones = [operacion(1, "Compra", 1, 5000, "10:35:00"), operacion(2, "Compra", 1, 5000, "10:45:00", "EDN"),  # anterior; otra empresa
+                       operacion(3, "Compra", 1, 3000, "10:45:00", "PAMP")]  # la propuesta ya no seguía
+    iol.posiciones = [posicion(1, 5000), posicion(1, 5000, "EDN"), posicion(1, 3000, "PAMP")]
+    jornada_hasta(iol, base, "10:51:05", desde="10:42:05")
+    assert not any(o.get("iol") for o in _corte(base, "10:50")["orders"]) and _corte(base, "10:50")["reserved"] == 600_000
+
+
+def test_la_plata_de_una_compra_que_espera_en_iol_no_se_aparta_dos_veces(base, iol, monkeypatch):
+    _sin_propuestas_nuevas(monkeypatch)
+    cuentas.conectar(base, "acc1", "usuario", CLAVE, art("10:00:00"))
+    jornada_hasta(iol, base, "10:41:05")
+    _propuesta(base)
+    iol.operaciones = [{**operacion(9, "purchase", None, None, "10:44:00"), "status": "pending", "order": {"qty": 1, "price": 5900}}]
+    iol.ars = {"available": {"t0": 94_000}}
+    jornada_hasta(iol, base, "10:51:05", desde="10:42:05")
+    assert (_corte(base, "10:50")["reserved"], _corte(base, "10:50")["available"]) == (0, 9_400_000)
 
 
 # --- API ---------------------------------------------------------------------------------------------
