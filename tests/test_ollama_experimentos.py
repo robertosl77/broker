@@ -3,6 +3,7 @@ import json
 import unittest
 from copy import deepcopy
 from scripts import ollama_experimentos as lab
+from scripts.comparar_calidad import cumple_regla_n3
 from backend import ollama_cliente
 from backend.nivel2 import contrato
 from scripts.diagnostico_ollama_broker import fake_response
@@ -27,6 +28,28 @@ def e3(proy,revision=None):
     return {"intencion":"COMPRA","proyeccion":proy,"revision":revision}
 
 class TestExperimentos(unittest.TestCase):
+    def test_medias_dicen_quien_esta_arriba_de_quien(self):
+        medias={"tecnica":"medias_moviles","marco":"1D","resultado":{"ultimo":10000,
+            "medias":[{"periodo":20,"valor":9000},{"periodo":50,"valor":11000}],
+            "posicion":[{"periodo":20,"relacion":"ARRIBA","distancia_pct":11.1},
+                        {"periodo":50,"relacion":"ABAJO","distancia_pct":-9.1}],"orden":"CORTA_BAJO_LARGA"}}
+        texto,_=lab.entrada_express({**ENTRADA,"tecnicas":[medias]})
+        self.assertIn("media 20,precio_respecto_de_la_media POR ENCIMA",texto)
+        self.assertIn("media 50,precio_respecto_de_la_media POR DEBAJO",texto)
+        self.assertNotIn("relacion ARRIBA",texto)
+    def test_n3_venta_recibe_la_comparacion_hecha(self):
+        proy=lab.proyecciones_compartidas(ENTRADA,responder([escenario()]))
+        base={**ENTRADA,"ultimo":10000,"lotes":[],"pendientes":[],"ordenes":[],"cartera":{}}
+        self.assertIn("todavía NO llegó",lab.texto_n3({**base,"intencion":"VENTA","proyeccion":proy["VENTA"]}))
+        arriba={**base,"ultimo":12000,"intencion":"VENTA","proyeccion":proy["VENTA"]}
+        self.assertIn("ya llegó",lab.texto_n3(arriba))
+        self.assertNotIn("Comparación",lab.texto_n3({**base,"intencion":"COMPRA","proyeccion":proy["COMPRA"]}))
+    def test_regla_n3_del_informe(self):
+        venta=lambda m,p: {"accion":"VENDER","modalidad":m,"precio":p}
+        self.assertFalse(cumple_regla_n3(venta("INMEDIATA",10000),12000,10000))
+        self.assertTrue(cumple_regla_n3(venta("PROGRAMADA",12000),12000,10000))
+        self.assertTrue(cumple_regla_n3(venta("INMEDIATA",12000),12000,12000))
+        self.assertIsNone(cumple_regla_n3({"accion":"ESPERAR"},12000,10000))
     def test_extremos_de_una_consulta_y_conversion_unidades(self):
         calls=[]
         def chat(config,system,user,schema):

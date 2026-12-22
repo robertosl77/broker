@@ -363,6 +363,16 @@ def _plano(valor, anidado=False):
     return str(_num(valor))
 
 
+def _aclarar(tecnica, resultado):
+    """«relacion ARRIBA» no decía quién está arriba de quién y el modelo lo usó como argumento bajista."""
+    if tecnica != "medias_moviles" or not isinstance(resultado, dict) or not resultado.get("posicion"):
+        return resultado
+    lado = {"ARRIBA": "POR ENCIMA", "ABAJO": "POR DEBAJO", "IGUAL": "IGUAL"}
+    return {**resultado, "posicion": [
+        {"media": p.get("periodo"), "precio_respecto_de_la_media": lado.get(p.get("relacion"), p.get("relacion")),
+         "distancia_pct": p.get("distancia_pct")} for p in resultado["posicion"]]}
+
+
 def _linea_noticias(ambito, n):
     if not isinstance(n, dict):
         return None
@@ -379,7 +389,7 @@ def entrada_express(entrada):
     for t in entrada["tecnicas"]:
         clave = f"{t['tecnica']} {t['marco']}"
         evidencias.append(clave)
-        lineas.append(f"- {clave}: {_plano(n2.a_pesos(t['resultado']))}")
+        lineas.append(f"- {clave}: {_plano(_aclarar(t['tecnica'], n2.a_pesos(t['resultado'])))}")
     barras = ((entrada.get("datos") or {}).get("intradiaria") or {}).get("barras") or []
     barras = barras[-36:]
     if barras:
@@ -668,8 +678,9 @@ del nivel 2. Python controla después saldo, costos, cantidades y límites, y pu
   comprar, no una meta de suba. Si el último precio ≤ minimo_previsto: INMEDIATA al último precio. Si es mayor:
   PROGRAMADA con precio minimo_previsto (o ESPERAR). La ganancia sale de la suba DESPUÉS del mínimo: si el
   recorrido no sube por encima del precio de compra, ESPERAR. Si ya hay una compra pendiente, ESPERAR.
-- VENTA: VENDER o ESPERAR. maximo_previsto es el precio MÁS ALTO esperado. Si el último precio ya llegó: INMEDIATA;
-  si no, PROGRAMADA con precio maximo_previsto (o ESPERAR). Indicá uno de los lotes recibidos y su cantidad.
+- VENTA: VENDER o ESPERAR. maximo_previsto es el precio MÁS ALTO esperado hasta el cierre: el mejor precio para
+  vender. Si el último precio ≥ maximo_previsto: INMEDIATA al último precio. Si es menor, todavía NO llegó:
+  PROGRAMADA con precio maximo_previsto (o ESPERAR), aunque falte poco. Indicá uno de los lotes recibidos y su cantidad.
 - Cantidad: entero mayor que cero para COMPRAR o VENDER. Saldo, costos y límites de cantidad los controla Python.
 - ESPERAR va con MODALIDAD -, PRECIO -, CANTIDAD 0 y LOTE -. ESPERAR también es una decisión válida y fundada.
 - Usá solo los datos recibidos. No inventes indicadores, precios ni horarios.
@@ -681,7 +692,7 @@ del nivel 2 decidís qué hacer con ella. Python controla después saldo, costos
 - MANTENER: la orden sigue conveniente a su precio (MODALIDAD -, PRECIO -, CANTIDAD 0, LOTE -).
 - MODIFICAR: la proyección nueva justifica otro precio límite o pasar a inmediata; cantidad como máximo la
   pendiente. Compra: precio en minimo_previsto (INMEDIATA si el último ya está en ese mínimo o debajo). Venta:
-  precio en maximo_previsto (INMEDIATA si ya llegó).
+  precio en maximo_previsto (INMEDIATA solo si el último precio ≥ maximo_previsto).
 - CANCELAR: la oportunidad ya no existe (MODALIDAD -, PRECIO -, CANTIDAD 0, LOTE -).
 - Si el precio nuevo es prácticamente el mismo, MANTENER. Usá solo los datos recibidos.
 """ + _LINEAS_N3.format(acciones="MANTENER|MODIFICAR|CANCELAR")
@@ -712,6 +723,12 @@ def texto_n3(entrada):
         lineas.append(f"Escenario {'principal' if e.get('principal') else e.get('id')} {e.get('direccion')}: {puntos}"
                       f" | {nombre} {_p2(extremo)}"
                       f" ({str(e.get('momento_' + nombre) or '-')[11:16] or '-'})")
+        if nombre == "maximo_previsto" and e.get("principal") and extremo is not None:
+            # el 8b daba por alcanzado un máximo todavía lejano (15 de 15 casos): la comparación va hecha
+            ultimo = consulta["ultimo_precio"]
+            lineas.append(f"Comparación: último {ultimo:.2f} " + (
+                f"≥ maximo_previsto {extremo:.2f}: ya llegó" if ultimo >= extremo else
+                f"< maximo_previsto {extremo:.2f}: todavía NO llegó"))
     for x in consulta["lotes"]:
         lineas.append(f"Lote {x['lote']}: cantidad {x['cantidad']}, costo por unidad {x['costo_por_unidad']:.2f}")
     for o in consulta["ordenes_pendientes"]:

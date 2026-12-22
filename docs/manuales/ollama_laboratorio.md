@@ -55,7 +55,7 @@ Compara con la medición 02 (mismo perfil sin noticias). Después: `--empresas 5
 .venv\Scripts\python.exe -m scripts.comparar_calidad --empresas 3 --horas 11:30,14:00
 ```
 
-Corre los dos flujos sobre los mismos cortes (Broker apagado) y los mide contra lo que el escenario ficticio hizo después del corte: validez, objetivos, error del mínimo y del máximo, dirección, contradicciones del motivo con el RSI, y decisión del nivel 3 con su resultado hipotético. Guarda `comparacion_calidad.json`; `--desde-archivo` recalcula el informe sin volver a consultar. El flujo actual tarda varios minutos por empresa. Criterio del titular: integrar solo si la calidad es igual o mejor.
+Corre los dos flujos sobre los mismos cortes (Broker apagado) y los mide contra lo que el escenario ficticio hizo después del corte: validez, objetivos, error del mínimo y del máximo, dirección, contradicciones del motivo con el RSI, y decisión del nivel 3 con su resultado hipotético. También informa si la orden del nivel 3 cumple la regla (inmediata si ya llegó al objetivo, programada si no), si compra y venta proyectan direcciones opuestas y el error de suponer que el precio no se mueve. Con `--flujos express` mide solo express. Guarda `comparacion_calidad.json`; `--desde-archivo` recalcula el informe sin volver a consultar. El flujo actual tarda varios minutos por empresa. Criterio del titular: integrar solo si la calidad es igual o mejor.
 
 
 ## Nivel 3 del flujo express

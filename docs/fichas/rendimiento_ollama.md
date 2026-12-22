@@ -118,3 +118,21 @@ Laboratorio, sin tocar el motor. Ataca lo que mostró la medición 02 (generar l
 - **Virtual, express 01 (granite4.2:3b, solo CPU, 5 empresas, sin noticias):** **94,5 s el corte** (contra 529 s del flujo actual en la misma virtual): N2 ~14 s por empresa con caché (lectura ~80 tokens/s, escritura ~15,7 tokens/s; la primera empresa 36,9 s porque cargó el modelo, 11,7 s). Las 5 respondieron INDETERMINADO, igual que con el flujo actual: es el modelo 3b, no el formato. Además dejó los marcadores en PRINCIPAL y el lector lo tomó como error: corregido, con INDETERMINADO los recorridos se ignoran (como ya decía el contrato). Siguiente: granite4.2:8b en la virtual (el mismo modelo con el que se midió la calidad en la PC); estimado sin medir ~35–40 s el N2 por empresa en CPU.
 - **Virtual, express 02 (granite4.2:8b en CPU, 5 empresas):** las 5 proyecciones salieron COMPLETO (el 3b daba INDETERMINADO). N2 ~36 s por empresa (lectura ~35 tokens/s, escritura ~7 tokens/s; carga inicial 22,8 s), N3 ~14 s por consulta. Corte de 5 empresas: 322,6 s, aunque 4 empresas cortaron en el N3 de compra. **Error mío:** al resumir el prompt del N3 omití la regla «Cantidad: entero mayor que cero» y el modelo puso CANTIDAD 0 en las compras; restituida. Estimado del corte completo sin errores: ~66 s por empresa (N2 + 2 N3) ≈ 5,5 min las 5 (no medido). Persisten motivos que citan cosas que no recibió («ruptura confirmada»).
 - **Virtual, express 03 (8b en CPU):** **375 s el corte de 5 empresas** (6,3 min; ~67 s por empresa: N2 ~37 s + N3 ~15 s por intención). 4 de 5 sin errores; EDN volvió a poner CANTIDAD 0 (primera consulta N3, sin caché): el marcador de la línea ahora dice explícitamente «1 o más con COMPRAR/VENDER/MODIFICAR». Las proyecciones son idénticas a las de la PC con el mismo modelo y temperatura 0: la calidad se puede comparar en la PC (con GPU) y vale para la virtual. Hallazgo de calidad del N3 con IA: en GGAL y PAMP vendió INMEDIATA por debajo del maximo_previsto, contra la regla (debía ser PROGRAMADA); hay que ver si el N3 actual comete el mismo error antes de concluir.
+
+- **Comparación 03 (5 empresas × 3 horas × 3 días = 45 casos, PC del titular, granite4.2:8b):**
+  | Métrica | Actual | Express | Sin mover el precio |
+  | --- | ---: | ---: | ---: |
+  | Segundos por empresa | 153,5 | **13,3** | – |
+  | Error medio del mínimo | 1,00 % | **0,91 %** | 1,10 % |
+  | Error medio del máximo | 2,01 % | **1,53 %** | 1,62 % |
+  | Casos con defectos (objetivo fuera de su recorrido, puntos no evaluables) | 45 | **0** | – |
+  | Compra y venta con direcciones opuestas en el mismo corte | 45 | **0** | – |
+  | Contradicciones con el RSI | 12 | **5** | – |
+  | Compra del nivel 3 que cumple la regla | 31 de 41 | **45 de 45** | – |
+  | Venta del nivel 3 que cumple la regla | 14 de 45 | **30 de 45** | – |
+  | Compras ejecutadas / suba máxima media posterior | 34 / 1,68 % | 33 / 1,56 % | – |
+  - Dirección: express acertó 16 de 45 empresas y proyectó baja en 33, cuando el precio subió en 27. El actual responde siempre ALCISTA en compra y BAJISTA en venta, así que su «45 de 90» no mide nada. Express no demuestra que acierte la dirección.
+  - «Sin mover el precio» supone que el mínimo y el máximo son el último precio. Express lo mejora por poco; en 30 de 45 su máximo es el último precio. El actual queda peor en el máximo: en 35 de 45 lo pone por debajo del último precio.
+  - Venta de express: las 15 veces que el máximo previsto estaba por encima del último precio, vendió INMEDIATA diciendo que «ya alcanzó». En 13 de esas 15 el precio llegó después al máximo previsto.
+  - Límites: escenario ficticio, y los cortes de un mismo día no son independientes. Compara los flujos entre sí; no mide capacidad de predicción (I-069).
+- **Ajustes posteriores a la comparación 03 (solo laboratorio, sin medir con Ollama todavía):** (1) la regla de venta dice explícitamente cuándo es inmediata y cuándo programada, y la entrada trae hecha la comparación entre el último precio y el máximo; (2) las medias dicen «precio POR ENCIMA/POR DEBAJO de la media» en lugar de «relacion ARRIBA», que el modelo usó como argumento bajista (posible causa del sesgo, sin confirmar). `comparar_calidad` suma cumplimiento de la regla del nivel 3, direcciones opuestas y la vara «sin mover el precio». Se mide con `--flujos express` sobre los mismos 45 casos.

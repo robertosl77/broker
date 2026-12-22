@@ -102,6 +102,15 @@ def evaluar_compra(prop, fut):
     return {"ejecutada": True, "suba_maxima_pct": round((max(despues) - precio) / precio * 100, 2) if despues else 0.0}
 
 
+def cumple_regla_n3(prop, objetivo, ultimo):
+    """Regla vigente del nivel 3: inmediata al último precio si ya llegó al objetivo; si no, programada en el
+    objetivo. None si no hay orden que evaluar (esperar es válido)."""
+    if not prop or objetivo is None or prop.get("accion") not in ("COMPRAR", "VENDER"):
+        return None
+    llego = ultimo <= objetivo if prop["accion"] == "COMPRAR" else ultimo >= objetivo
+    return (prop.get("modalidad"), prop.get("precio")) == (("INMEDIATA", ultimo) if llego else ("PROGRAMADA", objetivo))
+
+
 def informe(datos):
     filas = []
     for corrida in datos["corridas"]:
@@ -143,8 +152,13 @@ def informe(datos):
                         fila["contradicciones"].append(palabra)
                 prop = r.get("propuesta") or {}
                 fila[f"n3_{intencion.lower()}"] = prop.get("accion") or ("NO_EVALUABLE" if prop else None)
+                fila[f"n3_{intencion.lower()}_cumple_regla"] = cumple_regla_n3(prop, objetivo, fut["ultimo"])
                 if intencion == "COMPRA":
                     fila["compra_resultado"] = evaluar_compra(prop, fut)
+            # vara mínima: suponer que el precio no se mueve del último valor
+            fila["error_min_sin_mover_pct"] = _pct(fut["ultimo"], real_min, fut["ultimo"])
+            fila["error_max_sin_mover_pct"] = _pct(fut["ultimo"], real_max, fut["ultimo"])
+            fila["direcciones_opuestas"] = len({x for x in fila.get("direcciones", []) if x}) > 1
             cambio = fut["cierre"] - fut["ultimo"]
             real = "ALCISTA" if cambio > 0 else "BAJISTA" if cambio < 0 else "NEUTRA"
             fila["direccion_real"] = real
@@ -166,6 +180,12 @@ def informe(datos):
             "error_medio_minimo_pct": media("error_min_pct"), "error_medio_maximo_pct": media("error_max_pct"),
             "direccion_aciertos": sum(f.get("direccion_aciertos", 0) for f in fs),
             "direccion_evaluadas": sum(f.get("direccion_evaluadas", 0) for f in fs),
+            "error_minimo_sin_mover_pct": media("error_min_sin_mover_pct"),
+            "error_maximo_sin_mover_pct": media("error_max_sin_mover_pct"),
+            "direcciones_opuestas": sum(bool(f.get("direcciones_opuestas")) for f in fs),
+            **{f"n3_{i}_cumple_regla": f"{sum(f.get(f'n3_{i}_cumple_regla') is True for f in fs)} de "
+                                       f"{sum(f.get(f'n3_{i}_cumple_regla') is not None for f in fs)}"
+               for i in ("compra", "venta")},
             "contradicciones": sum(bool(f.get("contradicciones")) for f in fs),
             "con_defectos_semanticos": sum(bool(f.get("defectos")) for f in fs),
             "compras_propuestas": len(compras), "compras_ejecutadas": sum(c["ejecutada"] for c in compras),
@@ -207,7 +227,7 @@ def main():
     for f in filas:
         print(json.dumps({k: f.get(k) for k in ("dia", "hora", "flujo", "empresa", "valida", "estado_compra", "direcciones",
                                                 "direccion_real", "error_min_pct", "error_max_pct", "n3_compra",
-                                                "n3_venta", "compra_resultado", "contradicciones", "defectos", "segundos")},
+                                                "n3_venta", "n3_venta_cumple_regla", "compra_resultado", "contradicciones", "defectos", "segundos")},
                          ensure_ascii=False))
     print("\nResumen (menor error y más aciertos = mejor):")
     for flujo, r in sorted(resumen.items()):
