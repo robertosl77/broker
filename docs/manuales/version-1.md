@@ -54,6 +54,8 @@ Cada cuenta nueva recibe una copia independiente de los escenarios ficticios, en
 
 Si existe un `sub` previamente vinculado en la tabla antigua, al autenticarse exclusivamente ese mismo `sub` se copian sus datos de demostración, pausa e historial a su cuenta nueva. No se asignan los datos antiguos a la primera persona que ingrese. Si no hay vínculo persistido, las tablas antiguas permanecen archivadas sin acceso por web. Las sesiones antiguas quedan invalidadas. No borrar la base: conservar respaldo privado antes de futuras migraciones. El Client ID histórico no se usa.
 
+> Desde la decisión 135 el modo Real usa precios de IOL sin enviar órdenes: ver [IOL](iol.md). Lo que sigue describe la simulación.
+
 V1 todavía es una demostración con datos ficticios; no hay credenciales de IOL/Gemini ni operaciones reales. Su implementación deberá utilizar el mismo aislamiento por cuenta para secretos, órdenes, cartera, estrategia y configuración, sin compartirlos. No publicar este lanzador local en Internet sin los controles de infraestructura correspondientes.
 
 ## Simulación dinámica y vista real
@@ -70,7 +72,7 @@ Desde otra consola en la misma carpeta y con la misma base de datos, ejecutar lo
 
 El proceso consulta su estado cada cinco segundos. Sin rueda simulada iniciada, no genera nuevos cortes. El panel informa si recibió señal reciente, distingue la pausa de la ventana horaria y permite cambiar la habilitación. Cada cambio queda en Registro. Cerrar el navegador deja el proceso activo. Cerrar la consola del motor lo detiene. Aún no está instalado como servicio de Windows.
 
-Para probar feriados se puede definir BROKER_DEMO_HOLIDAYS en ambas consolas con fechas AAAA-MM-DD separadas por comas. Horario de prueba 10:30 a 16:30 sobre el reloj virtual de la rueda elegida, incluso días no hábiles; el cierre tiene su propio corte. Al reanudar se genera un corte de prueba por intervalo de diez minutos, sin reproducir períodos omitidos. El selector conserva el corte elegido al llegar otro. Al detener un proceso con Ctrl+C, el otro sigue independiente.
+Para probar feriados se puede definir BROKER_DEMO_HOLIDAYS en ambas consolas con fechas AAAA-MM-DD separadas por comas. Horario de prueba 10:30 a 18:00 sobre el reloj virtual de la rueda elegida, incluso días no hábiles; el cierre tiene su propio corte. Al reanudar se genera un corte de prueba por intervalo de diez minutos, sin reproducir períodos omitidos. El selector conserva el corte elegido al llegar otro. Al detener un proceso con Ctrl+C, el otro sigue independiente.
 
 ## Recorrido de comprobación
 

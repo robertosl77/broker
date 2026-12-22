@@ -7,7 +7,7 @@
 En cada corte de 10 minutos el nivel 4 (`backend/cycle.py`):
 
 1. Le pide al intermediario simulado que ejecute lo que el mercado permitió desde el corte anterior.
-2. Recorre primero las ventas (empresas con lotes libres) y después las compras de las cinco empresas. Por cada una el nivel 3 decide.
+2. Recorre primero las ventas (empresas con lotes libres) y después las compras de las empresas en seguimiento (en la simulación, las cinco de ejemplo). Por cada una el nivel 3 decide.
 3. Si falla algo crítico, interrumpe el corte y anota lo que quedó sin evaluar (I-040).
 4. Al cierre vence lo pendiente.
 5. Registra el **resumen del corte** en el log central (nivel 4, tipo RESULTADO).
@@ -25,13 +25,13 @@ Con una rueda simulada iniciada, el panel ya no usa el escenario escrito a mano:
 - **Lotes numerados**: cada compra se marca C1, C2… dentro de la empresa y la venta de ese lote lleva el mismo número (V1…). Una línea punteada une la compra con su venta: verde con ganancia neta, roja con pérdida, gris si la venta no se ejecutó todavía (decisión 74).
 - **Gráfico**: sobre cada línea de corte aparece la decisión para la empresa elegida: **C** compra enviada, **V** venta enviada, **E** esperar, **?** no evaluable, **!** interrumpido. Al pasar el mouse se ven las dos intenciones del corte.
 - **Evidencia del corte** (tocar una línea): además de precio y variaciones, las decisiones del nivel 3 con su motivo y el resumen del barrido.
-- **Agenda**: el ciclo de análisis muestra el resumen del barrido. Queda en amarillo mientras el nivel 2 sea el intérprete de prueba.
+- **Agenda**: el ciclo de análisis muestra el resumen del barrido.
 
 ## Cómo probarlo
 
 1. Actualizar `version-1`, recompilar con `npm.cmd --prefix frontend run build` y arrancar con `scripts/iniciar.bat`.
 2. Entrar en **Simulación**, iniciar una rueda a las 10:30 y pulsar **Reanudar Broker**. El corte de las 10:30 solo observa: las decisiones empiezan a las 10:40 (parámetro «Espera tras la apertura antes de decidir», ESTIMADO 10 minutos, decisión 79).
-3. Esperar dos o tres cortes. Con el intérprete de prueba las marcas van a ser **?** (no evaluable): el nivel 2 todavía no estima objetivos. Es lo esperado hasta conectar Ollama (#55).
+3. Esperar dos o tres cortes y tocar uno para ver la decisión y sus motivos.
 4. En la consola del servidor aparece una línea `N4 RESULTADO` por corte.
 
 ## Pruebas automáticas

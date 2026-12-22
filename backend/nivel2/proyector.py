@@ -12,9 +12,9 @@ from ..nivel1.ejecutor import ejecutar_estrategia
 from ..nivel1.registro import registrada
 from ..strategies import label
 from . import contrato
-from .interprete import INTERPRETES, NOMBRE_PRUEBA
+from .interprete import INTERPRETES
 
-INTERPRETE_ACTIVO = NOMBRE_PRUEBA  # valor por defecto; el vigente sale del parámetro `nivel2.interprete`
+INTERPRETE_ACTIVO = "mecanico"  # valor por defecto; el vigente sale del parámetro `nivel2.interprete`
 
 
 def _base(solicitud, nombre, version, estrategia):
@@ -43,6 +43,8 @@ def calcular(solicitud, config, nombre=None):
                           "ultimo": (solicitud["datos"] or {}).get("ultimo"), "tecnicas": validas,
                           "instrucciones": (estrategia.get("nivel_2") or {}).get("instrucciones_ollama"),
                           "reglas": [r.get("descripcion") for r in (estrategia.get("nivel_2") or {}).get("reglas") or []],
+                          "parametros": (estrategia.get("configuracion") or {}).get("parametros") or {},
+                          "modulo": (estrategia.get("nivel_2") or {}).get("modulo_mecanico"),
                           "datos": solicitud["datos"], "config": config,
                           "noticias": solicitud.get("noticias")})
         return salida, contrato.validar_salida(salida, solicitud), "SALIDA_INVALIDA"

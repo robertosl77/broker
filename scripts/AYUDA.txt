@@ -1,4 +1,4 @@
-BROKER V1 | Windows 11 | Datos de demostración
+BROKER V1 | Windows 11
 
 ARRANQUE DIARIO
 1. Hacé doble clic en scripts\iniciar.bat.
@@ -33,7 +33,7 @@ PRIMERA VEZ (PC o virtual nueva)
    Si la PC no tiene winget, el BAT indica de dónde bajar Python y Node.js.
 Alternativa en PowerShell (sin .env ni winget): .\instalar.ps1 desde la raíz.
 Al final pregunta si instalar también Ollama (opcional; Broker funciona con
-el motor de prueba o con Gemini sin él).
+el motor mecánico o con Gemini sin él).
 
 OLLAMA (OPCIONAL)
 scripts\instalar_ollama.bat [MODELO] baja e instala Ollama si falta (desde
@@ -46,6 +46,46 @@ Manda las consultas reales de los niveles 2 y 3 para las 5 empresas de un
 corte simulado (11:00 por defecto) y muestra los segundos de cada una y el
 total del corte. No cambia nada de Broker. Para usar ese modelo en Broker:
 Parámetros > Sistema > Ollama, cargar el nombre exacto del modelo.
+
+MOTOR MECÁNICO: INTÉRPRETE PYTHON SIN IA (decisión 120)
+En Parámetros > Inteligencia artificial, «Intérprete del nivel 2» y «Quién
+propone en el nivel 3» = mecánico. No necesita Ollama, ni placa de video, ni
+Gemini: cada corte tarda milisegundos. Para verlo en un corte de ejemplo y
+medir su calidad (no abre Broker ni envía órdenes):
+    scripts\probar_interprete.bat [HH:MM] [MODELO_OLLAMA]
+O directamente, para medir contra lo que pasó después en el escenario:
+    .venv\Scripts\python.exe -m scripts.medir_interprete
+Para compararlo con Claude y Ollama en los mismos cortes (unos 10 minutos):
+    scripts\comparar_con_ollama.bat [MODELO]
+O a mano:
+    .venv\Scripts\python.exe -m scripts.medir_interprete --interpretes python,ollama --modelo granite4.2:8b --dias 1 --horas 11:30,14:00
+
+PRECIOS REALES DE IOL, SIN ENVIAR ÓRDENES (decisión 135)
+En Parámetros > Mi cuenta de IOL cargá tu usuario y tu clave de IOL y pasá a
+«Real». Cada cuenta de Broker conecta la suya. Broker solo consulta: nunca
+envía órdenes. Tiene que estar abierto de 10:30 a 18:00 (los precios de cada
+minuto no se recuperan después) y la PC no tiene que suspenderse.
+La clave queda cifrada en la base; la llave es el archivo .broker-secrets.key
+(o la variable BROKER_SECRETS_KEY): no lo copies ni lo compartas.
+Guía: docs\manuales\iol.md
+
+VER UNA JORNADA CORTE POR CORTE (decisión 123)
+Simula la jornada completa con el motor mecánico y abre un reporte con la
+curva, la proyección, la decisión y las cuentas de cada corte. La misma fecha
+y curva dan siempre la misma jornada. No abre Broker ni envía órdenes:
+    scripts\ver_jornada.bat [AAAA-MM-DD] [ESTRATEGIA] [CURVA]
+Sin ESTRATEGIA usa murphy (solo reglas de Murphy). Con aziz usa la de Andrew Aziz
+(comprar y vender en el día, decisión 127). Con roberto_ia usa Murphy
+más los agregados propios (borrador; no queda activa en Broker).
+Con connors usa la de Larry Connors (borrador, decisión 130).
+CURVA es el número que muestra Broker en «Hora simulada»: genera el reporte de
+esa simulación. Sin número usa la curva propia de la fecha.
+
+VER VARIAS SEMANAS SEGUIDAS (decisión 130)
+Simula hasta un año con la estrategia de Connors (borrador) y abre un reporte
+con cada compra, cuántos días la conservó y a cuánto vendió. Precios inventados.
+Tarda uno o dos minutos. No abre Broker ni envía órdenes:
+    scripts\ver_semanas.bat [SEMANAS] [CURVA]
 
 Para usar PostgreSQL en vez de la base SQLite local, configurá BROKER_DEMO_DB
 antes de instalar y usá el mismo valor al arrancar. Consultá el manual

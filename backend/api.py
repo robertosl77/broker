@@ -1,4 +1,4 @@
-"""API del panel. No contiene credenciales ni clientes para operar en IOL."""
+"""API del panel. No contiene credenciales. Con IOL solo consulta (decisión 135): no existe ningún envío de órdenes."""
 
 import hashlib
 import logging
@@ -9,7 +9,7 @@ import time
 from datetime import datetime
 from datetime import time as clock_time
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
 import sqlalchemy as sa
@@ -23,8 +23,18 @@ from pydantic import BaseModel, Field, SecretStr, StrictBool
 from requests.exceptions import RequestException
 
 from . import news, panel_simulado, settings, strategies, version
+from .iol import comparadas, cuentas, empresas, jornada, repaso
+from .iol.cliente import IolError
 from .news_providers import list_models
-from .simulation import active_run, agenda, in_window, start, virtual_now
+from .simulation import (
+    active_run,
+    agenda,
+    curva_nueva,
+    fijar_reloj,
+    in_window,
+    reloj,
+    start,
+)
 from .store import (
     accounts,
     audit,
@@ -104,6 +114,7 @@ class SettingChange(BaseModel):
 
 class StrategyChoice(BaseModel):
     id: str = Field(min_length=1, max_length=64)
+    horizon: str = Field(default="INTRADIA", max_length=16)
 
 
 class NewsModels(BaseModel):
@@ -117,9 +128,28 @@ class NewsDelete(BaseModel):
     revision: int = Field(ge=0)
 
 
+class IolAccess(BaseModel):
+    user: SecretStr = Field(min_length=1, max_length=200)
+    password: SecretStr = Field(min_length=1, max_length=200)
+
+
+class IolPause(BaseModel):
+    paused: StrictBool
+
+
+class Favorites(BaseModel):
+    active: StrictBool
+
+
+class Company(BaseModel):
+    symbol: str = Field(min_length=1, max_length=12)
+
+
 class SimulationStart(BaseModel):
     clock: str = Field(pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
     revision: int = Field(ge=0)
+    speed: Literal[1, 60, 300, 600, 1800] = 1  # decisiones 122 y 131
+    repeatCurve: bool = False  # decisión 126: volver a usar la curva de la rueda actual
 
 
 def create_app(db=None, verifier=verify):
@@ -273,12 +303,13 @@ def create_app(db=None, verifier=verify):
             )
             now = datetime.now(ZONE)
             run = active_run(c, account_id)
-            simulated = virtual_now(run, now) if run else None
+            simulated = reloj(c, run, now) if run else None
             schedule = agenda(c, run, simulated)
             mode = news.selected_mode(c, account_id)
             news_state = news.public_state(c, account_id, now)
             schedule[0] = news.news_step(c, account_id, now, view=news_state)
-            real_schedule = news.real_agenda(c, account_id, now, view=news_state)
+            real_schedule = jornada.agenda(c, account_id, now, news.news_step(c, account_id, now, view=news_state))
+            real = jornada.estado(c, account_id, now)
             ma_periods = settings.get(c, "tecnica.medias_moviles.periodos")
             trend = {k: settings.get(c, f"tecnica.tendencia.{k}") for k in ("ventana", "cantidad")}
             levels = {k: settings.get(c, f"tecnica.soporte_resistencia.{k}") for k in ("tolerancia_pct", "toques")}
@@ -286,7 +317,9 @@ def create_app(db=None, verifier=verify):
             if run:
                 stamps = c.scalars(
                     sa.select(sim_cuts.c.stamp)
-                    .where(sim_cuts.c.run_id == run["id"])
+                    # solo el último día: la simulación sigue día tras día (decisión 131)
+                    .where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp >= sa.select(
+                        sa.func.substr(sa.func.max(sim_cuts.c.stamp), 1, 10)).where(sim_cuts.c.run_id == run["id"]).scalar_subquery())
                     .order_by(sim_cuts.c.stamp.desc())
                 ).all()
             else:
@@ -314,12 +347,14 @@ def create_app(db=None, verifier=verify):
                 {k: v for k, v in row.items() if k != "account_id"} for row in recent
             ],
             inWindow=in_window(simulated) if simulated else False,
-            simulation={"runId": run["id"], "virtualEpoch": simulated.timestamp()}
+            simulation={"runId": run["id"], "virtualEpoch": simulated.timestamp(), "speed": run.get("speed") or 1,
+                        "curve": run.get("curve") or 0, "stopped": bool(run.get("paused_at"))}
             if run
             else None,
             agenda=schedule,
             realAgenda=real_schedule,
             realEpoch=now.timestamp(),
+            real=real,
             mode=mode,
             news=news_state,
             maPeriods=ma_periods,
@@ -405,6 +440,8 @@ def create_app(db=None, verifier=verify):
             raise HTTPException(404, "Parámetro inexistente") from None
         except ValueError as e:
             raise HTTPException(400, str(e)) from None
+        if body.key == empresas.MAXIMO:
+            empresas.cambio_el_maximo(db)
         with db.connect() as c:
             admin = news.is_admin(c, session[0])
             return {"items": settings.state(c, session[0], admin), "admin": admin}
@@ -419,11 +456,11 @@ def create_app(db=None, verifier=verify):
         body: StrategyChoice, session: Annotated[tuple[str, str], Depends(scoped_user)]
     ):
         try:
-            strategies.activate(db, session[0], body.id, news.is_admin)
+            strategies.activate(db, session[0], body.id, news.is_admin, body.horizon)
         except PermissionError:
             raise HTTPException(403) from None
         except ValueError:
-            raise HTTPException(400, "Estrategia inexistente") from None
+            raise HTTPException(400, "Estrategia o plazo no disponible") from None
         except FileExistsError:
             raise HTTPException(409, "Esa estrategia ya está vigente") from None
         with db.connect() as c:
@@ -508,6 +545,9 @@ def create_app(db=None, verifier=verify):
         account_id, _ = session
         with db.connect() as c:
             run = active_run(c, account_id)
+            real = jornada.rueda(c, account_id)
+            if real and runId == real["id"]:  # decisión 135: el corte de la jornada con precios de IOL
+                run = real
             if runId is not None and runId != (run["id"] if run else ""):
                 raise HTTPException(409)
             if run:
@@ -538,6 +578,128 @@ def create_app(db=None, verifier=verify):
             news.select_mode(c, session[0], body.mode)
         return {"mode": body.mode}
 
+    # --- IOL (decisión 135): cada cuenta conecta la suya, solo lectura ---
+    def iol_publico(account_id):
+        with db.connect() as c:
+            return cuentas.publico(c, account_id)
+
+    @app.get("/api/iol")
+    def iol_state(session: Annotated[tuple[str, str], Depends(scoped_user)]):
+        return iol_publico(session[0])
+
+    @app.post("/api/iol/connect")
+    def iol_connect(body: IolAccess, session: Annotated[tuple[str, str], Depends(scoped_user)]):
+        try:
+            cuentas.conectar(db, session[0], body.user.get_secret_value().strip(), body.password.get_secret_value(), datetime.now(ZONE))
+        except IolError as e:
+            raise HTTPException(400 if e.codigo == "CREDENCIALES" else 502, str(e)) from None
+        except (OSError, ValueError):
+            raise HTTPException(500, "No se pudo guardar la clave cifrada en esta PC.") from None
+        return iol_publico(session[0])
+
+    @app.post("/api/iol/disconnect")
+    def iol_disconnect(session: Annotated[tuple[str, str], Depends(scoped_user)]):
+        cuentas.desconectar(db, session[0])
+        return iol_publico(session[0])
+
+    @app.post("/api/iol/sync")
+    def iol_sync(session: Annotated[tuple[str, str], Depends(scoped_user)]):
+        """Vuelve a leer saldo, tenencias y operaciones. Si IOL falla, el motivo va en `detail` y se ve lo último conocido."""
+        cuentas.sincronizar(db, session[0], datetime.now(ZONE))
+        return iol_publico(session[0])
+
+    @app.post("/api/iol/pause")
+    def iol_pause(body: IolPause, session: Annotated[tuple[str, str], Depends(scoped_user)]):
+        try:
+            cuentas.pausar(db, session[0], body.paused)
+        except LookupError:
+            raise HTTPException(409, "Conectá primero tu cuenta de IOL.") from None
+        return iol_publico(session[0])
+
+    # empresas en seguimiento (decisión 142): una lista para toda la aplicación, la cambia el dueño
+    def empresas_publico(account_id):
+        with db.connect() as c:
+            return empresas.publico(c, account_id, news.is_admin(c, account_id), settings.values(c, account_id))
+
+    def solo_dueno(account_id):
+        with db.connect() as c:
+            if not news.is_admin(c, account_id):
+                raise HTTPException(403, "Solo el dueño de la aplicación puede cambiar las empresas.")
+            return cuentas.fila(c, account_id)
+
+    @app.get("/api/companies")
+    def companies(session: Annotated[tuple[str, str], Depends(scoped_user)]):
+        return empresas_publico(session[0])
+
+    @app.post("/api/companies/add")
+    def add_company(body: Company, session: Annotated[tuple[str, str], Depends(scoped_user)]):
+        row = solo_dueno(session[0])
+        if not row or not row["secret"]:
+            raise HTTPException(409, "Conectá primero tu cuenta de IOL: Broker comprueba ahí el símbolo.")
+        try:
+            empresas.agregar(db, session[0], body.symbol, cuentas.cliente(row), datetime.now(ZONE))
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+        except IolError as e:
+            raise HTTPException(502, str(e)) from None
+        return empresas_publico(session[0])
+
+    @app.post("/api/companies/archive")
+    def archive_company(body: Company, session: Annotated[tuple[str, str], Depends(scoped_user)]):
+        solo_dueno(session[0])
+        try:
+            empresas.archivar(db, session[0], body.symbol)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+        return empresas_publico(session[0])
+
+    @app.post("/api/companies/favorites")
+    def follow_favorites(body: Favorites, session: Annotated[tuple[str, str], Depends(scoped_user)]):
+        """Opción de seguir los favoritos de IOL del dueño (decisión 146)."""
+        row = solo_dueno(session[0])
+        if not row or not row["secret"]:
+            raise HTTPException(409, "Conectá primero tu cuenta de IOL.")
+        empresas.usar_favoritos(db, session[0], body.active)
+        if body.active:
+            try:
+                empresas.traer_favoritos(db, session[0], cuentas.cliente(row), datetime.now(ZONE))
+            except IolError as e:
+                raise HTTPException(502, str(e)) from None
+        return empresas_publico(session[0])
+
+    @app.get("/api/iol/review")
+    def iol_review(session: Annotated[tuple[str, str], Depends(scoped_user)]):
+        with db.connect() as c:
+            run = jornada.rueda(c, session[0])
+            dia = jornada.ultimo_dia(c, run)
+            return {"day": dia, "live": repaso.en_vivo(c, run, dia) if dia else None, "comparison": repaso.leer(c, dia) if dia else None}
+
+    @app.get("/api/iol/strategies")
+    def iol_strategies(session: Annotated[tuple[str, str], Depends(scoped_user)]):
+        with db.connect() as c:
+            run = jornada.rueda(c, session[0])
+            dia = jornada.ultimo_dia(c, run)
+            return comparadas.resumen(c, run, dia, strategies.label(strategies.active(c))[0]) if dia else []
+
+    @app.get("/api/iol/strategy")
+    def iol_strategy(id: str, session: Annotated[tuple[str, str], Depends(scoped_user)]):
+        """La jornada según otra estrategia, solo para mirarla (decisión 144)."""
+        if id not in cuentas.elegibles():
+            raise HTTPException(404, "Esa estrategia no está disponible.")
+        with db.connect() as c:
+            dia = jornada.ultimo_dia(c, jornada.rueda(c, session[0]))
+            return comparadas.leer(c, id, dia or "-")
+
+    @app.get("/api/iol/export")
+    def iol_export(session: Annotated[tuple[str, str], Depends(scoped_user)]):
+        with db.connect() as c:
+            run = jornada.rueda(c, session[0])
+            dia = jornada.ultimo_dia(c, run)
+            datos = repaso.archivo(c, session[0], run, dia) if dia else None
+        if not datos:
+            raise HTTPException(404, "Todavía no hay una jornada para descargar.")
+        return JSONResponse(datos, headers={"Content-Disposition": f'attachment; filename="broker-jornada-{dia}.json"'})
+
     @app.post("/api/simulation/start")
     def start_simulation(
         body: SimulationStart, session: Annotated[tuple[str, str], Depends(scoped_user)]
@@ -550,7 +712,11 @@ def create_app(db=None, verifier=verify):
                 raise HTTPException(409)
             # decisión 76: cambiar la hora no exige pausar; la nueva rueda conserva la pausa o la marcha
             # decisión 79: no consulta a Ollama; el primer corte lo arma el motor
-            run = start(c, account_id, hour, real)
+            # decisión 126: cada simulación nueva trae otra curva, salvo que se pida repetir la actual
+            actual = active_run(c, account_id)
+            curva = (actual.get("curve") or 0) if actual else 0
+            run = start(c, account_id, hour, real, speed=body.speed, paused=bool(row["paused"]),
+                        curve=curva if body.repeatCurve and actual else curva_nueva(curva))
             news.select_mode(c, account_id, "simulation")
             c.execute(
                 state.update()
@@ -576,6 +742,10 @@ def create_app(db=None, verifier=verify):
                 # I-040: la simulación no se reanuda sin confirmar el faltante de noticias.
                 raise HTTPException(409, detail="news-startup")
             if body.paused != row["paused"]:
+                run = active_run(c, account_id)
+                if run and (body.paused or run.get("paused_at")):  # decisión 131: en pausa el reloj simulado también se detiene
+                    real = datetime.now(ZONE)
+                    fijar_reloj(c, run, real, reloj(c, run, real), detenido=body.paused)
                 c.execute(
                     state.update()
                     .where(state.c.account_id == account_id)

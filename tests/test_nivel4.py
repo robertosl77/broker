@@ -102,10 +102,10 @@ def test_resultado_neto_de_una_venta(db, acc):
         precios, vol = [1000, 1000, 1200], [10, 10, 10]
         base = {"symbol": "AAA", "kind": "INMEDIATA", "limit_price": None, "qty": 2, "decision_id": None, "precio_referencia": 1000}
         sim.enviar(c, acc, "r", {**base, "side": "COMPRA", "lot_id": None, "stamp": "2026-12-18 10:30"}, config)
-        sim.procesar(c, acc, "r", "2026-12-18 10:35", {"AAA": (precios, vol)}, config)
+        sim.procesar(c, acc, "r", "2026-12-18 10:35", {"AAA": {"prices": precios, "volume": vol}}, config)
         lote = sim.resumen(c, "r", config)["lotes"][0]["id"]
         sim.enviar(c, acc, "r", {**base, "side": "VENTA", "lot_id": lote, "stamp": "2026-12-18 10:35"}, config)
-        sim.procesar(c, acc, "r", "2026-12-18 10:40", {"AAA": (precios, vol)}, config)
+        sim.procesar(c, acc, "r", "2026-12-18 10:40", {"AAA": {"prices": precios, "volume": vol}}, config)
         snap = {"assets": [{"symbol": "AAA", "prices": precios, "lots": []}]}
         v = panel_simulado.vista(c, "r", config, snap, [])
         # decisión 104: un corte guardado sin ejecuciones las recupera, solo hasta ese corte
@@ -143,7 +143,7 @@ def test_tras_la_apertura_se_espera_historia_antes_de_decidir(db, acc):
         config = settings.values(c, acc)
     assert not decide("2026-12-18 10:30", config)
     assert decide("2026-12-18 10:40", config)
-    assert not decide("2026-12-18 16:30", config)
+    assert not decide("2026-12-18 18:00", config)
 
 
 def test_la_decision_del_corte_lleva_el_valor_estimado_del_nivel_2():

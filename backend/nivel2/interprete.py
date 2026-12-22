@@ -1,45 +1,8 @@
-"""Intérpretes del nivel 2. Reciben los resultados válidos del nivel 1 y devuelven la proyección.
+"""Intérpretes del nivel 2 (Ollama, Gemini y mecánico). Reciben los resultados válidos del nivel 1 y devuelven la proyección."""
 
-`prueba` reemplaza a Ollama mientras no esté conectado (decisión 59): mismo formato de entrada y salida.
-Es determinístico y NO estima objetivos ni horarios: solo traduce lo que dicen las medias móviles.
-"""
-
-NOMBRE_PRUEBA, VERSION_PRUEBA = "prueba", "1"
-
-
-def prueba(entrada):
-    """entrada: {intencion, horizonte, corte, instrumento, ultimo, tecnicas: [resultados válidos]}"""
-    medias = next((t for t in entrada["tecnicas"] if t["tecnica"] == "medias_moviles"), None)
-    ultimo = entrada["ultimo"]["precio"] if entrada.get("ultimo") else None
-    if medias is None or ultimo is None:
-        return {"estado": "INDETERMINADO", "motivo": "No hay resultados válidos que interpretar.",
-                "intencion": entrada["intencion"], "horizonte": entrada["horizonte"], "escenarios": []}
-    relaciones = [p["relacion"] for p in medias["resultado"]["posicion"]]
-    direccion = ("ALCISTA" if all(r == "ARRIBA" for r in relaciones)
-                 else "BAJISTA" if all(r == "ABAJO" for r in relaciones) else "NEUTRA")
-    periodos = ", ".join(str(m["periodo"]) for m in medias["resultado"]["medias"])
-    return {
-        "estado": "PARCIAL",
-        "motivo": "Intérprete de prueba: no estima objetivo de precio ni momento.",
-        "intencion": entrada["intencion"],
-        "horizonte": entrada["horizonte"],
-        "escenarios": [{
-            "id": "principal", "principal": True, "direccion": direccion,
-            "recorrido_temporal": [{"hora": entrada["corte"], "precio": ultimo, "tipo": "CORTE"}],
-            "objetivo_precio": None, "momento_objetivo": None,
-            "incertidumbre": "No evaluada por el intérprete de prueba.",
-            "fundamentos": [f"Medias móviles ({periodos}): el último valor está {', '.join(r.lower() for r in relaciones)}."],
-            "invalidacion": [],
-            "referencias_evidencia": [{"tecnica": "medias_moviles", "marco": medias["marco"], "corte": medias["corte"]}],
-        }],
-    }
-
-
-INTERPRETES = {NOMBRE_PRUEBA: (prueba, VERSION_PRUEBA)}
-
-
+INTERPRETES = {}
 # ---------------------------------------------------------------------------------------------------------
-# Ollama (decisión 75, #55). Recibe lo mismo que el de prueba más la curva intradiaria reciente, las reglas de
+# Ollama (decisión 75, #55). Recibe las técnicas, la curva intradiaria reciente, las reglas de
 # la estrategia y los parámetros. Devuelve el mismo contrato; el validador de Python lo revisa después.
 
 NOMBRE_OLLAMA, VERSION_OLLAMA = "ollama", "1"
@@ -67,7 +30,7 @@ ESQUEMA = {
 
 SISTEMA = """Sos el proyector (nivel 2) de Broker, un sistema de análisis intradiario de acciones argentinas.
 Interpretás resultados de técnicas ya calculadas por Python y la curva intradiaria reciente, y proyectás el
-recorrido probable del precio hasta el cierre de la rueda (16:30, hora de Buenos Aires).
+recorrido probable del precio hasta el cierre de la rueda (18:00, hora de Buenos Aires).
 Reglas obligatorias:
 - Todos los precios están en PESOS, con hasta dos decimales (por ejemplo 1220.5). Respondé en la misma unidad
   y con la misma cantidad de cifras que el último precio: si el último es 36214.54, un objetivo cercano es 36300.
@@ -78,7 +41,7 @@ Reglas obligatorias:
   el último precio. No combines extremos de escenarios distintos.
 - Exactamente un escenario con principal=true. Agregá alternativas solo si están sustentadas.
 - recorrido_temporal: puntos en orden cronológico; el primero es el corte con el último precio (tipo "CORTE").
-  Las horas en formato ISO con zona -03:00, del mismo día y no después de las 16:30.
+  Las horas en formato ISO con zona -03:00, del mismo día y no después de las 18:00.
 - No inventes indicadores, datos, horarios ni probabilidades. Si no hay un objetivo defendible, objetivo_precio
   null y estado PARCIAL; si la evidencia no alcanza para proyectar, estado INDETERMINADO sin escenarios.
 - fundamentos: citá las técnicas o barras que usaste. invalidacion: qué precio o hecho invalida el escenario.
@@ -116,7 +79,7 @@ def _barras_recientes(datos, cantidad=36):
 
 
 def ollama(entrada, *, chat=None):
-    """Igual contrato que `prueba`. `entrada` trae además config, datos (para la curva) y reglas."""
+    """`entrada` trae las técnicas válidas, config, datos (para la curva) y reglas."""
     from .. import ollama_cliente
     chat = chat or ollama_cliente.chat
     ultimo = (entrada.get("ultimo") or {}).get("precio")
@@ -171,3 +134,9 @@ def gemini(entrada):
 
 
 INTERPRETES[NOMBRE_GEMINI] = (gemini, VERSION_GEMINI)
+
+
+# Python (decisión 120): interpreta las técnicas sin IA, con las reglas de la estrategia vigente.
+from . import python as _python
+
+INTERPRETES[_python.NOMBRE] = (_python.interpretar, _python.VERSION)

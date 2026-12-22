@@ -38,16 +38,16 @@ DEFINITIONS = [
      "Cada cuánto se buscan noticias nuevas, una vez terminado el histórico y dentro del horario configurado (todos los días; entre 5 y 1440)."),
     ("noticias.hora_inicio_incremental", "Desde", "hora ART", "time", "09:30",
      "Inicio diario de la actualización incremental según el reloj simulado o real seleccionado, incluidos fines de semana y feriados. Si ambas horas son iguales, funciona las 24 horas."),
-    ("noticias.hora_fin_incremental", "Hasta", "hora ART", "time", "16:30",
+    ("noticias.hora_fin_incremental", "Hasta", "hora ART", "time", "18:00",
      "Fin diario de la actualización incremental según el reloj seleccionado (no inicia consultas nuevas a partir de esta hora). Si es anterior al inicio, el rango atraviesa la medianoche."),
     ("noticias.si_faltan", "Si faltan noticias del día anterior", "preguntar / esperar / operar", "choice:preguntar|esperar|operar", "preguntar",
      "«preguntar»: Broker no opera y te pide confirmar cada jornada (I-040). «esperar»: no opera hasta que termine la carga, sin preguntar. «operar»: opera con las noticias disponibles, sin preguntar."),
     ("noticias.elementos_por_empresa", "Noticias por empresa en cada análisis", "elementos del grafo", "range:5:60", 25,
      "ESTIMADO (decisión 100). Cuántos elementos del grafo de noticias (hechos, sectores y entidades relacionadas) recibe la IA por empresa y corte: primero lo más cercano a la empresa. No borra conocimiento: el resto se informa como omitido. Más elementos, consultas más largas."),
     # Ollama (decisión 75, #55): dirección y modelo configurables para pasar de la PC a la VM sin tocar código
-    ("nivel2.interprete", "Intérprete del nivel 2", "prueba / ollama / gemini", "choice:prueba|ollama|gemini", "prueba",
-     "Motor que proyecta el precio. «gemini»: la conexión de IA de abajo (la misma de las noticias); «ollama»: modelo local; «prueba»: sin IA (no estima objetivos). Si el motor falla, el corte se interrumpe (I-040)."),
-    ("nivel3.proponente", "Quién propone en el nivel 3", "prueba / ollama / gemini", "choice:prueba|ollama|gemini", "prueba",
+    ("nivel2.interprete", "Intérprete del nivel 2", "mecánico / ollama / gemini", "choice:mecanico|ollama|gemini", "mecanico",
+     "Motor que proyecta el precio. «gemini»: la conexión de IA de abajo (la misma de las noticias); «ollama»: modelo local; «mecánico»: Python con las reglas de la estrategia, sin IA y al instante (decisión 120). Si el motor falla, el corte se interrumpe (I-040)."),
+    ("nivel3.proponente", "Quién propone en el nivel 3", "mecánico / ollama / gemini", "choice:mecanico|ollama|gemini", "mecanico",
      "Motor que propone comprar, vender o esperar. Mismas opciones que el nivel 2; Python siempre controla y puede vetar. Si el motor falla, el corte se interrumpe (I-040)."),
     ("ollama.url", "Dirección de Ollama", "URL", "url", "http://127.0.0.1:11434",
      "En la misma PC que Broker es http://127.0.0.1:11434. En la VM o en otro equipo, su dirección."),
@@ -57,8 +57,10 @@ DEFINITIONS = [
      "ESTIMADO. Pasado ese tiempo la consulta se da por fallida (incidencia crítica). Ajustar al medir en la PC."),
     ("ollama.contexto", "Contexto de Ollama", "tokens", "int", 8192,
      "ESTIMADO. Cuánto texto entra en cada consulta (técnicas, curva y reglas). Más contexto usa más memoria de video."),
+    ("iol.empresas_maximo", "Máximo de empresas en seguimiento", "empresas", "range:1:50", 20,
+     "Broker consulta a IOL una vez por minuto por cada empresa. Con muchas, IOL puede pedir esperar y faltar precios. Si lo bajás, no se archiva ninguna: no se agregan más hasta que haya lugar."),
     # decisión 116: lo que cada usuario ocultó del gráfico de la empresa; de entrada se ve todo. No va en la pantalla.
-    ("grafico.ocultos", "Elementos ocultos del gráfico", "lista", "strlist:tendencia|niveles|patrones|medias|operaciones|ejecuciones|volumen", [],
+    ("grafico.ocultos", "Elementos ocultos del gráfico", "lista", "strlist:tendencia|niveles|patrones|medias|operaciones|ejecuciones|volumen|proyeccion", [],
      "Lo que el usuario apagó en la leyenda del gráfico; se recuerda entre sesiones."),
     # Técnicas del nivel 1 (decisión 113): valores iniciales de la estrategia de Murphy; el dueño los ajusta
     ("tecnica.medias_moviles.periodos", "Períodos", "días", "intlist:1:250", [20, 50],
@@ -87,6 +89,36 @@ DEFINITIONS = [
      "El volumen del último día cerrado se compara con el promedio de estos días anteriores."),
     ("tecnica.confirmacion_volumen.barras", "Comparar en el día con", "barras de 5 min", "range:1:200", 20,
      "ESTIMADO. En el gráfico intradiario, el volumen de la última barra se compara con el promedio de estas barras anteriores (20 barras son 100 minutos)."),
+    # Técnicas de Aziz (decisión 127). VWAP y cierre anterior no llevan parámetros
+    ("tecnica.soporte_resistencia_dia.tolerancia_pct", "Zona", "% del precio", "float", 0.4,
+     "ESTIMADO. Cuánto mide la zona alrededor de un soporte o resistencia (Aziz usa 7 centavos en una acción de 20 dólares). Broker vende o descarta la compra si el precio cierra por debajo de esa zona."),
+    ("tecnica.soporte_resistencia_dia.toques", "Toques mínimos", "veces", "range:2:10", 2,
+     "Cuántas veces tuvo que frenar el precio en el día en un nivel para tomarlo como soporte o resistencia."),
+    ("tecnica.medias_intradia.exponenciales", "Medias exponenciales", "barras", "intlist:1:250", [9, 20],
+     "Períodos separados por coma. La primera es la rápida: Broker la usa como soporte cuando la acción viene subiendo."),
+    ("tecnica.medias_intradia.simples", "Medias simples", "barras", "intlist:1:250", [50, 200],
+     "Períodos separados por coma. Aparecen cuando hay barras suficientes."),
+    ("tecnica.rango_apertura.minutos", "Minutos de apertura", "minutos", "range:5:60", 15,
+     "Cuánto dura el rango inicial de la rueda. Aziz usa 5, 15 o 30 y prefiere 15 o 30."),
+    ("tecnica.rango_apertura.atr_dias", "Movimiento diario habitual", "días", "range:2:60", 14,
+     "ESTIMADO. Días que se promedian para saber cuánto se mueve la acción en un día común. El rango de apertura tiene que ser menor."),
+    ("tecnica.patron_abcd.barras_sosten", "Barras que tiene que aguantar", "barras de 5 min", "range:1:12", 2,
+     "ESTIMADO. Cuántas barras seguidas sin un mínimo nuevo hacen falta para dar por bueno el piso del retroceso."),
+    ("tecnica.accion_en_juego.brecha_pct", "Salto de apertura", "%", "float", 2.0,
+     "Cuánto tiene que abrir por encima o por debajo del cierre anterior."),
+    ("tecnica.accion_en_juego.volumen_relativo", "Volumen contra lo habitual", "veces", "float", 1.0,
+     "Lo operado en el día tiene que superar esta cantidad de veces lo habitual a esa hora."),
+    ("tecnica.accion_en_juego.dias", "Comparar con", "días", "range:1:250", 20,
+     "ESTIMADO. Días que se promedian para conocer el volumen habitual."),
+    # Técnicas de Connors (decisión 130, borrador)
+    ("tecnica.caida_dia.dias", "Mínimo de los últimos", "días", "range:2:60", 10,
+     "El día anterior tiene que haber cerrado en el precio más bajo de estos días."),
+    ("tecnica.caida_dia.caida_pct", "Caída en el día", "%", "float", 5.0,
+     "Cuánto más tiene que caer hoy, contra el cierre anterior, para comprar. Connors midió 5, 7 y 10. Con menos, Broker compra más seguido."),
+    ("tecnica.media_tendencia.periodos", "Promedio largo", "días", "intlist:1:250", [200],
+     "Solo se compran acciones que cerraron por encima de este promedio."),
+    ("tecnica.media_salida.dias", "Promedio corto", "días", "range:2:60", 5,
+     "Se vende cuando la acción cierra por encima de este promedio."),
 ]
 BY_KEY = {d[0]: d for d in DEFINITIONS}
 # decisión 78: lo que cada usuario decide para su operación. El resto es del sistema: solo el dueño
@@ -154,7 +186,12 @@ def values(c, account_id=None):
     if account_id:
         saved.update({r.key: r.value for r in c.execute(sa.select(account_settings.c.key, account_settings.c.value).where(
             account_settings.c.account_id == account_id, account_settings.c.key.in_(USUARIO)))})
-    return {key: saved[key] if key in saved else default for key, _, _, _, default, _ in DEFINITIONS}
+    # una opción guardada que ya no existe (el motor «prueba», decisión 139) vuelve al valor de Broker
+    return {key: saved[key] if key in saved and not _retirada(kind, saved[key]) else default for key, _, _, kind, default, _ in DEFINITIONS}
+
+
+def _retirada(kind, value):
+    return kind.startswith("choice:") and value not in kind[7:].split("|")
 
 
 def get(c, key, account_id=None):

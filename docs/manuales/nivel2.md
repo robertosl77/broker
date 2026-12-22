@@ -1,6 +1,6 @@
 # Nivel 2 · Proyector de precios
 
-Estado: primera versión con intérprete de prueba (decisiones 63 y 64, issue #52). Todavía no usa Ollama.
+Motores: mecánico, Ollama o Gemini. El de prueba se retiró (decisión 139).
 
 ## Qué hace
 Para un instrumento, una intención (COMPRA o VENTA) y un corte: pide las técnicas de la estrategia vigente al nivel 1, interpreta los resultados válidos y devuelve un JSON con el escenario principal y, si hubiera, alternativas sustentadas. Es una caja negra: lo que entra y lo que sale queda en el log central (nivel «2»).
@@ -18,7 +18,7 @@ Para un instrumento, una intención (COMPRA o VENTA) y un corte: pide las técni
 1. No se inventan alternativas, horarios, probabilidades ni extremos; lo no sustentado va nulo.
 2. Evidencia insuficiente: INDETERMINADO. No es una incidencia del nivel 2; la causa queda como incidencia del nivel 1.
 3. Intérprete caído o salida inválida: ERROR + incidencia CRITICA. Se interrumpe el corte (nivel 4, I-040).
-4. El intérprete de prueba solo traduce la posición respecto de las medias móviles; no estima objetivos.
+4. Cada motor proyecta con las técnicas y las reglas de la estrategia vigente.
 
 ## Cómo probar
 1. Ejecutar `python3 -m pytest -q tests/test_nivel2.py tests/test_cycle.py`.
@@ -40,10 +40,22 @@ Qué recibe el modelo: técnicas válidas del nivel 1, las últimas 36 barras de
 1. Verificar que el dueño tenga una conexión de Gemini activa en Parámetros › Sistema › Inteligencia artificial. Con varias claves, si una se queda sin cuota la misma consulta sigue con la siguiente (decisión 107); el corte se interrumpe solo si ninguna responde.
 2. En **Parámetros › Inteligencia artificial**, poner **Intérprete del nivel 2** = `gemini` (y, si se quiere, **Quién propone en el nivel 3** = `gemini`).
 3. Iniciar una rueda simulada. Las mismas instrucciones, esquema y validaciones que con Ollama; en la prueba del 20/12 cada consulta tardó unos 2,5 s (Ollama, unos 29 s en la PC).
-4. Si la cuota se agota (429), la clave es rechazada o no hay internet, el corte se interrumpe con una incidencia crítica. Para volver atrás, elegir `ollama` o `prueba`.
+4. Si la cuota se agota (429), la clave es rechazada o no hay internet, el corte se interrumpe con una incidencia crítica. Para volver atrás, elegir `ollama` o `mecanico`.
 
 ## Noticias (decisión 100)
 
 Con `ollama` o `gemini`, la consulta incluye el campo `noticias`: el subgrafo de la empresa al corte, armado por Python sin consultar a ninguna IA (ver [noticias](noticias.md#consulta-para-los-niveles-2-y-3)). Las instrucciones piden tratarlas como evidencia, distinguir hechos de rumores y estimaciones, no convertir un impacto indirecto en causa confirmada y citar por id la noticia que influya. La versión del grafo, su huella y la cobertura quedan en el registro del nivel 2 y en la decisión.
 
 Cómo probar: con el grafo cargado y el intérprete en Gemini u Ollama, iniciar una simulación, esperar el primer corte con decisiones y tocar su línea en el gráfico de una empresa. Debe aparecer «Noticias consideradas: N hechos» (o «Sin noticias de la empresa en el grafo»).
+
+## Con Python, sin IA (decisión 120)
+Elegir **Intérprete del nivel 2** = `mecánico` (motor Python). Lee las siete técnicas de Murphy, calcula dirección, objetivo, horario y recorrido sin consultar a nadie y en milisegundos. Detalle, reglas y medición: [Intérprete Python](interprete_python.md).
+
+## Seguimiento de la proyección de la hora siguiente (decisión 121)
+En cada corte Broker guarda lo que el nivel 2 previó para la hora siguiente de cada empresa y lo compara con lo que hizo el precio.
+1. Iniciar una simulación con cualquier motor y esperar dos o tres cortes.
+2. En el gráfico de la empresa, la línea punteada azul «Proyección HH:MM» sale del último corte y llega una hora más adelante. Al pasar el mouse se ven el resultado y los motivos.
+3. Tocar un corte anterior: la línea pasa a ser la de ese corte, encima de lo que pasó de verdad. Al pie del recuadro del corte, «Proyección de la hora siguiente» muestra el error medio y si acertó la dirección; al desplegarlo, los motivos.
+4. En la cabecera del gráfico, «Proyecciones: N · error medio · dirección» resume las horas ya cumplidas de la empresa.
+5. El botón «Proyección», debajo del gráfico, la oculta o la muestra (se recuerda por usuario).
+Pruebas: `python -m pytest -q tests/test_seguimiento.py`.

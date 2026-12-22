@@ -46,9 +46,23 @@ backend/simulation_inputs.py   traduce el escenario simulado al formato de entra
 | tendencia | 1D, 1W, 1M (y 5min para el gráfico) | `ventana`, `cantidad` | `tendencia` (ALCISTA, BAJISTA, LATERAL), `maximos_sentido` y `minimos_sentido` (SUBEN, BAJAN, MIXTOS), `maximos` y `minimos` usados, `soporte` y `resistencia` (valor de cada línea en la última barra), `linea_tendencia`, `ultimo_cierre`, `hasta` |
 | soporte_resistencia | 1D, 5min | `ventana` (de la técnica de tendencia), `tolerancia_pct`, `toques` | `niveles` (valor, toques, último toque), `soporte` y `resistencia` más cercanos al último precio con `distancia_pct`, `ultimo`, `hasta` |
 | patrones_precio | 1D, 5min | `ventana` (de Tendencia) y `tolerancia_pct` (de Soportes y resistencias) | `patrones` (tipo, dirección, estado FORMANDO o CONFIRMADO, puntos, ruptura, `cuello`, `altura`, `objetivo`, `objetivo_alcanzado`) y `activo` (el más reciente) |
+| vwap | 5min | – | `valor` (precio medio del día según el volumen), `posicion` |
+| medias_intradia | 5min | `exponenciales`, `simples` (listas) | `medias` con barras suficientes, `faltan`, `tendencia` |
+| cierre_anterior | 1D | – | `valor`, `color` (ROJO o VERDE) |
+| rango_apertura | 5min | `minutos`, `atr_dias` | `maximo`, `minimo`, `rango_valido`, `atr`, `ruptura`, `reciente` |
+| patron_abcd | 5min | `barras_sosten` | `estado` (SIN_PATRON, FORMANDOSE, SOSTENIDO), puntos `a`, `b`, `c` |
+| accion_en_juego | 5min | `brecha_pct`, `volumen_relativo`, `dias` | `brecha_apertura_pct`, `volumen_relativo`, `en_juego` (con Aziz es obligatorio para comprar, decisión 129) |
+| caida_dia | 1D | `dias`, `caida_pct` | `cierre_anterior`, `en_minimo`, `limite`, `alcanzada` (Connors, decisión 130) |
+| media_salida | 1D | `dias` | `nivel`, `valor`, `posicion`; el precio de ahora cuenta como cierre de hoy (Connors, decisión 130) |
+
+Las seis anteriores a esas dos son de la estrategia de Aziz (decisión 127). Como la curva trae un solo precio por barra, el VWAP usa ese precio; con máximo y mínimo usa el precio típico.
 
 ### Tendencia (Murphy, M:4)
 Un cierre es máximo si supera a los `ventana` cierres anteriores y ninguno de los `ventana` siguientes lo supera (mínimo, al revés). Solo cuenta si ya tiene esas barras posteriores, así que la técnica reacciona con retraso: una suba fuerte sin retrocesos no cambia la tendencia hasta que se confirma un máximo o un mínimo nuevo. Se comparan los últimos `cantidad`: alcista si máximos y mínimos suben, bajista si bajan, lateral en otro caso. La línea de tendencia une los mínimos en una alcista y los máximos en una bajista, prolongada hasta la última barra. Semanal y mensual agrupan los días cerrados (cierre del último día de cada semana o mes); con un año de datos el mensual casi nunca alcanza y se omite. El gráfico de la empresa dibuja la línea con esta misma regla sobre lo que se ve (intradiario o anual) y marca los puntos usados; en lateral dibuja los dos bordes. Con Murphy, ventana 5 y cantidad 2 (aprobados por el titular, ajustables).
+
+`rota` avisa que el último cierre perdió el último mínimo de una alcista (o superó el último máximo de una bajista), o cruzó su línea si tiene al menos tres toques, por más de la tolerancia de soportes y resistencias (decisión 134).
+
+El RSI informa `divergencia` (BAJISTA o ALCISTA) comparando sus valores en los dos últimos máximos o mínimos del precio.
 
 ### Soportes y resistencias (Murphy, M:4)
 Toma los máximos y mínimos confirmados con la misma regla y la misma `ventana` que la tendencia (la tarjeta lo aclara: «La ventana de máximos y mínimos se toma de la técnica Tendencia»). Los que quedan a menos de `tolerancia_pct` entre sí forman un nivel; cuenta si tiene al menos `toques` puntos. Máximos y mínimos se mezclan: un soporte roto pasa a ser resistencia. Informa el soporte más cercano por debajo del último precio y la resistencia más cercana por encima; si no hay niveles, la técnica es válida y lo dice (nulos). El gráfico dibuja esos dos niveles como líneas horizontales punteadas (soporte celeste, resistencia magenta, decisión 116) con el botón «═ Soporte y resistencia». Técnicas que comparten parámetros los declaran en `COMPARTIDOS` del módulo. Con Murphy: tolerancia 1 % y 2 toques (aprobados por el titular, ajustables).

@@ -351,3 +351,57 @@ def test_patron_anulado_si_el_precio_supera_su_extremo_y_omisiones():
     salida = ejecutor.ejecutar_estrategia(estrategia, CORTE, INSTRUMENTO, datos(cierres), config)
     r = next(x for x in salida if x["tecnica"] == "patrones_precio" and x["marco"] == "1D")
     assert r["parametros"] == {"ventana": 2, "tolerancia_pct": 1.0}
+
+
+# --- decisión 134: tendencia rota, objetivo fijo desde la ruptura y divergencias
+
+TENDENCIA = {"ventana": 2, "cantidad": 2, "tolerancia_pct": 1}
+
+
+def rota(*tramos, inicio=1000):
+    return pedir(TENDENCIA, datos(zigzag(*tramos, inicio=inicio)), tecnica="tendencia")["resultado"]
+
+
+def test_una_tendencia_se_rompe_al_perder_el_ultimo_minimo():
+    subida = ((4, 20), (3, -10), (4, 20), (3, -10), (4, 20))  # mínimos 1050 y 1100, termina en 1180
+    r = rota(*subida)
+    assert r["tendencia"] == "ALCISTA" and not r["rota"]
+    r = rota(*subida, (2, -45))  # 1090: menos de 1 % debajo de 1100
+    assert r["tendencia"] == "ALCISTA" and not r["rota"]
+    r = rota(*subida, (2, -50))  # 1080: los máximos y mínimos todavía no lo muestran
+    assert r["tendencia"] == "ALCISTA" and r["rota"]
+    bajada = [(n, -s) for n, s in subida]
+    assert rota(*bajada, (2, 50), inicio=2000)["rota"] and not rota(*bajada, inicio=2000)["rota"]
+
+
+def test_la_linea_solo_rompe_la_tendencia_si_tiene_tres_toques():
+    ciclo = ((4, 30), (4, -20))  # cada ciclo sube 40: los mínimos quedan en línea
+    dos, tres = ciclo * 2 + ((4, 30), (2, -57)), ciclo * 3 + ((4, 30), (2, -57))
+    for tramos, esperado in ((dos, False), (tres, True)):
+        r = rota(*tramos)
+        assert r["tendencia"] == "ALCISTA" and r["rota"] is esperado
+        assert r["ultimo_cierre"]["valor"] >= r["minimos"][-1]["c"] * .99  # no perdió el último mínimo
+        assert r["ultimo_cierre"]["valor"] < r["soporte"]["valor"] * .99
+
+
+def test_el_objetivo_del_patron_queda_fijo_desde_la_ruptura():
+    base = ((4, 20), (4, -10), (4, 20), (4, -15), (4, 7), (5, -20))  # cuello inclinado
+    objetivos = {pedir(PATRON, datos(zigzag(*base, *([(n, -1)] if n else []))), tecnica="patrones_precio")["resultado"]["activo"]["objetivo"]["valor"]
+                 for n in (0, 1, 2)}
+    cuellos = {pedir(PATRON, datos(zigzag(*base, *([(n, -1)] if n else []))), tecnica="patrones_precio")["resultado"]["activo"]["cuello"]["valor"]
+               for n in (0, 1, 2)}
+    assert len(objetivos) == 1 and len(cuellos) == 3
+
+
+def test_divergencia_del_rsi():
+    from backend.nivel1.tecnicas.rsi import divergencia
+    cierres = [100, 101, 110, 104, 103, 105, 112, 108, 107]  # máximos 110 y 112; un solo mínimo confirmado
+    def con(a, b):
+        valores = [50] * 9
+        valores[2], valores[6] = a, b
+        return divergencia(cierres, valores, 2, 30, 70)
+    assert con(75, 65) == "BAJISTA"
+    assert con(75, 80) is None and con(65, 60) is None  # se confirman, o no venía de sobrecompra
+    espejo, valores = [200 - c for c in cierres], [50, 50, 25, 50, 50, 50, 35, 50, 50]
+    assert divergencia(espejo, valores, 2, 30, 70) == "ALCISTA"
+    assert divergencia(cierres, valores, None, 30, 70) is None

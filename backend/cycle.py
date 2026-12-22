@@ -1,6 +1,7 @@
 """Ciclo de un corte (nivel 4 del recorrido de punta a punta, decisión 59).
 
-Orden de cada corte: 1) el intermediario ejecuta lo que el mercado permitió desde el corte anterior; 2) ventas
+Orden de cada corte: 1) el intermediario ejecuta lo que el mercado permitió desde el corte anterior (y,
+si la estrategia corta pérdidas, se mira el stop en la barra de 5 minutos que quedó entre los dos cortes, decisión 134); 2) ventas
 primero y compras después: por cada instrumento e intención el nivel 3 decide (pide la proyección al nivel 2 y
 este las técnicas al nivel 1) y, si corresponde, envía una orden; 3) al cierre lo pendiente vence. Todo queda en
 el log central. Si una dependencia crítica falla (nivel 2 o proponente) el corte se interrumpe (I-040)."""
@@ -8,12 +9,15 @@ el log central. Si una dependencia crítica falla (nivel 2 o proponente) el cort
 from . import central_log as log
 from . import settings
 from .intermediario import simulado
+from .nivel3 import salidas
 from .nivel3.decisor import decidir
 from .simulation_inputs import (
+    APERTURA,
     CIERRE,
     ZONA,
     datos_nivel1,
     decide,
+    indice_barra,
     mercado_abierto,
     minutos,
 )
@@ -32,6 +36,8 @@ def pasos_del_corte(assets, carteras):
     pasos = []
     for lado, intencion in (("VENTA", "VENTA"), ("COMPRA", "COMPRA")):
         for a in assets:
+            if a.get("stale"):
+                continue  # decisión 135: IOL no dio su precio en este corte; no se decide con uno viejo
             cartera = carteras[a["symbol"]]
             pendientes = [o for o in cartera.get("ordenes_pendientes") or [] if o["lado"] == lado]
             pasos += [(intencion, a, o) for o in pendientes]
@@ -41,14 +47,44 @@ def pasos_del_corte(assets, carteras):
     return pasos
 
 
+def vigilar_stops(c, account_id, stamp, assets, strategy, config, mode, run_id):
+    """El stop de Aziz es el cierre de una barra de 5 minutos y los cortes son cada 10: acá se mira la barra del medio. Con lo que
+    se sabía en esa barra; si perdió el stop, la venta sale en ese momento y se ejecuta en la barra siguiente."""
+    barra = indice_barra(stamp) - 1
+    if barra < 1 or not salidas.parametros(strategy).get("salida_en_stop"):
+        return
+    m = APERTURA + 5 * barra
+    previo = f"{stamp[:10]} {m // 60:02d}:{m % 60:02d}"
+    corte = f"{previo[:10]}T{previo[11:]}:00{ZONA}"
+    assets = [{**a, "prices": a["prices"][:barra + 1], "volume": a["volume"][:barra + 1],
+               **{k: a[k][:barra + 1] for k in ("lows", "highs", "volume_day") if k in a}} for a in assets]
+    simulado.procesar(c, account_id, run_id, previo, {a["symbol"]: a for a in assets}, config)
+    for a in assets:
+        if barra in (a.get("missing") or ()):
+            continue
+        cartera = simulado.cartera(c, run_id, a["symbol"], config, mercado_abierto(previo))
+        ventas = [o for o in cartera["ordenes_pendientes"] if o["lado"] == "VENTA" and o["tipo"] == "PROGRAMADA" and o["lote"]]
+        if not cartera["lotes"] and not ventas:
+            continue
+        datos = datos_nivel1(a, previo)
+        for orden, lote in [(o, o["lote"]) for o in ventas] + [(None, x) for x in cartera["lotes"]]:
+            forzada = salidas.obligada(strategy, [lote], a["prices"][-1], corte, datos, config)
+            if not forzada or forzada["salida_obligada"] != "STOP":
+                continue
+            decidir(c, account_id, intencion="VENTA", instrumento={"simbolo": a["symbol"], "moneda": "ARS"}, corte=corte, datos=datos,
+                    cartera={**cartera, "lotes": [] if orden else [lote]}, estrategia=strategy, config=config, day=previo[:10],
+                    mode=mode, intermediario=_Simulado, run_id=run_id, revision=orden)
+
+
 def run_cut(c, account_id, stamp, snapshot, strategy, mode="simulacion", run_id=None):
     day, clock = stamp.split()
     corte = f"{day}T{clock}:00{ZONA}"
     assets = snapshot["assets"]
-    config = settings.values(c, account_id)
+    config = simulado.con_saldo_real(settings.values(c, account_id), snapshot)
     abierto = mercado_abierto(stamp)
     if run_id:
-        simulado.procesar(c, account_id, run_id, stamp, {a["symbol"]: (a["prices"], a["volume"]) for a in assets}, config)
+        vigilar_stops(c, account_id, stamp, assets, strategy, config, mode, run_id)
+        simulado.procesar(c, account_id, run_id, stamp, {a["symbol"]: a for a in assets}, config)
     carteras = {a["symbol"]: simulado.cartera(c, run_id, a["symbol"], config, abierto) if run_id
                 else {"saldo_disponible": snapshot["available"], "lotes": [], "mercado_abierto": abierto}
                 for a in assets}
@@ -57,7 +93,7 @@ def run_cut(c, account_id, stamp, snapshot, strategy, mode="simulacion", run_id=
     datos = {a["symbol"]: datos_nivel1(a, stamp) for a in assets}
     decisiones = []
     revisados = {o["id"] for _, _, o in pasos if o}
-    for intencion, asset, orden in pasos:
+    for pos, (intencion, asset, orden) in enumerate(pasos):
         # la cartera se vuelve a leer: una compra anterior de este mismo corte ya reservó saldo
         cartera = simulado.cartera(c, run_id, asset["symbol"], config, abierto) if run_id else carteras[asset["symbol"]]
         if orden:
@@ -76,6 +112,8 @@ def run_cut(c, account_id, stamp, snapshot, strategy, mode="simulacion", run_id=
             corte=corte, datos=datos[asset["symbol"]], cartera=cartera, estrategia=strategy, config=config,
             day=day, mode=mode, intermediario=_Simulado if run_id else None, run_id=run_id, revision=orden)
         decisiones.append(decision)
+        if (decision.get("propuesta_original") or {}).get("salida_obligada") and decision.get("orden_id") and not orden:
+            pasos.insert(pos + 1, (intencion, asset, None))  # decisión 127: puede haber otro lote que también tenga que salir
         if decision["estado"] == "INTERRUMPIDA":
             name, version = label(strategy)
             log.record(c, account_id, day=day, mode=mode, level="4", component="nivel4", cut=corte,

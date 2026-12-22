@@ -8,6 +8,10 @@ bajista (en lateral se informan los dos bordes). Parámetros (sin valores por de
 1D usa días cerrados; 1W y 1M agrupan esos mismos días por semana y por mes (cierre del último día);
 5min usa las barras hasta el corte. Un punto solo cuenta si ya tiene `ventana` barras después: nada se
 confirma con información posterior al corte.
+Tendencia rota (`rota`): el último cierre perdió el último mínimo de una alcista (o superó el último máximo de una bajista), o
+cruzó la línea de tendencia si esa línea es válida, es decir si tiene al menos tres toques (M:4). En los dos casos, por más de
+`tolerancia_pct` (se toma de soportes y resistencias; sin ella, cualquier cruce). Hace falta mirarlo aparte porque un máximo o un
+mínimo nuevo recién se confirma `ventana` barras después.
 """
 
 from datetime import date
@@ -16,6 +20,7 @@ from itertools import pairwise
 from ..contrato import Omitida, cobertura, serie
 
 NOMBRE, VERSION, MARCOS = "tendencia", "1", ("1D", "1W", "1M", "5min")
+COMPARTIDOS = {"tolerancia_pct": ("soporte_resistencia", "tolerancia_pct")}
 
 
 def agrupar(barras, marco):
@@ -57,6 +62,17 @@ def linea(puntos, hasta):
     return round(v1 + pendiente * (hasta - i1))
 
 
+def rota(cierres, puntos, cantidad, signo, margen):
+    """`puntos`: todos los mínimos de una alcista (signo 1) o los máximos de una bajista (signo -1)."""
+    def perdio(nivel):
+        return signo * cierres[-1] < signo * nivel * (1 - signo * margen)
+    if perdio(cierres[puntos[-1]]):
+        return True
+    usados = [(i, cierres[i]) for i in puntos[-cantidad:]]
+    toques = sum(abs(cierres[i] - linea(usados, i)) <= cierres[i] * margen for i in puntos)
+    return toques >= 3 and perdio(linea(usados, len(cierres) - 1))
+
+
 def calcular(parametros, datos, corte, marco):
     parametros = parametros or {}
     ventana, cantidad = parametros.get("ventana"), parametros.get("cantidad")
@@ -72,6 +88,7 @@ def calcular(parametros, datos, corte, marco):
         raise Omitida(
             f"Hacen falta {cantidad} máximos y {cantidad} mínimos confirmados y hay {len(altos)} y {len(bajos)}.",
             cob, "COBERTURA_INSUFICIENTE")
+    todos = {"ALCISTA": bajos, "BAJISTA": altos}
     altos, bajos = altos[-cantidad:], bajos[-cantidad:]
     s_altos, s_bajos = sentido([cierres[i] for i in altos]), sentido([cierres[i] for i in bajos])
     tendencia = ("ALCISTA" if s_altos == s_bajos == "SUBEN" else
@@ -94,4 +111,6 @@ def calcular(parametros, datos, corte, marco):
         resultado["linea_tendencia"] = "resistencia"
     else:
         resultado["linea_tendencia"] = None
+    resultado["rota"] = tendencia != "LATERAL" and rota(
+        cierres, todos[tendencia], cantidad, 1 if tendencia == "ALCISTA" else -1, (parametros.get("tolerancia_pct") or 0) / 100)
     return resultado, cob
