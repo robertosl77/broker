@@ -1,6 +1,6 @@
 # IOL: precios reales, sincronización y repaso de cierre
 
-Decisiones [135, 136, 142, 143, 144, 145, 146, 147, 148, 149 y 150](../decisiones.md). Broker analiza cada corte con los precios reales de IOL. **Nunca envía una orden**: lo que decide se muestra como propuesta.
+Decisiones [135, 136, 142, 143, 144, 145, 146, 147, 148, 149, 150 y 151](../decisiones.md). Broker analiza cada corte con los precios reales de IOL. **Nunca envía una orden**: lo que decide se muestra como propuesta.
 
 ## Requisitos
 
@@ -32,11 +32,11 @@ Ejemplo ficticio: comprás 3 GGAL a mano a las 10:45. En el corte de las 10:50 a
 
 ## Agregar o archivar empresas
 
-Con **Real** elegido, en el bloque **Empresas**, a la izquierda del gráfico. Es una lista única para toda la aplicación, de 1 a 20 empresas, y la cambia solo el dueño. La simulación sigue con sus cinco de ejemplo.
+Con **Real** elegido, en el bloque **Empresas**, a la izquierda del gráfico. Es una lista única para toda la aplicación, de hasta 20 empresas (el máximo se cambia en Parámetros › Sistema › Empresas en seguimiento; bajarlo no archiva ninguna), y la cambia solo el dueño. La simulación sigue con sus cinco de ejemplo.
 
 - **Agregar**: escribí en el buscador el símbolo como figura en IOL (por ejemplo, `BMA`) y tocá «Agregar» o Enter. Broker comprueba que sea una acción o un CEDEAR en pesos, baja su último año y la suma en el corte siguiente. Hace falta tener IOL conectado.
 - **Agregada con la rueda en marcha**: lo anterior queda en blanco en el gráfico, porque IOL no entrega ese tramo. La apertura, el mínimo y el máximo del día sí se conocen. Con Aziz, ese día no hay rango de apertura. Para tener el día completo, agregala antes de las 10:30.
-- **Seguir mis favoritos de IOL**: casilla opcional en el mismo bloque. Suma las acciones y CEDEARs de tus listas de favoritos y las revisa cada diez minutos. Si ya hay 20, nombra las que quedaron sin seguir. Una archivada no vuelve sola, y quitar un favorito en IOL no la archiva acá.
+- **Seguir mis favoritos de IOL**: casilla opcional en el mismo bloque. Suma las acciones y CEDEARs de tus listas de favoritos y las revisa cada diez minutos. Si no hay lugar, nombra las que quedaron sin seguir. Una archivada no vuelve sola, y quitar un favorito en IOL no la archiva acá.
 - **Archivar**: el botón aparece al pasar el mouse por la empresa o elegirla. Deja de seguirse, conserva su historia y queda en «Archivadas», donde se reactiva con «Seguir». No se puede mientras tenga una propuesta de Broker en marcha. No toca lo que tengas en IOL, que aparece sin opinión.
 - **Noticias**: no se buscan solas para las empresas nuevas, porque gastan tu cuota de Gemini. El motor mecánico no las usa.
 

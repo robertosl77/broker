@@ -820,6 +820,12 @@ type Companies = {items:{symbol:string;name:string;kind:string}[]; archived:{sym
 function useCompanies(context: string, real: boolean, loaded = "") {
   const [list, setList] = useState<Companies>(), [busy, setBusy] = useState(""), [note, setNote] = useState<{symbol: string; text: string}>();
   useEffect(() => { if (real) void api<Companies>("companies", undefined, context).then(setList).catch(() => undefined); }, [context, real, loaded]);
+  useEffect(() => {  // el máximo se cambia en Parámetros
+    if (!real) return;
+    const again = () => void api<Companies>("companies", undefined, context).then(setList).catch(() => undefined);
+    window.addEventListener("broker:settings", again);
+    return () => window.removeEventListener("broker:settings", again);
+  }, [context, real]);
   // decisión 146: opción de sumar los favoritos de IOL
   async function favorites(active: boolean) {
     setBusy("*"); setNote(undefined);
@@ -853,7 +859,7 @@ function CompanyList({assets, orders, symbol, choose, store, account, children}:
   const said = (s: string, otherwise: string) => <span className={"sub" + (note?.symbol === s ? " warning" : "")} role={note?.symbol === s ? "alert" : undefined}>{note?.symbol === s ? note.text : otherwise}</span>;
   const archive = (s: string) => admin && list!.items.length > 1 && <button type="button" className="company-act" disabled={!!busy} aria-label={"Archivar " + s}
     title="Deja de seguirla. Conserva su historia y se puede volver a seguir" onClick={() => void run("archive", s)}>Archivar</button>;
-  const follow = (s: string, label: string) => <button type="button" className="company-act on" disabled={!!busy || full} title={full ? "Ya hay " + list!.max + ": archivá una para agregar otra" : "Se comprueba en IOL"}
+  const follow = (s: string, label: string) => <button type="button" className="company-act on" disabled={!!busy || full} title={full ? "Ya hay " + list!.max + " empresas: archivá una o subí el máximo en Parámetros" : "Se comprueba en IOL"}
     aria-label={label + " " + s} onClick={() => void add(s)}>{busy === s ? "Buscando…" : label}</button>;
   return (
     <aside className="panel">
@@ -1547,6 +1553,7 @@ function TechniqueCards({items, context, onSaved, active}: {items:SettingItem[];
 const SETTING_GROUPS: {title:string; hint:string; match:(k:string)=>boolean}[] = [
   {title:"Mis operaciones", hint:"Cuánto compra Broker, con qué ganancia mínima y en qué horizonte", match:k=>k.startsWith("nivel3.cantidad")||k.startsWith("nivel3.horizonte")||k.startsWith("nivel3.ganancia")},
   {title:"Mi simulación", hint:"Con qué saldo arranca cada rueda ficticia", match:k=>k.startsWith("simulador.capital")},
+  {title:"Empresas en seguimiento", hint:"Cuántas sigue Broker con precios de IOL", match:k=>k==="iol.empresas_maximo"},
   {title:"Costos de IOL", hint:"Comisiones de compra y de venta", match:k=>k.startsWith("nivel3.comision")},
   {title:"Ritmo y ejecución", hint:"Espera tras la apertura y cuánto se ejecuta por barra", match:k=>k.startsWith("nivel4.")||k.startsWith("simulador.participacion")},
   {title:"Noticias", hint:"Noticias del día anterior y búsqueda de novedades", match:k=>k.startsWith("noticias.")},
@@ -1594,7 +1601,7 @@ function SettingsPanel({context, refresh, focusAI=false, focusIol=false}: {conte
   useEffect(()=>{ api<{items:SettingItem[];admin:boolean}>("settings", undefined, context).then(setData).catch(()=>setError("No se pudieron leer los parámetros.")); },[context]);
   if (!data || !strategy) return error ? <p className="warning">{error}</p> : <Spinner label="Cargando parámetros…"/>;
   const inUse = strategy.available.find(x=>x.id===strategy.active.id);
-  const onSaved = (items:SettingItem[]) => setData({...data, items});
+  const onSaved = (items:SettingItem[]) => { setData({...data, items}); window.dispatchEvent(new Event("broker:settings")); };
   const groups = (scope:"usuario"|"sistema") => {
     const items = data.items.filter(i=>!i.key.startsWith("grafico.")&&(i.scope==="usuario")===(scope==="usuario"));
     const used = new Set<string>();

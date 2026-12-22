@@ -57,6 +57,8 @@ DEFINITIONS = [
      "ESTIMADO. Pasado ese tiempo la consulta se da por fallida (incidencia crítica). Ajustar al medir en la PC."),
     ("ollama.contexto", "Contexto de Ollama", "tokens", "int", 8192,
      "ESTIMADO. Cuánto texto entra en cada consulta (técnicas, curva y reglas). Más contexto usa más memoria de video."),
+    ("iol.empresas_maximo", "Máximo de empresas en seguimiento", "empresas", "range:1:50", 20,
+     "Broker consulta a IOL una vez por minuto por cada empresa. Con muchas, IOL puede pedir esperar y faltar precios. Si lo bajás, no se archiva ninguna: no se agregan más hasta que haya lugar."),
     # decisión 116: lo que cada usuario ocultó del gráfico de la empresa; de entrada se ve todo. No va en la pantalla.
     ("grafico.ocultos", "Elementos ocultos del gráfico", "lista", "strlist:tendencia|niveles|patrones|medias|operaciones|ejecuciones|volumen|proyeccion", [],
      "Lo que el usuario apagó en la leyenda del gráfico; se recuerda entre sesiones."),

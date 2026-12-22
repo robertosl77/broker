@@ -34,7 +34,7 @@ class Comparadas:
 
     def _firma(self, c, dia):
         """Lo que obliga a recorrer todo de nuevo: otro día, otras empresas, otros parámetros u otra historia."""
-        parametros = sorted((r.key, str(r.value)) for r in c.execute(sa.select(store.settings.c.key, store.settings.c.value)))
+        parametros = sorted((r.key, str(r.value)) for r in c.execute(sa.select(store.settings.c.key, store.settings.c.value)) if not r.key.startswith("iol."))
         historia = sorted(tuple(r) for r in c.execute(sa.select(market_daily.c.symbol, sa.func.max(market_daily.c.fetched)).group_by(market_daily.c.symbol)))
         return dia, mercado.seguidas(c), parametros, historia
 

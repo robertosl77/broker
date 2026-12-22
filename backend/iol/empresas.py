@@ -9,6 +9,7 @@ import time
 
 import sqlalchemy as sa
 
+from .. import settings
 from ..store import (
     audit,
     iol_favorites,
@@ -22,11 +23,21 @@ from . import mercado
 from .cliente import IolError
 from .mercado import seguidas
 
-MAXIMO = 20  # decisión 148. IOL no publica cuántas consultas admite; Broker hace una por minuto y por empresa
+MAXIMO = "iol.empresas_maximo"  # en Parámetros › Sistema (decisión 151). IOL no publica cuántas consultas admite
 CON_OLLAMA = 5  # más no entran en un corte de 10 minutos (I-063)
 # lo que IOL cotiza y Broker no sigue, por cómo empieza el nombre del tipo; IOL no publica la lista
 OTROS_TIPOS = ("bon", "letr", "lett", "gov", "titul", "títul", "ons", "oblig", "option",
                "opc", "fci", "fondo", "fund", "cauc", "collat", "fut", "deferred", "cheq")
+
+
+def maximo(c):
+    return settings.get(c, MAXIMO) or settings.BY_KEY[MAXIMO][4]
+
+
+def cambio_el_maximo(db):
+    """Los favoritos que esperaban lugar se revisan en la próxima pasada, sin esperar los diez minutos."""
+    with transaction(db) as c:
+        c.execute(iol_favorites.update().where(iol_favorites.c.active).values(checked_at=0))
 
 
 def agregar(db, account, simbolo, cli, now):
@@ -102,7 +113,8 @@ def traer_favoritos(db, account, cli, now):
             if s in conocidas or s in rechazadas:
                 continue
             with db.connect() as c:
-                lleno = len(seguidas(c)) >= MAXIMO
+                tope = maximo(c)
+                lleno = len(seguidas(c)) >= tope
             if lleno:
                 afuera.append(s)
                 continue
@@ -111,7 +123,7 @@ def traer_favoritos(db, account, cli, now):
             except ValueError:  # un bono, otra moneda o un símbolo que no opera acá
                 rechazadas.append(s)
         if afuera:
-            aviso = f"Broker sigue hasta {MAXIMO} empresas y ya están completas. Quedaron sin seguir: {', '.join(afuera)}. Archivá alguna para hacerles lugar"
+            aviso = f"Broker sigue hasta {tope} empresas y ya están completas. Quedaron sin seguir: {', '.join(afuera)}. Archivá alguna o subí el máximo en Parámetros"
     except IolError as e:
         aviso = f"No se pudieron leer tus favoritos: {e}"
     with transaction(db) as c:
@@ -132,12 +144,12 @@ def publico(c, account, es_dueno, config):
     archivadas = [{"symbol": s, "name": n} for s, n in c.execute(
         sa.select(watchlist.c.symbol, watchlist.c.name).where(~watchlist.c.active).order_by(watchlist.c.symbol))]
     favoritos = opcion_favoritos(c, account) if es_dueno else None
-    return {"items": items, "favorites": bool(favoritos and favoritos["active"]), "notice": favoritos["notice"] if favoritos else "", "archived": archivadas, "max": MAXIMO, "admin": es_dueno, "slow": con_ollama and len(items) > CON_OLLAMA}
+    return {"items": items, "favorites": bool(favoritos and favoritos["active"]), "notice": favoritos["notice"] if favoritos else "", "archived": archivadas, "max": maximo(c), "admin": es_dueno, "slow": con_ollama and len(items) > CON_OLLAMA}
 
 
 def _hay_lugar(c, simbolo):
     actuales = [s for s, *_ in seguidas(c)]
     if simbolo in actuales:
         raise ValueError(f"Broker ya sigue {simbolo}.")
-    if len(actuales) >= MAXIMO:
-        raise ValueError(f"Por ahora se siguen hasta {MAXIMO} empresas. Archivá una para agregar otra.")
+    if len(actuales) >= (tope := maximo(c)):
+        raise ValueError(f"Se siguen hasta {tope} empresas. Archivá una o subí el máximo en Parámetros.")

@@ -780,3 +780,8 @@ La [auditoría](fichas/revision_grafo_noticias_v1.md) delega a desarrollo ventan
     (f) Las demás estrategias siguen con el saldo como si esa compra no se hubiera hecho, para compararlas parejo.
     (g) «Descargar jornada» no lleva esas operaciones: ni la marca, ni la hora, ni el precio.
     (h) Cuenta aunque haya comprado a otro precio. Es elección del asistente, no del titular, que puede cambiarla: la alternativa es que cuente solo al precio propuesto o más barato.
+
+151. **El máximo de empresas es un parámetro** (titular, 22/12/2026: «es configurable ese valor? sino hay que hacerlo configurable»). Reemplaza el número fijo de la 148 (a):
+    (a) Está en Parámetros › Sistema › Empresas en seguimiento. Empieza en 20 y admite de 1 a 50 (criterio del asistente). Lo cambia solo el dueño, porque las consultas a IOL y los tiempos son de toda la aplicación.
+    (b) Bajarlo no archiva ninguna: las que ya se siguen continúan y no se agregan otras hasta que haya lugar.
+    (c) Al subirlo, los favoritos que esperaban lugar entran en el minuto siguiente.

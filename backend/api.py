@@ -440,6 +440,8 @@ def create_app(db=None, verifier=verify):
             raise HTTPException(404, "Parámetro inexistente") from None
         except ValueError as e:
             raise HTTPException(400, str(e)) from None
+        if body.key == empresas.MAXIMO:
+            empresas.cambio_el_maximo(db)
         with db.connect() as c:
             admin = news.is_admin(c, session[0])
             return {"items": settings.state(c, session[0], admin), "admin": admin}

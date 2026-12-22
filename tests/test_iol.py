@@ -137,6 +137,10 @@ def jornada_hasta(iol, db, hasta, cuentas_=("acc1",), desde="10:30:05", dia=DIA)
     return hechos
 
 
+def _maximo(base, n):
+    settings.save(base, "acc1", "iol.empresas_maximo", n, lambda *_: True)
+
+
 def operacion(n, tipo, cantidad, precio, hora, simbolo="GGAL", dia=DIA):
     return {"order_id": n, "type": tipo, "status": "completed", "symbol": simbolo, "currency": "ARS", "order_date": f"{dia}T{hora}",
             "execution_date": f"{dia}T{hora}", "executed": {"qty": cantidad, "price": precio}}
@@ -576,7 +580,7 @@ def test_que_empresas_se_pueden_agregar_y_archivar(base, iol, monkeypatch):
         with pytest.raises(ValueError, match=motivo):
             empresas.agregar(base, "acc1", simbolo, cli, art("10:00:00"))
     empresas.agregar(base, "acc1", "KO", cli, art("10:00:00"))
-    monkeypatch.setattr(empresas, "MAXIMO", 6)
+    _maximo(base, 6)
     with pytest.raises(ValueError, match="hasta 6"):
         empresas.agregar(base, "acc1", "BMA", cli, art("10:00:00"))
     empresas.archivar(base, "acc1", "AAPL")
@@ -596,6 +600,25 @@ def test_que_empresas_se_pueden_agregar_y_archivar(base, iol, monkeypatch):
         empresas.archivar(base, "acc1", "GGAL")
 
 
+def test_bajar_el_maximo_no_archiva_ninguna(base, iol):
+    """Decisión 151."""
+    cuentas.conectar(base, "acc1", "usuario", CLAVE, art("10:00:00"))
+    with base.connect() as c:
+        cli = cuentas.cliente(cuentas.fila(c, "acc1"))
+        assert empresas.maximo(c) == 20
+    with pytest.raises(PermissionError):
+        settings.save(base, "acc1", "iol.empresas_maximo", 30, lambda *_: False)
+    _maximo(base, 3)
+    with base.connect() as c:
+        visto = empresas.publico(c, "acc1", True, settings.values(c, "acc1"))
+    assert len(visto["items"]) == 5 and visto["max"] == 3
+    empresas.archivar(base, "acc1", "AAPL")
+    with pytest.raises(ValueError, match="hasta 3"):  # 4 de 3: todavía no hay lugar
+        empresas.agregar(base, "acc1", "BMA", cli, art("10:00:00"))
+    _maximo(base, 5)
+    empresas.agregar(base, "acc1", "BMA", cli, art("10:00:00"))
+
+
 def test_seguir_los_favoritos_de_iol_es_opcional(base, iol, monkeypatch):
     """Decisión 146."""
     cuentas.conectar(base, "acc1", "usuario", CLAVE, art("10:00:00"))
@@ -608,11 +631,11 @@ def test_seguir_los_favoritos_de_iol_es_opcional(base, iol, monkeypatch):
             return empresas.publico(c, "acc1", True, settings.values(c, "acc1"))
     jornada.favoritos(base, art("10:00:00"))
     assert len(ver()["items"]) == 5 and not ver()["favorites"]  # apagada de entrada
-    monkeypatch.setattr(empresas, "MAXIMO", 6)
+    _maximo(base, 6)
     empresas.usar_favoritos(base, "acc1", True)
     jornada.favoritos(base, art("10:01:00"))
-    assert [x["symbol"] for x in ver()["items"]][5:] == ["BMA"] and ver()["notice"] == "Broker sigue hasta 6 empresas y ya están completas. Quedaron sin seguir: KO. Archivá alguna para hacerles lugar"  # ni el bono ni el de Nueva York
-    monkeypatch.setattr(empresas, "MAXIMO", 10)
+    assert [x["symbol"] for x in ver()["items"]][5:] == ["BMA"] and ver()["notice"] == "Broker sigue hasta 6 empresas y ya están completas. Quedaron sin seguir: KO. Archivá alguna o subí el máximo en Parámetros"  # ni el bono ni el de Nueva York
+    _maximo(base, 10)
     empresas.archivar(base, "acc1", "BMA")
     antes = len(iol.pedidos)
     jornada.favoritos(base, art("10:05:00"))
