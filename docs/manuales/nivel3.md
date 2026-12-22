@@ -1,6 +1,6 @@
 # Nivel 3 · Motor de decisiones
 
-Estado: proponente de prueba o Ollama, a elección del dueño en «Parámetros» (decisiones 66, 67 y 85; issues #53 y #55). En simulación envía órdenes al intermediario simulado.
+Estado: proponente mecánico, Ollama o Gemini, a elección del dueño en «Parámetros» (decisiones 66, 67 y 85; issues #53 y #55). En simulación envía órdenes al intermediario simulado.
 
 ## Qué hace
 Para un instrumento y una intención (VENTA o COMPRA) en un corte: pide la proyección al nivel 2, recibe una propuesta, aplica los controles de Python y registra la decisión. Quien propone no puede saltar los controles: Python ajusta, veta o aprueba.
@@ -8,7 +8,6 @@ Para un instrumento y una intención (VENTA o COMPRA) en un corte: pide la proye
 ## Proponentes
 | Proponente | Qué hace |
 |---|---|
-| prueba | Fijo, de Python. Compra en el mínimo previsto por el nivel 2 (inmediata si el precio ya está ahí, programada si no) y vende en el máximo. Espera si después del mínimo no se prevé una suba. |
 | mecánico | Python, sin IA (decisión 120). Aplica las reglas de Murphy de la estrategia: no compra contra la tendencia, compra en el retroceso, exige stop protector y beneficio/riesgo de 3 a 1 (en precios, sin comisiones; decisión 124), solo agrega a posiciones ganadoras y con tamaño decreciente. Ver [Intérprete Python](interprete_python.md). |
 | ollama / gemini | El modelo local (Ollama) o la conexión de IA del dueño (Gemini, decisión 90), con las mismas instrucciones. El modelo configurado en «Inteligencia local (Ollama)» propone acción, modalidad, precio, cantidad y lote con un motivo breve. Se precalcula antes de bloquear la base, como el nivel 2. Una respuesta inadmisible interrumpe el corte (I-040). |
 

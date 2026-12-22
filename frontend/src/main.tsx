@@ -10,6 +10,7 @@ type Asset = {
   realized?: number;
   openResult?: number;
   prices: number[];
+  curve?: [number, number][];  // decisión 139: cotizaciones de IOL minuto a minuto, [posición en barras, precio]
   preopen?: boolean;
   volume: number[];
   average: (number | null)[];
@@ -57,7 +58,7 @@ type Decision = {
 };
 type CutSummary = { resultado: string; evaluadas: number; por_tipo: Record<string, number>; ordenes_enviadas: number; omitidos?: string[] };
 // Decisión 121: recorrido que previó el nivel 2 para la hora siguiente, y cómo le fue contra la realidad
-type Projection = {
+type Projection = {referencia?: string; 
   stamp: string; symbol: string; intencion: string; interprete?: string | null; direccion?: string | null;
   puntos: {hora: string; precio: number}[]; motivos: string[];
   evaluacion: {evaluados: number; total: number; hasta: string; completa: boolean; error_medio_pct: number; direccion_acertada: boolean | null} | null;
@@ -480,8 +481,10 @@ function Chart({
   // decisión 128: cada cosa en su franja, para que nada se tape: hora del corte, decisiones, precio, volumen y horas;
   // los nombres de las líneas van en una columna propia, entre el gráfico y la escala de precios
   const floor = showVolume ? 312 : 372, top = year ? 24 : 66, narrow = w < 560, tagWidth = narrow ? 46 : 142;
-  const lo = Math.min(...v, ...targets),
-    hi = Math.max(...v, ...targets);
+  const curve = !year && (a.curve?.length || 0) > 1 ? a.curve! : v.map((p, i) => [i, p] as [number, number]);
+  const seen = curve.map(([, p]) => p);
+  const lo = Math.min(...v, ...seen, ...targets),
+    hi = Math.max(...v, ...seen, ...targets);
   const x = (i: number) => 22 + (i * (w - 126 - tagWidth)) / Math.max(1, last),
     y = (n: number) => floor - ((floor - top) * (n - lo)) / Math.max(1, hi - lo);
   // compra debajo y venta arriba del precio: en un mismo corte pueden enviarse las dos y no deben taparse
@@ -493,6 +496,7 @@ function Chart({
     Math.max(0, Math.min(v.length - 1, Math.floor((Number(o.at.slice(0, 2)) * 60 + Number(o.at.slice(3)) - 630) / 5)));
   const points = (p: (number | null)[]) =>
     p.map((n, i) => (n === null ? "" : x(i) + "," + y(n))).join(" ");
+  const line = curve.map(([i, p]) => x(i) + "," + y(p)).join(" ");
   const ticks =
     v.length === 1 ? [0] : [0, Math.floor((v.length - 1) / 2), v.length - 1];
   // Línea de tendencia (decisión 114): misma regla que la técnica «tendencia» del nivel 1 (Murphy), sobre los
@@ -527,7 +531,7 @@ function Chart({
   // decisión 131: a cuánto se compró lo que viene de otro día y sigue sin vender
   if (!year && showOrders) a.lots.filter((l) => l.price && l.day && day && l.day < day).forEach((l) => tags.push({key: "compra", text: "C" + (l.pair ?? "") + " del " + shortDay(l.day!), short: "C" + (l.pair ?? ""), price: l.price!, from: end,
     title: "Comprada el " + shortDay(l.day!) + " y todavía sin vender"}));
-  if (projPts.length > 1) tags.push({key: "proyeccion", text: "Proy. " + proj!.stamp, short: "Proy.", price: projPts.at(-1)!.precio, from: x(projPts.at(-1)!.i), title: "Proyección del corte de las " + proj!.stamp});
+  if (projPts.length > 1) tags.push({key: "proyeccion", text: "Proy. " + (proj!.referencia || proj!.stamp), short: "Proy.", price: projPts.at(-1)!.precio, from: x(projPts.at(-1)!.i), title: "Proyección del corte de las " + proj!.stamp + (proj!.referencia ? ", con los niveles de " + proj!.referencia + ": la estrategia no prevé un recorrido" : "")});
   const tagYs = spread(tags.map((t) => y(inside(t.price))), 15, top - 4, floor);
   return (
     <>
@@ -565,7 +569,7 @@ function Chart({
           className="plot"
           viewBox={"0 0 " + w + " 404"}
           role="img"
-          aria-label={"Precios ficticios en pesos de " + a.name}
+          aria-label={"Precios en pesos de " + a.name}
         >
           <defs>
             <linearGradient id="area" x2="0" y2="1">
@@ -590,7 +594,7 @@ function Chart({
               "22," +
               floor +
               " " +
-              points(v) +
+              line +
               " " +
               x(v.length - 1) +
               "," +
@@ -598,10 +602,11 @@ function Chart({
             }
           />
           <polyline
-            points={points(v)}
+            points={line}
             fill="none"
             stroke="var(--teal)"
-            strokeWidth="2.3"
+            strokeWidth={curve.length > v.length ? 1.6 : 2.3}
+            strokeLinejoin="round"
           />
           <circle
             cx={x(v.length - 1)}
@@ -1260,7 +1265,7 @@ function ConnectionsManager({context, refresh}:{context:string;refresh:()=>Promi
     {!loaded&&<Spinner label="Cargando configuración…"/>}
     {loaded&&!rows.length&&!form&&<button type="button" onClick={()=>setForm({provider:Object.keys(providers)[0],model:"",key:"",revision:0})}>Configurar conexión de IA</button>}
     {!form&&rows.map((row,i)=><article className="ai-connection" key={row.id}>
-      <div className="ai-connection-info"><b>{rows.length>1?"Clave "+(i+1)+" · ":""}{providers[row.provider]?.label||row.provider}</b><small>{row.model}</small><small className={"ai-connection-status "+row.status}>{statusText(row)}</small></div>
+      <div className="ai-connection-info"><b>{rows.length>1?"Clave "+(i+1)+" · ":""}{providers[row.provider]?.label||row.provider}</b><small>{row.model}</small><small className={"ai-connection-status "+row.status}>{statusText(row)}</small>{row.status!=="ok"&&row.status!=="pending"&&row.detail&&<small>{row.detail}</small>}</div>
       <div className="ai-connection-actions"><button disabled={locked} type="button" onClick={()=>edit(row)}>Cambiar</button><button disabled={locked} type="button" className="ai-danger" onClick={()=>setRemove(row.id)}>Eliminar</button></div>
       {remove===row.id&&<div className="ai-delete" role="alert"><span>¿Eliminar este proveedor?</span><button type="button" onClick={()=>setRemove(undefined)}>Cancelar</button><button type="button" className="ai-danger" disabled={locked} onClick={()=>void erase(row)}>Confirmar</button></div>}
     </article>)}
@@ -1467,7 +1472,7 @@ const SETTING_GROUPS: {title:string; hint:string; match:(k:string)=>boolean}[] =
   {title:TECH_TITLE, hint:"Cada técnica de análisis con sus parámetros", match:k=>k.startsWith("tecnica.")},
   {title:AI_TITLE, hint:"Motor de los niveles 2 y 3 y conexión de IA (Gemini) que usan también las noticias", match:k=>k.startsWith("nivel2.")||k.startsWith("nivel3.proponente")||k.startsWith("ollama.")},
 ];
-// decisión 93: en el grupo de IA solo se ve la configuración del motor elegido (Ollama, Gemini o prueba)
+// decisión 93: en el grupo de IA solo se ve la configuración del motor elegido (Ollama o Gemini)
 function aiVisible(items:SettingItem[]) {
   const motors = items.filter(i=>i.key==="nivel2.interprete"||i.key==="nivel3.proponente").map(i=>String(i.value));
   const ollama = motors.includes("ollama"), gemini = motors.includes("gemini");
@@ -1490,7 +1495,6 @@ function SettingGroup({title, hint, items: all, context, onSaved, open, owner=fa
       <ul className="card-grid">{items.filter(i=>!i.key.startsWith("ollama.")).map(i=><SettingRow key={i.key} item={i} admin={true} context={context} onSaved={onSaved}/>)}</ul>
       {ai.ollama && <div className="engine-box"><b>Ollama · {ai.levels("ollama")}</b><span>Modelo local en esta PC o en la VM.</span></div>}
       {ai.ollama && <ul className="card-grid">{items.filter(i=>i.key.startsWith("ollama.")).map(i=><SettingRow key={i.key} item={i} admin={true} context={context} onSaved={onSaved}/>)}</ul>}
-      {ai.motors.every(m=>m==="prueba") && <div className="engine-box"><b>Prueba</b><span>Sin IA: Python con reglas fijas. Sirve para probar el recorrido; no estima objetivos reales.</span></div>}
       {connection && <div className="engine-box"><b>Conexión de IA · noticias{ai.gemini?" y Gemini en "+ai.levels("gemini"):""}</b><span>Clave y modelo del dueño. La cuota es por proyecto de Google y la comparten todos sus usos.</span></div>}
       {connection && <div className="engine-connection"><ConnectionsManager context={context} refresh={connection}/></div>}
     </> : title === TECH_TITLE ? <TechniqueCards items={items} context={context} onSaved={onSaved} active={techniques}/>

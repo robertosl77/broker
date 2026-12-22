@@ -1,7 +1,7 @@
 """Parámetros editables desde la aplicación: valores iniciales, validación y permisos."""
 
-from test_news_cycle import setup as news_setup  # noqa: F401
 import pytest
+from test_news_cycle import setup as news_setup  # noqa: F401
 
 
 @pytest.fixture
@@ -78,3 +78,16 @@ def test_valor_guardado_deja_de_ser_estimado(setup):
     items = {i["key"]: i for i in api.post("/api/settings", json={"key": "nivel3.comision_compra_pct",
                                                                   "value": 0.6655}).json()["items"]}
     assert items["nivel3.comision_compra_pct"]["confirmed"] is True
+
+
+def test_el_motor_de_prueba_ya_no_es_una_opcion(setup, monkeypatch):
+    """Decisión 139: quien lo tenía guardado pasa al mecánico."""
+    from conftest import DE_FABRICA
+
+    from backend import settings, store
+    db, account, provider, api = setup
+    monkeypatch.setattr(settings, "DEFINITIONS", [DE_FABRICA.get(d[0], d) for d in settings.DEFINITIONS])
+    with db.begin() as c:
+        c.execute(store.settings.insert().values(key="nivel2.interprete", value="prueba", updated_at=0, updated_by=account))
+        assert {settings.get(c, k) for k in DE_FABRICA} == {"mecanico"}
+    assert all("prueba" not in d[2] + d[3] + d[5] for d in DE_FABRICA.values())

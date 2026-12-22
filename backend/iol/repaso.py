@@ -46,7 +46,8 @@ def sin_cambio(proyecciones, precios):
 
 def medir(vista, dia, previa=None):
     """Lo que dejó una jornada, a partir de su último corte. `previa`: el cierre del día anterior, para aislar el del día."""
-    precios = {a["symbol"]: [p for i, p in enumerate(a["prices"]) if i not in (a.get("missing") or ())] for a in vista["assets"]}
+    # con el mínimo y el máximo que informó IOL, si están (decisión 139)
+    precios = {a["symbol"]: [p for _, p in a.get("curve") or ()] or [p for i, p in enumerate(a["prices"]) if i not in (a.get("missing") or ())] for a in vista["assets"]}
     completos = {a["symbol"]: a["prices"] for a in vista["assets"]}
     entradas, salidas, compras, ventas = [], [], 0, 0
     for o in vista.get("orders") or []:
@@ -59,7 +60,8 @@ def medir(vista, dia, previa=None):
             precio = sum(f["price"] * f["qty"] for f in o["fills"]) / sum(f["qty"] for f in o["fills"])
             alto = min(100, max(0, 100 * (precio - min(serie)) / (max(serie) - min(serie))))
             (entradas if compra else salidas).append(100 - alto if compra else alto)
-    proyecciones = vista.get("dayProjections") or []
+    # las de referencia no son de la estrategia: no cuentan para medirla (decisión 139)
+    proyecciones = [p for p in vista.get("dayProjections") or [] if not p.get("referencia")]
     hechas = [p["evaluacion"] for p in proyecciones if (p.get("evaluacion") or {}).get("completa")]
     total = vista["realized"] + vista["openResult"]
     return {"compras": compras, "ventas": ventas, "realizado": vista["realized"], "abierto": vista["openResult"], "total": total,

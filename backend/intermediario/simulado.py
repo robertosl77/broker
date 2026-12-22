@@ -137,20 +137,26 @@ def _evento(c, account_id, order, stamp, kind, result, reason, detail):
                reason=reason, origin_id=order["decision_id"], detail=detail)
 
 
-def procesar(c, account_id, run_id, stamp, asset_prices, config):
-    """Ejecuta lo que el mercado permitió desde el último corte. asset_prices: {symbol: (precios, volúmenes)}."""
+def procesar(c, account_id, run_id, stamp, assets, config):
+    """Ejecuta lo que el mercado permitió desde el último corte. assets: {symbol: empresa del corte}.
+
+    Una orden programada se cumple si el precio tocó su límite. Con precios de IOL se mira el mínimo o el máximo de la barra
+    (`lows`, `highs`, decisión 139); la simulación solo tiene el cierre."""
     hasta = indice_barra(stamp)
     for order in pendientes(c, run_id):
-        if order["symbol"] not in asset_prices:
+        if order["symbol"] not in assets:
             continue  # sin datos de esa empresa en este corte (decisión 135)
-        precios, volumenes = asset_prices[order["symbol"]]
+        a = assets[order["symbol"]]
+        precios, volumenes = a["prices"], a["volume"]
+        tocados = a.get("lows" if order["side"] == "COMPRA" else "highs") or precios
         restante = order["qty"] - order["filled_qty"]
         for i in range(order["processed_index"] + 1, min(hasta, len(precios) - 1) + 1):
             if restante <= 0:
                 break
             precio = precios[i]
             if order["kind"] == "PROGRAMADA":
-                ok = precio <= order["limit_price"] if order["side"] == "COMPRA" else precio >= order["limit_price"]
+                tocado = tocados[i] or precio
+                ok = tocado <= order["limit_price"] if order["side"] == "COMPRA" else tocado >= order["limit_price"]
                 if not ok:
                     continue
             cuota = int((volumenes[i] if i < len(volumenes) and volumenes[i] else 0) * config["simulador.participacion_volumen_pct"] / 100)

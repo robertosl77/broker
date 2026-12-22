@@ -1,6 +1,6 @@
 """Intérprete Python del nivel 2 (decisión 120): interpreta las técnicas del nivel 1 sin consultar a una IA.
 
-Mismo contrato que `prueba`, `ollama` y `gemini`: misma entrada, misma salida, mismo validador. Es determinístico
+Mismo contrato que `ollama` y `gemini`: misma entrada, misma salida, mismo validador. Es determinístico
 (la misma entrada da siempre la misma proyección) y tarda milisegundos.
 
 Por defecto aplica SOLO reglas de la estrategia de Murphy (decisión 124):

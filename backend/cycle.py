@@ -56,8 +56,9 @@ def vigilar_stops(c, account_id, stamp, assets, strategy, config, mode, run_id):
     m = APERTURA + 5 * barra
     previo = f"{stamp[:10]} {m // 60:02d}:{m % 60:02d}"
     corte = f"{previo[:10]}T{previo[11:]}:00{ZONA}"
-    assets = [{**a, "prices": a["prices"][:barra + 1], "volume": a["volume"][:barra + 1]} for a in assets]
-    simulado.procesar(c, account_id, run_id, previo, {a["symbol"]: (a["prices"], a["volume"]) for a in assets}, config)
+    assets = [{**a, "prices": a["prices"][:barra + 1], "volume": a["volume"][:barra + 1],
+               **{k: a[k][:barra + 1] for k in ("lows", "highs") if k in a}} for a in assets]
+    simulado.procesar(c, account_id, run_id, previo, {a["symbol"]: a for a in assets}, config)
     for a in assets:
         if barra in (a.get("missing") or ()):
             continue
@@ -83,7 +84,7 @@ def run_cut(c, account_id, stamp, snapshot, strategy, mode="simulacion", run_id=
     abierto = mercado_abierto(stamp)
     if run_id:
         vigilar_stops(c, account_id, stamp, assets, strategy, config, mode, run_id)
-        simulado.procesar(c, account_id, run_id, stamp, {a["symbol"]: (a["prices"], a["volume"]) for a in assets}, config)
+        simulado.procesar(c, account_id, run_id, stamp, {a["symbol"]: a for a in assets}, config)
     carteras = {a["symbol"]: simulado.cartera(c, run_id, a["symbol"], config, abierto) if run_id
                 else {"saldo_disponible": snapshot["available"], "lotes": [], "mercado_abierto": abierto}
                 for a in assets}

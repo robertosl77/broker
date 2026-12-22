@@ -700,3 +700,10 @@ La [auditoría](fichas/revision_grafo_noticias_v1.md) delega a desarrollo ventan
     (b) Las demás estrategias se ven solo en la calibración: el repaso de cierre recorre la misma jornada con cada una.
     (c) Mi cuenta de IOL muestra «Conectado a IOL con la cuenta …» y «Desconectar». Para usar otra, se desconecta y se conecta la nueva. El usuario de IOL lo ve solo su dueño; la clave no se muestra.
     (d) Dos cuentas de Broker todavía pueden conectar la misma de IOL.
+
+139. **Primera rueda real: curva por minuto, mínimo y máximo de IOL, proyección en cada corte y fin del motor «prueba»** (titular, 22/12/2026: «xq la grafica real se ve lisa»; «sobre la proyeccion esta en mecanico!»; «motor prueba ya te dije que no deberia estar mas!»):
+    (a) El gráfico real dibuja las cotizaciones guardadas minuto a minuto. Las técnicas y los stops siguen con barras de 5 minutos.
+    (b) Broker guarda también el mínimo y el máximo del día que informa IOL. Si cambian entre dos cotizaciones, ese precio se tocó ahí: se dibuja y ejecuta la orden simulada programada que lo esperaba. Sin ese dato se usan las cotizaciones guardadas. No cambia la simulación con datos ficticios.
+    (c) Si la estrategia analiza una empresa y no prevé un recorrido (Connors no lo hace), se dibuja una línea de referencia con los soportes y resistencias de Murphy, rotulada «Proy. Murphy». Se calcula después de decidir: no interviene en la decisión ni cuenta en la calibración de la estrategia. Criterio propuesto por el asistente, a confirmar por el titular.
+    (d) El motor «prueba» deja de existir en Broker. Quien lo tenía pasa al mecánico, que es el valor inicial. Queda solo dentro de las pruebas automáticas.
+    (e) La conexión de IA muestra el motivo del último error de Gemini, no solo «Error».

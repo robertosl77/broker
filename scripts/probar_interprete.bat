@@ -12,7 +12,7 @@ set "PYTHONIOENCODING=utf-8"
 chcp 65001 >nul
 pushd "%~dp0.." || exit /b 1
 if "%MODELO%"=="" (
-    ".venv\Scripts\python.exe" -m scripts.medir_interprete --interpretes mecanico,prueba --ejemplo %HORA%
+    ".venv\Scripts\python.exe" -m scripts.medir_interprete --interpretes mecanico --ejemplo %HORA%
 ) else (
     ".venv\Scripts\python.exe" -m scripts.medir_interprete --interpretes mecanico,ollama --modelo %MODELO% --dias 1 --horas 11:30,14:00 --respuestas scripts\respuestas_claude_2026-11-02.json --ejemplo %HORA%
 )

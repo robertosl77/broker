@@ -6,7 +6,7 @@ Decisiones [135 y 136](../decisiones.md). Broker analiza cada corte con los prec
 
 - Tu usuario y tu clave de IOL (los mismos de la web). No hace falta contratar ni activar nada.
 - Broker abierto, y la PC sin suspenderse, de 10:30 a 18:00 de lunes a viernes.
-- Un motor elegido en Parámetros › Inteligencia artificial (Ollama, Gemini o mecánico). Con «prueba» no hay proyecciones.
+- Un motor elegido en Parámetros › Inteligencia artificial (Ollama, Gemini o mecánico).
 
 ## Uso
 
@@ -17,7 +17,7 @@ Decisiones [135 y 136](../decisiones.md). Broker analiza cada corte con los prec
 ## Qué se ve
 
 - **Franja de estado**: verde, en orden; azul titilante, trabajando; ámbar, aviso; rojo, problema; gris, inactivo. «Pausar» detiene los análisis de tu cuenta; los precios se siguen guardando.
-- **Gráfico y decisiones**: igual que en la simulación. Tocá un corte para ver por qué decidió.
+- **Gráfico y decisiones**: la curva va minuto a minuto y suma puntos en cada corte (10 minutos). IOL dibuja cada operación, por eso su curva tiene más picos; el mínimo y el máximo del día sí se incluyen. «Proy. Murphy» es una referencia: aparece cuando la estrategia no prevé un recorrido, como Connors. Tocá un corte para ver por qué decidió.
 - **Calibración**: «En vivo» es lo que hizo Broker con tu motor. Después de las 18:05 se suman las demás estrategias, recorridas con los mismos precios y el motor mecánico.
   - *Error de precio*: entre paréntesis, lo que se habría equivocado quien dijera «no cambia». Broker sirve si es menor.
   - *Momento*: 100 es haber comprado en el mínimo del día o vendido en el máximo.

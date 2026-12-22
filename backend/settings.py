@@ -45,9 +45,9 @@ DEFINITIONS = [
     ("noticias.elementos_por_empresa", "Noticias por empresa en cada análisis", "elementos del grafo", "range:5:60", 25,
      "ESTIMADO (decisión 100). Cuántos elementos del grafo de noticias (hechos, sectores y entidades relacionadas) recibe la IA por empresa y corte: primero lo más cercano a la empresa. No borra conocimiento: el resto se informa como omitido. Más elementos, consultas más largas."),
     # Ollama (decisión 75, #55): dirección y modelo configurables para pasar de la PC a la VM sin tocar código
-    ("nivel2.interprete", "Intérprete del nivel 2", "prueba / mecánico / ollama / gemini", "choice:prueba|mecanico|ollama|gemini", "prueba",
-     "Motor que proyecta el precio. «gemini»: la conexión de IA de abajo (la misma de las noticias); «ollama»: modelo local; «mecánico»: Python con las reglas de la estrategia, sin IA y al instante (decisión 120); «prueba»: sin IA (no estima objetivos). Si el motor falla, el corte se interrumpe (I-040)."),
-    ("nivel3.proponente", "Quién propone en el nivel 3", "prueba / mecánico / ollama / gemini", "choice:prueba|mecanico|ollama|gemini", "prueba",
+    ("nivel2.interprete", "Intérprete del nivel 2", "mecánico / ollama / gemini", "choice:mecanico|ollama|gemini", "mecanico",
+     "Motor que proyecta el precio. «gemini»: la conexión de IA de abajo (la misma de las noticias); «ollama»: modelo local; «mecánico»: Python con las reglas de la estrategia, sin IA y al instante (decisión 120). Si el motor falla, el corte se interrumpe (I-040)."),
+    ("nivel3.proponente", "Quién propone en el nivel 3", "mecánico / ollama / gemini", "choice:mecanico|ollama|gemini", "mecanico",
      "Motor que propone comprar, vender o esperar. Mismas opciones que el nivel 2; Python siempre controla y puede vetar. Si el motor falla, el corte se interrumpe (I-040)."),
     ("ollama.url", "Dirección de Ollama", "URL", "url", "http://127.0.0.1:11434",
      "En la misma PC que Broker es http://127.0.0.1:11434. En la VM o en otro equipo, su dirección."),
@@ -184,7 +184,12 @@ def values(c, account_id=None):
     if account_id:
         saved.update({r.key: r.value for r in c.execute(sa.select(account_settings.c.key, account_settings.c.value).where(
             account_settings.c.account_id == account_id, account_settings.c.key.in_(USUARIO)))})
-    return {key: saved[key] if key in saved else default for key, _, _, _, default, _ in DEFINITIONS}
+    # una opción guardada que ya no existe (el motor «prueba», decisión 139) vuelve al valor de Broker
+    return {key: saved[key] if key in saved and not _retirada(kind, saved[key]) else default for key, _, _, kind, default, _ in DEFINITIONS}
+
+
+def _retirada(kind, value):
+    return kind.startswith("choice:") and value not in kind[7:].split("|")
 
 
 def get(c, key, account_id=None):

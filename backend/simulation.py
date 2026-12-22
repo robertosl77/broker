@@ -256,10 +256,30 @@ def store_cut(c, run, now, data=None, estrategia=None):
     vista["dayDecisions"] = anterior.get("dayDecisions", []) + [{**d, "stamp": stamp[11:]} for d in vista["decisions"]]
     # decisión 121: proyección de la hora siguiente de cada empresa, comparada con la realidad a medida que pasa
     vista["dayProjections"], vista["projectionSummary"] = seguimiento.actualizar(
-        anterior.get("dayProjections", []) + seguimiento.del_corte(vista["decisions"], stamp),
+        anterior.get("dayProjections", []) + _proyecciones(vista["decisions"], stamp, data, settings.values(c, run["account_id"])),
         [{**a, "prices": [None if i in (a.get("missing") or ()) else p for i, p in enumerate(a["prices"])]} for a in data["assets"]])
     c.execute(sim_cuts.update().where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp == stamp).values(data=vista))
     return True
+
+
+def _proyecciones(decisiones, stamp, data, config):
+    """Las del corte y, si la estrategia analizó una empresa y no previó un recorrido (Connors no lo hace), una de referencia con
+    los soportes y resistencias de Murphy (decisión 139). Solo se dibuja: se calcula después de decidir."""
+    from .nivel2 import proyector
+    from .simulation_inputs import ZONA, datos_nivel1
+    propias = seguimiento.del_corte(decisiones, stamp)
+    faltan = {d["symbol"] for d in decisiones if d["estado"] == "DECIDIDA"} - {p["symbol"] for p in propias}
+    corte, murphy = f"{stamp[:10]}T{stamp[11:]}:00{ZONA}", strategies.load("murphy") if faltan else None
+    for a in data["assets"]:
+        for intencion in ("COMPRA", "VENTA") if a["symbol"] in faltan else ():
+            salida, error, _ = proyector.calcular({"intencion": intencion, "horizonte": "INTRADIA", "corte": corte, "estrategia": murphy,
+                                                   "instrumento": {"simbolo": a["symbol"], "moneda": "ARS"}, "datos": datos_nivel1(a, stamp)},
+                                                  config, "mecanico")
+            referencia = None if error else seguimiento.de_referencia(salida, a["symbol"], intencion, corte, stamp)
+            if referencia:
+                propias.append(referencia)
+                break
+    return propias
 
 
 DIAS_CON_DETALLE = 5
@@ -486,12 +506,7 @@ def _detalle_ciclo(c, run, stamp):
     texto = f"Barrido {r['resultado'].lower()}: {r['evaluadas']} evaluaciones ({tipos}); {r['ordenes_enviadas']} órdenes enviadas."
     if r.get("omitidos"):
         texto += f" Se omitieron {len(r['omitidos'])} cortes anteriores."
-    # amarillo mientras el nivel 2 sea el intérprete de prueba (#55): la cañería funciona, la proyección no es real
-    if r["resultado"] == "INTERRUMPIDO":
-        return "error", texto
-    if settings.values(c).get("nivel2.interprete") in MOTORES_IA:
-        return "ok", texto
-    return "warning", texto + " Intérprete de prueba: elegí Ollama o Gemini en Parámetros."
+    return "error" if r["resultado"] == "INTERRUMPIDO" else "ok", texto
 
 
 def agenda(c, run, now):

@@ -123,6 +123,8 @@ market_ticks = sa.Table(
     sa.Column("price", sa.Integer, nullable=False),
     sa.Column("volume", sa.BigInteger, nullable=False),  # acumulado del día
     sa.Column("open_price", sa.Integer),
+    sa.Column("high_price", sa.Integer),  # máximo y mínimo del día hasta ese momento, según IOL (decisión 139)
+    sa.Column("low_price", sa.Integer),
 )
 market_daily = sa.Table(
     "broker_market_daily",
@@ -208,6 +210,7 @@ def initialize(db):
         for tabla, columna, tipo in (("broker_sim_orders", "stop_price", "INTEGER"), ("broker_sim_lots", "stop_price", "INTEGER"),
                                      ("broker_sim_orders", "target_price", "INTEGER"), ("broker_sim_lots", "target_price", "INTEGER"),
                                      ("broker_sim_orders", "play", "VARCHAR(8)"), ("broker_sim_lots", "play", "VARCHAR(8)"),
+                                     ("broker_market_ticks", "high_price", "INTEGER"), ("broker_market_ticks", "low_price", "INTEGER"),
                                      ("broker_strategy_terms", "horizon", "VARCHAR(16) NOT NULL DEFAULT 'INTRADIA'")):
             if columna not in {col["name"] for col in sa.inspect(c).get_columns(tabla)}:
                 c.execute(sa.text(f"ALTER TABLE {tabla} ADD COLUMN {columna} {tipo}"))

@@ -53,7 +53,8 @@ def tick(cotizacion, now):
     if precio is None or actualizada.date() != now.date() or not isinstance(volumen, (int, float)) or volumen <= 0:
         return None
     return {"day": now.date().isoformat(), "second": segundo(now), "price": precio, "volume": int(volumen),
-            "open_price": _centavos(precios.get("open"))}
+            "open_price": _centavos(precios.get("open")),
+            "high_price": _centavos(precios.get("high")), "low_price": _centavos(precios.get("low"))}
 
 
 def _insertar(c, tabla, filas):
@@ -128,6 +129,36 @@ def barras(c, simbolo, stamp):
     return precios, volumenes, faltan, not faltan or faltan[-1] != ultima
 
 
+def recorrido(c, simbolo, stamp):
+    """(curva, mínimos, máximos) hasta el corte (decisión 139). `curva`: [[posición en barras, precio]] con cada cotización guardada
+    y con el mínimo o el máximo nuevo que IOL informa entre dos de ellas. Mínimos y máximos, por barra de 5 minutos: el precio que
+    de verdad se tocó, que es el que ejecuta una orden programada; una barra sin cotizaciones lleva None."""
+    ultima = indice_barra(stamp)
+    filas = c.execute(sa.select(market_ticks).where(
+        market_ticks.c.symbol == simbolo, market_ticks.c.day == stamp[:10],
+        market_ticks.c.second <= (APERTURA + 5 * ultima) * 60 + TOLERANCIA).order_by(market_ticks.c.second)).mappings().all()
+    curva, minimos, maximos, previa = [], [None] * (ultima + 1), [None] * (ultima + 1), None
+    if filas and filas[0]["open_price"]:
+        curva.append([0, filas[0]["open_price"]])
+    for f in filas:
+        k = max(0, -(-(f["second"] - TOLERANCIA - DESDE) // 300))  # la barra que la incluye, igual que en `barras`
+        vistos = [f["price"]]
+        for clave, supera in (("low_price", min), ("high_price", max)):
+            if previa and f[clave] and previa[clave] and f[clave] != previa[clave] and supera(f[clave], previa[clave], f["price"]) == f[clave]:
+                vistos.append(f[clave])
+                if f[clave] != f["price"]:
+                    curva.append([_posicion((previa["second"] + f["second"]) / 2, ultima), f[clave]])
+        curva.append([_posicion(f["second"], ultima), f["price"]])
+        minimos[k] = min(x for x in (minimos[k], *vistos) if x)
+        maximos[k] = max(x for x in (maximos[k], *vistos) if x)
+        previa = f
+    return curva, minimos, maximos
+
+
+def _posicion(seg, ultima):
+    return round(min(ultima, max(0, (seg - DESDE) / 300)), 2)
+
+
 def hay_rueda(c, dia):
     return c.scalar(sa.select(market_ticks.c.day).where(market_ticks.c.day == dia).limit(1)) is not None
 
@@ -141,7 +172,8 @@ def snapshot(c, stamp):
                             .order_by(market_daily.c.day.desc()).limit(RUEDAS)).mappings().all()[::-1]
         if not precios or not diarias:
             continue
-        assets.append(dict(symbol=simbolo, name=nombre, kind=tipo, lots=[], annual=[*(d["close"] for d in diarias), precios[-1]],
+        curva, minimos, maximos = recorrido(c, simbolo, stamp)
+        assets.append(dict(curve=curva, lows=minimos, highs=maximos, symbol=simbolo, name=nombre, kind=tipo, lots=[], annual=[*(d["close"] for d in diarias), precios[-1]],
                            annual_dates=[d["day"] for d in diarias], annual_volume=[d["volume"] for d in diarias], annual_version="iol",
                            prices=precios, volume=volumen, missing=faltan, stale=not al_dia, preopen=False, **indicators(precios)))
     alertas = []

@@ -8,6 +8,7 @@ import pytest
 import sqlalchemy as sa
 
 from backend import central_log, news, settings, store, strategies
+from backend.intermediario import simulado
 from backend.iol import cliente, conciliacion, cuentas, jornada, mercado, repaso
 from backend.iol.cliente import Cliente, IolError
 from backend.scenario import ASSETS, snapshot
@@ -202,6 +203,28 @@ def test_barras_reales_con_faltantes(base):
         assert mercado.barras(c, "GGAL", f"{DIA} 10:35")[0] == [99, 102]
 
 
+def test_el_minimo_de_iol_ejecuta_una_compra_que_ninguna_cotizacion_mostro(base):
+    """Decisión 139: IOL informa el mínimo y el máximo del día; si cambian entre dos cotizaciones, ese precio se tocó ahí."""
+    with base.begin() as c:
+        for hora, precio, minimo, maximo in (("10:30:05", 5705, 5705, 5705), ("10:34:05", 5640, 5600, 5705), ("10:36:05", 5650, 5600, 5705),
+                                             ("10:38:05", 5645, 5575, 5705), ("10:40:05", 5650, 5575, 5710)):
+            c.execute(market_ticks.insert().values(symbol="GGAL", day=DIA, second=mercado.segundo(art(hora)), price=precio,
+                                                   volume=100 * len(hora), open_price=5705, low_price=minimo, high_price=maximo))
+        curva, minimos, maximos = mercado.recorrido(c, "GGAL", f"{DIA} 10:40")
+        assert minimos == [5705, 5600, 5575] and maximos == [5705, 5640, 5710]
+        assert mercado.recorrido(c, "GGAL", f"{DIA} 10:35")[1] == [5705, 5600]  # no ve lo que vino después
+        assert [p for _, p in curva] == [5705, 5705, 5600, 5640, 5650, 5575, 5645, 5710, 5650]
+        assert [i for i, _ in curva] == sorted(i for i, _ in curva) and curva[-1][0] == 2
+        c.execute(sim_runs.insert().values(id="r", account_id="acc1", real_anchor=0, virtual_anchor=0, speed=1, curve=0, first_day=DIA))
+        orden = {"run_id": "r", "account_id": "acc1", "symbol": "GGAL", "kind": "PROGRAMADA", "qty": 1, "filled_qty": 0, "reserved": 0,
+                 "state": "PENDIENTE", "created_stamp": f"{DIA} 10:30", "created_index": 0, "processed_index": 0}
+        c.execute(sim_orders.insert().values(side="COMPRA", limit_price=5580, **orden))
+        c.execute(sim_orders.insert().values(side="COMPRA", limit_price=5570, **orden))
+        a = {"prices": [5705, 5640, 5650], "volume": [0, 100, 100], "lows": minimos, "highs": maximos}
+        simulado.procesar(c, "acc1", "r", f"{DIA} 10:40", {"GGAL": a}, settings.values(c, "acc1"))
+        assert dict(c.execute(sa.select(sim_orders.c.limit_price, sim_orders.c.state)).all()) == {5580: "EJECUTADA", 5570: "PENDIENTE"}
+
+
 def test_historia_dudosa_se_recorta():
     barras = [{"datetime": f"2026-12-{d} 17:00:00", "close": p, "volume": 1} for d, p in ((14, 300), (15, 310), (16, 31), (17, 32), (22, 33))]
     serie, desde = mercado.cierres(barras, art("12:00:00").date())
@@ -227,6 +250,20 @@ def test_iol_caido_omite_el_corte_y_lo_registra_una_vez(base, iol):
         assert jornada.estado(c, "acc1", art("10:45:05"))["phase"] == "error"
     iol.caido = None
     assert jornada_hasta(iol, base, "10:52:05", desde="10:46:05") == [f"{DIA} 10:50"]
+
+
+def test_connors_no_preve_un_recorrido_y_se_dibuja_la_referencia(base, iol):
+    """Decisión 139: la línea aparece igual en cada corte, sin cambiar la decisión ni contar para medir a Connors."""
+    strategies.activate(base, "acc1", "connors", lambda *_: True, "CORTO")
+    cuentas.conectar(base, "acc1", "usuario", CLAVE, art("10:00:00"))
+    jornada_hasta(iol, base, "11:55:05")
+    with base.connect() as c:
+        vista = c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.stamp == f"{DIA} 11:50"))
+    lineas = vista["dayProjections"]
+    assert {p["stamp"] for p in lineas if p["symbol"] == "GGAL"} == {"10:40", "10:50", "11:00", "11:10", "11:20", "11:30", "11:40", "11:50"}
+    assert all(p["referencia"] == "Murphy" and len(p["puntos"]) == 13 for p in lineas) and vista["projectionSummary"]
+    assert all(d["recorrido"] is None or len(d["recorrido"]) == 1 for d in vista["dayDecisions"])
+    assert repaso.medir(vista, DIA)["proyecciones"] == 0
 
 
 # --- jornada completa --------------------------------------------------------------------------------

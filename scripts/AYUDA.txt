@@ -33,7 +33,7 @@ PRIMERA VEZ (PC o virtual nueva)
    Si la PC no tiene winget, el BAT indica de dónde bajar Python y Node.js.
 Alternativa en PowerShell (sin .env ni winget): .\instalar.ps1 desde la raíz.
 Al final pregunta si instalar también Ollama (opcional; Broker funciona con
-el motor de prueba o con Gemini sin él).
+el motor mecánico o con Gemini sin él).
 
 OLLAMA (OPCIONAL)
 scripts\instalar_ollama.bat [MODELO] baja e instala Ollama si falta (desde
