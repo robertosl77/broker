@@ -596,6 +596,12 @@ def create_app(db=None, verifier=verify):
         cuentas.desconectar(db, session[0])
         return iol_publico(session[0])
 
+    @app.post("/api/iol/sync")
+    def iol_sync(session: Annotated[tuple[str, str], Depends(scoped_user)]):
+        """Vuelve a leer saldo, tenencias y operaciones. Si IOL falla, el motivo va en `detail` y se ve lo último conocido."""
+        cuentas.sincronizar(db, session[0], datetime.now(ZONE))
+        return iol_publico(session[0])
+
     @app.post("/api/iol/pause")
     def iol_pause(body: IolPause, session: Annotated[tuple[str, str], Depends(scoped_user)]):
         try:

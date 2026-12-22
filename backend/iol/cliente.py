@@ -19,6 +19,7 @@ PERMITIDAS = tuple(re.compile(p) for p in (
     r"/broker/market-data/[A-Z0-9.]{1,12}/bars",
     r"/broker/assets/[A-Z0-9.]{1,12}",
     r"/broker/accounts/AR/positions",
+    r"/broker/accounts/AR/balances",
     r"/broker/accounts/activities/operations",
 ))
 
@@ -115,6 +116,13 @@ class Cliente:
 
     def tenencias(self):
         return _lista(self._get("/broker/accounts/AR/positions"), "positions")
+
+    def saldos(self):
+        """Dinero en pesos de la cuenta, por plazo de liquidación."""
+        r = self._get("/broker/accounts/AR/balances")
+        if not isinstance(r, dict) or not isinstance(r.get("ars"), dict):
+            raise IolError("RESPUESTA", "IOL devolvió el saldo con un formato inesperado.")
+        return r["ars"]
 
     def operaciones(self, desde, hasta):
         r = self._get("/broker/accounts/activities/operations", {"start_date": desde, "end_date": hasta, "country": "AR", "state": "all"})

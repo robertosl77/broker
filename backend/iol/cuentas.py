@@ -15,7 +15,7 @@ from cryptography.fernet import InvalidToken
 from .. import news, settings, strategies
 from ..store import audit, exclusive, iol_accounts
 from .cliente import Cliente, IolError
-from .conciliacion import conciliar
+from .conciliacion import conciliar, cuenta
 
 HISTORIA_OPERACIONES = 365  # días hacia atrás; lo comprado antes aparece como posición previa, con el costo que informa IOL
 _clientes, _candado = {}, threading.Lock()
@@ -47,7 +47,12 @@ def cliente(row):
 
 def _leer(cli, hoy, config):
     desde = (hoy - timedelta(days=HISTORIA_OPERACIONES)).isoformat()
-    return conciliar(cli.operaciones(desde, hoy.isoformat()), cli.tenencias(), config)
+    operaciones, tenencias = cli.operaciones(desde, hoy.isoformat()), cli.tenencias()
+    try:
+        ars, aviso = cli.saldos(), ""
+    except IolError as e:  # sin el saldo se puede seguir: solo se muestra
+        ars, aviso = None, f"IOL no entregó tu saldo: {e}"
+    return {**conciliar(operaciones, tenencias, config), **cuenta(operaciones, tenencias, ars), "notice": aviso}
 
 
 def conectar(db, account, usuario, clave, now):
@@ -126,7 +131,8 @@ def _usuario(row):
 def publico(c, account):
     """Lo que puede ver el panel de esa cuenta: nunca la clave."""
     row = fila(c, account)
-    conectada = bool(row and row["secret"])
+    conectada, portafolio = bool(row and row["secret"]), (row["portfolio"] if row else None) or {}
     return {"connected": conectada, "user": _usuario(row) if conectada else "", "paused": bool(row and row["paused"]),
             "status": row["status"] if row else "sin_conexion", "detail": row["detail"] if row else "",
-            "syncedAt": row["synced_at"] if row else None, "positions": ((row["portfolio"] if row else None) or {}).get("positions") or []}
+            "syncedAt": row["synced_at"] if row else None, "positions": portafolio.get("positions") or [],
+            **{k: portafolio.get(k) for k in ("cash", "cash_t1", "value", "operations", "aside", "notice")}}

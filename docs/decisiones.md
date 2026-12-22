@@ -738,3 +738,10 @@ La [auditoría](fichas/revision_grafo_noticias_v1.md) delega a desarrollo ventan
     (b) La que opera muestra lo que Broker hizo en vivo. Las demás se recorren desde la apertura con los precios guardados: cada corte ve solo lo que se sabía a esa hora. Usan el motor mecánico y las mismas reglas del repaso de cierre, así que no consultan a IOL ni a una IA. Se calculan después del corte en vivo, para no demorarlo.
     (c) Se guarda solo el último día. La simulación no lo tiene.
     (d) Volumen después de un hueco sin precios: la barra siguiente recibía de golpe lo operado en todo el hueco, y eso podía darle a Aziz o a Murphy una confirmación falsa. Ahora recibe solo su parte. El total del día informado por IOL se conserva para el volumen relativo.
+
+145. **La cuenta de IOL a la vista, aparte de la prueba de Broker** (titular, 22/12/2026: «en estado real el saldo sigue siendo simulado»; «no esta recuperando operaciones que hice yo en iol»):
+    (a) En Real, «Mi cuenta de IOL» muestra el saldo disponible, el valor de las acciones y CEDEARs y las compras y ventas del último año, con su estado. Solo se lee, en cada corte y con «Actualizar».
+    (b) Abajo queda «Prueba de Broker», con su plata simulada. No se mezclan: los controles siguen usando el saldo simulado.
+    (c) Causa encontrada: Broker leía las operaciones solo para armar los lotes que seguían en cartera. Una compra ya vendida o una orden pendiente no se veían en ningún lado.
+    (d) Lo que IOL informa y Broker no sigue (bonos, dividendos, otra moneda) se cuenta en pantalla. Si el saldo no llega, se avisa y lo demás sigue.
+    (e) «Descargar jornada» sigue sin llevar saldo, tenencias ni operaciones.

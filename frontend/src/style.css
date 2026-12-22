@@ -693,6 +693,13 @@ body {
 #bkr .chart-bar i.uses { background:var(--teal); }
 #bkr .chart-bar i.late { background:var(--blue); animation:pulse 1.4s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { #bkr .chart-bar i.late { animation:none; } }
+#bkr .iol-account { margin-top:12px; padding:12px 16px; display:grid; gap:8px; }
+#bkr .iol-account-head { display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; }
+#bkr .iol-account-head h3 { margin:0; }
+#bkr .iol-account-row { display:flex; flex-wrap:wrap; gap:6px 28px; font-size:14px; color:var(--mut); }
+#bkr .iol-account-row b { margin-left:4px; color:var(--ink); font-size:16px; font-variant-numeric:tabular-nums; }
+#bkr .iol-account summary { cursor:pointer; font-size:13px; }
+#bkr .iol-operations { max-height:260px; overflow:auto; margin-top:6px; }
 #bkr .iol-on { align-items:center; overflow-wrap:anywhere; }
 
 /* Una sola franja de trabajo; detalles bajo demanda. */

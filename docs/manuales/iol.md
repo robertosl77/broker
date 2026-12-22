@@ -1,6 +1,6 @@
 # IOL: precios reales, sincronización y repaso de cierre
 
-Decisiones [135, 136, 142, 143 y 144](../decisiones.md). Broker analiza cada corte con los precios reales de IOL. **Nunca envía una orden**: lo que decide comprar o vender queda simulado.
+Decisiones [135, 136, 142, 143, 144 y 145](../decisiones.md). Broker analiza cada corte con los precios reales de IOL. **Nunca envía una orden**: lo que decide comprar o vender queda simulado.
 
 ## Requisitos
 
@@ -17,6 +17,7 @@ Decisiones [135, 136, 142, 143 y 144](../decisiones.md). Broker analiza cada cor
 ## Qué se ve
 
 - **Franja de estado**: verde, en orden; azul titilante, trabajando; ámbar, aviso; rojo, problema; gris, inactivo. «Pausar» detiene los análisis de tu cuenta; los precios se siguen guardando.
+- **Mi cuenta de IOL**: tu saldo disponible en pesos, lo que valen tus acciones y CEDEARs y, al abrir «Mis operaciones en IOL», tus compras y ventas del último año (las 50 más nuevas). Se lee en cada corte y con «Actualizar». Es aparte de «Prueba de Broker», que usa plata simulada.
 - **Gráfico y decisiones**: la curva va minuto a minuto y suma puntos en cada corte (10 minutos). IOL dibuja cada operación, por eso su curva tiene más picos; el mínimo y el máximo del día sí se incluyen. La línea punteada es lo que prevé el nivel 2 para la hora siguiente: es la misma con cualquier estrategia y va hacia donde apunta la tendencia. El detalle del corte muestra ese valor y, aparte, el precio de la estrategia. Si cambiás de estrategia, los cortes anteriores conservan la que tenían. Tocá un corte para ver por qué decidió.
 - **Según cada estrategia**: los botones de arriba del gráfico muestran la misma jornada como la habría hecho cada una, con su resultado del día en pesos. El punto verde marca la que opera; elegir otro botón no la cambia. El azul titilante, que todavía se está calculando. Si dos esperan en el mismo corte, el gráfico se ve igual y cambia el motivo en el detalle. Se actualizan segundos después de cada corte. Al abrir Broker o cambiar empresas o parámetros se recalculan, y puede llevar unos minutos.
 - **Calibración**: «En vivo» es lo que hizo Broker con tu motor. Después de las 18:05 se suman las demás estrategias, recorridas con los mismos precios y el motor mecánico.
@@ -44,6 +45,7 @@ Con **Real** elegido, en el bloque **Empresas**, a la izquierda del gráfico. Es
 | IOL no informa precios de hoy | Es feriado, o Broker estuvo apagado durante la rueda |
 | No coincide con tus operaciones | IOL tiene menos acciones de las que dan tus operaciones del último año (por ejemplo, una transferencia). Broker no opina sobre esa empresa |
 | IOL no encuentra ese símbolo | Copialo como figura en la web de IOL, en la bolsa de Buenos Aires |
+| IOL no entregó tu saldo | Broker sigue con lo demás. Si se repite, consultá a IOL si tu cuenta lo permite por API |
 | IOL pidió esperar | Broker espera cinco minutos y sigue |
 
 ## Cómo funciona

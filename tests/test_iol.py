@@ -56,6 +56,7 @@ class IolFicticio:
     def __init__(self):
         self.pedidos, self.ahora, self.feriado, self.caido = [], art("10:30:05"), False, None
         self.operaciones, self.posiciones, self.renueva = [], [], True
+        self.ars = {"currency": "ARS", "available": {"t0": 1234.5, "t1": 2000}}
         self.otras, self.rotas = {"BMA": {"asset_type": "acciones"}, "KO": {"asset_type": "cedears"}, "AL30": {"asset_type": "bonos"}}, set()
 
     def post(self, url, json=None, **_):
@@ -72,6 +73,8 @@ class IolFicticio:
             return Respuesta(codigo=self.caido)
         if url.endswith("/positions"):
             return Respuesta({"positions": self.posiciones})
+        if url.endswith("/balances"):
+            return Respuesta({"ars": self.ars}) if self.ars else Respuesta(codigo=403)
         if url.endswith("/operations"):
             return Respuesta(self.operaciones)
         simbolo = re.search(r"(?:market-data|assets)/(\w+)", url).group(1)
@@ -148,7 +151,7 @@ def test_el_cliente_no_puede_enviar_ordenes(iol):
             c._get(ruta)
     assert iol.pedidos == []  # se rechaza antes de salir a la red
     publicos = {n for n in vars(Cliente) if not n.startswith("_")}
-    assert publicos == {"cotizacion", "empresa", "historia", "tenencias", "operaciones"}
+    assert publicos == {"cotizacion", "empresa", "historia", "tenencias", "saldos", "operaciones"}
 
 
 def test_errores_claros_y_sin_la_clave(iol):
@@ -462,6 +465,32 @@ def test_volumen_relativo_con_la_historia_en_pesos_o_en_acciones(base, en_pesos)
     salida, _ = accion_en_juego.calcular({"brecha_pct": 2, "volumen_relativo": 1.5, "dias": 20}, datos_nivel1(data["assets"][0], f"{DIA} 11:30"),
                                          f"{DIA}T11:30:00-03:00", "5min")
     assert salida["volumen_relativo"] == pytest.approx(3000 / (10_000 * 13 / 90), abs=0.01)
+
+
+# --- la cuenta de IOL a la vista (decisión 145) ------------------------------------------------------
+def test_la_cuenta_muestra_saldo_y_operaciones_y_no_oculta_nada(base, iol):
+    iol.operaciones = [operacion(1, "Compra", 3, 100, "10:45:00"), operacion(2, "sale", 3, 120, "11:00:00"),  # comprada y vendida: no queda tenencia
+                       {**operacion(3, "purchase", None, None, "11:05:00", "ZZZ"), "status": "pending", "order": {"qty": 5, "price": 90}},
+                       operacion(4, "dividend_payment", 1, 10, "11:06:00")]
+    iol.posiciones = [{**posicion(4, 900, "BMA", "stocks"), "market_value": {"current_price": 1000}}, posicion(10, 1, "AL30", "government_bonds")]
+    cuentas.conectar(base, "acc1", "usuario", CLAVE, art("11:10:00"))
+    with base.connect() as c:
+        vista = cuentas.publico(c, "acc1")
+    assert (vista["cash"], vista["cash_t1"], vista["value"], vista["notice"]) == (123450, 200000, 400000, "")
+    assert [(o["symbol"], o["side"], o["qty"], o["price"], o["state"], o["done"]) for o in vista["operations"]] == [
+        ("ZZZ", "Compra", 5, 9000, "Pendiente", False), ("GGAL", "Venta", 3, 12000, "Ejecutada", True), ("GGAL", "Compra", 3, 10000, "Ejecutada", True)]
+    assert vista["aside"] == {"movimientos «dividend_payment»": 1, "tenencias «government_bonds» en ARS": 1}
+    assert [p["symbol"] for p in vista["positions"]] == ["BMA"]
+    iol.ars = None  # sin permiso para el saldo: lo demás sigue y se avisa
+    assert cuentas.sincronizar(base, "acc1", art("11:20:00")) is None
+    with base.connect() as c:
+        vista = cuentas.publico(c, "acc1")
+        assert vista["cash"] is None and "saldo" in vista["notice"] and len(vista["operations"]) == 3
+    # el archivo para compartir no lleva nada de esto
+    jornada_hasta(iol, base, "11:32:05")
+    with base.connect() as c:
+        archivo = json.dumps(repaso.archivo(c, "acc1", jornada.rueda(c, "acc1"), DIA))
+    assert not any(x in archivo for x in ("ZZZ", "123450", "holdings", "operations", '"cash"'))
 
 
 # --- la jornada según cada estrategia (decisión 144) -------------------------------------------------

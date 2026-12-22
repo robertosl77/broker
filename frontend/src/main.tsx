@@ -92,7 +92,8 @@ type Cut = {
 // Decisión 135: lo que la cuenta tiene de verdad en IOL y qué haría Broker con eso (nunca lo opera)
 type Holding = IolPosition & {cost: number; price: number | null; opinion: {estado: string; accion: string | null; motivo: string | null; limite: number | null; cantidad: number | null} | null};
 type IolPosition = {symbol: string; name: string; kind: string; qty: number; state: string; detail?: string; lots: {id: string; cantidad: number; costo: number; abierto: string; origen: string}[]};
-type IolState = {connected: boolean; user: string; paused: boolean; status: string; detail: string; syncedAt: number | null; positions: IolPosition[]};
+type IolState = {connected: boolean; user: string; paused: boolean; status: string; detail: string; syncedAt: number | null; positions: IolPosition[]; cash: number | null; cash_t1: number | null; value: number | null; operations: IolOperation[] | null; aside: Record<string, number> | null; notice: string | null};
+type IolOperation = {id: string; stamp: string; symbol: string; side: "Compra" | "Venta"; qty: number | null; done: boolean; price: number | null; state: string; currency: string};
 type RealState = {connected: boolean; paused: boolean; runId: string | null; stamps: string[]; strategy: string; phase: "idle" | "running" | "ok" | "warning" | "error"; text: string};
 type Medida = {estrategia: string; cortes?: number; compras: number; ventas: number; realizado: number; abierto: number; total: number; del_dia: number; comisiones: number; proyecciones: number; error_pct: number | null; error_sin_cambio_pct: number | null; direccion_pct: number | null; calidad_compra: number | null; calidad_venta: number | null};
 type Review = {day: string | null; live: Medida | null; comparison: {dia: string; ruedas: string[]; estrategias: Medida[]; faltantes: Record<string, number>} | null};
@@ -1857,6 +1858,36 @@ function IolCard({context, refresh, open, data, setData}: {context:string; refre
     </div>
   </details>;
 }
+// decisión 145: la cuenta de IOL de verdad, aparte de la prueba de Broker. Se lee; nunca se envía nada
+function IolAccount({context, stamp}: {context:string; stamp:string}) {
+  const [data, setData] = useState<IolState>(), [busy, setBusy] = useState(false), [failed, setFailed] = useState(false);
+  async function sync() {
+    setBusy(true);
+    try { setData(await api<IolState>("iol/sync", {}, context)); setFailed(false); } catch { setFailed(true); } finally { setBusy(false); }
+  }
+  useEffect(()=>{ let live = true;
+    api<IolState>("iol", undefined, context).then(x=>{ if (!live) return; setData(x); setFailed(false); if (!x.operations || Date.now()/1000-(x.syncedAt||0)>600) void sync(); }).catch(()=>{ if (live) setFailed(true); });
+    return ()=>{ live = false; }; },[context, stamp]);
+  const today = new Date().toLocaleDateString("sv-SE",{timeZone:"America/Argentina/Buenos_Aires"}), ops = data?.operations || [];
+  const done = (side:string) => ops.filter(o=>o.done && o.side===side && o.stamp.startsWith(today)).length, amount = (n:number|null|undefined) => n===null||n===undefined ? "—" : money(n);
+  const problem = failed ? "No se pudo leer tu cuenta de IOL. Tocá «Actualizar»." : data && !["ok","sin_probar"].includes(data.status) ? data.detail+" Se muestra lo último conocido." : data?.notice || "";
+  const aside = Object.entries(data?.aside||{}).map(([k,n])=>n+" "+k).join(" · ");
+  return <section className="panel iol-account" aria-label="Mi cuenta de IOL">
+    <div className="iol-account-head"><h3>Mi cuenta de IOL</h3><small className={problem?"warning":"sub"} role="status">{problem || (data?.syncedAt ? "Leída a las "+new Date(data.syncedAt*1000).toLocaleTimeString("es-AR",{timeZone:"America/Argentina/Buenos_Aires",hour:"2-digit",minute:"2-digit",hour12:false}) : "Leyendo…")}</small>
+      <button type="button" className="end" disabled={busy} onClick={()=>void sync()}>{busy?<Spinner label="Leyendo…"/>:"Actualizar"}</button></div>
+    <div className="iol-account-row">
+      <span title={"Dinero en pesos que IOL informa como disponible hoy."+(data?.cash_t1!=null?" En 24 horas: "+money(data.cash_t1):"")}>Disponible <b>{amount(data?.cash)}</b></span>
+      <span title="Tus acciones y CEDEARs en pesos, al precio que informa IOL">Acciones y CEDEARs <b>{amount(data?.value)}</b></span>
+      <span title="Compras y ventas ejecutadas hoy en IOL">Hoy <b>{data?.operations ? done("Compra")+" C · "+done("Venta")+" V" : "—"}</b></span>
+    </div>
+    <details><summary>Mis operaciones en IOL{data?.operations ? " ("+ops.length+")" : ""}</summary>
+      {!ops.length ? <p className="sub">{data?.operations ? "IOL no informa compras ni ventas en el último año." : "Todavía no se leyeron."}</p> :
+      <div className="table-scroll iol-operations"><table className="mini-table"><thead><tr><th>Fecha</th><th>Empresa</th><th>Operación</th><th>Cantidad</th><th>Precio</th><th>Estado</th></tr></thead>
+        <tbody>{ops.map(o=><tr key={o.id+o.stamp}><td>{shortDay(o.stamp.slice(0,10))} {o.stamp.slice(11)}</td><td><b>{o.symbol}</b></td><td>{o.side}</td><td>{o.qty ?? "—"}</td><td>{o.price===null?"—":o.currency==="ARS"?money(o.price):o.currency+" "+(o.price/100).toLocaleString("es-AR")}</td><td>{o.state}</td></tr>)}</tbody></table></div>}
+      {aside && <p className="sub">IOL también informa, y Broker no sigue: {aside}.</p>}
+    </details>
+  </section>;
+}
 function Holdings({items}: {items: Holding[]}) {
   return <section className="panel pad">
     <h3>Lo que tenés en IOL</h3>
@@ -2133,11 +2164,12 @@ function App() {
                 ? <button type="button" className="end" disabled={busy} title="La pausa detiene los análisis con precios reales de tu cuenta. Los precios se siguen guardando" onClick={()=>void pauseReal()}>{status.real.paused?"Reanudar":"Pausar"}</button>
                 : <button type="button" className="end btn-primary" onClick={()=>{setFocusAI(false);setFocusIol(true);setExpanded("settings");}}>Conectar mi cuenta</button>}
             </div>}
+            {mode === "real" && status.real.connected && <IolAccount key={"iol"+status.accountContext} context={status.accountContext} stamp={status.real.stamps[0] || ""}/>}
             {mode === "real" && status.real.connected && !status.real.stamps.length && <CompaniesAlone key={status.accountContext} context={status.accountContext}/>}
             {(mode === "simulation" || status.real.stamps.length>0) && <>
             {data?.iaAlert && <div role="alert" className={"ia-alert "+data.iaAlert.kind}><b>{data.iaAlert.kind==="cuota"?"Sin cuota de Gemini":"Corte interrumpido"}</b> {data.iaAlert.text}</div>}
             <div className="row" style={{ margin: "10px 0" }}>
-              <h2>Resumen de la jornada</h2>
+              <h2>{mode === "real" ? "Prueba de Broker" : "Resumen de la jornada"}</h2>{mode === "real" && <span className="sub">con plata simulada</span>}
               {loadedStamp && <span className="end sub" role="status">Actualizado al corte del {weekDay(loadedStamp.slice(0, 10))}, {loadedStamp.slice(11)} <IconLegend/></span>}
             </div>
             {data && <Panel key={status.accountContext + (vista(status).simulation?.runId || "preview")} data={data} status={vista(status)} loaded={loadedStamp} />}
