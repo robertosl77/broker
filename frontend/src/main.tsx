@@ -487,13 +487,20 @@ function Chart({
     return () => r.disconnect();
   }, []);
   const v = year ? a.annual : a.prices;
-  // decisión 153: la proyección del corte elegido (o del último) llega hasta su mínimo y su máximo, que pueden caer a cualquier
-  // hora de la rueda. Con la proyección encendida el gráfico va siempre hasta las 18:00, para que no salte de un corte a otro.
-  const last = !year && projOn && !a.preopen ? Math.max(v.length - 1, 90) : v.length - 1;
+  // decisión 154: lo que falta de la rueda ocupa siempre la misma franja, a la derecha, y la proyección se acomoda ahí hasta donde
+  // termina. Así la curva usa el resto del ancho y no se mueve al cambiar de corte o de autor. Cerca del cierre la franja se achica.
+  const now = v.length - 1, ahead = !year && projOn && !a.preopen ? Math.max(0, 90 - now) : 0, share = Math.min(0.22, ahead / 90);
   const proj = !year && projOn ? (cutStamp ? projections.find((p) => p.stamp === cutStamp.slice(11)) : projections.at(-1)) : undefined;
   const projAt = (p: ProjectionPoint) => ({i: (Number(p.hora.slice(0, 2)) * 60 + Number(p.hora.slice(3, 5)) - 630) / 5, precio: p.precio});
   const projEnds = ([["Mín.", proj?.minimo], ["Máx.", proj?.maximo]] as const).flatMap(([name, p]) => p ? [{name, hora: p.hora, ...projAt(p)}] : []);
-  const projPts = (proj?.linea || []).map(projAt)
+  const projLine = (proj?.linea || []).map(projAt);
+  const last = ahead ? Math.min(90, Math.max(now + 12, ...projLine.map((p) => p.i), ...projEnds.map((p) => p.i))) : now;
+  const projPts = projLine
+    // la escala de horas cambia en el último precio: el tramo que lo cruza se parte ahí
+    .flatMap((p, k, all) => {
+      const from = all[k - 1];
+      return from && from.i < now && p.i > now ? [{i: now, precio: from.precio + ((p.precio - from.precio) * (now - from.i)) / (p.i - from.i)}, p] : [p];
+    })
     .filter((p) => p.i >= 0 && p.i <= last)
     // el corte puede caer fuera de la grilla (10:59 al iniciar): la línea arranca donde se dibuja el corte
     .map((p, k) => (k === 0 ? {...p, i: Math.min(p.i, v.length - 1)} : p));
@@ -517,7 +524,7 @@ function Chart({
   const vals = known.map((i) => v[i]), seen = curve.map(([, p]) => p);
   const lo = Math.min(...vals, ...seen, ...targets),
     hi = Math.max(...vals, ...seen, ...targets);
-  const x = (i: number) => 22 + (i * (w - 126 - tagWidth)) / Math.max(1, last),
+  const plot = w - 126 - tagWidth, x = (i: number) => 22 + plot * (i > now && last > now ? 1 - share + (share * (i - now)) / (last - now) : (i * (1 - share)) / Math.max(1, now)),
     y = (n: number) => floor - ((floor - top) * (n - lo)) / Math.max(1, hi - lo);
   // compra debajo y venta arriba del precio: en un mismo corte pueden enviarse las dos y no deben taparse
   // decisión 104: la marca va sobre la curva, en el corte en que se envió; solo se separa si en ese mismo corte
@@ -529,7 +536,7 @@ function Chart({
   const points = (p: (number | null)[]) =>
     p.map((n, i) => (n === null ? "" : x(i) + "," + y(n))).join(" ");
   const lines = pieces.map((s) => ({points: s.map(([i, p]) => x(i) + "," + y(p)).join(" "), from: x(s[0][0]), to: x(s[s.length - 1][0])}));
-  const ticks = last === 0 ? [0] : [0, Math.floor(last / 2), last];
+  const ticks = [...(now > 1 ? [0, Math.floor(now / 2)] : [0]), ...(now && (last === now || x(last) - x(now) > 40) ? [now] : []), ...(last > now ? [last] : [])];
   // Línea de tendencia (decisión 114): misma regla que la técnica «tendencia» del nivel 1 (Murphy), sobre los
   // precios que se ven. Alcista: une los últimos mínimos; bajista: los últimos máximos; lateral: los dos bordes.
   // Se calculan sobre los precios que hay y se ubican en su hora.
@@ -549,7 +556,9 @@ function Chart({
   const inside = (n: number) => Math.min(hi, Math.max(lo, n));
   const arrow = (n: number) => (n > hi ? " ↑" : n < lo ? " ↓" : "");
   // en pantallas angostas los cortes quedan muy juntos: la decisión se ve como un punto de su color
-  const glyphR = Math.min(7.5, Math.max(2.5, (x(2) - x(0)) * 0.42));
+  // si no entran en una fila, van en dos (decisión 154)
+  const cutGap = (Math.min(1, now / 2) * (x(2) - x(0)) || 0) * 0.42, twoRows = cutGap < 6 && cutGap * 2 >= 6;
+  const glyphR = Math.min(7.5, Math.max(2.5, twoRows ? cutGap * 2 : cutGap));
   const end = x(v.length - 1), tagX = w - 84 - tagWidth;
   const tags: Tag[] = [];
   if (levelsOn && sr.resistance) tags.push({key: "resistencia", text: "Resistencia", short: "Resist.", price: sr.resistance.value, from: end});
@@ -645,10 +654,10 @@ function Chart({
               {(() => {
                 const ds = decisions.filter((d) => d.stamp === c.stamp.slice(11));
                 if (!ds.length) return null;
-                const g = cutGlyph(ds);
+                const g = cutGlyph(ds), row = twoRows && Math.round(c.i / 2) % 2 ? 16 : 0;
                 return <g className={"decision-glyph " + g.tone}>
-                  <circle cx={x(c.i)} cy={30} r={glyphR} />
-                  {glyphR >= 6 && <text x={x(c.i)} y={33.2} textAnchor="middle">{g.glyph}</text>}
+                  <circle cx={x(c.i)} cy={30 + row} r={glyphR} />
+                  {glyphR >= 6 && <text x={x(c.i)} y={33.2 + row} textAnchor="middle">{g.glyph}</text>}
                 </g>;
               })()}
               <title>{"Corte " + c.stamp.slice(11) + decisions.filter((d) => d.stamp === c.stamp.slice(11)).map((d) => "\n" + d.intencion.toLowerCase() + ": " + decisionLabel(d).text).join("")}</title>

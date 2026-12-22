@@ -793,8 +793,12 @@ La [auditoría](fichas/revision_grafo_noticias_v1.md) delega a desarrollo ventan
 
 153. **La proyección es la de cada autor y muestra su mínimo y su máximo** (titular, 22/12/2026: «primero necesitamos saber el precio minimo y maximo proyectado»; «el primer problema es que no veo el min y max, el segundo problema es que auque cambie de autor no veo cambios en su proyeccion»; «corregi eso xfa»). Reemplaza la 141, la 143 (b) y las líneas de referencia de la 139 (c) y la 140 (b):
     (a) La calcula el nivel 2 con las reglas del autor. Al elegir otro arriba del gráfico cambian la línea, sus dos precios y el acierto, también en los cortes que ya pasaron. Los cortes de hoy analizados con otra estrategia se recorren de nuevo solo para mirar: lo que Broker decidió en vivo no se toca.
-    (b) La línea va del corte al mínimo previsto y de ahí al máximo, con los dos precios escritos. Pueden caer a cualquier hora, así que el gráfico llega hasta las 18:00. La hora es una estimación de Broker, no del autor.
+    (b) La línea va del corte al mínimo previsto y de ahí al máximo, con los dos precios escritos. Pueden caer a cualquier hora de la rueda (cómo se acomoda en el gráfico: 154). La hora es una estimación de Broker, no del autor.
     (c) Lo que un autor no calcula no se completa con otro. Connors no da mínimo ni máximo: no hay línea y se avisa. Si a Murphy o a Aziz les falta un soporte debajo o una resistencia encima, se ve un solo precio y el detalle dice por qué.
     (d) Dos autores pueden dar el mismo precio cuando el nivel más cercano es el mismo para los dos.
     (e) El acierto se mide por autor, sobre la primera hora, como hasta ahora. No se mezclan proyecciones de dos autores.
     (f) Sin cambios: cada estrategia decide con sus propios precios. Con Ollama o Gemini, el corte en vivo muestra lo que devolvió la IA con las reglas del autor en uso; los demás autores usan el motor mecánico.
+
+154. **La curva usa el ancho del gráfico** (titular, 22/12/2026: «el grafico perdio espacio»). Con el gráfico fijo hasta las 18:00 (153 b) quedaba media pantalla vacía. Criterio del asistente:
+    (a) Lo que falta de la rueda ocupa una franja fija a la derecha, 22 % del ancho, que se achica cerca del cierre. La proyección se acomoda ahí hasta donde termina, con esa hora escrita abajo; esas horas tienen su propia escala. La curva no se mueve al cambiar de corte o de autor.
+    (b) Si las letras de los cortes no entran en una fila, van en dos. En un teléfono, cuando tampoco entran, quedan como puntos de color.
