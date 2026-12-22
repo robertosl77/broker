@@ -550,6 +550,10 @@ function Chart({
     title: "Comprada el " + shortDay(l.day!) + " y todavía sin vender"}));
   if (projPts.length > 1) tags.push({key: "proyeccion", text: "Proy. " + proj!.stamp, short: "Proy.", price: projPts.at(-1)!.precio, from: x(projPts.at(-1)!.i), title: "Proyección del corte de las " + proj!.stamp});
   const tagYs = spread(tags.map((t) => y(inside(t.price))), 15, top - 4, floor);
+  const scale = <div className="tabs end">
+    <button className={!year ? "on" : ""} onClick={() => setYear(false)}>Intradiaria</button>
+    <button className={year ? "on" : ""} onClick={() => setYear(true)}>Anual</button>
+  </div>;
   return (
     <>
       <div className="row">
@@ -572,16 +576,9 @@ function Chart({
             </div>
           )}
         </div>
-        {experts}
-        <div className={"tabs" + (experts ? "" : " end")}>
-          <button className={!year ? "on" : ""} onClick={() => setYear(false)}>
-            Intradiaria
-          </button>
-          <button className={year ? "on" : ""} onClick={() => setYear(true)}>
-            Anual
-          </button>
-        </div>
+        {!experts && scale}
       </div>
+      {experts && <div className="chart-bar"><div className="tabs" role="group" aria-label="Ver la jornada según cada estrategia">{experts}</div>{scale}</div>}
       <div className="chart" ref={ref}>
         <svg
           className="plot"
@@ -766,7 +763,7 @@ function Chart({
     </>
   );
 }
-function CutEvidence({ stamp, symbol, cut, close, projection }: { stamp: string; symbol: string; cut?: Cut; close: () => void; projection?: Projection }) {
+function CutEvidence({ stamp, symbol, cut, close, projection, who }: { stamp: string; symbol: string; cut?: Cut; close: () => void; projection?: Projection; who?: string }) {
   // Solo lo que decidió el nivel 3 en ese corte; las órdenes ya están en «Decisiones del día».
   // Mientras carga otro corte se deja visible el anterior (atenuado) para que la caja no se achique y crezca.
   const last = useRef<Cut | undefined>(undefined);
@@ -775,8 +772,8 @@ function CutEvidence({ stamp, symbol, cut, close, projection }: { stamp: string;
   const decisions = (shown?.decisions || []).filter((d) => d.symbol === symbol);
   return (
     <section className={"cut-note" + (cut ? "" : " loading")} aria-label={"Corte de las " + stamp.slice(11)} aria-busy={!cut}>
-      <div className="cut-note-head"><span><b>Corte de las {stamp.slice(11)}</b> {!cut && <Spinner/>}</span><button type="button" className="btn-ghost" onClick={close}>Cerrar</button></div>
-      {!shown ? <p className="sub">Cargando el corte…</p> : decisions.length ? <ul>{decisions.map((d, i) => {
+      <div className="cut-note-head"><span><b>Corte de las {stamp.slice(11)}{who && " según " + who}</b> {!cut && <Spinner/>}</span><button type="button" className="btn-ghost" onClick={close}>Cerrar</button></div>
+      {!shown ? <p className="sub">{who ? "Todavía se está calculando. Aparece solo." : "Cargando el corte…"}</p> : decisions.length ? <ul>{decisions.map((d, i) => {
         const l = decisionLabel(d);
         // solo una hora real (el modelo a veces devuelve texto en lugar de hora)
         const when = d.momento && /T\d\d:\d\d/.test(d.momento) ? d.momento.slice(11, 16) : (d.momento && /^\d\d:\d\d/.test(d.momento) ? d.momento.slice(0, 5) : null);
@@ -880,24 +877,27 @@ function CompaniesAlone({context}: {context: string}) {
 // decisión 144: la misma jornada según cada estrategia. Solo cambia lo que se mira: opera la de Parámetros
 type Expert = {id: string; stamp: string | null; result: number | null; buys: number | null; sells: number | null};
 type ExpertDay = {stamp: string | null; decisions: Decision[]; orders: Order[]; assets: Pick<Asset, "symbol" | "lots" | "realized" | "openResult">[]};
-function useExperts(context: string, real: boolean, loaded: string, viewed?: string) {
+function useExperts(context: string, real: boolean, loaded: string, inUse: string) {
   const [list, setList] = useState<Expert[]>([]), [days, setDays] = useState<Record<string, ExpertDay>>({});
+  const have = useRef<Record<string, string>>({});
   useEffect(() => {
     if (!real) return;
     let live = true, timer: ReturnType<typeof setTimeout>;
-    // se calculan después del corte en vivo: se vuelve a mirar hasta que estén al día
-    const load = async (tries: number) => {
-      const [rows, day] = await Promise.all([api<Expert[]>("iol/strategies", undefined, context).catch(() => undefined),
-        viewed ? api<ExpertDay>("iol/strategy?id=" + viewed, undefined, context).catch(() => undefined) : undefined]);
+    // se calculan después del corte en vivo: se vuelve a mirar hasta que estén al día. Se traen todas, para que cambiar sea instantáneo
+    const load = async () => {
+      const rows = await api<Expert[]>("iol/strategies", undefined, context).catch(() => undefined);
       if (!live) return;
       if (rows) setList(rows);
-      if (viewed && day) setDays((d) => ({...d, [viewed]: day}));
-      if (tries && (!rows || rows.some((r) => (r.stamp || "") < loaded))) timer = setTimeout(() => void load(tries - 1), 5000);
+      await Promise.all((rows || []).filter((r) => r.id !== inUse && r.stamp && have.current[r.id] !== r.stamp).map(async (r) => {
+        const day = await api<ExpertDay>("iol/strategy?id=" + r.id, undefined, context).catch(() => undefined);
+        if (live && day) { have.current[r.id] = day.stamp || ""; setDays((d) => ({...d, [r.id]: day})); }
+      }));
+      if (live && (!rows || rows.some((r) => (r.stamp || "") < loaded))) timer = setTimeout(() => void load(), 5000);
     };
-    void load(60);
+    void load();
     return () => { live = false; clearTimeout(timer); };
-  }, [context, real, loaded, viewed]);
-  return {list, day: viewed ? days[viewed] : undefined};
+  }, [context, real, loaded, inUse]);
+  return {list, days};
 }
 function Panel({ data, status, loaded }: { data: Cut; status: Status; loaded: string }) {
   const [page, go] = useState(0),
@@ -911,7 +911,7 @@ function Panel({ data, status, loaded }: { data: Cut; status: Status; loaded: st
   const active = items ? data.assets.filter((x) => items.some((i) => i.symbol === x.symbol)) : data.assets, followed = active.length ? active : items ? [] : data.assets;
   const inUse = status.real.strategy, isReal = status.mode === "real";
   const [picked, setExpert] = useState<string>(), expert = isReal && picked !== inUse ? picked : undefined;
-  const experts = useExperts(status.accountContext, isReal, loaded, expert), seen = expert ? experts.day : undefined;
+  const experts = useExperts(status.accountContext, isReal, loaded, inUse), seen = expert ? experts.days[expert] : undefined;
   const market = followed.find((x) => x.symbol === wanted) || followed[0] || data.assets[0], symbol = market.symbol;
   const a: Asset = expert ? {...market, lots: [], realized: 0, openResult: 0, ...seen?.assets.find((x) => x.symbol === symbol)} : market;
   const day = (status.stamps[0] || "").slice(0, 10);
@@ -1056,12 +1056,12 @@ function Panel({ data, status, loaded }: { data: Cut; status: Status; loaded: st
             <section className="panel pad">
               <Chart
                 a={a}
-                experts={experts.list.length > 1 && <div className="experts" role="group" aria-label="Ver la jornada según cada estrategia">{experts.list.map((e) => {
-                  const on = e.id === (expert || inUse);
+                experts={experts.list.length > 1 && experts.list.map((e) => {
+                  const on = e.id === (expert || inUse), late = e.id !== inUse && (e.stamp || "") < loaded;
                   return <button key={e.id} type="button" className={on ? "on" : ""} aria-pressed={on} onClick={() => { pick(undefined); setExpert(e.id); }}
-                    title={(e.id === inUse ? "Es la que opera (Parámetros)" : "Solo para mirar, con el motor mecánico. No opera") + (e.result === null ? ". Calculando…" : ". Hoy: " + e.buys + " C · " + e.sells + " V. Resultado del día con los gastos de lo operado; lo no vendido, al último precio")}>
-                    <span>{e.id === inUse && <i aria-label="Opera"/>}{quien(e.id)}</span><small className={(e.result || 0) < 0 ? "neg" : (e.result || 0) > 0 ? "pos" : ""}>{e.result === null ? "…" : money(e.result)}</small></button>;
-                })}</div>}
+                    title={(e.id === inUse ? "Es la que opera (Parámetros)" : "Solo para mirar, con el motor mecánico. No opera") + (late ? ". Calculando" + (e.stamp ? ", va por las " + e.stamp.slice(11) : "") : "") + (e.result === null ? "" : ". Hoy: " + e.buys + " C · " + e.sells + " V. Resultado del día con los gastos de lo operado; lo no vendido, al último precio")}>
+                    <i className={e.id === inUse ? "uses" : late ? "late" : ""} aria-label={e.id === inUse ? "Opera" : late ? "Calculando" : undefined}/>{quien(e.id)} <small className={(e.result || 0) < 0 ? "neg" : (e.result || 0) > 0 ? "pos" : ""}>{e.result === null ? "…" : money(e.result)}</small></button>;
+                })}
                 orders={today}
                 day={day}
                 picked={selected}
@@ -1079,7 +1079,7 @@ function Panel({ data, status, loaded }: { data: Cut; status: Status; loaded: st
                 chartHidden={status.chartHidden}
                 context={status.accountContext}
               />
-              {chosenCut && cutStamp === chosenCut && <CutEvidence stamp={cutStamp} symbol={symbol} cut={expert ? seen && {...data, decisions: seen.decisions.filter((d) => d.stamp === cutStamp.slice(11))} : cache[cutStamp] ?? (cutStamp === loaded ? data : undefined)} close={() => chooseCut(undefined)}
+              {chosenCut && cutStamp === chosenCut && <CutEvidence key={expert || inUse} who={isReal ? quien(expert || inUse) : undefined} stamp={cutStamp} symbol={symbol} cut={expert ? seen && (seen.stamp || "") >= cutStamp ? {...data, decisions: seen.decisions.filter((d) => d.stamp === cutStamp.slice(11))} : undefined : cache[cutStamp] ?? (cutStamp === loaded ? data : undefined)} close={() => chooseCut(undefined)}
                 projection={(data.dayProjections || []).find((p) => p.symbol === symbol && p.stamp === cutStamp.slice(11))} />}
               <div className="sep">
                 <h3>Decisiones del día{expert ? " según " + quien(expert) : ""}</h3>

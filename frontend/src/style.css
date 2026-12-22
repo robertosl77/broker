@@ -686,10 +686,13 @@ body {
 #bkr .company-row.editable .company > .end { align-self:flex-start; }
 #bkr .company-act { position:absolute; right:12px; bottom:11px; min-height:0; padding:2px 0; border:0; background:none; color:var(--blue); font-size:12px; opacity:0; }
 #bkr .company-act.on, #bkr .company-row:hover .company-act, #bkr .company-row:focus-within .company-act, #bkr .company.on + .company-act { opacity:1; }
-#bkr .experts { display:flex; flex-wrap:wrap; gap:4px; margin-left:auto; margin-right:12px; }
-#bkr .experts button { display:flex; flex-direction:column; align-items:center; min-width:84px; padding:4px 8px; line-height:1.25; }
-#bkr .experts small { font-size:11px; font-weight:400; font-variant-numeric:tabular-nums; }
-#bkr .experts i { display:inline-block; width:7px; height:7px; margin-right:5px; border-radius:50%; background:var(--teal); vertical-align:1px; }
+#bkr .chart-bar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px 12px; margin-top:8px; padding:4px; border:1px solid var(--edge); border-radius:8px; background:var(--wash); }
+#bkr .chart-bar button.on { background:var(--paper); box-shadow:0 0 0 1px var(--edge); }
+#bkr .chart-bar small { font-size:12px; font-weight:400; font-variant-numeric:tabular-nums; }
+#bkr .chart-bar i { display:inline-block; width:7px; height:7px; margin-right:4px; border-radius:50%; }
+#bkr .chart-bar i.uses { background:var(--teal); }
+#bkr .chart-bar i.late { background:var(--blue); animation:pulse 1.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { #bkr .chart-bar i.late { animation:none; } }
 #bkr .iol-on { align-items:center; overflow-wrap:anywhere; }
 
 /* Una sola franja de trabajo; detalles bajo demanda. */
