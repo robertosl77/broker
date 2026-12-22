@@ -1084,7 +1084,7 @@ body {
 #bkr .projection { --proj: light-dark(#c0268f, #f27ccb); }
 #bkr .projection polyline { stroke:var(--proj); stroke-width:2.2; stroke-dasharray:8 3; fill:none; }
 #bkr .projection circle { fill:var(--proj); }
-#bkr .projection text { fill:var(--proj); font-size:10px; font-weight:700; }
+#bkr .projection text { fill:var(--proj); font-size:11px; font-weight:700; paint-order:stroke; stroke:var(--paper); stroke-width:4px; stroke-linejoin:round; }
 #bkr .projection-note summary { cursor:pointer; }
 #bkr .trend-pivot { fill:var(--paper); stroke:var(--mut); stroke-width:1.2; }
 #bkr .ma-line line, #bkr polyline.ma-line { stroke:var(--gold); stroke-width:1.3; stroke-dasharray:2 3; fill:none; }
@@ -1145,7 +1145,6 @@ body {
 #bkr .line-tag.soporte { --t:light-dark(#0a7fb0,#6cc8f0); }
 #bkr .line-tag.resistencia { --t:light-dark(#c2307a,#ff8cc6); }
 #bkr .line-tag.patron { --t:light-dark(#3d4a5c,#c9d3e0); }
-#bkr .line-tag.proyeccion { --t:light-dark(#c0268f,#f27ccb); }
 #bkr .line-tag.compra { --t:var(--teal); }
 #bkr .line-tag.ma0 { --t:var(--gold); }
 #bkr .line-tag.ma1 { --t:light-dark(#62588d,#a99fd6); }

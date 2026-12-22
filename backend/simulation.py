@@ -257,52 +257,43 @@ def store_cut(c, run, now, data=None, estrategia=None):
     vista["dayDecisions"] = anterior.get("dayDecisions", []) + [{**d, "stamp": stamp[11:]} for d in vista["decisions"]]
     # decisión 121: proyección de la hora siguiente de cada empresa, comparada con la realidad a medida que pasa
     vista["dayProjections"], vista["projectionSummary"] = seguimiento.actualizar(
-        anterior.get("dayProjections", []) + _proyecciones(vista["decisions"], stamp, data, settings.values(c, run["account_id"])),
-        [{**a, "prices": [None if i in (a.get("missing") or ()) else p for i, p in enumerate(a["prices"])]} for a in data["assets"]])
+        anterior.get("dayProjections", []) + _proyecciones(vista["decisions"], stamp, data, settings.values(c, run["account_id"]), estrategia),
+        [{**a, "prices": [None if i in (a.get("missing") or ()) else p for i, p in enumerate(a["prices"])]} for a in data["assets"]], vista["strategy"])
     c.execute(sim_cuts.update().where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp == stamp).values(data=vista))
     return True
 
 
-def _proyecciones(decisiones, stamp, data, config):
-    """La proyección del nivel 2 de cada empresa en este corte: una sola, igual con cualquier estrategia (decisión 141).
+def _proyecciones(decisiones, stamp, data, config, estrategia):
+    """La proyección del nivel 2 de cada empresa en este corte, con las reglas del autor en uso (decisión 153).
 
-    Con el motor mecánico se arma con las técnicas generales (tendencia, soportes, resistencias y medias) y, si no hay ningún
-    nivel que mirar, con lo que la acción se viene moviendo. Con Ollama o Gemini es la que devolvió la IA en el corte: pedirle otra
-    duplicaría las consultas; si no dejó un recorrido se completa con la mecánica, como referencia. Se calcula después de decidir
-    y no interviene en la decisión. Si el motor falló no se reemplaza su respuesta."""
+    Con Ollama o Gemini es la que devolvió la IA para decidir: pedirle otra duplicaría las consultas; si no dejó un recorrido se
+    completa con el mecánico y el mismo autor, como referencia. Se calcula después de decidir y no interviene en la decisión. Si el
+    motor falló no se reemplaza su respuesta."""
     from .nivel2 import proyector
     from .simulation_inputs import ZONA, datos_nivel1, mercado_abierto
-    con_ia = config.get("nivel2.interprete") in MOTORES_IA
-    propias = seguimiento.del_corte(decisiones, stamp) if con_ia else []
+    autor, con_ia = strategies.label(estrategia)[0], config.get("nivel2.interprete") in MOTORES_IA
+    propias = seguimiento.del_corte(decisiones, stamp, autor) if con_ia else []
     hechas = {p["symbol"] for p in propias} | {d["symbol"] for d in decisiones if d["estado"] == "INTERRUMPIDA"}
     faltan = [a for a in data["assets"] if a["symbol"] not in hechas and not a.get("stale") and a["prices"]]
     if not faltan or not mercado_abierto(stamp):
         return propias
-    murphy = strategies.load("murphy")  # declara las técnicas generales; la estrategia en uso no participa
-    configuracion = murphy["configuracion"]
-    movimiento = {**murphy, "configuracion": {**configuracion, "parametros": {**configuracion["parametros"], "objetivo_por_volatilidad": True}}}
     corte = f"{stamp[:10]}T{stamp[11:]}:00{ZONA}"
 
-    def prever(a, estrategia, intencion):
+    def prever(a, intencion):
         salida, error, _ = proyector.calcular({"intencion": intencion, "horizonte": "INTRADIA", "corte": corte, "estrategia": estrategia,
                                                "instrumento": {"simbolo": a["symbol"], "moneda": "ARS"}, "datos": datos_nivel1(a, stamp)},
                                               config, "mecanico")
-        return None if error else seguimiento.general(salida, a["symbol"], intencion, corte, stamp, referencia=con_ia)
+        if error:
+            return None
+        e = next((x for x in salida["escenarios"] if x.get("principal")), None)
+        if e is None:
+            return {"falta": salida.get("motivo")}
+        if len(e["recorrido_temporal"]) < 2:
+            return {"falta": "Este autor no calcula hasta dónde puede bajar o subir el precio: no hay proyección."}
+        return {"recorrido": e["recorrido_temporal"], "direccion": e["direccion"], "motivos": e["fundamentos"], "falta": salida.get("motivo")}
 
-    for a in faltan:
-        # decisión 143: la línea va hacia donde apunta la tendencia; sin tendencia, hacia el nivel más cercano
-        abajo, arriba = prever(a, murphy, "COMPRA"), prever(a, murphy, "VENTA")
-        ultimo, guia = a["prices"][-1], abajo or arriba or prever(a, movimiento, "COMPRA")
-        if not guia:
-            continue
-        if guia["direccion"] == "ALCISTA":
-            elegida = arriba or prever(a, movimiento, "VENTA")
-        elif guia["direccion"] == "BAJISTA":
-            elegida = abajo or prever(a, movimiento, "COMPRA")
-        else:
-            elegida = min((p for p in (abajo, arriba) if p), key=lambda p: abs(p["objetivo"] - ultimo), default=None)
-        propias.append(elegida or guia)
-    return propias
+    return propias + [seguimiento.proyeccion(a["symbol"], autor, corte, stamp, prever(a, "COMPRA"), prever(a, "VENTA"), referencia=con_ia)
+                      for a in faltan]
 
 
 DIAS_CON_DETALLE = 5

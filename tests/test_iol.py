@@ -31,6 +31,7 @@ from backend.store import (
     sim_orders,
     sim_runs,
     state,
+    strategy_cuts,
     watchlist,
 )
 from backend.store import central_log as registro
@@ -289,8 +290,8 @@ def test_iol_caido_omite_el_corte_y_lo_registra_una_vez(base, iol):
     assert jornada_hasta(iol, base, "10:52:05", desde="10:46:05") == [f"{DIA} 10:50"]
 
 
-def test_la_proyeccion_es_la_misma_con_cualquier_estrategia(iol, tmp_path, monkeypatch):
-    """Decisión 141: la línea es lo que devolvió el nivel 2; la estrategia decide después qué hacer con ella."""
+def test_cada_autor_calcula_su_propia_proyeccion(iol, tmp_path, monkeypatch):
+    """Decisión 153: el nivel 2 proyecta con las reglas del autor; el mínimo y el máximo son los suyos."""
     monkeypatch.setattr(settings, "values", lambda c, account_id=None, _v=settings.values: {
         **_v(c, account_id), "nivel2.interprete": "mecanico", "nivel3.proponente": "mecanico"})
     lineas, decisiones = {}, {}
@@ -308,17 +309,20 @@ def test_la_proyeccion_es_la_misma_con_cualquier_estrategia(iol, tmp_path, monke
         with otra.connect() as c:
             vista = c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.stamp == f"{DIA} 11:50"))
         lineas[ident], decisiones[ident] = vista["dayProjections"], [d["motivo"] for d in vista["dayDecisions"]]
-        assert repaso.medir(vista, DIA)["proyecciones"] == 3 * len(ASSETS)  # las que ya cumplieron la hora: 10:30, 10:40 y 10:50
-    assert lineas["murphy"] == lineas["aziz"] == lineas["connors"] and len(lineas["aziz"]) == 9 * len(ASSETS)
-    # decisión 143: una alcista no apunta para abajo, ni una bajista empieza subiendo
-    for p in lineas["aziz"]:
-        inicio, primero = p["puntos"][0]["precio"], p["puntos"][1]["precio"]
-        assert not (p["direccion"] == "ALCISTA" and primero < inicio) and not (p["direccion"] == "BAJISTA" and primero > inicio)
+        # las que ya cumplieron la hora: 10:30, 10:40 y 10:50. Connors no proyecta y no se mide
+        assert repaso.medir(vista, DIA)["proyecciones"] == (0 if ident == "connors" else 3 * len(ASSETS))
+    for ident, ps in lineas.items():
+        assert len(ps) == 9 * len(ASSETS) and {p["autor"] for p in ps} == {ident}
+    precios = {i: [(p["minimo"], p["maximo"]) for p in ps] for i, ps in lineas.items()}
+    assert precios["murphy"] != precios["aziz"]
+    assert set(precios["connors"]) == {(None, None)} and all(not p["linea"] and "no calcula" in p["falta"] for p in lineas["connors"])
+    for p in lineas["murphy"] + lineas["aziz"]:  # los dos precios están en la línea; el que falta dice por qué
+        assert all(x in p["linea"] for x in (p["minimo"], p["maximo"]) if x) and (p["minimo"] and p["maximo"] or p["falta"])
     assert decisiones["murphy"] != decisiones["aziz"] != decisiones["connors"]
 
 
-def test_cada_corte_tiene_proyeccion_aunque_no_haya_niveles(base, iol, monkeypatch):
-    """Decisión 140: con Aziz, en el corte de apertura y con el precio en su mínimo del año."""
+def test_sin_niveles_no_se_inventa_ni_se_pide_prestada_otra_proyeccion(base, iol, monkeypatch):
+    """Decisión 153: con Aziz y el precio en su mínimo del año no hay soporte debajo: queda el máximo y se dice qué falta."""
     elegir(base, "aziz")
     cuentas.conectar(base, "acc1", "usuario", CLAVE, art("10:00:00"))
     original = mercado.snapshot
@@ -334,6 +338,7 @@ def test_cada_corte_tiene_proyeccion_aunque_no_haya_niveles(base, iol, monkeypat
     with base.connect() as c:
         vista = c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.stamp == f"{DIA} 10:50"))
     assert len({(p["stamp"], p["symbol"]) for p in vista["dayProjections"]}) == 3 * len(ASSETS)
+    assert all(p["autor"] == "aziz" and (p["minimo"] and p["maximo"] or p["falta"]) for p in vista["dayProjections"])
     assert not [d for d in vista["dayDecisions"] if d["accion"] == "COMPRAR"]  # la línea no decide
 
 
@@ -547,8 +552,14 @@ def test_la_jornada_segun_cada_estrategia_coincide_con_el_repaso(base, iol):
                 repaso.un_corte(c, run, f"{DIA} {hora}", estrategia, 10_000_000)
             entera = c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp == f"{DIA} 11:30"))
         assert [(d["stamp"], d["symbol"], d["motivo"]) for d in visto["decisions"]] == [(d["stamp"], d["symbol"], d["motivo"]) for d in entera["dayDecisions"]]
+        assert visto["projections"] == entera["dayProjections"] and {p["autor"] for p in visto["projections"]} == {ident}
         assert (visto["result"], visto["buys"], visto["sells"]) == tuple(repaso.medir(entera, DIA)[k] for k in ("del_dia", "compras", "ventas"))
     assert not comparadas.Comparadas(base).paso()  # al reabrir Broker no se recorre de nuevo lo que ya está
+    with base.begin() as c:  # guardado por una versión anterior, sin la proyección de cada autor: se rehace
+        for f in c.execute(sa.select(strategy_cuts)).all():
+            c.execute(strategy_cuts.update().where(strategy_cuts.c.strategy_id == f.strategy_id, strategy_cuts.c.stamp == f.stamp).values(
+                data={k: v for k, v in f.data.items() if k != "projections"}))
+    assert comparadas.Comparadas(base).paso()
 
 
 # --- empresas en seguimiento (decisión 142) ----------------------------------------------------------

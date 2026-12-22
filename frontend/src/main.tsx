@@ -60,15 +60,23 @@ type Decision = {
 };
 type CutSummary = { resultado: string; evaluadas: number; por_tipo: Record<string, number>; ordenes_enviadas: number; omitidos?: string[] };
 // Decisión 121: recorrido que previó el nivel 2 para la hora siguiente, y cómo le fue contra la realidad
-type Projection = {general?: boolean; 
+// Decisión 153: la calcula el nivel 2 con las reglas de cada autor; «linea» es el recorrido entero, con su mínimo y su máximo
+type ProjectionPoint = {hora: string; precio: number};
+type Projection = {autor?: string; linea?: ProjectionPoint[]; minimo?: ProjectionPoint | null; maximo?: ProjectionPoint | null; falta?: string | null; referencia?: boolean;
   stamp: string; symbol: string; intencion: string; interprete?: string | null; direccion?: string | null;
-  puntos: {hora: string; precio: number}[]; motivos: string[];
+  puntos: ProjectionPoint[]; motivos: string[];
   evaluacion: {evaluados: number; total: number; hasta: string; completa: boolean; error_medio_pct: number; direccion_acertada: boolean | null} | null;
 };
 const pct = (n: number) => n.toLocaleString("es-AR", {maximumFractionDigits: 2}) + " %";
 const projectionText = (p?: Projection) => !p ? "" : !p.evaluacion ? "Se compara con la realidad a medida que pase la hora."
   : (p.evaluacion.completa ? "Error medio " : "Hasta las " + p.evaluacion.hasta + ", error medio ") + pct(p.evaluacion.error_medio_pct)
     + (p.evaluacion.direccion_acertada == null ? "" : p.evaluacion.direccion_acertada ? " · acertó la dirección" : " · no acertó la dirección");
+// el acierto de cada autor, con sus proyecciones ya cumplidas
+const projectionScore = (ps: Projection[]) => {
+  const done = ps.filter((p) => !p.referencia && p.evaluacion?.completa).map((p) => p.evaluacion!);
+  return done.length ? {evaluadas: done.length, error_medio_pct: done.reduce((n, e) => n + e.error_medio_pct, 0) / done.length,
+    direccion_pct: Math.round(100 * done.filter((e) => e.direccion_acertada).length / done.length)} : undefined;
+};
 type Cut = {
   assets: Asset[];
   orders: Order[];
@@ -83,7 +91,6 @@ type Cut = {
   decisions?: Decision[];
   dayDecisions?: Decision[];
   dayProjections?: Projection[];
-  projectionSummary?: Record<string, {evaluadas: number; error_medio_pct: number; direccion_pct: number}>;
   cutSummary?: CutSummary;
   source?: string;
   initial?: number;
@@ -480,15 +487,17 @@ function Chart({
     return () => r.disconnect();
   }, []);
   const v = year ? a.annual : a.prices;
-  // decisión 121: la proyección del corte elegido (o del último) desde el corte hasta una hora después. Se reserva
-  // siempre el lugar de esa hora a la derecha, haya o no proyección, para que el gráfico no salte al aparecer.
-  const extra = !year && projOn ? 12 : 0, last = v.length - 1 + extra;
+  // decisión 153: la proyección del corte elegido (o del último) llega hasta su mínimo y su máximo, que pueden caer a cualquier
+  // hora de la rueda. Con la proyección encendida el gráfico va siempre hasta las 18:00, para que no salte de un corte a otro.
+  const last = !year && projOn && !a.preopen ? Math.max(v.length - 1, 90) : v.length - 1;
   const proj = !year && projOn ? (cutStamp ? projections.find((p) => p.stamp === cutStamp.slice(11)) : projections.at(-1)) : undefined;
-  const projPts = (proj?.puntos || []).map((p) => ({i: (Number(p.hora.slice(0, 2)) * 60 + Number(p.hora.slice(3, 5)) - 630) / 5, precio: p.precio}))
+  const projAt = (p: ProjectionPoint) => ({i: (Number(p.hora.slice(0, 2)) * 60 + Number(p.hora.slice(3, 5)) - 630) / 5, precio: p.precio});
+  const projEnds = ([["Mín.", proj?.minimo], ["Máx.", proj?.maximo]] as const).flatMap(([name, p]) => p ? [{name, hora: p.hora, ...projAt(p)}] : []);
+  const projPts = (proj?.linea || []).map(projAt)
     .filter((p) => p.i >= 0 && p.i <= last)
     // el corte puede caer fuera de la grilla (10:59 al iniciar): la línea arranca donde se dibuja el corte
     .map((p, k) => (k === 0 ? {...p, i: Math.min(p.i, v.length - 1)} : p));
-  const targets: number[] = projPts.map((p) => p.precio);
+  const targets: number[] = [...projPts, ...projEnds].map((p) => p.precio);
   const showVolume = !year && volume;
   // decisión 128: cada cosa en su franja, para que nada se tape: hora del corte, decisiones, precio, volumen y horas;
   // los nombres de las líneas van en una columna propia, entre el gráfico y la escala de precios
@@ -520,8 +529,7 @@ function Chart({
   const points = (p: (number | null)[]) =>
     p.map((n, i) => (n === null ? "" : x(i) + "," + y(n))).join(" ");
   const lines = pieces.map((s) => ({points: s.map(([i, p]) => x(i) + "," + y(p)).join(" "), from: x(s[0][0]), to: x(s[s.length - 1][0])}));
-  const ticks =
-    v.length === 1 ? [0] : [0, Math.floor((v.length - 1) / 2), v.length - 1];
+  const ticks = last === 0 ? [0] : [0, Math.floor(last / 2), last];
   // Línea de tendencia (decisión 114): misma regla que la técnica «tendencia» del nivel 1 (Murphy), sobre los
   // precios que se ven. Alcista: une los últimos mínimos; bajista: los últimos máximos; lateral: los dos bordes.
   // Se calculan sobre los precios que hay y se ubican en su hora.
@@ -557,7 +565,6 @@ function Chart({
   // decisión 131: a cuánto se compró lo que viene de otro día y sigue sin vender
   if (!year && showOrders) a.lots.filter((l) => l.price && l.day && day && l.day < day).forEach((l) => tags.push({key: "compra", text: "C" + (l.pair ?? "") + " del " + shortDay(l.day!), short: "C" + (l.pair ?? ""), price: l.price!, from: end,
     title: "Comprada el " + shortDay(l.day!) + " y todavía sin vender"}));
-  if (projPts.length > 1) tags.push({key: "proyeccion", text: "Proy. " + proj!.stamp, short: "Proy.", price: projPts.at(-1)!.precio, from: x(projPts.at(-1)!.i), title: "Proyección del corte de las " + proj!.stamp});
   const tagYs = spread(tags.map((t) => y(inside(t.price))), 15, top - 4, floor);
   const scale = <div className="tabs end">
     <button className={!year ? "on" : ""} onClick={() => setYear(false)}>Intradiaria</button>
@@ -582,6 +589,7 @@ function Chart({
                 {proposal ? "Sus ventas habrían dejado" : "Ventas"} <b className={(a.realized ?? 0) < 0 ? "neg" : "pos"}>{money(a.realized ?? 0)}</b></span>}
               {summary && <span className="chip" title="Proyecciones de la hora siguiente ya cumplidas: distancia media entre lo previsto y lo que pasó, y veces que acertó si subía o bajaba">
                 Proyecciones: {summary.evaluadas} · error medio <b>{pct(summary.error_medio_pct)}</b> · dirección {summary.direccion_pct} %</span>}
+              {proj && projEnds.length < 2 && <span className="chip" title={proj.falta || undefined}>{proj.autor ? quien(proj.autor) : "Este autor"} {projEnds.length ? (proj.minimo ? "no prevé un máximo" : "no prevé un mínimo") : "no proyecta"}</span>}
             </div>
           )}
         </div>
@@ -650,7 +658,7 @@ function Chart({
             <g className="projection">
               <polyline points={projPts.map((p) => x(p.i) + "," + y(p.precio)).join(" ")} />
               <circle cx={x(projPts[0].i)} cy={y(projPts[0].precio)} r={2.5} />
-              <title>{"Nivel 2 (" + (proj!.interprete === "mecanico" ? "mecánico" : proj!.interprete || "s/d") + "), corte " + proj!.stamp + ": recorrido previsto para la hora siguiente.\n" + projectionText(proj) + (proj!.motivos.length ? "\n· " + proj!.motivos.join("\n· ") : "")}</title>
+              <title>{"Nivel 2 (" + (proj!.interprete === "mecanico" ? "mecánico" : proj!.interprete || "s/d") + ")" + (proj!.autor ? " según " + quien(proj!.autor) : "") + ", corte " + proj!.stamp + ": recorrido previsto.\n" + projectionText(proj) + (proj!.motivos.length ? "\n· " + proj!.motivos.join("\n· ") : "")}</title>
             </g>
           )}
           {levelsOn && ([["soporte", sr.support], ["resistencia", sr.resistance]] as const).map(([name, l]) => l && (
@@ -726,6 +734,15 @@ function Chart({
               <title>{(t.title || t.text) + ": " + money(t.price) + (arrow(t.price) ? " (fuera de la escala que se ve)" : "")}</title>
             </g>
           ))}
+          {/* decisión 153: los dos precios previstos, escritos en la línea */}
+          {projEnds.map((p) => {
+            const half = 44, up = p.name === "Máx.", py = y(p.precio);
+            return <g key={p.name} className="projection">
+              <circle cx={x(p.i)} cy={py} r={3.5} />
+              <text x={Math.min(Math.max(x(p.i), half), tagX - 12 - half)} y={up ? (py - 9 < 48 && !year ? py + 17 : py - 9) : (py + 17 > floor - 2 ? py - 9 : py + 17)} textAnchor="middle">{p.name + " " + money(p.precio)}</text>
+              <title>{(up ? "Máximo" : "Mínimo") + " previsto: " + money(p.precio) + ". La hora (" + p.hora + ") es estimada, solo para dibujar"}</title>
+            </g>;
+          })}
           {ticks.map((i, j) => (
             <text key={i} x={x(i)} y={394} textAnchor="middle">
               {year
@@ -765,7 +782,7 @@ function Chart({
             <button className={showFills && showOrders ? "" : "off"} aria-pressed={showFills} disabled={!showOrders} onClick={() => toggle("ejecuciones")} title={proposal ? "Línea de cada propuesta hasta el precio y la hora en que se habría hecho" : "Línea de cada orden programada hasta donde se ejecutó"}>└ {proposal ? "Precio alcanzado" : "Ejecuciones"}</button>
             <button className={volume ? "" : "off"} aria-pressed={volume} onClick={() => toggle("volumen")}>▥ Volumen</button>
             <button className={projOn ? "" : "off"} aria-pressed={projOn} onClick={() => toggle("proyeccion")}
-              title="Recorrido que previó el nivel 2 para la hora siguiente del corte elegido (o del último), para compararlo con lo que pasó">┈ Proyección</button>
+              title="Recorrido que previó el nivel 2 en el corte elegido (o en el último), con el mínimo y el máximo según el autor que estás mirando">┈ Proyección</button>
           </>
         )}
       </div>
@@ -791,10 +808,7 @@ function CutEvidence({ stamp, symbol, cut, close, projection, who }: { stamp: st
         const frenada = d.veto && d.propuesta;
         return <li key={d.intencion + i}>
           <div className="cut-line-head"><b className={"decision-text " + l.tone}>{d.intencion === "VENTA" ? "Venta" : "Compra"} · {l.text}</b>
-            {projection?.general ? <>
-              <span className="chip" title="Lo que devolvió el nivel 2 para la hora siguiente: es la misma con cualquier estrategia">Nivel 2 prevé <b>{money(projection.puntos.at(-1)!.precio)}</b> a las {projection.puntos.at(-1)!.hora}</span>
-              {d.estimado != null && <span className="chip" title="El precio con el que decide la estrategia en uso">Precio de la estrategia <b>{money(d.estimado)}</b></span>}</>
-              : d.estimado != null ? <span className="chip" title={d.intencion === "VENTA" ? "Máximo que el nivel 2 considera defendible para vender" : "Mínimo que el nivel 2 considera defendible para comprar"}>
+            {d.estimado != null ? <span className="chip" title={d.intencion === "VENTA" ? "Máximo que el nivel 2 considera defendible para vender" : "Mínimo que el nivel 2 considera defendible para comprar"}>
               Nivel 2 estima <b>{money(d.estimado)}</b>{when ? " hacia las " + when : ""}{d.direccion ? " · " + d.direccion.toLowerCase() : ""}{d.incertidumbre ? " · incertidumbre " + d.incertidumbre.toLowerCase().split(/[,;(]/)[0].trim() : ""}</span>
               : <span className="chip">Nivel 2 sin valor estimado</span>}</div>
           {frenada && <div className="veto-box">
@@ -808,10 +822,11 @@ function CutEvidence({ stamp, symbol, cut, close, projection, who }: { stamp: st
           {d.fundamentos?.length ? <ul className="sub fundamentos">{d.fundamentos.map((f, i) => <li key={i}>{f}</li>)}</ul> : null}
         </li>;
       })}</ul> : <p className="sub">En este corte no se evaluó esta empresa.</p>}
-      {projection && <details className="sub projection-note">
-        <summary>Proyección de la hora siguiente: <b>{money(projection.puntos.at(-1)!.precio)}</b> a las {projection.puntos.at(-1)!.hora}. {projectionText(projection)}</summary>
+      {projection && (projection.minimo || projection.maximo ? <details className="sub projection-note">
+        <summary>Proyección{projection.autor ? " de " + quien(projection.autor) : ""}: mínimo <b>{projection.minimo ? money(projection.minimo.precio) : "sin dato"}</b> · máximo <b>{projection.maximo ? money(projection.maximo.precio) : "sin dato"}</b>. {projectionText(projection)}</summary>
+        {projection.falta && <div>{projection.falta}</div>}
         {projection.motivos.length ? <ul className="fundamentos">{projection.motivos.map((f, i) => <li key={i}>{f}</li>)}</ul> : null}
-      </details>}
+      </details> : <p className="sub">{projection.falta || "Sin proyección en este corte."}</p>)}
     </section>
   );
 }
@@ -904,7 +919,7 @@ function CompaniesAlone({context, account}: {context: string; account?: IolState
 }
 // decisión 144: la misma jornada según cada estrategia. Solo cambia lo que se mira: opera la de Parámetros
 type Expert = {id: string; stamp: string | null; result: number | null; buys: number | null; sells: number | null};
-type ExpertDay = {stamp: string | null; decisions: Decision[]; orders: Order[]; assets: Pick<Asset, "symbol" | "lots" | "realized" | "openResult">[]};
+type ExpertDay = {stamp: string | null; projections: Projection[]; decisions: Decision[]; orders: Order[]; assets: Pick<Asset, "symbol" | "lots" | "realized" | "openResult">[]};
 function useExperts(context: string, real: boolean, loaded: string, inUse: string) {
   const [list, setList] = useState<Expert[]>([]), [days, setDays] = useState<Record<string, ExpertDay>>({});
   const have = useRef<Record<string, string>>({});
@@ -916,11 +931,11 @@ function useExperts(context: string, real: boolean, loaded: string, inUse: strin
       const rows = await api<Expert[]>("iol/strategies", undefined, context).catch(() => undefined);
       if (!live) return;
       if (rows) setList(rows);
-      await Promise.all((rows || []).filter((r) => r.id !== inUse && r.stamp && have.current[r.id] !== r.stamp).map(async (r) => {
+      await Promise.all((rows || []).filter((r) => r.id === inUse ? (have.current[r.id] || "") < loaded : r.stamp && have.current[r.id] !== r.stamp).map(async (r) => {
         const day = await api<ExpertDay>("iol/strategy?id=" + r.id, undefined, context).catch(() => undefined);
         if (live && day) { have.current[r.id] = day.stamp || ""; setDays((d) => ({...d, [r.id]: day})); }
       }));
-      if (live && (!rows || rows.some((r) => (r.stamp || "") < loaded))) timer = setTimeout(() => void load(), 5000);
+      if (live && (!rows || rows.some((r) => ((r.id === inUse ? have.current[r.id] : r.stamp) || "") < loaded))) timer = setTimeout(() => void load(), 5000);
     };
     void load();
     return () => { live = false; clearTimeout(timer); };
@@ -941,6 +956,11 @@ function Panel({ data, status, loaded, iol }: { data: Cut; status: Status; loade
   const [picked, setExpert] = useState<string>(), expert = isReal && picked !== inUse ? picked : undefined;
   const experts = useExperts(status.accountContext, isReal, loaded, inUse), seen = expert ? experts.days[expert] : undefined;
   const market = followed.find((x) => x.symbol === wanted) || followed[0] || data.assets[0], symbol = market.symbol;
+  // decisión 153: la proyección es la del autor que se mira. La de la estrategia en uso es la que hizo en vivo; los cortes que se
+  // analizaron con otra (o antes de esta decisión) se completan con los que Broker recorrió después con ella.
+  const mine = expert || inUse, lived = (data.dayProjections || []).filter((p) => p.autor && (!isReal || p.autor === mine));
+  const redone = isReal ? (experts.days[mine]?.projections || []).filter((p) => expert || !lived.some((q) => q.stamp === p.stamp && q.symbol === p.symbol)) : [];
+  const projected = [...(expert ? [] : lived), ...redone].filter((p) => p.symbol === symbol).sort((p, q) => p.stamp.localeCompare(q.stamp));
   const a: Asset = expert ? {...market, lots: [], realized: 0, openResult: 0, ...seen?.assets.find((x) => x.symbol === symbol)} : market;
   const day = (status.stamps[0] || "").slice(0, 10);
   const stampsOfDay = status.stamps.filter((t) => t.startsWith(day)).slice().reverse();
@@ -1100,16 +1120,16 @@ function Panel({ data, status, loaded, iol }: { data: Cut; status: Status; loade
                 cutStamp={chosenCut}
                 onCut={(t) => { pick(undefined); chooseCut((c) => (c === t ? undefined : t)); }}
                 decisions={((expert ? seen?.decisions : data.dayDecisions) || []).filter((d) => d.symbol === symbol)}
-                projections={(data.dayProjections || []).filter((p) => p.symbol === symbol)}
-                summary={data.projectionSummary?.[symbol]}
+                projections={projected}
+                summary={projectionScore(projected)}
                 maPeriods={status.maPeriods}
                 trendCfg={status.trend}
                 levelCfg={status.levels}
                 chartHidden={status.chartHidden}
                 context={status.accountContext}
               />
-              {chosenCut && cutStamp === chosenCut && <CutEvidence key={expert || inUse} who={isReal ? quien(expert || inUse) : undefined} stamp={cutStamp} symbol={symbol} cut={expert ? seen && (seen.stamp || "") >= cutStamp ? {...data, decisions: seen.decisions.filter((d) => d.stamp === cutStamp.slice(11))} : undefined : cache[cutStamp] ?? (cutStamp === loaded ? data : undefined)} close={() => chooseCut(undefined)}
-                projection={(data.dayProjections || []).find((p) => p.symbol === symbol && p.stamp === cutStamp.slice(11))} />}
+              {chosenCut && cutStamp === chosenCut && <CutEvidence key={expert || inUse} who={isReal ? quien(expert || (cache[cutStamp] ?? (cutStamp === loaded ? data : undefined))?.strategy || inUse) : undefined} stamp={cutStamp} symbol={symbol} cut={expert ? seen && (seen.stamp || "") >= cutStamp ? {...data, decisions: seen.decisions.filter((d) => d.stamp === cutStamp.slice(11))} : undefined : cache[cutStamp] ?? (cutStamp === loaded ? data : undefined)} close={() => chooseCut(undefined)}
+                projection={projected.find((p) => p.stamp === cutStamp.slice(11))} />}
               <div className="sep">
                 <h3>{isReal ? "Qué haría Broker según " + quien(expert || inUse) : "Decisiones del día"}</h3>
                 <div className="sub">

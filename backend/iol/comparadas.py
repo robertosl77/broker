@@ -57,8 +57,9 @@ class Comparadas:
             if not objetivo:
                 return False
             if self.memoria is None:  # al abrir Broker: si ya está todo guardado, no se recorre de nuevo
-                hechos = dict(c.execute(sa.select(strategy_cuts.c.strategy_id, sa.func.max(strategy_cuts.c.stamp)).group_by(strategy_cuts.c.strategy_id)).all())
-                if all(hechos.get(i, "") >= _ultimo_corte(objetivo) for i in elegibles()):
+                hechos = {i: leer(c, i, objetivo[:10]) for i in elegibles()}
+                # lo guardado antes de la decisión 153 no tiene la proyección de cada autor: se rehace
+                if all((h["stamp"] or "") >= _ultimo_corte(objetivo) and h["projections"] for h in hechos.values()):
                     return False
             firma = self._firma(c, objetivo[:10])
         if firma != self.firma:
@@ -97,11 +98,17 @@ class Comparadas:
     def _guardar(self, ident, stamp, vista):
         hoy = repaso.medir(vista, stamp[:10], self.cierres.get(ident))
         datos = {"result": hoy["del_dia"], "buys": hoy["compras"], "sells": hoy["ventas"], "decisions": vista["decisions"], "orders": vista["orders"],
+                 "projections": vista["dayProjections"],
                  "assets": [{k: a.get(k) for k in DE_LA_EMPRESA} for a in vista["assets"]]}
         with self.db.begin() as c:
             c.execute(strategy_cuts.delete().where(sa.or_(
                 sa.func.substr(strategy_cuts.c.stamp, 1, 10) != stamp[:10],
                 sa.and_(strategy_cuts.c.strategy_id == ident, strategy_cuts.c.stamp == stamp))))
+            # las proyecciones de todo el día van solo en el último corte
+            previa = c.execute(sa.select(strategy_cuts).where(strategy_cuts.c.strategy_id == ident).order_by(strategy_cuts.c.stamp.desc()).limit(1)).first()
+            if previa and previa.data.get("projections") and previa.stamp < stamp:
+                c.execute(strategy_cuts.update().where(strategy_cuts.c.strategy_id == ident, strategy_cuts.c.stamp == previa.stamp).values(
+                    data={k: v for k, v in previa.data.items() if k != "projections"}))
             c.execute(strategy_cuts.insert().values(strategy_id=ident, stamp=stamp, data=datos))
 
 
@@ -114,13 +121,14 @@ def _ultimo_corte(objetivo):
 
 
 def leer(c, ident, dia):
-    """Lo que esa estrategia lleva hecho en `dia`: sus decisiones de cada corte, sus órdenes simuladas y sus lotes."""
+    """Lo que esa estrategia lleva hecho en `dia`: sus decisiones y proyecciones de cada corte, sus órdenes simuladas y sus lotes."""
     filas = c.execute(sa.select(strategy_cuts.c.stamp, strategy_cuts.c.data).where(
         strategy_cuts.c.strategy_id == ident, strategy_cuts.c.stamp.startswith(dia)).order_by(strategy_cuts.c.stamp)).all()
     if not filas:
-        return {"stamp": None, "result": None, "buys": 0, "sells": 0, "decisions": [], "orders": [], "assets": []}
+        return {"stamp": None, "result": None, "buys": 0, "sells": 0, "decisions": [], "orders": [], "assets": [], "projections": []}
     ultima = filas[-1].data
     return {"stamp": filas[-1].stamp, **{k: ultima[k] for k in ("result", "buys", "sells")}, "orders": ultima["orders"], "assets": ultima["assets"],
+            "projections": ultima.get("projections") or [],
             "decisions": [{**d, "stamp": f.stamp[11:]} for f in filas for d in f.data["decisions"]]}
 
 

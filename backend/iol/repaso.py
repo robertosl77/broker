@@ -60,8 +60,8 @@ def medir(vista, dia, previa=None):
             precio = sum(f["price"] * f["qty"] for f in o["fills"]) / sum(f["qty"] for f in o["fills"])
             alto = min(100, max(0, 100 * (precio - min(serie)) / (max(serie) - min(serie))))
             (entradas if compra else salidas).append(100 - alto if compra else alto)
-    # las que completan un corte en que la IA no dejó recorrido no cuentan para medirla (decisión 141)
-    proyecciones = [p for p in vista.get("dayProjections") or [] if not p.get("referencia")]
+    # solo las del autor en uso; las que completan un corte en que la IA no dejó recorrido no cuentan para medirla (decisión 153)
+    proyecciones = [p for p in vista.get("dayProjections") or [] if p.get("autor") == vista.get("strategy") and not p.get("referencia")]
     hechas = [p["evaluacion"] for p in proyecciones if (p.get("evaluacion") or {}).get("completa")]
     total = vista["realized"] + vista["openResult"]
     return {"compras": compras, "ventas": ventas, "realizado": vista["realized"], "abierto": vista["openResult"], "total": total,

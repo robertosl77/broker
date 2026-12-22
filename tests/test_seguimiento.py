@@ -40,6 +40,20 @@ def test_una_proyeccion_por_empresa_prefiere_la_de_compra():
     assert ps[0]["motivos"] == ["porque sí"] and ps[0]["evaluacion"] is None
 
 
+def test_minimo_y_maximo_aunque_caigan_despues_de_la_hora():
+    p = seguimiento.del_corte([decision("COMPRA")], "2026-12-18 13:00", "aziz")[0]
+    assert (p["autor"], p["minimo"], p["maximo"]) == ("aziz", {"hora": "13:20", "precio": 960}, {"hora": "14:40", "precio": 1120})
+    assert p["linea"][-1] == p["maximo"] and p["puntos"][-1]["hora"] == "14:00"  # se dibuja entera, se mide la primera hora
+    venta = {"recorrido": [RECORRIDO[0], RECORRIDO[2]], "falta": None}
+    p = seguimiento.proyeccion("X", "murphy", h("13:00"), "2026-12-18 13:00", {"falta": "Sin soporte."}, venta)
+    assert p["minimo"] is None and p["maximo"]["precio"] == 1120 and p["falta"] == "Sin soporte."
+
+
+def test_el_resumen_no_mezcla_autores():
+    ps = seguimiento.del_corte([decision("COMPRA")], "2026-12-18 13:00", "aziz")
+    assert seguimiento.actualizar(ps, [{"symbol": "X", "prices": precios_hasta("14:30")}], "murphy")[1] == {}
+
+
 def precios_hasta(hhmm, valor=1000):
     n = (int(hhmm[:2]) * 60 + int(hhmm[3:]) - 630) // 5 + 1
     return [valor] * n
