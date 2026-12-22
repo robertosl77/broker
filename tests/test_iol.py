@@ -2,17 +2,33 @@
 
 import json
 import re
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 import pytest
 import sqlalchemy as sa
 
 from backend import central_log, news, settings, store, strategies
 from backend.intermediario import simulado
-from backend.iol import cliente, conciliacion, cuentas, jornada, mercado, repaso
+from backend.iol import (
+    cliente,
+    conciliacion,
+    cuentas,
+    empresas,
+    jornada,
+    mercado,
+    repaso,
+)
 from backend.iol.cliente import Cliente, IolError
 from backend.scenario import ASSETS, snapshot
-from backend.store import accounts, market_ticks, sim_cuts, sim_orders, sim_runs, state
+from backend.store import (
+    accounts,
+    market_ticks,
+    sim_cuts,
+    sim_orders,
+    sim_runs,
+    state,
+    watchlist,
+)
 from backend.store import central_log as registro
 
 DIA = "2026-12-22"  # martes
@@ -37,6 +53,7 @@ class IolFicticio:
     def __init__(self):
         self.pedidos, self.ahora, self.feriado, self.caido = [], art("10:30:05"), False, None
         self.operaciones, self.posiciones, self.renueva = [], [], True
+        self.otras, self.rotas = {"BMA": {"asset_type": "acciones"}, "KO": {"asset_type": "cedears"}, "AL30": {"asset_type": "bonos"}}, set()
 
     def post(self, url, json=None, **_):
         self.pedidos.append(("POST", url))
@@ -54,7 +71,12 @@ class IolFicticio:
             return Respuesta({"positions": self.posiciones})
         if url.endswith("/operations"):
             return Respuesta(self.operaciones)
-        simbolo = re.search(r"market-data/(\w+)/", url).group(1)
+        simbolo = re.search(r"(?:market-data|assets)/(\w+)", url).group(1)
+        if simbolo in self.rotas or simbolo not in (*(x[0] for x in ASSETS), *self.otras):
+            return Respuesta(codigo=404)
+        if "/assets/" in url:
+            return Respuesta({"symbol": simbolo, "name": f"Empresa {simbolo}", "currency": "ARS", **self.otras.get(simbolo, {})})
+        simbolo = "GGAL" if simbolo in self.otras else simbolo  # las agregadas copian una curva conocida
         a = next(x for x in snapshot(self.ahora.strftime("%Y-%m-%d %H:%M"), scripted=False, curva=30)["assets"] if x["symbol"] == simbolo)
         if url.endswith("/bars"):
             dias, d = [], self.ahora.date()
@@ -123,7 +145,7 @@ def test_el_cliente_no_puede_enviar_ordenes(iol):
             c._get(ruta)
     assert iol.pedidos == []  # se rechaza antes de salir a la red
     publicos = {n for n in vars(Cliente) if not n.startswith("_")}
-    assert publicos == {"cotizacion", "historia", "tenencias", "operaciones"}
+    assert publicos == {"cotizacion", "empresa", "historia", "tenencias", "operaciones"}
 
 
 def test_errores_claros_y_sin_la_clave(iol):
@@ -418,6 +440,66 @@ def test_con_ia_todo_se_consulta_antes_de_bloquear_la_base(base, iol, monkeypatc
     assert vista["holdings"][0]["opinion"] and any("noticias" in a for a in vista["alerts"])
 
 
+# --- empresas en seguimiento (decisión 142) ----------------------------------------------------------
+def test_una_empresa_agregada_a_mitad_de_la_rueda_entra_en_el_corte_siguiente(base, iol):
+    cuentas.conectar(base, "acc1", "usuario", CLAVE, art("10:00:00"))
+    jornada_hasta(iol, base, "11:02:05")
+    with base.connect() as c:
+        cli = cuentas.cliente(cuentas.fila(c, "acc1"))
+    empresas.agregar(base, "acc1", " bma ", cli, art("11:03:00"))
+    assert jornada_hasta(iol, base, "11:12:05", desde="11:03:05") == [f"{DIA} 11:10"]
+    with base.connect() as c:
+        cortes = dict(c.execute(sa.select(sim_cuts.c.stamp, sim_cuts.c.data)).all())
+        assert repaso.comparar(base, DIA)["ruedas"] == [DIA]
+    assert len(cortes[f"{DIA} 11:00"]["assets"]) == 5
+    vista = cortes[f"{DIA} 11:10"]
+    nueva = vista["assets"][-1]
+    assert (nueva["symbol"], nueva["name"], nueva["kind"]) == ("BMA", "Empresa BMA", "Acción") and len(nueva["annual"]) > 200
+    # lo anterior a las 11:03 queda en blanco: ni la curva ni las técnicas ven un precio inventado
+    assert nueva["missing"] == [1, 2, 3, 4, 5, 6] and min(i for i, _ in nueva["curve"]) >= 6.6
+    assert [p["stamp"] for p in vista["dayProjections"] if p["symbol"] == "BMA"] == ["11:10"]
+    assert [d for d in vista["decisions"] if d["symbol"] == "BMA"]
+
+    iol.rotas = {"BMA"}  # suspendida: las demás siguen
+    assert jornada_hasta(iol, base, "11:22:05", desde="11:13:05") == [f"{DIA} 11:20"]
+    with base.connect() as c:
+        vista = c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.stamp == f"{DIA} 11:20"))
+        assert cuentas.fila(c, "acc1")["status"] == "ok"
+    assert [a["symbol"] for a in vista["assets"] if a["stale"]] == ["BMA"]
+
+
+def test_que_empresas_se_pueden_agregar_y_archivar(base, iol, monkeypatch):
+    cuentas.conectar(base, "acc1", "usuario", CLAVE, art("10:00:00"))
+    with base.connect() as c:
+        cli = cuentas.cliente(cuentas.fila(c, "acc1"))
+
+    def lista():
+        with base.connect() as c:
+            return [s for s, *_ in mercado.seguidas(c)]
+    for simbolo, motivo in (("GGAL", "ya sigue"), ("NADA", "no encuentra"), ("AL30", "ni un CEDEAR"), ("../orders", "símbolo")):
+        with pytest.raises(ValueError, match=motivo):
+            empresas.agregar(base, "acc1", simbolo, cli, art("10:00:00"))
+    empresas.agregar(base, "acc1", "KO", cli, art("10:00:00"))
+    monkeypatch.setattr(empresas, "MAXIMO", 6)
+    with pytest.raises(ValueError, match="hasta 6"):
+        empresas.agregar(base, "acc1", "BMA", cli, art("10:00:00"))
+    empresas.archivar(base, "acc1", "AAPL")
+    store.initialize(base)  # al reiniciar Broker, la archivada no vuelve
+    assert lista() == ["EDN", "GGAL", "YPFD", "PAMP", "KO"]
+    with base.connect() as c:
+        assert not mercado.falta_historia(c, ["KO"], date(2026, 12, 22)) and c.scalar(sa.select(watchlist.c.name).where(watchlist.c.symbol == "AAPL"))
+    empresas.archivar(base, "acc1", "KO")
+    empresas.agregar(base, "acc1", "AAPL", cli, art("10:00:00"))  # vuelve a seguirse
+    assert lista() == ["EDN", "GGAL", "YPFD", "PAMP", "AAPL"]
+    jornada_hasta(iol, base, "10:41:05")
+    with base.begin() as c:
+        run = jornada.rueda(c, "acc1")
+        c.execute(sim_orders.insert().values(run_id=run["id"], account_id="acc1", symbol="GGAL", side="COMPRA", kind="PROGRAMADA", limit_price=1,
+                  qty=1, filled_qty=0, reserved=1, state="PENDIENTE", created_stamp=f"{DIA} 10:40", created_index=2, processed_index=2))
+    with pytest.raises(ValueError, match="sin cerrar"):
+        empresas.archivar(base, "acc1", "GGAL")
+
+
 # --- API ---------------------------------------------------------------------------------------------
 def test_api_por_cuenta(api, db, iol, monkeypatch, tmp_path):
     from test_broker import login
@@ -438,6 +520,12 @@ def test_api_por_cuenta(api, db, iol, monkeypatch, tmp_path):
     corte = api.get("/api/cut", params={"stamp": real["stamps"][0], "runId": real["runId"]}).json()
     assert corte["strategy"] == "murphy" and corte["holdings"] == [] and len(corte["assets"]) == 5
     assert api.get("/api/iol/review").json()["live"]["cortes"] == 1 and "broker-jornada-" in api.get("/api/iol/export").headers["content-disposition"]
+    assert api.get("/api/companies").json()["admin"] is False
+    assert api.post("/api/companies/add", json={"symbol": "BMA"}).status_code == 403
+    monkeypatch.setattr(news, "is_admin", lambda *_: True)
+    assert [x["symbol"] for x in api.post("/api/companies/add", json={"symbol": "BMA"}).json()["items"]][-1] == "BMA"
+    archivo = api.post("/api/companies/archive", json={"symbol": "BMA"}).json()
+    assert archivo["archived"] == [{"symbol": "BMA", "name": "Empresa BMA"}] and "BMA" not in str(archivo["items"])
     api.headers["X-Broker-Account"] = "otra"
     assert api.get("/api/iol").status_code == 409
 

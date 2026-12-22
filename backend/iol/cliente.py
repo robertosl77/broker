@@ -17,13 +17,14 @@ PLAZO = "T1"  # liquidación en 24 horas: donde se opera la mayor parte de las a
 PERMITIDAS = tuple(re.compile(p) for p in (
     r"/broker/market-data/[A-Z0-9.]{1,12}/quote",
     r"/broker/market-data/[A-Z0-9.]{1,12}/bars",
+    r"/broker/assets/[A-Z0-9.]{1,12}",
     r"/broker/accounts/AR/positions",
     r"/broker/accounts/activities/operations",
 ))
 
 
 class IolError(Exception):
-    """`codigo`: CREDENCIALES, SIN_PERMISO, LIMITE, RED o RESPUESTA. El texto se puede mostrar al usuario."""
+    """`codigo`: CREDENCIALES, SIN_PERMISO, LIMITE, RED, RESPUESTA o NO_EXISTE. El texto se puede mostrar al usuario."""
 
     def __init__(self, codigo, texto):
         super().__init__(texto)
@@ -87,6 +88,8 @@ class Cliente:
             raise IolError("SIN_PERMISO", "IOL no permite esa consulta con esta cuenta. Consultalo con IOL.")
         if r.status_code == 429:
             raise IolError("LIMITE", "IOL pidió esperar: demasiadas consultas seguidas.")
+        if r.status_code in (400, 404, 422):
+            raise IolError("NO_EXISTE", f"IOL no reconoce esa consulta ({r.status_code}).")
         if r.status_code != 200:
             raise IolError("RED", f"IOL no está respondiendo ({r.status_code}).")
         return _datos(r)
@@ -96,6 +99,13 @@ class Cliente:
         r = self._get(f"/broker/market-data/{simbolo}/quote", {"market": "BCBA", "term": PLAZO})
         if not isinstance(r, dict) or not isinstance(r.get("prices"), dict):
             raise IolError("RESPUESTA", f"IOL no devolvió la cotización de {simbolo}.")
+        return r
+
+    def empresa(self, simbolo):
+        """Nombre, tipo y moneda de lo que opera en Buenos Aires con ese símbolo."""
+        r = self._get(f"/broker/assets/{simbolo}", {"market": "BCBA"})
+        if not isinstance(r, dict) or str(r.get("symbol") or simbolo).upper() != simbolo:
+            raise IolError("NO_EXISTE", f"IOL no encuentra {simbolo}.")
         return r
 
     def historia(self, simbolo, desde, hasta):

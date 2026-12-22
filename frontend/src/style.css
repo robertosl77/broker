@@ -679,6 +679,11 @@ body {
 #bkr .iol-form { display:flex; flex-wrap:wrap; gap:10px; align-items:end; }
 #bkr .iol-form label { display:grid; gap:4px; font-size:13px; }
 #bkr .iol-form > button { min-width:8.5rem; }
+#bkr .company-chips { display:flex; flex-wrap:wrap; gap:8px; margin:0; padding:0; list-style:none; }
+#bkr .company-chips li { display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border:1px solid var(--edge); border-radius:999px; background:#fff; font-size:13px; }
+#bkr .company-chips span { color:var(--mut); }
+#bkr .company-chips button { min-height:0; padding:0 2px; border:0; background:none; color:var(--teal); font-size:12px; }
+#bkr .company-chips .plain { padding:4px 0; border:0; background:none; color:var(--mut); }
 #bkr .iol-on { align-items:center; overflow-wrap:anywhere; }
 
 /* Una sola franja de trabajo; detalles bajo demanda. */

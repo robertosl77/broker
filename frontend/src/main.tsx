@@ -11,6 +11,7 @@ type Asset = {
   openResult?: number;
   prices: number[];
   curve?: [number, number][];  // decisión 139: cotizaciones de IOL minuto a minuto, [posición en barras, precio]
+  missing?: number[];  // barras sin precio de IOL
   preopen?: boolean;
   volume: number[];
   average: (number | null)[];
@@ -195,7 +196,7 @@ async function api<T>(path: string, body?: object, context?: string): Promise<T>
   });
   if (!r.ok) {
     // Solo estas rutas devuelven mensajes de diagnóstico controlados del servidor.
-    if (path.startsWith("iol/")) {
+    if (path.startsWith("iol/") || path.startsWith("companies")) {
       const data = await r.json().catch(() => null);
       throw Error(typeof data?.detail === "string" ? data.detail : "No se pudo completar. Volvé a intentar.");
     }
@@ -481,10 +482,21 @@ function Chart({
   // decisión 128: cada cosa en su franja, para que nada se tape: hora del corte, decisiones, precio, volumen y horas;
   // los nombres de las líneas van en una columna propia, entre el gráfico y la escala de precios
   const floor = showVolume ? 312 : 372, top = year ? 24 : 66, narrow = w < 560, tagWidth = narrow ? 46 : 142;
-  const curve = !year && (a.curve?.length || 0) > 1 ? a.curve! : v.map((p, i) => [i, p] as [number, number]);
-  const seen = curve.map(([, p]) => p);
-  const lo = Math.min(...v, ...seen, ...targets),
-    hi = Math.max(...v, ...seen, ...targets);
+  // decisión 142: un tramo sin precios queda en blanco; ni la curva ni las líneas lo unen o lo inventan
+  const barOf = (i: number) => Math.max(0, Math.ceil(i - 0.21)), real = !year && !!a.curve?.length;
+  const blank = new Set(year ? [] : a.missing || []);
+  if (real && !a.curve!.some(([i]) => barOf(i) === 0)) blank.add(0);
+  const known = v.map((_, i) => i).filter((i) => !blank.has(i));
+  if (!known.length) known.push(v.length - 1);
+  const curve = (real ? a.curve! : v.map((p, i) => [i, p] as [number, number])).filter(([i]) => !blank.has(barOf(i)));
+  const pieces: [number, number][][] = [];
+  curve.forEach((p, k) => {
+    const from = k ? barOf(curve[k - 1][0]) : 0, cut = !k || [...blank].some((b) => b > from && b < barOf(p[0]));
+    if (cut) pieces.push([p]); else pieces[pieces.length - 1].push(p);
+  });
+  const vals = known.map((i) => v[i]), seen = curve.map(([, p]) => p);
+  const lo = Math.min(...vals, ...seen, ...targets),
+    hi = Math.max(...vals, ...seen, ...targets);
   const x = (i: number) => 22 + (i * (w - 126 - tagWidth)) / Math.max(1, last),
     y = (n: number) => floor - ((floor - top) * (n - lo)) / Math.max(1, hi - lo);
   // compra debajo y venta arriba del precio: en un mismo corte pueden enviarse las dos y no deben taparse
@@ -496,14 +508,17 @@ function Chart({
     Math.max(0, Math.min(v.length - 1, Math.floor((Number(o.at.slice(0, 2)) * 60 + Number(o.at.slice(3)) - 630) / 5)));
   const points = (p: (number | null)[]) =>
     p.map((n, i) => (n === null ? "" : x(i) + "," + y(n))).join(" ");
-  const line = curve.map(([i, p]) => x(i) + "," + y(p)).join(" ");
+  const lines = pieces.map((s) => ({points: s.map(([i, p]) => x(i) + "," + y(p)).join(" "), from: x(s[0][0]), to: x(s[s.length - 1][0])}));
   const ticks =
     v.length === 1 ? [0] : [0, Math.floor((v.length - 1) / 2), v.length - 1];
   // Línea de tendencia (decisión 114): misma regla que la técnica «tendencia» del nivel 1 (Murphy), sobre los
   // precios que se ven. Alcista: une los últimos mínimos; bajista: los últimos máximos; lateral: los dos bordes.
-  const fit = trendLines(v, trendCfg.ventana, trendCfg.cantidad);
-  const sr = priceLevels(v, trendCfg.ventana, levelCfg.tolerancia_pct, levelCfg.toques);
-  const pat = pricePattern(v, trendCfg.ventana, levelCfg.tolerancia_pct);
+  // Se calculan sobre los precios que hay y se ubican en su hora.
+  const place = ([i, p]: [number, number]): [number, number] => [known[i], p];
+  const rawFit = trendLines(vals, trendCfg.ventana, trendCfg.cantidad), rawPat = pricePattern(vals, trendCfg.ventana, levelCfg.tolerancia_pct);
+  const fit = rawFit && {...rawFit, lines: rawFit.lines.map((l) => ({...l, from: place(l.from), points: l.points.map(place)}))};
+  const sr = priceLevels(vals, trendCfg.ventana, levelCfg.tolerancia_pct, levelCfg.toques);
+  const pat = rawPat && {...rawPat, idx: rawPat.idx.map((i) => known[i]), neck0: place(rawPat.neck0), neck1: place(rawPat.neck1)};
   // Medias móviles del nivel 1: sobre cierres diarios, con los periodos de la estrategia vigente (Murphy 0.1.0: 20 y 50)
   const closes = a.annual.slice(0, -1);
   const movingAverages = maPeriods.map((p) => ({
@@ -588,29 +603,17 @@ function Chart({
               </text>
             </g>
           ))}
-          <polygon
-            fill="url(#area)"
-            points={
-              "22," +
-              floor +
-              " " +
-              line +
-              " " +
-              x(v.length - 1) +
-              "," +
-              floor
-            }
-          />
-          <polyline
-            points={line}
+          {lines.map((l, k) => <polygon key={"area" + k} fill="url(#area)" points={l.from + "," + floor + " " + l.points + " " + l.to + "," + floor} />)}
+          {lines.map((l, k) => <polyline key={"line" + k}
+            points={l.points}
             fill="none"
             stroke="var(--teal)"
             strokeWidth={curve.length > v.length ? 1.6 : 2.3}
             strokeLinejoin="round"
-          />
+          />)}
           <circle
-            cx={x(v.length - 1)}
-            cy={y(v[v.length - 1])}
+            cx={x(known[known.length - 1])}
+            cy={y(vals[vals.length - 1])}
             r="3"
             fill="var(--teal)"
           />
@@ -643,7 +646,7 @@ function Chart({
           )}
           {levelsOn && ([["soporte", sr.support], ["resistencia", sr.resistance]] as const).map(([name, l]) => l && (
             <g key={name} className={"sr-level " + name}>
-              <line x1={x(0)} x2={x(v.length - 1)} y1={y(l.value)} y2={y(l.value)} />
+              <line x1={x(known[0])} x2={x(v.length - 1)} y1={y(l.value)} y2={y(l.value)} />
               <title>{(name === "soporte" ? "Soporte" : "Resistencia") + " $ " + Math.round(l.value).toLocaleString("es-AR") + " · " + l.touches + " toques"}</title>
             </g>
           ))}
@@ -675,7 +678,10 @@ function Chart({
               })())}
           {showVolume &&
             a.volume.map((qty, i) => {
-              const height = (38 * qty) / Math.max(1, ...a.volume);
+              // el volumen de la primera barra después de un hueco es el de todo el hueco: no se dibuja
+              const own = (k: number) => !blank.has(k) && (k === 0 || !blank.has(k - 1));
+              if (!own(i)) return null;
+              const height = (38 * qty) / Math.max(1, ...a.volume.filter((_, k) => own(k)));
               return (
                 <rect
                   key={i}
@@ -802,14 +808,14 @@ function CutEvidence({ stamp, symbol, cut, close, projection }: { stamp: string;
 }
 function Panel({ data, status, loaded }: { data: Cut; status: Status; loaded: string }) {
   const [page, go] = useState(0),
-    [symbol, choose] = useState("EDN"),
+    [wanted, choose] = useState("EDN"),
     [filter, setFilter] = useState(0),
     [q, search] = useState(""),
     [orderFilter, of] = useState(0),
     [selection, pick] = useState<Order>(),
     [chosenCut, chooseCut] = useState<string>(),
     [cache, setCache] = useState<Record<string, Cut>>({});
-  const a = data.assets.find((x) => x.symbol === symbol)!;
+  const a = data.assets.find((x) => x.symbol === wanted) || data.assets[0], symbol = a.symbol;  // la elegida puede estar archivada (decisión 142)
   const day = (status.stamps[0] || "").slice(0, 10);
   const stampsOfDay = status.stamps.filter((t) => t.startsWith(day)).slice().reverse();
   const cuts: CutMark[] = stampsOfDay.map((t) => ({ stamp: t, i: Math.max(0, Math.min(Math.max(0, a.prices.length - 1), (stampMinutes(t) - 630) / 5)) }));
@@ -1526,6 +1532,7 @@ function SettingsPanel({context, refresh, focusAI=false, focusIol=false}: {conte
   };
   return <div className="settings-panel" aria-label="Parámetros de funcionamiento">
     <IolCard context={context} refresh={refresh} open={focusIol} data={iol} setData={setIol}/>
+    <CompaniesCard context={context}/>
     <details className="accordion owner" open={!focusAI&&!focusIol}>
       <summary>
         <span className="accordion-title"><b>Estrategia y plazo</b><small>Con las reglas de qué autor opera Broker y para qué plazo</small></span>
@@ -1800,6 +1807,39 @@ function IolCard({context, refresh, open, data, setData}: {context:string; refre
         </div>}
         <small className={error||bad?"warning":""} role="status">{error || (bad ? data.detail : data.connected ? "Última consulta: "+(data.syncedAt ? artDate(data.syncedAt*1000)+" ART." : "—") : "Se guardan cifrados en esta PC. La clave no se muestra más.")}</small>
       </>}
+    </div>
+  </details>;
+}
+type Companies = {items:{symbol:string;name:string;kind:string}[]; archived:{symbol:string;name:string}[]; max:number; admin:boolean; slow:boolean};
+// decisión 142: una lista para toda la aplicación; la simulación sigue con sus cinco empresas
+function CompaniesCard({context}: {context:string}) {
+  const [data, setData] = useState<Companies>();
+  const [symbol, setSymbol] = useState(""), [busy, setBusy] = useState(""), [error, setError] = useState("");
+  useEffect(()=>{ api<Companies>("companies", undefined, context).then(setData).catch(()=>setError("No se pudieron leer las empresas.")); },[context]);
+  async function run(path:"add"|"archive", s:string) {
+    setBusy(path+s); setError("");
+    try { setData(await api<Companies>("companies/"+path, {symbol:s}, context)); if (path==="add") setSymbol(""); }
+    catch (e) { setError((e as Error).message); }
+    finally { setBusy(""); }
+  }
+  const full = !!data && data.items.length>=data.max;
+  return <details className="accordion owner">
+    <summary>
+      <span className="accordion-title"><b>Empresas en seguimiento</b><small>Las que Broker analiza en Real. La simulación usa siempre las cinco de ejemplo</small></span>
+      <span className="accordion-badges"><span className="pill">{data ? data.items.length+" de "+data.max : "…"}</span></span>
+    </summary>
+    <div className="iol-card">
+      {!data ? (error ? null : <Spinner label="Consultando…"/>) : <>
+        <ul className="company-chips">{data.items.map(x=><li key={x.symbol} title={x.kind}><b>{x.symbol}</b> <span>{x.name}</span>
+          {data.admin && <button type="button" disabled={!!busy||data.items.length===1} aria-label={"Archivar "+x.symbol} title="Deja de seguirla; se conserva su historia" onClick={()=>void run("archive",x.symbol)}>Archivar</button>}</li>)}</ul>
+        {data.admin && <form className="iol-form" onSubmit={e=>{e.preventDefault(); void run("add",symbol.trim().toUpperCase());}}>
+          <label>Símbolo en IOL <input value={symbol} onChange={e=>setSymbol(e.target.value.toUpperCase())} maxLength={12} autoComplete="off" placeholder="BMA" disabled={full}/></label>
+          <button type="submit" className="btn-primary" disabled={!!busy||full||!symbol.trim()}>{busy.startsWith("add")?<Spinner label="Buscando…"/>:"Agregar"}</button>
+        </form>}
+        {data.archived.length>0 && <ul className="company-chips off"><li className="plain">Archivadas</li>{data.archived.map(x=><li key={x.symbol} title={x.name}><b>{x.symbol}</b>
+          {data.admin && <button type="button" disabled={!!busy||full} aria-label={"Volver a seguir "+x.symbol} onClick={()=>void run("add",x.symbol)}>Volver a seguir</button>}</li>)}</ul>}
+      </>}
+      <small className={error||data?.slow?"warning":""} role="status">{error || (data?.slow ? "Con Ollama, más de cinco empresas pueden no entrar en un corte de 10 minutos." : !data?.admin ? "Solo el dueño de la aplicación puede cambiarlas." : full ? "Archivá una para agregar otra." : "Acciones y CEDEARs en pesos. Entran en el corte siguiente.")}</small>
     </div>
   </details>;
 }

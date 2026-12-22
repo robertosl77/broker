@@ -23,7 +23,7 @@ from pydantic import BaseModel, Field, SecretStr, StrictBool
 from requests.exceptions import RequestException
 
 from . import news, panel_simulado, settings, strategies, version
-from .iol import cuentas, jornada, repaso
+from .iol import cuentas, empresas, jornada, repaso
 from .iol.cliente import IolError
 from .news_providers import list_models
 from .simulation import (
@@ -135,6 +135,10 @@ class IolAccess(BaseModel):
 
 class IolPause(BaseModel):
     paused: StrictBool
+
+
+class Company(BaseModel):
+    symbol: str = Field(min_length=1, max_length=12)
 
 
 class SimulationStart(BaseModel):
@@ -599,6 +603,43 @@ def create_app(db=None, verifier=verify):
         except LookupError:
             raise HTTPException(409, "Conectá primero tu cuenta de IOL.") from None
         return iol_publico(session[0])
+
+    # empresas en seguimiento (decisión 142): una lista para toda la aplicación, la cambia el dueño
+    def empresas_publico(account_id):
+        with db.connect() as c:
+            return empresas.publico(c, news.is_admin(c, account_id), settings.values(c, account_id))
+
+    def solo_dueno(account_id):
+        with db.connect() as c:
+            if not news.is_admin(c, account_id):
+                raise HTTPException(403, "Solo el dueño de la aplicación puede cambiar las empresas.")
+            return cuentas.fila(c, account_id)
+
+    @app.get("/api/companies")
+    def companies(session: Annotated[tuple[str, str], Depends(scoped_user)]):
+        return empresas_publico(session[0])
+
+    @app.post("/api/companies/add")
+    def add_company(body: Company, session: Annotated[tuple[str, str], Depends(scoped_user)]):
+        row = solo_dueno(session[0])
+        if not row or not row["secret"]:
+            raise HTTPException(409, "Conectá primero tu cuenta de IOL: Broker comprueba ahí el símbolo.")
+        try:
+            empresas.agregar(db, session[0], body.symbol, cuentas.cliente(row), datetime.now(ZONE))
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+        except IolError as e:
+            raise HTTPException(502, str(e)) from None
+        return empresas_publico(session[0])
+
+    @app.post("/api/companies/archive")
+    def archive_company(body: Company, session: Annotated[tuple[str, str], Depends(scoped_user)]):
+        solo_dueno(session[0])
+        try:
+            empresas.archivar(db, session[0], body.symbol)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+        return empresas_publico(session[0])
 
     @app.get("/api/iol/review")
     def iol_review(session: Annotated[tuple[str, str], Depends(scoped_user)]):

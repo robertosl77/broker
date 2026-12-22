@@ -177,22 +177,24 @@ def _opinar(c, account, stamp, data, row, carteras, estrategia, config, cache):
 def recolectar(db, now):
     """Una pasada: con la primera conexión que funcione, la historia que falte y la cotización de cada empresa. Devuelve
     cuántos segundos conviene esperar de más (0 normalmente)."""
-    simbolos = [s for s, *_ in mercado.ASSETS]
     with db.connect() as c:
+        simbolos = [s for s, *_ in mercado.seguidas(c)]
         filas, faltan = cuentas.conectadas(c), mercado.falta_historia(c, simbolos, now.date())
     espera = 0
     for row in filas:
         try:
             cli = cuentas.cliente(row)
-            for s in faltan:
-                barras = cli.historia(s, *mercado.desde_historia(now.date()))
+            historias = _de_cada_una(faltan, lambda s, cli=cli: cli.historia(s, *mercado.desde_historia(now.date())))
+            for s, barras in historias:
+                if not barras:
+                    continue
                 with db.begin() as c:
                     recortada = mercado.guardar_historia(c, s, barras, now.date())
                     if recortada:
                         log.record(c, row["account_id"], day=now.date().isoformat(), mode="real", level="1", component="iol", symbol=s,
                                    kind=log.INCIDENCIA, result="PARCIAL", code="HISTORIA_SIN_AJUSTAR", severity="ADVERTENCIA",
                                    reason=f"La historia de {s} tiene un salto que parece un cambio de cantidad de acciones: se usa desde {recortada}.")
-            muestras = [(s, mercado.tick(cli.cotizacion(s), now)) for s in simbolos]
+            muestras = _de_cada_una(simbolos, lambda s, cli=cli: mercado.tick(cli.cotizacion(s), now))
         except IolError as e:
             with db.begin() as c:
                 cuentas.anotar(c, row, e.codigo, str(e))
@@ -205,6 +207,21 @@ def recolectar(db, now):
                 cuentas.anotar(c, row, "ok")
         return 0
     return espera
+
+
+def _de_cada_una(simbolos, consulta):
+    """[(símbolo, respuesta)]. Si IOL no contesta bien por una sola empresa, las demás siguen; si falla con todas, es de la conexión."""
+    salida, error = [], None
+    for s in simbolos:
+        try:
+            salida.append((s, consulta(s)))
+        except IolError as e:
+            if e.codigo not in ("NO_EXISTE", "RESPUESTA"):
+                raise
+            error = e
+    if error and not salida:
+        raise error
+    return salida
 
 
 def mirar_mercado(db):
@@ -266,11 +283,11 @@ def agenda(c, account, now, noticias):
     e, hoy = estado(c, account, now), now.date().isoformat()
     hechos = [s[11:] for s in e["stamps"] if s[:10] == hoy]
     hay, m = mercado.hay_rueda(c, hoy), now.hour * 60 + now.minute
-    historia = not mercado.falta_historia(c, [s for s, *_ in mercado.ASSETS], now.date())
+    historia = not mercado.falta_historia(c, [s for s, *_ in mercado.seguidas(c)], now.date())
     revisada = repaso.leer(c, hoy) is not None
     valores = {
         "open": ("ok", "Hay rueda: IOL informa precios de hoy.") if hay else ("pending", e["text"]),
-        "history": ("ok", "Historia diaria de las cinco empresas recibida de IOL.") if historia else ("pending", "Se pide a IOL al abrir la rueda."),
+        "history": ("ok", "Historia diaria de las empresas recibida de IOL.") if historia else ("pending", "Se pide a IOL al abrir la rueda."),
         "cycle": (("ok" if m >= CIERRE else "running") if hechos else "pending",
                   f"{len(hechos)} cortes analizados hoy. No se envía ninguna orden a IOL." if hechos else "Sin cortes analizados hoy."),
         "close": ("ok", "Rueda cerrada: lo pendiente venció.") if HORA_CIERRE in hechos else ("pending", "Al cierre vencen las órdenes simuladas pendientes."),

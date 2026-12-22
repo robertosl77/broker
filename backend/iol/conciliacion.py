@@ -18,7 +18,7 @@ CONOCIDAS = {s: k for s, _, k, _ in ASSETS}
 def _tipo(titulo):
     """Acción o CEDEAR; None para bonos, fondos y lo demás. IOL no publica la lista exacta de nombres de tipo."""
     t = str(titulo.get("type") or "").strip().lower()
-    return "CEDEAR" if t.startswith("cedear") else "Acción" if t.startswith(("acci", "stock")) else CONOCIDAS.get(str(titulo.get("symbol") or "").upper())
+    return "CEDEAR" if t.startswith("cedear") else "Acción" if t.startswith(("acci", "stock", "equit")) else CONOCIDAS.get(str(titulo.get("symbol") or "").upper())
 
 
 def _lado(tipo):

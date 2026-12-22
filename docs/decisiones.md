@@ -720,3 +720,11 @@ La [auditoría](fichas/revision_grafo_noticias_v1.md) delega a desarrollo ventan
     (c) El corte muestra «Nivel 2 prevé …» y, aparte, «Precio de la estrategia …», que es con el que decide.
     (d) La calibración mide una vez la proyección (etapa 1) y, aparte, qué hace cada estrategia (etapa 2).
     (e) Sin cambios: cada estrategia sigue decidiendo con sus propios precios. El titular lo confirmó el 22/12/2026: primero se mide si la proyección acierta.
+
+142. **Empresas en seguimiento: agregar y archivar** (titular, 22/12/2026: «necesito agregar empresas... si desde que se agrega la empresa no se puede rearmar la curva real desde iol entonces que deje el espacio en blanco y arranque desde el siguiente corte»; «tambien necesito quitar o archivar empresas»):
+    (a) Con precios reales rige una lista única para toda la aplicación, en Parámetros. Empieza con las cinco de siempre. La cambia solo el dueño. Tope inicial de 10, criterio del asistente: IOL no publica cuántas consultas admite. La simulación conserva sus cinco.
+    (b) Al agregar, se comprueba en IOL que sea una acción o un CEDEAR en pesos y se baja su último año. Entra en el corte siguiente.
+    (c) El tramo sin precios queda en blanco: no se une ni se inventa, tampoco en el repaso de cierre. Vale también si Broker estuvo apagado. La apertura y el volumen acumulado que informa IOL se usan, porque son datos reales. Si faltan precios de los primeros minutos no hay rango de apertura (Aziz), y las acciones en juego comparan el volumen por la hora, no por las barras recibidas.
+    (d) Quitar es archivar: conserva precios e historia y se puede volver a seguir. No se puede con una compra simulada abierta o una orden simulada pendiente, para no dejarla sin seguimiento. Tiene que quedar al menos una.
+    (e) Las noticias de las empresas nuevas no se buscan solas, porque gastan la cuota de Gemini del titular.
+    (f) Si IOL no da el precio de una sola empresa, las demás siguen.

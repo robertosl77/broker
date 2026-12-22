@@ -100,6 +100,7 @@ def comparar(db, dia):
         dias = mercado.dias_guardados(c, dia, RUEDAS)
         ticks = [dict(r) for r in c.execute(sa.select(market_ticks).where(market_ticks.c.day.in_(dias))).mappings()]
         diarias = [dict(r) for r in c.execute(sa.select(market_daily)).mappings()]
+        empresas = [dict(r) for r in c.execute(sa.select(store.watchlist)).mappings()]
         parametros = [dict(r) for r in c.execute(sa.select(store.settings)).mappings()]
     memoria = sa.create_engine("sqlite://", poolclass=sa.pool.StaticPool, connect_args={"check_same_thread": False})
     store.initialize(memoria)
@@ -108,6 +109,8 @@ def comparar(db, dia):
         for tabla, filas in ((market_ticks, ticks), (market_daily, diarias)):
             if filas:
                 c.execute(tabla.insert(), filas)
+        c.execute(store.watchlist.delete())
+        c.execute(store.watchlist.insert(), empresas)
         motores = ("nivel2.interprete", "nivel3.proponente")
         # los parámetros del sistema son los de Broker; el motor, el mismo para todas
         c.execute(store.settings.delete())

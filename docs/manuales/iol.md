@@ -1,6 +1,6 @@
 # IOL: precios reales, sincronización y repaso de cierre
 
-Decisiones [135 y 136](../decisiones.md). Broker analiza cada corte con los precios reales de IOL. **Nunca envía una orden**: lo que decide comprar o vender queda simulado.
+Decisiones [135, 136 y 142](../decisiones.md). Broker analiza cada corte con los precios reales de IOL. **Nunca envía una orden**: lo que decide comprar o vender queda simulado.
 
 ## Requisitos
 
@@ -26,6 +26,15 @@ Decisiones [135 y 136](../decisiones.md). Broker analiza cada corte con los prec
 
 Ejemplo ficticio: comprás 3 GGAL a mano a las 10:45. En el corte de las 10:50 aparecen con su costo y «Esperaría». Las compras simuladas de Broker no se mezclan con esas.
 
+## Agregar o archivar empresas
+
+Parámetros › **Empresas en seguimiento**. Es una lista única para toda la aplicación, de 1 a 10 empresas, y la cambia solo el dueño. La simulación sigue con sus cinco de ejemplo.
+
+- **Agregar**: escribí el símbolo como figura en IOL (por ejemplo, `BMA`). Broker comprueba que sea una acción o un CEDEAR en pesos, baja su último año y la suma en el corte siguiente. Hace falta tener IOL conectado.
+- **Agregada con la rueda en marcha**: lo anterior queda en blanco en el gráfico, porque IOL no entrega ese tramo. La apertura, el mínimo y el máximo del día sí se conocen. Con Aziz, ese día no hay rango de apertura. Para tener el día completo, agregala antes de las 10:30.
+- **Archivar**: deja de seguirse, conserva su historia y queda abajo con «Volver a seguir». No se puede mientras tenga una compra simulada sin vender o una orden pendiente. No toca lo que tengas en IOL, que aparece sin opinión.
+- **Noticias**: no se buscan solas para las empresas nuevas, porque gastan tu cuota de Gemini. El motor mecánico no las usa.
+
 ## Problemas habituales
 
 | Mensaje | Qué hacer |
@@ -33,10 +42,11 @@ Ejemplo ficticio: comprás 3 GGAL a mano a las 10:45. En el corte de las 10:50 a
 | IOL rechazó el usuario o la clave | Revisalos. Si ya estabas conectado, tocá «Desconectar» y volvé a conectar |
 | IOL no informa precios de hoy | Es feriado, o Broker estuvo apagado durante la rueda |
 | No coincide con tus operaciones | IOL tiene menos acciones de las que dan tus operaciones del último año (por ejemplo, una transferencia). Broker no opina sobre esa empresa |
+| IOL no encuentra ese símbolo | Copialo como figura en la web de IOL, en la bolsa de Buenos Aires |
 | IOL pidió esperar | Broker espera cinco minutos y sigue |
 
 ## Cómo funciona
 
-`backend/iol/`: `cliente.py` (consultas permitidas), `cuentas.py` (conexión cifrada por cuenta), `mercado.py` (muestras por minuto, barras de 5 minutos e historia diaria), `conciliacion.py` (lotes), `jornada.py` (cortes) y `repaso.py` (cierre). Tablas: `broker_iol_accounts`, `broker_market_ticks`, `broker_market_daily`, `broker_market_reviews`. Los registros llevan `mode = real`. El stop de Aziz se revisa cada 5 minutos, pero recién al llegar el corte de 10.
+`backend/iol/`: `cliente.py` (consultas permitidas), `cuentas.py` (conexión cifrada por cuenta), `mercado.py` (muestras por minuto, barras de 5 minutos e historia diaria), `conciliacion.py` (lotes), `empresas.py` (empresas en seguimiento), `jornada.py` (cortes) y `repaso.py` (cierre). Tablas: `broker_iol_accounts`, `broker_market_ticks`, `broker_market_daily`, `broker_market_reviews`, `broker_watchlist`. Los registros llevan `mode = real`. El stop de Aziz se revisa cada 5 minutos, pero recién al llegar el corte de 10.
 
-Límites: comisiones estimadas en los lotes de IOL (el listado no las trae), solo acciones y CEDEARs en pesos, y opinión solo sobre las cinco empresas que sigue Broker.
+Límites: comisiones estimadas en los lotes de IOL (el listado no las trae), solo acciones y CEDEARs en pesos, y opinión solo sobre las empresas en seguimiento.

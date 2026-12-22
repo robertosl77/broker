@@ -126,6 +126,17 @@ market_ticks = sa.Table(
     sa.Column("high_price", sa.Integer),  # máximo y mínimo del día hasta ese momento, según IOL (decisión 139)
     sa.Column("low_price", sa.Integer),
 )
+# Empresas que se siguen con precios reales: una lista para toda la aplicación (decisión 142).
+watchlist = sa.Table(
+    "broker_watchlist",
+    meta,
+    sa.Column("symbol", sa.String(16), primary_key=True),
+    sa.Column("name", sa.String(60), nullable=False),
+    sa.Column("kind", sa.String(16), nullable=False),
+    sa.Column("active", sa.Boolean, nullable=False),
+    sa.Column("added_at", sa.BigInteger, nullable=False),
+    sa.Column("position", sa.Integer, nullable=False),
+)
 market_daily = sa.Table(
     "broker_market_daily",
     meta,
@@ -224,6 +235,9 @@ def initialize(db):
             .values(id=1, status="pending", detail="Sin consultas registradas.", at=0)
             .on_conflict_do_nothing(index_elements=[news_platform.c.id])
         )
+        from .scenario import ASSETS
+        c.execute(insert(watchlist).on_conflict_do_nothing(index_elements=[watchlist.c.symbol]), [  # una archivada sigue archivada
+            {"symbol": s, "name": n, "kind": k, "active": True, "added_at": 0, "position": i} for i, (s, n, k, _) in enumerate(ASSETS)])
 
 
 def migrate_legacy(c, account_id, subject):

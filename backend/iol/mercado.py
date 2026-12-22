@@ -13,9 +13,9 @@ import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
-from ..scenario import ASSETS, indicators
+from ..scenario import indicators
 from ..simulation_inputs import APERTURA, CIERRE, indice_barra
-from ..store import market_daily, market_ticks
+from ..store import market_daily, market_ticks, watchlist
 from .cliente import IolError
 
 ZONA = ZoneInfo("America/Argentina/Buenos_Aires")
@@ -138,7 +138,8 @@ def recorrido(c, simbolo, stamp):
         market_ticks.c.symbol == simbolo, market_ticks.c.day == stamp[:10],
         market_ticks.c.second <= (APERTURA + 5 * ultima) * 60 + TOLERANCIA).order_by(market_ticks.c.second)).mappings().all()
     curva, minimos, maximos, previa = [], [None] * (ultima + 1), [None] * (ultima + 1), None
-    if filas and filas[0]["open_price"]:
+    # si empieza a seguirse con la rueda en marcha, lo anterior queda en blanco: no se une la apertura con el primer precio (dec. 142)
+    if filas and filas[0]["open_price"] and filas[0]["second"] <= DESDE + 300 + TOLERANCIA:
         curva.append([0, filas[0]["open_price"]])
     for f in filas:
         k = max(0, -(-(f["second"] - TOLERANCIA - DESDE) // 300))  # la barra que la incluye, igual que en `barras`
@@ -163,10 +164,16 @@ def hay_rueda(c, dia):
     return c.scalar(sa.select(market_ticks.c.day).where(market_ticks.c.day == dia).limit(1)) is not None
 
 
+def seguidas(c):
+    """[(símbolo, nombre, tipo)] de las empresas en seguimiento (decisión 142), en el orden en que se agregaron."""
+    return [tuple(r) for r in c.execute(sa.select(watchlist.c.symbol, watchlist.c.name, watchlist.c.kind)
+                                        .where(watchlist.c.active).order_by(watchlist.c.added_at, watchlist.c.position))]
+
+
 def snapshot(c, stamp):
     """Mismo formato que `scenario.snapshot`, con precios de IOL. Solo las empresas con precio e historia."""
     assets = []
-    for simbolo, nombre, tipo in ((s, n, k) for s, n, k, _ in ASSETS):
+    for simbolo, nombre, tipo in seguidas(c):
         precios, volumen, faltan, al_dia = barras(c, simbolo, stamp)
         diarias = c.execute(sa.select(market_daily).where(market_daily.c.symbol == simbolo, market_daily.c.day < stamp[:10])
                             .order_by(market_daily.c.day.desc()).limit(RUEDAS)).mappings().all()[::-1]
