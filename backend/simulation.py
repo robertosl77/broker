@@ -263,19 +263,28 @@ def store_cut(c, run, now, data=None, estrategia=None):
 
 
 def _proyecciones(decisiones, stamp, data, config):
-    """Las del corte y, si la estrategia analizó una empresa y no previó un recorrido (Connors no lo hace), una de referencia con
-    los soportes y resistencias de Murphy (decisión 139). Solo se dibuja: se calcula después de decidir."""
+    """Las del corte y, para cada empresa que quedó sin recorrido, una de referencia (decisiones 139 y 140): con los soportes y
+    resistencias de Murphy o, si el precio no tiene ninguno cerca, con lo que se viene moviendo. Pasa con Connors, que no prevé
+    recorridos, en el corte de apertura, que no decide, y cuando no hay un nivel que mirar. Solo se dibuja: se calcula después de
+    decidir. Si el motor falló no se reemplaza su respuesta."""
     from .nivel2 import proyector
-    from .simulation_inputs import ZONA, datos_nivel1
+    from .simulation_inputs import ZONA, datos_nivel1, mercado_abierto
     propias = seguimiento.del_corte(decisiones, stamp)
-    faltan = {d["symbol"] for d in decisiones if d["estado"] == "DECIDIDA"} - {p["symbol"] for p in propias}
-    corte, murphy = f"{stamp[:10]}T{stamp[11:]}:00{ZONA}", strategies.load("murphy") if faltan else None
-    for a in data["assets"]:
-        for intencion in ("COMPRA", "VENTA") if a["symbol"] in faltan else ():
-            salida, error, _ = proyector.calcular({"intencion": intencion, "horizonte": "INTRADIA", "corte": corte, "estrategia": murphy,
+    hechas = {p["symbol"] for p in propias} | {d["symbol"] for d in decisiones if d["estado"] == "INTERRUMPIDA"}
+    faltan = [a for a in data["assets"] if a["symbol"] not in hechas and not a.get("stale") and a["prices"]]
+    if not faltan or not mercado_abierto(stamp):
+        return propias
+    murphy = strategies.load("murphy")
+    configuracion = murphy["configuracion"]
+    movimiento = {**murphy, "configuracion": {**configuracion, "parametros": {**configuracion["parametros"], "objetivo_por_volatilidad": True}}}
+    opciones = (("Murphy", murphy, "COMPRA"), ("Murphy", murphy, "VENTA"), ("movimiento", movimiento, "COMPRA"))
+    corte = f"{stamp[:10]}T{stamp[11:]}:00{ZONA}"
+    for a in faltan:
+        for nombre, estrategia, intencion in opciones:
+            salida, error, _ = proyector.calcular({"intencion": intencion, "horizonte": "INTRADIA", "corte": corte, "estrategia": estrategia,
                                                    "instrumento": {"simbolo": a["symbol"], "moneda": "ARS"}, "datos": datos_nivel1(a, stamp)},
                                                   config, "mecanico")
-            referencia = None if error else seguimiento.de_referencia(salida, a["symbol"], intencion, corte, stamp)
+            referencia = None if error else seguimiento.de_referencia(salida, a["symbol"], intencion, corte, stamp, nombre)
             if referencia:
                 propias.append(referencia)
                 break

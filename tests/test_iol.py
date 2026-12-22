@@ -260,10 +260,31 @@ def test_connors_no_preve_un_recorrido_y_se_dibuja_la_referencia(base, iol):
     with base.connect() as c:
         vista = c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.stamp == f"{DIA} 11:50"))
     lineas = vista["dayProjections"]
-    assert {p["stamp"] for p in lineas if p["symbol"] == "GGAL"} == {"10:40", "10:50", "11:00", "11:10", "11:20", "11:30", "11:40", "11:50"}
+    assert {p["stamp"] for p in lineas if p["symbol"] == "GGAL"} == {"10:30", "10:40", "10:50", "11:00", "11:10", "11:20", "11:30", "11:40", "11:50"}
     assert all(p["referencia"] == "Murphy" and len(p["puntos"]) == 13 for p in lineas) and vista["projectionSummary"]
     assert all(d["recorrido"] is None or len(d["recorrido"]) == 1 for d in vista["dayDecisions"])
     assert repaso.medir(vista, DIA)["proyecciones"] == 0
+
+
+def test_cada_corte_tiene_proyeccion_aunque_no_haya_niveles(base, iol, monkeypatch):
+    """Decisión 140: con Aziz, en el corte de apertura y con el precio en su mínimo del año."""
+    elegir(base, "aziz")
+    cuentas.conectar(base, "acc1", "usuario", CLAVE, art("10:00:00"))
+    original = mercado.snapshot
+
+    def en_el_minimo(c, stamp):
+        data = original(c, stamp)
+        for a in data["assets"]:
+            piso = min(a["annual"][:-1])
+            a["prices"] = [round(piso * 0.95) - 50 * i for i in range(len(a["prices"]))]
+        return data
+    monkeypatch.setattr(mercado, "snapshot", en_el_minimo)
+    jornada_hasta(iol, base, "10:52:05")
+    with base.connect() as c:
+        vista = c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.stamp == f"{DIA} 10:50"))
+    assert len({(p["stamp"], p["symbol"]) for p in vista["dayProjections"]}) == 3 * len(ASSETS)
+    assert all(p["referencia"] for p in vista["dayProjections"])
+    assert not [d for d in vista["dayDecisions"] if d["accion"] == "COMPRAR"]  # la línea no decide
 
 
 # --- jornada completa --------------------------------------------------------------------------------

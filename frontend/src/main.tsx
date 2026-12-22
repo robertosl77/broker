@@ -531,7 +531,7 @@ function Chart({
   // decisión 131: a cuánto se compró lo que viene de otro día y sigue sin vender
   if (!year && showOrders) a.lots.filter((l) => l.price && l.day && day && l.day < day).forEach((l) => tags.push({key: "compra", text: "C" + (l.pair ?? "") + " del " + shortDay(l.day!), short: "C" + (l.pair ?? ""), price: l.price!, from: end,
     title: "Comprada el " + shortDay(l.day!) + " y todavía sin vender"}));
-  if (projPts.length > 1) tags.push({key: "proyeccion", text: "Proy. " + (proj!.referencia || proj!.stamp), short: "Proy.", price: projPts.at(-1)!.precio, from: x(projPts.at(-1)!.i), title: "Proyección del corte de las " + proj!.stamp + (proj!.referencia ? ", con los niveles de " + proj!.referencia + ": la estrategia no prevé un recorrido" : "")});
+  if (projPts.length > 1) tags.push({key: "proyeccion", text: "Proy. " + (proj!.referencia || proj!.stamp), short: "Proy.", price: projPts.at(-1)!.precio, from: x(projPts.at(-1)!.i), title: "Proyección del corte de las " + proj!.stamp + (proj!.referencia ? ", de referencia: la estrategia no dejó un recorrido" : "")});
   const tagYs = spread(tags.map((t) => y(inside(t.price))), 15, top - 4, floor);
   return (
     <>
@@ -778,6 +778,8 @@ function CutEvidence({ stamp, symbol, cut, close, projection }: { stamp: string;
           <div className="cut-line-head"><b className={"decision-text " + l.tone}>{d.intencion === "VENTA" ? "Venta" : "Compra"} · {l.text}</b>
             {d.estimado != null ? <span className="chip" title={d.intencion === "VENTA" ? "Máximo que el nivel 2 considera defendible para vender" : "Mínimo que el nivel 2 considera defendible para comprar"}>
               Nivel 2 estima <b>{money(d.estimado)}</b>{when ? " hacia las " + when : ""}{d.direccion ? " · " + d.direccion.toLowerCase() : ""}{d.incertidumbre ? " · incertidumbre " + d.incertidumbre.toLowerCase().split(/[,;(]/)[0].trim() : ""}</span>
+              : projection ? <span className="chip" title="La estrategia no estimó un valor en este corte: es una referencia y no interviene en la decisión">
+                Proyección de referencia <b>{money(projection.puntos.at(-1)!.precio)}</b> a las {projection.puntos.at(-1)!.hora}</span>
               : <span className="chip">Nivel 2 sin valor estimado</span>}</div>
           {frenada && <div className="veto-box">
             <div>Propuesta del nivel 3: {d.propuesta!.accion === "MODIFICAR" ? "cambiar la orden a" : d.propuesta!.accion === "COMPRAR" ? "compra" : "venta"} {(d.propuesta!.modalidad || "").toLowerCase()}{d.propuesta!.precio != null ? " a " + money(d.propuesta!.precio) : ""}.</div>
@@ -791,7 +793,7 @@ function CutEvidence({ stamp, symbol, cut, close, projection }: { stamp: string;
         </li>;
       })}</ul> : <p className="sub">En este corte no se evaluó esta empresa.</p>}
       {projection && <details className="sub projection-note">
-        <summary>Proyección de la hora siguiente: {projectionText(projection)}</summary>
+        <summary>Proyección de la hora siguiente: <b>{money(projection.puntos.at(-1)!.precio)}</b> a las {projection.puntos.at(-1)!.hora}. {projectionText(projection)}</summary>
         {projection.motivos.length ? <ul className="fundamentos">{projection.motivos.map((f, i) => <li key={i}>{f}</li>)}</ul> : null}
       </details>}
     </section>

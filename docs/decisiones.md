@@ -707,3 +707,9 @@ La [auditoría](fichas/revision_grafo_noticias_v1.md) delega a desarrollo ventan
     (c) Si la estrategia analiza una empresa y no prevé un recorrido (Connors no lo hace), se dibuja una línea de referencia con los soportes y resistencias de Murphy, rotulada «Proy. Murphy». Se calcula después de decidir: no interviene en la decisión ni cuenta en la calibración de la estrategia. Criterio propuesto por el asistente, a confirmar por el titular.
     (d) El motor «prueba» deja de existir en Broker. Quien lo tenía pasa al mecánico, que es el valor inicial. Queda solo dentro de las pruebas automáticas.
     (e) La conexión de IA muestra el motivo del último error de Gemini, no solo «Error».
+
+140. **Proyección a la vista en todos los cortes y con todas las estrategias** (titular, 22/12/2026: «con aziz no me dibujaba la linea de proyeccion despues del corte seleccionado»; amplía la 139 c):
+    (a) Un corte ya analizado conserva la estrategia que regía en ese momento: cambiarla no lo rehace.
+    (b) También tienen línea de referencia el corte de apertura (10:30), que no decide, y las empresas sin un soporte o una resistencia que mirar. Si tampoco hay niveles de Murphy, usa lo que la acción se viene moviendo («Proy. movimiento»). Si el motor falla no se reemplaza: se ve el aviso.
+    (c) El detalle del corte muestra el valor previsto y su hora.
+    Las líneas de referencia no intervienen en la decisión ni cuentan en la calibración.

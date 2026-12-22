@@ -70,16 +70,18 @@ def del_corte(decisiones, stamp):
     return list(por_simbolo.values())
 
 
-def de_referencia(salida, simbolo, intencion, corte, stamp):
-    """Proyección con los niveles de Murphy para un corte en que la estrategia no previó un recorrido (decisión 139)."""
+FUENTES = {"Murphy": "los soportes y resistencias de Murphy", "movimiento": "lo que la acción se viene moviendo"}
+
+
+def de_referencia(salida, simbolo, intencion, corte, stamp, fuente):
+    """Proyección de `fuente` para un corte en que la estrategia no dejó un recorrido (decisiones 139 y 140)."""
     e = next((x for x in salida.get("escenarios") or [] if x.get("principal")), None)
     puntos = tramo(e["recorrido_temporal"], corte) if e else []
     if len(puntos) < 2:
         return None
     return {"stamp": stamp[11:16], "symbol": simbolo, "intencion": intencion, "interprete": "mecanico", "direccion": e["direccion"],
-            "puntos": puntos, "referencia": "Murphy", "evaluacion": None,
-            "motivos": [("La estrategia no prevé un recorrido en este corte: esta línea usa los soportes y resistencias de Murphy y "
-                         "no interviene en la decisión."), *e["fundamentos"]]}
+            "puntos": puntos, "referencia": fuente, "evaluacion": None,
+            "motivos": [f"La estrategia no dejó un recorrido en este corte: la línea usa {FUENTES[fuente]} y no interviene en la decisión.", *e["fundamentos"]]}
 
 
 def _indice(hora):
