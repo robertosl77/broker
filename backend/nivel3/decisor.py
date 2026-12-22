@@ -21,6 +21,7 @@ PROPONENTE_ACTIVO = "mecanico"  # valor por defecto; el vigente sale del paráme
 
 def usa_noticias(config):
     """Solo un intérprete con IA lee noticias."""
+    # Ollama express no las lee todavía (decisión 155 d): leer el grafo de una empresa tarda más que todo su análisis
     return config.get("nivel2.interprete") in ("ollama", "gemini")
 
 

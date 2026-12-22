@@ -136,3 +136,7 @@ Laboratorio, sin tocar el motor. Ataca lo que mostró la medición 02 (generar l
   - Venta de express: las 15 veces que el máximo previsto estaba por encima del último precio, vendió INMEDIATA diciendo que «ya alcanzó». En 13 de esas 15 el precio llegó después al máximo previsto.
   - Límites: escenario ficticio, y los cortes de un mismo día no son independientes. Compara los flujos entre sí; no mide capacidad de predicción (I-069).
 - **Ajustes posteriores a la comparación 03 (solo laboratorio, sin medir con Ollama todavía):** (1) la regla de venta dice explícitamente cuándo es inmediata y cuándo programada, y la entrada trae hecha la comparación entre el último precio y el máximo; (2) las medias dicen «precio POR ENCIMA/POR DEBAJO de la media» en lugar de «relacion ARRIBA», que el modelo usó como argumento bajista (posible causa del sesgo, sin confirmar). `comparar_calidad` suma cumplimiento de la regla del nivel 3, direcciones opuestas y la vara «sin mover el precio». Se mide con `--flujos express` sobre los mismos 45 casos.
+
+## Pasado a version-1 (22/12/2026, decisión 155)
+
+Express es una opción de los niveles 2 y 3: `backend/nivel2/express.py` y `backend/nivel3/express.py`. El laboratorio de esta rama conserva su propia copia, con cierre 16:30, para poder repetir las comparaciones anteriores; un cambio del motor se hace en `backend/`. Siguen sin medirse con Ollama los dos últimos ajustes y los precios reales de IOL.

@@ -1,6 +1,6 @@
 # Nivel 3 · Motor de decisiones
 
-Estado: proponente mecánico, Ollama o Gemini, a elección del dueño en «Parámetros» (decisiones 66, 67 y 85; issues #53 y #55). En simulación envía órdenes al intermediario simulado.
+Estado: proponente mecánico, Ollama, Ollama express o Gemini, a elección del dueño en «Parámetros» (decisiones 66, 67 y 85; issues #53 y #55). En simulación envía órdenes al intermediario simulado.
 
 ## Qué hace
 Para un instrumento y una intención (VENTA o COMPRA) en un corte: pide la proyección al nivel 2, recibe una propuesta, aplica los controles de Python y registra la decisión. Quien propone no puede saltar los controles: Python ajusta, veta o aprueba.
@@ -10,6 +10,7 @@ Para un instrumento y una intención (VENTA o COMPRA) en un corte: pide la proye
 |---|---|
 | mecánico | Python, sin IA (decisión 120). Aplica las reglas de Murphy de la estrategia: no compra contra la tendencia, compra en el retroceso, exige stop protector y beneficio/riesgo de 3 a 1 (en precios, sin comisiones; decisión 124), solo agrega a posiciones ganadoras y con tamaño decreciente. Ver [Intérprete Python](interprete_python.md). |
 | ollama / gemini | El modelo local (Ollama) o la conexión de IA del dueño (Gemini, decisión 90), con las mismas instrucciones. El modelo configurado en «Inteligencia local (Ollama)» propone acción, modalidad, precio, cantidad y lote con un motivo breve. Se precalcula antes de bloquear la base, como el nivel 2. Una respuesta inadmisible interrumpe el corte (I-040). |
+| ollama express | El mismo modelo local, con la consulta y la respuesta en pocas líneas de texto (decisión 155). Mismas reglas, validaciones y controles que `ollama`. Con una estrategia de Aziz conviene elegirlo en los dos niveles: el proponente mecánico espera siempre si la proyección viene de una IA. |
 
 El objetivo del nivel 2 es el mínimo defendible para COMPRA y el máximo para VENTA. La salida prevista es el mayor precio del recorrido del nivel 2 después del corte (decisión 85); desde la decisión 101 es solo informativa para la compra.
 
@@ -32,8 +33,8 @@ Validación de una propuesta: APROBADA, AJUSTADA (se redujo la cantidad al máxi
 7. Con una estrategia que corta pérdidas (Aziz, decisión 127): la compra lleva stop obligatorio, y las ventas por stop o por fin de la rueda no pasan por el control 4.
 
 ## Cómo probar
-1. Ejecutar `python3 -m pytest -q tests/test_nivel3.py tests/test_nivel3_ollama.py tests/test_revision.py tests/test_settings.py`.
+1. Ejecutar `python3 -m pytest -q tests/test_nivel3.py tests/test_nivel3_ollama.py tests/test_ollama_express.py tests/test_revision.py tests/test_settings.py`.
 2. Iniciar sesión como dueño y abrir «Parámetros › Inteligencia local (Ollama)».
-3. Elegir `ollama` o `gemini` en «Intérprete del nivel 2» y en «Quién propone en el nivel 3». Ollama necesita el modelo definido; Gemini, la conexión de IA activa en Parámetros › Sistema › Inteligencia artificial.
+3. Elegir `ollama`, `ollama express` o `gemini` en «Intérprete del nivel 2» y en «Quién propone en el nivel 3». Ollama necesita el modelo definido; Gemini, la conexión de IA activa en Parámetros › Sistema › Inteligencia artificial.
 4. Iniciar una simulación y mirar la consola donde corre Broker: «IA: corte HH:MM preparado, N consultas» cuenta las del nivel 2 y las del nivel 3.
 5. Tocar un corte en el gráfico de una empresa: el recuadro muestra la decisión, el valor estimado por el nivel 2 y el motivo que escribió el modelo.

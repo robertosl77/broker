@@ -1,4 +1,4 @@
-"""Intérpretes del nivel 2 (Ollama, Gemini y mecánico). Reciben los resultados válidos del nivel 1 y devuelven la proyección."""
+"""Intérpretes del nivel 2 (Ollama, Ollama express, Gemini y mecánico). Reciben los resultados válidos del nivel 1 y devuelven la proyección."""
 
 INTERPRETES = {}
 # ---------------------------------------------------------------------------------------------------------
@@ -140,3 +140,8 @@ INTERPRETES[NOMBRE_GEMINI] = (gemini, VERSION_GEMINI)
 from . import python as _python
 
 INTERPRETES[_python.NOMBRE] = (_python.interpretar, _python.VERSION)
+
+# Ollama express (decisión 155): el mismo modelo local, con una consulta corta por empresa.
+from . import express as _express
+
+INTERPRETES[_express.NOMBRE] = (_express.interpretar, _express.VERSION)

@@ -253,6 +253,8 @@ class TestExpress(unittest.TestCase):
     def test_nivel3_python_compra_en_minimo_y_revisa(self):
         sal,_=self.correr(self.bruto())
         e3={"intencion":"COMPRA","ultimo":10000,"proyeccion":sal["COMPRA"],"lotes":[],"cartera":{}}
+        self.assertIn("stop",lab.propuesta_python(e3)["motivo"])  # el motor mecánico no compra sin stop (R2)
+        next(e for e in sal["COMPRA"]["escenarios"] if e["principal"])["precio_invalidacion"]=9400
         prop=lab.propuesta_python(e3)
         self.assertEqual((prop["accion"],prop["modalidad"],prop["precio"]),("COMPRAR","PROGRAMADA",9500))
         orden={"id":1,"lado":"COMPRA","tipo":"PROGRAMADA","cantidad":1,"limite":9500}

@@ -1,6 +1,6 @@
 # Nivel 2 · Proyector de precios
 
-Motores: mecánico, Ollama o Gemini. El de prueba se retiró (decisión 139).
+Motores: mecánico, Ollama, Ollama express o Gemini. El de prueba se retiró (decisión 139).
 
 ## Qué hace
 Para un instrumento, una intención (COMPRA o VENTA) y un corte: pide las técnicas de la estrategia vigente al nivel 1, interpreta los resultados válidos y devuelve un JSON con el escenario principal y, si hubiera, alternativas sustentadas. Es una caja negra: lo que entra y lo que sale queda en el log central (nivel «2»).
@@ -35,6 +35,18 @@ Para un instrumento, una intención (COMPRA o VENTA) y un corte: pide las técni
 5. Si Ollama no está encendido, falta el modelo o tarda más que el tiempo máximo, el corte se interrumpe con una incidencia crítica que explica la causa (por ejemplo «Descargarlo con ollama pull …»). Para volver atrás, poner el intérprete en `prueba`.
 
 Qué recibe el modelo: técnicas válidas del nivel 1, las últimas 36 barras de 5 minutos y las reglas de nivel 2 de la estrategia vigente. Qué devuelve: el mismo contrato que el intérprete de prueba, revisado por el validador de Python. Pruebas: `tests/test_ollama.py` (sin un Ollama real).
+
+## Con Ollama express (decisión 155)
+
+El mismo modelo local, con una consulta corta por empresa. En la PC del titular (granite4.2:8b) tardó 13 s por empresa contra 153 s de `ollama`, con menos error en el mínimo y el máximo; se midió con días simulados, falta con precios reales de IOL.
+
+1. En **Parámetros › Inteligencia artificial**, elegir «Ollama express» en **Intérprete del nivel 2** y en **Quién propone en el nivel 3**. La dirección, el modelo y el tiempo máximo son los mismos de Ollama.
+2. El modelo devuelve un solo recorrido hasta el cierre. Python toma de ahí el mínimo (compra) y el máximo (venta), por eso alcanza con una consulta. Los dos precios se ven siempre; si el modelo solo prevé subas, el mínimo es el precio del corte, y al revés.
+3. No lee noticias (leerlas tarda más que todo el resto del análisis). Para tenerlas en cuenta, usar Ollama o Gemini.
+4. Un punto fuera del horario de la rueda se descarta y queda anotado en la incertidumbre. Una respuesta sin motivo, con horas desordenadas o con precios de otra escala interrumpe el corte, como con los otros motores.
+5. Los demás autores que se ven arriba del gráfico siguen con el motor mecánico: no suman consultas.
+
+Pruebas: `tests/test_ollama_express.py` (sin un Ollama real).
 
 ## Con Gemini (decisión 90)
 1. Verificar que el dueño tenga una conexión de Gemini activa en Parámetros › Sistema › Inteligencia artificial. Con varias claves, si una se queda sin cuota la misma consulta sigue con la siguiente (decisión 107); el corte se interrumpe solo si ninguna responde.

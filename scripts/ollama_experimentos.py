@@ -575,11 +575,10 @@ def proyeccion_express(entrada, chat, formato="texto"):
 
 
 def propuesta_python(entrada):
-    """Nivel 3 sin IA: las mismas reglas que hoy dicta el prompt del N3 (proponente determinístico vigente)."""
-    from backend.nivel3 import proponente as n3
-    escenario = n3.principal(entrada["proyeccion"])
-    entrada = {**entrada, "salida_prevista": n3.salida_prevista(escenario)}
-    return n3.prueba(entrada)
+    """Nivel 3 sin IA: el proponente mecánico de Broker, con las reglas de la estrategia (decisión 120)."""
+    from backend.nivel3 import proponente, proponente_python
+    escenario = proponente.principal(entrada["proyeccion"])
+    return proponente_python.proponer({**entrada, "salida_prevista": proponente.salida_prevista(escenario)})
 
 
 # Análisis de noticias express (I-068, laboratorio). Medición 06 en la PC del titular: el análisis por empresa
