@@ -146,8 +146,8 @@ def test_no_compite_con_broker_si_usa_ollama(monkeypatch):
         def settimeout(self, _): pass
         def connect_ex(self, _): return 0
     monkeypatch.setattr(cm.socket, "socket", Abierto)
-    assert cm.broker_usa_ollama({"nivel2.interprete": "ollama_express"})
-    assert not cm.broker_usa_ollama({"nivel2.interprete": "mecanico", "nivel3.proponente": "mecanico"})
+    assert cm.broker_usa_ollama({"nivel2.interprete": "ollama_express"}, 8000)
+    assert not cm.broker_usa_ollama({"nivel2.interprete": "mecanico", "nivel3.proponente": "mecanico"}, 8000)
 
 
 def test_base_segun_el_env(tmp_path, monkeypatch):

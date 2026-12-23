@@ -8,7 +8,7 @@ Primera entrega ejecutable con datos ficticios. Sirve para comprobar acceso priv
 
 ## Arranque diario en Windows
 
-Después de instalar y configurar el acceso, ejecutá [scripts/iniciar.bat](../../scripts/iniciar.bat) y abrí http://localhost:8000. El [lanzador](../../scripts/iniciar.py) inicia la API con el panel compilado y el motor en una sola consola. Ctrl+C detiene ambos procesos. No inicies también las consolas manuales descritas más abajo. Si configuraste las variables en una sesión de PowerShell, ejecutá el BAT desde esa misma sesión. Ver [AYUDA.txt](../../scripts/AYUDA.txt) y [tarea #17](https://github.com/robertosl77/broker/issues/17).
+Después de instalar y configurar el acceso, ejecutá [scripts/iniciar.bat](../../scripts/iniciar.bat) y abrí la dirección que muestra la consola (http://localhost:8000 si no se cambió). El [lanzador](../../scripts/iniciar.py) inicia la API con el panel compilado y el motor en una sola consola. Ctrl+C detiene ambos procesos. No inicies también las consolas manuales descritas más abajo. Si configuraste las variables en una sesión de PowerShell, ejecutá el BAT desde esa misma sesión. Ver [AYUDA.txt](../../scripts/AYUDA.txt) y [tarea #17](https://github.com/robertosl77/broker/issues/17).
 
 ## Instalación nativa
 
@@ -32,11 +32,15 @@ npm.cmd --prefix frontend run build
 
 La creación inicial es repetible sin borrar la pausa ni duplicar el histórico. No ejecutar inicializaciones concurrentes. Para otra versión del esquema se necesitarán migraciones. Usar una base nueva para cada ensayo incompatible.
 
+## Puerto de Broker
+
+La dirección y el puerto salen de `BROKER_ORIGIN` en `.env`; sin esa línea es `http://localhost:8000`. El mismo valor se autoriza en Google. Si otro programa ocupa el puerto, el lanzador avisa y no abre. Los pasos para cambiarlo están en [AYUDA.txt](../../scripts/AYUDA.txt), «CAMBIAR EL PUERTO DE BROKER» ([decisión 178](../decisiones.md)).
+
 ## Configuración administrativa de Google (una sola vez)
 
 Se aplica el modelo de [LibreriaIngles](https://github.com/robertosl77/LibreriaIngles/blob/HEAD/backend/.env.example): un único Client ID de la aplicación, definido por el administrador de Google Cloud, independiente de las cuentas que ingresen.
 
-1. El administrador crea el cliente OAuth web de Broker en [Google Cloud](https://console.cloud.google.com/auth/clients). Autoriza los orígenes JavaScript `http://localhost` y `http://localhost:8000`. Si el proyecto está en pruebas, habilita los usuarios de prueba exigidos por Google o configura su público antes de desplegarlo. No se requiere Client Secret.
+1. El administrador crea el cliente OAuth web de Broker en [Google Cloud](https://console.cloud.google.com/auth/clients). Autoriza los orígenes JavaScript `http://localhost` y `http://localhost:8000` (o el puerto elegido en `BROKER_ORIGIN`). Si el proyecto está en pruebas, habilita los usuarios de prueba exigidos por Google o configura su público antes de desplegarlo. No se requiere Client Secret.
 2. Copiar [`.env.example`](../../.env.example) a `.env` en la raíz si todavía no existe. En lo referente a Google, completar únicamente:
 
    ```dotenv
@@ -45,7 +49,7 @@ Se aplica el modelo de [LibreriaIngles](https://github.com/robertosl77/LibreriaI
 
    El valor del ejemplo es ficticio. Eliminar las variables antiguas `BROKER_GOOGLE_OWNER_EMAIL` y `BROKER_GOOGLE_SUB`; ya no tienen ningún efecto. Las variables del proceso tienen prioridad sobre el archivo.
 3. Al actualizar, detener Broker, obtener los cambios y recompilar con `npm.cmd --prefix frontend run build` (o ejecutar `instalar.ps1` si faltan dependencias). Reiniciar con `scripts/iniciar.bat`. La inicialización crea las nuevas tablas por cuenta sin borrar las anteriores.
-4. Abrir http://localhost:8000 y pulsar **Acceder con Google**. Cualquier cuenta Google que pueda autenticarse en ese cliente y presente un token válido con correo verificado obtiene su cuenta de Broker. No hay formulario, código de alta, correo preconfigurado, permisos administrativos automáticos ni segundo ingreso.
+4. Abrir la dirección que muestra la consola y pulsar **Acceder con Google**. Cualquier cuenta Google que pueda autenticarse en ese cliente y presente un token válido con correo verificado obtiene su cuenta de Broker. No hay formulario, código de alta, correo preconfigurado, permisos administrativos automáticos ni segundo ingreso.
 5. El backend registra el identificador estable `sub` con una clave interna única y recupera la misma cuenta en ingresos posteriores, incluso si cambia el correo. Las sesiones y sus permisos pertenecen a esa cuenta; nunca se toma el usuario de un campo enviado por el navegador. Si falta el Client ID de la aplicación, el acceso permanece cerrado.
 
 ### Aislamiento y actualización desde el esquema anterior

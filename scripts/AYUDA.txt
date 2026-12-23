@@ -2,7 +2,8 @@ BROKER V1 | Windows 11
 
 ARRANQUE DIARIO
 1. Hacé doble clic en scripts\iniciar.bat.
-2. Cuando aparezca "Panel y API", abrí http://localhost:8000 en el navegador.
+2. Cuando aparezca "Panel y API", abrí en el navegador la dirección que muestra
+   (http://localhost:8000, salvo que hayas cambiado el puerto).
 3. Dejá la consola abierta. En la primera instalación el motor está en pausa.
    Usá "Reanudar Broker" para habilitar la agenda de prueba si corresponde.
 
@@ -98,11 +99,25 @@ Para usar PostgreSQL en vez de la base SQLite local, configurá BROKER_DEMO_DB
 antes de instalar y usá el mismo valor al arrancar. Consultá el manual
 docs\manuales\version-1.md para instalación manual y acceso con Google.
 
+CAMBIAR EL PUERTO DE BROKER
+Sirve si otra aplicación usa el 8000. Respetá el orden: si falta el paso 1,
+Google no deja entrar por la dirección nueva.
+1. En https://console.cloud.google.com/auth/clients abrí el cliente de Broker y,
+   en "Orígenes autorizados de JavaScript", agregá http://localhost:8010.
+   No borres los que ya están. Google puede demorar en aplicarlo.
+2. Cerrá Broker (Ctrl+C). En el archivo .env de la raíz dejá esta línea:
+       BROKER_ORIGIN=http://localhost:8010
+3. Abrí scripts\iniciar.bat y entrá a http://localhost:8010.
+Se repite el paso 2 en cada PC donde quieras el cambio. No se pierde nada de lo
+guardado. Para volver atrás, poné otra vez 8000. Sirve cualquier puerto libre
+entre 1024 y 65535, siempre que sea el mismo en Google y en .env.
+
 ACCESO PRIVADO | CONFIGURACIÓN ADMINISTRATIVA UNA SOLA VEZ
 
 1. El administrador crea un cliente OAuth Web exclusivo de Broker.
    https://console.cloud.google.com/auth/clients
-   Orígenes JavaScript: http://localhost y http://localhost:8000.
+   Orígenes JavaScript: http://localhost y http://localhost:8000
+   (o el puerto elegido en BROKER_ORIGIN).
    En modo de prueba de Google, habilitar los usuarios que correspondan.
 2. En .env, respecto de Google, completar solo BROKER_GOOGLE_CLIENT_ID.
    Eliminar BROKER_GOOGLE_OWNER_EMAIL y BROKER_GOOGLE_SUB si existían.
@@ -142,6 +157,8 @@ Consola 1, backend y frontend compilado:
 
     .\.venv\Scripts\python.exe -m uvicorn backend.api:create_app --factory --host 127.0.0.1 --port 8000
 
+    (si cambiaste BROKER_ORIGIN, el mismo puerto)
+
 Consola 2, motor independiente:
 
     .\.venv\Scripts\python.exe -m backend.worker
@@ -156,8 +173,8 @@ PROBLEMAS HABITUALES
     npm.cmd --prefix frontend ci
     npm.cmd --prefix frontend run build
 
-- Puerto 8000 ocupado: comprobá si Broker ya está abierto. No inicies otro
-  motor. Si hay otro programa en ese puerto, resolvé el conflicto primero.
+- "El puerto ... ya está en uso": comprobá si Broker ya está abierto. No inicies
+  otro motor. Si es otro programa, ver CAMBIAR EL PUERTO DE BROKER.
 - Sin señal del motor: revisá la consola y la conexión a la base de datos.
 - Si el BAT se detiene con un error, leé el mensaje antes de cerrar la ventana.
 

@@ -946,3 +946,9 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
     (c) El volumen anterior al split queda como lo da IOL. Las técnicas usan el de los últimos 20 días.
     (d) **GEV no tiene más historia:** es un CEDEAR nuevo, [anunciado a fines de agosto de 2026](https://www.ambito.com/finanzas/lanzan-18-nuevos-cedears-acciones-y-etfs-vinculados-ia-energia-real-state-y-commodities-n6315672).
     (e) **Efecto a tener en cuenta:** con el año completo YPFD pasa a tener tendencia semanal, que antes no se podía calcular. No cambia ninguna regla de Murphy.
+
+178. **El puerto de Broker se puede cambiar** (titular, 23/12/2026: «el Croneador, que es otra app, usa también el 8000»). Issue #17:
+    (a) El puerto sale de `BROKER_ORIGIN` en `.env`. Antes el lanzador solo aceptaba el 8000. Solo se admite `http://localhost` con un puerto entre 1024 y 65535: Broker sigue sin verse desde otras PC.
+    (b) **Actualizar no cambia nada** (criterio del asistente, a validar por el titular): sigue el 8000 hasta que se edite `.env`, porque Google rechaza el ingreso desde una dirección no autorizada. Los pasos, con el 8010 como ejemplo, están en `scripts/AYUDA.txt`.
+    (c) Si el puerto está ocupado, el lanzador lo dice y no abre. En Windows los dos programas podían quedar en el mismo puerto sin aviso.
+    (d) Lo guardado no depende del puerto. Solo vuelven a aparecer los puntos azules de novedades ya vistas, que los recuerda el navegador para cada dirección, y hay que ingresar otra vez si venció la sesión.

@@ -32,6 +32,7 @@ from . import (
     strategies,
     version,
 )
+from .config import ORIGEN
 from .iol import comparadas, cuentas, empresas, jornada, porcion, repaso
 from .iol.cliente import IolError
 from .news_providers import list_models
@@ -177,7 +178,7 @@ class RecordedDay(BaseModel):
 
 def create_app(db=None, verifier=verify):
     db = db if db is not None else connect()
-    origin = os.getenv("BROKER_ORIGIN", "http://localhost:8000").rstrip("/")
+    origin = os.getenv("BROKER_ORIGIN", ORIGEN).rstrip("/")
     url = urlsplit(origin)
     secure = url.scheme == "https"
     if (

@@ -2,14 +2,25 @@
 
 import asyncio
 import os
+import socket
 import sys
 from pathlib import Path
 
 import uvicorn
 
 from backend.api import create_app
-from backend.config import load_local_env
+from backend.config import ORIGEN, load_local_env, puerto_local
 from backend.store import connect, initialize
+
+
+def puerto_ocupado(puerto):
+    """Otro programa ya atiende en localhost. En Windows los dos podrían quedar
+    abiertos en el mismo puerto sin ningún error, por eso se pregunta antes."""
+    try:
+        with socket.create_connection(("localhost", puerto), timeout=1):
+            return True
+    except OSError:
+        return False
 
 
 async def supervise(server):
@@ -23,7 +34,7 @@ async def supervise(server):
     )
     try:
         print(
-            "Panel y API en http://localhost:8000. Ctrl+C para detener todo.",
+            f"Panel y API en http://localhost:{server.config.port}. Ctrl+C para detener todo.",
             flush=True,
         )
         await worker.wait()
@@ -46,12 +57,15 @@ async def main():
     root = Path(__file__).resolve().parents[1]
     if not (root / "frontend" / "dist" / "index.html").is_file():
         raise SystemExit("Falta el panel compilado. Consulte scripts/AYUDA.txt.")
-    if (
-        os.getenv("BROKER_ORIGIN", "http://localhost:8000").rstrip("/")
-        != "http://localhost:8000"
-    ):
+    try:
+        puerto = puerto_local(os.getenv("BROKER_ORIGIN", ORIGEN))
+    except ValueError as e:
+        raise SystemExit(f"{e}. Revisá el archivo .env.") from e
+    if puerto_ocupado(puerto):
         raise SystemExit(
-            "Este lanzador local requiere BROKER_ORIGIN=http://localhost:8000"
+            f"El puerto {puerto} ya está en uso: puede ser Broker, abierto en otra "
+            "ventana, u otro programa. Si es otro programa, en scripts/AYUDA.txt "
+            "está «CAMBIAR EL PUERTO DE BROKER»."
         )
     db = connect()
     try:
@@ -62,7 +76,7 @@ async def main():
         uvicorn.Config(
             create_app(),
             host="127.0.0.1",
-            port=8000,
+            port=puerto,
             proxy_headers=False,
         )
     )
