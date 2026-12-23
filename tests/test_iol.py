@@ -1,6 +1,7 @@
 """Conexión con IOL y jornada con precios reales sin órdenes (decisiones 135 y 136). IOL es ficticio: nunca sale a la red."""
 
 import json
+import math
 import re
 from datetime import date, datetime, timedelta
 
@@ -22,7 +23,8 @@ from backend.iol import (
     repaso,
 )
 from backend.iol.cliente import Cliente, IolError
-from backend.nivel1.tecnicas import accion_en_juego
+from backend.nivel1.contrato import Omitida
+from backend.nivel1.tecnicas import accion_en_juego, tendencia
 from backend.scenario import ASSETS, snapshot
 from backend.simulation_inputs import datos_nivel1
 from backend.store import (
@@ -279,6 +281,55 @@ def test_split_comprobado_no_corta_la_historia(antes, espera):
     assert [x[1] for x in serie] == [*espera, 810500, 785500] and desde is None
     if antes[0] > 10000:  # el mismo salto en otra empresa, sin fuente que lo confirme, se sigue recortando
         assert mercado.cierres(barras, art("12:00:00").date(), "GGAL")[1] == "2026-08-03"
+
+
+def _diarias(precios, hasta="2026-12-22"):
+    """Barras de lunes a viernes que terminan ese día."""
+    dias, d = [], date.fromisoformat(hasta)
+    while len(dias) < len(precios):
+        if d.weekday() < 5:
+            dias.insert(0, d.isoformat())
+        d -= timedelta(days=1)
+    return [{"datetime": f"{d} 17:00:00", "close": p, "volume": 5} for d, p in zip(dias, precios)]
+
+
+def test_una_suba_fuerte_o_un_dato_suelto_no_cortan_la_historia():
+    """Decisión 179: +40 % en un día fue real en 2023; un día a mitad de precio que se recupera es un dato roto y se saltea."""
+    serie, desde = mercado.cierres(_diarias([100, 101, 141, 140, 70, 142, 143], "2026-12-21"), art("12:00:00").date())
+    assert [x[1] for x in serie] == [10000, 10100, 14100, 14000, 14200, 14300] and desde is None
+
+
+def test_cinco_anios_solo_cambian_la_tendencia_semanal_y_la_mensual(base):
+    """Decisión 179: el año que ven las demás técnicas es el mismo; lo anterior viaja resumido y agrupa igual que la historia entera."""
+    precios = [round(1000 + i * .5 + 150 * math.sin(i / 60) + 25 * math.sin(i / 7), 2) for i in range(1200)]
+    with base.begin() as c:
+        mercado.guardar_historia(c, "GGAL", _diarias(precios), date(2026, 12, 23))
+        diarias = mercado.historia(c, "GGAL", "2026-12-23")
+    curva = mercado.curva_anual(diarias, 160000)
+    assert len(diarias) == 1200 and len(curva["annual_dates"]) == mercado.RUEDAS and 200 < len(curva["older_closes"]) < 260
+    datos = datos_nivel1({**curva, "annual_volume": [1] * 249, "prices": [160000], "volume": [1]}, "2026-12-23 10:30")
+    corte, p = "2026-12-23T10:30:00-03:00", {"ventana": 5, "cantidad": 2, "tolerancia_pct": 1.0}
+    entera = {"anual": {"marco": "1D", "barras": [{"t": d["day"], "c": d["close"]} for d in diarias]}}
+    for marco in ("1W", "1M"):
+        assert tendencia.calcular(p, datos, corte, marco) == tendencia.calcular(p, entera, corte, marco)
+    un_anio = {k: v for k, v in datos.items() if k != "larga"}
+    assert tendencia.calcular(p, datos, corte, "1D") == tendencia.calcular(p, un_anio, corte, "1D")
+    with pytest.raises(Omitida):
+        tendencia.calcular(p, un_anio, corte, "1M")
+
+
+@pytest.mark.parametrize("falla", ["rechaza", "corta", None])
+def test_si_iol_no_da_cinco_anios_se_pide_uno(falla):
+    pedidos = []
+
+    class Cli:
+        def historia(self, simbolo, desde, hasta):
+            pedidos.append(desde[:4])
+            if len(pedidos) == 1 and falla == "rechaza":
+                raise IolError("NO_EXISTE", "x")
+            return _diarias([100, 101], "2023-01-10" if len(pedidos) == 1 and falla == "corta" else "2026-12-22")
+    assert mercado.pedir_historia(Cli(), "GGAL", date(2026, 12, 23)) == _diarias([100, 101])
+    assert pedidos == (["2021", "2025"] if falla else ["2021"])
 
 
 def test_feriado_no_analiza_nada(base, iol):

@@ -229,3 +229,12 @@ def test_elegir_el_dia_desde_la_pantalla(news_setup, monkeypatch):  # noqa: F811
     assert api.post("/api/simulation/days", json=viejo).json() == {"day": "2020-01-06", "symbols": ["EDN"], "others": []}
     with db.connect() as c:
         assert c.scalar(sa.select(sa.func.count()).select_from(sim_runs)) and c.scalar(sa.select(accounts.c.id).limit(1))
+
+
+def test_la_historia_vieja_viaja_en_el_archivo():
+    """Decisión 179: un día traído de otra PC ve los mismos 5 años que la PC que lo grabó."""
+    dias = [(datetime(2023, 1, 2) + timedelta(days=i)).date().isoformat() for i in range(1000)]
+    diarias = [{"day": d, "close": 1000 + i, "volume": 1} for i, d in enumerate(dias)]
+    p = {**mercado.curva_anual(diarias, 5000), "annual_volume": [1] * mercado.RUEDAS}
+    traida = [dict(zip(("day", "close", "volume"), x)) for x in dia_real._historia(json.loads(json.dumps(p)), DIA)]
+    assert mercado.curva_anual(traida, 5000) == mercado.curva_anual(diarias, 5000)

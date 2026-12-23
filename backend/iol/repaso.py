@@ -259,7 +259,7 @@ def archivo(c, account, run, dia):
     return {"formato": "broker-jornada-1", "dia": dia, "motores": {k: config.get(k) for k in ("nivel2.interprete", "nivel3.proponente", "ollama.modelo")},
             "parametros": {k: v for k, v in config.items() if k.startswith(("nivel3.", "nivel4.", "tecnica."))},
             "estrategia_por_corte": {s[11:]: d.get("strategy") for s, d in cortes.items()},
-            "precios": [{k: a.get(k) for k in ("symbol", "prices", "volume", "missing", "annual", "annual_dates", "annual_volume", "annual_volume_source", "volume_day")}
+            "precios": [{k: a.get(k) for k in ("symbol", "prices", "volume", "missing", "annual", "annual_dates", "annual_volume", "annual_volume_source", "older_closes", "volume_day")}
                         | {"muestras": [list(x) for x in c.execute(sa.select(*(market_ticks.c[k] for k in MUESTRA)).where(
                             market_ticks.c.symbol == a["symbol"], market_ticks.c.day == dia).order_by(market_ticks.c.second))],
                            # para comprobar que el volumen de la consulta por minuto es el del día (decisión 174)

@@ -201,7 +201,7 @@ def recolectar(db, now):
         except IolError as e:
             historias, muestras, error = [], [], e
         else:
-            historias, error = _de_cada_una(faltan, lambda s, cli=cli: cli.historia(s, *mercado.desde_historia(now.date())))
+            historias, error = _de_cada_una(faltan, lambda s, cli=cli: mercado.pedir_historia(cli, s, now.date()))
             muestras, error = ([], error) if error else _de_cada_una(simbolos, lambda s, cli=cli: mercado.tick(cli.cotizacion(s), now))
         for s, barras in historias:
             if not barras:

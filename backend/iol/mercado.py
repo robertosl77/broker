@@ -26,11 +26,15 @@ ZONA = ZoneInfo("America/Argentina/Buenos_Aires")
 TOLERANCIA = 60  # segundos después de la barra en que una cotización todavía cuenta para ella
 DESDE, HASTA = APERTURA * 60, CIERRE * 60
 RUEDAS = 249  # las mismas que el escenario simulado: un año
+ANIOS = 5  # historia diaria que se pide y se guarda; lo anterior al último año solo lo usan la tendencia semanal y la mensual (dec. 179)
 MARGEN_VIVO = 5  # segundos: lo que tarda en guardarse una operación recibida en vivo; las más nuevas entran en la cotización siguiente
 SALTO_DUDOSO = 0.35  # ESTIMADO: un cambio mayor entre dos cierres parece un split sin ajustar, no un movimiento
-# Cambios de cantidad de acciones comprobados con una fuente: (primer día con el precio nuevo, acciones nuevas por cada una vieja). No se
-# deducen de una caída del precio (docs/fichas/noticias.md): se agregan a mano, con su fuente en docs/decisiones.md (decisión 177)
-SPLITS = {"YPFD": [("2026-08-03", 10)]}
+SUBA_DUDOSA = 0.8  # ESTIMADO: hacia arriba, un contrasplit es de 2 a 1 o más. El 21/11/2023 hubo subas reales del 40 % (decisión 179)
+# Cambios de cantidad de acciones o de ratio del CEDEAR comprobados con una fuente: (día, papeles nuevos por cada uno viejo). No se deducen
+# de una caída del precio (docs/fichas/noticias.md): se agregan a mano, con su fuente en docs/decisiones.md (decisiones 177 y 179)
+SPLITS = {"YPFD": [("2026-08-03", 10)], "AAPL": [("2024-01-24", 2)], "NVDA": [("2024-06-10", 10)], "AVGO": [("2024-07-15", 10)],
+          "MSFT": [("2022-11-17", 3)], "FCX": [("2022-11-17", 3)], "TSM": [("2022-11-17", 27)]}
+CERCA_DEL_SPLIT = 7  # días: el precio nuevo puede aparecer algún día antes o después del anunciado
 
 
 def _centavos(x):
@@ -105,13 +109,25 @@ def guardar_de_lo_operado(c, simbolo, now):
 
 
 def _pasar_a_acciones_de_hoy(serie, splits):
-    """Los cierres anteriores a cada split comprobado, divididos por su factor (docs/fichas/ADI.md). Si IOL ya los trae ajustados no
-    hay salto ese día, y no se tocan."""
+    """Los cierres anteriores a cada split comprobado, divididos por su factor (docs/fichas/ADI.md). Se aplica donde el precio cae en esa
+    proporción, cerca del día anunciado. Si IOL ya los trae ajustados no hay caída, y no se tocan."""
     for dia, factor in splits:
-        i = next((i for i, x in enumerate(serie) if x[0] >= dia), 0)
-        if i and abs(serie[i][1] * factor / serie[i - 1][1] - 1) <= SALTO_DUDOSO:
-            serie = [(d, round(p / factor), v) for d, p, v in serie[:i]] + serie[i:]
+        cerca = [i for i in range(1, len(serie)) if abs((date.fromisoformat(serie[i][0]) - date.fromisoformat(dia)).days) <= CERCA_DEL_SPLIT
+                 and _salto(serie[i - 1][1], serie[i][1]) and abs(serie[i][1] * factor / serie[i - 1][1] - 1) <= SALTO_DUDOSO]
+        if cerca:
+            serie = [(d, round(p / factor), v) for d, p, v in serie[:cerca[0]]] + serie[cerca[0]:]
     return serie
+
+
+def _salto(antes, despues):
+    cambio = despues / antes - 1
+    return cambio < -SALTO_DUDOSO or cambio > SUBA_DUDOSA
+
+
+def _sin_precios_sueltos(serie):
+    """Sin los días cuyo precio salta y al siguiente vuelve adonde estaba: es un dato roto, no un cambio de cantidad de acciones."""
+    return [x for i, x in enumerate(serie) if not (0 < i < len(serie) - 1 and _salto(serie[i - 1][1], x[1])
+                                                   and abs(serie[i + 1][1] / serie[i - 1][1] - 1) <= SALTO_DUDOSO)]
 
 
 def cierres(barras, hoy, simbolo=None):
@@ -127,8 +143,8 @@ def cierres(barras, hoy, simbolo=None):
         if previa is None or t >= previa[0]:
             por_dia[t.date()] = (t, cierre, int(b.get("volume") or 0))
     serie = [(d.isoformat(), x[1], x[2]) for d, x in sorted(por_dia.items())]
-    serie = _pasar_a_acciones_de_hoy(serie, SPLITS.get(simbolo, ()))
-    corte = max((i for i in range(1, len(serie)) if abs(serie[i][1] / serie[i - 1][1] - 1) > SALTO_DUDOSO), default=0)
+    serie = _pasar_a_acciones_de_hoy(_sin_precios_sueltos(serie), SPLITS.get(simbolo, ()))
+    corte = max((i for i in range(1, len(serie)) if _salto(serie[i - 1][1], serie[i][1])), default=0)
     return serie[corte:], serie[corte][0] if corte else None
 
 
@@ -269,22 +285,36 @@ def con_precio(c, account=None):
     return list(dict.fromkeys(s for a, run_id in conectadas for s, *_ in [*seguidas(c, a), *_archivadas_abiertas(c, a, run_id)]))
 
 
+def _fin_de_semana_y_de_mes(diarias):
+    """[[día, cierre]] del último día de cada semana y de cada mes: lo único que miran esas dos tendencias."""
+    ultimos = {}
+    for d in diarias:
+        ultimos[date.fromisoformat(d["day"]).isocalendar()[:2]] = ultimos[d["day"][:7]] = d
+    return [[k, x] for k, x in sorted({(d["day"], d["close"]) for d in ultimos.values()})]
+
+
+def curva_anual(diarias, precio):
+    """La historia en el formato de `scenario.snapshot`: el último año día por día y, aparte, lo anterior resumido (decisión 179)."""
+    anio = diarias[-RUEDAS:]
+    return {"annual": [*(d["close"] for d in anio), precio], "annual_dates": [d["day"] for d in anio], "annual_version": "iol",
+            "older_closes": _fin_de_semana_y_de_mes(diarias[:-RUEDAS])}
+
+
 def empresa(simbolo, nombre, tipo, filas, diarias, stamp):
     """Una empresa en el formato de `scenario.snapshot`, con las cotizaciones y la historia que se conocían en ese corte."""
     precios, volumen, acumulados, faltan, al_dia = barras_de(filas, stamp)
     curva, minimos, maximos = recorrido_de(filas, stamp)
     en_pesos = historia_en_pesos(diarias, acumulados[-1], precios[-1], stamp)
-    return dict(curve=curva, lows=minimos, highs=maximos, symbol=simbolo, name=nombre, kind=tipo, lots=[], annual=[*(d["close"] for d in diarias), precios[-1]],
-                annual_dates=[d["day"] for d in diarias], annual_version="iol",
-                annual_volume=[round(d["volume"] * 100 / d["close"]) if en_pesos else d["volume"] for d in diarias],
+    return dict(curve=curva, lows=minimos, highs=maximos, symbol=simbolo, name=nombre, kind=tipo, lots=[],
+                annual_volume=[round(d["volume"] * 100 / d["close"]) if en_pesos else d["volume"] for d in diarias[-RUEDAS:]],
                 annual_volume_source="pesos" if en_pesos else "acciones",
-                prices=precios, volume=volumen, volume_day=acumulados, missing=faltan, stale=not al_dia, preopen=False, **indicators(precios))
+                prices=precios, volume=volumen, volume_day=acumulados, missing=faltan, stale=not al_dia, preopen=False, **curva_anual(diarias, precios[-1]), **indicators(precios))
 
 
 def historia(c, simbolo, dia):
-    """Las ruedas anteriores a ese día, hasta un año."""
+    """Las ruedas anteriores a ese día, hasta `ANIOS` años."""
     return c.execute(sa.select(market_daily).where(market_daily.c.symbol == simbolo, market_daily.c.day < dia)
-                     .order_by(market_daily.c.day.desc()).limit(RUEDAS)).mappings().all()[::-1]
+                     .order_by(market_daily.c.day)).mappings().all()
 
 
 def snapshot(c, stamp, account=None, run_id=None):
@@ -316,8 +346,20 @@ def dias_guardados(c, hasta=None, cantidad=20):
     return sorted(c.scalars(q.order_by(market_ticks.c.day.desc()).limit(cantidad)))
 
 
-def desde_historia(hoy):
-    return (hoy - timedelta(days=375)).isoformat(), (hoy - timedelta(days=1)).isoformat()
+def pedir_historia(cli, simbolo, hoy):
+    """Las barras diarias de `ANIOS` años. IOL no documenta un máximo: si rechaza el pedido, o lo que devuelve no llega hasta estos
+    días, se pide solo el último año."""
+    ayer = (hoy - timedelta(days=1)).isoformat()
+    try:
+        largas = cli.historia(simbolo, (hoy - timedelta(days=366 * ANIOS)).isoformat(), ayer)
+        serie = cierres(largas, hoy, simbolo)[0]
+    except IolError as e:
+        if e.codigo not in ("NO_EXISTE", "RESPUESTA"):
+            raise
+        serie = []
+    if serie and serie[-1][0] >= (hoy - timedelta(days=15)).isoformat():
+        return largas
+    return cli.historia(simbolo, (hoy - timedelta(days=375)).isoformat(), ayer)
 
 
 def en_horario(now):

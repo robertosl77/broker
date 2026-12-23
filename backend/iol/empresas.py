@@ -46,7 +46,7 @@ def agregar(db, account, simbolo, cli, now):
         _hay_lugar(c, account, simbolo)
     try:
         ficha = cli.empresa(simbolo)
-        cotizacion, barras = cli.cotizacion(simbolo), cli.historia(simbolo, *mercado.desde_historia(now.date()))
+        cotizacion, barras = cli.cotizacion(simbolo), mercado.pedir_historia(cli, simbolo, now.date())
     except IolError as e:
         if e.codigo == "NO_EXISTE":
             raise ValueError(f"IOL no encuentra {simbolo} en la bolsa de Buenos Aires.") from None

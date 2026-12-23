@@ -64,6 +64,8 @@ def datos_nivel1(asset, stamp):
         "ultimo": {"precio": prices[-1], "hora": barras[-1]["t"] if barras else f"{day}T{clock}:00{ZONA}"},
         "intradiaria": {"marco": "5min", "barras": barras},
         "anual": {"marco": "1D", "normalizada": True, "version": asset.get("annual_version") or "escenario", "barras": anual},
+        # decisión 179: el año más lo anterior, resumido por semana y por mes; solo para la tendencia de esos dos marcos
+        "larga": {"marco": "1D", "barras": [*({"t": d, "c": c} for d, c in asset.get("older_closes") or ()), *anual]},
         "grafo": None,
     }
 

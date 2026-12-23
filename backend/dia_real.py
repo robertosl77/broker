@@ -74,9 +74,8 @@ def _guardado(c, account, simbolo, dia):
 def _sin_precio(simbolo, nombre, tipo, diarias, stamp):
     """Antes de la primera cotización del día: el último cierre, sin decidir sobre él. Con la rueda abierta esas barras faltan."""
     cierre, n, abierta = diarias[-1]["close"], indice_barra(stamp) + 1, minutos(stamp) >= APERTURA
-    return dict(symbol=simbolo, name=nombre, kind=tipo, lots=[], annual=[*(d["close"] for d in diarias), cierre], annual_dates=[d["day"] for d in diarias],
-                annual_version="iol", annual_volume=[d["volume"] for d in diarias], prices=[cierre] * n, volume=[0] * n,
-                missing=list(range(n)) if abierta else [], stale=abierta, preopen=not abierta, **indicators([cierre] * n))
+    return dict(symbol=simbolo, name=nombre, kind=tipo, lots=[], annual_volume=[d["volume"] for d in diarias[-mercado.RUEDAS:]], prices=[cierre] * n, volume=[0] * n,
+                missing=list(range(n)) if abierta else [], stale=abierta, preopen=not abierta, **mercado.curva_anual(diarias, cierre), **indicators([cierre] * n))
 
 
 def snapshot(c, account, stamp, empresas):
@@ -130,7 +129,10 @@ def _historia(p, dia):
     fechas = [date.fromisoformat(d).isoformat() for d in p["annual_dates"]]
     # el último valor de `annual` es el precio del día, no un cierre anterior
     filas = [[d, _entero(cierre, 1), _entero(v)] for d, cierre, v in zip(fechas, p["annual"][:len(fechas)], p["annual_volume"], strict=True)]
-    return sorted(f for f in filas if f[0] < dia)[-mercado.RUEDAS:]
+    # lo anterior al último año (decisión 179) viaja resumido y sin volumen; solo vale delante de un año completo
+    viejas = [[date.fromisoformat(d).isoformat(), _entero(cierre, 1), 0] for d, cierre in p.get("older_closes") or ()]
+    filas = sorted(f for f in filas if f[0] < dia)[-mercado.RUEDAS:]
+    return (sorted(f for f in viejas if f[0] < filas[0][0]) if len(filas) == mercado.RUEDAS else []) + filas
 
 
 def traer(c, account, archivo, now=None):
