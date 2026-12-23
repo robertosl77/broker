@@ -48,10 +48,13 @@ def _esperar(motivo):
 
 def entrada_revision(entrada):
     """La entrada de una propuesta nueva equivalente a la orden en revisión: una venta solo mira el lote de esa
-    orden; una compra, lo mismo que una compra nueva (sin la orden pendiente, que es la que se revisa)."""
+    orden; una compra, lo mismo que una compra nueva (sin la orden pendiente, que es la que se revisa, y con la plata
+    que esa misma orden tiene reservada: si no, la orden se cancelaría por falta de saldo; decisión 175)."""
     orden = entrada["revision"]
     cartera = dict(entrada.get("cartera") or {})
     cartera["ordenes_pendientes"] = [o for o in cartera.get("ordenes_pendientes") or [] if o.get("id") != orden["id"]]
+    if orden["lado"] == "COMPRA" and isinstance(cartera.get("saldo_disponible"), int):
+        cartera["saldo_disponible"] += orden.get("reservado") or 0
     lotes = [orden["lote"]] if orden["lado"] == "VENTA" and orden.get("lote") else entrada.get("lotes") or []
     return {**entrada, "revision": None, "cartera": cartera, "lotes": lotes}
 

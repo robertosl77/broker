@@ -8,6 +8,7 @@ from test_nivel3 import nivel2
 
 from backend import cycle, ollama_cliente, panel_simulado, settings, store, strategies
 from backend.intermediario import simulado as sim
+from backend.nivel2.interprete import INTERPRETES
 from backend.nivel3 import decisor
 from backend.store import accounts, sim_replacements, sim_runs
 
@@ -77,6 +78,26 @@ def test_modificar_cancela_y_envia_otra_solo_por_el_remanente(ctx, monkeypatch):
         f_vieja, f_nueva = v["orders"]
         assert f_vieja["state"] == "CANCELADA" and f_nueva["pair"] == f_vieja["pair"] == 1  # mismo objetivo: C1
         assert f_nueva["replaces"] == "10:30" and f_vieja["replaces"] is None
+
+
+def test_no_se_cancela_por_la_plata_que_la_propia_orden_reservo(ctx, monkeypatch):
+    """Decisión 175: la orden ocupa casi todo el saldo. En los cortes siguientes, con todo igual, se mantiene."""
+    nivel2(monkeypatch, objetivo=980, salida=1100)
+    base, _ = INTERPRETES["prueba"]
+
+    def con_stop(entrada):
+        r = base(entrada)
+        r["escenarios"][0]["precio_invalidacion"] = 970
+        return r
+    monkeypatch.setitem(INTERPRETES, "prueba", (con_stop, "t"))
+    with ctx.begin() as c:
+        config = cfg(c, **{"nivel3.proponente": "mecanico", "simulador.capital_inicial": 4000})
+        orden = enviar(c, config, limite=980, qty=4)  # 4 x 980 más la comisión: no queda ni para una más
+        assert sim.saldo(c, RUN, config)[2] < 980
+        for _ in range(2):
+            r = revisar(c, config)
+            assert r["accion"] == "MANTENER", r["motivo"]
+        assert [(o["id"], o["state"], o["qty"]) for o in ordenes(c)] == [(orden, "PENDIENTE", 4)]
 
 
 def test_cancelar_libera_lo_reservado_y_no_envia_nada(ctx, monkeypatch):
