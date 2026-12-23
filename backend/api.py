@@ -28,6 +28,7 @@ from . import (
     expertos_sim,
     news,
     panel_simulado,
+    semanal,
     settings,
     strategies,
     version,
@@ -597,6 +598,7 @@ def create_app(db=None, verifier=verify):
                 data = panel_simulado.completar_estimados(c, account_id, stamp, data)
                 if run:
                     data = panel_simulado.completar_ejecuciones(c, run["id"], stamp, data)
+                data = semanal.agregar(data, stamp, settings.values(c, account_id))
         if data is None:
             raise HTTPException(404)
         return data

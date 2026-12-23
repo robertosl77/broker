@@ -731,7 +731,7 @@ body {
 @media(max-width:650px) {  /* en el teléfono el recuadro ocupa el ancho de su bloque, sin salirse */
   #bkr .asset-head, #bkr .asset-line { position:relative; }
   #bkr .asset-head { flex-wrap:wrap; }
-  #bkr .asset-tools { position:relative; width:100%; } #bkr .asset-tools .icon-legend { position:static; } #bkr .asset-tools .icon-legend-body { left:0; right:auto; top:36px; max-width:100%; box-sizing:border-box; }
+  #bkr .asset-tools { position:relative; width:100%; flex-wrap:wrap; } #bkr .asset-tools .icon-legend { position:static; } #bkr .asset-tools .icon-legend-body { left:0; right:auto; top:36px; max-width:100%; box-sizing:border-box; }
   #bkr .asset-tools .tabs { margin-left:auto; }
   #bkr .help { position:static; }
   #bkr .help-text { left:0; width:100%; max-width:none; box-sizing:border-box; }

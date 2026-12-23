@@ -18,8 +18,12 @@ type Asset = {
   annual_volume?: (number | null)[];
   average: (number | null)[];
   annual: number[];
+  weekly?: Weekly;  // decisión 180
   changes: (number | null)[];
 };
+// cierre de cada semana y su tendencia, ya calculada por el nivel 1; highs y lows son posiciones en closes
+type Weekly = {days: string[]; closes: number[]; reason: string | null;
+  trend: {kind: "alcista" | "bajista" | "lateral"; broken: boolean; support: number; resistance: number; highs: number[]; lows: number[]} | null};
 type Order = {
   symbol: string;
   day?: string;  // día simulado en que se envió (decisión 131)
@@ -124,6 +128,8 @@ const orderKey = (o: Order) => (o.day || "") + o.at + o.side + o.lot + o.symbol;
 const VELOCIDADES: [number, string][] = [[1, "x1 · tiempo real"], [60, "1 s = 1 min"], [300, "1 s = 5 min"], [600, "x10 · 1 s = 10 min"], [900, "x15 · 1 s = 15 min"]];
 // decisión 131: la simulación sigue día tras día; «2026-12-22» se lee «22/12» y, en el reloj, «mar 22/12»
 const shortDay = (day: string) => day.slice(8, 10) + "/" + day.slice(5, 7);
+const longDay = (day: string) => shortDay(day) + "/" + day.slice(0, 4);
+const monthYear = (day: string) => ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"][Number(day.slice(5, 7)) - 1] + " " + day.slice(0, 4);
 const weekDay = (day: string) => ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"][new Date(day + "T12:00:00Z").getUTCDay()] + " " + shortDay(day);
 const velocidad = (n: number) => (VELOCIDADES.find(([f]) => f === n)?.[1] ?? "1 s = " + n / 60 + " min");  // una rueda anterior conserva la suya
 // decisión 157: la hora inicial va de la apertura a la última media hora de la rueda
@@ -370,6 +376,13 @@ function trendLines(v: number[], ventana: number, cantidad: number): {kind: "alc
   const lines = kind === "alcista" ? [line(l, "soporte")] : kind === "bajista" ? [line(h, "resistencia")] : [line(l, "soporte"), line(h, "resistencia")];
   return {kind, lines};
 }
+// decisión 180: en Semanal la tendencia no se vuelve a calcular acá, es la del nivel 1
+function weeklyLines({closes: v, trend: t}: Weekly): ReturnType<typeof trendLines> {
+  if (!t) return null;
+  const line = (idx: number[], edge: TrendLine["edge"], end: number): TrendLine => ({edge, from: [idx[0], v[idx[0]]], end, points: idx.map((k) => [k, v[k]] as [number, number])});
+  const low = line(t.lows, "soporte", t.support), high = line(t.highs, "resistencia", t.resistance);
+  return {kind: t.kind, lines: t.kind === "alcista" ? [low] : t.kind === "bajista" ? [high] : [low, high]};
+}
 const stampMinutes = (stamp: string) => Number(stamp.slice(11, 13)) * 60 + Number(stamp.slice(14, 16));
 type Tag = {key: string; text: string; short: string; price: number; from: number; plain?: boolean; title?: string};
 /** Separa alturas para que los nombres no se pisen: conserva el orden y no se sale de los bordes. */
@@ -433,7 +446,7 @@ function Chart({
   day?: string;
   experts?: ReactNode;
 }) {
-  const [year, setYear] = useState(false),
+  const [span, setSpan] = useState<"dia" | "semanas" | "anio">("dia"),
     // decisión 116: de entrada se ve todo; lo que el usuario apaga se guarda en su cuenta y se recuerda
     [hidden, setHidden] = useState<string[]>(chartHidden),
     [w, width] = useState(400);
@@ -446,7 +459,10 @@ function Chart({
     setHidden(next);
     if (context) void api("settings", {key: "grafico.ocultos", value: next}, context).catch(() => undefined);
   };
-  const trend = shown("tendencia"), levelsOn = shown("niveles"), patternOn = shown("patrones"), averages = shown("medias"),
+  // sin historia diaria no hay semanas que mostrar: queda el día
+  const weekly = span === "semanas" && a.weekly?.closes.length ? a.weekly : undefined, year = span === "anio", wide = year || !!weekly;
+  // en Semanal, Broker solo mira la tendencia: lo demás no se dibuja
+  const trend = shown("tendencia"), levelsOn = !weekly && shown("niveles"), patternOn = !weekly && shown("patrones"), averages = !weekly && shown("medias"),
     showOrders = shown("operaciones"), showFills = shown("ejecuciones"), volume = shown("volumen"),
     projOn = shown("proyeccion");
   const ref = useRef<HTMLDivElement>(null);
@@ -459,11 +475,11 @@ function Chart({
     r.observe(ref.current!);
     return () => r.disconnect();
   }, []);
-  const v = year ? a.annual : a.prices;
+  const v = weekly ? weekly.closes : year ? a.annual : a.prices;
   // decisión 154: lo que falta de la rueda ocupa siempre la misma franja, a la derecha, y la proyección se acomoda ahí hasta donde
   // termina. Así la curva usa el resto del ancho y no se mueve al cambiar de corte o de autor. Cerca del cierre la franja se achica.
-  const now = v.length - 1, ahead = !year && projOn && !a.preopen ? Math.max(0, 90 - now) : 0, share = Math.min(0.22, ahead / 90);
-  const proj = !year && projOn ? (cutStamp ? projections.find((p) => p.stamp === cutStamp.slice(11)) : projections.at(-1)) : undefined;
+  const now = v.length - 1, ahead = !wide && projOn && !a.preopen ? Math.max(0, 90 - now) : 0, share = Math.min(0.22, ahead / 90);
+  const proj = !wide && projOn ? (cutStamp ? projections.find((p) => p.stamp === cutStamp.slice(11)) : projections.at(-1)) : undefined;
   const projAt = (p: ProjectionPoint) => ({i: (Number(p.hora.slice(0, 2)) * 60 + Number(p.hora.slice(3, 5)) - 630) / 5, precio: p.precio});
   const projEnds = ([["Mín.", proj?.minimo], ["Máx.", proj?.maximo]] as const).flatMap(([name, p]) => p ? [{name, hora: p.hora, ...projAt(p)}] : []);
   const projLine = (proj?.linea || []).map(projAt);
@@ -478,13 +494,13 @@ function Chart({
     // el corte puede caer fuera de la grilla (10:59 al iniciar): la línea arranca donde se dibuja el corte
     .map((p, k) => (k === 0 ? {...p, i: Math.min(p.i, v.length - 1)} : p));
   const targets: number[] = [...projPts, ...projEnds].map((p) => p.precio);
-  const showVolume = !year && volume;
+  const showVolume = !wide && volume;
   // decisión 128: cada cosa en su franja, para que nada se tape: hora del corte, decisiones, precio, volumen y horas;
   // los nombres de las líneas van en una columna propia, entre el gráfico y la escala de precios
-  const floor = showVolume ? 312 : 372, top = year ? 24 : 66, narrow = w < 560, tagWidth = narrow ? 46 : 142;
+  const floor = showVolume ? 312 : 372, top = wide ? 24 : 66, narrow = w < 560, tagWidth = weekly ? 0 : narrow ? 46 : 142;
   // decisión 142: un tramo sin precios queda en blanco; ni la curva ni las líneas lo unen o lo inventan
-  const barOf = (i: number) => Math.max(0, Math.ceil(i - 0.21)), real = !year && !!a.curve?.length;
-  const blank = new Set(year ? [] : a.missing || []);
+  const barOf = (i: number) => Math.max(0, Math.ceil(i - 0.21)), real = !wide && !!a.curve?.length;
+  const blank = new Set(wide ? [] : a.missing || []);
   if (real && !a.curve!.some(([i]) => barOf(i) === 0)) blank.add(0);
   const known = v.map((_, i) => i).filter((i) => !blank.has(i));
   if (!known.length) known.push(v.length - 1);
@@ -501,7 +517,7 @@ function Chart({
     // decisión 174: el día ocupa la mayor parte del alto y lo previsto, si queda lejos, se acomoda en lo que sobra arriba y abajo. Con
     // un día casi quieto se toma un 1 % alrededor del precio, para no agrandar un movimiento mínimo
     dayLo = Math.min(...vals, ...seen), dayHi = Math.max(...vals, ...seen), slack = Math.max(0, dayHi * 0.01 - (dayHi - dayLo)) / 2,
-    midLo = Math.max(lo, dayLo - slack), midHi = Math.min(hi, dayHi + slack), split = !year && midHi > midLo && midHi - midLo < DAY_SHARE * (hi - lo),
+    midLo = Math.max(lo, dayLo - slack), midHi = Math.min(hi, dayHi + slack), split = !wide && midHi > midLo && midHi - midLo < DAY_SHARE * (hi - lo),
     spare = (floor - top) * (1 - DAY_SHARE), outside = midLo - lo + hi - midHi || 1, below = split ? (spare * (midLo - lo)) / outside : 0, above = split ? spare - below : 0,
     y = (n: number) => !split ? floor - ((floor - top) * (n - lo)) / Math.max(1, hi - lo)
       : n < midLo ? floor - (below * (n - lo)) / (midLo - lo)
@@ -522,7 +538,7 @@ function Chart({
   // precios que se ven. Alcista: une los últimos mínimos; bajista: los últimos máximos; lateral: los dos bordes.
   // Se calculan sobre los precios que hay y se ubican en su hora.
   const place = ([i, p]: [number, number]): [number, number] => [known[i], p];
-  const rawFit = trendLines(vals, trendCfg.ventana, trendCfg.cantidad);
+  const rawFit = weekly ? weeklyLines(weekly) : trendLines(vals, trendCfg.ventana, trendCfg.cantidad);
   // decisión 164: en Anual el patrón se arma con días cerrados, como la técnica; el cuello llega hasta el precio de hoy
   const patVals = year ? vals.slice(0, -1) : vals, patVol = year ? a.annual_volume ?? [] : known.map((i) => a.volume[i]);
   const rawPat = pricePattern(patVals, trendCfg.ventana, levelCfg.tolerancia_pct, patternCfg.ruptura_pct, year ? patternCfg.cierres : null,
@@ -557,15 +573,16 @@ function Chart({
   if (averages) movingAverages.forEach((m, k) => m.now !== null && tags.push({key: "ma" + k, text: "MM" + m.p, short: "MM" + m.p, price: m.now, from: end,
     title: "Media móvil de " + m.p + " días"}));
   // decisión 131: a cuánto se compró lo que viene de otro día y sigue sin vender
-  if (!year && showOrders) a.lots.filter((l) => l.price && l.day && day && l.day < day).forEach((l) => tags.push({key: "compra", text: "C" + (l.pair ?? "") + " del " + shortDay(l.day!), short: "C" + (l.pair ?? ""), price: l.price!, from: end,
+  if (!wide && showOrders) a.lots.filter((l) => l.price && l.day && day && l.day < day).forEach((l) => tags.push({key: "compra", text: "C" + (l.pair ?? "") + " del " + shortDay(l.day!), short: "C" + (l.pair ?? ""), price: l.price!, from: end,
     title: "Comprada el " + shortDay(l.day!) + " y todavía sin vender"}));
   const tagYs = spread(tags.map((t) => y(inside(t.price))), 15, top - 4, floor);
   // el precio de hoy, también con el gráfico anual a la vista
   const price = a.prices.at(-1) ?? v[v.length - 1], unit = (a.kind === "CEDEAR" ? "un CEDEAR de " : "una acción de ") + a.name;
   const reference = cutStamp ? projections.find((p) => p.stamp === cutStamp.slice(11)) : projections.at(-1), silent = !!reference && !reference.minimo && !reference.maximo;
   const scale = <div className="tabs end">
-    <button className={!year ? "on" : ""} onClick={() => setYear(false)}>Intradiaria</button>
-    <button className={year ? "on" : ""} onClick={() => setYear(true)}>Anual</button>
+    <button className={!wide ? "on" : ""} onClick={() => setSpan("dia")}>Intradiaria</button>
+    <button className={weekly ? "on" : ""} disabled={!a.weekly?.closes.length} title="Un punto por semana: el último cierre" onClick={() => setSpan("semanas")}>Semanal</button>
+    <button className={year ? "on" : ""} onClick={() => setSpan("anio")}>Anual</button>
   </div>;
   return (
     <>
@@ -642,7 +659,7 @@ function Chart({
             r="3"
             fill="var(--teal)"
           />
-          {!year && cuts.filter((c) => c.i <= v.length - 1).map((c) => (
+          {!wide && cuts.filter((c) => c.i <= v.length - 1).map((c) => (
             <g key={c.stamp} className={"cut-line " + (c.stamp === cutStamp ? "chosen" : "")}
               role="button" tabIndex={0} aria-label={"Corte de las " + c.stamp.slice(11)}
               onClick={() => onCut?.(c.stamp)}
@@ -692,6 +709,10 @@ function Chart({
               {l.points.map(([i, p]) => <circle key={i} className="trend-pivot" cx={x(i)} cy={y(p)} r={2.5} />)}
             </g>
           ))}
+          {/* los máximos y mínimos que se comparan, también los que no están sobre la línea */}
+          {trend && weekly?.trend && ([["Máximo", weekly.trend.highs], ["Mínimo", weekly.trend.lows]] as const).flatMap(([name, idx]) => idx.map((i) => (
+            <circle key={name + i} className="trend-pivot" cx={x(i)} cy={y(v[i])} r={4}><title>{name + " de la semana del " + longDay(weekly.days[i]) + ": " + money(v[i])}</title></circle>
+          )))}
           {averages && movingAverages.map((m, k) => year
             ? <polyline key={m.p} className={"ma-line ma" + k} clipPath="url(#price-area)" points={points(m.series)} fill="none"><title>{"Media móvil de " + m.p + " días"}</title></polyline>
             : m.now !== null && (() => {
@@ -723,7 +744,7 @@ function Chart({
                 </rect>
               );
             })}
-          {!year && showOrders && showFills && orders.filter((o) => o.kind === "Programada").flatMap((o) => (o.fills || []).filter((f) => f.bar < v.length && f.bar !== at(o)).map((f, k) => {
+          {!wide && showOrders && showFills && orders.filter((o) => o.kind === "Programada").flatMap((o) => (o.fills || []).filter((f) => f.bar < v.length && f.bar !== at(o)).map((f, k) => {
             // decisión 104: solo las programadas: de la marca (corte en que se envió, sobre la curva) al punto de la
             // curva donde se ejecutó; una inmediata se ejecuta en su corte y no lleva línea. Parciales: un punto cada una
             const x1 = x(at(o)), y1 = y(v[at(o)]) + lift(o), x2 = x(f.bar), y2 = y(v[f.bar]);
@@ -747,19 +768,19 @@ function Chart({
             const half = 44, up = p.name === "Máx.", py = y(p.precio);
             return <g key={p.name} className="projection">
               <circle cx={x(p.i)} cy={py} r={3.5} />
-              <text x={Math.min(Math.max(x(p.i), half), tagX - 12 - half)} y={up ? (py - 9 < 48 && !year ? py + 17 : py - 9) : (py + 17 > floor - 2 ? py - 9 : py + 17)} textAnchor="middle">{p.name + " " + money(p.precio)}</text>
+              <text x={Math.min(Math.max(x(p.i), half), tagX - 12 - half)} y={up ? (py - 9 < 48 && !wide ? py + 17 : py - 9) : (py + 17 > floor - 2 ? py - 9 : py + 17)} textAnchor="middle">{p.name + " " + money(p.precio)}</text>
               <title>{(up ? "Máximo" : "Mínimo") + " previsto: " + money(p.precio) + ". La hora (" + p.hora + ") es estimada, solo para dibujar"}</title>
             </g>;
           })}
           {ticks.map((i, j) => (
             <text key={i} x={x(i)} y={394} textAnchor="middle">
-              {year
+              {weekly ? (i === now ? shortDay(weekly.days[i]) : monthYear(weekly.days[i])) : year
                 ? ["−1 año", "−6 m", "Corte"][j]
                 : a.preopen ? "Referencia" : new Date((630 + i * 5) * 60000).toISOString().slice(11, 16)}
             </text>
           ))}
         </svg>
-        {!year && showOrders &&
+        {!wide && showOrders &&
           orders.map((o) => (
             <button
               key={orderKey(o)}
@@ -773,9 +794,14 @@ function Chart({
           ))}
       </div>
       <div className="labels">
-        <span className="pos">━ Precio</span>
+        <span className="pos">━ {weekly ? "Cierre de cada semana" : "Precio"}</span>
         <button className={trend ? "" : "off"} aria-pressed={trend} onClick={() => toggle("tendencia")}
-          title={fit ? "Técnica del nivel 1: tendencia " + fit.kind + " por máximos y mínimos" : "Todavía no hay máximos y mínimos suficientes"}>╱ Tendencia</button>
+          title={fit ? "Técnica del nivel 1: tendencia " + fit.kind + " por máximos y mínimos" : weekly?.reason || "Todavía no hay máximos y mínimos suficientes"}>
+          ╱ Tendencia{weekly && (weekly.trend ? " semanal: " + weekly.trend.kind + (weekly.trend.broken ? ", pero está rota" : "") : " semanal: falta historia")}</button>
+        {weekly && <Help about="el gráfico semanal">Cada punto es el último cierre de una semana, hasta el {longDay(weekly.days[now])}. El precio de hoy todavía no cuenta.
+          <span>Los círculos son los últimos máximos y mínimos confirmados. Si los dos suben, la tendencia es alcista; si los dos bajan, bajista; si no, lateral.</span>
+          <span>Murphy decide con la tendencia más larga que pueda calcular: primero la mensual y, si no alcanza la historia, esta.</span></Help>}
+        {!weekly && <>
         <button className={levelsOn ? "" : "off"} aria-pressed={levelsOn} onClick={() => toggle("niveles")}
           title={sr.support || sr.resistance ? "Técnica del nivel 1: soporte y resistencia más cercanos al último precio" : "Todavía no hay niveles con toques suficientes"}>═ Soporte y resistencia</button>
         <button className={patternOn ? "" : "off"} aria-pressed={patternOn} onClick={() => toggle("patrones")}
@@ -784,7 +810,8 @@ function Chart({
           title={movingAverages.some((m) => m.now === null) ? "Faltan cierres diarios para alguna media" : "Técnica del nivel 1: medias móviles sobre cierres diarios"}>
           ┄ Medias móviles {maPeriods.join(" y ")} días
         </button>
-        {!year && (
+        </>}
+        {!wide && (
           <>
             <button className={showOrders ? "" : "off"} aria-pressed={showOrders} onClick={() => toggle("operaciones")}>● {proposal ? "Propuestas" : "Operaciones"}</button>
             <button className={showFills && showOrders ? "" : "off"} aria-pressed={showFills} disabled={!showOrders} onClick={() => toggle("ejecuciones")} title={proposal ? "Línea de cada propuesta hasta el precio y la hora en que se habría hecho" : "Línea de cada orden programada hasta donde se ejecutó"}>└ {proposal ? "Precio alcanzado" : "Ejecuciones"}</button>
