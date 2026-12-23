@@ -241,6 +241,13 @@ def en_vivo_por_empresa(c, run, dia):
     return por_empresa(vistas[1], dia, vistas[2]) if vistas else None
 
 
+def ordenes_sin_iol(ordenes, dia):
+    """Las del día, para compartir. Lo que el titular hizo a mano no sale de su PC: ni la marca, ni la hora, ni el precio de su
+    operación (decisión 150)."""
+    return [{k: v for k, v in o.items() if not o.get("iol") or k not in ("iol", "fill", "fills", "net", "state", "filled")}
+            for o in ordenes if o.get("day") == dia and not (o.get("iol") and o["side"] == "Venta")]
+
+
 def archivo(c, account, run, dia):
     """La jornada para revisarla con una IA. Sin saldo, tenencias, operaciones de IOL ni datos de la cuenta: solo precios del
     mercado y decisiones de Broker con órdenes simuladas."""
@@ -259,7 +266,5 @@ def archivo(c, account, run, dia):
                            "operado_en_vivo": c.scalar(sa.select(sa.func.max(market_trades.c.volume)).where(
                                market_trades.c.symbol == a["symbol"], market_trades.c.day == dia))} for a in ultima["assets"]],
             "decisiones": ultima.get("dayDecisions"), "proyecciones": ultima.get("dayProjections"),
-            # lo que el titular hizo a mano no sale de su PC: ni la marca, ni la hora, ni el precio de su operación (decisión 150)
-            "ordenes_simuladas": [{k: v for k, v in o.items() if not o.get("iol") or k not in ("iol", "fill", "fills", "net", "state", "filled")}
-                                  for o in ultima["orders"] if o.get("day") == dia and not (o.get("iol") and o["side"] == "Venta")],
+            "ordenes_simuladas": ordenes_sin_iol(ultima["orders"], dia),
             "en_vivo": en_vivo(c, run, dia), "comparacion": leer(c, account, dia)}

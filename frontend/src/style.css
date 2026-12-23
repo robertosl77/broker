@@ -92,6 +92,8 @@
 #bkr .end {
   margin-left: auto;
 }
+#bkr .closing-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:6px; }
+#bkr .closing-actions .copy { justify-content:center; text-align:center; min-width:112px; }
 #bkr .demo {
   font-weight: 600;
   color: #81e5cf;

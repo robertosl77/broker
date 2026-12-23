@@ -1046,7 +1046,8 @@ function Views({page, go, alerts, real}: {page:number; go:(n:number)=>void; aler
     <button key={n} type="button" aria-pressed={page === n} className={page === n ? "on" : ""} title={n === PROPOSALS ? "Lo que Broker habría hecho. No se envía a IOL" : undefined} onClick={() => go(n)}>
       {label}{n === 2 && alerts > 0 && <span className="pill warn">{alerts}</span>}</button>)}</nav>;
 }
-function Panel({ data, status, loaded, iol, page, go }: { data: Cut; status: Status; loaded: string; iol: Iol; page: number; go: (n: number) => void }) {
+type View = {symbol: string; strategy: string};
+function Panel({ data, status, loaded, iol, page, go, onView }: { data: Cut; status: Status; loaded: string; iol: Iol; page: number; go: (n: number) => void; onView: (v: View) => void }) {
   const [wanted, choose] = useState("EDN"),
     [orderFilter, of] = useState(0),
     [selection, pick] = useState<Order>(),
@@ -1065,6 +1066,7 @@ function Panel({ data, status, loaded, iol, page, go }: { data: Cut; status: Sta
   const experts = useExperts(status.accountContext, run, isReal || !!run, fast, loaded, inUse, expert || (mixed ? inUse : undefined));
   const dayOf = (id: string) => (experts.days[id]?.stamp || "").startsWith(day) ? experts.days[id] : undefined, seen = expert ? dayOf(expert) : undefined;
   const market = followed.find((x) => x.symbol === wanted) || followed[0] || data.assets[0], symbol = market.symbol;
+  useEffect(() => { onView({ symbol, strategy: expert || inUse }); }, [symbol, expert, inUse]);
   // decisión 153: la proyección es la del autor que se mira. La de la estrategia en uso es la que hizo en vivo; los cortes que se
   // analizaron con otra (o antes de esta decisión) se completan con los que Broker recorrió después con ella.
   const mine = expert || inUse, lived = (data.dayProjections || []).filter((p) => p.autor === mine);
@@ -2172,10 +2174,29 @@ function Holdings({items: seen, positions, simulated}: {items: Holding[]; positi
             : sell ? <b>Vendería {h.opinion.cantidad}{h.opinion.limite?" a "+money(h.opinion.limite):""}</b> : "Esperaría"}</td></tr>;})}</tbody></table></div>}
   </section>;
 }
-function Closing({context, stamp, done, run}: {context:string; stamp:string; done:boolean; run?:string}) {
+// decisión 176: también copia donde el navegador no ofrece el portapapeles (una dirección sin https que no sea esta PC)
+async function toClipboard(text: string) {
+  try { await navigator.clipboard.writeText(text); return; } catch { /* sigue abajo */ }
+  const area = document.createElement("textarea");
+  area.value = text; area.style.cssText = "position:fixed;top:0;opacity:0"; document.body.append(area); area.select();
+  const ok = document.execCommand("copy");
+  area.remove();
+  if (!ok) throw new Error("No se pudo copiar");
+}
+function Closing({context, stamp, done, run, view}: {context:string; stamp:string; done:boolean; run?:string; view?:View}) {
   const query = run ? "?runId=" + encodeURIComponent(run) : "";
   const [data, setData] = useState<Review>();
   useEffect(()=>{ api<Review>("iol/review" + query, undefined, context).then(setData).catch(()=>undefined); },[context, stamp, done, query]);
+  const [copied, setCopied] = useState<"Copiando…"|"Copiado"|"No se pudo">();
+  useEffect(()=>{ if(!copied||copied==="Copiando…")return; const t=setTimeout(()=>setCopied(undefined),2500); return ()=>clearTimeout(t); },[copied]);
+  async function copy(v: View) {
+    setCopied("Copiando…");
+    try {
+      const q = new URLSearchParams({symbol:v.symbol, strategy:v.strategy, ...(run?{runId:run}:{})});
+      await toClipboard((await api<{text:string}>("iol/excerpt?"+q, undefined, context)).text);
+      setCopied("Copiado");
+    } catch { setCopied("No se pudo"); }
+  }
   async function download() {
     const r = await fetch("/api/iol/export" + query, {headers:{"X-Broker-Account":context}});
     if (!r.ok) return;
@@ -2186,7 +2207,7 @@ function Closing({context, stamp, done, run}: {context:string; stamp:string; don
   const c = data?.comparison, num = (n:number|null, tail="") => n===null ? "—" : n.toLocaleString("es-AR",{maximumFractionDigits:2})+tail;
   const rows: [string, Medida][] = [...(data?.live ? [[(run ? "En la simulación · " : "En vivo · ")+quien(data.live.estrategia), data.live] as [string, Medida]] : []), ...(c?.estrategias||[]).map(x=>[quien(x.estrategia), x] as [string, Medida])];
   return <section className="panel pad">
-    <div className="row"><h3>Calibración{data?.day ? " del "+weekDay(data.day) : ""}</h3>{data?.live && <button type="button" className="end" title="Precios del día y decisiones de Broker, para revisarlos con Claude. No lleva tu saldo, tus acciones ni tus datos" onClick={()=>void download()}>Descargar jornada</button>}</div>
+    <div className="row"><h3>Calibración{data?.day ? " del "+weekDay(data.day) : ""}</h3>{data?.live && <div className="end closing-actions">{view && <button type="button" className="copy" aria-live="polite" disabled={copied==="Copiando…"} title={"Copia la jornada de "+view.symbol+" según "+quien(view.strategy)+", la que estás viendo, para pegarla en el chat con Claude. No lleva tu saldo, tus acciones ni tus datos"} onClick={()=>void copy(view)}>{copied||"Copiar "+view.symbol}</button>}<button type="button" title="Todas las empresas: precios del día y decisiones de Broker, para revisarlos con Claude. No lleva tu saldo, tus acciones ni tus datos" onClick={()=>void download()}>Descargar jornada</button></div>}</div>
     {!rows.length ? <p className="sub">Aparece con el primer corte del día.</p> :
     <div className="table-scroll"><table className="mini-table"><thead><tr><th>Estrategia</th><th>Habría comprado / vendido</th><th title="Ganado o perdido en el día si se hubieran hecho las propuestas, ya con comisiones; lo no vendido, al último precio">Habría ganado</th>{c && <th title={"Sumando las últimas ruedas guardadas ("+c.ruedas.length+"), con las acciones pasando de un día al otro"}>Acumulado</th>}<th title="Cuánto se equivocó en el precio de la hora siguiente. Entre paréntesis, lo que se habría equivocado quien dijera «no cambia»: Broker tiene que ser menor">Error de precio</th><th title="De cada 100 veces, cuántas acertó si subía o bajaba">Dirección</th><th title="100 es comprar en el mínimo del día o vender en el máximo; 0, lo contrario">Momento compra / venta</th></tr></thead>
       <tbody>{rows.map(([name,m])=><tr key={name}><td>{name}</td><td>{m.compras} / {m.ventas}</td><td className={m.del_dia<0?"neg":m.del_dia>0?"pos":""}>{money(m.del_dia)}</td>{c && <td>{money(m.total)}</td>}<td>{num(m.error_pct," %")}{m.error_sin_cambio_pct!==null&&<small className="sub"> ({num(m.error_sin_cambio_pct," %")})</small>}</td><td>{num(m.direccion_pct," %")}</td><td>{num(m.calidad_compra===null?null:Math.round(m.calidad_compra))} / {num(m.calidad_venta===null?null:Math.round(m.calidad_venta))}</td></tr>)}</tbody></table></div>}
@@ -2205,7 +2226,7 @@ function App() {
   const mode = status?.mode ?? "simulation";
   const [expanded, setExpanded] = useState<"clock"|"agenda"|"news"|"settings"|null>(null);
   const [focusAI, setFocusAI] = useState(false);
-  const [page, setPage] = useState(0);
+  const [page, setPage] = useState(0), [view, setView] = useState<View>();
   const [focusIol, setFocusIol] = useState(false);
   const [startTime, setStartTime] = useState(enHora(HORA_MINIMA));
   const [repeatCurve, setRepeatCurve] = useState(false);  // decisión 126: por defecto, cada rueda nueva trae otra curva
@@ -2461,13 +2482,13 @@ function App() {
             {(mode === "simulation" || status.real.stamps.length>0) && <>
             {data?.iaAlert && <div role="alert" className={"ia-alert "+data.iaAlert.kind}><b>{data.iaAlert.kind==="cuota"?"Sin cuota de Gemini":"Corte interrumpido"}</b> {data.iaAlert.text}</div>}
             {data && !data.assets.length && <p className="panel pad">Ninguna de las empresas que seguís tiene precios grabados ese día.</p>}
-            {data && !!data.assets.length && <Proposals.Provider value={mode === "real"}><Panel key={status.accountContext + (vista(status).simulation?.runId || "preview")} data={data} status={vista(status)} loaded={loadedStamp} iol={iol} page={page} go={setPage} /></Proposals.Provider>}
+            {data && !!data.assets.length && <Proposals.Provider value={mode === "real"}><Panel key={status.accountContext + (vista(status).simulation?.runId || "preview")} data={data} status={vista(status)} loaded={loadedStamp} iol={iol} page={page} go={setPage} onView={setView} /></Proposals.Provider>}
             {data && mode === "simulation" && status.simulation && <div className="real-tables">
-              <Closing key={status.simulation.runId} context={status.accountContext} stamp={loadedStamp} done={false} run={status.simulation.runId}/>
+              <Closing key={status.simulation.runId} context={status.accountContext} stamp={loadedStamp} done={false} run={status.simulation.runId} view={view}/>
               <Holdings items={simHoldings(data)} simulated/>
             </div>}
             {data && mode === "real" && <div className="real-tables">
-              <Closing context={status.accountContext} stamp={loadedStamp} done={status.realAgenda.some(x=>x.key==="calibration"&&x.status==="ok")}/>
+              <Closing context={status.accountContext} stamp={loadedStamp} done={status.realAgenda.some(x=>x.key==="calibration"&&x.status==="ok")} view={view}/>
               <Holdings items={data.holdings || []} positions={iol.data?.syncedAt ? iol.data.positions : undefined}/>
             </div>}
             <div className="foot">

@@ -18,6 +18,7 @@ from backend.iol import (
     enlaces,
     jornada,
     mercado,
+    porcion,
     repaso,
 )
 from backend.iol.cliente import Cliente, IolError
@@ -370,6 +371,15 @@ def test_jornada_completa_sin_enviar_nada_y_repaso(base, iol):
     assert aziz["proyecciones"] and aziz["error_sin_cambio_pct"] is not None
     texto = json.dumps(datos)
     assert not any(x in texto for x in ("holdings", "saldo", "available", "example.test", CLAVE)) and datos["comparacion"] == r
+    # decisión 176: «Copiar», una sola empresa según la estrategia que se mira, en texto
+    for estrategia in ("aziz", "murphy"):
+        with base.connect() as c:
+            copia = porcion.texto(c, "acc1", run, DIA, "AAPL", estrategia, real=True)
+        assert "(AAPL)" in copia and f"Estrategia: {estrategia}" in copia and "precios reales de IOL" in copia and len(copia) < 60_000
+        assert ("Broker opera con aziz" in copia) == (estrategia == "murphy")
+        assert not any(x in copia for x in ("(GGAL)", "(EDN)", "example.test", CLAVE, "Capital inicial")) and (copia.count("Previsto:") > 20) == (estrategia == "aziz")
+    with base.connect() as c:
+        assert porcion.texto(c, "acc1", run, DIA, "ZZZ", "aziz", real=True) is None
 
 
 def test_sigue_al_dia_siguiente_y_vence_lo_que_quedo(base, iol):
@@ -542,6 +552,9 @@ def test_la_jornada_segun_cada_estrategia_coincide_con_el_repaso(base, iol):
         assert c.execute(sa.select(sim_cuts.c.stamp, sim_cuts.c.data)).all() == vivos  # no toca lo que Broker hizo en vivo
         for ident in cuentas.elegibles():
             dia[ident] = comparadas.leer(c, ident, DIA, jornada.rueda(c, "acc1")["id"])
+            copia = porcion.texto(c, "acc1", jornada.rueda(c, "acc1"), DIA, "AAPL", ident, real=True)  # decisión 176
+            assert copia.count("Previsto:") == len([p for p in dia[ident]["projections"] if p["symbol"] == "AAPL"])
+            assert "\n11:30\n- COMPRA: " in copia
             assert dia[ident]["stamp"] == f"{DIA} 11:30" and {d["stamp"] for d in dia[ident]["decisions"]} >= {"10:40", "11:00", "11:10", "11:30"}
         # corte a corte da lo mismo que recorrerla de una vez
         memoria = repaso.base_aparte(base, [DIA], "acc1")

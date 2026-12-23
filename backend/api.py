@@ -32,7 +32,7 @@ from . import (
     strategies,
     version,
 )
-from .iol import comparadas, cuentas, empresas, jornada, repaso
+from .iol import comparadas, cuentas, empresas, jornada, porcion, repaso
 from .iol.cliente import IolError
 from .news_providers import list_models
 from .simulation import (
@@ -749,6 +749,18 @@ def create_app(db=None, verifier=verify):
             raise HTTPException(404, "Todavía no hay una jornada para descargar.")
         nombre = "simulacion" if simulada else "jornada"
         return JSONResponse(datos, headers={"Content-Disposition": f'attachment; filename="broker-{nombre}-{dia}.json"'})
+
+    @app.get("/api/iol/excerpt")
+    def iol_excerpt(symbol: str, strategy: str, session: Annotated[tuple[str, str], Depends(scoped_user)], runId: str = ""):
+        """La jornada de una empresa según una estrategia, en texto para copiar (decisión 176)."""
+        if strategy not in cuentas.elegibles():
+            raise HTTPException(404, "Esa estrategia no está disponible.")
+        with db.connect() as c:
+            run, dia, simulada = jornada_vista(c, session[0], runId)
+            texto = porcion.texto(c, session[0], run, dia, symbol, strategy, real=not simulada) if dia else None
+        if not texto:
+            raise HTTPException(404, "Todavía no hay datos de esa empresa para copiar.")
+        return {"text": texto}
 
     @app.get("/api/simulation/days")
     def recorded_days(session: Annotated[tuple[str, str], Depends(scoped_user)]):
