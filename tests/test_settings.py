@@ -17,7 +17,7 @@ def test_los_valores_iniciales_son_los_acordados_y_lo_no_definido_queda_vacio(se
     db, account, provider, api = setup
     items = by_key(api.get("/api/settings").json())
     assert items["nivel3.cantidad_maxima_compra"]["value"] == 1
-    assert items["nivel3.horizonte_intradia"]["value"] is True
+    assert "nivel3.horizonte_intradia" not in items  # decisión 167: el plazo se elige con la estrategia
     assert "nivel3.delta_minimo_neto" not in items  # el delta es de la estrategia (I-034), no un parámetro global
     assert items["nivel3.comision_compra_pct"]["value"] == 0.6655  # ESTIMADO con la tabla pública de IOL
     assert items["simulador.participacion_volumen_pct"]["value"] == 10
@@ -31,7 +31,7 @@ def test_solo_el_administrador_cambia_y_se_validan_los_tipos(setup, monkeypatch)
     assert api.post("/api/settings", json={"key": "ollama.modelo", "value": "x"}).status_code == 403
     visto = by_key(api.get("/api/settings").json())
     assert "ollama.url" not in visto and "nivel3.comision_compra_pct" not in visto
-    assert set(visto) == {"nivel3.cantidad_maxima_compra", "nivel3.horizonte_intradia", "nivel3.ganancia_minima_operacion", "simulador.capital_inicial",
+    assert set(visto) == {"nivel3.cantidad_maxima_compra", "nivel3.ganancia_minima_operacion", "simulador.capital_inicial",
                           "noticias.si_faltan", "grafico.ocultos"}
     # decisión 116: lo oculto del gráfico lo guarda cada usuario común
     assert api.post("/api/settings", json={"key": "grafico.ocultos", "value": ["medias"]}).status_code == 200
@@ -48,7 +48,7 @@ def test_solo_el_administrador_cambia_y_se_validan_los_tipos(setup, monkeypatch)
     assert api.post("/api/settings", json={"key": "nada", "value": 1}).status_code == 404
     assert api.post("/api/settings", json={"key": "nivel3.cantidad_maxima_compra", "value": -5}).status_code == 400
     assert api.post("/api/settings", json={"key": "nivel3.comision_compra_pct", "value": 120}).status_code == 400
-    assert api.post("/api/settings", json={"key": "nivel3.horizonte_intradia", "value": 3}).status_code == 400
+    assert api.post("/api/settings", json={"key": "nivel3.horizonte_intradia", "value": False}).status_code == 404
     body = api.post("/api/settings", json={"key": "nivel3.cantidad_maxima_compra", "value": 2}).json()
     assert by_key(body)["nivel3.cantidad_maxima_compra"]["value"] == 2
     body = api.post("/api/settings", json={"key": "nivel3.comision_compra_pct", "value": None}).json()

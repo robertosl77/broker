@@ -44,7 +44,7 @@ Compilación TypeScript/Vite, Ruff y pruebas de backend: reloj 22:04 → 10:00, 
 1. Abrir «Hora simulada» en la barra de arriba.
 2. Elegir la hora inicial (las flechas la mueven de a media hora; también se puede escribir) y la **Velocidad**: «x1 · tiempo real», «1 s = 1 min», «1 s = 5 min» o «x10 · 1 s = 10 min» (cada segundo es un corte) o «x15 · 1 s = 15 min» (unos 30 segundos por día).
 3. Tocar «Nueva simulación». El reloj y los cortes avanzan a esa velocidad, sin saltear cortes, y el panel se actualiza cada segundo.
-4. Usarla con el motor «mecánico». Con IA los cortes que se atrasan se omiten.
+4. Con el motor «mecánico», un día dura lo que marca la velocidad. Con IA (Ollama, Ollama express o Gemini) el reloj se detiene en cada corte hasta que termina la consulta y no saltea ninguno (decisión 162): el día tarda lo que tarden las consultas, a cualquier velocidad acelerada. En «x1 · tiempo real» no espera: un corte que se atrasa más de 10 minutos se omite.
 Pruebas: `python -m pytest -q tests/test_velocidad.py`.
 
 ## Una curva nueva en cada simulación (decisión 126)
@@ -73,6 +73,6 @@ Pruebas: `python -m pytest -q tests/test_dias_seguidos.py`.
 La pantalla y la operatoria son las de Real. Cambia la fuente: la curva es inventada, no hay conexión con IOL, la plata inicial sale de Parámetros y el reloj se puede acelerar.
 
 - **Estrategias.** Los botones sobre el gráfico muestran la misma jornada según cada una, con su resultado, su proyección y sus decisiones. El punto verde marca la que opera, que es la de Parámetros. Las demás son solo para mirar y usan el motor mecánico (`backend/expertos_sim.py`). Con el reloj acelerado van detrás de la simulación, una hora simulada como máximo.
-- **Empresas.** Escribir el símbolo en el buscador del bloque **Empresas** y tocar **Agregar**; **Archivar** la quita y desde **Archivadas** se vuelve a seguir. Entra o sale en el corte siguiente. Es una lista aparte de la de Real (`backend/empresas_sim.py`) y la cambia solo el dueño. No se comprueba en IOL: revisar que el símbolo esté bien escrito. No se puede archivar una que tu simulación en curso tenga comprada o con una orden pendiente; con «Nueva simulación» queda libre. Lo que tengan otras cuentas no frena (decisión 159).
+- **Empresas.** Escribir el símbolo en el buscador del bloque **Empresas** y tocar **Agregar**; **Archivar**, en el detalle que se despliega al tocarla, la quita y desde **Archivadas** se vuelve a seguir. Entra o sale en el corte siguiente. Es una lista aparte de la de Real (`backend/empresas_sim.py`) y es de tu cuenta: cambiarla no toca la de las demás (decisión 168). No se comprueba en IOL: revisar que el símbolo esté bien escrito. No se puede archivar una que tu simulación en curso tenga comprada o con una orden pendiente; con «Nueva simulación» queda libre. Lo que tengan otras cuentas no frena (decisión 159).
 - **Precio de partida de una agregada.** El último cierre que Broker tenga guardado de IOL o, si no hay, uno inventado.
 - **Calibración, «Descargar jornada» y «Lo que tenés»** funcionan igual, con los datos de la simulación.

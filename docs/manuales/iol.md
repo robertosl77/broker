@@ -6,12 +6,12 @@ Decisiones [135, 136, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152 y 15
 
 - Tu usuario y tu clave de IOL (los mismos de la web). No hace falta contratar ni activar nada.
 - Broker abierto, y la PC sin suspenderse, de 10:30 a 18:00 de lunes a viernes.
-- Un motor elegido en Parámetros › Inteligencia artificial (Ollama, Ollama express, Gemini o mecánico).
+- Un motor elegido en Parámetros › Motor de interpretación (Ollama, Ollama express, Gemini o mecánico).
 
 ## Uso
 
 1. Parámetros › **Mi cuenta de IOL**: usuario, clave y «Conectar». Si IOL los rechaza, no se guardan. Queda «Conectado a IOL con la cuenta …». Cada cuenta de Broker tiene una sola de IOL; para usar otra, tocá «Desconectar» y conectá la nueva.
-2. Broker opera con una única estrategia, la de **Estrategia y plazo**. Las demás se miran en el gráfico y se comparan en la tabla de calibración, sin operar.
+2. Broker opera con la estrategia que elegiste en **Estrategia y plazo**. Es de tu cuenta: las demás tienen la suya (decisión 168). Las demás se miran en el gráfico y se comparan en la tabla de calibración, sin operar.
 3. Pasá a **Real**. El primer corte sale pocos minutos después de recibir precios.
 
 ## Qué se ve
@@ -22,7 +22,7 @@ Decisiones [135, 136, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152 y 15
 - **Propuestas de Broker**: lo que habría comprado o vendido. Se calcula con tu saldo de IOL, menos lo que ya tiene propuesto y sin cerrar. No se envía a IOL ni cambia tu saldo. «Espera el precio» es una compra o venta que se haría si la acción llega a ese valor.
 - **Gráfico y decisiones**: la curva va minuto a minuto y suma puntos en cada corte (10 minutos). IOL dibuja cada operación, por eso su curva tiene más picos; el mínimo y el máximo del día sí se incluyen. La línea punteada es lo que prevé el nivel 2 con las reglas del autor que estás mirando, con el **mínimo** y el **máximo** previstos escritos. La hora es estimada; a la derecha del último precio, las horas tienen su propia escala. Si el autor no calcula alguno de los dos, no se inventa y el detalle del corte dice por qué; Connors no calcula ninguno. Si cambiás de estrategia, los cortes anteriores conservan la que tenían. Tocá un corte para ver por qué decidió.
 - **Según cada estrategia**: los botones de arriba del gráfico muestran la misma jornada como la habría hecho cada una, con su resultado del día en pesos **en la empresa elegida** (decisión 158; el total de todas está en «Calibración»). El punto verde marca la que opera; elegir otro botón no la cambia. El azul titilante, que todavía se está calculando. Cambian la línea de proyección, sus dos precios y su acierto. Dos autores pueden coincidir en un precio si miran el mismo nivel. Se actualizan segundos después de cada corte. Al abrir Broker o cambiar empresas o parámetros se recalculan, y puede llevar unos minutos.
-- **Calibración**: «En vivo» es lo que hizo Broker con tu motor. Después de las 18:05 se suman las demás estrategias, recorridas con los mismos precios y el motor mecánico.
+- **Calibración**: «En vivo» es lo que hizo Broker con tu motor. La comparación usa tus empresas, tu saldo de IOL y tus preferencias (decisión 168). Después de las 18:05 se suman las demás estrategias, recorridas con los mismos precios y el motor mecánico.
   - *Error de precio*: entre paréntesis, lo que se habría equivocado quien dijera «no cambia». Broker sirve si es menor.
   - *Momento*: 100 es haber comprado en el mínimo del día o vendido en el máximo.
 - **Lo que tenés en IOL**: tus acciones y CEDEARs en pesos y si Broker los vendería. Lo que compres a mano aparece en el corte siguiente.
@@ -32,12 +32,14 @@ Ejemplo ficticio: comprás 3 GGAL a mano a las 10:45. En el corte de las 10:50 a
 
 ## Agregar o archivar empresas
 
-Con **Real** elegido, en el bloque **Empresas**, a la izquierda del gráfico. Es una lista única para toda la aplicación, de hasta 20 empresas (el máximo se cambia en Parámetros › Sistema › Empresas en seguimiento; bajarlo no archiva ninguna), y la cambia solo el dueño. La simulación tiene su propia lista, que se maneja igual (ver [simulación](simulacion.md)).
+Con **Real** elegido, en el bloque **Empresas**, a la izquierda del gráfico. Cada cuenta tiene su lista y la cambia sin tocar la de las demás (decisión 168), de hasta 20 empresas. El máximo lo cambia el dueño en Parámetros › Empresas en seguimiento; bajarlo no archiva ninguna. Hasta que agregás o archivás algo, ves la que había cuando era una sola para todos. Si dos cuentas siguen la misma empresa, a IOL se le pide el precio una sola vez. La simulación tiene su propia lista, que se maneja igual (ver [simulación](simulacion.md)).
 
 - **Agregar**: escribí en el buscador el símbolo como figura en IOL (por ejemplo, `BMA`) y tocá «Agregar» o Enter. Broker comprueba que sea una acción o un CEDEAR en pesos, baja su último año y la suma en el corte siguiente. Hace falta tener IOL conectado.
 - **Agregada con la rueda en marcha**: lo anterior queda en blanco en el gráfico, porque IOL no entrega ese tramo. La apertura, el mínimo y el máximo del día sí se conocen. Con Aziz, ese día no hay rango de apertura. Para tener el día completo, agregala antes de las 10:30.
-- **Seguir mis favoritos de IOL**: casilla opcional en el mismo bloque. Suma las acciones y CEDEARs de tus listas de favoritos y las revisa cada diez minutos. Si no hay lugar, nombra las que quedaron sin seguir. Una archivada no vuelve sola, y quitar un favorito en IOL no la archiva acá.
-- **Archivar**: el botón aparece al pasar el mouse por la empresa o elegirla. Deja de seguirse, conserva su historia y queda en «Archivadas», donde se reactiva con «Seguir». No se puede si la tenés en IOL. Una propuesta de Broker abierta no frena: la sigue hasta que se cierre o venza, en «Propuestas de Broker», sin proponer más compras de esa empresa.
+- **Seguir mis favoritos de IOL**: casilla opcional en Parámetros › Empresas en seguimiento (decisión 166). Suma las acciones y CEDEARs de tus listas de favoritos y las revisa cada diez minutos. Si no hay lugar, nombra las que quedaron sin seguir. Una archivada no vuelve sola, y quitar un favorito en IOL no la archiva acá.
+- **Filtros**: con el ícono a la derecha de «Empresas» se ven solo las de cartera, sin posición, con compras pendientes o archivadas. El filtro puesto queda escrito al lado del ícono.
+- **Lista**: cada empresa ocupa un renglón y la lista se recorre con la rueda del mouse. El número junto al símbolo es lo que tenés en cartera; el punto azul, que hubo operaciones o propuestas hoy que todavía no viste. Primero van las que tenés, después las que tuvieron movimiento hoy (decisión 163).
+- **Archivar**: tocá la empresa y el botón aparece en su detalle. Deja de seguirse, conserva su historia y queda en «Archivadas», donde se reactiva con «Seguir». No se puede si la tenés en IOL. Una propuesta de Broker abierta no frena: la sigue hasta que se cierre o venza, en «Propuestas de Broker», sin proponer más compras de esa empresa.
 - **Noticias**: no se buscan solas para las empresas nuevas, porque gastan tu cuota de Gemini. El motor mecánico no las usa.
 
 ## Problemas habituales
@@ -53,7 +55,7 @@ Con **Real** elegido, en el bloque **Empresas**, a la izquierda del gráfico. Es
 
 ## Cómo funciona
 
-`backend/iol/`: `cliente.py` (consultas permitidas), `cuentas.py` (conexión cifrada por cuenta), `mercado.py` (muestras por minuto, barras de 5 minutos e historia diaria), `conciliacion.py` (lotes), `empresas.py` (empresas en seguimiento), `enlaces.py` (une tus operaciones con las propuestas), `jornada.py` (cortes) `repaso.py` (cierre) y `comparadas.py` (la jornada según cada estrategia). Tablas: `broker_iol_accounts`, `broker_iol_favorites`, `broker_market_ticks`, `broker_market_daily`, `broker_market_reviews`, `broker_watchlist`, `broker_strategy_cuts`, `broker_iol_links`. Los registros llevan `mode = real`. El stop de Aziz se revisa cada 5 minutos, pero recién al llegar el corte de 10.
+`backend/iol/`: `cliente.py` (consultas permitidas), `cuentas.py` (conexión cifrada por cuenta), `mercado.py` (muestras por minuto, barras de 5 minutos e historia diaria), `conciliacion.py` (lotes), `empresas.py` (empresas en seguimiento; la lista de cada cuenta, en `backend/listas.py`), `enlaces.py` (une tus operaciones con las propuestas), `jornada.py` (cortes) `repaso.py` (cierre) y `comparadas.py` (la jornada según cada estrategia). Tablas: `broker_iol_accounts`, `broker_iol_favorites`, `broker_market_ticks`, `broker_market_daily`, `broker_account_reviews`, `broker_watchlist` (catálogo y lista de partida), `broker_account_companies`, `broker_sim_strategy_cuts`, `broker_iol_links`. Los registros llevan `mode = real`. El stop de Aziz se revisa cada 5 minutos, pero recién al llegar el corte de 10.
 
 Volumen: IOL no documenta si el volumen diario viene en pesos o en acciones. Broker lo deduce para cada empresa, comparándolo con lo operado en el día, y lo pasa a acciones. El motivo de Aziz muestra los dos números que compara. «Descargar jornada» indica qué dedujo (`annual_volume_source`).
 

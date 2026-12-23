@@ -83,10 +83,6 @@ def decidir(c, account_id, *, intencion, instrumento, corte, datos, cartera, est
                    severity=severidad, detail=decision)
         return decision
 
-    if not config.get("nivel3.horizonte_intradia"):
-        base.update(estado="NO_EVALUABLE", motivo="El horizonte intradiario no está habilitado para operar.",
-                    vetos=[{"codigo": "HORIZONTE_NO_HABILITADO", "motivo": "Habilitarlo en la aplicación."}])
-        return cerrar(base)
     ultimo = (datos.get("ultimo") or {}).get("precio")
     if intencion == "VENTA":  # decisión 127: el stop y el fin de la rueda no esperan una proyección
         forzada = salidas.obligada(estrategia, [revision["lote"]] if revision and revision.get("lote") else

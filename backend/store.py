@@ -138,7 +138,7 @@ market_ticks = sa.Table(
     sa.Column("high_price", sa.Integer),  # máximo y mínimo del día hasta ese momento, según IOL (decisión 139)
     sa.Column("low_price", sa.Integer),
 )
-# Empresas que se siguen con precios reales: una lista para toda la aplicación (decisión 142).
+# Catálogo de empresas con precios reales y lista de partida de cada cuenta (decisiones 142 y 168, listas.py).
 watchlist = sa.Table(
     "broker_watchlist",
     meta,
@@ -149,7 +149,18 @@ watchlist = sa.Table(
     sa.Column("added_at", sa.BigInteger, nullable=False),
     sa.Column("position", sa.Integer, nullable=False),
 )
-# Las de la simulación: lista propia, con el precio del que parte su curva inventada (decisión 156).
+# Las que sigue cada cuenta, en Real y en la simulación (decisión 168). Sin filas, rige la lista de partida.
+account_companies = sa.Table(
+    "broker_account_companies",
+    meta,
+    sa.Column("account_id", sa.ForeignKey(accounts.c.id), primary_key=True),
+    sa.Column("mode", sa.String(12), primary_key=True),
+    sa.Column("symbol", sa.String(16), primary_key=True),
+    sa.Column("active", sa.Boolean, nullable=False),
+    sa.Column("added_at", sa.BigInteger, nullable=False),
+    sa.Column("position", sa.Integer, nullable=False),
+)
+# Las de la simulación: catálogo propio, con el precio del que parte su curva inventada (decisión 156).
 sim_companies = sa.Table(
     "broker_sim_companies",
     meta,
@@ -161,7 +172,7 @@ sim_companies = sa.Table(
     sa.Column("added_at", sa.BigInteger, nullable=False),
     sa.Column("position", sa.Integer, nullable=False),
 )
-# La simulación en curso según cada estrategia, corte a corte, para mirarla (decisión 156)
+# La jornada real o la simulación en curso según cada estrategia, corte a corte, para mirarla (decisiones 144, 156 y 168)
 sim_strategy_cuts = sa.Table(
     "broker_sim_strategy_cuts",
     meta,
@@ -180,18 +191,11 @@ market_daily = sa.Table(
     sa.Column("volume", sa.BigInteger, nullable=False),
     sa.Column("fetched", sa.String(10), nullable=False),  # día en que se pidió a IOL
 )
-# Comparación de cierre: una jornada real recorrida por cada estrategia (calibración)
-# La jornada de hoy según cada estrategia, para mirarla en el gráfico (decisión 144). Solo guarda el último día.
-strategy_cuts = sa.Table(
-    "broker_strategy_cuts",
+# Comparación de cierre: la jornada real de una cuenta recorrida por cada estrategia (calibración, decisiones 136 y 168)
+account_reviews = sa.Table(
+    "broker_account_reviews",
     meta,
-    sa.Column("strategy_id", sa.String(64), primary_key=True),
-    sa.Column("stamp", sa.String(16), primary_key=True),
-    sa.Column("data", sa.JSON().with_variant(JSONB, "postgresql"), nullable=False),
-)
-market_reviews = sa.Table(
-    "broker_market_reviews",
-    meta,
+    sa.Column("account_id", sa.ForeignKey(accounts.c.id), primary_key=True),
     sa.Column("day", sa.String(10), primary_key=True),
     sa.Column("created_at", sa.BigInteger, nullable=False),
     sa.Column("data", sa.JSON().with_variant(JSONB, "postgresql"), nullable=False),
@@ -264,7 +268,8 @@ def initialize(db):
                                      ("broker_sim_orders", "target_price", "INTEGER"), ("broker_sim_lots", "target_price", "INTEGER"),
                                      ("broker_sim_orders", "play", "VARCHAR(8)"), ("broker_sim_lots", "play", "VARCHAR(8)"),
                                      ("broker_market_ticks", "high_price", "INTEGER"), ("broker_market_ticks", "low_price", "INTEGER"),
-                                     ("broker_strategy_terms", "horizon", "VARCHAR(16) NOT NULL DEFAULT 'INTRADIA'")):
+                                     ("broker_strategy_terms", "horizon", "VARCHAR(16) NOT NULL DEFAULT 'INTRADIA'"),
+                                     ("broker_strategy_terms", "account_id", "VARCHAR(32)")):
             if columna not in {col["name"] for col in sa.inspect(c).get_columns(tabla)}:
                 c.execute(sa.text(f"ALTER TABLE {tabla} ADD COLUMN {columna} {tipo}"))
         for columna, tipo in (("first_day", "VARCHAR(10)"), ("started_at", "BIGINT"), ("paused_at", "BIGINT"),  # decisión 131
@@ -564,6 +569,8 @@ strategy_terms = sa.Table(
     sa.Column("start_at", sa.BigInteger, nullable=False),
     sa.Column("end_at", sa.BigInteger, nullable=True),
     sa.Column("changed_by", sa.ForeignKey(accounts.c.id), nullable=False),
+    # decisión 168: de qué cuenta es. Sin cuenta, la que regía para todas: vale para quien todavía no eligió la suya
+    sa.Column("account_id", sa.ForeignKey(accounts.c.id), nullable=True),
 )
 central_log = sa.Table(
     "broker_central_log",

@@ -25,8 +25,6 @@ DEFINITIONS = [
      "Vender en el día lo comprado ese mismo día: IOL bonifica la comisión. ESTIMADO: se supone que los derechos de mercado se pagan igual (0,05 % + IVA). Con 0 se supone todo bonificado."),
     ("nivel3.ganancia_minima_operacion", "Ganancia mínima por operación", "centavos por acción", "int", 5000,
      "Lo mínimo que te tiene que quedar por acción en cada compra-venta, ya descontadas las comisiones. Broker no vende por debajo de esto."),
-    ("nivel3.horizonte_intradia", "Operar en el horizonte intradiario", "sí / no", "bool", True,
-     "Comprar y vender dentro del mismo día. Por ahora es el único horizonte disponible."),
     ("simulador.capital_inicial", "Capital inicial de la simulación", "centavos", "int", 10_000_000,
      "Saldo con el que arranca cada rueda simulada."),
     ("simulador.participacion_volumen_pct", "Parte del volumen de una barra que se puede ejecutar", "% del volumen", "float", 10,
@@ -73,6 +71,10 @@ DEFINITIONS = [
      "Máximos y mínimos a menos de esta distancia entre sí forman un mismo nivel."),
     ("tecnica.soporte_resistencia.toques", "Toques mínimos", "veces", "range:2:10", 2,
      "Cuántas veces tuvo que frenar el precio en un nivel para tomarlo como soporte o resistencia."),
+    ("tecnica.patrones_precio.ruptura_pct", "Cruce decisivo del cuello", "% del precio", "float", 1.0,
+     "Cuánto tiene que pasar el precio del otro lado del cuello para dar el patrón por confirmado, o por fallido si vuelve."),
+    ("tecnica.patrones_precio.cierres", "Cierres seguidos", "días", "range:2:10", 2,
+     "En el gráfico anual también alcanza con esta cantidad de cierres seguidos del otro lado del cuello, aunque no lleguen a ese porcentaje."),
     ("tecnica.rsi.periodo", "Período", "días o barras", "range:2:250", 14,
      "Cuántos cierres usa el índice: días en el gráfico anual y barras de 5 minutos en el intradiario."),
     ("tecnica.rsi.sobreventa", "Sobreventa", "de 0 a 100", "range:1:99", 30,
@@ -123,7 +125,7 @@ DEFINITIONS = [
 BY_KEY = {d[0]: d for d in DEFINITIONS}
 # decisión 78: lo que cada usuario decide para su operación. El resto es del sistema: solo el dueño
 # (administrador) lo ve y lo cambia, y rige para todos.
-USUARIO = ("grafico.ocultos", "nivel3.cantidad_maxima_compra", "nivel3.horizonte_intradia", "nivel3.ganancia_minima_operacion", "simulador.capital_inicial", "noticias.si_faltan")
+USUARIO = ("grafico.ocultos", "nivel3.cantidad_maxima_compra", "nivel3.ganancia_minima_operacion", "simulador.capital_inicial", "noticias.si_faltan")
 
 
 def scope(key):

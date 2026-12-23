@@ -110,7 +110,7 @@ def avanzar(db, account, now):
     if not row:
         return None
     with db.connect() as c:
-        data = mercado.snapshot(c, stamp, row["run_id"])
+        data = mercado.snapshot(c, stamp, account, row["run_id"])
     cierre = minutos(stamp) >= CIERRE
     if not data["assets"] or (not cierre and all(a["stale"] for a in data["assets"])):
         with db.begin() as c:
@@ -119,7 +119,7 @@ def avanzar(db, account, now):
     error = cuentas.sincronizar(db, account, now)  # lo comprado o vendido a mano se ve en este corte
     with db.connect() as c:
         row, config = dict(cuentas.fila(c, account)), settings.values(c, account)
-        estrategia, run = strategies.active(c), rueda(c, account)
+        estrategia, run = strategies.active(c, account), rueda(c, account)
     if run is None:
         with exclusive(db, account) as (c, _):
             run = _crear(c, account, now)
@@ -245,10 +245,9 @@ def _de_cada_una(simbolos, consulta):
 
 
 def favoritos(db, now):
-    """Cada diez minutos, si el dueño lo pidió, suma al seguimiento sus favoritos nuevos de IOL (decisión 146)."""
+    """Cada diez minutos, suma al seguimiento de cada cuenta que lo pidió sus favoritos nuevos de IOL (decisiones 146 y 168)."""
     with db.connect() as c:
-        filas = [row for row in cuentas.conectadas(c) if news.is_admin(c, row["account_id"])
-                 and (o := empresas.opcion_favoritos(c, row["account_id"])) and o["active"] and now.timestamp() - o["checked_at"] >= FAVORITOS_CADA]
+        filas = [row for row in cuentas.conectadas(c) if (o := empresas.opcion_favoritos(c, row["account_id"])) and o["active"] and now.timestamp() - o["checked_at"] >= FAVORITOS_CADA]
     for row in filas:
         empresas.traer_favoritos(db, row["account_id"], cuentas.cliente(row), now)
 
@@ -264,7 +263,8 @@ def mirar_mercado(db):
                 if mercado.en_horario(now):
                     espera = recolectar(db, now)
                 favoritos(db, now)
-                repaso.pendientes(db, now)
+                if not mercado.en_horario(now):  # recorrer diez ruedas demora: nunca mientras hay que tomar precios
+                    repaso.pendientes(db, now)
             except Exception as exc:  # noqa: BLE001 - el mercado sigue aunque falle una pasada
                 logger.error("Precios de IOL: pasada interrumpida (%s)", type(exc).__name__)
             time.sleep(espera or 60 - time.time() % 60 + 5)  # a los :05 de cada minuto: la barra se cierra con precio fresco
@@ -281,7 +281,7 @@ def estado(c, account, now):
     cortes = c.scalars(sa.select(sim_cuts.c.stamp).where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp >= ultimo[:10])
                        .order_by(sim_cuts.c.stamp.desc())).all() if ultimo else []
     base = {"connected": bool(row and row["secret"]), "paused": bool(row and row["paused"]), "runId": run["id"] if run else None,
-            "stamps": cortes, "strategy": strategies.label(strategies.active(c))[0]}
+            "stamps": cortes, "strategy": strategies.label(strategies.active(c, account))[0]}
     return {**base, **dict(zip(("phase", "text"), _situacion(c, row, cortes, now), strict=True))}
 
 
@@ -313,8 +313,8 @@ def agenda(c, account, now, noticias):
     e, hoy = estado(c, account, now), now.date().isoformat()
     hechos = [s[11:] for s in e["stamps"] if s[:10] == hoy]
     hay, m = mercado.hay_rueda(c, hoy), now.hour * 60 + now.minute
-    historia = not mercado.falta_historia(c, mercado.con_precio(c), now.date())
-    revisada = repaso.leer(c, hoy) is not None
+    historia = not mercado.falta_historia(c, mercado.con_precio(c, account), now.date())
+    revisada = repaso.leer(c, account, hoy) is not None
     valores = {
         "open": ("ok", "Hay rueda: IOL informa precios de hoy.") if hay else ("pending", e["text"]),
         "history": ("ok", "Historia diaria de las empresas recibida de IOL.") if historia else ("pending", "Se pide a IOL al abrir la rueda."),

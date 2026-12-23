@@ -6,6 +6,8 @@ Aprobado por Roberto el 19/12/2026. Minuta 04 cerrada. Prevalece sobre referenci
 
 > **Decisión 138 (22/12/2026):** este contrato rige también con los precios reales de IOL: una única estrategia para operar. Las demás se comparan solo en la calibración. Queda sin efecto la estrategia por cuenta de la decisión 135.
 
+> **Decisión 168 (23/12/2026):** «global» pasa a ser **por cuenta**: cada una elige su única estrategia activa, sin ser el dueño. Sigue sin haber estrategia por empresa ni por lote. Reemplaza en eso a la 138.
+
 ## Configuración y vigencia
 La estrategia es una capa superior de configuración de toda la aplicación, como un filtro que cambia la interpretación de una misma realidad. Catálogo de múltiples estrategias instaladas; una sola estrategia operativa activa globalmente. No seleccionar estrategia por empresa, instrumento, lote, compra o venta. No mantener estrategias anteriores operando lotes heredados ni migrarlos individualmente. El titular selecciona una estrategia validada y su versión. Registrar historial de vigencias con identidad, versión inmutable del JSON, fecha y hora de inicio y fin; activar la nueva cierra la vigencia anterior. Conservar versiones históricas sin sobrescribir. Ejemplo ficticio: Roberto–ChatGPT vigente desde 04/01/2027 10:00 hasta 01/02/2027 10:00; Murphy desde ese instante. No implica fechas ni activaciones reales.
 

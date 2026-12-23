@@ -308,7 +308,7 @@ def test_soporte_y_resistencia_sin_niveles_y_omisiones():
     assert r["codigo"] == "COBERTURA_INSUFICIENTE"
 
 
-PATRON = {"ventana": 2, "tolerancia_pct": 1}
+PATRON = {"ventana": 2, "tolerancia_pct": 1, "ruptura_pct": 1, "cierres": 2}
 
 
 def test_doble_techo_confirmado_con_objetivo_desde_el_cuello():
@@ -327,7 +327,8 @@ def test_doble_piso_formandose_hasta_cruzar_el_cuello():
     cierres = zigzag((4, -25), (4, 15), (4, -15), (3, 5), inicio=1100)  # pisos 1000, cuello 1060, sin ruptura
     p = pedir(PATRON, datos(cierres), tecnica="patrones_precio")["resultado"]["activo"]
     assert (p["tipo"], p["direccion"], p["estado"]) == ("DOBLE_PISO", "ALCISTA", "FORMANDO")
-    assert p["objetivo"]["valor"] == 1120 and p["objetivo_alcanzado"] is False
+    assert p["objetivo"] is None and p["altura"]["valor"] == 60  # decisión 164: sin ruptura confirmada no hay objetivo
+    assert p["apto"] is False and p["motivos"] == ["todavía no cruzó el cuello"]
 
 
 def test_hombro_cabeza_hombro_y_su_invertido():
@@ -347,10 +348,11 @@ def test_patron_anulado_si_el_precio_supera_su_extremo_y_omisiones():
     assert pedir({"ventana": 2}, datos(cierres), tecnica="patrones_precio")["codigo"] == "PARAMETRO_AUSENTE"
     ruta = Path(__file__).resolve().parents[1] / "docs" / "estrategias" / "murphy.json"
     estrategia = json.loads(ruta.read_text(encoding="utf-8"))
-    config = {"tecnica.tendencia.ventana": 2, "tecnica.soporte_resistencia.tolerancia_pct": 1.0}
+    config = {"tecnica.tendencia.ventana": 2, "tecnica.soporte_resistencia.tolerancia_pct": 1.0,
+              "tecnica.patrones_precio.ruptura_pct": 1.0, "tecnica.patrones_precio.cierres": 2, "tecnica.confirmacion_volumen.dias": 20}
     salida = ejecutor.ejecutar_estrategia(estrategia, CORTE, INSTRUMENTO, datos(cierres), config)
     r = next(x for x in salida if x["tecnica"] == "patrones_precio" and x["marco"] == "1D")
-    assert r["parametros"] == {"ventana": 2, "tolerancia_pct": 1.0}
+    assert r["parametros"] == {"ventana": 2, "tolerancia_pct": 1.0, "ruptura_pct": 1.0, "cierres": 2, "dias": 20}
 
 
 # --- decisión 134: tendencia rota, objetivo fijo desde la ruptura y divergencias

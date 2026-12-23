@@ -6,7 +6,7 @@ Estado: en `version-1` desde el 21/12/2026 (decisión 120; el titular lo llamó 
 Reemplazar a Ollama o Gemini como motor interpretador con un Python que lee las mismas técnicas y aplica las reglas de la estrategia vigente (Murphy). Sin placa de video, sin cuota y en milisegundos por corte. La IA no se borra: es una opción más en «Parámetros» y queda la que mejor mida.
 
 ## Cómo se usa
-1. Iniciar sesión como dueño y abrir **Parámetros › Inteligencia artificial**.
+1. Iniciar sesión como dueño y abrir **Parámetros › Motor de interpretación**.
 2. Poner **Intérprete del nivel 2** = `mecánico` y **Quién propone en el nivel 3** = `mecánico`. Se pueden combinar con la IA (por ejemplo, nivel 2 Python y nivel 3 Gemini).
 3. Iniciar una simulación. No aparece el aviso de «preparando corte»: no hay nada que precalcular.
 4. Tocar un corte en el gráfico de una empresa: el recuadro muestra el valor estimado, la dirección y el motivo, escritos por Python en castellano simple.
