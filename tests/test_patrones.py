@@ -1,4 +1,4 @@
-"""Ciclo de vida de los patrones de precio (decisión 163, #96). Cada caso sale de la auditoría de Murphy (M-P02)."""
+"""Ciclo de vida de los patrones de precio (decisión 164, #96). Cada caso sale de la auditoría de Murphy (M-P02)."""
 
 import json
 import shutil

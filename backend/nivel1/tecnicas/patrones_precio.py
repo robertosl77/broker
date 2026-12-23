@@ -5,7 +5,7 @@ Usa los máximos y mínimos confirmados de la técnica de tendencia (su `ventana
 resistencias (`tolerancia_pct`) para decidir cuándo dos precios son «casi iguales». Un patrón más bajo que esa
 tolerancia no se informa: sus propios picos se confunden con el cuello.
 
-Estados (decisión 163):
+Estados (decisión 164):
   FORMANDO    ningún cierre cruzó el cuello.
   RUPTURA     un cierre lo cruzó, pero todavía no de forma decisiva.
   CONFIRMADO  lo cruzó por `ruptura_pct` o, solo en días, con `cierres` seguidos del otro lado.

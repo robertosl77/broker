@@ -70,7 +70,7 @@ Toma los máximos y mínimos confirmados con la misma regla y la misma `ventana`
 ### Patrones de precio (Murphy, M:5-6)
 Doble techo, doble piso y hombro-cabeza-hombro (normal e invertido), sobre los máximos y mínimos alternados de la tendencia. «Casi iguales» = dentro de la tolerancia de soportes y resistencias; un patrón más bajo que esa tolerancia no se informa. Un doble techo o piso armado con puntos de un hombro-cabeza-hombro no se informa aparte, y si el precio supera el extremo del patrón queda anulado.
 
-Estados (decisión 163):
+Estados (decisión 164):
 
 | Estado | Qué pasó |
 |---|---|

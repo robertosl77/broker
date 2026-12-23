@@ -290,7 +290,7 @@ Copia temporal de los archivos exactos de la rama en entorno aislado. Se ejecuta
 
 **Precisión sobre la regla de «dos cierres».** La nota anterior de #96 la llama adaptación. Para la ruptura del cuello tiene respaldo expreso (pp. 71–72 y 107, en días). Aplicarla en sentido inverso, para declarar fallido el patrón, sí es ADAPTACIÓN, coherente con el mismo criterio. En barras de 5 minutos no tiene respaldo: son 10 minutos.
 
-### M-T04-R · Corrección de los patrones (decisión 163) — para validar
+### M-T04-R · Corrección de los patrones (decisión 164) — para validar
 
 **Estado: programada el 23/12/2026 en la rama `claude/project-thread-0q08l6`, sin integrar a `version-1`.** La tabla anterior describe el código previo (`patrones_precio` versión 1).
 
@@ -482,7 +482,7 @@ La documentación se irá actualizando en este archivo antes de programar. La ú
 
 ## Historial documental
 
-- 0.6.0 · 23/12/2026: corrección de los patrones programada en rama aparte con aprobación del titular (decisión 163, M-T04-R), con origen de cada regla, medición antes y después y pasos de validación.
+- 0.6.0 · 23/12/2026: corrección de los patrones programada en rama aparte con aprobación del titular (decisión 164, M-T04-R), con origen de cada regla, medición antes y después y pasos de validación.
 
 - 0.5.0 · 23/12/2026: fichas de medias móviles, RSI y MACD (M-T06 a M-T08), contraste con cálculo independiente y prioridad consolidada (M-RES). No se modifica código.
 

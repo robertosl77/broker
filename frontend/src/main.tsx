@@ -514,7 +514,7 @@ function Chart({
   // Se calculan sobre los precios que hay y se ubican en su hora.
   const place = ([i, p]: [number, number]): [number, number] => [known[i], p];
   const rawFit = trendLines(vals, trendCfg.ventana, trendCfg.cantidad);
-  // decisión 163: en Anual el patrón se arma con días cerrados, como la técnica; el cuello llega hasta el precio de hoy
+  // decisión 164: en Anual el patrón se arma con días cerrados, como la técnica; el cuello llega hasta el precio de hoy
   const patVals = year ? vals.slice(0, -1) : vals, patVol = year ? a.annual_volume ?? [] : known.map((i) => a.volume[i]);
   const rawPat = pricePattern(patVals, trendCfg.ventana, levelCfg.tolerancia_pct, patternCfg.ruptura_pct, year ? patternCfg.cierres : null,
     patVol, year ? patternCfg.dias : patternCfg.barras);

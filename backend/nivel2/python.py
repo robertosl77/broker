@@ -89,7 +89,7 @@ def direccion(tecnicas, senales_netas=None):
             senales.append((s, "El volumen del día confirma la " + ("suba." if s > 0 else "baja.")))
     for marco in ("5min", "1D"):
         pat = (_resultado(tecnicas, "patrones_precio", marco) or {}).get("activo")
-        if pat and pat.get("apto") and not pat.get("objetivo_alcanzado"):  # decisión 163
+        if pat and pat.get("apto") and not pat.get("objetivo_alcanzado"):  # decisión 164
             s = _signo(pat.get("direccion"), "ALCISTA", "BAJISTA")
             senales.append((s, f"Patrón {_nombre_patron(pat)} confirmado en {marco}."))
     rsi = _resultado(tecnicas, "rsi", "5min") or _resultado(tecnicas, "rsi", "1D")
@@ -198,7 +198,7 @@ def niveles(tecnicas):
             out.append((round(m["valor"]), f"media móvil de {m.get('periodo')} días en {pesos(m['valor'])}", False))
     for marco in ("5min", "1D"):
         pat = (_resultado(tecnicas, "patrones_precio", marco) or {}).get("activo")
-        if pat and pat.get("apto") and not pat.get("objetivo_alcanzado"):  # decisión 163
+        if pat and pat.get("apto") and not pat.get("objetivo_alcanzado"):  # decisión 164
             v = (pat.get("objetivo") or {}).get("valor")
             if isinstance(v, int):
                 out.append((v, f"objetivo del {_nombre_patron(pat)} {marco} en {pesos(v)} (altura del patrón, PR1)", True))

@@ -327,7 +327,7 @@ def test_doble_piso_formandose_hasta_cruzar_el_cuello():
     cierres = zigzag((4, -25), (4, 15), (4, -15), (3, 5), inicio=1100)  # pisos 1000, cuello 1060, sin ruptura
     p = pedir(PATRON, datos(cierres), tecnica="patrones_precio")["resultado"]["activo"]
     assert (p["tipo"], p["direccion"], p["estado"]) == ("DOBLE_PISO", "ALCISTA", "FORMANDO")
-    assert p["objetivo"] is None and p["altura"]["valor"] == 60  # decisión 163: sin ruptura confirmada no hay objetivo
+    assert p["objetivo"] is None and p["altura"]["valor"] == 60  # decisión 164: sin ruptura confirmada no hay objetivo
     assert p["apto"] is False and p["motivos"] == ["todavía no cruzó el cuello"]
 
 

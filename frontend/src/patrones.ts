@@ -9,7 +9,7 @@ export function pivots(v: number[], ventana: number) {
   }
   return {highs, lows};
 }
-// Igual que backend/nivel1/tecnicas/patrones_precio.py (decisiones 117 y 163). Está en su propio archivo para poder
+// Igual que backend/nivel1/tecnicas/patrones_precio.py (decisiones 117 y 164). Está en su propio archivo para poder
 // compararlo con el de Python: tests/test_patrones_grafico.py pasa las mismas curvas por los dos.
 export type PatternConfig = {ruptura_pct: number; cierres: number};
 export type Pattern = {tipo: string; idx: number[]; signo: number; estado: "FORMANDO" | "RUPTURA" | "CONFIRMADO" | "SUSPENDIDO" | "FALLIDO";
