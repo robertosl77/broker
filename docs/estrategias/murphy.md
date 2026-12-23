@@ -1,6 +1,6 @@
 # Murphy — auditoría bibliográfica y bases para evolución de la estrategia
 
-**Versión documental:** 0.2.0 · **Fecha:** 22/12/2026 (ART) · **Estado:** auditoría abierta; especificación candidata, no implementada.  
+**Versión documental:** 0.3.0 · **Fecha:** 22/12/2026 (ART) · **Estado:** auditoría abierta; especificación candidata, no implementada.  
 **Estrategia de referencia:** [murphy.json](murphy.json), identificación 0.2.0, schema 0.1.0, borrador deshabilitado. La versión de este documento no cambia la versión del JSON.  
 **Tareas relacionadas:** [#96 · Grafo técnico](https://github.com/robertosl77/broker/issues/96), [#94 · Contexto de mercado/sector/instrumento](https://github.com/robertosl77/broker/issues/94), [#95 · Consumo del grafo de noticias por motor mecánico](https://github.com/robertosl77/broker/issues/95). I-022, I-037, I-039 e I-040.
 
@@ -161,20 +161,127 @@ Base de código: `version-1` al crear `auditoria-murphy`. No se ejecutaron prueb
 
 **Próximo paso:** completar clasificación funcional e inventario de datos faltantes por familia; ficha específica de tendencia y DMI/ADX con fórmula verificable, parámetros, datos y pruebas; recién después cerrar condiciones del grafo. Mantener #96 y relacionar brechas de contrato de datos con tareas existentes o nuevas cuando se verifique y priorice su alcance. No se desarrolla nada en esta etapa.
 
+## Etapa 3/4 — fichas de auditoría individual: tendencia y DMI/ADX
+
+**Entrega parcial, 22/12/2026 ART.** Contraste sobre la rama `auditoria-murphy` (código original de `version-1` al crearla). Fuente primaria: PDF Murphy 1999 (hash indicado arriba). Verificados pp. 49–52, 55–57, 65–72, 181–182, 251–252, 256, 384–387, 390, 454. Pruebas locales de solo lectura en copia temporal de código: sin operación, sin cambios de aplicación, sin actualizar JSON. Alineación cualitativa por regla: conforme/parcial/no conforme/faltante/pendiente; no asignar porcentaje aún. Las decisiones previas del titular se preservan hasta que apruebe expresamente su sustitución.
+
+### M-T01 · Tendencia estructural y directriz
+
+**Fuente AUTOR.** Cap. 4, pp. 49–52: dirección por sucesión de picos y valles, ambos ascendentes (alcista), ambos descendentes (bajista), aproximadamente horizontales (lateral); distintas escalas coexisten. No toda divergencia de sentidos es lateral. Pp. 55–57: niveles y fallos al superar el extremo antecedente alertan de posible cambio; no garantizan inversión. Pp. 65–68: directriz ascendente por mínimos de reacción, descendente por máximos de reacción; dos contactos permiten construirla, un tercer contacto con reacción valida. Pp. 70–72: distinguir penetración intrabar de cierre; se describen como alternativas filtros de precio, tiempo, punto entero o cierre semanal. Ejemplo 3 % para directrices largas y posible 1 % para horizontes más cortos; la regla de dos cierres consecutivos es filtro alternativo en días, no condición obligatoria para todos los marcos ni una regla automáticamente trasladable a 5min. Pp. 181–182, 256: combinar contexto de escalas con el marco operativo. La técnica no es una regresión lineal ni una predicción garantizada de precio.
+
+| Criterio | Implementación de Broker / resultado | Evaluación y corrección candidata |
+| --- | --- | --- |
+| Picos/valles en ascenso o descenso | `sentido` compara estrictamente los últimos `cantidad`; en el mismo sentido etiqueta ALCISTA/BAJISTA. | Conforme en principio sobre los pivotes elegidos; revisar la fuente de pivotes. |
+| Fuente de máximos/mínimos | `pivotes(cierres, ventana)` usa solo c. Las figuras del capítulo 4 describen extremos de oscilación del precio. Los máximos/minimos de barra pueden diferir radicalmente del cierre. | Parcial alto impacto. Definir modo OHLC (H para picos, L para valles) como referencia candidata; cierre como modo explícito/contestable, no como OHLC equivalente. Cierre sigue siendo relevante para validar ruptura (p. 71). Revisar empates, picos simultáneos en barra exterior y pivotes alternados, sin inventar orden intrabar. |
+| Lateralidad | `tendencia = LATERAL` para TODO par de sentidos distinto de SUBEN/SUBEN o BAJAN/BAJAN. | No conforme: compresión (máximos bajan, mínimos suben), expansión, transición, mezcla, igualdad parcial son distintas a un rango horizontal. Proponer horizontalidad/rango verificable y estado MIXTA/INDETERMINADA o transición; los estados y tolerancia concretos se acuerdan, no se atribuyen a Murphy. |
+| Confirmación de pivote y mirada futura | `ventana` cierres pasados y posteriores comparados, todos disponibles al corte. Empate selecciona primero localmente (estricto por izquierda, no estricto por derecha). | Conforme respecto de uso al corte en serie ordenada y barras finalizadas. Adaptación de latencia: fecha extremo distinta de fecha confirmación. Entregar ambos momentos; no inferir que un pivote era conocido antes. Validar desorden, duplicados, huecos, barras parciales y empates. |
+| Directriz | `linea` une primero y último de los puntos seleccionados y extrapola por índice de barra (redondeo centavos); calcula toques dentro de `rota`. | Parcial: criterio de 2 puntos y chequeo de 3 toques contemplado; el resultado no distingue directriz tentativa de confirmada ni devuelve contactos/reacciones, anclajes definitivos ni margen de validación. Contar rebote posterior, validar que no haya penetraciones indebidas entre anclas, registrar directriz original y nueva candidata sin reajuste retroactivo; no usar banda oblicua de puntos mixtos como rango confirmado. Auditar valor redondeado vs cálculo sin redondeo en límite de ruptura. |
+| Ruptura | `rota` usa último cierre frente a último pivote y, con 3 toques, frente a directriz, aplica tolerancia compartida de soporte/resistencia (o 0 si ausente); solo si estructura no lateral. | Parcial: identifica advertencia antes de confirmar otro pivote, pero colapsa alerta/ruptura confirmada, no expone detalle ni contempla filtros temporales elegibles. Separar penetración, cierre fuera y confirmación; validar tolerancia numérica/finita/no negativa/rango; separar tolerancia de agrupación de niveles y filtro de ruptura. No imponer 3 %/1 % universales; configurar por estrategia/marco con fuente. |
+| Agregación | `agrupar` selecciona última barra diaria de semana ISO/mes; `serie` descarta día del corte, sin comprobar fin de semana/mes. | No conforme para OHLC y marcos cerrados. Agregar O primero, H max, L min, C último, V suma solo si válida/comparable; usar calendario bursátil, huecos y marca de vela cerrada o parcial explícita. |
+| Cobertura de pivotes | Reporta mínimo teórico `2*ventana+1+2*(cantidad-1)`, después verifica cantidad real de picos/valles. Sin suficientes omite. | Buen manejo de ausencia, pero cota de barras no asegura pivotes y ventana larga en marcos mayores produce alta latencia. Reportar cobertura efectiva y causa; una serie monotónica sin pivotes suficientes no es lateral. |
+
+**Parámetros reales de Broker, procedencia:** [decisiones](../decisiones.md), decisión 114 y 113, y [settings.py](../../backend/settings.py) declaran `tecnica.tendencia.ventana=5` (1–50) y `cantidad=2` (2–5), aprobados por titular; no hay período universal de pivotes dictado por Murphy. [El JSON](murphy.json) declara cuatro marcos 1M, 1W, 1D y 5min con parámetros vacíos. [ejecutor.py](../../backend/nivel1/ejecutor.py) combina parámetros generales, propios, compartidos y ajustes del titular (estos prevalecen). Sin config, tendencia retorna PARAMETRO_AUSENTE, lo prueba la suite; no afirmar que falten en ejecución normal, donde hay parámetros de configuración persistidos/defaults. Tolerancia compartida se lee de settings de soportes/resistencias (default 1 %, decisión 115/113); no es una regla universal de Murphy. Migración futura debe respetar preferencias existentes, versionar procedencia y no atribuirlas al autor.
+
+Con ventana simétrica 5, confirmar un extremo requiere 5 barras posteriores (25 minutos en 5min, 5 sesiones en 1D, 5 semanas o 5 meses en marcos superiores); esto no es un error de mirada futura, pero sí una latencia explícita que debe contrastarse según horizonte. El mínimo reportado para 5/2 es 13 barras y puede necesitar más pivotes. Actualmente `RUEDAS=249` en mercado.py y un año simulado aportan ~52 semanas y ~12–13 meses; marco mensual frecuentemente no alcanza. No extrapolar mensual si no hay datos. Propuesta: parametrización por marco y propósito, no fijar números nuevos sin validar fuente y pruebas.
+
+**Contrato candidato N1:** entrada instrumento/moneda, marco, corte, fuente/versión, calendario, OHLC comparable, barras ordenadas y completas o parciales marcadas, faltantes, ventana y cantidad por marco, política empates, escala de precio, filtros elegidos y sus parámetros. Salida: estructura y sentidos de picos/valles, rango o mezcla con evidencia, pivotes con hora de extremo y de confirmación, anclajes/toques y estado de directriz, valor al corte, penetración y confirmación de ruptura diferenciadas, cobertura/calidad. Mantener el contrato VALIDO/OMITIDO/FALLIDO; un estado estructural indeterminado no equivale a error de cálculo. Contexto y elección de filtro de estrategia en N2; decisión en N3.
+
+### M-T02 · DMI/ADX (Wilder) — cálculo faltante, uso verificado
+
+**AUTOR:** Murphy capítulo 15 pp. 384–387, 390: filtro de fuerza y régimen (ADX), sentido y filtro direccional (+DI/-DI); referencia a ascenso atravesando 20 y caída desde >40 como indicios de cambio de fase. Ejemplo 14 semanas en p. 386. El período de 14 es un candidato convencional de Wilder, no período universal impuesto por Murphy. No reemplazar esta referencia con umbral 25 de otros sistemas. No hay precio objetivo propio del ADX.
+
+**Cálculo técnico de Wilder contrastado por fuente complementaria:** [ChartSchool, Average Directional Index](https://chartschool.stockcharts.com/table-of-contents/technical-indicators-and-overlays/technical-indicators/average-directional-index-adx) y [código de referencia TA-Lib ADX](https://github.com/TA-Lib/ta-lib/blob/main/ta_codegen/input/adx/adx.c). No confundir las fórmulas de Wilder con recomendación operativa de Murphy. Para barras cronológicas H (máximo), L (mínimo), C (cierre), y período n entero ≥2 (candidato):
+
+```text
+u = H[t] - H[t-1]
+d = L[t-1] - L[t]
+DM+ = u si u > 0 y u > d; en otro caso 0
+DM- = d si d > 0 y d > u; en otro caso 0
+TR = max(H[t]-L[t], |H[t]-C[t-1]|, |L[t]-C[t-1]|)
+
+S_n(X) = suma primeras n transiciones válidas
+S_t(X) = S_(t-1)(X) - S_(t-1)(X)/n + X[t]
+DI+ = 100*S(DM+)/S(TR)
+DI- = 100*S(DM-)/S(TR)
+DX = 100*|DI+ - DI-|/(DI+ + DI-)
+ADX inicial = media de primeros n DX válidos consecutivos
+ADX posterior = ((n-1)*ADX anterior + DX actual)/n
+```
+
+TR y movimientos requieren H/L actuales/previos y cierre previo; apertura y volumen no son términos de esta fórmula, pero deben preservarse para las demás técnicas. El empate de movimientos da cero ambos. Las líneas DI y ADX son adimensionales entre 0–100. Ejemplo de semilla explícita por suma de n transiciones desde la segunda barra, sin redondeos intermedios: DI inicial después de n+1 barras, ADX inicial después de 2n barras (n=14: 15 y 28 respectivamente; primer ADX índice 27 comenzando en 0). Hay convenciones de inicialización diferentes entre bibliotecas; seleccionar y versionar una, y contrastar contra referencia independiente sin exigir coincidencia exacta a una semilla distinta. ChartSchool advierte que el suavizado puede necesitar del orden de 150 períodos para estabilizar con n=14; **objetivo orientativo de calentamiento, no mínimo matemático ni regla de Murphy**. Medir sensibilidad al historial/semilla, no presentar primer resultado como plenamente estabilizado.
+
+| Marco (período 14, solo ejemplo a evaluar) | 28 barras para primer ADX con semilla anterior | ~150 barras, referencia orientativa de estabilidad |
+| --- | --- | --- |
+| 5min | 140 min desde inicio de primeras barras completas si no se aporta histórico anterior | 750 min de negociación; más de una sesión BCBA |
+| 1D | 28 sesiones | 150 sesiones |
+| 1W | 28 semanas | 150 semanas (casi 3 años) |
+| 1M | 28 meses | 150 meses (12,5 años) |
+
+Un año de histórico no permite calcular este ADX mensual; no exigir todos los marcos por defecto. Para intradía, decidir continuidad entre sesiones y tratamiento del salto overnight; historial intradía previo comprobado permite calentar antes, sin mezclar 1D con 5min. Mantener sesión, zona, ajuste y cobertura. Definir también ventana histórica de ADX para detectar sentido/cruces y estado de movimiento; el valor tiene retardo y no mide dirección de precio.
+
+**Casos límite (adaptaciones propuestas, pendientes de autorización/prueba):** empate DM cero; barras internas; outside bars con movimiento dominante; TR incluye saltos por cierre previo; TR suavizado cero o suma DI cero deben reportarse explícitamente como falta de movimiento o denominador cero, no dividir ni ocultar incidencia; distinguir precios planos válidos de ausencia. Acordar si se devuelve cero definido con bandera SIN_MOVIMIENTO o se omite (contrastar con referencias); jamás fabricar valores para huecos. Pedir historial válido, no unir silenciosamente períodos faltantes; normalizar coherentemente precios H/L/C y O en splits, sin usar datos posteriores al corte. Aceptar salidas tras calentamiento solo con calidad/criterio de estabilidad declarado. No definir pesos de ADX ni convertir un descenso automáticamente en lateral.
+
+**Situación Broker:** no está en registro ni JSON. Solicitud `adx` de prueba devuelve TECNICA_NO_REGISTRADA; por ello **FALTANTE**, no es una fórmula incorrecta implementada. Un módulo N1 reutilizable candidato `dmi_adx` calcula TR, DM, DI y ADX juntos por instrumento/marco/período; puede aprovechar cálculo de TR/ATR compartido si se valida contrato. Devuelve último valor y antecedentes a corte (valores DI/ADX, cobertura, calentamiento, parámetros y calidad, cruces/evidencia objetiva). N2 aplica interpretación y selección, nunca N1 genera una orden.
+
+### M-D01 · Confirmación de disponibilidad de datos y pérdida en la cadena Broker
+
+Consulta de **solo lectura** a herramientas de mercado IOL, 22/12/2026 ART, ejemplo público GGAL BCBA (no cuenta/tenencias/órdenes):
+- Histórico diario 15–18/12/2026: cuatro barras devolvieron date/time/open/high/low/close/volume. Confirma capacidad de obtener H/L diarios por dicha conexión; no garantiza todas las especies, períodos, ajustes ni el endpoint de la aplicación.
+- Intradiario 22/12/2026: 1.396 registros con time/price/volume, que ocupan 90 intervalos de 5 minutos; son registros de precios, no respuesta OHLC ni garantía de todas las transacciones, cobertura o volumen comparable. Se pueden agregar OHLC de los precios observados, no afirmar que sean extremos reales de todo el mercado sin verificar método/cobertura. Verificar disponibilidad, retención, paginación, límites y semántica por proveedor. No usar ticks de hoy para rellenar históricos inexistentes.
+
+**Pérdida constatada:** [cliente.py](../../backend/iol/cliente.py) historia() llama `/broker/market-data/{simbolo}/bars`; [mercado.py](../../backend/iol/mercado.py) cierres()/guardar_historia() extrae y persiste cierre/volumen; [store.py](../../backend/store.py) tabla broker_market_daily solo contiene close/volume (más identificación/fecha/consulta). `recorrido()` usa cotizaciones muestreadas y cambios de extremos diarios para reconstruir extremos observados; [simulation_inputs.py](../../backend/simulation_inputs.py) no los propaga a N1. Validar disponibilidad efectiva del endpoint propio de Broker y, para intradía, si tiene acceso a la misma serie de registros que el conector (no se accedió a credenciales ni se llamó al servicio de la app). No confundir extremo acumulado de la rueda con H/L de la barra. No atribuir completos a datos reconstruidos a partir de muestras/partes; simulado debe producir barras internamente consistentes y conservar procedencia simulada por separado.
+
+**Contrato de datos candidato previo a los indicadores:** recuperar/persistir OHLCV diario, reconstruir OHLC intradiario desde datos de cobertura verificada o barras del proveedor, normalizar O/H/L/C con mismo factor y preservar originales/versiones; identificar operaciones corporativas, moneda, instrumento, sesión, timestamp/cierre de barra, tipo de cobertura, huecos y retrasos; mantener compatibilidad con técnicas previas. Agregar semanal/mensual verdadero. Asegurar real/simulado/replay y disponibilidad por marco; elegir históricos más largos para marcos mayores mediante evaluación de proveedor/costo, no inventar barras ni históricos. Validar calendario y hora del corte (no usar operaciones del futuro). Conservar procedencia y actualizaciones. Los detalles de esquema/migración y volumen se acuerdan antes de programar.
+
+### M-P01 · Evidencias ejecutadas sin modificar la aplicación
+
+Copia temporal de los archivos exactos de la rama en entorno aislado. Se ejecutaron directamente siete funciones existentes de [tests/test_nivel1.py](../../tests/test_nivel1.py) (pytest no instalado; mismas aserciones, sin fixtures para estas funciones). **7/7 pasaron**: estrategia declara técnicas y ausencia de parámetros sin config; tendencia alcista/bajista/lateral; confirmación sin barras futuras; agregación semanal/omisión; parámetros compartidos de soporte; pérdida del último mínimo; ruptura por directriz con tres toques. No equivale a suite completa ni prueba de producción.
+
+| Prueba adicional ficticia | Resultado observado | Interpretación |
+| --- | --- | --- |
+| OHLC: c=[100,110,102,115,105,120,109,121,110], h=[105,150,110,146,112,143,115,140,115], l=[95,103,91,108,97,113,99,116,101]; ventana=1, cantidad=2 | VALIDO, ALCISTA por máximos cierre 120→121 y mínimos cierre 105→109; extremos H 143→140, L 97→99 | Cierre y estructura por extremos pueden discrepar; evidentemente no hay máximos y mínimos OHLC ambos ascendentes. No clasificar esa estructura como alcista confirmada por H/L. |
+| c=[100,120,105,115,108,112,109], ventana=1, cantidad=2 | VALIDO, LATERAL con máximos BAJAN y mínimos SUBEN | Compresión/estructura mixta confundida con lateralidad. |
+| Agregar fechas 07,11,14,15,16/12/2026 al marco 1W, 1M | Semana 14–16 y mes al 16 incluidos aun sin cierre de período; se conserva solo último c | Confirmada falta de distinción cerrado/parcial; no OHLC. |
+| Solicitud sin config ni parámetros | PARAMETRO_AUSENTE | No atribuir ausencia a entorno productivo si carga ajustes; evidencia de contrato. |
+| Solicitud técnica ADX, período 14 | TECNICA_NO_REGISTRADA | Faltante reproducido. |
+
+**Criterios de aceptación para futura construcción (no ejecutados):**
+- Datos fixtures OHLC base verificables, H≥max(O,C), L≤min(O,C), precios positivos cuando aplica, orden y unicidad, timezone/calendario, barra parcial/hueco y sin look-ahead; validación comparativa de cotizaciones e histórico. No salvar ausencia inventando extremos. Retrocompatibilidad y migración no destructiva; modos real/sim/replay.
+- Tendencia: alcista/bajista/lateral horizontal vs compresión/expansión/mixta, empate, barra exterior con dos candidatos, sin pivotes, latencia/cobertura, pivote conocido al corte, agregación OHLC de semana/mes completa/parcial, 2 puntos tentativos vs 3 contactos con rebote, falsos quiebres intrabar/cierre y filtros de precio/tiempo separados, revalidación versionada y zona de invalidación. Validar regresión de soportes/resistencias y patrones que usan pivotes/ventana.
+- DMI/ADX: referencia Wilder con n pequeño y 14, serie ascendente y reflejada descendente (misma fuerza, DI invertidos), rango, inside/outside y empate, gap, TR=0 y suma DI=0, falta de H/L, mínimo exacto y calentamiento prolongado, consistencia frente a escalado y split comparable; contraste numérico con cálculo independiente y semilla acordada. Ejemplo analítico ficticio: si TR constante=2, movimientos +1/-0 durante todas las transiciones, DI+=50, DI-=0 y DX/ADX=100 desde sus primeras salidas válidas; reflejo invierte DI, ADX igual. No se implementó ni se comparó código de ADX aún.
+- N2: independencia de régimen, dirección y fase; descenso desde 40 no obliga a rango; cruce ascendente 20 es evidencia, no certeza; confirmación de contexto semanal/diario y datos incompletos. En presencia de estructura mixta no tomar ADX como dirección. Paridad mecánico/IA con mismo grafo, entradas y versiones. N3 conserva reglas comunes.
+
+### M-PLAN · Etapas de una implementación futura en issue #96
+
+Orden sugerido, cada etapa dependiente de revisión, sin habilitación actual:
+
+1. Cerrar inventario/fichas de Murphy relevantes, resolver decisiones de alcance por autor, parámetros y reglas de fidelidad; aprobar brechas/prioridades. Definir métricas y criterio de 90 %, no prometer rendimiento.
+2. Datos OHLCV: comprobar proveedores (diarios/intradía, cobertura) y diseñar contrato, persistencia, normalización, agregación temporal y compatibilidad real/simulado/replay; pruebas y plan de migración. Bloquea correcciones dependientes de H/L.
+3. Ajustar tendencia estructural y sus pivotes/directrices/rupturas; versionar parámetros por marco y preservar ajustes aprobados; revisar dependientes (soportes, patrones, gráficos). Pruebas por criterios M-T01/M-P01.
+4. Incorporar DMI/ADX común N1; parámetros/semilla, calidad, cobertura, cálculo y resultados contrastados; pruebas M-T02/M-P01. No incluir condición de compra/venta en módulo.
+5. Completar necesidades N1 de las otras fichas; no adelantarse a autor no auditado. Diseñar extensión validable del JSON y grafo de Murphy con relaciones y referencias; validar grafo/condiciones, versión, migración compatible y manejo de información incompleta.
+6. Implementar evaluación compartida N2 (mecánico e IA), selección y combinación por instrumento/corte/marco, evidencia y casos indeterminados trazables; integrar contexto de noticias por #94/#95 como entrada diferente. Confirmar salidas compatibles y no duplicar lógica N3.
+7. Construir pruebas unitarias, integración y reproducción histórica/simulaciones sin operación real, comparar motores y baseline con mismo insumo; regresiones demás autores/capas; medir latencia y fidelidad documental con planilla consolidada. Definir criterios de calibración aparte.
+8. Presentar evidencia, brechas remanentes y plan de activación/reversión al titular; aprobar explícitamente rama/PR y versión antes de integrar/habilitar. No cambiar pruebas actuales del usuario ni iniciar desarrollo hasta pedido expreso.
+
+**Siguiente auditoría en partes pequeñas:** soportes/resistencias y rupturas/canales, reutilizando las brechas de pivotes y OHLC; después revisar patrones y volumen. El orden es propuesta de trabajo, no autorización de desarrollo.
+
 ## Plan incremental y registro de pendientes
 
 | Etapa | Resultado | Estado |
 | --- | --- | --- |
 | 1 | Inventario bibliográfico preliminar | Registrado; profundizar al auditar |
 | 2 | Clasificación funcional: DMI/ADX, multitemporal y fase del movimiento comprobados | En curso; primera entrega documentada |
-| 3 | Cotejo de técnicas y datos faltantes contra catálogo, parámetros y proveedores | Pendiente |
-| 4 | Auditoría individual de fórmula, datos, parámetros, pruebas y casos límite | Pendiente |
+| 3 | Cotejo de técnicas y datos faltantes contra catálogo, parámetros y proveedores | Parcial: consulta IOL y cadena OHLC comprobadas para tendencia/DMI/ADX |
+| 4 | Auditoría individual de fórmula, datos, parámetros, pruebas y casos límite | En curso: M-T01/M-T02, pruebas locales y casos límite |
 | 5 | Especificar grafo y reglas de N2/N3 con referencias y criterios de aceptación | Pendiente |
 | 6 | Planilla de evaluación y medición de fidelidad con metodología acordada | Pendiente |
 
 La documentación se irá actualizando en este archivo antes de programar. No hay modificaciones de código, JSON ejecutable, configuración, contratos vigentes ni operación real por este registro. Las nuevas propuestas requieren revisión del titular.
 
 ## Historial documental
+
+- 0.3.0 · 22/12/2026: fichas de tendencia y DMI/ADX, fórmula de Wilder con fuente complementaria, parámetros y calentamiento, verificación IOL de solo lectura, siete pruebas existentes de tendencia ejercitadas y cinco casos de contraste; etapas futuras #96. No se modifica código ni se certifica fidelidad global.
 
 - 0.2.0 · 22/12/2026: revisión de pasajes primarios ADX/DMI, filtros multitemporales, fase y osciladores; contraste inicial con catálogo y contrato de datos, cinco brechas estáticas y pruebas candidatas. Sin ejecución ni porcentaje de fidelidad.
 
