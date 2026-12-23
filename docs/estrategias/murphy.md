@@ -1,6 +1,6 @@
 # Murphy — auditoría bibliográfica y bases para evolución de la estrategia
 
-**Versión documental:** 0.5.0 · **Fecha:** 23/12/2026 (ART) · **Estado:** auditoría abierta; especificación candidata, no implementada.  
+**Versión documental:** 0.6.0 · **Fecha:** 23/12/2026 (ART) · **Estado:** auditoría abierta; especificación candidata, no implementada.  
 **Estrategia de referencia:** [murphy.json](murphy.json), identificación 0.2.0, schema 0.1.0, borrador deshabilitado. La versión de este documento no cambia la versión del JSON.  
 **Tareas relacionadas:** [#96 · Grafo técnico](https://github.com/robertosl77/broker/issues/96), [#94 · Contexto de mercado/sector/instrumento](https://github.com/robertosl77/broker/issues/94), [#95 · Consumo del grafo de noticias por motor mecánico](https://github.com/robertosl77/broker/issues/95). I-022, I-037, I-039 e I-040.
 
@@ -290,6 +290,37 @@ Copia temporal de los archivos exactos de la rama en entorno aislado. Se ejecuta
 
 **Precisión sobre la regla de «dos cierres».** La nota anterior de #96 la llama adaptación. Para la ruptura del cuello tiene respaldo expreso (pp. 71–72 y 107, en días). Aplicarla en sentido inverso, para declarar fallido el patrón, sí es ADAPTACIÓN, coherente con el mismo criterio. En barras de 5 minutos no tiene respaldo: son 10 minutos.
 
+### M-T04-R · Corrección de los patrones (decisión 163) — para validar
+
+**Estado: programada el 23/12/2026 en la rama `claude/project-thread-0q08l6`, sin integrar a `version-1`.** La tabla anterior describe el código previo (`patrones_precio` versión 1).
+
+| Ficha | Qué se hizo | Origen | Dónde validarlo |
+| --- | --- | --- | --- |
+| M-T04b | `tendencia_previa` SI, NO o NO_MEDIBLE; con NO no hay objetivo | Regla: AUTOR, p. 101. Medirla con los dos últimos máximos y mínimos: ADAPTACIÓN | `_tendencia_previa` |
+| M-T04c | RUPTURA y CONFIRMADO separados; 1 % o, en días, dos cierres | AUTOR, pp. 71–72 y 107. En 5 minutos, solo 1 %: ADAPTACIÓN | `_seguir` |
+| M-T04d | SUSPENDIDO y FALLIDO | El patrón fallido: AUTOR, p. 113. Suspender y usar el mismo filtro al revés: ADAPTACIÓN | `_seguir` |
+| M-T04e | Un alcista cuya ruptura no superó el volumen promedio queda sin objetivo | AUTOR, pp. 103 y 111–112. Período y barras que cuentan: ADAPTACIÓN | `_volumen` |
+| M-T04f | Altura mínima: la tolerancia | ADAPTACIÓN | `buscar` |
+| M-T04g | Manda el apto vigente más reciente | Diseño de Broker | `elegir` |
+
+M-T04h (objetivo máximo) e M-T04i (otros patrones) siguen pendientes. M-T05d queda resuelto solo para patrones.
+
+**Antes y después**, mismas 24 curvas simuladas, cinco empresas y tres cortes (360 casos por marco):
+
+| Medición | Antes | Ahora |
+| --- | --- | --- |
+| Casos con un patrón diario que daba objetivo vigente | 24 | 0 |
+| Casos con un patrón de 5 minutos que daba objetivo vigente | 35 | 4 |
+| Proyecciones de compra que usan el objetivo de un patrón | 14 | 2 |
+| Proyecciones de venta que usan el objetivo de un patrón | 6 | 1 |
+| Proyecciones del motor mecánico con otro precio | – | 7 de compra y 5 de venta, de 360 cada una |
+
+En la jornada auditada con EDN (curva 623), el hombro-cabeza-hombro que arrastró a Ollama express ahora figura FALLIDO. En la curva 9965, el doble piso en formación ya no entrega objetivo.
+
+**Límites.** La historia diaria simulada sube y baja al azar hasta 4 % por día, así que casi todos los cuellos se recuperan: el cero en días no anticipa lo que pasará con precios reales. En 5 minutos, exigir 1 % deja poco recorrido cuando el patrón es apenas más alto que eso. Esto mide que se cumple la regla, no que mejore la ganancia. Falta repetir las auditorías con la versión nueva.
+
+**Para validar (ChatGPT o quien siga):** 1) contrastar cada fila con la página citada; 2) correr `pytest tests/test_patrones.py`, que tiene un caso por estado; 3) opinar sobre las filas ADAPTACIÓN, sobre todo el 1 % en 5 minutos y descartar en lugar de avisar cuando falta volumen; 4) anotar el resultado acá y en #96.
+
 ### M-T05 · Volumen
 
 **AUTOR.** El volumen es secundario y confirma (p. 158). Debe crecer en el sentido de la **tendencia**: en una suba, mayor cuando el precio sube y menor en los retrocesos (p. 162). Un máximo nuevo con volumen decreciente es divergencia, y más aún si el volumen crece en las bajas (p. 163). La salida de un patrón debe venir con más volumen (p. 164). OBV, o una variante, permite seguirlo: importa su dirección, no su valor (pp. 165–167). El interés abierto es de futuros y no aplica acá.
@@ -411,8 +442,8 @@ Los cálculos básicos están bien: RSI, MACD, medias y la proyección de los pa
 
 | Prioridad | Qué | Por qué primero | Necesita |
 | --- | --- | --- | --- |
-| 1 | Ciclo de vida del patrón: ruptura decisiva, fallido, altura mínima y no tapar al confirmado (M-T04c, d, f, g) | Produce objetivos y direcciones falsas en todos los motores; ya desvió a Ollama express | Decidir el filtro |
-| 2 | Tendencia previa y volumen en la ruptura (M-T04b, e) | El autor los pide para confiar en el patrón | Decidir si descarta o avisa |
+| 1 (hecha en rama, ver M-T04-R) | Ciclo de vida del patrón: ruptura decisiva, fallido, altura mínima y no tapar al confirmado (M-T04c, d, f, g) | Produce objetivos y direcciones falsas en todos los motores; ya desvió a Ollama express | Decidir el filtro |
+| 2 (hecha en rama, ver M-T04-R) | Tendencia previa y volumen en la ruptura (M-T04b, e) | El autor los pide para confiar en el patrón | Decidir si descarta o avisa |
 | 3 | Leer lo que ya se calcula: RSI y volumen diarios, cruce e histograma del MACD (M-T05f, M-T07b, M-T08b) | Cambio chico, sin datos nuevos; por la decisión 124 informa y no vota | Autorización |
 | 4 | Tendencia mixta tratada como lateral (M-T01) | Genera resistencias por debajo del precio (#96) | Definir estados |
 | 5 | MACD semanal, divergencia del MACD, retrocesos y OBV (M-T08c, d, M-T03i, M-T05e) | Reglas del autor posibles con los datos actuales | Fichas de detalle |
@@ -447,9 +478,11 @@ Orden sugerido, cada etapa dependiente de revisión, sin habilitación actual:
 | 5 | Especificar grafo y reglas de N2/N3 con referencias y criterios de aceptación | Pendiente |
 | 6 | Planilla de evaluación y medición de fidelidad con metodología acordada | Pendiente |
 
-La documentación se irá actualizando en este archivo antes de programar. No hay modificaciones de código, JSON ejecutable, configuración, contratos vigentes ni operación real por este registro. Las nuevas propuestas requieren revisión del titular.
+La documentación se irá actualizando en este archivo antes de programar. La única modificación de código es la de M-T04-R, en rama aparte y sin integrar; el JSON ejecutable y la operación real no cambian. Las nuevas propuestas requieren revisión del titular.
 
 ## Historial documental
+
+- 0.6.0 · 23/12/2026: corrección de los patrones programada en rama aparte con aprobación del titular (decisión 163, M-T04-R), con origen de cada regla, medición antes y después y pasos de validación.
 
 - 0.5.0 · 23/12/2026: fichas de medias móviles, RSI y MACD (M-T06 a M-T08), contraste con cálculo independiente y prioridad consolidada (M-RES). No se modifica código.
 

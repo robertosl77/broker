@@ -327,6 +327,8 @@ def create_app(db=None, verifier=verify):
             ma_periods = settings.get(c, "tecnica.medias_moviles.periodos")
             trend = {k: settings.get(c, f"tecnica.tendencia.{k}") for k in ("ventana", "cantidad")}
             levels = {k: settings.get(c, f"tecnica.soporte_resistencia.{k}") for k in ("tolerancia_pct", "toques")}
+            patterns = {k: settings.get(c, f"tecnica.{de}.{k}") for de, k in (
+                ("patrones_precio", "ruptura_pct"), ("patrones_precio", "cierres"), ("confirmacion_volumen", "dias"), ("confirmacion_volumen", "barras"))}
             chart_hidden = settings.get(c, "grafico.ocultos", account_id)
             if run:
                 stamps = c.scalars(
@@ -376,6 +378,7 @@ def create_app(db=None, verifier=verify):
             maPeriods=ma_periods,
             trend=trend,
             levels=levels,
+            patterns=patterns,
             chartHidden=chart_hidden,
             online=bool(
                 current["heartbeat"] and time.time() - current["heartbeat"] < 50
