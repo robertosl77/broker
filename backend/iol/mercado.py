@@ -15,6 +15,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
+from .. import listas
 from ..intermediario import simulado
 from ..scenario import indicators
 from ..simulation_inputs import APERTURA, BARRAS_POR_RUEDA, CIERRE, indice_barra
@@ -181,30 +182,32 @@ def historia_en_pesos(diarias, operado, precio, stamp):
     return operado > 0 and median(previos) * parte / operado > sqrt(precio / 100)
 
 
-def seguidas(c):
-    """[(símbolo, nombre, tipo)] de las empresas en seguimiento (decisión 142), en el orden en que se agregaron."""
+def seguidas(c, account=None):
+    """[(símbolo, nombre, tipo)] de las empresas que sigue esa cuenta (decisiones 142 y 168), en el orden en que se agregaron."""
+    return [(r["symbol"], r["name"], r["kind"]) for r in listas.leer(c, account, "real")]
+
+
+def _archivadas_abiertas(c, account, run_id):
+    """Las que esa cuenta ya no sigue y su rueda tiene con una propuesta abierta (decisión 159)."""
+    abiertas = simulado.en_curso(c, [run_id]) - {s for s, *_ in seguidas(c, account)} if run_id else set()
     return [tuple(r) for r in c.execute(sa.select(watchlist.c.symbol, watchlist.c.name, watchlist.c.kind)
-                                        .where(watchlist.c.active).order_by(watchlist.c.added_at, watchlist.c.position))]
+                                        .where(watchlist.c.symbol.in_(abiertas)).order_by(watchlist.c.symbol))] if abiertas else []
 
 
-def _archivadas_abiertas(c, ruedas):
-    """Las archivadas que alguna de esas ruedas tiene con una propuesta abierta (decisión 159)."""
-    abiertas = simulado.en_curso(c, ruedas)
-    return [tuple(r) for r in c.execute(sa.select(watchlist.c.symbol, watchlist.c.name, watchlist.c.kind)
-                                        .where(~watchlist.c.active, watchlist.c.symbol.in_(abiertas)).order_by(watchlist.c.symbol))] if abiertas else []
+def con_precio(c, account=None):
+    """Los símbolos que se consultan en IOL: los que sigue cada cuenta conectada y los archivados que todavía tiene que cerrar. Cada
+    símbolo una sola vez, aunque lo sigan varias. Con `account`, solo los suyos."""
+    conectadas = c.execute(sa.select(iol_accounts.c.account_id, iol_accounts.c.run_id).where(iol_accounts.c.secret != "").order_by(iol_accounts.c.account_id)).all()
+    if account is not None:
+        conectadas = [f for f in conectadas if f.account_id == account] or [(account, None)]
+    return list(dict.fromkeys(s for a, run_id in conectadas for s, *_ in [*seguidas(c, a), *_archivadas_abiertas(c, a, run_id)]))
 
 
-def con_precio(c):
-    """Los símbolos que se consultan en IOL: los que se siguen y los archivados que una cuenta conectada todavía tiene que cerrar."""
-    ruedas = sa.select(iol_accounts.c.run_id).where(iol_accounts.c.secret != "", iol_accounts.c.run_id.is_not(None))
-    return [s for s, *_ in [*seguidas(c), *_archivadas_abiertas(c, ruedas)]]
-
-
-def snapshot(c, stamp, run_id=None):
+def snapshot(c, stamp, account=None, run_id=None):
     """Mismo formato que `scenario.snapshot`, con precios de IOL. Solo las empresas con precio e historia. Con `run_id`, también las
     archivadas que esa rueda tiene que cerrar, marcadas para que no se compren (decisión 159)."""
-    assets, archivadas = [], _archivadas_abiertas(c, [run_id]) if run_id else []
-    for simbolo, nombre, tipo in [*seguidas(c), *archivadas]:
+    assets, archivadas = [], _archivadas_abiertas(c, account, run_id)
+    for simbolo, nombre, tipo in [*seguidas(c, account), *archivadas]:
         precios, volumen, acumulados, faltan, al_dia = barras(c, simbolo, stamp)
         diarias = c.execute(sa.select(market_daily).where(market_daily.c.symbol == simbolo, market_daily.c.day < stamp[:10])
                             .order_by(market_daily.c.day.desc()).limit(RUEDAS)).mappings().all()[::-1]

@@ -9,6 +9,7 @@ from test_broker import browser, identity, login
 from backend import (
     empresas_sim,
     expertos_sim,
+    listas,
     news,
     scenario,
     settings,
@@ -81,8 +82,8 @@ def test_agregar_y_archivar_no_toca_real_ni_cambia_las_otras_curvas(db):
     ahora = {a["symbol"]: a["prices"] for a in ultimo(db, run)["assets"]}
     assert list(ahora) == [*CINCO, "BMA"] and all(ahora[s][:len(p)] == p for s, p in antes.items())
     with db.connect() as c:
-        assert [x["symbol"] for x in empresas.publico(c, "a", True, {})["items"]] == CINCO
-        parte = empresas_sim.publico(c, True, {})
+        assert [x["symbol"] for x in empresas.publico(c, "a", {})["items"]] == CINCO
+        parte = empresas_sim.publico(c, "a", {})
     assert parte["items"][-1] == {"symbol": "BMA", "name": "Banco Macro", "kind": "Acción"}
     empresas_sim.archivar(db, "a", "BMA")
     avanzar(db, run, INICIO.replace(hour=11, minute=25))
@@ -100,7 +101,7 @@ def test_el_precio_de_partida_es_el_ultimo_cierre_guardado(db):
     empresas_sim.agregar(db, "a", "BMA")
     empresas_sim.agregar(db, "a", "ZZZ")
     with db.connect() as c:
-        filas = {s: (n, p) for s, n, _, p in empresas_sim.seguidas(c)}
+        filas = {s: (n, p) for s, n, _, p in empresas_sim.seguidas(c, "a")}
     assert filas["BMA"][1] == 1_234_500
     assert filas["ZZZ"][0] == "ZZZ" and 100_000 <= filas["ZZZ"][1] <= 5_000_000
 
@@ -132,14 +133,12 @@ def test_cada_estrategia_recorre_la_misma_simulacion(db):
         igual = comparadas.leer(c, en_uso, "2026-12-21", run["id"])
         otras = {i: comparadas.leer(c, i, "2026-12-21", run["id"]) for i in elegibles()}
         assert expertos_sim.comparacion(c, run["id"], "2026-12-21")["ruedas"] == [0]
-        # Real queda como estaba: sin nada de la simulación
-        assert not c.scalar(sa.select(sa.func.count()).select_from(store.strategy_cuts))
-        assert comparadas.leer(c, en_uso, "2026-12-21")["stamp"] is None
+        assert set(c.scalars(sa.select(sim_strategy_cuts.c.run_id))) == {run["id"]}  # Real queda como estaba
     assert n == len(cortes) * len(elegibles()) and all(o["stamp"] == max(cortes) for o in otras.values())
     # la que opera, recorrida aparte, decide lo mismo que la simulación
     assert [(d["symbol"], d["intencion"], d["accion"]) for d in igual["decisions"]] == [(d["symbol"], d["intencion"], d["accion"]) for d in vivo["dayDecisions"]]
     with db.connect() as c:  # decisión 158: cada botón muestra lo de la empresa elegida; sumadas dan el total
-        filas = comparadas.resumen(c, run, "2026-12-21", en_uso, run["id"])
+        filas = comparadas.resumen(c, run, "2026-12-21", en_uso)
     assert len(filas) == len(elegibles()) and all(set(f["companies"]) == {a["symbol"] for a in vivo["assets"]} for f in filas)
     assert all(sum(x["result"] for x in f["companies"].values()) == f["result"] for f in filas)
     assert igual["projections"] and {p["autor"] for p in otras["murphy"]["projections"]} == {"murphy"}
@@ -187,8 +186,6 @@ def test_las_consultas_con_la_simulacion(api, db, monkeypatch):
     assert api.get("/api/iol/strategies", params={"runId": "otra"}).status_code == 404
     # sin `runId` es Real, que acá no tiene jornada
     assert api.get("/api/iol/strategies").json() == [] and api.get("/api/iol/review").json()["live"] is None
-    assert api.post("/api/companies/add?mode=simulation", json={"symbol": "BMA"}).status_code == 403
-    monkeypatch.setattr(news, "is_admin", lambda *_: True)
     assert api.post("/api/companies/add?mode=simulation", json={"symbol": "BMA"}).json()["items"][-1]["symbol"] == "BMA"
     assert [x["symbol"] for x in api.get("/api/companies").json()["items"]] == CINCO
 
@@ -223,7 +220,11 @@ def test_archivar_mira_la_simulacion_que_se_ve_y_no_la_de_otra_cuenta(db):
         propia = simulation.start(c, "a", INICIO.time(), INICIO, speed=600, curve=7, paused=True)
     for s in ("GGAL", "PAMP", "YPFD", "AAPL"):  # con «Nueva simulación» queda libre, también en pausa
         empresas_sim.archivar(db, "a", s)
-    # la otra cuenta sigue viendo el precio de lo que tiene comprado, y no lo vuelve a comprar
+    with db.begin() as c:
+        assert [s for s, *_ in empresas_sim.seguidas(c, "b")] == CINCO  # decisión 168: la lista de la otra no cambia
+        # comprada en una lista donde ya estaba archivada: sigue con precio para cerrarla, y no se vuelve a comprar
+        for s in ("GGAL", "PAMP", "YPFD", "AAPL"):
+            listas.anotar(c, "b", "simulation", s, False)
     avanzar(db, otra, INICIO.replace(hour=12, minute=5))
     vista = ultimo(db, otra)
     assert [(a["symbol"], bool(a.get("archived")), len(a["lots"])) for a in vista["assets"]] == [("EDN", False, len(vista["assets"][0]["lots"])), ("GGAL", True, 1)]
@@ -231,4 +232,4 @@ def test_archivar_mira_la_simulacion_que_se_ve_y_no_la_de_otra_cuenta(db):
     # al cerrarla, sale del corte
     with db.begin() as c:
         c.execute(sim_lots.update().where(sim_lots.c.symbol == "GGAL").values(state="CERRADO", qty_remaining=0, cost_remaining=0))
-        assert empresas_sim.del_corte(c, otra["id"]) == (empresas_sim.seguidas(c), set())
+        assert empresas_sim.del_corte(c, otra["id"]) == (empresas_sim.seguidas(c, "b"), set())

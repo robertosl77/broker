@@ -114,14 +114,14 @@ def simular(dia, estrategia_id="murphy", cada=10, curva=0):
     for clave in ("nivel2.interprete", "nivel3.proponente"):
         settings.save(db, CUENTA, clave, "mecanico", lambda *_: True)
     plazos = {s["id"]: [p["id"] for p in s["plazos"] if p["disponible"]] for s in strategies.available()}.get(estrategia_id)
-    strategies.activate(db, CUENTA, estrategia_id, lambda *_: True, (plazos or ["INTRADIA"])[0])  # solo en esta base en memoria
+    strategies.activate(db, CUENTA, estrategia_id, (plazos or ["INTRADIA"])[0])  # solo en esta base en memoria
     with db.begin() as c:
         inicio = datetime.combine(dia, time(APERTURA // 60, APERTURA % 60), simulation.ZONE)
         run = simulation.start(c, CUENTA, inicio.time(), inicio, day=dia, curve=curva)
         for m in range(APERTURA + 10, CIERRE + 1, cada):
             simulation.store_cut(c, run, datetime.combine(dia, time(m // 60, m % 60), simulation.ZONE))
         config = settings.values(c, CUENTA)
-        estrategia = strategies.active(c)
+        estrategia = strategies.active(c, CUENTA)
         vistas = dict(c.execute(sa.select(store.sim_cuts.c.stamp, store.sim_cuts.c.data)
                                 .where(store.sim_cuts.c.run_id == run["id"])).all())
         registros = {}

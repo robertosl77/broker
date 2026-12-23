@@ -26,7 +26,7 @@ from .news_queue import (
     sync_universe,
 )
 from .news_providers import PROVIDERS, NewsError, request_model
-from .simulation import ZONE, active_run, primer_dia, virtual_now
+from .simulation import ZONE, active_run, espera_de_ia, primer_dia, virtual_now
 from .store import (
     accounts,
     account_settings,
@@ -1031,7 +1031,8 @@ def agenda_clock(c, account, real_now):
     """Reloj de disparo; las ventanas consultadas siempre usan real_now."""
     run = active_run(c, account) if selected_mode(c, account) == "simulation" else None
     if run:
-        return "simulation", virtual_now(run, real_now)
+        ahora, espera = virtual_now(run, real_now), espera_de_ia(c, run)
+        return "simulation", min(ahora, espera) if espera else ahora  # decisión 162
     return "real", real_now.astimezone(ZONE)
 
 

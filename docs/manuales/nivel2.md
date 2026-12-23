@@ -40,7 +40,7 @@ Qué recibe el modelo: técnicas válidas del nivel 1, las últimas 36 barras de
 
 El mismo modelo local, con una consulta corta por empresa. En la PC del titular (granite4.2:8b) tardó 13 s por empresa contra 153 s de `ollama`, con menos error en el mínimo y el máximo; se midió con días simulados, falta con precios reales de IOL.
 
-1. En **Parámetros › Inteligencia artificial**, elegir «Ollama express» en **Intérprete del nivel 2** y en **Quién propone en el nivel 3**. La dirección, el modelo y el tiempo máximo son los mismos de Ollama.
+1. En **Parámetros › Motor de interpretación**, elegir «Ollama express» en **Intérprete del nivel 2** y en **Quién propone en el nivel 3**. La dirección, el modelo y el tiempo máximo son los mismos de Ollama.
 2. El modelo devuelve un solo recorrido hasta el cierre. Python toma de ahí el mínimo (compra) y el máximo (venta), por eso alcanza con una consulta. Los dos precios se ven siempre; si el modelo solo prevé subas, el mínimo es el precio del corte, y al revés.
 3. No lee noticias (leerlas tarda más que todo el resto del análisis). Para tenerlas en cuenta, usar Ollama o Gemini.
 4. Un punto fuera del horario de la rueda se descarta y queda anotado en la incertidumbre. Una respuesta sin motivo, con horas desordenadas o con precios de otra escala interrumpe el corte, como con los otros motores.
@@ -48,9 +48,20 @@ El mismo modelo local, con una consulta corta por empresa. En la PC del titular 
 
 Pruebas: `tests/test_ollama_express.py` (sin un Ollama real).
 
+## Comparar los motores (decisión 161)
+
+`scripts/comparar_motores.py` pone a mecánico, Ollama express, Ollama y un Ollama que razona ante los mismos casos: cada empresa en cuatro cortes de las últimas ruedas reales guardadas. No escribe en la base de Broker ni envía órdenes.
+
+1. Tener Ollama abierto. Broker puede seguir abierto solo si no usa Ollama como motor; si lo usa, la prueba avisa y no empieza.
+2. Desde la carpeta de Broker: `.venv\Scripts\python.exe -m scripts.comparar_motores`. Desde otra copia del código, agregar `--broker` con la carpeta de la instalación. Con `--simulado` usa días simulados: sirve para medir reglas, contradicciones y tiempo, no puntería. Si la rueda real se corrió en otra PC, tocar allí «Descargar jornada», copiar el archivo y agregar `--jornada` con su ubicación; ese archivo no lleva claves, saldos ni tenencias, y la base de esta PC no cambia.
+3. Los dos motores lentos corren hasta cumplir `--minutos` (90). Con Ctrl+C se corta sin perder lo hecho, y el mismo comando sigue.
+4. El resultado queda en `comparacion_motores.json`: solo precios del mercado y respuestas de los motores.
+
+Pruebas: `tests/test_comparar_motores.py`.
+
 ## Con Gemini (decisión 90)
-1. Verificar que el dueño tenga una conexión de Gemini activa en Parámetros › Sistema › Inteligencia artificial. Con varias claves, si una se queda sin cuota la misma consulta sigue con la siguiente (decisión 107); el corte se interrumpe solo si ninguna responde.
-2. En **Parámetros › Inteligencia artificial**, poner **Intérprete del nivel 2** = `gemini` (y, si se quiere, **Quién propone en el nivel 3** = `gemini`).
+1. Verificar que el dueño tenga una conexión de Gemini activa en Parámetros › Motor de interpretación. Con varias claves, si una se queda sin cuota la misma consulta sigue con la siguiente (decisión 107); el corte se interrumpe solo si ninguna responde.
+2. En **Parámetros › Motor de interpretación**, poner **Intérprete del nivel 2** = `gemini` (y, si se quiere, **Quién propone en el nivel 3** = `gemini`).
 3. Iniciar una rueda simulada. Las mismas instrucciones, esquema y validaciones que con Ollama; en la prueba del 20/12 cada consulta tardó unos 2,5 s (Ollama, unos 29 s en la PC).
 4. Si la cuota se agota (429), la clave es rechazada o no hay internet, el corte se interrumpe con una incidencia crítica. Para volver atrás, elegir `ollama` o `mecanico`.
 

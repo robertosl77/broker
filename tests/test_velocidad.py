@@ -59,3 +59,84 @@ def test_acelerada_analiza_todos_los_cortes_sin_omitir(db, monkeypatch):
     with db.begin() as c:
         cortes = c.scalars(sa.select(sim_cuts.c.stamp).order_by(sim_cuts.c.stamp)).all()
     assert [s[11:] for s in cortes] == ["11:00", "11:10", "11:20", "11:30", "11:40", "11:50", "12:00"]
+
+
+def _con_ia(db, monkeypatch, hora=time(10, 30), speed=900, one_day=True):
+    """Una rueda acelerada con Ollama express, sin un Ollama real."""
+    from backend import ollama_cliente, settings
+    from backend.nivel2 import express
+    from backend.store import state
+    express._HECHAS.clear()
+    store.initialize(db)
+    monkeypatch.setattr(settings, "values", lambda c, account_id=None, _v=settings.values: {
+        **_v(c, account_id), "nivel2.interprete": "ollama_express", "nivel3.proponente": "mecanico", "ollama.modelo": "m"})
+
+    def chat(config, sistema, usuario, esquema):
+        ultimo = usuario.split("último ")[1].split("\n")[0]
+        return (f"ESTADO: COMPLETO\nCONFIANZA: BAJA\nPRINCIPAL: NEUTRA 18:00 {ultimo}\nALTERNATIVO: -\nINVALIDA: abajo - | arriba -\n"
+                "USA: tendencia\nMOTIVO: Prueba."), {"modelo": "m", "segundos": 0, "tokens": {}}
+    monkeypatch.setattr(ollama_cliente, "chat", chat)
+    real = datetime(2026, 12, 18, 9, 0, tzinfo=ZONE)
+    with db.begin() as c:
+        c.execute(accounts.insert().values(id="acc1", google_sub="acc1", email="a@example.test"))
+        c.execute(state.insert().values(account_id="acc1", paused=False, revision=0))
+        simulation.start(c, "acc1", hora, real, day=real.date(), speed=speed, one_day=one_day)
+    return real
+
+
+def _ciclo(db, ahora):
+    """Lo que hace el motor en cada vuelta: preparar con la IA y después analizar el corte."""
+    from backend.nivel2.proyector import PRECALCULADAS
+    from backend.worker import preparar, tick
+    token = PRECALCULADAS.set(preparar(db, ahora, "acc1"))
+    try:
+        tick(db, ahora, "acc1")
+    finally:
+        PRECALCULADAS.reset(token)
+
+
+def _cortes(db):
+    from backend.store import sim_cuts
+    with db.connect() as c:
+        return [s[5:] for s in c.scalars(sa.select(sim_cuts.c.stamp).order_by(sim_cuts.c.stamp))]
+
+
+def test_acelerada_con_ia_espera_cada_corte(db, monkeypatch):
+    real = _con_ia(db, monkeypatch)
+    for vuelta in range(1, 50):  # cada consulta tarda 20 segundos: a 1 s = 15 min serían 5 horas simuladas
+        _ciclo(db, real + timedelta(seconds=20 * vuelta))
+    esperados = [f"12-18 {m // 60:02d}:{m % 60:02d}" for m in range(630, 1081, 10)]
+    assert _cortes(db) == esperados
+    with db.connect() as c:
+        run = dict(c.execute(sim_runs.select()).mappings().one())
+        assert simulation.dia_terminado(c, run)  # llegó a la calibración y se detuvo
+
+
+def test_el_reloj_con_ia_no_pasa_del_corte_pendiente(db, monkeypatch):
+    from backend import news
+    real = _con_ia(db, monkeypatch, hora=time(11, 0))
+    with db.connect() as c:
+        run = dict(c.execute(sim_runs.select()).mappings().one())
+        assert simulation.reloj(c, run, real + timedelta(minutes=5)).strftime("%d %H:%M") == "18 11:00"  # el primero todavía no se hizo
+        assert news.agenda_clock(c, "acc1", real + timedelta(minutes=5))[1].strftime("%d %H:%M") == "18 11:00"
+        assert simulation.espera_de_ia(c, {**run, "speed": 1}) is None  # en tiempo real no espera
+    _ciclo(db, real + timedelta(seconds=20))
+    with db.connect() as c:
+        run = dict(c.execute(sim_runs.select()).mappings().one())
+        assert simulation.reloj(c, run, real + timedelta(hours=1)).strftime("%d %H:%M") == "18 11:10"
+
+
+def test_con_ia_sigue_al_dia_siguiente_desde_la_apertura(db, monkeypatch):
+    real = _con_ia(db, monkeypatch, hora=time(17, 40), one_day=False)
+    for vuelta in range(1, 7):
+        _ciclo(db, real + timedelta(minutes=vuelta))
+    # del día anterior queda solo el cierre (decisión 131); el lunes empieza en la apertura y no saltea cortes
+    assert _cortes(db) == ["12-18 18:00", "12-21 10:30", "12-21 10:40", "12-21 10:50"]
+
+
+def test_el_mecanico_no_espera(db):
+    store.initialize(db)
+    with db.begin() as c:
+        c.execute(accounts.insert().values(id="acc1", google_sub="acc1", email="a@example.test"))
+        run = simulation.start(c, "acc1", time(11, 0), datetime(2026, 12, 18, 9, 0, tzinfo=ZONE), speed=900)
+        assert simulation.espera_de_ia(c, run) is None

@@ -11,7 +11,7 @@ from backend.nivel3.proponente import PROPONENTES
 from backend.store import accounts
 
 CONFIG = {"nivel3.cantidad_maxima_compra": 1,
-          "nivel3.comision_compra_pct": 0.5, "nivel3.comision_venta_pct": 0.5, "nivel3.horizonte_intradia": True}
+          "nivel3.comision_compra_pct": 0.5, "nivel3.comision_venta_pct": 0.5}
 
 
 def con_delta(valor=50):
@@ -115,13 +115,6 @@ def test_venta_de_un_lote_con_delta_y_sin_delta(db, acc, monkeypatch):
     assert r["validacion"] == "VETADA" and r["vetos"][0]["codigo"] == "DELTA_INSUFICIENTE" and r["accion"] == "ESPERAR"
     r = decidir(db, acc, intencion="VENTA", cartera={**cartera, "lotes": [{"id": "A", "cantidad": 1, "costo": 1500}]})
     assert r["accion"] == "VENDER"  # Murphy puede vender en pérdida: el delta es solo de otro perfil (I-034)
-
-
-def test_horizonte_deshabilitado_no_consulta_al_nivel_2(db, acc, monkeypatch):
-    nivel2(monkeypatch)
-    r = decidir(db, acc, config={**CONFIG, "nivel3.horizonte_intradia": False})
-    assert r["estado"] == "NO_EVALUABLE" and r["vetos"][0]["codigo"] == "HORIZONTE_NO_HABILITADO"
-    assert registro(db, acc, level="2") == []
 
 
 def test_falla_del_nivel_2_o_del_proponente_interrumpe(db, acc, monkeypatch):

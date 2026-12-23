@@ -1,7 +1,6 @@
 """Las empresas que Broker sigue con precios reales (decisión 142).
 
-Es una sola lista para toda la aplicación, porque los precios se guardan una vez y sirven a todas las cuentas. La cambia el dueño.
-Empieza con las cinco de siempre. Al agregar una se comprueba en IOL que exista y opere en pesos, y se baja su último año.
+Cada cuenta tiene la suya y la cambia sin tocar la de las demás (decisión 168). Los precios se guardan una vez y sirven a todas. Empieza con las cinco de siempre. Al agregar una se comprueba en IOL que exista y opere en pesos, y se baja su último año.
 La simulación tiene la suya, aparte (empresas_sim.py, decisión 156)."""
 
 import re
@@ -9,7 +8,7 @@ import time
 
 import sqlalchemy as sa
 
-from .. import settings
+from .. import listas, news, settings
 from ..store import (
     audit,
     iol_accounts,
@@ -44,7 +43,7 @@ def agregar(db, account, simbolo, cli, now):
     if not re.fullmatch(r"[A-Z0-9.]{1,12}", simbolo):
         raise ValueError("Escribí el símbolo como figura en IOL, por ejemplo BMA.")
     with db.connect() as c:
-        _hay_lugar(c, simbolo)
+        _hay_lugar(c, account, simbolo)
     try:
         ficha = cli.empresa(simbolo)
         cotizacion, barras = cli.cotizacion(simbolo), cli.historia(simbolo, *mercado.desde_historia(now.date()))
@@ -60,27 +59,27 @@ def agregar(db, account, simbolo, cli, now):
     nombre = str(ficha.get("name") or simbolo).strip()[:60]
     muestra = mercado.tick(cotizacion, now) if mercado.en_horario(now) else None
     with transaction(db) as c:
-        _hay_lugar(c, simbolo)
+        _hay_lugar(c, account, simbolo)
         mercado.guardar_historia(c, simbolo, barras, now.date())
         mercado.guardar(c, simbolo, muestra)
-        valores = {"name": nombre, "kind": "CEDEAR" if tipo.startswith("cedear") else "Acción", "active": True, "position": 0,
-                   "added_at": int(time.time())}
+        valores, ahora = {"name": nombre, "kind": "CEDEAR" if tipo.startswith("cedear") else "Acción"}, int(time.time())
         if not c.execute(watchlist.update().where(watchlist.c.symbol == simbolo).values(**valores)).rowcount:
-            c.execute(watchlist.insert().values(symbol=simbolo, **valores))
+            c.execute(watchlist.insert().values(symbol=simbolo, active=False, position=listas.SOLO_CATALOGO, added_at=ahora, **valores))
+        listas.anotar(c, account, "real", simbolo, True, added_at=ahora, position=0)
         audit(c, account, "Empresas", f"Se agrega {simbolo} al seguimiento")
 
 
 def archivar(db, account, simbolo):
     """Deja de seguirla. Se conservan sus precios y su historia, y se puede volver a seguir con `agregar`."""
     with transaction(db) as c:
-        actuales = [s for s, *_ in seguidas(c)]
+        actuales = [s for s, *_ in seguidas(c, account)]
         if simbolo not in actuales:
             raise ValueError("Broker no sigue esa empresa.")
         if len(actuales) == 1:
             raise ValueError("Tiene que quedar al menos una empresa.")
         if en_cartera(c, account, simbolo):
             raise ValueError(f"Tenés {simbolo} en IOL. Se puede archivar cuando la vendas.")
-        c.execute(watchlist.update().where(watchlist.c.symbol == simbolo).values(active=False))
+        listas.anotar(c, account, "real", simbolo, False)
         audit(c, account, "Empresas", f"Se archiva {simbolo}")
 
 
@@ -104,7 +103,7 @@ def traer_favoritos(db, account, cli, now):
         opcion = opcion_favoritos(c, account)
         if not opcion or not opcion["active"]:
             return
-        conocidas = set(c.scalars(sa.select(watchlist.c.symbol)))
+        conocidas = {r["symbol"] for activas in (True, False) for r in listas.leer(c, account, "real", activas)}
     aviso, rechazadas, afuera = "", list(opcion["rejected"]), []
     try:
         for s in cli.favoritos():
@@ -112,7 +111,8 @@ def traer_favoritos(db, account, cli, now):
                 continue
             with db.connect() as c:
                 tope = maximo(c)
-                lleno = len(seguidas(c)) >= tope
+                consejo = hacer_lugar(c, account)
+                lleno = len(seguidas(c, account)) >= tope
             if lleno:
                 afuera.append(s)
                 continue
@@ -121,7 +121,7 @@ def traer_favoritos(db, account, cli, now):
             except ValueError:  # un bono, otra moneda o un símbolo que no opera acá
                 rechazadas.append(s)
         if afuera:
-            aviso = f"Broker sigue hasta {tope} empresas y ya están completas. Quedaron sin seguir: {', '.join(afuera)}. Archivá alguna o subí el máximo en Parámetros"
+            aviso = f"Broker sigue hasta {tope} empresas y ya están completas. Quedaron sin seguir: {', '.join(afuera)}. {consejo}"
     except IolError as e:
         aviso = f"No se pudieron leer tus favoritos: {e}"
     with transaction(db) as c:
@@ -136,18 +136,22 @@ def en_cartera(c, account, simbolo):
     return any(p["symbol"] == simbolo and p["qty"] for p in (portafolio or {}).get("positions") or [])
 
 
-def publico(c, account, es_dueno, config):
-    items = [{"symbol": s, "name": n, "kind": k} for s, n, k in seguidas(c)]
+def publico(c, account, config):
+    items = [{"symbol": s, "name": n, "kind": k} for s, n, k in seguidas(c, account)]
     con_ollama = "ollama" in (config.get("nivel2.interprete"), config.get("nivel3.proponente"))
-    archivadas = [{"symbol": s, "name": n} for s, n in c.execute(
-        sa.select(watchlist.c.symbol, watchlist.c.name).where(~watchlist.c.active).order_by(watchlist.c.symbol))]
-    favoritos = opcion_favoritos(c, account) if es_dueno else None
-    return {"items": items, "favorites": bool(favoritos and favoritos["active"]), "notice": favoritos["notice"] if favoritos else "", "archived": archivadas, "max": maximo(c), "admin": es_dueno, "slow": con_ollama and len(items) > CON_OLLAMA}
+    archivadas = [{"symbol": r["symbol"], "name": r["name"]} for r in listas.leer(c, account, "real", False)]
+    favoritos = opcion_favoritos(c, account)
+    return {"items": items, "favorites": bool(favoritos and favoritos["active"]), "notice": favoritos["notice"] if favoritos else "", "archived": archivadas, "max": maximo(c), "slow": con_ollama and len(items) > CON_OLLAMA}
 
 
-def _hay_lugar(c, simbolo):
-    actuales = [s for s, *_ in seguidas(c)]
+def hacer_lugar(c, account):
+    """Qué puede hacer esa cuenta con la lista llena: el máximo lo cambia solo el dueño."""
+    return "Archivá una o subí el máximo en Parámetros" if news.is_admin(c, account) else "Archivá una para hacer lugar"
+
+
+def _hay_lugar(c, account, simbolo):
+    actuales = [s for s, *_ in seguidas(c, account)]
     if simbolo in actuales:
         raise ValueError(f"Broker ya sigue {simbolo}.")
     if len(actuales) >= (tope := maximo(c)):
-        raise ValueError(f"Se siguen hasta {tope} empresas. Archivá una o subí el máximo en Parámetros.")
+        raise ValueError(f"Se siguen hasta {tope} empresas. {hacer_lugar(c, account)}.")

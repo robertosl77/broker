@@ -3,15 +3,15 @@
 Estado: primera entrega (decisiones 59, 62, 127 y 130, issue #51).
 
 ## Qué hace
-Hay una sola estrategia vigente para toda la aplicación. Cada autor tiene su template en `docs/estrategias` (hoy, Murphy, Aziz, Connors y Roberto IA). Cambiar de estrategia cierra la anterior y abre la nueva con su fecha de inicio; el historial se conserva. Cada corte de la simulación usa la estrategia vigente y la deja anotada en el log central, con su versión.
+Cada cuenta tiene una sola estrategia vigente y la elige ella (decisión 168). Quien todavía no eligió usa la que regía para todos. Cada autor tiene su template en `docs/estrategias` (hoy, Murphy, Aziz, Connors y Roberto IA). Cambiar de estrategia cierra la anterior y abre la nueva con su fecha de inicio; el historial se conserva. Cada corte de la simulación usa la estrategia vigente de su cuenta y la deja anotada en el log central, con su versión.
 
 ## Cómo probar
-1. Iniciar sesión en Broker con una cuenta administradora.
+1. Iniciar sesión en Broker con cualquier cuenta.
 2. Abrir «Parámetros › Estrategia y plazo».
 3. Verificar que figura Murphy como vigente «por defecto» y que el historial está vacío.
 4. Elegir el autor y el plazo, y tocar «Usar esta estrategia». Los plazos marcados «(versión 2)» todavía no se pueden elegir.
 5. Verificar que aparece «desde» con fecha y hora y una fila vigente en el historial.
-6. Con otro usuario que no sea administrador, abrir el mismo bloque y comprobar que no puede cambiarla.
+6. Con otra cuenta, abrir el mismo bloque y comprobar que el cambio de la primera no la afectó y que puede elegir la suya.
 7. Para probar un cambio entre dos estrategias, copiar `murphy.json` a otro nombre dentro de `docs/estrategias`, cambiar su `identificacion.nombre` y reiniciar Broker. Verificar que el cambio cierra la fila anterior y abre la nueva.
 8. Prueba automática: `python3 -m pytest -q tests/test_strategies.py`.
 

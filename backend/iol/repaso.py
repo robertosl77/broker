@@ -16,9 +16,9 @@ from time import time
 import sqlalchemy as sa
 
 from .. import central_log as log
-from .. import news, settings, simulation, store, strategies
+from .. import settings, simulation, store, strategies
 from ..simulation_inputs import APERTURA, CIERRE, HORA_CIERRE
-from ..store import market_daily, market_reviews, market_ticks, sim_cuts, sim_runs
+from ..store import account_reviews, market_daily, market_ticks, sim_cuts, sim_runs
 from . import cuentas, mercado
 from .cuentas import elegibles
 
@@ -90,19 +90,17 @@ def por_empresa(vista, dia, previa=None):
 
 
 def nueva_rueda(c, estrategia_id, primer_dia):
-    """Cuenta y rueda propias de esa estrategia en la base aparte."""
+    """La rueda de esa estrategia en la base aparte."""
     cuenta = f"{CUENTA}-{estrategia_id}"
-    c.execute(store.accounts.insert().values(id=cuenta, google_sub=cuenta, email="repaso@example.test"))
     run = {"id": cuenta, "account_id": cuenta, "real_anchor": 0, "virtual_anchor": 0, "speed": 1, "curve": 0, "first_day": primer_dia, "source": "iol"}
     c.execute(sim_runs.insert().values(**run))
     return run
 
 
-def saldos_de_iol(c):
-    """[(corte, saldo de IOL)] de la cuenta que lleva los cortes en vivo; si hay varias, la del dueño (decisión 149)."""
-    filas = cuentas.conectadas(c)
-    fila = next((f for f in filas if f["run_id"] and news.is_admin(c, f["account_id"])), None) or next((f for f in filas if f["run_id"]), None)
-    if not fila:
+def saldos_de_iol(c, account):
+    """[(corte, saldo de IOL)] de los cortes en vivo de esa cuenta (decisiones 149 y 168)."""
+    fila = cuentas.fila(c, account)
+    if not fila or not fila["run_id"]:
         return []
     saldo = sa.func.coalesce(sim_cuts.c.data["iol_cash_free"].as_integer(), sim_cuts.c.data["iol_cash"].as_integer())
     return [tuple(x) for x in c.execute(sa.select(sim_cuts.c.stamp, saldo).where(sim_cuts.c.run_id == fila["run_id"], saldo.is_not(None)).order_by(sim_cuts.c.stamp))]
@@ -139,13 +137,14 @@ def recorrer(db, estrategia_id, dias, saldos=()):
     return cierres
 
 
-def base_aparte(db, dias):
-    """Base en memoria con los precios de `dias`, las empresas y los parámetros de Broker, y siempre el motor mecánico."""
+def base_aparte(db, dias, account):
+    """Base en memoria con los precios de `dias`, las empresas y los parámetros de esa cuenta, y siempre el motor mecánico."""
     with db.connect() as c:
         ticks = [dict(r) for r in c.execute(sa.select(market_ticks).where(market_ticks.c.day.in_(dias))).mappings()]
         diarias = [dict(r) for r in c.execute(sa.select(market_daily)).mappings()]
-        empresas = [dict(r) for r in c.execute(sa.select(store.watchlist)).mappings()]
+        empresas = [{"symbol": s, "name": n, "kind": k, "active": True, "added_at": 0, "position": i} for i, (s, n, k) in enumerate(mercado.seguidas(c, account))]
         parametros = [dict(r) for r in c.execute(sa.select(store.settings)).mappings()]
+        propios = [dict(r) for r in c.execute(sa.select(store.account_settings).where(store.account_settings.c.account_id == account)).mappings()]
     memoria = sa.create_engine("sqlite://", poolclass=sa.pool.StaticPool, connect_args={"check_same_thread": False})
     store.initialize(memoria)
     with memoria.begin() as c:
@@ -155,6 +154,10 @@ def base_aparte(db, dias):
                 c.execute(tabla.insert(), filas)
         c.execute(store.watchlist.delete())
         c.execute(store.watchlist.insert(), empresas)
+        for ident in elegibles():  # la cuenta de cada estrategia (`nueva_rueda`), con las preferencias de esta
+            c.execute(store.accounts.insert().values(id=f"{CUENTA}-{ident}", google_sub=f"{CUENTA}-{ident}", email="repaso@example.test"))
+            if propios:
+                c.execute(store.account_settings.insert(), [{**p, "account_id": f"{CUENTA}-{ident}"} for p in propios])
         motores = ("nivel2.interprete", "nivel3.proponente")
         c.execute(store.settings.delete())
         c.execute(store.settings.insert(), [
@@ -163,11 +166,11 @@ def base_aparte(db, dias):
     return memoria
 
 
-def comparar(db, dia):
-    """Recorre las últimas ruedas hasta `dia` con cada estrategia y devuelve sus medidas."""
+def comparar(db, account, dia):
+    """Recorre las últimas ruedas hasta `dia` con cada estrategia, para esa cuenta, y devuelve sus medidas."""
     with db.connect() as c:
-        dias, saldos = mercado.dias_guardados(c, dia, RUEDAS), saldos_de_iol(c)
-    memoria = base_aparte(db, dias)
+        dias, saldos = mercado.dias_guardados(c, dia, RUEDAS), saldos_de_iol(c, account)
+    memoria = base_aparte(db, dias, account)
     token, filas = log.EN_SILENCIO.set(True), []
     try:
         for ident in elegibles():
@@ -179,28 +182,26 @@ def comparar(db, dia):
         log.EN_SILENCIO.reset(token)
         memoria.dispose()
     with db.connect() as c:
-        faltan = {a["symbol"]: len(a["missing"]) for a in mercado.snapshot(c, f"{dia} {HORA_CIERRE}")["assets"] if a["missing"]}
+        faltan = {a["symbol"]: len(a["missing"]) for a in mercado.snapshot(c, f"{dia} {HORA_CIERRE}", account)["assets"] if a["missing"]}
     return {"dia": dia, "cierre": HORA_CIERRE, "ruedas": dias, "estrategias": filas, "faltantes": faltan}
 
 
-def leer(c, dia):
-    return c.scalar(sa.select(market_reviews.c.data).where(market_reviews.c.day == dia))
+def leer(c, account, dia):
+    return c.scalar(sa.select(account_reviews.c.data).where(account_reviews.c.account_id == account, account_reviews.c.day == dia))
 
 
 def pendientes(db, now):
-    """Hace el repaso de la última rueda terminada que no lo tenga. Devuelve el día, o None si no había nada que hacer."""
+    """Hace el repaso de la última rueda terminada para cada cuenta conectada que no lo tenga. Devuelve el día, o None si no había nada que hacer."""
     with db.connect() as c:
         dias = mercado.dias_guardados(c, now.date().isoformat(), 2)
         if dias and dias[-1] == now.date().isoformat() and now.hour * 60 + now.minute < DESDE:
             dias = dias[:-1]
-        # uno hecho antes de la decisión 137 llegaba hasta las 16:30: el de la última rueda se rehace completo
-        if not dias or (leer(c, dias[-1]) or {}).get("cierre") == HORA_CIERRE:
-            return None
-    datos = comparar(db, dias[-1])
-    with db.begin() as c:
-        c.execute(market_reviews.delete().where(market_reviews.c.day == dias[-1]))
-        c.execute(market_reviews.insert().values(day=dias[-1], created_at=int(time()), data=datos))
-    return dias[-1]
+        faltan = [f["account_id"] for f in cuentas.conectadas(c) if not leer(c, f["account_id"], dias[-1])] if dias else []
+    for account in faltan:
+        datos = comparar(db, account, dias[-1])
+        with db.begin() as c:
+            c.execute(account_reviews.insert().values(account_id=account, day=dias[-1], created_at=int(time()), data=datos))
+    return dias[-1] if faltan else None
 
 
 def _vistas_en_vivo(c, run, dia):
@@ -248,4 +249,4 @@ def archivo(c, account, run, dia):
             # lo que el titular hizo a mano no sale de su PC: ni la marca, ni la hora, ni el precio de su operación (decisión 150)
             "ordenes_simuladas": [{k: v for k, v in o.items() if not o.get("iol") or k not in ("iol", "fill", "fills", "net", "state", "filled")}
                                   for o in ultima["orders"] if o.get("day") == dia and not (o.get("iol") and o["side"] == "Venta")],
-            "en_vivo": en_vivo(c, run, dia), "comparacion": leer(c, dia)}
+            "en_vivo": en_vivo(c, run, dia), "comparacion": leer(c, account, dia)}

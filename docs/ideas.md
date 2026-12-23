@@ -54,7 +54,7 @@ El REA también necesita datos de cuenta y ejecuciones verificadas. Una recomend
 
 | I-021 · 2026-12-19 | Template JSON y ejemplo Murphy; demás autores mediante generador Python. | [Estrategias](fichas/estrategias.md) · [Template](estrategias/template_estrategia.json) · [Murphy](estrategias/murphy.json) | Borradores guardados | Validar fuentes, esquema y contratos. |
 
-| I-022 · 2026-12-19 | Procedimiento reproducible y prompt del generador de estrategias desde libros. | [Especificación](estrategias/generador_estrategias.md) | Requisito aprobado · diseño documentado | Formalizar contratos y probar con autores de I-021. |
+| I-022 · 2026-12-19 | Procedimiento reproducible y prompt del generador de estrategias desde libros. | [Especificación](estrategias/generador_estrategias.md) · [Auditoría Murphy](estrategias/murphy.md) · [#96](https://github.com/robertosl77/broker/issues/96) | Requisito aprobado · diseño documentado | Formalizar contratos y probar con autores de I-021. |
 
 | I-023 · 2026-12-19 | Persistencia y reutilización de patrones de curvas de cotización para análisis y aprendizaje. | [Detalle §8](fichas/motor_decisiones_detalle.md#8-patrones-de-curvas--i-023-pendiente) | V2 aprobada · diseño pendiente | Definir detección, almacenamiento, contexto, resultados, validación y uso en calibración; no implementar aún. |
 
@@ -152,3 +152,8 @@ Solicitado por Roberto el 19/12/2026 y en implementación en version-1. Reloj aj
 ## I-061 · Conexiones de IA de plataforma
 
 A pedido de Roberto, sustituir configuración por cuenta y exclusividad Gemini por selección administrativa central de proveedores, modelos y prioridades, con fallback, estados de cuota, grafo compartido y formularios ordenados. Referencia LibreriaIngles. [Manual](manuales/noticias.md), [tarea #21](https://github.com/robertosl77/broker/issues/21).
+
+
+## I-022 / #96 · Auditoría de técnicas y estrategia por autor (22/12/2026)
+
+Regla metodológica del titular: conservar un catálogo N1 reutilizable; una estrategia global por autor selecciona/complementa técnicas según contexto, con grafo declarativo futuro. Registrar las bases antes de implementarlas. [Murphy: documento vivo](estrategias/murphy.md) contiene inventario, evidencias, roles, datos y parámetros pendientes, brechas, pruebas futuras e historial. #96 cubre el grafo interno; #94/#95 el contexto de noticias. Prioridad: auditoría primero, implementación posterior con aprobación expresa. No es una certificación de fidelidad ni cambio del contrato vigente.
