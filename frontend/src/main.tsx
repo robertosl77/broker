@@ -1590,7 +1590,45 @@ function SettingRow({item, admin, context, onSaved, bare=false}: {item:SettingIt
     </div>
     <small className="setting-help">{(h=>h.charAt(0).toUpperCase()+h.slice(1))(help.replace(/^ESTIMADO\s*(\((decisión \d+)\))?[.,:]?\s*/,"").replace(/\s*\(decisi[oó]n(es)? [\d y,]+\)/g,""))}</small>
     {error && <small className="warning">{error}</small>}
+    <SettingExample item={item}/>
   </Tag>;
+}
+// Ejemplo dibujado de los dos valores de «Ritmo y ejecución» (decisión 169). Medido con el motor en una simulación del 21/12: es fijo, no
+// se recalcula con el valor cargado. Cada tramo: ancho en %, clase y texto.
+const RHYTHM_TITLE = "Ritmo y ejecución";
+type Bar = {value:number; name:string; parts:[number,string,string][]; result:ReactNode; detail:string};
+const EXAMPLES: Record<string,{intro:ReactNode; bars:Bar[]; axis?:string; end:ReactNode}> = {
+  "nivel4.espera_apertura_min": {
+    intro:<>Ejemplo: qué hace Broker desde que abre el mercado, a las 10:30.</>,
+    bars:[
+      {value:0, name:"Sin espera", parts:[[100,"free","puede comprar y vender"]], result:<>Primera decisión <b>10:33</b></>, detail:"45 cortes con decisión"},
+      {value:10, name:"10 minutos", parts:[[10,"wait","mira"],[90,"free","puede comprar y vender"]], result:<>Primera decisión <b>10:40</b></>, detail:"44 cortes con decisión"},
+      {value:30, name:"30 minutos", parts:[[30,"wait","solo mira"],[70,"free","puede comprar y vender"]], result:<>Primera decisión <b>11:00</b></>, detail:"42 cortes con decisión"},
+    ],
+    axis:"La barra muestra de 10:30 a 12:10",
+    end:<>En esa rueda la primera orden de compra de Edenor salió <b>al mismo precio</b> en los tres casos: solo cambió la hora en que Broker empezó a decidir.</>},
+  "simulador.participacion_volumen_pct": {
+    intro:<>Ejemplo: Broker pide <b>2.000 acciones de Pampa</b>. A las 16:25 el mercado operó 11.736.</>,
+    bars:[
+      {value:1, name:"1 %", parts:[[5.85,"got",""],[6.3,"later",""],[87.85,"none","sin conseguir"]], result:<>Consigue <b>243</b> de 2.000</>, detail:"en 2 partes: 117 y 126"},
+      {value:10, name:"10 %", parts:[[58.65,"got","16:25 · 1.173"],[41.35,"later","16:30 · 827"]], result:<>Consigue <b>2.000</b> de 2.000</>, detail:"en 2 partes"},
+      {value:50, name:"50 %", parts:[[100,"got","16:25 · 2.000"]], result:<>Consigue <b>2.000</b> de 2.000</>, detail:"de una vez"},
+    ],
+    end:<>Con <b>una acción por compra</b> los tres valores dieron <b>el mismo resultado</b>: solo pesa si comprás muchas.</>},
+};
+function SettingExample({item}: {item:SettingItem}) {
+  const example = EXAMPLES[item.key];
+  if (!example) return null;
+  return <div className="setting-example">
+    <p>{example.intro}</p>
+    {example.bars.map(b=><div key={b.value} className="example-row">
+      <b>{b.name}{item.value===b.value && <span className="pill">En uso</span>}</b>
+      <div className="example-bar" aria-hidden="true">{b.parts.map(([width,tone,text])=><span key={tone} className={tone} style={{width:width+"%"}}>{text}</span>)}</div>
+      <span>{b.result}<small>{b.detail}</small></span>
+    </div>)}
+    {example.axis && <small className="example-axis">{example.axis}</small>}
+    <p className="example-end">{example.end}</p>
+  </div>;
 }
 // Agrupación de los parámetros por tema, en acordeón (pedido del titular, decisión 80)
 const AI_TITLE = "Motor de interpretación";
@@ -1632,7 +1670,7 @@ const SETTING_GROUPS: {title:string; hint:string; match:(k:string)=>boolean; per
   {title:"Mi simulación", hint:"Con qué saldo arranca cada rueda ficticia", match:k=>k.startsWith("simulador.capital")},
   {title:COMPANIES_TITLE, hint:"Cuántas sigue Broker con precios de IOL y si suma tus favoritos", match:k=>k==="iol.empresas_maximo", personal:true},
   {title:"Costos de IOL", hint:"Comisiones de compra y de venta", match:k=>k.startsWith("nivel3.comision")},
-  {title:"Ritmo y ejecución", hint:"Espera tras la apertura y cuánto se ejecuta por barra", match:k=>k.startsWith("nivel4.")||k.startsWith("simulador.participacion")},
+  {title:RHYTHM_TITLE, hint:"Espera tras la apertura y cuánto se ejecuta por barra", match:k=>k.startsWith("nivel4.")||k.startsWith("simulador.participacion")},
   {title:"Noticias", hint:"Noticias del día anterior y búsqueda de novedades", match:k=>k.startsWith("noticias.")},
   {title:TECH_TITLE, hint:"Cada técnica de análisis con sus parámetros", match:k=>k.startsWith("tecnica.")},
   {title:AI_TITLE, hint:"Motor de los niveles 2 y 3 y conexión de IA (Gemini) que usan también las noticias", match:k=>k.startsWith("nivel2.")||k.startsWith("nivel3.proponente")||k.startsWith("ollama.")},
@@ -1682,7 +1720,8 @@ function SettingGroup({title, hint, items: all, context, onSaved, open, owner=fa
       {connection && <div className="engine-box"><b>Conexión de IA · noticias{ai.gemini?" y Gemini en "+ai.levels("gemini"):""}</b><span>Clave y modelo del dueño. La cuota es por proyecto de Google y la comparten todos sus usos.</span></div>}
       {connection && <div className="engine-connection"><ConnectionsManager context={context} refresh={connection}/></div>}
     </> : title === TECH_TITLE ? <TechniqueCards items={items} context={context} onSaved={onSaved} active={techniques}/>
-    : <ul className="card-grid">{items.map(i=><SettingRow key={i.key} item={i} admin={true} context={context} onSaved={onSaved}/>)}{title===COMPANIES_TITLE && <FavoritesCard context={context}/>}</ul>}
+    : <ul className={"card-grid"+(title===RHYTHM_TITLE?" wide":"")}>{items.map(i=><SettingRow key={i.key} item={i} admin={true} context={context} onSaved={onSaved}/>)}{title===COMPANIES_TITLE && <FavoritesCard context={context}/>}</ul>}
+    {title===RHYTHM_TITLE && <small className="example-source">Ejemplos medidos con el motor de Broker en una simulación, con precios inventados. No cambian con el valor que cargues.</small>}
   </details>;
 }
 function SettingsPanel({context, refresh, focusAI=false, focusIol=false}: {context:string; refresh:()=>Promise<void>; focusAI?:boolean; focusIol?:boolean}) {
