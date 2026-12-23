@@ -88,6 +88,29 @@ def test_compara_los_cuatro_en_los_mismos_casos_y_sigue_donde_estaba(instalacion
     assert not express._HECHAS
 
 
+def test_con_la_jornada_descargada_en_otra_pc_da_los_mismos_casos(instalacion, tmp_path):
+    memoria = cm.copiar_precios(instalacion / "broker-demo.db")
+    claves = ("symbol", "prices", "volume", "missing", "annual", "annual_dates", "annual_volume", "annual_volume_source", "volume_day")
+    with memoria.connect() as c:
+        directos = cm.armar_casos(lambda s: mercado.snapshot(c, s), [DIA], ["11:30", "14:00"])
+        jornada = {"formato": "broker-jornada-1", "dia": DIA, "parametros": {"nivel4.espera_apertura_min": 5, "otra": 1},
+                   "estrategia_por_corte": {"10:40": "murphy", "18:00": "aziz"},
+                   "precios": [{k: a.get(k) for k in claves} for a in mercado.snapshot(c, f"{DIA} 18:00")["assets"]]}
+    archivo = tmp_path / "jornada.json"
+    archivo.write_text(json.dumps(jornada), encoding="utf-8")
+    foto, dias, parametros, estrategia = cm.leer_jornadas([archivo])
+    traidos = cm.armar_casos(foto, dias, ["11:30", "14:00"])
+    assert dias == [DIA] and estrategia == "aziz" and parametros["nivel4.espera_apertura_min"] == 5
+    assert [(x["empresa"], x["hora"], x["datos"], x["precios"]) for x in traidos] == [(x["empresa"], x["hora"], x["datos"], x["precios"]) for x in directos]
+    salida = tmp_path / "j.json"
+    cm.main(["--broker", str(tmp_path), "--jornada", str(archivo), "--motores", "mecanico", "--salida", str(salida)])
+    assert json.loads(salida.read_text(encoding="utf-8"))["corrida"]["estrategia"] == "aziz"
+    for mala in ({}, {**jornada, "fuente": "simulación"}):
+        archivo.write_text(json.dumps(mala), encoding="utf-8")
+        with pytest.raises(SystemExit):
+            cm.leer_jornadas([archivo])
+
+
 def test_medidas_de_un_caso():
     corte = f"{DIA}T14:00:00-03:00"
     resto = [(990, 1005, 1000), (970, 1000, 980), (985, 1030, 1020), (1010, 1015, 1010)]

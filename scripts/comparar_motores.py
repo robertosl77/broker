@@ -3,6 +3,7 @@ r"""Compara los motores de Broker en los mismos casos: mecánico, Ollama express
   .venv\Scripts\python.exe -m scripts.comparar_motores                     -> con los precios de IOL que guardó Broker
   .venv\Scripts\python.exe -m scripts.comparar_motores --broker ..\broker  -> desde otra carpeta, con los precios de esa instalación
   .venv\Scripts\python.exe -m scripts.comparar_motores --simulado          -> con días simulados
+  .venv\Scripts\python.exe -m scripts.comparar_motores --jornada C:\...\jornada.json   -> con archivos de «Descargar jornada» de otra PC
 
 Cada caso es una empresa en un corte. El motor recibe solo lo que se sabía a esa hora y se lo compara con lo que hizo el precio
 hasta el cierre. Usa los motores de `backend/` tal como los usa Broker, con las reglas de la estrategia activa y sin noticias, para
@@ -35,6 +36,7 @@ from backend.simulation_inputs import (
     HORA_CIERRE,
     ZONA,
     datos_nivel1,
+    indice_barra,
 )
 
 RAIZ = Path(__file__).resolve().parent.parent
@@ -48,6 +50,7 @@ def argumentos(lista=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--broker", type=Path, default=RAIZ, help="Carpeta de la instalación de Broker cuyos precios se usan")
     p.add_argument("--simulado", action="store_true")
+    p.add_argument("--jornada", type=Path, nargs="+", help="Archivos de «Descargar jornada»: traen los precios sin cuentas, claves ni saldos")
     p.add_argument("--dias", help="Separados por coma; si falta, las últimas ruedas completas guardadas (hasta 3)")
     p.add_argument("--horas", default="11:30,13:00,14:30,16:00")
     p.add_argument("--estrategia", help="Si falta, la activa en Broker")
@@ -97,6 +100,30 @@ def copiar_precios(archivo):
     finally:
         origen.close()
     return memoria
+
+
+def leer_jornadas(archivos):
+    """(foto, días completos, parámetros, estrategia) de los archivos de «Descargar jornada». Rigen los de la última."""
+    jornadas = {}
+    for archivo in archivos:
+        try:
+            j = json.loads(archivo.read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError) as e:
+            raise SystemExit(f"No pude leer {archivo}: {e}") from e
+        if not isinstance(j, dict) or j.get("formato") != "broker-jornada-1" or j.get("fuente"):
+            raise SystemExit(f"{archivo} no es un archivo de «Descargar jornada» con precios reales.")
+        jornadas[j["dia"]] = j
+
+    def foto(stamp):
+        """Los precios hasta ese corte, sin nada posterior."""
+        n = indice_barra(stamp) + 1
+        return {"assets": [{**a, **{k: (a.get(k) or [])[:n] for k in ("prices", "volume", "volume_day")}, "annual_version": "iol",
+                            "missing": [i for i in a.get("missing") or () if i < n], "stale": n - 1 in (a.get("missing") or ())}
+                           for a in jornadas[stamp[:10]]["precios"] if a.get("prices") and a.get("annual")]}
+    completas = sorted(d for d, j in jornadas.items() if any(len(a.get("prices") or ()) >= BARRAS_POR_RUEDA - 2 for a in j["precios"]))
+    ultima = jornadas[max(jornadas)]
+    por_corte = ultima.get("estrategia_por_corte") or {}
+    return foto, completas, ultima.get("parametros") or {}, por_corte[max(por_corte)] if por_corte else None
 
 
 def dias_completos(c):
@@ -291,22 +318,28 @@ def main(lista=None):
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     motores = [m for m in RAPIDOS + LENTOS if m in a.motores.split(",")]
-    memoria = None
-    if a.simulado:
+    archivo = archivo_de_base(a.broker.resolve())
+    if archivo.exists():  # con --simulado o --jornada, de acá salen solo los parámetros
+        memoria = copiar_precios(archivo)
+    elif a.simulado or a.jornada:
         memoria = sa.create_engine("sqlite://", poolclass=sa.pool.StaticPool, connect_args={"check_same_thread": False})
         store.initialize(memoria)
     else:
-        archivo = archivo_de_base(a.broker.resolve())
-        if not archivo.exists():
-            raise SystemExit(f"No encuentro los precios guardados por Broker en {archivo}. Indicá su carpeta con --broker.")
-        memoria = copiar_precios(archivo)
+        raise SystemExit(f"No encuentro los precios guardados por Broker en {archivo}. Indicá su carpeta con --broker.")
     with memoria.connect() as c:
         config = settings.values(c)
-        estrategia = strategies.load(a.estrategia) if a.estrategia else strategies.active(c)
-        dias = a.dias.split(",") if a.dias else list(DIAS_SIMULADOS) if a.simulado else dias_completos(c)[-3:]
+        propia = None
+        if a.jornada:
+            foto, completos, parametros, propia = leer_jornadas(a.jornada)
+            config.update({k: v for k, v in parametros.items() if k in settings.BY_KEY})
+        elif a.simulado:
+            foto, completos = (lambda s: scenario.snapshot(s, scripted=False)), list(DIAS_SIMULADOS)
+        else:
+            foto, completos = (lambda s: mercado.snapshot(c, s)), dias_completos(c)[-3:]
+        estrategia = strategies.load(a.estrategia or propia) if a.estrategia or propia else strategies.active(c)
+        dias = a.dias.split(",") if a.dias else completos
         if not dias:
-            raise SystemExit("Broker todavía no guardó ninguna rueda completa de IOL. Se puede probar con --simulado.")
-        foto = (lambda s: scenario.snapshot(s, scripted=False)) if a.simulado else (lambda s: mercado.snapshot(c, s))
+            raise SystemExit("No hay ninguna rueda completa de IOL. Se puede traer de otra PC con --jornada, o probar con --simulado.")
         casos = armar_casos(foto, dias, a.horas.split(","))
     if not casos:
         raise SystemExit("No hay casos con precios suficientes en esos días y horas.")

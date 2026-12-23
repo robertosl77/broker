@@ -53,7 +53,7 @@ Pruebas: `tests/test_ollama_express.py` (sin un Ollama real).
 `scripts/comparar_motores.py` pone a mecánico, Ollama express, Ollama y un Ollama que razona ante los mismos casos: cada empresa en cuatro cortes de las últimas ruedas reales guardadas. No escribe en la base de Broker ni envía órdenes.
 
 1. Tener Ollama abierto. Broker puede seguir abierto solo si no usa Ollama como motor; si lo usa, la prueba avisa y no empieza.
-2. Desde la carpeta de Broker: `.venv\Scripts\python.exe -m scripts.comparar_motores`. Desde otra copia del código, agregar `--broker` con la carpeta de la instalación. Con `--simulado` usa días simulados.
+2. Desde la carpeta de Broker: `.venv\Scripts\python.exe -m scripts.comparar_motores`. Desde otra copia del código, agregar `--broker` con la carpeta de la instalación. Con `--simulado` usa días simulados: sirve para medir reglas, contradicciones y tiempo, no puntería. Si la rueda real se corrió en otra PC, tocar allí «Descargar jornada», copiar el archivo y agregar `--jornada` con su ubicación; ese archivo no lleva claves, saldos ni tenencias, y la base de esta PC no cambia.
 3. Los dos motores lentos corren hasta cumplir `--minutos` (90). Con Ctrl+C se corta sin perder lo hecho, y el mismo comando sigue.
 4. El resultado queda en `comparacion_motores.json`: solo precios del mercado y respuestas de los motores.
 
