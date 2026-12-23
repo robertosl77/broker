@@ -637,23 +637,24 @@ def test_que_empresas_se_pueden_agregar_y_archivar(base, iol, monkeypatch):
         run = jornada.rueda(c, "acc1")
         c.execute(sim_orders.insert().values(run_id=run["id"], account_id="acc1", symbol="GGAL", side="COMPRA", kind="PROGRAMADA", limit_price=1,
                   qty=1, filled_qty=0, reserved=1, state="PENDIENTE", created_stamp=f"{DIA} 10:40", created_index=2, processed_index=2))
-    with pytest.raises(ValueError, match="en marcha"):
+    # decisión 159: lo que se tiene en IOL frena; una propuesta de Broker, de esta cuenta o de otra, no: se sigue hasta que se cierre
+    iol.posiciones, iol.operaciones = [posicion(3, 100)], [operacion(7, "Compra", 3, 100, "10:20:00")]
+    cuentas.sincronizar(base, "acc1", art("10:42:00"))
+    with pytest.raises(ValueError, match="Tenés GGAL en IOL"):
         empresas.archivar(base, "acc1", "GGAL")
-    # decisión 159: la propuesta de otra cuenta no se ve en pantalla y no frena; se siguen pidiendo sus precios hasta que se cierre
-    with base.begin() as c:
-        c.execute(accounts.insert().values(id="otra", google_sub="otra", email="otra@example.test"))
-        c.execute(state.insert().values(account_id="otra", paused=False, revision=0))
-        c.execute(sim_orders.update().values(account_id="otra"))
-        c.execute(store.iol_accounts.insert().values(account_id="otra", secret="x", paused=False, run_id=run["id"], status="ok", detail="", revision=1))
-        c.execute(store.iol_accounts.update().where(store.iol_accounts.c.account_id == "acc1").values(run_id=None))
+    iol.posiciones, iol.operaciones = [], []
+    cuentas.sincronizar(base, "acc1", art("10:44:00"))
     empresas.archivar(base, "acc1", "GGAL")
     assert "GGAL" not in lista()
     with base.connect() as c:
         assert "GGAL" in mercado.con_precio(c)
         assert "GGAL" not in [a["symbol"] for a in mercado.snapshot(c, f"{DIA} 10:40")["assets"]]
-        assert [a["symbol"] for a in mercado.snapshot(c, f"{DIA} 10:40", run["id"])["assets"] if a.get("archived")] == ["GGAL"]
-    cuentas.desconectar(base, "otra")  # sin conexión ya no hay nada que cerrar
+    assert jornada_hasta(iol, base, "10:51:05", desde="10:45:05") == [f"{DIA} 10:50"]
     with base.connect() as c:
+        vista = c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.stamp == f"{DIA} 10:50"))
+    assert [a["symbol"] for a in vista["assets"] if a.get("archived")] == ["GGAL"]
+    with base.begin() as c:  # cerrada la propuesta, no se le pide más el precio a IOL
+        c.execute(sim_orders.update().where(sim_orders.c.symbol == "GGAL").values(state="VENCIDA"))
         assert "GGAL" not in mercado.con_precio(c)
 
 
