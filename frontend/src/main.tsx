@@ -883,13 +883,6 @@ function useCompanies(context: string, real: boolean, loaded = "", period = "") 
     window.addEventListener("broker:settings", again);
     return () => window.removeEventListener("broker:settings", again);
   }, [context, mode]);
-  // decisión 146: opción de sumar los favoritos de IOL
-  async function favorites(active: boolean) {
-    setBusy("*"); setNote(undefined);
-    try { setList(await api<Companies>("companies/favorites", {active}, context)); }
-    catch (e) { setNote({symbol: "*", text: (e as Error).message}); }
-    finally { setBusy(""); }
-  }
   async function run(path: "add" | "archive", symbol: string) {
     setBusy(symbol); setNote(undefined);
     try { setList(await api<Companies>("companies/" + path + mode, {symbol}, context)); return true; }
@@ -899,11 +892,11 @@ function useCompanies(context: string, real: boolean, loaded = "", period = "") 
   // el aviso flota sobre la lista y se va solo: no agranda la fila ni queda de una simulación anterior (decisión 159)
   useEffect(() => { setNote(undefined); }, [context, mode, period]);
   useEffect(() => {
-    if (!note || note.symbol === "*") return;
+    if (!note) return;
     const t = setTimeout(() => setNote(undefined), 12000);
     return () => clearTimeout(t);
   }, [note]);
-  return {list, real, busy, note, run, favorites, dismiss: () => setNote(undefined)};
+  return {list, real, busy, note, run, dismiss: () => setNote(undefined)};
 }
 // decisión 163: lo que ya se vio de cada empresa en la jornada. Se guarda en este navegador, por cuenta y por modo
 function useSeen(place: string, scope: string, viewing: string[]) {
@@ -931,6 +924,15 @@ function CompanyList({assets, orders, symbol, choose, store, account, context = 
   const [q, search] = useState(""), [filter, setFilter] = useState(0);
   const {list, real, busy, note, run} = store, admin = !!list?.admin, full = !!list && list.items.length >= list.max;
   const text = q.trim().toLowerCase(), typed = q.trim().toUpperCase(), ARCHIVED = 4;
+  // decisión 166: los filtros van en un menú que flota, así la lista no se mueve; se cierra al elegir, al tocar afuera o con Escape
+  const FILTERS = ["Todas", "Cartera", "Sin posición", "Compras pendientes", "Archivadas"], [filtering, setFiltering] = useState(false), menu = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!filtering) return;
+    const outside = (e: PointerEvent) => { if (!menu.current?.contains(e.target as Node)) setFiltering(false); };
+    const escape = (e: KeyboardEvent) => { if (e.key === "Escape") { setFiltering(false); menu.current?.querySelector("button")?.focus(); } };
+    document.addEventListener("pointerdown", outside); document.addEventListener("keydown", escape);
+    return () => { document.removeEventListener("pointerdown", outside); document.removeEventListener("keydown", escape); };
+  }, [filtering]);
   const matches = (x: {symbol: string; name: string; kind?: string}) => (x.symbol + " " + x.name + " " + (x.kind || "")).toLowerCase().includes(text);
   // decisión 147: en Real, lo que tenés y tus compras pendientes son las de IOL
   const owned = (x: {symbol: string; lots?: Asset["lots"]}) => real ? account?.positions.find((p) => p.symbol === x.symbol)?.qty || 0 : (x.lots || []).reduce((n, l) => n + (l.qty ?? 1), 0);
@@ -973,7 +975,7 @@ function CompanyList({assets, orders, symbol, choose, store, account, context = 
   const addable = admin && filter !== ARCHIVED && /^[A-Z0-9.]{2,12}$/.test(typed) && !list!.items.some((x) => x.symbol === typed);
   const add = async (s: string) => { if (await run("add", s)) { search(""); setFilter(0); } };
   const said = (text: string) => <span className="sub">{text}</span>;
-  const warned = note && note.symbol !== "*" && <button type="button" role="alert" className="company-note" title="Cerrar" onClick={store.dismiss}>{note.text}</button>;
+  const warned = note && <button type="button" role="alert" className="company-note" title="Cerrar" onClick={store.dismiss}>{note.text}</button>;
   const archive = (s: string) => admin && list!.items.length > 1 && list!.items.some((x) => x.symbol === s) && <button type="button" className="company-act" disabled={!!busy} aria-label={"Archivar " + s}
     title="Deja de seguirla. Conserva su historia y se puede volver a seguir" onClick={() => void run("archive", s)}>Archivar</button>;
   const follow = (s: string, label: string) => <button type="button" className="company-act on" disabled={!!busy || full} title={full ? "Ya hay " + list!.max + " empresas: archivá una o subí el máximo en Parámetros" : real ? "Se comprueba en IOL" : "Con precios simulados"}
@@ -981,18 +983,21 @@ function CompanyList({assets, orders, symbol, choose, store, account, context = 
   return (
     <div className="company-col"><aside className="panel company-panel">
       <div className="pad">
-        <h3 className="company-title">Empresas {list && <small className={list.slow ? "warning" : "sub"} title={list.slow ? "Con Ollama, más de cinco pueden no entrar en un corte de 10 minutos" : "Empresas en seguimiento"}>{list.items.length} de {list.max}</small>}</h3>
+        <div className="company-title"><h3>Empresas</h3>
+          {list && !filter && <small className={list.slow || list.notice ? "warn" : "sub"} title={list.notice || (list.slow ? "Con Ollama, más de cinco pueden no entrar en un corte de 10 minutos" : "Empresas en seguimiento")}>{list.items.length} de {list.max}</small>}
+          <div className="company-filter" ref={menu}>
+            <button type="button" className={filter ? "on" : ""} aria-expanded={filtering} aria-label={"Filtrar empresas: " + FILTERS[filter]} title="Filtrar empresas" onClick={() => setFiltering(!filtering)}>
+              {filter > 0 && <span>{filter === 3 ? "Pendientes" : FILTERS[filter]}</span>}
+              <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2 4h12M4.5 8h7M7 12h2" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"/></svg>
+            </button>
+            {filtering && <div className="company-filter-menu" role="group" aria-label="Filtrar empresas">
+              {FILTERS.map((t, k) => <button key={t} type="button" aria-pressed={filter === k} className={filter === k ? "on" : ""} onClick={() => { setFilter(k); setFiltering(false); }}>{t}</button>)}
+            </div>}
+          </div>
+        </div>
         <form onSubmit={(e) => { e.preventDefault(); if (addable && !full && !busy) void add(typed); }}>
           <input type="search" value={q} aria-label={admin ? "Buscar o agregar empresa" : "Buscar empresa"} placeholder={admin ? "Buscar o agregar (ej. BMA)" : "Empresa, símbolo o tipo"} onChange={(e) => search(e.target.value)} />
         </form>
-        <div className="tabs" style={{ marginTop: 8 }}>
-          {["Todas", "Cartera", "Sin posición", "Compras pendientes", "Archivadas"].map((t, k) =>
-            <button key={t} aria-pressed={filter === k} className={filter === k ? "on" : ""} onClick={() => setFilter(k)}>{t}</button>)}
-        </div>
-        {admin && real && <label className="company-favorites" title="Suma las acciones y CEDEARs de tus listas de favoritos de IOL. Una archivada no vuelve sola, y quitar un favorito en IOL no la archiva acá">
-          <input type="checkbox" checked={list!.favorites} disabled={!!busy} onChange={(e) => void store.favorites(e.target.checked)} />
-          <span className={note?.symbol === "*" || list!.notice ? "warning" : ""}>{busy === "*" ? "Leyendo tus favoritos…" : note?.symbol === "*" ? note.text : "Seguir mis favoritos de IOL" + (list!.notice ? ". " + list!.notice : "")}</span>
-        </label>}
       </div>
       <div className="company-scroll" ref={scroller} onPointerEnter={(e) => { if (e.pointerType === "mouse") setHover(true); }} onPointerLeave={() => setHover(false)}>
       {rows.map((x) => {
@@ -1632,6 +1637,7 @@ function SettingRow({item, admin, context, onSaved, bare=false}: {item:SettingIt
 // Agrupación de los parámetros por tema, en acordeón (pedido del titular, decisión 80)
 const AI_TITLE = "Inteligencia artificial (Ollama o Gemini)";
 const TECH_TITLE = "Técnicas del nivel 1";
+const COMPANIES_TITLE = "Empresas en seguimiento";
 // decisión 113: una tarjeta por técnica, con todos sus parámetros adentro
 const TECHNIQUES: Record<string, {name:string; what:string; note?:string; sharedWith?:string[]}> = {
   medias_moviles: {name:"Medias móviles", what:"Promedio de los cierres diarios"},
@@ -1666,7 +1672,7 @@ function TechniqueCards({items, context, onSaved, active}: {items:SettingItem[];
 const SETTING_GROUPS: {title:string; hint:string; match:(k:string)=>boolean}[] = [
   {title:"Mis operaciones", hint:"Cuánto compra Broker, con qué ganancia mínima y en qué horizonte", match:k=>k.startsWith("nivel3.cantidad")||k.startsWith("nivel3.horizonte")||k.startsWith("nivel3.ganancia")},
   {title:"Mi simulación", hint:"Con qué saldo arranca cada rueda ficticia", match:k=>k.startsWith("simulador.capital")},
-  {title:"Empresas en seguimiento", hint:"Cuántas sigue Broker con precios de IOL", match:k=>k==="iol.empresas_maximo"},
+  {title:COMPANIES_TITLE, hint:"Cuántas sigue Broker con precios de IOL y si suma tus favoritos", match:k=>k==="iol.empresas_maximo"},
   {title:"Costos de IOL", hint:"Comisiones de compra y de venta", match:k=>k.startsWith("nivel3.comision")},
   {title:"Ritmo y ejecución", hint:"Espera tras la apertura y cuánto se ejecuta por barra", match:k=>k.startsWith("nivel4.")||k.startsWith("simulador.participacion")},
   {title:"Noticias", hint:"Noticias del día anterior y búsqueda de novedades", match:k=>k.startsWith("noticias.")},
@@ -1680,6 +1686,24 @@ function aiVisible(items:SettingItem[]) {
   const levels = (m:string) => ["nivel 2","nivel 3"].filter((_,k)=>motors[k]===m).join(" y ");
   return {motors, ollama, gemini, levels, shown: items.filter(i=>!i.key.startsWith("ollama.") || ollama)};
 }
+// decisión 166: seguir los favoritos de IOL (146) es configuración del dueño, no algo de la lista
+function FavoritesCard({context}: {context:string}) {
+  const [list, setList] = useState<Companies>(), [busy, setBusy] = useState(false), [error, setError] = useState("");
+  const load = () => api<Companies>("companies", undefined, context).then(setList).catch(()=>setError("No se pudo leer la opción."));
+  useEffect(()=>{void load();},[context]);
+  async function change(active:boolean) {
+    setBusy(true); setError("");
+    try { setList(await api<Companies>("companies/favorites", {active}, context)); }
+    catch (e) { await load(); setError((e as Error).message); }
+    finally { setBusy(false); window.dispatchEvent(new Event("broker:settings")); }
+  }
+  return <li className="setting-card">
+    <div className="setting-head"><label htmlFor="set-favoritos">Seguir mis favoritos de IOL</label></div>
+    <div className="setting-control"><label className="setting-check"><input id="set-favoritos" type="checkbox" checked={!!list?.favorites} disabled={!list||busy} onChange={e=>void change(e.target.checked)}/>{busy ? "Leyendo tus favoritos…" : list?.favorites ? "Activado" : "Desactivado"}</label></div>
+    <small className="setting-help">Suma a la lista de Real las acciones y CEDEARs de tus favoritos de IOL. Una archivada no vuelve sola, y quitar un favorito en IOL no la archiva acá.</small>
+    {(error||list?.notice) && <small className="warn">{error||list?.notice}</small>}
+  </li>;
+}
 function SettingGroup({title, hint, items: all, context, onSaved, open, owner=false, connection, techniques}: {title:string; hint:string; items:SettingItem[]; context:string; onSaved:(items:SettingItem[])=>void; open:boolean; owner?:boolean; connection?:()=>Promise<void>; techniques?:string[]}) {
   const ai = title === AI_TITLE ? aiVisible(all) : null;
   const items = ai ? ai.shown : all;
@@ -1689,7 +1713,7 @@ function SettingGroup({title, hint, items: all, context, onSaved, open, owner=fa
       <span className="accordion-title"><b>{title}</b><small>{hint}</small></span>
       <span className="accordion-badges">
         {missing>0 && <span className="pill bad">{missing} sin definir</span>}
-        <span className="pill">{items.length}</span>
+        <span className="pill">{items.length + (title===COMPANIES_TITLE?1:0)}</span>
       </span>
     </summary>
     {ai ? <>
@@ -1699,7 +1723,7 @@ function SettingGroup({title, hint, items: all, context, onSaved, open, owner=fa
       {connection && <div className="engine-box"><b>Conexión de IA · noticias{ai.gemini?" y Gemini en "+ai.levels("gemini"):""}</b><span>Clave y modelo del dueño. La cuota es por proyecto de Google y la comparten todos sus usos.</span></div>}
       {connection && <div className="engine-connection"><ConnectionsManager context={context} refresh={connection}/></div>}
     </> : title === TECH_TITLE ? <TechniqueCards items={items} context={context} onSaved={onSaved} active={techniques}/>
-    : <ul className="card-grid">{items.map(i=><SettingRow key={i.key} item={i} admin={true} context={context} onSaved={onSaved}/>)}</ul>}
+    : <ul className="card-grid">{items.map(i=><SettingRow key={i.key} item={i} admin={true} context={context} onSaved={onSaved}/>)}{title===COMPANIES_TITLE && <FavoritesCard context={context}/>}</ul>}
   </details>;
 }
 function SettingsPanel({context, refresh, focusAI=false, focusIol=false}: {context:string; refresh:()=>Promise<void>; focusAI?:boolean; focusIol?:boolean}) {

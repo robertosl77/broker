@@ -859,3 +859,7 @@ La [auditoría](fichas/revision_grafo_noticias_v1.md) delega a desarrollo ventan
     (d) Orden: primero lo que está en cartera, después lo que tuvo operaciones hoy o tiene una compra pendiente, y al final el resto. Con el mouse sobre la lista no se reordena.
 
 165. **Un casillero por control en «Hora simulada»** (titular, 23/12/2026: «están metidos todos los controles sin diferenciar, no sabés cuándo termina uno y empieza el otro… un mero cambio de modelado, no de funcionalidad»). Issue #37. Hora inicial, Velocidad, Al terminar el día y Curva de precios van cada uno en su casillero, con el nombre arriba. El resumen y «Nueva simulación» quedan aparte, abajo. En pantallas angostas pasan a dos columnas y en el celular a una. Las opciones y lo que hacen no cambian (157).
+
+166. **Encabezado de «Empresas» más limpio** (titular, 23/12/2026: «a la derecha contrapuesto un símbolo de filtro… para habilitar los filtros»; «Seguir mis favoritos de IOL: está mal ahí, eso es configuración, debería estar en parámetros/sistema… dentro de empresas en seguimiento»). Issue #37. No cambia lo que hace cada opción:
+    (a) Los cinco filtros van en un menú que se abre con un ícono a la derecha del título. Flota sobre la lista, así nada se mueve. Si hay un filtro puesto, su nombre queda escrito junto al ícono.
+    (b) «Seguir mis favoritos de IOL» (146) pasa a una tarjeta en Parámetros › Sistema › Empresas en seguimiento, solo para el dueño. Si algún favorito no entra o no se pudo leer, se avisa en esa tarjeta y el contador de la lista se pone ámbar.
