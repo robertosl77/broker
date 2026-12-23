@@ -1,6 +1,6 @@
 # Murphy — auditoría bibliográfica y bases para evolución de la estrategia
 
-**Versión documental:** 0.4.0 · **Fecha:** 23/12/2026 (ART) · **Estado:** auditoría abierta; especificación candidata, no implementada.  
+**Versión documental:** 0.5.0 · **Fecha:** 23/12/2026 (ART) · **Estado:** auditoría abierta; especificación candidata, no implementada.  
 **Estrategia de referencia:** [murphy.json](murphy.json), identificación 0.2.0, schema 0.1.0, borrador deshabilitado. La versión de este documento no cambia la versión del JSON.  
 **Tareas relacionadas:** [#96 · Grafo técnico](https://github.com/robertosl77/broker/issues/96), [#94 · Contexto de mercado/sector/instrumento](https://github.com/robertosl77/broker/issues/94), [#95 · Consumo del grafo de noticias por motor mecánico](https://github.com/robertosl77/broker/issues/95). I-022, I-037, I-039 e I-040.
 
@@ -347,6 +347,80 @@ Frecuencia con los parámetros vigentes (ventana 5, tolerancia 1 %, 2 toques): c
 
 **Decisiones pendientes del titular:** (1) filtro para confirmar y para dar por fallido un patrón, en 1D y en 5min; (2) si un solo toque cuenta como nivel; (3) si un patrón alcista sin volumen se descarta o solo se avisa.
 
+## Etapa 3/4 (cierre de las técnicas declaradas) — fichas M-T06 a M-T08: medias móviles, RSI y MACD
+
+**Entrega del 23/12/2026 ART, preparada por Claude.** Solo lectura; páginas 195–223 y 225–257 del EPUB inglés, con numeración impresa. Con esto quedan revisadas las siete técnicas que declara `murphy.json`. «Motor mecánico» es `backend/nivel2/python.py`; los motores de IA reciben el resultado completo de cada técnica, así que lo que sigue sobre datos no leídos vale solo para el mecánico.
+
+### M-T06 · Medias móviles
+
+**AUTOR.** La media sigue a la tendencia, no la anticipa (p. 197). La simple sobre cierres es la más usada (pp. 197–201). La señal es el cierre que la cruza, con más peso si la propia media gira en ese sentido (p. 201). Con dos medias, la señal es el cruce de la corta sobre la larga (p. 203). En acciones se usa mucho la de 50 días, y 30 y 40 semanas (200 días) para el plazo largo (pp. 205, 213, 221). Funcionan mal cuando el mercado va de costado (pp. 214, 223).
+
+| ID | Regla | Broker hoy | Evaluación y corrección candidata |
+| --- | --- | --- | --- |
+| M-T06a | Media simple sobre cierres | Igual | **Conforme.** |
+| M-T06b | Períodos | 20 y 50 días | Los dos números aparecen en el libro, pero no como par: menciona 5 y 20, 10 y 50, entre otros. ADAPTACIÓN; no es un error. |
+| M-T06c | Cruce de la corta con la larga | Informa `orden`, no cuándo se cruzaron; el motor mecánico no lee `orden` | **Parcial.** |
+| M-T06d | Giro de la media | No se informa | **Faltante.** Se calcula con los datos actuales. |
+| M-T06e | La señal es un cierre | Compara el último precio del día con medias de días cerrados | **Parcial.** Distinguir precio en curso de cierre. |
+| M-T06f | No usarlas en mercado lateral | Se usan siempre, también como soporte o resistencia | **No conforme en la selección.** Corresponde al grafo de #96. |
+| M-T06g | Medias semanales | No existen | **Faltante.** Con un año de historia alcanza para 40 semanas, muy justo. |
+
+Bandas de Bollinger, envolventes y regla de cuatro semanas: complementarias, no declaradas. No se propone sumarlas por ahora.
+
+### M-T07 · RSI
+
+**AUTOR.** 14 períodos, 70 y 30 (pp. 240–242); en mercados alcistas el límite superior suele pasar a 80 y en bajistas el inferior a 20 (p. 242). Lo más valioso son la divergencia y el «failure swing» (el RSI no supera su extremo anterior y luego rompe el punto intermedio) por encima de 70 o debajo de 30 (pp. 242–245). Estar en sobrecompra, solo, no alcanza para salir de una suba fuerte (p. 245). Los osciladores se subordinan a la tendencia y pesan menos al comienzo de un movimiento (pp. 251–252).
+
+| ID | Regla | Broker hoy | Evaluación y corrección candidata |
+| --- | --- | --- | --- |
+| M-T07a | Cálculo | Suavizado de Wilder | **Conforme.** Coincide con un cálculo independiente (52,79). El texto de Murphy describe un promedio simple de 14 días; Broker usa el suavizado original de Wilder. |
+| M-T07b | Lectura del marco diario | El motor mecánico lee el RSI de 5 minutos y, si existe, ya no mira la zona del diario | **Defecto de Broker, impacto alto.** Un RSI diario de 82 no se informa si el de 5 minutos está neutral. Informar los dos por separado. |
+| M-T07c | Divergencia | Compara los dos últimos extremos; exige el primero en zona extrema | **Conforme en principio.** El autor no precisa si ambos deben estarlo, aunque su ejemplo de failure swing muestra a los dos. Declarar el criterio como ADAPTACIÓN. |
+| M-T07d | Failure swing | No existe: falta la ruptura del punto intermedio que confirma | **Faltante, impacto medio.** Hoy D4 frena la compra solo con la divergencia. |
+| M-T07e | 80 y 20 según la tendencia | Fijos en 70 y 30 | **Parcial.** Es una selección del nivel 2 según tendencia. |
+| M-T07f | Peso según la fase | Sin fase del movimiento | **Faltante**, ya registrado en M-F04. |
+| M-T07g | Salida de la zona y nivel 50 | No se informan | **Faltante, complementario.** |
+
+### M-T08 · MACD
+
+**AUTOR.** Diferencia entre medias exponenciales de 12 y 26, con señal de 9, tanto en días como en semanas (pp. 252–253). La señal es el cruce de las dos líneas; las mejores compras se dan muy por debajo de cero (p. 253). La divergencia avisa techos y pisos (p. 254). El histograma que se achica avisa antes que el cruce, y sirve para salir, no para abrir contra la tendencia (p. 255). La señal semanal filtra a la diaria: la diaria se sigue solo si coincide (p. 256).
+
+| ID | Regla | Broker hoy | Evaluación y corrección candidata |
+| --- | --- | --- | --- |
+| M-T08a | Cálculo | 12, 26 y 9 exponenciales | **Conforme.** Coincide con un cálculo independiente. |
+| M-T08b | Cruce, línea de cero e histograma | La técnica los calcula, pero el motor mecánico solo lee si está sobre o bajo la señal | **Defecto de Broker, impacto medio.** El dato existe y no se usa. |
+| M-T08c | Divergencia | No existe | **Faltante, impacto alto.** Puede reutilizar la comparación del RSI. |
+| M-T08d | Filtro semanal | Solo 1D | **Faltante, impacto alto.** Necesita 34 semanas y un año de historia da unas 50: se puede calcular hoy, con poco margen de estabilización. |
+
+### M-P03 · Evidencia de M-T06 a M-T08
+
+| Prueba | Resultado observado | Ficha |
+| --- | --- | --- |
+| RSI y MACD contra un cálculo escrito aparte, serie de 201 cierres | Coinciden: RSI 52,79; MACD 121 y señal 132 | M-T07a, M-T08a |
+| Tendencia alcista, RSI diario 82 y RSI de 5 minutos neutral | El motor mecánico no menciona la sobrecompra; sin el de 5 minutos, sí | M-T07b |
+| MACD con cruce alcista, debajo de cero y con el histograma achicándose | El motor mecánico solo dice «sobre su señal» | M-T08b |
+| Serie sin variación | MACD en cero y sin cruces falsos | M-T08a |
+| Historia simulada (120 series) | Todas alcanzan 40 semanas | M-T06g, M-T08d |
+| Lecturas de MACD sobre la señal con histograma achicándose, 480 lecturas simuladas | 100 de 222: ese aviso no llega al motor mecánico | M-T08b |
+
+Son precios inventados: muestran que ocurre, no con qué frecuencia ocurre en el mercado.
+
+### M-RES · Conclusión de las siete técnicas y prioridad
+
+Los cálculos básicos están bien: RSI, MACD, medias y la proyección de los patrones coinciden con la fuente. Las brechas están en cuándo se da por válida una señal, en qué se combina con qué y en datos calculados que el motor mecánico no lee. No se asigna porcentaje de fidelidad: falta acordar el método.
+
+| Prioridad | Qué | Por qué primero | Necesita |
+| --- | --- | --- | --- |
+| 1 | Ciclo de vida del patrón: ruptura decisiva, fallido, altura mínima y no tapar al confirmado (M-T04c, d, f, g) | Produce objetivos y direcciones falsas en todos los motores; ya desvió a Ollama express | Decidir el filtro |
+| 2 | Tendencia previa y volumen en la ruptura (M-T04b, e) | El autor los pide para confiar en el patrón | Decidir si descarta o avisa |
+| 3 | Leer lo que ya se calcula: RSI y volumen diarios, cruce e histograma del MACD (M-T05f, M-T07b, M-T08b) | Cambio chico, sin datos nuevos; por la decisión 124 informa y no vota | Autorización |
+| 4 | Tendencia mixta tratada como lateral (M-T01) | Genera resistencias por debajo del precio (#96) | Definir estados |
+| 5 | MACD semanal, divergencia del MACD, retrocesos y OBV (M-T08c, d, M-T03i, M-T05e) | Reglas del autor posibles con los datos actuales | Fichas de detalle |
+| 6 | Niveles de un toque y tolerancias separadas (M-T03a, b, f) | Mejora los soportes, pero cambia decisiones aprobadas | Decisión del titular |
+| 7 | DMI/ADX, extremos de barra, huecos (M-T02, M-B02) | Requieren máximos y mínimos reales | Datos de IOL |
+
+Las prioridades 1 y 2 van juntas en `patrones_precio`. «Roberto IA» sí suma señales: la prioridad 3 puede cambiar sus decisiones y hay que medirla aparte. Esta tabla reemplaza el «Orden sugerido» de la entrega anterior.
+
 ### M-PLAN · Etapas de una implementación futura en issue #96
 
 Orden sugerido, cada etapa dependiente de revisión, sin habilitación actual:
@@ -360,7 +434,7 @@ Orden sugerido, cada etapa dependiente de revisión, sin habilitación actual:
 7. Construir pruebas unitarias, integración y reproducción histórica/simulaciones sin operación real, comparar motores y baseline con mismo insumo; regresiones demás autores/capas; medir latencia y fidelidad documental con planilla consolidada. Definir criterios de calibración aparte.
 8. Presentar evidencia, brechas remanentes y plan de activación/reversión al titular; aprobar explícitamente rama/PR y versión antes de integrar/habilitar. No cambiar pruebas actuales del usuario ni iniciar desarrollo hasta pedido expreso.
 
-**Siguiente auditoría en partes pequeñas:** soportes/resistencias, canales, patrones y volumen quedaron en M-T03 a M-T05; siguen medias móviles (cap. 9), RSI y MACD (cap. 10). El orden es propuesta de trabajo, no autorización de desarrollo.
+**Siguiente auditoría en partes pequeñas:** soportes/resistencias, canales, patrones y volumen quedaron en M-T03 a M-T05; medias móviles, RSI y MACD, en M-T06 a M-T08. Prioridades en M-RES. El orden es propuesta de trabajo, no autorización de desarrollo.
 
 ## Plan incremental y registro de pendientes
 
@@ -369,13 +443,15 @@ Orden sugerido, cada etapa dependiente de revisión, sin habilitación actual:
 | 1 | Inventario bibliográfico preliminar | Registrado; profundizar al auditar |
 | 2 | Clasificación funcional: DMI/ADX, multitemporal y fase del movimiento comprobados | En curso; primera entrega documentada |
 | 3 | Cotejo de técnicas y datos faltantes contra catálogo, parámetros y proveedores | Parcial: consulta IOL y cadena OHLC comprobadas para tendencia/DMI/ADX |
-| 4 | Auditoría individual de fórmula, datos, parámetros, pruebas y casos límite | En curso: M-T01 a M-T05, pruebas locales y casos límite; faltan medias, RSI y MACD |
+| 4 | Auditoría individual de fórmula, datos, parámetros, pruebas y casos límite | En curso: M-T01 a M-T08, las siete técnicas declaradas más DMI/ADX; faltan las familias no declaradas |
 | 5 | Especificar grafo y reglas de N2/N3 con referencias y criterios de aceptación | Pendiente |
 | 6 | Planilla de evaluación y medición de fidelidad con metodología acordada | Pendiente |
 
 La documentación se irá actualizando en este archivo antes de programar. No hay modificaciones de código, JSON ejecutable, configuración, contratos vigentes ni operación real por este registro. Las nuevas propuestas requieren revisión del titular.
 
 ## Historial documental
+
+- 0.5.0 · 23/12/2026: fichas de medias móviles, RSI y MACD (M-T06 a M-T08), contraste con cálculo independiente y prioridad consolidada (M-RES). No se modifica código.
 
 - 0.4.0 · 23/12/2026: fichas de soportes y resistencias, patrones y volumen (M-T03 a M-T05), nueve casos de contraste, frecuencia sobre curvas simuladas, orden sugerido y decisiones pendientes. No se modifica código ni se certifica fidelidad global.
 
