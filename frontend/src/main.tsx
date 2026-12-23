@@ -1709,7 +1709,7 @@ function SettingsPanel({context, refresh, focusAI=false, focusIol=false}: {conte
   };
   return <div className="settings-panel" aria-label="Parámetros de funcionamiento">
     <IolCard context={context} refresh={refresh} open={focusIol} data={iol} setData={setIol}/>
-    <details className="accordion" open={!focusAI&&!focusIol}>
+    <details className="accordion">
       <summary>
         <span className="accordion-title"><b>Estrategia y plazo</b><small>Con las reglas de qué autor opera Broker y para qué plazo</small></span>
         <span className="accordion-badges"><span className="pill">{inUse?.autor || strategy.active.id}</span><span className="pill">{inUse?.plazos.find(p=>p.id===strategy.active.horizon)?.nombre || strategy.active.horizon}</span></span>
