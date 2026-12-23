@@ -5,6 +5,7 @@ seguimiento son cosas distintas; el seguimiento se cambia agregando eventos, nun
 una espera deliberada no es una incidencia. La gravedad la fija la estrategia (aún sin definir): queda vacía.
 """
 
+import contextvars
 import json
 import logging
 import os
@@ -35,8 +36,11 @@ if not console.handlers:
 console.setLevel(logging.INFO)
 
 
+EN_SILENCIO = contextvars.ContextVar("registro_en_silencio", default=False)  # repasar una jornada entera taparía la consola
+
+
 def _console_enabled():
-    return os.getenv("BROKER_LOG_CONSOLE", "1").strip().lower() not in ("0", "false", "no", "off")
+    return not EN_SILENCIO.get() and os.getenv("BROKER_LOG_CONSOLE", "1").strip().lower() not in ("0", "false", "no", "off")
 
 
 def _line(r):
@@ -106,6 +110,8 @@ def record_level1(c, account_id, results, *, day, mode, cut, strategy=None, stra
     """Registra las respuestas del nivel 1: toda técnica deja un RESULTADO; las que no son VALIDO,
     además, una INCIDENCIA enlazada al resultado. Una técnica declarada y aún no desarrollada
     (TECNICA_NO_REGISTRADA) se avisa una sola vez por jornada. Devuelve los ids de las incidencias."""
+    if EN_SILENCIO.get():  # al repasar una jornada nadie lee el detalle de cada técnica
+        return []
     incidents = []
     seen = set()
     for r in results:

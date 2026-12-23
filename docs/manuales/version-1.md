@@ -12,7 +12,9 @@ Después de instalar y configurar el acceso, ejecutá [scripts/iniciar.bat](../.
 
 ## Instalación nativa
 
-Usar Python 3.12, Node.js 24 y npm. Abrir PowerShell en la raíz del repositorio. No se necesita Docker. Para PostgreSQL usar una base vacía y exclusiva de prueba con permisos de creación de tablas. Proporcionar la URL de SQLAlchemy con el controlador postgresql+psycopg mediante la variable privada BROKER_DEMO_DB en ambos procesos y durante la instalación. Sin esa variable se usa SQLite en broker-demo.db junto al código, excluido de Git.
+En una PC o virtual nueva: clonar el repositorio, pasar a la rama `version-1` y ejecutar [scripts/instalar.bat](../../scripts/instalar.bat). Usa Python 3.11, 3.12 o 3.13 si ya está instalado (lanzador `py` o `python` del PATH, prefiere 3.13); si falta Python o Node.js los instala con winget (luego pide volver a ejecutarlo), crea `.venv`, instala dependencias, compila el panel, crea `.env` preguntando el Client ID de Google y el correo del dueño ([preparar_env.py](../../scripts/preparar_env.py)), inicializa la base y ofrece arrancar. Es repetible y no borra la base ni lo cargado en `.env`. Ver decisión 118. Al final pregunta si instalar Ollama, opcional: [scripts/instalar_ollama.bat](../../scripts/instalar_ollama.bat) `[MODELO]` lo instala y baja el modelo (por defecto `granite4.2:3b`, para máquinas sin placa de video) y [scripts/medir_ollama.bat](../../scripts/medir_ollama.bat) `[MODELO] [HH:MM]` mide cuánto tarda un corte de 5 empresas, con Broker cerrado (decisión 119).
+
+Instalación con PowerShell: usar Python 3.12, Node.js 24 y npm. Abrir PowerShell en la raíz del repositorio. No se necesita Docker. Para PostgreSQL usar una base vacía y exclusiva de prueba con permisos de creación de tablas. Proporcionar la URL de SQLAlchemy con el controlador postgresql+psycopg mediante la variable privada BROKER_DEMO_DB en ambos procesos y durante la instalación. Sin esa variable se usa SQLite en broker-demo.db junto al código, excluido de Git.
 
 ```powershell
 .\instalar.ps1
@@ -52,6 +54,8 @@ Cada cuenta nueva recibe una copia independiente de los escenarios ficticios, en
 
 Si existe un `sub` previamente vinculado en la tabla antigua, al autenticarse exclusivamente ese mismo `sub` se copian sus datos de demostración, pausa e historial a su cuenta nueva. No se asignan los datos antiguos a la primera persona que ingrese. Si no hay vínculo persistido, las tablas antiguas permanecen archivadas sin acceso por web. Las sesiones antiguas quedan invalidadas. No borrar la base: conservar respaldo privado antes de futuras migraciones. El Client ID histórico no se usa.
 
+> Desde la decisión 135 el modo Real usa precios de IOL sin enviar órdenes: ver [IOL](iol.md). Lo que sigue describe la simulación.
+
 V1 todavía es una demostración con datos ficticios; no hay credenciales de IOL/Gemini ni operaciones reales. Su implementación deberá utilizar el mismo aislamiento por cuenta para secretos, órdenes, cartera, estrategia y configuración, sin compartirlos. No publicar este lanzador local en Internet sin los controles de infraestructura correspondientes.
 
 ## Simulación dinámica y vista real
@@ -68,7 +72,7 @@ Desde otra consola en la misma carpeta y con la misma base de datos, ejecutar lo
 
 El proceso consulta su estado cada cinco segundos. Sin rueda simulada iniciada, no genera nuevos cortes. El panel informa si recibió señal reciente, distingue la pausa de la ventana horaria y permite cambiar la habilitación. Cada cambio queda en Registro. Cerrar el navegador deja el proceso activo. Cerrar la consola del motor lo detiene. Aún no está instalado como servicio de Windows.
 
-Para probar feriados se puede definir BROKER_DEMO_HOLIDAYS en ambas consolas con fechas AAAA-MM-DD separadas por comas. Horario de prueba 10:30 a 16:30 sobre el reloj virtual de la rueda elegida, incluso días no hábiles; el cierre tiene su propio corte. Al reanudar se genera un corte de prueba por intervalo de diez minutos, sin reproducir períodos omitidos. El selector conserva el corte elegido al llegar otro. Al detener un proceso con Ctrl+C, el otro sigue independiente.
+Para probar feriados se puede definir BROKER_DEMO_HOLIDAYS en ambas consolas con fechas AAAA-MM-DD separadas por comas. Horario de prueba 10:30 a 18:00 sobre el reloj virtual de la rueda elegida, incluso días no hábiles; el cierre tiene su propio corte. Al reanudar se genera un corte de prueba por intervalo de diez minutos, sin reproducir períodos omitidos. El selector conserva el corte elegido al llegar otro. Al detener un proceso con Ctrl+C, el otro sigue independiente.
 
 ## Recorrido de comprobación
 

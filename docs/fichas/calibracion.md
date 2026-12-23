@@ -30,6 +30,29 @@ Elegir una empresa y un corte histórico. Conservar la propuesta original y repr
 
 Registrar por estrategia su versión, precio objetivo, plazo, fundamentos y posibles abstenciones. Solo después revelar el recorrido posterior y comparar si alcanzó el objetivo dentro del plazo, cuándo y a qué distancia quedó del extremo observado. Separar las simulaciones de las ejecuciones reales. Alcanzar un precio no demuestra que una orden se hubiera ejecutado.
 
+## Plan por etapas (decisión 136)
+
+Hay tres motores, cuatro estrategias, noticias sí o no y muchos parámetros: probar todo junto no dice qué mejoró. En cada etapa se cambia **una sola cosa** y el resto queda fijo. Se trabaja con los precios reales de IOL y sin enviar órdenes (decisión 135).
+
+| Etapa | Qué se prueba | Qué queda fijo | Qué se mira | Cuándo se pasa a la siguiente |
+|---|---|---|---|---|
+| 0. Datos | Conexión con IOL, precios, historia y sincronización | Todo | Cortes completos, barras faltantes, acciones iguales a las de IOL | Una rueda entera sin huecos |
+| 1. Proyección (nivel 2) | El motor: la IA elegida contra el mecánico | La estrategia: cada autor tiene su proyección (decisión 153) | Error de precio contra «no cambia» y dirección | El titular elige el motor con esos números |
+| 2. Estrategia | Murphy, Aziz, Connors, Roberto IA | Motor | Compras, ventas y resultado neto; se miran durante la rueda en el gráfico y se miden en el repaso de cierre (decisión 144) | El titular elige la estrategia |
+| 3. Decisión (nivel 3) | Si compró y vendió a tiempo | Motor y estrategia | Momento de compra y venta; qué frenó cada operación | Las esperas y los vetos tienen explicación |
+| 4. Noticias (I-069) | Con y sin grafo | Todo lo anterior | Diferencia en error y dirección, mismos cortes | Se sabe si aportan |
+| 5. Órdenes reales | — | — | — | Solo con autorización expresa del titular |
+
+Cuántas ruedas necesita cada etapa está sin definir: un día bueno o malo no alcanza para decidir. Se resuelve mirando las primeras.
+
+**Rutina del día.** Antes de las 10:30, Broker abierto y en modo Real. En horario, cada corte se puede mirar en el gráfico. Si no se puede, al cierre: tabla de calibración y «Descargar jornada» para revisarla con Claude. Cada revisión deja anotado acá qué se observó y qué única cosa se cambia para la rueda siguiente.
+
+### Bitácora de revisiones
+
+No anotar saldos, tenencias ni operaciones propias.
+
+- **22/12/2026, en curso (etapa 0).** El volumen habitual de AAPL salía mal y Aziz pudo descartar compras por eso en los cortes en vivo (decisión 152). No comparar estrategias con esos cortes: usar solo el repaso de cierre hecho con la corrección instalada. Falta la revisión con «Descargar jornada».
+
 ## Pendientes e historial
 
 2026-12-19 · Primera síntesis de la conversación y del protocolo ADI. [I-004](../ideas.md#registro-de-ideas) queda abierta para definir métricas y criterios de validación.
@@ -82,3 +105,17 @@ La definición funcional ya existente queda consolidada en [contrato vigente del
 ## I-039 · Minuta 04 cerrada — estrategia global
 
 Aprobada por Roberto el 19/12/2026. Fuente normativa: [contrato funcional de estrategia global](estrategia_global.md). Una única estrategia activa y versionada para toda la aplicación, historial de vigencias, cambios entre ciclos completos. Todos los lotes se evalúan bajo la nueva estrategia sin migración ni modificación retroactiva. Atribuir órdenes inmediatas o programadas al instante de decisión de Broker, no a ejecución externa IOL; vincular decisiones, órdenes y ejecuciones. Reevaluar pendientes sin cancelación automática. Calibración individual y acumulada independiente, incluso con nuevos autores, sin efectos operativos ni información futura. Preservar evidencia y versiones. Supera referencias a estrategia por empresa o lote, incluida I-038 en ese aspecto exclusivamente. Minuta 04 cerrada funcionalmente; detalles técnicos y pruebas pendientes. Minuta 05 resuelta posteriormente en I-040.
+
+## I-069 · Prueba del aporte de noticias
+
+[Issue #70](https://github.com/robertosl77/broker/issues/70)
+
+Aprobada por el titular el 21/12/2026; ver [Noticias](noticias.md#i-069--calibración-del-aporte-de-noticias). Comparar por instrumento y corte, sobre precios, técnicas, estrategia, modelo y parámetros idénticos: A sin noticias; B con el subgrafo disponible al corte; C con evaluación precalculada disponible al corte cuando exista. Conservar el análisis original sin cambios y guardar ensayos independientes. La hora efectiva de adquisición y conclusión del análisis debe ser anterior o igual al corte; no usar información futura ni resultados observados para elaborar predicciones. Registrar versión/huella, coberturas, faltantes, coste/tokens, latencia y fundamentos. Medir acierto de dirección, error de precio/extremos/horizonte, abstenciones y estabilidad por muestra. Diferenciar proyección, resultado de decisión y operación real; no emitir órdenes adicionales. Criterios de éxito y tamaño de muestra pendientes de acuerdo tras la auditoría I-067.
+
+## I-070 · Técnicas visibles en el gráfico (V2)
+
+Pedido del titular el 21/12/2026: en la calibración hay que entender por qué se llegó a cada decisión, y la forma preferida es verlo en el gráfico de la empresa. Para V2: dibujar las técnicas del nivel 1 que usó el corte (las de precio sobre la curva; los osciladores como RSI o MACD en una franja angosta debajo, con sus niveles de referencia) y poder ver, al elegir una decisión, qué valores tenían en ese corte. Cada técnica con su botón, apagada de entrada, sin que la pantalla salte (decisión 84). En V1 solo se muestran las medias móviles; el resto llega a la IA y queda en el log central.
+
+## I-073 · Curva proyectada de corte en corte
+
+Pedido del titular el 21/12/2026, para la calibración: ver juntas la curva real del día y la curva que se fue proyectando. No se dibujan todas las proyecciones enteras (cada una arranca en su corte y sería «un disparador»): de cada una se toma solo el tramo hasta el corte siguiente, y la unión de esos tramos forma la curva proyectada. Base de datos: la proyección de la hora siguiente que se guarda en cada corte desde la decisión 121, con sus motivos y el motor. Junto con la curva, agrupar el error por origen del objetivo (soporte, media, patrón, volatilidad) y por motor, para decidir qué ajustar primero. La vista hacia atrás de cada corte también queda para esta pantalla.

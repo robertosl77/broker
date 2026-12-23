@@ -1,7 +1,7 @@
 """Parámetros editables desde la aplicación: valores iniciales, validación y permisos."""
 
-from test_news_cycle import setup as news_setup  # noqa: F401
 import pytest
+from test_news_cycle import setup as news_setup  # noqa: F401
 
 
 @pytest.fixture
@@ -32,7 +32,12 @@ def test_solo_el_administrador_cambia_y_se_validan_los_tipos(setup, monkeypatch)
     visto = by_key(api.get("/api/settings").json())
     assert "ollama.url" not in visto and "nivel3.comision_compra_pct" not in visto
     assert set(visto) == {"nivel3.cantidad_maxima_compra", "nivel3.horizonte_intradia", "nivel3.ganancia_minima_operacion", "simulador.capital_inicial",
-                          "noticias.si_faltan"}
+                          "noticias.si_faltan", "grafico.ocultos"}
+    # decisión 116: lo oculto del gráfico lo guarda cada usuario común
+    assert api.post("/api/settings", json={"key": "grafico.ocultos", "value": ["medias"]}).status_code == 200
+    assert by_key(api.get("/api/settings").json())["grafico.ocultos"]["value"] == ["medias"]
+    # la proyección también se apaga desde la leyenda: si no se admite, no se recuerda ni eso ni lo que se apague después
+    assert api.post("/api/settings", json={"key": "grafico.ocultos", "value": ["medias", "proyeccion"]}).status_code == 200
     propio = api.post("/api/settings", json={"key": "nivel3.cantidad_maxima_compra", "value": 3}).json()
     assert by_key(propio)["nivel3.cantidad_maxima_compra"]["value"] == 3
     with db.connect() as c:
@@ -73,3 +78,16 @@ def test_valor_guardado_deja_de_ser_estimado(setup):
     items = {i["key"]: i for i in api.post("/api/settings", json={"key": "nivel3.comision_compra_pct",
                                                                   "value": 0.6655}).json()["items"]}
     assert items["nivel3.comision_compra_pct"]["confirmed"] is True
+
+
+def test_el_motor_de_prueba_ya_no_es_una_opcion(setup, monkeypatch):
+    """Decisión 139: quien lo tenía guardado pasa al mecánico."""
+    from conftest import DE_FABRICA
+
+    from backend import settings, store
+    db, account, provider, api = setup
+    monkeypatch.setattr(settings, "DEFINITIONS", [DE_FABRICA.get(d[0], d) for d in settings.DEFINITIONS])
+    with db.begin() as c:
+        c.execute(store.settings.insert().values(key="nivel2.interprete", value="prueba", updated_at=0, updated_by=account))
+        assert {settings.get(c, k) for k in DE_FABRICA} == {"mecanico"}
+    assert all("prueba" not in d[2] + d[3] + d[5] for d in DE_FABRICA.values())

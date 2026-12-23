@@ -1,3 +1,25 @@
-"""Fixtures compartidas: base temporal y cliente autenticado definidos en test_broker."""
+"""Fixtures compartidas: base temporal y cliente autenticado definidos en test_broker, y el motor fijo de las pruebas."""
 
+import motor_prueba
+import pytest
 from test_broker import api, db  # noqa: F401
+
+from backend import settings
+from backend.nivel2 import interprete, proyector
+from backend.nivel3 import decisor, proponente
+
+MOTORES = ("nivel2.interprete", "nivel3.proponente")
+DE_FABRICA = {k: settings.BY_KEY[k] for k in MOTORES}  # lo que trae Broker, sin el motor de las pruebas
+
+
+@pytest.fixture(autouse=True)
+def motor_fijo(monkeypatch):
+    """Las pruebas que no eligen motor usan uno fijo, que Broker no ofrece."""
+    monkeypatch.setitem(interprete.INTERPRETES, "prueba", (motor_prueba.interpretar, "1"))
+    monkeypatch.setitem(proponente.PROPONENTES, "prueba", (motor_prueba.proponer, "2"))
+    monkeypatch.setattr(proyector, "INTERPRETE_ACTIVO", "prueba")
+    monkeypatch.setattr(decisor, "PROPONENTE_ACTIVO", "prueba")
+    con_prueba = {k: (*d[:3], d[3] + "|prueba", "prueba", d[5]) for k, d in DE_FABRICA.items()}
+    monkeypatch.setattr(settings, "DEFINITIONS", [con_prueba.get(d[0], d) for d in settings.DEFINITIONS])
+    for k, d in con_prueba.items():
+        monkeypatch.setitem(settings.BY_KEY, k, d)

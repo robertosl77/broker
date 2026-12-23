@@ -4,7 +4,7 @@
     "id": "murphy",
     "nombre": "Seguimiento de tendencia y confirmación",
     "autor": "John J. Murphy",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "estado": "BORRADOR",
     "habilitada": false
   },
@@ -39,6 +39,32 @@
   "configuracion": {
     "horizontes_habilitados": [
       "INTRADIA"
+    ],
+    "plazos": [
+      {
+        "id": "INTRADIA",
+        "ajuste": "POSIBLE",
+        "motivo": "Murphy dice que sus principios valen también en el día, pero no es su fuerte.",
+        "referencia": "M:1"
+      },
+      {
+        "id": "CORTO",
+        "ajuste": "POSIBLE",
+        "motivo": "Días o pocas semanas: lo usa sobre todo para elegir el momento de entrar.",
+        "referencia": "M:4"
+      },
+      {
+        "id": "MEDIANO",
+        "ajuste": "RECOMENDADO",
+        "motivo": "Semanas a meses: la tendencia intermedia es el foco de su método.",
+        "referencia": "M:4"
+      },
+      {
+        "id": "LARGO",
+        "ajuste": "POSIBLE",
+        "motivo": "Meses a años: los gráficos largos sirven para ver la tendencia mayor y las metas, no para elegir el momento de entrar.",
+        "referencia": "M:8"
+      }
     ],
     "marcos_temporales": [
       "1M",
@@ -96,7 +122,8 @@
         "marcos": [
           "1M",
           "1W",
-          "1D"
+          "1D",
+          "5min"
         ],
         "parametros": {},
         "referencia": "M:4",
@@ -255,6 +282,14 @@
         "referencia": "M:16",
         "accion": "VENDER",
         "condicion_ref": "stop_alcanzado"
+      },
+      {
+        "id": "D4",
+        "descripcion": "Si el precio pierde el último mínimo o una línea de tendencia con tres toques, o el RSI diario diverge en contra, la tendencia alcista deja de alcanzar para comprar: esperar.",
+        "origen": "AUTOR",
+        "referencia": "M:4, M:10",
+        "accion": "ESPERAR",
+        "condicion_ref": "tendencia_en_duda"
       },
       {
         "id": "D3",

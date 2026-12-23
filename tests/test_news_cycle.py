@@ -448,7 +448,7 @@ def test_daily_hours_settings_permissions_and_midnight(setup, monkeypatch):
     db, account, provider, api = setup
     keys = ("noticias.hora_inicio_incremental", "noticias.hora_fin_incremental")
     with db.connect() as c:
-        assert news.news_window(c) == (news.clock_time(9, 30), news.clock_time(16, 30))
+        assert news.news_window(c) == (news.clock_time(9, 30), news.clock_time(18, 0))
     def save(key, value):
         return api.post("/api/settings", json={"key": key, "value": value})
     monkeypatch.setenv("BROKER_AI_ADMIN_EMAILS", "nobody@example.test")
@@ -504,7 +504,7 @@ def test_indicator_historical_complete_incremental_pending_or_running(setup):
     with db.connect() as c:
         v = news.public_state(c, account, next_at)
         assert v["activity"] == {"status":"running", "detail":"Obteniendo noticias incrementales en segundo plano."}
-        assert news.real_agenda(c, account, next_at, view=v)[0]["status"] == "running"
+        assert news.news_step(c, account, next_at, view=v)["status"] == "running"
     # Una tarea abandonada no se considera una consulta viva, incluso si otro
     # proceso tiene el bloqueo central.
     with db.begin() as c:
@@ -613,7 +613,7 @@ def test_simulation_outside_window_does_not_use_real_clock(setup):
         assert not schedule["agenda"]
         assert schedule["clock"] == "simulation"
         assert schedule["nextExecution"] is None
-        assert "otra simulación" in schedule["reason"]
+        assert "solo el primer día" in schedule["reason"]
     # Vista real vuelve a seguir el horario real, sin una segunda cola.
     assert api.post("/api/mode", json={"mode":"real"}).status_code == 200
     assert news.run_due(db, account, due) == "incremental"

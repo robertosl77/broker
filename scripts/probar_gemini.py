@@ -7,6 +7,8 @@ clave ya guardada en «Grafo de noticias». Imprime la respuesta y los segundos 
 
 Uso (desde la raíz):  .venv\\Scripts\\python.exe -m scripts.probar_gemini [HH:MM] [--ollama]
 Con --ollama hace además la misma consulta a Ollama para comparar tiempos.
+Con --solo-ollama mide solo Ollama (no hace falta Gemini): sirve para medir una máquina nueva, por ejemplo la VM.
+--modelo NOMBRE y --timeout SEGUNDOS reemplazan, solo en esta prueba, el modelo y el tiempo máximo de «Parámetros».
 Cada corrida usa unas 10 consultas de la cuota de Gemini, que es por proyecto (no por clave) y la comparte
 con la carga de noticias. Datos ficticios de la simulación."""
 
@@ -65,8 +67,15 @@ def medir(nombre, funcion):
 
 def main():
     load_local_env()
-    args = [a for a in sys.argv[1:] if not a.startswith("--")]
-    con_ollama = "--ollama" in sys.argv
+    opciones, args, resto = {}, [], sys.argv[1:]
+    while resto:
+        a = resto.pop(0)
+        if a in ("--modelo", "--timeout") and resto:
+            opciones[a] = resto.pop(0)
+        elif not a.startswith("--"):
+            args.append(a)
+    solo_ollama = "--solo-ollama" in sys.argv
+    con_ollama = solo_ollama or "--ollama" in sys.argv
     hora = args[0] if args else "11:00"
     db = connect()
     initialize(db)
@@ -74,16 +83,30 @@ def main():
         filas = candidates(c)
         config = settings.values(c)
         estrategia = strategies.active(c)
-    if not filas or filas[0]["provider"] != "GEMINI":
+    if "--modelo" in opciones:
+        config["ollama.modelo"] = opciones["--modelo"]
+    if "--timeout" in opciones:
+        config["ollama.tiempo_maximo_s"] = int(opciones["--timeout"])
+    if con_ollama and not config.get("ollama.modelo"):
+        print("Falta el modelo de Ollama: indicalo con --modelo (por ejemplo --modelo granite4.2:3b).")
+        return 1
+    if solo_ollama:
+        modelo, gemini = None, None
+    elif not filas or filas[0]["provider"] != "GEMINI":
         print("No hay una conexión de Gemini activa en «Grafo de noticias». Configurala primero.")
         return 1
-    key = cipher().decrypt(filas[0]["secret"].encode()).decode()
-    modelo = filas[0]["model"]
-    gemini = chat_gemini(key, modelo)
+    else:
+        key = cipher().decrypt(filas[0]["secret"].encode()).decode()
+        modelo = filas[0]["model"]
+        gemini = chat_gemini(key, modelo)
     dia = time.strftime("%Y-%m-%d")
     stamp = f"{dia} {hora}"
     corte = f"{dia}T{hora}:00{ZONA}"
-    print(f"Prueba Gemini ({modelo}) vs mismo pedido que a Ollama · corte simulado {hora} · intención COMPRA\n")
+    if solo_ollama:
+        print(f"Prueba de Ollama ({config['ollama.modelo']}, máximo {config.get('ollama.tiempo_maximo_s') or 120} s"
+              f" por consulta) · corte simulado {hora} · intención COMPRA\n")
+    else:
+        print(f"Prueba Gemini ({modelo}) vs mismo pedido que a Ollama · corte simulado {hora} · intención COMPRA\n")
     totales = {"gemini": 0.0, "ollama": 0.0}
     for asset in snapshot(stamp, scripted=False)["assets"]:
         datos = datos_nivel1(asset, stamp)
@@ -96,7 +119,7 @@ def main():
                     "instrucciones": (estrategia.get("nivel_2") or {}).get("instrucciones_ollama"),
                     "reglas": [r.get("descripcion") for r in (estrategia.get("nivel_2") or {}).get("reglas") or []],
                     "datos": datos, "config": config}
-        motores = [("gemini", gemini)] + ([("ollama", None)] if con_ollama else [])
+        motores = ([] if solo_ollama else [("gemini", gemini)]) + ([("ollama", None)] if con_ollama else [])
         for nombre, chat in motores:
             proy, error, seg2 = medir("n2", lambda chat=chat, entrada2=entrada2: n2.ollama(entrada2, **({"chat": chat} if chat else {})))
             invalido = error or contrato.validar_salida(proy, solicitud)
@@ -119,7 +142,8 @@ def main():
                 precio = n3.pesos(prop["precio"]) if prop.get("precio") else "—"
                 print(f"{'':5} {nombre:6} N3 {seg3:5.1f} s · {prop.get('accion', 'NO EVALUABLE')} {prop.get('modalidad') or ''} {precio} · {prop['motivo'][:110]}")
         print()
-    print("Total del corte (5 empresas, solo compras): " + " · ".join(f"{k} {v:.0f} s" for k, v in totales.items() if k == "gemini" or con_ollama))
+    print("Total del corte (5 empresas, solo compras): " + " · ".join(f"{k} {v:.0f} s" for k, v in totales.items()
+                                                                      if (k == "gemini" and not solo_ollama) or (k == "ollama" and con_ollama)))
     return 0
 
 

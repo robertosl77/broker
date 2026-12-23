@@ -37,8 +37,9 @@ def test_proyeccion_parcial_sin_inventar_objetivo_ni_horario(db, acc):
     assert e["principal"] and e["direccion"] == "ALCISTA" and len(r["escenarios"]) == 1
     assert e["objetivo_precio"] is None and e["momento_objetivo"] is None
     assert e["recorrido_temporal"] == [{"hora": CORTE, "precio": 1000, "tipo": "CORTE"}]
-    assert r["insumos"]["usados"] == [{"tecnica": "medias_moviles", "marco": "1D"}]
-    assert {a["tecnica"] for a in r["insumos"]["ausentes"]} >= {"rsi", "macd"}
+    usados = {(u["tecnica"], u["marco"]) for u in r["insumos"]["usados"]}
+    assert {("medias_moviles", "1D"), ("rsi", "1D"), ("macd", "1D"), ("soporte_resistencia", "1D")} <= usados
+    assert {a["tecnica"] for a in r["insumos"]["ausentes"]} >= {"rsi", "patrones_precio"}
     assert len(todo) == 1 and todo[0]["result"] == "PARCIAL" and todo[0]["detail"]["escenarios"] == r["escenarios"]
     assert todo[0]["strategy"] == "murphy"
 

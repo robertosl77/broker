@@ -94,10 +94,10 @@ def test_veto_por_delta_saldo_o_parametro_no_definido_deja_esperar_y_conserva_la
 
 
 def test_esperar_fundado_es_una_decision_distinta_de_no_evaluable(db, acc, monkeypatch):
-    nivel2(monkeypatch, direccion="BAJISTA", objetivo=900)
-    r = decidir(db, acc)
+    with monkeypatch.context() as m:
+        nivel2(m, direccion="BAJISTA", objetivo=900)
+        r = decidir(db, acc)
     assert (r["estado"], r["accion"], r["validacion"]) == ("DECIDIDA", "ESPERAR", "APROBADA")
-    monkeypatch.undo()
     r = decidir(db, acc)  # el intérprete de prueba del nivel 2 no entrega objetivo
     assert (r["estado"], r["accion"]) == ("NO_EVALUABLE", None) and "objetivo" in r["motivo"]
     r = decidir(db, acc, d=datos([100] * 10, ultimo=1000))  # evidencia insuficiente en el nivel 1
