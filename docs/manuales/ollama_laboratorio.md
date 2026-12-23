@@ -1,4 +1,4 @@
-# Laboratorio Ollama · rama ollama-rendimiento
+# Laboratorio Ollama · rama laboratorio_ollama-rendimiento
 
 Ver la [ficha experimental I-063](../fichas/rendimiento_ollama.md). No iniciar el motor ni modificar parámetros de Broker para el inventario. Para mediciones reales, evitar que otro proceso o el motor de simulación compita por GPU en la prueba de referencia; medir esa competencia por separado. No descargar ni cambiar modelos automáticamente.
 

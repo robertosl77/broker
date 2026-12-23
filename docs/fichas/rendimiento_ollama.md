@@ -1,7 +1,7 @@
 # I-063 · Laboratorio de rendimiento de Ollama (21/12/2026)
 
 **Estado:** pruebas autorizadas por el titular, no cambio funcional aprobado.
-**Rama:** `ollama-rendimiento` desde `version-1` (9424b22). **Destino eventual: version-1**, solo cuando el titular elija las alternativas y autorice integración. Excepción específica al procedimiento normal; main/develop no se modifican. Issues [#55](https://github.com/robertosl77/broker/issues/55), [#69](https://github.com/robertosl77/broker/issues/69), [#70](https://github.com/robertosl77/broker/issues/70). Coordinar I-067/I-068/I-069, sin introducir un segundo contrato operativo de noticias.
+**Rama:** `laboratorio_ollama-rendimiento` desde `version-1` (9424b22). **Destino eventual: version-1**, solo cuando el titular elija las alternativas y autorice integración. Excepción específica al procedimiento normal; main/develop no se modifican. Issues [#55](https://github.com/robertosl77/broker/issues/55), [#69](https://github.com/robertosl77/broker/issues/69), [#70](https://github.com/robertosl77/broker/issues/70). Coordinar I-067/I-068/I-069, sin introducir un segundo contrato operativo de noticias.
 
 ## Objetivos acordados
 

@@ -21,4 +21,4 @@ Actualizá el manual en la misma rama que modifica la función.
 - [Reporte de la jornada corte por corte (decisión 123)](ver_jornada.md)
 - [Varias semanas seguidas (decisión 130)](ver_semanas.md)
 - [IOL: precios reales, sincronización y repaso de cierre (decisiones 135 y 136)](iol.md)
-- [Laboratorio de Ollama (experimental, rama ollama-rendimiento)](ollama_laboratorio.md)
+- [Laboratorio de Ollama (experimental, rama laboratorio_ollama-rendimiento)](ollama_laboratorio.md)
