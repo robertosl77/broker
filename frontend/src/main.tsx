@@ -647,6 +647,8 @@ function Chart({
               <stop stopColor="var(--teal)" stopOpacity=".21" />
               <stop offset="1" stopColor="var(--teal)" stopOpacity="0" />
             </linearGradient>
+            {/* decisión 160: las líneas que se prolongan se cortan en los bordes del área de precios (2 px de aire para el trazo) */}
+            <clipPath id="price-area"><rect x={10} y={top - 2} width={Math.max(0, tagX - 16)} height={floor - top + 4} /></clipPath>
           </defs>
           {(hi === lo
             ? [lo]
@@ -709,7 +711,7 @@ function Chart({
           {patternOn && pat && (
             <g className="pattern">
               <polyline points={pat.idx.map((i) => x(i) + "," + y(v[i])).join(" ")} />
-              <line className="neck" x1={x(pat.neck0[0])} y1={y(pat.neck0[1])} x2={x(pat.neck1[0])} y2={y(pat.neck1[1])} />
+              <line className="neck" clipPath="url(#price-area)" x1={x(pat.neck0[0])} y1={y(pat.neck0[1])} x2={x(pat.neck1[0])} y2={y(pat.neck1[1])} />
               {pat.confirmado && !arrow(pat.objetivo) &&
                 <line className="goal" x1={x(Math.max(0, v.length - 1 - Math.round(v.length / 8)))} x2={end} y1={y(pat.objetivo)} y2={y(pat.objetivo)} />}
               <title>{pat.tipo + (pat.confirmado ? " confirmado · objetivo $ " + Math.round(pat.objetivo).toLocaleString("es-AR") + (pat.alcanzado ? " (ya alcanzado)" : "") : " formándose: falta que el precio cruce el cuello")}</title>
@@ -717,14 +719,14 @@ function Chart({
           )}
           {trend && fit && fit.lines.map((l, k) => (
             <g key={k} className={"trend " + fit.kind}>
-              <line className="trend-line" x1={x(l.from[0])} y1={y(l.from[1])} x2={x(v.length - 1)} y2={y(l.end)}>
+              <line className="trend-line" clipPath="url(#price-area)" x1={x(l.from[0])} y1={y(l.from[1])} x2={x(v.length - 1)} y2={y(l.end)}>
                 <title>{"Tendencia " + fit.kind + (fit.kind === "lateral" ? " (" + l.edge + ")" : "")}</title>
               </line>
               {l.points.map(([i, p]) => <circle key={i} className="trend-pivot" cx={x(i)} cy={y(p)} r={2.5} />)}
             </g>
           ))}
           {averages && movingAverages.map((m, k) => year
-            ? <polyline key={m.p} className={"ma-line ma" + k} points={points(m.series)} fill="none"><title>{"Media móvil de " + m.p + " días"}</title></polyline>
+            ? <polyline key={m.p} className={"ma-line ma" + k} clipPath="url(#price-area)" points={points(m.series)} fill="none"><title>{"Media móvil de " + m.p + " días"}</title></polyline>
             : m.now !== null && (() => {
                 if (arrow(m.now)) return null;
                 return <g key={m.p} className={"ma-line ma" + k}>
