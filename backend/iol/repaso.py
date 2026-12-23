@@ -16,7 +16,7 @@ from time import time
 import sqlalchemy as sa
 
 from .. import central_log as log
-from .. import settings, simulation, store, strategies
+from .. import periodos, settings, simulation, store, strategies
 from ..simulation_inputs import APERTURA, CIERRE, HORA_CIERRE
 from ..store import (
     account_reviews,
@@ -244,7 +244,8 @@ def en_vivo_por_empresa(c, run, dia):
 def ordenes_sin_iol(ordenes, dia):
     """Las del día, para compartir. Lo que el titular hizo a mano no sale de su PC: ni la marca, ni la hora, ni el precio de su
     operación (decisión 150)."""
-    return [{k: v for k, v in o.items() if not o.get("iol") or k not in ("iol", "fill", "fills", "net", "state", "filled")}
+    return [{k: v for k, v in o.items() if not o.get("iol") or k not in ("iol", "fill", "fills", "net", "state", "filled")
+             and not (k == "reason" and "a mano" in v)}
             for o in ordenes if o.get("day") == dia and not (o.get("iol") and o["side"] == "Venta")]
 
 
@@ -256,15 +257,17 @@ def archivo(c, account, run, dia):
     if not cortes:
         return None
     ultima, config = cortes[max(cortes)], settings.values(c, account)
+    # decisión 182: lo de los gráficos Semanal y Mensual, con su tendencia. Se calcula igual que al mostrarlos
+    vistas = periodos.agregar(ultima, max(cortes), config)["assets"]
     return {"formato": "broker-jornada-1", "dia": dia, "motores": {k: config.get(k) for k in ("nivel2.interprete", "nivel3.proponente", "ollama.modelo")},
             "parametros": {k: v for k, v in config.items() if k.startswith(("nivel3.", "nivel4.", "tecnica."))},
             "estrategia_por_corte": {s[11:]: d.get("strategy") for s, d in cortes.items()},
-            "precios": [{k: a.get(k) for k in ("symbol", "prices", "volume", "missing", "annual", "annual_dates", "annual_volume", "annual_volume_source", "older_closes", "volume_day")}
+            "precios": [{k: a.get(k) for k in ("symbol", "prices", "volume", "missing", "annual", "annual_dates", "annual_volume", "annual_volume_source", "older_closes", "weekly", "monthly", "volume_day")}
                         | {"muestras": [list(x) for x in c.execute(sa.select(*(market_ticks.c[k] for k in MUESTRA)).where(
                             market_ticks.c.symbol == a["symbol"], market_ticks.c.day == dia).order_by(market_ticks.c.second))],
                            # para comprobar que el volumen de la consulta por minuto es el del día (decisión 174)
                            "operado_en_vivo": c.scalar(sa.select(sa.func.max(market_trades.c.volume)).where(
-                               market_trades.c.symbol == a["symbol"], market_trades.c.day == dia))} for a in ultima["assets"]],
+                               market_trades.c.symbol == a["symbol"], market_trades.c.day == dia))} for a in vistas],
             "decisiones": ultima.get("dayDecisions"), "proyecciones": ultima.get("dayProjections"),
             "ordenes_simuladas": ordenes_sin_iol(ultima["orders"], dia),
             "en_vivo": en_vivo(c, run, dia), "comparacion": leer(c, account, dia)}

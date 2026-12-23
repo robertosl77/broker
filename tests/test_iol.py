@@ -437,6 +437,10 @@ def test_jornada_completa_sin_enviar_nada_y_repaso(base, iol):
     for estrategia in ("aziz", "murphy"):
         with base.connect() as c:
             copia = porcion.texto(c, "acc1", run, DIA, "AAPL", estrategia, real=True)
+        # decisión 182: alcanza para explicar un caso: reglas con su cita y lo que dio cada técnica, también en los cortes anteriores
+        assert ("- G1 (M:16): " in copia) == (estrategia == "murphy") and "LO QUE DIO CADA TÉCNICA A LAS 18:00" in copia
+        assert "- soporte resistencia 1D: " in copia and (copia.count("  En 5 minutos: ") > 20) == (estrategia == "aziz")
+        assert "CIERRES POR SEMANA" in copia and "CIERRES POR MES" in copia and copia.count("\nTendencia: ") == 2
         assert "(AAPL)" in copia and f"Estrategia: {estrategia}" in copia and "precios reales de IOL" in copia and len(copia) < 60_000
         assert ("Broker opera con aziz" in copia) == (estrategia == "murphy")
         assert not any(x in copia for x in ("(GGAL)", "(EDN)", "example.test", CLAVE, "Capital inicial")) and (copia.count("Previsto:") > 20) == (estrategia == "aziz")
@@ -941,7 +945,10 @@ def test_comprar_a_mano_lo_propuesto_no_descuenta_dos_veces(base, iol, monkeypat
     with base.connect() as c:
         assert c.scalar(sa.select(sim_orders.c.state).where(sim_orders.c.id == orden)) == "EJECUTADA"
         archivo = json.dumps(repaso.archivo(c, "acc1", jornada.rueda(c, "acc1"), DIA)["ordenes_simuladas"])
-    assert '"iol"' not in archivo and "520000" not in archivo and "500000" not in archivo
+        # «Copiar»: tampoco al día siguiente, cuando lo abierto antes se nombra
+        copia = porcion.texto(c, "acc1", jornada.rueda(c, "acc1"), DIA, venta[0]["symbol"], strategies.label(strategies.active(c, "acc1"))[0], real=True)
+    assert '"iol"' not in archivo and "a mano" not in archivo and "520000" not in archivo and "500000" not in archivo
+    assert "PROPUESTAS DE HOY" in copia and "a mano" not in copia and " a 5.200" not in copia and "Venta" not in copia.split("PROPUESTAS DE HOY")[1]
 
 
 def test_que_compras_a_mano_no_cumplen_una_propuesta(base, iol, monkeypatch):

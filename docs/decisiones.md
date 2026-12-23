@@ -970,3 +970,11 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
     (e) Murphy mira primero la tendencia mensual, que tiene su gráfico desde la 181. Si se puede calcular, manda sobre la semanal.
 
 181. **Gráfico mensual entre Semanal y Anual** (titular, 23/12/2026: «sí, agregá el mensual también, ya que estamos»). Issue #37. Mismo criterio que la 180: un punto por mes (el último cierre), sin el precio de hoy, con la tendencia 1M del nivel 1, igual en Simulación y en Real. Es la que Murphy mira primero. Con ventana 5, un máximo o mínimo se confirma cinco meses después, así que con un año de historia lo normal es que diga «falta historia». Ninguna decisión de Broker cambia.
+
+182. **«Copiar» y «Descargar jornada» con los cuatro gráficos y lo necesario para explicar un caso** (titular, 23/12/2026: «cuando descargue o copie, ¿también pasa el gráfico intradiario, semanal, mensual y anual?»; «la idea es que yo te pase un caso, al final o en el medio, y vos me digas por qué está actuando así, con Murphy seleccionado, basándote en su libro como marco»). Issue #37. Amplía la 176:
+    (a) **Los dos** llevan los datos de los gráficos, no las imágenes. Se suman los cierres de cada semana y de cada mes con la tendencia que usa Broker (decisiones 180 y 181), sus máximos y mínimos confirmados y, si no se puede calcular, por qué.
+    (b) **«Copiar»** suma las reglas de la estrategia con el capítulo del libro, o aclarando que son criterio de Broker; lo que dio cada técnica en el último corte y un renglón de las de 5 minutos en cada corte anterior; la ganancia neta esperada de cada decisión, y lo que quedó abierto de otros días. El año día por día sigue solo en el archivo: «Copiar» trae los últimos 60 cierres diarios y el resto por semana.
+    (c) Las técnicas y las tendencias se calculan al copiar, con los parámetros de ese momento. Si se cambió un parámetro durante el día y no coinciden con el motivo de una decisión, vale el motivo.
+    (d) **Peso.** Cerca de 23 KB hasta las 14:00 en la simulación de prueba.
+    (e) Un archivo descargado antes de este cambio se sigue cargando igual con «Traer de un archivo».
+    (f) Sigue sin salir el saldo, las tenencias ni lo operado a mano, tampoco lo de días anteriores.

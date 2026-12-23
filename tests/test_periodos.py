@@ -6,6 +6,7 @@ from math import sin
 import pytest
 
 from backend import periodos
+from backend.iol import porcion
 from backend.nivel1 import ejecutor
 from backend.simulation_inputs import datos_nivel1
 
@@ -56,3 +57,13 @@ def test_no_cambia_el_corte_guardado_ni_se_rompe_sin_empresas():
     visto = periodos.agregar(data, STAMP, CONFIG)
     assert {"weekly", "monthly"} <= set(visto["assets"][0]) and "weekly" not in a and "weekly" not in visto["assets"][1]
     assert periodos.agregar({"old": True}, STAMP, CONFIG) == {"old": True}
+
+
+def test_copiar_lleva_las_semanas_y_los_meses_con_su_tendencia():
+    a = empresa(1200, lambda i: round(100_000 + 60 * i + 25_000 * sin(i / 50)))
+    w, m = (periodos.de_empresa(a, STAMP, CONFIG, x) for x in ("1W", "1M"))
+    texto = "\n".join(porcion._periodo("CIERRES POR SEMANA", w) + porcion._periodo("CIERRES POR MES", m))  # decisión 182
+    assert texto.count(" · ") == len(w["closes"]) + len(m["closes"]) - 2 and len(texto) < 6_000  # cinco años, liviano para un chat
+    assert f"Tendencia: {w['trend']['kind']}" in texto and all(w["days"][i] in texto for i in (*w["trend"]["highs"], *w["trend"]["lows"]))
+    corta = "\n".join(porcion._periodo("CIERRES POR SEMANA", periodos.de_empresa(empresa(40), STAMP, CONFIG, "1W")))
+    assert "no se puede calcular. Hacen falta" in corta

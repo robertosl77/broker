@@ -1,14 +1,16 @@
 """«Copiar»: la jornada de una sola empresa según una estrategia, en texto, para pegarla en un chat (decisión 176).
 
-Sale de los mismos datos que «Descargar jornada» (`repaso.archivo`) y deja afuera lo mismo: saldo, tenencias, operaciones de IOL y datos
+Tiene que alcanzar para explicar por qué Broker decidió lo que decidió, sin pedir nada más: por eso lleva también las reglas de la
+estrategia, con su cita del libro, y lo que dio cada técnica (decisión 182). Sale de los mismos datos que «Descargar jornada» (`repaso.archivo`) y deja afuera lo mismo: saldo, tenencias, operaciones de IOL y datos
 de la cuenta. Es texto y no JSON porque pesa menos y se lee sin explicación. Los importes van en pesos."""
 
 import re
 
 import sqlalchemy as sa
 
-from .. import settings, strategies
-from ..simulation_inputs import APERTURA, HORA_CIERRE
+from .. import periodos, settings, strategies
+from ..nivel1.ejecutor import ejecutar_estrategia
+from ..simulation_inputs import APERTURA, HORA_CIERRE, ZONA, datos_nivel1, indice_barra
 from ..store import sim_cuts
 from . import comparadas
 from .repaso import ordenes_sin_iol
@@ -43,6 +45,90 @@ def _barras(a):
     return salida
 
 
+def _periodo(titulo, p):
+    """Lo que muestran los gráficos Semanal y Mensual (decisión 182): los cierres y la tendencia del nivel 1."""
+    if not p or not p["closes"]:
+        return []
+    dias, cierres, t = p["days"], p["closes"], p["trend"]
+    lineas = ["", f"{titulo}, DEL MÁS VIEJO AL MÁS NUEVO ({len(cierres)}, del {dias[0]} al {dias[-1]}; el último puede estar en curso)", " · ".join(map(_precio, cierres))]
+    if not t:
+        return [*lineas, f"Tendencia: no se puede calcular. {p['reason']}"]
+
+    def puntos(indices):
+        return ", ".join(f"{_precio(cierres[i])} ({dias[i]})" for i in indices)
+    return [*lineas, (f"Tendencia: {t['kind']}{', rota' if t['broken'] else ''}. Máximos confirmados: {puntos(t['highs'])}. Mínimos confirmados: {puntos(t['lows'])}. "
+            f"Hoy la línea de los mínimos pasa por {_precio(t['support'])} y la de los máximos por {_precio(t["resistance"])}.")]
+
+
+
+def _reglas(estrategia):
+    """Las reglas que nombran los motivos (G1, R1, PR3), con la cita del libro o la aclaración de que las agregó Broker."""
+    libros = [f"{f['id']}: {f['titulo']}" + (f" ({f['edicion']})" if f.get("edicion") else "") for f in estrategia.get("fuentes") or () if f.get("titulo")]
+    n2, n3 = estrategia.get("nivel_2") or {}, estrategia.get("nivel_3") or {}
+    grupos = (estrategia.get("principios"), n2.get("reglas"), n3.get("reglas"), n3.get("gestion_posiciones"),
+              (estrategia.get("riesgo") or {}).get("reglas"), estrategia.get("invalidacion"))
+    autor = (estrategia.get("identificacion") or {}).get("autor")
+    return ["", f"REGLAS DE LA ESTRATEGIA ({autor}. {'; '.join(libros)}. El número es el capítulo)",
+            *(f"- {r['id']} ({r.get('referencia') if r.get('origen') == 'AUTOR' else 'criterio de Broker, no del autor'}): {r['descripcion']}"
+              for g in grupos for r in g or ())]
+
+
+EN_PESOS = {"valor", "c", "macd", "macd_senal", "histograma", "histograma_anterior", "minimo", "maximo", "limite", "nivel", "cierre_anterior"}
+SOBRAN = {"ultimo", "ultimo_cierre", "hasta", "umbrales", "patrones", "minutos"}
+
+
+def _dato(clave, v):
+    if isinstance(v, dict):
+        if "t" in v and "c" in v:
+            return f"{_precio(v['c'])} ({v['t'][11:16] or v['t']})"
+        if set(v) == {"valor"}:
+            return _precio(v["valor"])
+        return ", ".join(f"{k.replace('_', ' ')} {_dato(k, x)}" for k, x in v.items() if k not in SOBRAN)
+    if isinstance(v, list):
+        return "[" + "; ".join(_dato(clave, x) for x in v) + "]"
+    if v is None or isinstance(v, bool):
+        return "sí" if v else "no"
+    if isinstance(v, (int, float)):
+        return _precio(v) if clave in EN_PESOS else _numero(v)
+    return v[11:16] if re.match(r"\d{4}-\d\d-\d\dT", v) else v.lower().replace("_", " ") if v.isupper() else v
+
+
+def _resumen(r):
+    """Lo de una técnica de 5 minutos en pocas palabras, para ver cómo cambió de un corte al otro."""
+    x, zona = r["resultado"], lambda z: _precio(z["valor"]) if z else "no hay"
+    if r["tecnica"] == "tendencia":
+        return f"tendencia {x['tendencia'].lower()}{' rota' if x['rota'] else ''}"
+    if r["tecnica"] == "soporte_resistencia":
+        return f"soporte {zona(x['soporte'])}, resistencia {zona(x['resistencia'])}"
+    if r["tecnica"] == "patrones_precio":
+        p = x.get("activo")
+        return f"{_dato('tipo', p['tipo'])} {p['estado'].lower()}" + (f" con objetivo {_precio(p['objetivo']['valor'])}" if p.get("objetivo") else "") if p else None
+    if r["tecnica"] == "rsi":
+        return f"RSI {_numero(x['rsi'])}" + (f" con divergencia {x['divergencia'].lower()}" if x["divergencia"] else "")
+    if r["tecnica"] == "confirmacion_volumen":
+        return f"volumen {_numero(x['relacion'])} veces el promedio" if x.get("relacion") is not None else None
+    return f"VWAP {_precio(x['valor'])}" if r["tecnica"] == "vwap" else None
+
+
+def _tecnicas(estrategia, a, stamp, config):
+    n = indice_barra(stamp) + 1
+    hasta = {**a, **{k: a[k][:n] for k in ("prices", "volume", "volume_day") if a.get(k)}, "missing": [i for i in a.get("missing") or () if i < n]}
+    return ejecutar_estrategia(estrategia, stamp.replace(" ", "T") + ":00" + ZONA, {"simbolo": a["symbol"]}, datos_nivel1(hasta, stamp), config)
+
+
+def _todas(resultados):
+    lineas = []
+    for r in resultados:
+        if r["marco"] in ("1M", "1W"):  # ya está con los cierres de cada semana y de cada mes
+            continue
+        x, titulo = r["resultado"], f"- {r['tecnica'].replace('_', ' ')} {r['marco']}: "
+        lineas.append(titulo + (_dato("", x) if x else f"sin resultado. {r['motivo']}"))
+        for p in (x or {}).get("patrones") or ():
+            if p != x.get("activo"):
+                lineas.append(f"  Descartado: {_dato('tipo', p['tipo'])} {p['estado'].lower()}, {', '.join(p['motivos']) or 'no es el vigente'}")
+    return lineas
+
+
 def _prevision(p):
     if not p:
         return []
@@ -60,7 +146,10 @@ def _sin_numeros(texto):
 
 
 def _decision(d, previos):
-    detalle = [f"{t} {v}" for t, v in (("límite", _precio(d["limite"]) if d.get("limite") else None), ("cantidad", d.get("cantidad") or None)) if v]
+    neto = (d.get("calculos") or {}).get("neto_esperado")
+    detalle = [f"{t} {v}" for t, v in (
+        ("límite", _precio(d["limite"]) if d.get("limite") else None), ("cantidad", d.get("cantidad") or None),
+        ("ganancia neta esperada", _precio(neto) if neto is not None else None)) if v]
     lineas = [f"- {d['intencion']}: {d.get('accion') or d['estado']}" + (f" ({', '.join(detalle)})" if detalle else "") + f". {d.get('motivo') or 'Sin motivo'}"]
     # los motivos se repiten de un corte al otro: se escriben la primera vez y cuando cambian
     motivos = list(dict.fromkeys([*(d.get("fundamentos") or ()), *(d.get("motivos") or ())]))
@@ -100,16 +189,19 @@ def texto(c, account, run, dia, simbolo, estrategia, real):
     config, en_uso = settings.values(c, account), strategies.label(strategies.active(c, account))[0]
     opera = estrategia == en_uso
     if opera:
+        lotes = a.get("lots") or []
         decisiones, proyecciones, ordenes = ultima.get("dayDecisions") or [], ultima.get("dayProjections") or [], ordenes_sin_iol(ultima["orders"], dia)
         motores = [MOTORES.get(config.get(k), config.get(k)) for k in ("nivel2.interprete", "nivel3.proponente")]
     else:
         visto = comparadas.leer(c, estrategia, dia, run["id"])
         decisiones, proyecciones, ordenes = visto["decisions"], visto["projections"], [o for o in visto["orders"] if o.get("day") == dia]
+        lotes = next((x.get("lots") or [] for x in visto["assets"] if x["symbol"] == simbolo), [])
         motores = [MOTORES["mecanico"]] * 2
     propias = [d for d in decisiones if d["symbol"] == simbolo]
     previstas = {p["stamp"]: p for p in proyecciones if p["symbol"] == simbolo}
     # solo las técnicas que usa ese autor; son las mismas que muestra Parámetros
-    usa = {t["id"] for t in (strategies.load(estrategia).get("nivel_1") or {}).get("tecnicas") or []}
+    ficha = strategies.load(estrategia)
+    usa = {t["id"] for t in (ficha.get("nivel_1") or {}).get("tecnicas") or []}
     parametros = [(k, etiqueta, unidad) for k, etiqueta, unidad, *_ in settings.DEFINITIONS
                   if k.startswith(("nivel3.", "nivel4.")) and k != "nivel3.proponente" or k.startswith("tecnica.") and k.split(".")[1] in usa]
 
@@ -124,14 +216,18 @@ def texto(c, account, run, dia, simbolo, estrategia, real):
               f"Estrategia: {estrategia}" + (", la que usa Broker." if opera else f", solo para comparar: Broker opera con {en_uso}."),
               f"Motores: nivel 2 {motores[0]}, nivel 3 {motores[1]}.",
               "Broker no envía órdenes a IOL: son propuestas." if real else "Las órdenes son simuladas.",
-              "", "PARÁMETROS", *(f"- {k.split('.')[1].replace('_', ' ') + ', ' if k.startswith('tecnica.') else ''}{etiqueta}: {valor(k, unidad)}" for k, etiqueta, unidad in parametros)]
+              "", "PARÁMETROS", *(f"- {k.split('.')[1].replace('_', ' ') + ', ' if k.startswith('tecnica.') else ''}{etiqueta}: {valor(k, unidad)}" for k, etiqueta, unidad in parametros), *_reglas(ficha)]
     fechas, cierres = a.get("annual_dates") or [], (a.get("annual") or [])[:-1]  # el último es el precio de hoy
     if cierres:
         con_fecha = fechas[-CIERRES:] if len(fechas) >= len(cierres) else []
         lineas += ["", f"CIERRES ANTERIORES (los últimos {min(CIERRES, len(cierres))}, del más viejo al más nuevo" + (f", del {con_fecha[0]} al {con_fecha[-1]}" if con_fecha else "") + ")",
                    " · ".join(map(_precio, cierres[-CIERRES:])),
                    f"En las {len(cierres)} ruedas guardadas: mínimo {_precio(min(cierres))}, máximo {_precio(max(cierres))}."]
-    lineas += ["", "PRECIOS DE HOY (hora | precio | mínimo | máximo | acciones operadas; barras de 5 minutos)", *_barras(a), "", "DECISIONES POR CORTE"]
+    vista = periodos.agregar({"assets": [a]}, cortes[-1], config)["assets"][0]
+    lineas += _periodo("CIERRES POR SEMANA", vista.get("weekly")) + _periodo("CIERRES POR MES", vista.get("monthly"))
+    lineas += ["", "PRECIOS DE HOY (hora | precio | mínimo | máximo | acciones operadas; barras de 5 minutos)", *_barras(a),
+               "", f"LO QUE DIO CADA TÉCNICA A LAS {cortes[-1][11:]} (lo de 1D usa días cerrados y no cambia durante el día)", *_todas(_tecnicas(ficha, a, cortes[-1], config)),
+               "", "DECISIONES POR CORTE (las técnicas se recalculan con los parámetros de ahora; si no coinciden con el motivo, vale el motivo)"]
     previos = {}
     for hora in sorted({d["stamp"] for d in propias} | set(previstas)):
         otra = (previstas.get(hora) or {}).get("autor")
@@ -139,8 +235,16 @@ def texto(c, account, run, dia, simbolo, estrategia, real):
         for d in (d for d in propias if d["stamp"] == hora):
             lineas += _decision(d, previos)
         lineas += _prevision(previstas.get(hora))
+        if cinco := [t for r in _tecnicas(ficha, a, f"{dia} {hora}", config) if r["marco"] == "5min" and r["resultado"] and (t := _resumen(r))]:
+            lineas.append(f"  En 5 minutos: {'; '.join(cinco)}")
     if not propias and not previstas:
         lineas.append("Todavía no hay ninguna." if opera else "Broker todavía no recorrió el día con esta estrategia.")
+    # lo que quedó de otros días explica por qué no se compra más o a qué precio se vende. Lo operado a mano no sale (decisión 150)
+    a_mano = {o.get("pair") for o in (ultima["orders"] if opera else ()) if o.get("iol")}
+    viejos = [x for x in lotes if x["day"] < dia and not x.get("iol") and x.get("pair") not in a_mano]
+    if viejos:
+        lineas += ["", "PROPUESTAS DE DÍAS ANTERIORES TODAVÍA ABIERTAS" if real else "COMPRADO EN DÍAS ANTERIORES Y TODAVÍA ABIERTO",
+                   *(f"- {x['day']}: {x['qty']} a {_precio(x['price'])}, costo con comisión {_precio(x['cost'])} por acción" for x in viejos)]
     suyas = [o for o in ordenes if o["symbol"] == simbolo]
     lineas += ["", "PROPUESTAS DE HOY" if real else "ÓRDENES DE HOY", *(map(_orden, suyas) if suyas else ["Ninguna."])]
     return "\n".join(lineas)

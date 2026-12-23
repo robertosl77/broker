@@ -98,7 +98,13 @@ def test_repite_la_jornada_real_y_tambien_desde_el_archivo(marcha, iol):  # noqa
         c.execute(market_ticks.delete())
         c.execute(market_daily.delete())
         assert dia_real.dias(c, "acc1", AHORA) == []
+        # decisión 182: lleva los gráficos Semanal y Mensual; uno descargado antes, sin eso, carga lo mismo
+        viejo = {**archivo, "precios": [{k: v for k, v in p.items() if k not in ("weekly", "monthly")} for p in archivo["precios"]]}
+        assert all(p[k]["closes"] and ("trend" in p[k]) for p in archivo["precios"] for k in ("weekly", "monthly"))
+        dia_real.traer(c, "acc1", viejo, AHORA)
+        antes = c.execute(sa.select(replay_days).order_by(replay_days.c.symbol)).all()
         assert dia_real.traer(c, "acc1", archivo, AHORA)[0] == DIA
+        assert c.execute(sa.select(replay_days).order_by(replay_days.c.symbol)).all() == antes
         assert dia_real.dias(c, "acc1", AHORA) == [DIA] and dia_real.dias(c, "acc2", AHORA) == []  # es de quien lo trajo
         assert mercado.dias_guardados(c) == []  # no se mezcla con lo que toma la jornada real
     run = empezar(db)
