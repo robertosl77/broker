@@ -12,7 +12,6 @@ from . import empresas_sim, news, simulation, strategies
 from .iol import comparadas, repaso
 from .iol.cuentas import elegibles
 from .nivel1.ejecutor import RECORDADAS
-from .scenario import dia_habil_siguiente
 from .store import sim_active, sim_cuts, sim_runs, sim_strategy_cuts
 
 RUEDAS = 3  # días simulados que se vuelven a recorrer al empezar
@@ -37,14 +36,12 @@ class Expertos:
         self.memoria = repaso.base_aparte(self.db, [], run["account_id"])
         with self.db.connect() as c:
             guardados = set(c.scalars(sa.select(sim_cuts.c.stamp).where(sim_cuts.c.run_id == run["id"])))
-        dias = [simulation.primer_dia(run)]
-        while dias[-1] < objetivo[:10]:
-            dias.append(dia_habil_siguiente(dias[-1]))
+            dias = simulation.dias_recorridos(c, run, simulation.primer_dia(run), objetivo[:10])
         self.dias = len(dias[-RUEDAS:])
         self.ruedas = {}
         with self.memoria.begin() as c:
             for i in elegibles():
-                rueda = repaso.nueva_rueda(c, i, simulation.primer_dia(run)) | {"curve": run["curve"], "source": "simulado"}
+                rueda = repaso.nueva_rueda(c, i, simulation.primer_dia(run)) | {"curve": run["curve"], "source": "simulado", "replay": run["replay"]}
                 c.execute(sim_runs.update().where(sim_runs.c.id == rueda["id"]).values(curve=run["curve"], source="simulado"))
                 self.ruedas[i] = (strategies.load(i), rueda)
         self.cierres = {}
@@ -81,9 +78,7 @@ class Expertos:
         if siguiente is None and objetivo > self.hasta:
             with self.db.connect() as c:
                 guardados = set(c.scalars(sa.select(sim_cuts.c.stamp).where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp > self.hasta)))
-            dias = [self.hasta[:10]]
-            while dias[-1] < objetivo[:10]:
-                dias.append(dia_habil_siguiente(dias[-1]))
+                dias = simulation.dias_recorridos(c, run, self.hasta[:10], objetivo[:10])
             self.dias += len(dias) - 1
             self.cola = iter([(i, s) for d in dias for s in self._cortes(d, guardados) if self.hasta < s <= objetivo for i in self.ruedas])
             self.hasta = objetivo
@@ -94,12 +89,14 @@ class Expertos:
         estrategia, rueda = self.ruedas[ident]
         with self.db.connect() as c:
             empresas = self._que_seguia(c, run, stamp)
+            # los días reales grabados están en la base de Broker, no en la que se usa para comparar (decisión 173)
+            data = simulation.datos_del_corte(c, run, stamp, empresas) if run.get("replay") else None
         if getattr(self, "corte", None) != stamp:
             self.corte, self.tecnicas = stamp, {}
         token = RECORDADAS.set(self.tecnicas)
         try:
             with self.memoria.begin() as c:
-                if not simulation.store_cut(c, rueda, datetime.strptime(stamp, "%Y-%m-%d %H:%M"), estrategia=estrategia, empresas=empresas):
+                if not simulation.store_cut(c, rueda, datetime.strptime(stamp, "%Y-%m-%d %H:%M"), data=data, estrategia=estrategia, empresas=empresas):
                     return True
                 vista = c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.run_id == rueda["id"], sim_cuts.c.stamp == stamp))
                 c.execute(sim_cuts.delete().where(sim_cuts.c.run_id == rueda["id"], sim_cuts.c.stamp < stamp))

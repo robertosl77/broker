@@ -26,7 +26,7 @@ Decisiones [135, 136, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152 y 15
   - *Error de precio*: entre paréntesis, lo que se habría equivocado quien dijera «no cambia». Broker sirve si es menor.
   - *Momento*: 100 es haber comprado en el mínimo del día o vendido en el máximo.
 - **Lo que tenés en IOL**: tus acciones y CEDEARs en pesos y si Broker los vendería. Lo que compres a mano aparece en el corte siguiente.
-- **Descargar jornada**: archivo con precios y decisiones del día para revisarlo con Claude. No lleva saldo, acciones, operaciones ni datos de la cuenta.
+- **Descargar jornada**: archivo con precios y decisiones del día para revisarlo con Claude. No lleva saldo, acciones, operaciones ni datos de la cuenta. Sirve también para [simular ese día en otra PC](simulacion.md) (decisión 173).
 
 Ejemplo ficticio: comprás 3 GGAL a mano a las 10:45. En el corte de las 10:50 aparecen con su costo y «Esperaría». Si Broker te las había propuesto en un corte anterior, la propuesta pasa a decir «La compraste en IOL» y no se descuenta dos veces de tu saldo. Si después las vendés a mano, también se cierra.
 

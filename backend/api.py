@@ -6,7 +6,7 @@ import os
 import re
 import secrets
 import time
-from datetime import datetime
+from datetime import date, datetime
 from datetime import time as clock_time
 from pathlib import Path
 from typing import Annotated, Literal
@@ -23,6 +23,7 @@ from pydantic import BaseModel, Field, SecretStr, StrictBool
 from requests.exceptions import RequestException
 
 from . import (
+    dia_real,
     empresas_sim,
     expertos_sim,
     news,
@@ -43,6 +44,7 @@ from .simulation import (
     espera_de_ia,
     fijar_reloj,
     in_window,
+    primer_dia,
     reloj,
     start,
 )
@@ -162,6 +164,15 @@ class SimulationStart(BaseModel):
     speed: Literal[1, 60, 300, 600, 900] = 1  # decisiones 122 y 157
     repeatCurve: bool = False  # decisión 126: volver a usar la curva de la rueda actual
     oneDay: bool = False  # decisión 157: detenerse al terminar el día
+    day: str = Field(default="", max_length=10)  # decisión 173: un día real grabado, en lugar de una curva al azar
+
+
+class RecordedDay(BaseModel):
+    """Lo que se usa del archivo de «Descargar jornada» para simular ese día en otra PC (decisión 173)."""
+    formato: str = Field(default="", max_length=40)
+    fuente: str = Field(default="", max_length=40)
+    dia: str = Field(default="", max_length=10)
+    precios: list[dict] = Field(default_factory=list, max_length=100)
 
 
 def create_app(db=None, verifier=verify):
@@ -318,6 +329,7 @@ def create_app(db=None, verifier=verify):
             simulated = reloj(c, run, now) if run else None
             limite = espera_de_ia(c, run) if run else None
             day_done = bool(run) and dia_terminado(c, run)
+            sin_mas_dias = day_done and al_reanudar(c, run, now) is None  # decisión 173: no quedan días reales grabados
             schedule = agenda(c, run, simulated)
             mode = news.selected_mode(c, account_id)
             news_state = news.public_state(c, account_id, now)
@@ -366,6 +378,7 @@ def create_app(db=None, verifier=verify):
             simulation={"runId": run["id"], "virtualEpoch": simulated.timestamp(), "speed": run.get("speed") or 1,
                         "curve": run.get("curve") or 0, "stopped": bool(run.get("paused_at")),
                         "oneDay": bool(run.get("one_day")), "dayDone": day_done,
+                        "replay": primer_dia(run) if run.get("replay") else None, "noMoreDays": day_done and sin_mas_dias,
                         "waitAt": limite.timestamp() if limite else None}
             if run
             else None,
@@ -731,11 +744,26 @@ def create_app(db=None, verifier=verify):
             run, dia, simulada = jornada_vista(c, session[0], runId)
             datos = repaso.archivo(c, session[0], run, dia) if dia else None
             if datos and simulada:
-                datos |= {"fuente": "simulación", "curva": run["curve"], "comparacion": expertos_sim.comparacion(c, simulada, dia)}
+                datos |= {"fuente": "simulación", "dia_real": bool(run["replay"]), "curva": run["curve"], "comparacion": expertos_sim.comparacion(c, simulada, dia)}
         if not datos:
             raise HTTPException(404, "Todavía no hay una jornada para descargar.")
         nombre = "simulacion" if simulada else "jornada"
         return JSONResponse(datos, headers={"Content-Disposition": f'attachment; filename="broker-{nombre}-{dia}.json"'})
+
+    @app.get("/api/simulation/days")
+    def recorded_days(session: Annotated[tuple[str, str], Depends(scoped_user)]):
+        """Los días reales que se pueden simular (decisión 173)."""
+        with db.connect() as c:
+            return dia_real.disponibles(c, session[0])
+
+    @app.post("/api/simulation/days")
+    def bring_day(body: RecordedDay, session: Annotated[tuple[str, str], Depends(scoped_user)]):
+        with transaction(db) as c:
+            try:
+                dia, simbolos, otros = dia_real.traer(c, session[0], body.model_dump())
+            except ValueError as e:
+                raise HTTPException(400, str(e)) from None
+        return {"day": dia, "symbols": simbolos, "others": otros}
 
     @app.post("/api/simulation/start")
     def start_simulation(
@@ -750,10 +778,13 @@ def create_app(db=None, verifier=verify):
             # decisión 76: cambiar la hora no exige pausar; la nueva rueda conserva la pausa o la marcha
             # decisión 79: no consulta a Ollama; el primer corte lo arma el motor
             # decisión 126: cada simulación nueva trae otra curva, salvo que se pida repetir la actual
+            if body.day and body.day not in dia_real.dias(c, account_id, real):
+                raise HTTPException(400, "Ese día no está grabado.")
             actual = active_run(c, account_id)
+            repite = body.repeatCurve and actual and not actual.get("replay")
             curva = (actual.get("curve") or 0) if actual else 0
             run = start(c, account_id, hour, real, speed=body.speed, paused=bool(row["paused"]), one_day=body.oneDay,
-                        curve=curva if body.repeatCurve and actual else curva_nueva(curva))
+                        **({"day": date.fromisoformat(body.day), "replay": True} if body.day else {"curve": curva if repite else curva_nueva(curva)}))
             news.select_mode(c, account_id, "simulation")
             c.execute(
                 state.update()
@@ -782,7 +813,10 @@ def create_app(db=None, verifier=verify):
                 run = active_run(c, account_id)
                 if run and (body.paused or run.get("paused_at")):  # decisión 131: en pausa el reloj simulado también se detiene
                     real = datetime.now(ZONE)
-                    fijar_reloj(c, run, real, reloj(c, run, real) if body.paused else al_reanudar(c, run, real), detenido=body.paused)
+                    hora = reloj(c, run, real) if body.paused else al_reanudar(c, run, real)
+                    if hora is None:
+                        raise HTTPException(409, detail="sin-mas-dias")  # decisión 173
+                    fijar_reloj(c, run, real, hora, detenido=body.paused)
                 c.execute(
                     state.update()
                     .where(state.c.account_id == account_id)

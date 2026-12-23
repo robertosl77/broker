@@ -783,7 +783,7 @@ body {
 #bkr .toolbar-content { border-top:1px solid var(--edge); margin-top:5px; padding:9px 6px 3px; min-width:0; }
 /* decisión 165: un casillero por control, con su nombre arriba; el resumen y el botón van aparte */
 #bkr .clock-controls { padding:10px 6px 7px; }
-#bkr .clock-fields { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:1px; border:1px solid var(--edge); border-radius:10px; overflow:hidden; background:var(--edge); }
+#bkr .clock-fields { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1px; border:1px solid var(--edge); border-radius:10px; overflow:hidden; background:var(--edge); }
 #bkr .clock-field { display:grid; align-content:start; gap:6px; padding:10px 14px 12px; background:var(--paper); }
 #bkr .clock-field > span, #bkr .clock-field > label:first-child { font-size:12px; font-weight:600; color:var(--mut); }
 #bkr .clock-field select, #bkr .start-hour, #bkr .clock-check { width:100%; height:36px; margin:0; font-size:13px; }
@@ -795,13 +795,28 @@ body {
 #bkr .start-hour button:focus-visible { outline:2px solid var(--blue); outline-offset:-2px; }
 #bkr .clock-check { display:flex; align-items:center; gap:8px; cursor:pointer; }
 #bkr .clock-check input { width:16px; height:16px; margin:0; accent-color:var(--blue); }
+/* decisión 173: el interruptor, «Repetir la misma» y, solo con «Día real», la fecha */
+#bkr .curve-field { grid-column:1/-1; }
+#bkr .curve-line { display:flex; align-items:center; flex-wrap:wrap; gap:4px 22px; }
+#bkr .curve-line .clock-check { width:auto; }
+#bkr .curve-switch { display:inline-flex; align-items:center; gap:9px; height:36px; padding:0; border:0; background:none; color:var(--mut); font-size:13px; }
+#bkr .curve-switch:hover:not(:disabled) { background:none; color:var(--mut); }
+#bkr .curve-switch .picked { color:var(--ink); font-weight:650; }
+#bkr .curve-switch i { position:relative; width:36px; height:20px; border-radius:10px; background:var(--blue); }
+#bkr .curve-switch i::after { content:""; position:absolute; top:3px; left:3px; width:14px; height:14px; border-radius:50%; background:#fff; transition:transform .15s; }
+#bkr .curve-switch[aria-checked="true"] i::after { transform:translateX(16px); }
+#bkr .curve-day { flex:1 1 420px; min-width:0; display:grid; grid-template-columns:minmax(140px,190px) auto minmax(0,1fr); align-items:center; gap:4px 10px; }
+#bkr .curve-day.off { visibility:hidden; }
+#bkr .curve-day button { height:36px; border:1px solid var(--edge); padding:0 11px; font-size:12px; white-space:nowrap; }
+#bkr .curve-day small { min-height:32px; display:flex; align-items:center; color:var(--mut); font-size:12px; line-height:16px; }
 #bkr .clock-foot { display:flex; align-items:center; justify-content:space-between; gap:10px 16px; margin-top:10px; }
 #bkr .clock-foot small { color:var(--mut); font-size:12px; }
 #bkr .clock-foot button { flex:none; }
-@container (max-width:900px) { #bkr .clock-fields { grid-template-columns:1fr 1fr; } }
+@container (max-width:900px) { #bkr .curve-day { grid-template-columns:minmax(140px,190px) auto; justify-content:start; } #bkr .curve-day small { grid-column:1/-1; min-height:48px; align-items:flex-start; } }
 @container (max-width:520px) {
   #bkr .clock-fields { grid-template-columns:1fr; }
   #bkr .clock-field { grid-template-columns:minmax(0,2fr) minmax(0,3fr); align-items:center; padding:7px 10px; }
+  #bkr .curve-day { grid-template-columns:1fr; justify-content:stretch; }
   #bkr .clock-foot { flex-direction:column; align-items:stretch; }
   #bkr .clock-foot button { text-align:center; justify-content:center; }
 }

@@ -25,6 +25,7 @@ from .cuentas import elegibles
 RUEDAS = 10  # las que se recorren seguidas, con los lotes pasando de un día al otro
 DESDE = CIERRE + 5  # minutos: ya cerró la última barra
 CUENTA = "repaso"
+MUESTRA = ("second", "price", "volume", "open_price", "high_price", "low_price")  # cada cotización, para simular ese día en otra PC (decisión 173)
 
 
 def _promedio(xs):
@@ -244,7 +245,9 @@ def archivo(c, account, run, dia):
     return {"formato": "broker-jornada-1", "dia": dia, "motores": {k: config.get(k) for k in ("nivel2.interprete", "nivel3.proponente", "ollama.modelo")},
             "parametros": {k: v for k, v in config.items() if k.startswith(("nivel3.", "nivel4.", "tecnica."))},
             "estrategia_por_corte": {s[11:]: d.get("strategy") for s, d in cortes.items()},
-            "precios": [{k: a.get(k) for k in ("symbol", "prices", "volume", "missing", "annual", "annual_dates", "annual_volume", "annual_volume_source", "volume_day")} for a in ultima["assets"]],
+            "precios": [{k: a.get(k) for k in ("symbol", "prices", "volume", "missing", "annual", "annual_dates", "annual_volume", "annual_volume_source", "volume_day")}
+                        | {"muestras": [list(x) for x in c.execute(sa.select(*(market_ticks.c[k] for k in MUESTRA)).where(
+                            market_ticks.c.symbol == a["symbol"], market_ticks.c.day == dia).order_by(market_ticks.c.second))]} for a in ultima["assets"]],
             "decisiones": ultima.get("dayDecisions"), "proyecciones": ultima.get("dayProjections"),
             # lo que el titular hizo a mano no sale de su PC: ni la marca, ni la hora, ni el precio de su operación (decisión 150)
             "ordenes_simuladas": [{k: v for k, v in o.items() if not o.get("iol") or k not in ("iol", "fill", "fills", "net", "state", "filled")}

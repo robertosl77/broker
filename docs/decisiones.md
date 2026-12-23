@@ -908,3 +908,13 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
     (b) Se elimina el título «Resumen de la jornada». Alertas muestra un número solo si hay alguna.
     (c) La hora del último corte e «Íconos» pasan al encabezado del gráfico.
     (d) Al elegir una vista se cierra la herramienta que estuviera abierta. En pantallas angostas la barra usa más de un renglón.
+
+173. **Simular con un día real ya grabado** (titular, 23/12/2026: «¿no habrá una forma de cargar un template real de días pasados?»; sobre el boceto: «al azar/día real debería ser switch; si elijo día real ahí debe aparecer la opción de seleccionar la fecha; repetir la misma es igual para cualquier configuración»). Issues #19 y #37:
+    (a) En «Hora simulada», «Curva de precios» tiene un interruptor entre «Al azar» y «Día real». La fecha aparece solo con «Día real»; su lugar está reservado para que la pantalla no salte. «Real» no cambia.
+    (b) **De dónde salen.** De las cotizaciones de IOL que Broker graba por minuto, con las mismas cuentas que en Real. Por eso el mismo día, con la misma estrategia y el motor mecánico, da las mismas proyecciones y decisiones. La plata, las compras y las comisiones son las de la simulación.
+    (c) **Sin ver el futuro.** Cada corte usa las cotizaciones hasta esa hora y los cierres diarios anteriores a ese día. Antes de la apertura se muestra el último cierre. Lo que no se grabó queda en blanco y no se decide sobre eso.
+    (d) **De una PC a otra.** «Descargar jornada», en Real, agrega cada cotización del día, y «Traer de un archivo» lo carga en otra PC. Sirven también los archivos bajados antes, con un precio cada 5 minutos en lugar de uno por minuto. Lo traído es de esa cuenta y se guarda aparte (`broker_replay_days`): no entra en Real ni en su calibración. Un archivo de una simulación se rechaza.
+    (e) **«Repetir la misma»** (criterio del asistente, a validar por el titular): al azar repite la curva en curso; con un día real vuelve al día en que empezó la simulación en curso, aunque ya haya pasado a otro.
+    (f) «Seguir con el siguiente» pasa al próximo día grabado, no al próximo hábil. Cuando no quedan, se detiene como «Día terminado».
+    (g) No se buscan noticias nuevas durante un día pasado. Se usan las que el grafo ya tenía a la hora de cada corte.
+    (h) **Otras fuentes, comprobadas el 23/12/2026.** Yahoo Finance tiene barras de 5 minutos de las últimas 59 ruedas, pero solo de 11:00 a 17:00, y sus condiciones de uso no permiten juntar datos en forma automática: no se incorpora. IOL, BYMA abierto y data912 dan solo un precio por día.

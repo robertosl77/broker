@@ -1038,9 +1038,9 @@ def agenda_clock(c, account, real_now):
 
 def _dia_continuado(c, account, trigger_at):
     """En los días que siguen al primero de una simulación no se buscan novedades (decisión 131): la simulación no termina y
-    gastaría la cuota de Gemini en noticias que no son de esa fecha."""
+    gastaría la cuota de Gemini en noticias que no son de esa fecha. Lo mismo vale para un día real pasado (decisión 173)."""
     run = active_run(c, account) if selected_mode(c, account) == "simulation" else None
-    return bool(run) and trigger_at.date().isoformat() > primer_dia(run)
+    return bool(run) and (bool(run.get("replay")) or trigger_at.date().isoformat() > primer_dia(run))
 
 
 def jornada_de_noticias(c, account, now):

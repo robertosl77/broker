@@ -72,6 +72,8 @@ sim_runs = sa.Table(
     sa.Column("paused_at", sa.BigInteger),
     # decisión 157: 1 = se detiene al terminar el día; 0 = sigue con el siguiente
     sa.Column("one_day", sa.Integer, nullable=False, server_default="0"),
+    # decisión 173: 1 = recorre días reales ya grabados (dia_real.py) en lugar de una curva inventada
+    sa.Column("replay", sa.Integer, nullable=False, server_default="0"),
     # decisión 135: de dónde salen los precios. «simulado»: curva inventada; «iol»: precios reales con órdenes simuladas
     sa.Column("source", sa.String(12), nullable=False, server_default="simulado"),
 )
@@ -191,6 +193,17 @@ market_daily = sa.Table(
     sa.Column("volume", sa.BigInteger, nullable=False),
     sa.Column("fetched", sa.String(10), nullable=False),  # día en que se pidió a IOL
 )
+# Días reales que una cuenta trajo de otra PC con el archivo de «Descargar jornada», solo para simular (decisión 173). Van aparte de
+# los precios que tomó este Broker: no entran en la jornada real ni en su calibración.
+replay_days = sa.Table(
+    "broker_replay_days",
+    meta,
+    sa.Column("account_id", sa.ForeignKey(accounts.c.id), primary_key=True),
+    sa.Column("day", sa.String(10), primary_key=True),
+    sa.Column("symbol", sa.String(16), primary_key=True),
+    sa.Column("ticks", sa.JSON().with_variant(JSONB, "postgresql"), nullable=False),  # [[segundo, precio, volumen, apertura, máximo, mínimo]]
+    sa.Column("daily", sa.JSON().with_variant(JSONB, "postgresql"), nullable=False),  # [[día, cierre, volumen]] anteriores a ese día
+)
 # Comparación de cierre: la jornada real de una cuenta recorrida por cada estrategia (calibración, decisiones 136 y 168)
 account_reviews = sa.Table(
     "broker_account_reviews",
@@ -260,7 +273,7 @@ def initialize(db):
     with transaction(db) as c:
         # bases creadas antes de las decisiones 122, 126 y 157: se agregan las columnas sin tocar las ruedas guardadas
         columnas = {col["name"] for col in sa.inspect(c).get_columns("broker_sim_runs")}
-        for columna, inicial in (("speed", 1), ("curve", 0), ("one_day", 0)):
+        for columna, inicial in (("speed", 1), ("curve", 0), ("one_day", 0), ("replay", 0)):
             if columna not in columnas:
                 c.execute(sa.text(f"ALTER TABLE broker_sim_runs ADD COLUMN {columna} INTEGER NOT NULL DEFAULT {inicial}"))
         # bases creadas antes de las decisiones 127 y 133: stop, meta y jugada de cada compra, y plazo de cada vigencia

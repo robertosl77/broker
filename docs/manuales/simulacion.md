@@ -53,6 +53,20 @@ Pruebas: `python -m pytest -q tests/test_velocidad.py`.
 3. El número que aparece en «Curva actual» identifica la curva. Con él y la fecha se genera el reporte corte por corte: `scripts\ver_jornada.bat 2026-12-21 murphy 4821` ([manual](ver_jornada.md)).
 Pruebas: `python -m pytest -q tests/test_curva.py`.
 
+## Un día real en lugar de la curva al azar (decisión 173)
+1. Abrir «Hora simulada» y pasar el interruptor de «Curva de precios» a **Día real**.
+2. Elegir la fecha. Al lado se ve de qué empresas hay precios y qué parte de la rueda se grabó. Solo aparecen los días con alguna empresa que siga tu simulación.
+3. Elegir la velocidad y tocar «Nueva simulación». Para comparar estrategias sobre ese día, cambiar la estrategia en Parámetros y volver a empezar con la misma fecha, o mirar los botones sobre el gráfico.
+
+Broker graba un día por cada rueda en la que esté abierto, con IOL conectado. Las horas en las que estuvo cerrado quedan en blanco. La rueda de hoy aparece cuando termina.
+
+**Para usar en esta PC un día grabado en otra:** en la otra, en «Real», tocar «Descargar jornada» después de las 18:05; en esta, tocar «Traer de un archivo» y elegirlo. Si la simulación no sigue alguna de esas empresas, lo avisa: hay que agregarla en Empresas.
+
+«Repetir la misma» vuelve al día en que empezó la simulación en curso. «Seguir con el siguiente» pasa al próximo día grabado; si no quedan, se detiene.
+
+Límite: IOL entrega un año de historia hasta hoy y Broker la renueva cada día. Cuanto más viejo sea el día elegido, menos cierres anteriores tiene. En el archivo de «Descargar jornada» la historia va completa.
+Código: `backend/dia_real.py`. Pruebas: `python -m pytest -q tests/test_dia_real.py`.
+
 ## Acciones en juego (decisión 129)
 Cada simulación nueva trae una o dos acciones muy movidas: abren con un salto de 2,5 a 5 %, se mueven el doble y operan más. Son las únicas que compra Aziz. Hacia dónde van después es al azar. La curva 0 no tiene.
 
