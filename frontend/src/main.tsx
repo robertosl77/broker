@@ -1367,7 +1367,7 @@ type AIConnection = {id:string; revision:number; provider:string; model:string; 
 type AIProviders = Record<string,{label:string}>;
 type AIForm = {id?:string;revision:number;provider:string;model:string;key:string};
 type AIModel = {id:string;label:string};
-// decisión 99: vive en Parámetros › Inteligencia artificial (la usan noticias y niveles 2–3)
+// decisión 99: vive en Parámetros › Motor de interpretación (la usan noticias y niveles 2–3)
 function ConnectionsManager({context, refresh}:{context:string;refresh:()=>Promise<void>}) {
   const [rows,setRows] = useState<AIConnection[]>([]);
   const [providers,setProviders] = useState<AIProviders>({});
@@ -1593,7 +1593,7 @@ function SettingRow({item, admin, context, onSaved, bare=false}: {item:SettingIt
   </Tag>;
 }
 // Agrupación de los parámetros por tema, en acordeón (pedido del titular, decisión 80)
-const AI_TITLE = "Inteligencia artificial (Ollama o Gemini)";
+const AI_TITLE = "Motor de interpretación";
 const TECH_TITLE = "Técnicas del nivel 1";
 const COMPANIES_TITLE = "Empresas en seguimiento";
 // decisión 113: una tarjeta por técnica, con todos sus parámetros adentro

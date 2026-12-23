@@ -6,7 +6,7 @@ Decisiones [135, 136, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152 y 15
 
 - Tu usuario y tu clave de IOL (los mismos de la web). No hace falta contratar ni activar nada.
 - Broker abierto, y la PC sin suspenderse, de 10:30 a 18:00 de lunes a viernes.
-- Un motor elegido en Parámetros › Inteligencia artificial (Ollama, Ollama express, Gemini o mecánico).
+- Un motor elegido en Parámetros › Motor de interpretación (Ollama, Ollama express, Gemini o mecánico).
 
 ## Uso
 

@@ -55,7 +55,7 @@ casos. Tarda unas dos horas; Ctrl+C la corta y el mismo comando la sigue. El
 resultado queda en comparacion_motores.json. No escribe en la base de Broker.
 
 MOTOR MECÁNICO: INTÉRPRETE PYTHON SIN IA (decisión 120)
-En Parámetros > Inteligencia artificial, «Intérprete del nivel 2» y «Quién
+En Parámetros > Motor de interpretación, «Intérprete del nivel 2» y «Quién
 propone en el nivel 3» = mecánico. No necesita Ollama, ni placa de video, ni
 Gemini: cada corte tarda milisegundos. Para verlo en un corte de ejemplo y
 medir su calidad (no abre Broker ni envía órdenes):

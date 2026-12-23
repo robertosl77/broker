@@ -885,3 +885,4 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
     (d) Se elimina «Operar en el horizonte intradiario» (`nivel3.horizonte_intradia`): el plazo se elige con la estrategia (127). Un «No» guardado antes deja de frenar las decisiones.
     (e) Comisiones: la API de IOL informa lo cobrado en `GET /broker/accounts/activities`, campo `fees` (comisión, IVA y otros). Es solo lectura. Todavía no se usa: falta que el titular lo apruebe y verlo con su cuenta.
     (f) El titular pidió que la estrategia y la lista de empresas sean de cada cuenta. Va en un paso aparte, porque cambia el motor. Hasta entonces siguen siendo únicas y las cambia el dueño.
+    (g) El grupo «Inteligencia artificial (Ollama o Gemini)» pasa a llamarse **Motor de interpretación** (titular, 23/12/2026). Solo cambia el nombre.
