@@ -18,11 +18,12 @@ type Asset = {
   annual_volume?: (number | null)[];
   average: (number | null)[];
   annual: number[];
-  weekly?: Weekly;  // decisión 180
+  weekly?: Periods;  // decisión 180
+  monthly?: Periods;  // decisión 181
   changes: (number | null)[];
 };
-// cierre de cada semana y su tendencia, ya calculada por el nivel 1; highs y lows son posiciones en closes
-type Weekly = {days: string[]; closes: number[]; reason: string | null;
+// cierre de cada semana o de cada mes y su tendencia, ya calculada por el nivel 1; highs y lows son posiciones en closes
+type Periods = {days: string[]; closes: number[]; reason: string | null;
   trend: {kind: "alcista" | "bajista" | "lateral"; broken: boolean; support: number; resistance: number; highs: number[]; lows: number[]} | null};
 type Order = {
   symbol: string;
@@ -376,8 +377,8 @@ function trendLines(v: number[], ventana: number, cantidad: number): {kind: "alc
   const lines = kind === "alcista" ? [line(l, "soporte")] : kind === "bajista" ? [line(h, "resistencia")] : [line(l, "soporte"), line(h, "resistencia")];
   return {kind, lines};
 }
-// decisión 180: en Semanal la tendencia no se vuelve a calcular acá, es la del nivel 1
-function weeklyLines({closes: v, trend: t}: Weekly): ReturnType<typeof trendLines> {
+// decisión 180: en Semanal y en Mensual la tendencia no se vuelve a calcular acá, es la del nivel 1
+function periodLines({closes: v, trend: t}: Periods): ReturnType<typeof trendLines> {
   if (!t) return null;
   const line = (idx: number[], edge: TrendLine["edge"], end: number): TrendLine => ({edge, from: [idx[0], v[idx[0]]], end, points: idx.map((k) => [k, v[k]] as [number, number])});
   const low = line(t.lows, "soporte", t.support), high = line(t.highs, "resistencia", t.resistance);
@@ -446,7 +447,7 @@ function Chart({
   day?: string;
   experts?: ReactNode;
 }) {
-  const [span, setSpan] = useState<"dia" | "semanas" | "anio">("dia"),
+  const [span, setSpan] = useState<"dia" | "semanas" | "meses" | "anio">("dia"),
     // decisión 116: de entrada se ve todo; lo que el usuario apaga se guarda en su cuenta y se recuerda
     [hidden, setHidden] = useState<string[]>(chartHidden),
     [w, width] = useState(400);
@@ -459,10 +460,10 @@ function Chart({
     setHidden(next);
     if (context) void api("settings", {key: "grafico.ocultos", value: next}, context).catch(() => undefined);
   };
-  // sin historia diaria no hay semanas que mostrar: queda el día
-  const weekly = span === "semanas" && a.weekly?.closes.length ? a.weekly : undefined, year = span === "anio", wide = year || !!weekly;
-  // en Semanal, Broker solo mira la tendencia: lo demás no se dibuja
-  const trend = shown("tendencia"), levelsOn = !weekly && shown("niveles"), patternOn = !weekly && shown("patrones"), averages = !weekly && shown("medias"),
+  // sin historia diaria no hay semanas ni meses que mostrar: queda el día
+  const month = span === "meses", chosen = month ? a.monthly : span === "semanas" ? a.weekly : undefined, periods = chosen?.closes.length ? chosen : undefined, year = span === "anio", wide = year || !!periods;
+  // en Semanal y en Mensual, Broker solo mira la tendencia: lo demás no se dibuja
+  const trend = shown("tendencia"), levelsOn = !periods && shown("niveles"), patternOn = !periods && shown("patrones"), averages = !periods && shown("medias"),
     showOrders = shown("operaciones"), showFills = shown("ejecuciones"), volume = shown("volumen"),
     projOn = shown("proyeccion");
   const ref = useRef<HTMLDivElement>(null);
@@ -475,7 +476,7 @@ function Chart({
     r.observe(ref.current!);
     return () => r.disconnect();
   }, []);
-  const v = weekly ? weekly.closes : year ? a.annual : a.prices;
+  const v = periods ? periods.closes : year ? a.annual : a.prices;
   // decisión 154: lo que falta de la rueda ocupa siempre la misma franja, a la derecha, y la proyección se acomoda ahí hasta donde
   // termina. Así la curva usa el resto del ancho y no se mueve al cambiar de corte o de autor. Cerca del cierre la franja se achica.
   const now = v.length - 1, ahead = !wide && projOn && !a.preopen ? Math.max(0, 90 - now) : 0, share = Math.min(0.22, ahead / 90);
@@ -497,7 +498,7 @@ function Chart({
   const showVolume = !wide && volume;
   // decisión 128: cada cosa en su franja, para que nada se tape: hora del corte, decisiones, precio, volumen y horas;
   // los nombres de las líneas van en una columna propia, entre el gráfico y la escala de precios
-  const floor = showVolume ? 312 : 372, top = wide ? 24 : 66, narrow = w < 560, tagWidth = weekly ? 0 : narrow ? 46 : 142;
+  const floor = showVolume ? 312 : 372, top = wide ? 24 : 66, narrow = w < 560, tagWidth = periods ? 0 : narrow ? 46 : 142;
   // decisión 142: un tramo sin precios queda en blanco; ni la curva ni las líneas lo unen o lo inventan
   const barOf = (i: number) => Math.max(0, Math.ceil(i - 0.21)), real = !wide && !!a.curve?.length;
   const blank = new Set(wide ? [] : a.missing || []);
@@ -538,7 +539,7 @@ function Chart({
   // precios que se ven. Alcista: une los últimos mínimos; bajista: los últimos máximos; lateral: los dos bordes.
   // Se calculan sobre los precios que hay y se ubican en su hora.
   const place = ([i, p]: [number, number]): [number, number] => [known[i], p];
-  const rawFit = weekly ? weeklyLines(weekly) : trendLines(vals, trendCfg.ventana, trendCfg.cantidad);
+  const rawFit = periods ? periodLines(periods) : trendLines(vals, trendCfg.ventana, trendCfg.cantidad);
   // decisión 164: en Anual el patrón se arma con días cerrados, como la técnica; el cuello llega hasta el precio de hoy
   const patVals = year ? vals.slice(0, -1) : vals, patVol = year ? a.annual_volume ?? [] : known.map((i) => a.volume[i]);
   const rawPat = pricePattern(patVals, trendCfg.ventana, levelCfg.tolerancia_pct, patternCfg.ruptura_pct, year ? patternCfg.cierres : null,
@@ -581,7 +582,8 @@ function Chart({
   const reference = cutStamp ? projections.find((p) => p.stamp === cutStamp.slice(11)) : projections.at(-1), silent = !!reference && !reference.minimo && !reference.maximo;
   const scale = <div className="tabs end">
     <button className={!wide ? "on" : ""} onClick={() => setSpan("dia")}>Intradiaria</button>
-    <button className={weekly ? "on" : ""} disabled={!a.weekly?.closes.length} title="Un punto por semana: el último cierre" onClick={() => setSpan("semanas")}>Semanal</button>
+    <button className={periods && !month ? "on" : ""} disabled={!a.weekly?.closes.length} title="Un punto por semana: el último cierre" onClick={() => setSpan("semanas")}>Semanal</button>
+    <button className={periods && month ? "on" : ""} disabled={!a.monthly?.closes.length} title="Un punto por mes: el último cierre" onClick={() => setSpan("meses")}>Mensual</button>
     <button className={year ? "on" : ""} onClick={() => setSpan("anio")}>Anual</button>
   </div>;
   return (
@@ -710,8 +712,8 @@ function Chart({
             </g>
           ))}
           {/* los máximos y mínimos que se comparan, también los que no están sobre la línea */}
-          {trend && weekly?.trend && ([["Máximo", weekly.trend.highs], ["Mínimo", weekly.trend.lows]] as const).flatMap(([name, idx]) => idx.map((i) => (
-            <circle key={name + i} className="trend-pivot" cx={x(i)} cy={y(v[i])} r={4}><title>{name + " de la semana del " + longDay(weekly.days[i]) + ": " + money(v[i])}</title></circle>
+          {trend && periods?.trend && ([["Máximo", periods.trend.highs], ["Mínimo", periods.trend.lows]] as const).flatMap(([name, idx]) => idx.map((i) => (
+            <circle key={name + i} className="trend-pivot" cx={x(i)} cy={y(v[i])} r={4}><title>{name + (month ? " de " + monthYear(periods.days[i]) : " de la semana del " + longDay(periods.days[i])) + ": " + money(v[i])}</title></circle>
           )))}
           {averages && movingAverages.map((m, k) => year
             ? <polyline key={m.p} className={"ma-line ma" + k} clipPath="url(#price-area)" points={points(m.series)} fill="none"><title>{"Media móvil de " + m.p + " días"}</title></polyline>
@@ -774,7 +776,7 @@ function Chart({
           })}
           {ticks.map((i, j) => (
             <text key={i} x={x(i)} y={394} textAnchor="middle">
-              {weekly ? (i === now ? shortDay(weekly.days[i]) : monthYear(weekly.days[i])) : year
+              {periods ? (i === now ? shortDay(periods.days[i]) : monthYear(periods.days[i])) : year
                 ? ["−1 año", "−6 m", "Corte"][j]
                 : a.preopen ? "Referencia" : new Date((630 + i * 5) * 60000).toISOString().slice(11, 16)}
             </text>
@@ -794,14 +796,14 @@ function Chart({
           ))}
       </div>
       <div className="labels">
-        <span className="pos">━ {weekly ? "Cierre de cada semana" : "Precio"}</span>
+        <span className="pos">━ {periods ? month ? "Cierre de cada mes" : "Cierre de cada semana" : "Precio"}</span>
         <button className={trend ? "" : "off"} aria-pressed={trend} onClick={() => toggle("tendencia")}
-          title={fit ? "Técnica del nivel 1: tendencia " + fit.kind + " por máximos y mínimos" : weekly?.reason || "Todavía no hay máximos y mínimos suficientes"}>
-          ╱ Tendencia{weekly && (weekly.trend ? " semanal: " + weekly.trend.kind + (weekly.trend.broken ? ", pero está rota" : "") : " semanal: falta historia")}</button>
-        {weekly && <Help about="el gráfico semanal">Cada punto es el último cierre de una semana, hasta el {longDay(weekly.days[now])}. El precio de hoy todavía no cuenta.
-          <span>Los círculos son los últimos máximos y mínimos confirmados. Si los dos suben, la tendencia es alcista; si los dos bajan, bajista; si no, lateral.</span>
-          <span>Murphy decide con la tendencia más larga que pueda calcular: primero la mensual y, si no alcanza la historia, esta.</span></Help>}
-        {!weekly && <>
+          title={fit ? "Técnica del nivel 1: tendencia " + fit.kind + " por máximos y mínimos" : periods?.reason || "Todavía no hay máximos y mínimos suficientes"}>
+          ╱ Tendencia{periods && (periods.trend ? (month ? " mensual: " : " semanal: ") + periods.trend.kind + (periods.trend.broken ? ", pero está rota" : "") : (month ? " mensual" : " semanal") + ": falta historia")}</button>
+        {periods && <Help about={month ? "el gráfico mensual" : "el gráfico semanal"}>Cada punto es el último cierre de {month ? "un mes" : "una semana"}, hasta el {longDay(periods.days[now])}. El precio de hoy todavía no cuenta.
+          <span>Los círculos son los últimos máximos y mínimos confirmados: se confirman recién {trendCfg.ventana} {month ? "meses" : "semanas"} después. Si los dos suben, la tendencia es alcista; si los dos bajan, bajista; si no, lateral.</span>
+          <span>{month ? "Murphy mira primero esta tendencia. Si no alcanza la historia, usa la semanal." : "Murphy mira primero la tendencia mensual. Si no alcanza la historia, usa esta."}</span></Help>}
+        {!periods && <>
         <button className={levelsOn ? "" : "off"} aria-pressed={levelsOn} onClick={() => toggle("niveles")}
           title={sr.support || sr.resistance ? "Técnica del nivel 1: soporte y resistencia más cercanos al último precio" : "Todavía no hay niveles con toques suficientes"}>═ Soporte y resistencia</button>
         <button className={patternOn ? "" : "off"} aria-pressed={patternOn} onClick={() => toggle("patrones")}

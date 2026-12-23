@@ -964,7 +964,9 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
 
 180. **Gráfico semanal entre Intradiaria y Anual** (titular, 23/12/2026: «¿no deberíamos agregar el gráfico semanal entre la intradiaria y el anual?»). Issue #37. Los detalles son criterio del asistente, a validar por el titular:
     (a) **Qué muestra.** Un punto por semana: el último cierre, con toda la historia que haya (hasta 5 años, decisión 179). No son los últimos siete días. El precio de hoy no entra, porque la técnica usa solo días cerrados.
-    (b) **La tendencia es la que usa Broker** (marco 1W del nivel 1, `backend/semanal.py`), no una cuenta aparte del gráfico. Se ven los máximos y mínimos comparados, la línea y, escrito debajo, si es alcista, bajista, lateral o está rota. Si falta historia, se dice.
+    (b) **La tendencia es la que usa Broker** (marco 1W del nivel 1, `backend/periodos.py`), no una cuenta aparte del gráfico. Se ven los máximos y mínimos comparados, la línea y, escrito debajo, si es alcista, bajista, lateral o está rota. Si falta historia, se dice.
     (c) Medias, soportes y patrones no se dibujan ahí: el nivel 1 no los calcula por semana.
     (d) Es igual en Simulación y en Real. Se calcula al mostrar cada corte con los parámetros vigentes y no se guarda. Ninguna decisión de Broker cambia.
-    (e) Murphy mira primero la tendencia mensual, que todavía no tiene gráfico. Si se puede calcular, manda sobre la semanal.
+    (e) Murphy mira primero la tendencia mensual, que tiene su gráfico desde la 181. Si se puede calcular, manda sobre la semanal.
+
+181. **Gráfico mensual entre Semanal y Anual** (titular, 23/12/2026: «sí, agregá el mensual también, ya que estamos»). Issue #37. Mismo criterio que la 180: un punto por mes (el último cierre), sin el precio de hoy, con la tendencia 1M del nivel 1, igual en Simulación y en Real. Es la que Murphy mira primero. Con ventana 5, un máximo o mínimo se confirma cinco meses después, así que con un año de historia lo normal es que diga «falta historia». Ninguna decisión de Broker cambia.
