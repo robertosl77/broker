@@ -851,3 +851,9 @@ La [auditoría](fichas/revision_grafo_noticias_v1.md) delega a desarrollo ventan
     (a) Motivo: en la primera auditoría de Ollama express, un día completo quedó con 2 cortes analizados por la IA (13:20 y 16:40). La consulta tardaba más que el corte y los demás se omitían, así que el motor no se podía medir.
     (b) El reloj no pasa del próximo corte sin hacer hasta que se guarda. Vale para Ollama, Ollama express y Gemini, en el nivel 2 o en el 3. Un corte que falla también se guarda, así que no traba el reloj.
     (c) No cambia el motor mecánico, el tiempo real de la simulación ni el modo Real. No toca ningún motor ni las proyecciones.
+
+163. **Lista de empresas compacta** (titular, 23/12/2026: «la lista de empresas es más alta que ADI»; pidió punto de novedad, acordeón, alto limitado con scroll y ordenar por quien tiene operación; aprobó la propuesta y el punto azul: «azul está bien»). Issue #37. Igual en Simulación y en Real (156). Solo cambia la pantalla:
+    (a) La lista termina a la altura de la ficha y se recorre por dentro con la rueda o el dedo. Buscador y filtros quedan fijos. En el celular muestra hasta 290 px.
+    (b) Cada empresa ocupa un renglón: símbolo, cantidad en cartera, punto y precio. Al tocarla se elige y se despliega su nombre, su posición, las últimas tres operaciones de hoy y «Archivar». Hay una sola desplegada.
+    (c) El punto azul avisa que hubo operaciones hoy sin ver: una orden nueva o una ejecución. En Real cuenta las operaciones de IOL y las propuestas de Broker. Se apaga al abrir la empresa. No es rojo porque ese color significa problema (95). Lo visto se guarda en el navegador, por cuenta y por modo.
+    (d) Orden: primero lo que está en cartera, después lo que tuvo operaciones hoy o tiene una compra pendiente, y al final el resto. Con el mouse sobre la lista no se reordena.

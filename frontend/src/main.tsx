@@ -905,7 +905,29 @@ function useCompanies(context: string, real: boolean, loaded = "", period = "") 
   }, [note]);
   return {list, real, busy, note, run, favorites, dismiss: () => setNote(undefined)};
 }
-function CompanyList({assets, orders, symbol, choose, store, account}: {account?: IolState; assets: Asset[]; orders: Order[]; symbol?: string; choose: (s: string) => void; store: ReturnType<typeof useCompanies>}) {
+// decisión 163: lo que ya se vio de cada empresa en la jornada. Se guarda en este navegador, por cuenta y por modo
+function useSeen(place: string, scope: string, viewing: string[]) {
+  const id = place + "|" + scope;
+  const read = (): string[] => { try { const s = JSON.parse(localStorage.getItem("broker:vistas:" + place) || "{}"); return s.scope === scope ? s.keys : []; } catch { return []; } };
+  const [state, set] = useState(() => ({id, keys: read()})), [, wake] = useState(0);
+  const keys = state.id === id ? state.keys : read();
+  // con la pestaña oculta no se da nada por visto
+  useEffect(() => {
+    const back = () => wake((n) => n + 1);
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
+  }, []);
+  useEffect(() => {
+    const fresh = viewing.filter((k) => !keys.includes(k));
+    if (document.hidden || (!fresh.length && state.id === id)) return;
+    const next = [...keys, ...fresh];
+    try { localStorage.setItem("broker:vistas:" + place, JSON.stringify({scope, keys: next})); } catch { /* sin almacenamiento: vale hasta recargar */ }
+    set({id, keys: next});
+  });
+  return keys;
+}
+type Move = {key: string; at: string; text: string; state: string};
+function CompanyList({assets, orders, symbol, choose, store, account, context = "", runId = "", day = ""}: {account?: IolState; assets: Asset[]; orders: Order[]; symbol?: string; choose: (s: string) => void; store: ReturnType<typeof useCompanies>; context?: string; runId?: string; day?: string}) {
   const [q, search] = useState(""), [filter, setFilter] = useState(0);
   const {list, real, busy, note, run} = store, admin = !!list?.admin, full = !!list && list.items.length >= list.max;
   const text = q.trim().toLowerCase(), typed = q.trim().toUpperCase(), ARCHIVED = 4;
@@ -913,20 +935,51 @@ function CompanyList({assets, orders, symbol, choose, store, account}: {account?
   // decisión 147: en Real, lo que tenés y tus compras pendientes son las de IOL
   const owned = (x: {symbol: string; lots?: Asset["lots"]}) => real ? account?.positions.find((p) => p.symbol === x.symbol)?.qty || 0 : (x.lots || []).reduce((n, l) => n + (l.qty ?? 1), 0);
   const buying = (s: string) => real ? !!account?.operations?.some((o) => o.symbol === s && o.side === "Compra" && o.state === "Pendiente") : orders.some((o) => o.symbol === s && isPending(o) && o.side === "Compra");
-  const rows = filter === ARCHIVED ? [] : assets.filter((x) => matches(x) && (!filter || (filter === 1 && owned(x)) || (filter === 2 && !owned(x)) || (filter === 3 && buying(x.symbol))));
+  // decisión 163: operaciones de hoy. En Real, las de IOL y las propuestas de Broker (una cumplida en IOL se cuenta una sola vez)
+  const movesOf = (s: string): Move[] => [
+    ...orders.filter((o) => o.symbol === s && (!o.day || o.day === day) && !(real && o.iol)).map((o) => ({key: orderKey(o) + ":" + (o.filled ?? (o.fill ? 1 : 0)), at: o.at,
+      text: (real ? (o.side === "Compra" ? "Compraría " : "Vendería ") : o.side + " ") + (o.qty ?? 1) + (hasTarget(o) ? " a " + money(o.target) : ""), state: orderState(o, real)})),
+    ...(real && day ? account?.operations || [] : []).filter((o) => o.symbol === s && o.stamp.slice(0, 10) >= day).map((o) => ({key: o.id + o.stamp + ":" + o.state, at: o.stamp.slice(11, 16),
+      text: o.side + " " + (o.qty ?? "") + (o.price === null ? "" : " a " + (o.currency === "ARS" ? money(o.price) : o.currency + " " + (o.price / 100).toLocaleString("es-AR"))), state: o.state + " en IOL"})),
+  ].sort((x, y) => y.at.localeCompare(x.at));
+  const moves = Object.fromEntries(assets.map((x) => [x.symbol, movesOf(x.symbol)]));
+  const seen = useSeen(context + (real ? ":real" : ":simulacion"), runId + day, (symbol && moves[symbol] || []).map((m) => m.key));
+  const news = (s: string) => s !== symbol && moves[s].some((m) => !seen.includes(m.key));
+  // primero lo que se tiene, después lo que tuvo operaciones hoy; con el mouse encima no se reordena
+  const [hover, setHover] = useState(false), order = useRef<string[]>([]);
+  const group = (x: Asset) => owned(x) ? 0 : moves[x.symbol].length || buying(x.symbol) ? 1 : 2;
+  if (!hover) order.current = assets.slice().sort((x, y) => group(x) - group(y)).map((x) => x.symbol);
+  const place = (x: Asset) => { const i = order.current.indexOf(x.symbol); return i < 0 ? assets.length : i; };
+  const sorted = assets.slice().sort((x, y) => place(x) - place(y));
+  // una sola desplegada: la elegida. La fila tocada queda bajo el mouse y su detalle, a la vista
+  const [open, setOpen] = useState(true), scroller = useRef<HTMLDivElement>(null), touched = useRef<{row: HTMLElement; top: number}>(undefined);
+  const touch = (s: string, button: HTMLElement) => {
+    const row = button.parentElement!;
+    touched.current = {row, top: row.getBoundingClientRect().top};
+    if (s === symbol) setOpen(!open); else { setOpen(true); choose(s); }
+  };
+  useLayoutEffect(() => {
+    const box = scroller.current, t = touched.current;
+    touched.current = undefined;
+    if (!box || !t) return;
+    box.scrollTop += t.row.getBoundingClientRect().top - t.top;
+    const below = t.row.getBoundingClientRect().bottom - box.getBoundingClientRect().bottom;
+    if (below > 0) box.scrollTop += below;
+  }, [open, symbol]);
+  const rows = filter === ARCHIVED ? [] : sorted.filter((x) => matches(x) && (!filter || (filter === 1 && owned(x)) || (filter === 2 && !owned(x)) || (filter === 3 && buying(x.symbol))));
   // recién agregadas: todavía no tuvieron un corte
   const fresh = filter ? [] : (list?.items || []).filter((x) => matches(x) && !assets.some((y) => y.symbol === x.symbol));
   const archived = filter === ARCHIVED ? (list?.archived || []).filter(matches) : [];
   const addable = admin && filter !== ARCHIVED && /^[A-Z0-9.]{2,12}$/.test(typed) && !list!.items.some((x) => x.symbol === typed);
   const add = async (s: string) => { if (await run("add", s)) { search(""); setFilter(0); } };
   const said = (text: string) => <span className="sub">{text}</span>;
-  const warned = (s: string) => note?.symbol === s && <button type="button" role="alert" className="company-note" title="Cerrar" onClick={store.dismiss}>{note.text}</button>;
+  const warned = note && note.symbol !== "*" && <button type="button" role="alert" className="company-note" title="Cerrar" onClick={store.dismiss}>{note.text}</button>;
   const archive = (s: string) => admin && list!.items.length > 1 && list!.items.some((x) => x.symbol === s) && <button type="button" className="company-act" disabled={!!busy} aria-label={"Archivar " + s}
     title="Deja de seguirla. Conserva su historia y se puede volver a seguir" onClick={() => void run("archive", s)}>Archivar</button>;
   const follow = (s: string, label: string) => <button type="button" className="company-act on" disabled={!!busy || full} title={full ? "Ya hay " + list!.max + " empresas: archivá una o subí el máximo en Parámetros" : real ? "Se comprueba en IOL" : "Con precios simulados"}
     aria-label={label + " " + s} onClick={() => void add(s)}>{busy === s ? "Buscando…" : label}</button>;
   return (
-    <aside className="panel">
+    <div className="company-col"><aside className="panel company-panel">
       <div className="pad">
         <h3 className="company-title">Empresas {list && <small className={list.slow ? "warning" : "sub"} title={list.slow ? "Con Ollama, más de cinco pueden no entrar en un corte de 10 minutos" : "Empresas en seguimiento"}>{list.items.length} de {list.max}</small>}</h3>
         <form onSubmit={(e) => { e.preventDefault(); if (addable && !full && !busy) void add(typed); }}>
@@ -941,29 +994,39 @@ function CompanyList({assets, orders, symbol, choose, store, account}: {account?
           <span className={note?.symbol === "*" || list!.notice ? "warning" : ""}>{busy === "*" ? "Leyendo tus favoritos…" : note?.symbol === "*" ? note.text : "Seguir mis favoritos de IOL" + (list!.notice ? ". " + list!.notice : "")}</span>
         </label>}
       </div>
-      {rows.map((x) => (
-        <div key={x.symbol} className={"company-row" + (admin ? " editable" : "")}>
-          <button className={"company " + (symbol === x.symbol ? "on" : "")} onClick={() => choose(x.symbol)}>
-            <span>
-              <b>{x.symbol}</b> <small>{x.kind}</small>
-              {said(owned(x) ? "En cartera · " + owned(x).toLocaleString("es-AR") : real && !account?.syncedAt ? "" : "Sin posición")}
-            </span>
-            <span className="end right">{money(x.prices.at(-1)!)}</span>
+      <div className="company-scroll" ref={scroller} onPointerEnter={(e) => { if (e.pointerType === "mouse") setHover(true); }} onPointerLeave={() => setHover(false)}>
+      {rows.map((x) => {
+        const on = symbol === x.symbol, unfolded = on && open, qty = owned(x), list = moves[x.symbol];
+        return <div key={x.symbol} className="company-row">
+          <button className={"company slim " + (on ? "on" : "")} aria-expanded={unfolded} aria-current={on || undefined} title={x.name} onClick={(e) => touch(x.symbol, e.currentTarget)}>
+            <b>{x.symbol}</b>
+            {news(x.symbol) && <i className="company-dot" role="img" aria-label="Con operaciones sin ver" title="Con operaciones sin ver"/>}
+            {qty > 0 && <small title="En cartera" aria-label={qty.toLocaleString("es-AR") + " en cartera"}>{qty.toLocaleString("es-AR")}</small>}
+            <span className="company-price">{money(x.prices.at(-1)!)}</span>
+            <i className="company-chevron" aria-hidden="true"/>
           </button>
-          {archive(x.symbol)}{warned(x.symbol)}
-        </div>
-      ))}
-      {fresh.map((x) => <div key={x.symbol} className="company-row editable"><div className="company"><span><b>{x.symbol}</b> <small>{x.kind}</small>{said((owned(x) ? "En cartera · " + owned(x).toLocaleString("es-AR") + ". " : "") + "Entra en el próximo corte")}</span></div>{archive(x.symbol)}{warned(x.symbol)}</div>)}
-      {archived.map((x) => <div key={x.symbol} className="company-row editable"><div className="company"><span><b>{x.symbol}</b>{said(x.name)}</span></div>{admin && follow(x.symbol, "Seguir")}{warned(x.symbol)}</div>)}
-      {addable && <div className="company-row editable"><div className="company"><span><b>{typed}</b>{said(list!.archived.some((x) => x.symbol === typed) ? "Archivada" : "No está en seguimiento")}</span></div>{follow(typed, "Agregar")}{warned(typed)}</div>}
+          {unfolded && <div className="company-more">
+            <div>{x.name} · {x.kind}</div>
+            {(qty > 0 || !real || !!account?.syncedAt) && <div>{qty ? "En cartera · " + qty.toLocaleString("es-AR") : "Sin posición"}</div>}
+            {list.length ? <ul>{list.slice(0, 3).map((m) => <li key={m.key}><span>{m.at}</span><span>{m.text}<small>{m.state}</small></span></li>)}</ul> : <div>Sin operaciones hoy</div>}
+            {list.length > 3 && <div>y {list.length - 3} más hoy</div>}
+            {archive(x.symbol)}
+          </div>}
+        </div>;
+      })}
+      {fresh.map((x) => <div key={x.symbol} className="company-row editable"><div className="company"><span><b>{x.symbol}</b> <small>{x.kind}</small>{said((owned(x) ? "En cartera · " + owned(x).toLocaleString("es-AR") + ". " : "") + "Entra en el próximo corte")}</span></div>{archive(x.symbol)}</div>)}
+      {archived.map((x) => <div key={x.symbol} className="company-row editable"><div className="company"><span><b>{x.symbol}</b>{said(x.name)}</span></div>{admin && follow(x.symbol, "Seguir")}</div>)}
+      {addable && <div className="company-row editable"><div className="company"><span><b>{typed}</b>{said(list!.archived.some((x) => x.symbol === typed) ? "Archivada" : "No está en seguimiento")}</span></div>{follow(typed, "Agregar")}</div>}
       {!rows.length && !fresh.length && !archived.length && !addable && <div className="pad sub">{filter === ARCHIVED && !text ? "Ninguna archivada" : "Sin coincidencias"}</div>}
-    </aside>
+      </div>
+      {warned}
+    </aside></div>
   );
 }
 // antes del primer corte ya se puede armar la lista
 function CompaniesAlone({context, account}: {context: string; account?: IolState}) {
   const store = useCompanies(context, true);
-  return <div className="main" style={{marginTop: 12}}><CompanyList assets={[]} orders={[]} store={store} account={account} choose={() => undefined}/></div>;
+  return <div className="main alone" style={{marginTop: 12}}><CompanyList assets={[]} orders={[]} store={store} account={account} choose={() => undefined}/></div>;
 }
 // decisión 144: la misma jornada según cada estrategia. Solo cambia lo que se mira: opera la de Parámetros
 type Expert = {id: string; stamp: string | null; companies: Record<string, {result: number; buys: number; sells: number}> | null};
@@ -1122,7 +1185,7 @@ function Panel({ data, status, loaded, iol }: { data: Cut; status: Status; loade
         <>
           {isReal ? <IolStats iol={iol}/> : <SimStats data={data} day={day}/>}
           <div className="main">
-            <CompanyList assets={followed} orders={orders} symbol={symbol} store={store} account={iol.data}
+            <CompanyList assets={followed} orders={orders} symbol={symbol} store={store} account={iol.data} context={status.accountContext} runId={run} day={day}
               choose={(s) => { choose(s); pick(undefined); }}/>
             <Proposals.Provider value={would}><section className="panel pad">
               <Chart
