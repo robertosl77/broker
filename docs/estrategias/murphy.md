@@ -1,6 +1,6 @@
 # Murphy — auditoría bibliográfica y bases para evolución de la estrategia
 
-**Versión documental:** 0.3.0 · **Fecha:** 22/12/2026 (ART) · **Estado:** auditoría abierta; especificación candidata, no implementada.  
+**Versión documental:** 0.4.0 · **Fecha:** 23/12/2026 (ART) · **Estado:** auditoría abierta; especificación candidata, no implementada.  
 **Estrategia de referencia:** [murphy.json](murphy.json), identificación 0.2.0, schema 0.1.0, borrador deshabilitado. La versión de este documento no cambia la versión del JSON.  
 **Tareas relacionadas:** [#96 · Grafo técnico](https://github.com/robertosl77/broker/issues/96), [#94 · Contexto de mercado/sector/instrumento](https://github.com/robertosl77/broker/issues/94), [#95 · Consumo del grafo de noticias por motor mecánico](https://github.com/robertosl77/broker/issues/95). I-022, I-037, I-039 e I-040.
 
@@ -251,6 +251,102 @@ Copia temporal de los archivos exactos de la rama en entorno aislado. Se ejecuta
 - DMI/ADX: referencia Wilder con n pequeño y 14, serie ascendente y reflejada descendente (misma fuerza, DI invertidos), rango, inside/outside y empate, gap, TR=0 y suma DI=0, falta de H/L, mínimo exacto y calentamiento prolongado, consistencia frente a escalado y split comparable; contraste numérico con cálculo independiente y semilla acordada. Ejemplo analítico ficticio: si TR constante=2, movimientos +1/-0 durante todas las transiciones, DI+=50, DI-=0 y DX/ADX=100 desde sus primeras salidas válidas; reflejo invierte DI, ADX igual. No se implementó ni se comparó código de ADX aún.
 - N2: independencia de régimen, dirección y fase; descenso desde 40 no obliga a rango; cruce ascendente 20 es evidencia, no certeza; confirmación de contexto semanal/diario y datos incompletos. En presencia de estructura mixta no tomar ADX como dirección. Paridad mecánico/IA con mismo grafo, entradas y versiones. N3 conserva reglas comunes.
 
+## Etapa 3/4 (continuación) — fichas M-T03 a M-T05: soportes y resistencias, patrones y volumen
+
+**Entrega del 23/12/2026 ART, preparada por Claude a continuación del trabajo de ChatGPT.** Mismo método: solo lectura del código de `version-1` (ea2ee4a), sin cambiar la aplicación ni el JSON. Páginas leídas: 55–57, 59–72, 80–87, 90–96, 101–124, 157–168. La lectura se hizo sobre el EPUB inglés de [books](../../books/Murphy_Technical_Analysis_EN.epub), que conserva la numeración impresa. Las reglas son paráfrasis. Clasificación: conforme, parcial, no conforme, faltante.
+
+### M-T03 · Soportes, resistencias, rupturas y canales
+
+**AUTOR.** Un soporte es, en general, un mínimo de reacción previo, y una resistencia un máximo previo (p. 55): alcanza con uno. La zona pesa más cuanto más tiempo se operó en ella, con más volumen y más cerca en el tiempo (p. 60). Un nivel cambia de rol solo cuando se lo atraviesa de forma significativa; Murphy menciona 3 % para niveles mayores y algo como 1 % para plazos cortos, y aclara que cada analista debe decidirlo (pp. 61–64). Para dar por válida una ruptura se usan filtros de precio (1–3 %) o de tiempo (dos cierres seguidos), también en soportes y resistencias importantes (pp. 71–72). Un canal es una paralela a la directriz: no llegar a ella avisa debilidad, superarla indica aceleración y el ancho del canal da una medida (pp. 80–85). Las correcciones suelen devolver entre un tercio y dos tercios del movimiento previo, con 50 % como referencia más conocida; pasar los dos tercios favorece un cambio de tendencia (pp. 85–87).
+
+| ID | Regla | Broker hoy | Evaluación y corrección candidata |
+| --- | --- | --- | --- |
+| M-T03a | Un mínimo o máximo previo ya es un nivel | Exige `toques` ≥ 2 (decisión 115); un extremo único no se informa | **Parcial, impacto alto.** Se pierde el soporte más inmediato. Candidata: informar también el último extremo, marcado con un solo toque, y dejar que el nivel 2 le dé menos peso. Cambia una decisión aprobada: requiere al titular. |
+| M-T03b | Cambio de rol solo tras una ruptura significativa | El rol sale de comparar el nivel con el último precio: cruzarlo por un centavo ya lo convierte | **No conforme.** Separar «en prueba», «atravesado» y «rol cambiado» con el filtro elegido. |
+| M-T03c | Peso por tiempo, volumen y cercanía | Informa `toques` y `ultimo_toque`; el nivel 2 elige el más cercano sin usarlos | **Parcial.** Entregar los tres datos sin puntaje: Murphy no da pesos. |
+| M-T03d | Extremos de la barra | Usa solo cierres | **Parcial.** Depende de M-B02 (faltan máximos y mínimos). |
+| M-T03e | Zona, no precio exacto | Agrupa por cercanía al promedio del grupo y devuelve un único valor | **Parcial.** El grupo puede ser más ancho que la tolerancia. Informar los bordes de la zona. |
+| M-T03f | Filtro según el plazo | Una sola `tolerancia_pct` sirve para agrupar niveles, decidir rupturas de tendencia, comparar los picos de un patrón, anularlo y ubicar el stop, en 1D y en 5min | **No conforme en diseño.** Son cinco usos distintos: separar parámetros por uso y por marco. El 1 % de Murphy es para plazos cortos en general, no específicamente para barras de 5 minutos. |
+| M-T03g | Niveles de días anteriores en el gráfico del día | En 5min solo existen las barras de la rueda; los niveles viejos llegan por 1D | **Parcial.** Requiere conservar barras de 5 minutos de días anteriores. |
+| M-T03h | Canales | No hay técnica | **Faltante.** Complementaria: Murphy pone la directriz por encima de la línea de canal (p. 85). |
+| M-T03i | Retrocesos de 33, 50 y 66 % | PR2 de `murphy.json` los nombra, pero ningún módulo los calcula | **Faltante, impacto alto:** es una regla declarada y no ejecutada. Tampoco se controla el límite de dos tercios. |
+| M-T03j | Huecos y días de reversión (pp. 90–96), números redondos (p. 64) | No existen | **Faltante.** Los dos primeros necesitan O/H/L. |
+
+### M-T04 · Patrones de precio (doble techo y piso, hombro-cabeza-hombro)
+
+**AUTOR.** Todo patrón de reversión necesita una tendencia previa que revertir; sin ella es sospechoso (p. 101). Se completa con un cierre decisivo más allá del cuello; como confirmación adicional se pueden usar 1–3 % o dos cierres seguidos (pp. 107, 119–120). El volumen acompaña la ruptura: en techos ayuda, en pisos es indispensable, y si no aumenta hay que cuestionar el patrón entero (pp. 103, 111–112). El objetivo es la altura proyectada desde la ruptura y es un **mínimo**; el máximo es devolver todo el movimiento previo, y conviene ajustarlo a un soporte o resistencia cercano (pp. 108–110). Completado el patrón, el precio no debería volver a cruzar el cuello: un cierre decisivo del otro lado advierte de un patrón fallido (p. 113). El regreso hasta el cuello, en cambio, es normal (pp. 106–107). El término «doble techo» se usa de más: la mayoría de los candidatos termina siendo otra cosa (p. 122).
+
+| ID | Regla | Broker hoy | Evaluación y corrección candidata |
+| --- | --- | --- | --- |
+| M-T04a | Altura y objetivo desde el punto de ruptura | Igual, fijo desde la decisión 134 | **Conforme** en doble techo, doble piso y hombro-cabeza-hombro. |
+| M-T04b | Tendencia previa | No se comprueba | **No conforme, impacto alto.** Exigirla, o informar el patrón como «sin tendencia previa». |
+| M-T04c | Cierre decisivo | Un centavo más allá del cuello ya da CONFIRMADO | **No conforme, impacto alto.** Distinguir ruptura inicial de confirmada con uno de los filtros del autor. |
+| M-T04d | Patrón fallido | No existe: sigue CONFIRMADO aunque el precio recupere el cuello; solo se anula al superar el extremo | **No conforme, impacto alto.** Ya informado en #96. Propuesta en curso: SUSPENDIDO al primer cierre y FALLIDO al segundo. |
+| M-T04e | Volumen en la ruptura | No se consulta | **No conforme, impacto alto en los patrones alcistas**, que son los que apoyan una compra. |
+| M-T04f | Patrón de tamaño relevante | Se acepta cualquier altura, aun menor que la tolerancia con la que se comparan los picos | **No conforme en 5min.** Murphy no da un mínimo; exigir una altura mayor que la tolerancia sería ADAPTACIÓN. |
+| M-T04g | Varios patrones a la vez | `activo` es el último por fecha, aunque esté FORMANDO; el nivel 2 solo mira ese | **Defecto de Broker, no del autor.** Uno en formación puede tapar a uno confirmado y vigente. Entregar los dos por separado. |
+| M-T04h | Objetivo máximo y ajuste por niveles | Informa solo el objetivo medido | **Parcial.** Agregar el origen del movimiento previo como tope y aclarar que el medido es un mínimo. |
+| M-T04i | Triple techo y piso; continuación | Fuera de V1 (I-071) | **Faltante conocido.** El triple se completa al romper los dos valles intermedios (p. 115). |
+
+**Precisión sobre la regla de «dos cierres».** La nota anterior de #96 la llama adaptación. Para la ruptura del cuello tiene respaldo expreso (pp. 71–72 y 107, en días). Aplicarla en sentido inverso, para declarar fallido el patrón, sí es ADAPTACIÓN, coherente con el mismo criterio. En barras de 5 minutos no tiene respaldo: son 10 minutos.
+
+### M-T05 · Volumen
+
+**AUTOR.** El volumen es secundario y confirma (p. 158). Debe crecer en el sentido de la **tendencia**: en una suba, mayor cuando el precio sube y menor en los retrocesos (p. 162). Un máximo nuevo con volumen decreciente es divergencia, y más aún si el volumen crece en las bajas (p. 163). La salida de un patrón debe venir con más volumen (p. 164). OBV, o una variante, permite seguirlo: importa su dirección, no su valor (pp. 165–167). El interés abierto es de futuros y no aplica acá.
+
+| ID | Regla | Broker hoy | Evaluación y corrección candidata |
+| --- | --- | --- | --- |
+| M-T05a | Comparar volumen de subas y de bajas a lo largo del movimiento | Compara una sola barra con el promedio de las anteriores | **Parcial, impacto alto.** Mide un día, no el comportamiento de la tendencia. |
+| M-T05b | Relación con la tendencia | No conoce la tendencia; CONFIRMA_SUBA sale de la última barra | **No conforme.** Cruzarlo en el nivel 2, no en la técnica. |
+| M-T05c | Divergencia | SIN_CONFIRMACION reúne un máximo nuevo sin volumen (aviso) y un retroceso con poco volumen (sano) | **No conforme.** Son lecturas opuestas con la misma salida. |
+| M-T05d | Volumen en rupturas | No está vinculado a patrones ni niveles | **Faltante.** Se resuelve junto con M-T04e. |
+| M-T05e | OBV | No existe | **Faltante.** Solo necesita cierre y volumen, que Broker ya guarda: no espera a M-B02. |
+| M-T05f | Marco diario como base | Se calcula en 1D y 5min, pero el motor mecánico solo lee 5min (`backend/nivel2/python.py`, `direccion`) | **Defecto de Broker.** El dato diario se calcula y no se usa. |
+| M-T05g | Período de comparación | 20 días (titular) y 20 barras (estimado) | ADAPTACIÓN: Murphy no fija número. |
+
+### M-P02 · Evidencia de M-T03 a M-T05
+
+Casos armados a mano, con las funciones reales del nivel 1 (`ventana` 2, tolerancia 1 %, 2 toques):
+
+| Caso | Resultado observado | Ficha |
+| --- | --- | --- |
+| Suba con un solo mínimo previo en 1.040 y precio en 1.190 | `soporte` vacío | M-T03a |
+| Nivel en 1.100, último precio 1.099 y luego 1.101 | Pasa de resistencia a soporte con un movimiento de 0,2 % | M-T03b |
+| Tres puntos en 1.000, 1.009 y 1.014 | Un solo nivel, de 1,4 % de ancho con tolerancia de 1 % | M-T03e |
+| Doble techo con cuello 1.040 y cierre en 1.039 | CONFIRMADO | M-T04c |
+| El mismo, con tres cierres posteriores en 1.045, 1.050 y 1.055 | Sigue CONFIRMADO en la lista; `activo` pasa a un doble piso FORMANDO | M-T04d, g |
+| Doble techo precedido por una baja | CONFIRMADO | M-T04b |
+| Oscilación de 1.000 a 1.008 | Doble techo CONFIRMADO, altura 8, menor que la tolerancia | M-T04f |
+| Máximo nuevo con 0,43 veces el volumen promedio; retroceso con 0,38 | Ambos SIN_CONFIRMACION | M-T05c |
+| Volumen alto en todas las bajas y última suba mínima con volumen | CONFIRMA_SUBA | M-T05a, b |
+
+Frecuencia con los parámetros vigentes (ventana 5, tolerancia 1 %, 2 toques): curvas simuladas 1 a 24 del 22/12/2026, cinco empresas. En 1D, un corte por curva y empresa (120 casos); en 5min, los de 12:00, 14:00 y 16:00 (360 casos). Un mismo patrón puede contarse en varios cortes. **Son precios inventados: muestran que el problema ocurre, no cuánto ocurre en el mercado.**
+
+| Medición | 1D | 5min |
+| --- | --- | --- |
+| Casos sin `soporte` en la técnica | 0 de 120 | 265 de 360 |
+| … aunque había un mínimo previo por debajo del precio | 0 | 130 de 265 |
+| Patrones confirmados cuya primera ruptura fue menor que 1 % | 104 de 201 | 129 de 131 |
+| Patrones confirmados que nunca cumplieron 1 % ni dos cierres seguidos | 6 de 201 | 10 de 131 |
+| Confirmados sin objetivo alcanzado cuyo cuello ya se había recuperado | 7 de 10 | 28 de 62 |
+| Patrones alcistas rotos sin volumen sobre el promedio de 20 barras | 46 de 91 | 20 de 58 |
+| Confirmados con altura menor que 1 % | 0 de 201 | 67 de 131 |
+| Confirmados sin tendencia previa | 15 de 158 medibles | 11 de 13 medibles |
+| Casos en que uno FORMANDO tapa a uno confirmado y vigente | 2 de 120 | 8 de 360 |
+
+«Tendencia previa» se midió, solo para esta prueba, con los dos últimos máximos y mínimos anteriores al patrón. Que falte `soporte` en la técnica no significa que no haya proyección: el nivel 2 también usa líneas de tendencia y medias.
+
+### Orden sugerido para corregir, cuando el titular lo autorice
+
+1. **Sin datos nuevos y casi todo en `patrones_precio`:** ciclo de vida del patrón (M-T04c, d, f, g); el nivel 2 solo cambia qué patrón lee.
+2. **Sin datos nuevos, entre módulos:** volumen en la ruptura y divergencia (M-T04e, M-T05b a d, f), OBV (M-T05e), tendencia previa (M-T04b) y retrocesos (M-T03i).
+3. **Requieren decisión del titular:** un solo toque como nivel (M-T03a) y separar la tolerancia por uso y marco (M-T03b, f); tocan las decisiones 115 y 117.
+4. **Esperan máximos y mínimos reales (M-B02):** M-T03d, g y j. Los canales (M-T03h) quedan al final por ser complementarios.
+
+**Criterios de aceptación para esa etapa:** cada caso de la primera tabla de M-P02 se convierte en prueba con el resultado corregido; el regreso al cuello sin cruzarlo no anula el patrón; mismo resultado para real y simulado; ninguna mirada al futuro; regresión de Aziz y Roberto IA, que comparten módulos; y repetir la calibración con los escenarios ya auditados.
+
+**Decisiones pendientes del titular:** (1) filtro para confirmar y para dar por fallido un patrón, en 1D y en 5min; (2) si un solo toque cuenta como nivel; (3) si un patrón alcista sin volumen se descarta o solo se avisa.
+
 ### M-PLAN · Etapas de una implementación futura en issue #96
 
 Orden sugerido, cada etapa dependiente de revisión, sin habilitación actual:
@@ -264,7 +360,7 @@ Orden sugerido, cada etapa dependiente de revisión, sin habilitación actual:
 7. Construir pruebas unitarias, integración y reproducción histórica/simulaciones sin operación real, comparar motores y baseline con mismo insumo; regresiones demás autores/capas; medir latencia y fidelidad documental con planilla consolidada. Definir criterios de calibración aparte.
 8. Presentar evidencia, brechas remanentes y plan de activación/reversión al titular; aprobar explícitamente rama/PR y versión antes de integrar/habilitar. No cambiar pruebas actuales del usuario ni iniciar desarrollo hasta pedido expreso.
 
-**Siguiente auditoría en partes pequeñas:** soportes/resistencias y rupturas/canales, reutilizando las brechas de pivotes y OHLC; después revisar patrones y volumen. El orden es propuesta de trabajo, no autorización de desarrollo.
+**Siguiente auditoría en partes pequeñas:** soportes/resistencias, canales, patrones y volumen quedaron en M-T03 a M-T05; siguen medias móviles (cap. 9), RSI y MACD (cap. 10). El orden es propuesta de trabajo, no autorización de desarrollo.
 
 ## Plan incremental y registro de pendientes
 
@@ -273,13 +369,15 @@ Orden sugerido, cada etapa dependiente de revisión, sin habilitación actual:
 | 1 | Inventario bibliográfico preliminar | Registrado; profundizar al auditar |
 | 2 | Clasificación funcional: DMI/ADX, multitemporal y fase del movimiento comprobados | En curso; primera entrega documentada |
 | 3 | Cotejo de técnicas y datos faltantes contra catálogo, parámetros y proveedores | Parcial: consulta IOL y cadena OHLC comprobadas para tendencia/DMI/ADX |
-| 4 | Auditoría individual de fórmula, datos, parámetros, pruebas y casos límite | En curso: M-T01/M-T02, pruebas locales y casos límite |
+| 4 | Auditoría individual de fórmula, datos, parámetros, pruebas y casos límite | En curso: M-T01 a M-T05, pruebas locales y casos límite; faltan medias, RSI y MACD |
 | 5 | Especificar grafo y reglas de N2/N3 con referencias y criterios de aceptación | Pendiente |
 | 6 | Planilla de evaluación y medición de fidelidad con metodología acordada | Pendiente |
 
 La documentación se irá actualizando en este archivo antes de programar. No hay modificaciones de código, JSON ejecutable, configuración, contratos vigentes ni operación real por este registro. Las nuevas propuestas requieren revisión del titular.
 
 ## Historial documental
+
+- 0.4.0 · 23/12/2026: fichas de soportes y resistencias, patrones y volumen (M-T03 a M-T05), nueve casos de contraste, frecuencia sobre curvas simuladas, orden sugerido y decisiones pendientes. No se modifica código ni se certifica fidelidad global.
 
 - 0.3.0 · 22/12/2026: fichas de tendencia y DMI/ADX, fórmula de Wilder con fuente complementaria, parámetros y calentamiento, verificación IOL de solo lectura, siete pruebas existentes de tendencia ejercitadas y cinco casos de contraste; etapas futuras #96. No se modifica código ni se certifica fidelidad global.
 
