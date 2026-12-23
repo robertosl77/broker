@@ -694,7 +694,8 @@ body {
 #bkr .company-act.on, #bkr .company-row:hover .company-act, #bkr .company-row:focus-within .company-act, #bkr .company.on + .company-act { opacity:1; }
 /* decisión 158: encabezado de la empresa. Alto y anchos reservados: cambiar de empresa, autor o corte no mueve nada */
 #bkr .asset-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
-#bkr .asset-head h2 small { margin-left:4px; font-size:13px; letter-spacing:0; }
+/* decisión 171: nombre, símbolo y precio en el mismo renglón; si no entran, el precio baja */
+#bkr .asset-title { display:flex; flex-wrap:wrap; align-items:center; gap:0 16px; min-height:36px; min-width:0; }
 #bkr .asset-price { display:flex; align-items:center; gap:7px; font-size:21px; line-height:1.3; font-variant-numeric:tabular-nums; }
 #bkr .asset-price > b { font-weight:670; letter-spacing:-.6px; }
 #bkr .asset-head .tabs { padding:3px; border:1px solid var(--edge); border-radius:9px; background:var(--bg); flex-wrap:nowrap; }

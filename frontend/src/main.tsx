@@ -561,8 +561,8 @@ function Chart({
   return (
     <>
       <div className="asset-head">
-        <div>
-          <h2>{a.name} <small>{a.symbol} · {a.kind}</small></h2>
+        <div className="asset-title">
+          <h2 title={a.kind}>{a.name} ({a.symbol})</h2>
           <div className="asset-price"><b>{money(price)}</b>
             <Help about="este precio">{a.preopen ? <>Precio de referencia de {unit}, antes de que abra la rueda.</> : <>Es lo que vale {unit} según el último corte de Broker{priceAt && <>, el de las <b>{priceAt}</b></>}. {isReal ? "Es el precio de IOL" : "Es un precio simulado"}, sin comisiones, y cambia en cada corte.</>}</Help>
           </div>
