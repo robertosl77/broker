@@ -1367,7 +1367,7 @@ type AIConnection = {id:string; revision:number; provider:string; model:string; 
 type AIProviders = Record<string,{label:string}>;
 type AIForm = {id?:string;revision:number;provider:string;model:string;key:string};
 type AIModel = {id:string;label:string};
-// decisión 99: vive en Parámetros › Sistema › Inteligencia artificial (la usan noticias y niveles 2–3)
+// decisión 99: vive en Parámetros › Inteligencia artificial (la usan noticias y niveles 2–3)
 function ConnectionsManager({context, refresh}:{context:string;refresh:()=>Promise<void>}) {
   const [rows,setRows] = useState<AIConnection[]>([]);
   const [providers,setProviders] = useState<AIProviders>({});
@@ -1627,10 +1627,10 @@ function TechniqueCards({items, context, onSaved, active}: {items:SettingItem[];
   const own = ids.filter(id=>!active||active.includes(id)||(TECHNIQUES[id]?.sharedWith||[]).some(x=>active.includes(x))), rest = ids.filter(id=>!own.includes(id));
   return <>{cards(own)}{rest.length>0 && <details className="other-techniques"><summary>Técnicas de otras estrategias ({rest.length})</summary>{cards(rest)}</details>}</>;
 }
-const SETTING_GROUPS: {title:string; hint:string; match:(k:string)=>boolean}[] = [
-  {title:"Mis operaciones", hint:"Cuánto compra Broker, con qué ganancia mínima y en qué horizonte", match:k=>k.startsWith("nivel3.cantidad")||k.startsWith("nivel3.horizonte")||k.startsWith("nivel3.ganancia")},
+const SETTING_GROUPS: {title:string; hint:string; match:(k:string)=>boolean; personal?:boolean}[] = [
+  {title:"Mis operaciones", hint:"Cuánto compra Broker y con qué ganancia mínima", match:k=>k.startsWith("nivel3.cantidad")||k.startsWith("nivel3.ganancia")},
   {title:"Mi simulación", hint:"Con qué saldo arranca cada rueda ficticia", match:k=>k.startsWith("simulador.capital")},
-  {title:COMPANIES_TITLE, hint:"Cuántas sigue Broker con precios de IOL y si suma tus favoritos", match:k=>k==="iol.empresas_maximo"},
+  {title:COMPANIES_TITLE, hint:"Cuántas sigue Broker con precios de IOL y si suma tus favoritos", match:k=>k==="iol.empresas_maximo", personal:true},
   {title:"Costos de IOL", hint:"Comisiones de compra y de venta", match:k=>k.startsWith("nivel3.comision")},
   {title:"Ritmo y ejecución", hint:"Espera tras la apertura y cuánto se ejecuta por barra", match:k=>k.startsWith("nivel4.")||k.startsWith("simulador.participacion")},
   {title:"Noticias", hint:"Noticias del día anterior y búsqueda de novedades", match:k=>k.startsWith("noticias.")},
@@ -1671,7 +1671,8 @@ function SettingGroup({title, hint, items: all, context, onSaved, open, owner=fa
       <span className="accordion-title"><b>{title}</b><small>{hint}</small></span>
       <span className="accordion-badges">
         {missing>0 && <span className="pill bad">{missing} sin definir</span>}
-        <span className="pill">{items.length + (title===COMPANIES_TITLE?1:0)}</span>
+        {ai ? <><span className="pill">Nivel 2: {ETIQUETA_OPCION[ai.motors[0]] ?? ai.motors[0]}</span><span className="pill">Nivel 3: {ETIQUETA_OPCION[ai.motors[1]] ?? ai.motors[1]}</span></>
+          : <span className="pill">{items.length + (title===COMPANIES_TITLE?1:0)}</span>}
       </span>
     </summary>
     {ai ? <>
@@ -1698,7 +1699,9 @@ function SettingsPanel({context, refresh, focusAI=false, focusIol=false}: {conte
   const inUse = strategy.available.find(x=>x.id===strategy.active.id);
   const onSaved = (items:SettingItem[]) => { setData({...data, items}); window.dispatchEvent(new Event("broker:settings")); };
   const groups = (scope:"usuario"|"sistema") => {
-    const items = data.items.filter(i=>!i.key.startsWith("grafico.")&&(i.scope==="usuario")===(scope==="usuario"));
+    // un tema nunca se parte en dos (decisión 167): para el dueño, todo lo de noticias va en el sistema; los demás solo tienen su preferencia
+    const mine = (i:SettingItem) => (i.scope==="usuario" && !(data.admin && i.key.startsWith("noticias."))) || SETTING_GROUPS.some(g=>g.personal&&g.match(i.key));
+    const items = data.items.filter(i=>!i.key.startsWith("grafico.")&&mine(i)===(scope==="usuario"));
     const used = new Set<string>();
     const out = SETTING_GROUPS.map(g=>{const list=items.filter(i=>!used.has(i.key)&&g.match(i.key)); list.forEach(i=>used.add(i.key)); return {...g, items:list};}).filter(g=>g.items.length);
     const rest = items.filter(i=>!used.has(i.key));
@@ -1706,20 +1709,16 @@ function SettingsPanel({context, refresh, focusAI=false, focusIol=false}: {conte
   };
   return <div className="settings-panel" aria-label="Parámetros de funcionamiento">
     <IolCard context={context} refresh={refresh} open={focusIol} data={iol} setData={setIol}/>
-    <details className="accordion owner" open={!focusAI&&!focusIol}>
+    <details className="accordion" open={!focusAI&&!focusIol}>
       <summary>
         <span className="accordion-title"><b>Estrategia y plazo</b><small>Con las reglas de qué autor opera Broker y para qué plazo</small></span>
-        <span className="accordion-badges"><span className="pill">{inUse?.autor || strategy.active.id}</span></span>
+        <span className="accordion-badges"><span className="pill">{inUse?.autor || strategy.active.id}</span><span className="pill">{inUse?.plazos.find(p=>p.id===strategy.active.horizon)?.nombre || strategy.active.horizon}</span></span>
       </summary>
       <StrategyPanel data={strategy} context={context} onChange={async()=>{await loadStrategy(); await refresh();}}/>
     </details>
-    <header className="section-head"><h4>Mis preferencias</h4>
-    <small>Rigen solo para tu cuenta desde el próximo corte. Si un parámetro obligatorio está sin definir, Broker no opera con él.</small></header>
+    {/* decisión 167: primero lo personal y después lo del sistema; solo el color los distingue */}
     {groups("usuario").map(g=><SettingGroup key={g.title} {...g} context={context} onSaved={onSaved} open={false}/>)}
-    {data.admin && <>
-      <header className="section-head"><h4>Sistema</h4></header>
-      {groups("sistema").map(g=><SettingGroup key={g.title} {...g} context={context} onSaved={onSaved} open={focusAI&&g.title===AI_TITLE} owner connection={g.title===AI_TITLE?refresh:undefined} techniques={inUse?.tecnicas}/>)}
-    </>}
+    {data.admin && groups("sistema").map(g=><SettingGroup key={g.title} {...g} context={context} onSaved={onSaved} open={focusAI&&g.title===AI_TITLE} owner connection={g.title===AI_TITLE?refresh:undefined} techniques={inUse?.tecnicas}/>)}
   </div>;
 }
 
@@ -1961,7 +1960,7 @@ function IolCard({context, refresh, open, data, setData}: {context:string; refre
     finally { setBusy(""); }
   }
   const bad = data?.connected && !["ok","sin_probar"].includes(data.status);
-  return <details className="accordion owner" open={open}>
+  return <details className="accordion" open={open}>
     <summary>
       <span className="accordion-title"><b>Mi cuenta de IOL</b><small>Precios reales y lo que tenés comprado. Broker solo consulta: nunca envía órdenes</small></span>
       <span className="accordion-badges"><span className={"pill "+(bad?"bad":data?.connected?"ok":"")}>{!data?"…":bad?"Con problemas":data.connected?"Conectada":"Sin conectar"}</span></span>

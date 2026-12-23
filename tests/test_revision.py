@@ -27,7 +27,7 @@ def ctx(db):
 
 def cfg(c, **extra):
     return {**settings.values(c), "nivel3.comision_compra_pct": 1.0, "nivel3.comision_venta_pct": 1.0,
-            "nivel3.cantidad_maxima_compra": 5, "nivel3.horizonte_intradia": True, "nivel3.proponente": "prueba",
+            "nivel3.cantidad_maxima_compra": 5, "nivel3.proponente": "prueba",
             "simulador.capital_inicial": 1_000_000, "simulador.participacion_volumen_pct": 50, **extra}
 
 

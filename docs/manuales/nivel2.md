@@ -60,7 +60,7 @@ Pruebas: `tests/test_ollama_express.py` (sin un Ollama real).
 Pruebas: `tests/test_comparar_motores.py`.
 
 ## Con Gemini (decisión 90)
-1. Verificar que el dueño tenga una conexión de Gemini activa en Parámetros › Sistema › Inteligencia artificial. Con varias claves, si una se queda sin cuota la misma consulta sigue con la siguiente (decisión 107); el corte se interrumpe solo si ninguna responde.
+1. Verificar que el dueño tenga una conexión de Gemini activa en Parámetros › Inteligencia artificial. Con varias claves, si una se queda sin cuota la misma consulta sigue con la siguiente (decisión 107); el corte se interrumpe solo si ninguna responde.
 2. En **Parámetros › Inteligencia artificial**, poner **Intérprete del nivel 2** = `gemini` (y, si se quiere, **Quién propone en el nivel 3** = `gemini`).
 3. Iniciar una rueda simulada. Las mismas instrucciones, esquema y validaciones que con Ollama; en la prueba del 20/12 cada consulta tardó unos 2,5 s (Ollama, unos 29 s en la PC).
 4. Si la cuota se agota (429), la clave es rechazada o no hay internet, el corte se interrumpe con una incidencia crítica. Para volver atrás, elegir `ollama` o `mecanico`.
