@@ -10,12 +10,11 @@ import time
 import sqlalchemy as sa
 
 from .. import settings
+from ..intermediario import simulado
 from ..store import (
     audit,
+    iol_accounts,
     iol_favorites,
-    sim_lots,
-    sim_orders,
-    sim_runs,
     transaction,
     watchlist,
 )
@@ -80,8 +79,8 @@ def archivar(db, account, simbolo):
             raise ValueError("Broker no sigue esa empresa.")
         if len(actuales) == 1:
             raise ValueError("Tiene que quedar al menos una empresa.")
-        if en_uso(c, simbolo):
-            raise ValueError(f"Broker tiene una propuesta de {simbolo} en marcha. Se puede archivar cuando la cierre o se venza.")
+        if en_uso(c, account, simbolo):
+            raise ValueError(f"Broker tiene una propuesta de {simbolo} en marcha: está en «Propuestas de Broker». Se puede archivar cuando se cierre o venza.")
         c.execute(watchlist.update().where(watchlist.c.symbol == simbolo).values(active=False))
         audit(c, account, "Empresas", f"Se archiva {simbolo}")
 
@@ -131,11 +130,11 @@ def traer_favoritos(db, account, cli, now):
             checked_at=int(now.timestamp()), notice=aviso[:255], rejected=rechazadas))
 
 
-def en_uso(c, simbolo):
-    """Si alguna cuenta tiene con precios reales un lote abierto o una orden simulada pendiente: sin precios quedarían colgados."""
-    reales = sa.select(sim_runs.c.id).where(sim_runs.c.source == "iol")
-    return any(c.scalar(sa.select(t.c.id).where(t.c.symbol == simbolo, t.c.run_id.in_(reales), t.c.state.in_(estados)).limit(1)) is not None
-               for t, estados in ((sim_lots, ("ABIERTO", "PARCIALMENTE_VENDIDO")), (sim_orders, ("PENDIENTE", "PARCIAL"))))
+def en_uso(c, account, simbolo):
+    """Si Broker tiene para esa cuenta, conectada, una propuesta abierta. Las de otras cuentas no se ven en la pantalla y no frenan:
+    siguen con sus precios hasta cerrarse (decisión 159, `mercado.con_precio`)."""
+    return simbolo in simulado.en_curso(c, sa.select(iol_accounts.c.run_id).where(
+        iol_accounts.c.account_id == account, iol_accounts.c.secret != "", iol_accounts.c.run_id.is_not(None)))
 
 
 def publico(c, account, es_dueno, config):

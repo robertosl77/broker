@@ -15,9 +15,10 @@ import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
+from ..intermediario import simulado
 from ..scenario import indicators
 from ..simulation_inputs import APERTURA, BARRAS_POR_RUEDA, CIERRE, indice_barra
-from ..store import market_daily, market_ticks, watchlist
+from ..store import iol_accounts, market_daily, market_ticks, watchlist
 from .cliente import IolError
 
 ZONA = ZoneInfo("America/Argentina/Buenos_Aires")
@@ -186,10 +187,24 @@ def seguidas(c):
                                         .where(watchlist.c.active).order_by(watchlist.c.added_at, watchlist.c.position))]
 
 
-def snapshot(c, stamp):
-    """Mismo formato que `scenario.snapshot`, con precios de IOL. Solo las empresas con precio e historia."""
-    assets = []
-    for simbolo, nombre, tipo in seguidas(c):
+def _archivadas_abiertas(c, ruedas):
+    """Las archivadas que alguna de esas ruedas tiene con una propuesta abierta (decisión 159)."""
+    abiertas = simulado.en_curso(c, ruedas)
+    return [tuple(r) for r in c.execute(sa.select(watchlist.c.symbol, watchlist.c.name, watchlist.c.kind)
+                                        .where(~watchlist.c.active, watchlist.c.symbol.in_(abiertas)).order_by(watchlist.c.symbol))] if abiertas else []
+
+
+def con_precio(c):
+    """Los símbolos que se consultan en IOL: los que se siguen y los archivados que una cuenta conectada todavía tiene que cerrar."""
+    ruedas = sa.select(iol_accounts.c.run_id).where(iol_accounts.c.secret != "", iol_accounts.c.run_id.is_not(None))
+    return [s for s, *_ in [*seguidas(c), *_archivadas_abiertas(c, ruedas)]]
+
+
+def snapshot(c, stamp, run_id=None):
+    """Mismo formato que `scenario.snapshot`, con precios de IOL. Solo las empresas con precio e historia. Con `run_id`, también las
+    archivadas que esa rueda tiene que cerrar, marcadas para que no se compren (decisión 159)."""
+    assets, archivadas = [], _archivadas_abiertas(c, [run_id]) if run_id else []
+    for simbolo, nombre, tipo in [*seguidas(c), *archivadas]:
         precios, volumen, acumulados, faltan, al_dia = barras(c, simbolo, stamp)
         diarias = c.execute(sa.select(market_daily).where(market_daily.c.symbol == simbolo, market_daily.c.day < stamp[:10])
                             .order_by(market_daily.c.day.desc()).limit(RUEDAS)).mappings().all()[::-1]
@@ -197,7 +212,7 @@ def snapshot(c, stamp):
             continue
         curva, minimos, maximos = recorrido(c, simbolo, stamp)
         en_pesos = historia_en_pesos(diarias, acumulados[-1], precios[-1], stamp)
-        assets.append(dict(curve=curva, lows=minimos, highs=maximos, symbol=simbolo, name=nombre, kind=tipo, lots=[], annual=[*(d["close"] for d in diarias), precios[-1]],
+        assets.append(dict(**({"archived": True} if (simbolo, nombre, tipo) in archivadas else {}), curve=curva, lows=minimos, highs=maximos, symbol=simbolo, name=nombre, kind=tipo, lots=[], annual=[*(d["close"] for d in diarias), precios[-1]],
                            annual_dates=[d["day"] for d in diarias], annual_version="iol",
                            annual_volume=[round(d["volume"] * 100 / d["close"]) if en_pesos else d["volume"] for d in diarias],
                            annual_volume_source="pesos" if en_pesos else "acciones",

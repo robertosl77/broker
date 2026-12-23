@@ -66,10 +66,10 @@ class Expertos:
         return sorted({*comparadas.cortes(dia), *(s for s in guardados if s[:10] == dia)})
 
     def _que_seguia(self, c, run, stamp):
-        """Las empresas que tenía la simulación en ese corte (o en el siguiente que se conserve)."""
+        """Las empresas que seguía la simulación en ese corte (o en el siguiente que se conserve), sin las archivadas que solo está cerrando."""
         if self.empresas[1] != (run["id"], stamp):
             data = c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp >= stamp).order_by(sim_cuts.c.stamp).limit(1))
-            self.empresas = (empresas_sim.de_simbolos(c, [a["symbol"] for a in data["assets"]]) if data else empresas_sim.seguidas(c), (run["id"], stamp))
+            self.empresas = (empresas_sim.de_simbolos(c, [a["symbol"] for a in data["assets"] if not a.get("archived")]) if data else empresas_sim.seguidas(c), (run["id"], stamp))
         return self.empresas[0]
 
     def paso(self):

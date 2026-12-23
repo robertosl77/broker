@@ -682,6 +682,7 @@ body {
 #bkr .company-title { display:flex; justify-content:space-between; align-items:baseline; }
 #bkr .company-title small { font-weight:400; font-size:12px; }
 #bkr .company-row { position:relative; }
+#bkr .company-note { position:absolute; z-index:20; left:12px; right:12px; top:calc(100% - 6px); min-height:0; padding:9px 11px; border:1px solid var(--gold); border-radius:8px; background:var(--paper); color:var(--ink); font-size:12px; line-height:1.4; text-align:left; box-shadow:0 4px 14px rgba(0,0,0,.14); }
 #bkr .company-row .company > span:first-child { max-width:calc(100% - 92px); }
 #bkr .company-row.editable .company > .end { align-self:flex-start; }
 #bkr .company-act { position:absolute; right:12px; bottom:11px; min-height:0; padding:2px 0; border:0; background:none; color:var(--blue); font-size:12px; opacity:0; }

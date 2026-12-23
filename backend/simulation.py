@@ -271,6 +271,14 @@ def aviso_ia(decisiones, stamp):
     return {"kind": "cuota" if cuota else "motor", "text": texto, "detail": motivo, "stamp": stamp}
 
 
+def _marcar(data, archivadas):
+    """Las archivadas que siguen en el corte solo para cerrar lo que la rueda tiene abierto (decisión 159)."""
+    for a in data["assets"]:
+        if a["symbol"] in archivadas:
+            a["archived"] = True
+    return data
+
+
 def store_cut(c, run, now, data=None, estrategia=None, empresas=None):
     """Analiza y guarda un corte. `data` y `estrategia` vienen dados en una rueda con precios de IOL (iol/jornada.py, decisión
     135); en una simulación salen de la curva inventada y de la estrategia general.
@@ -295,8 +303,8 @@ def store_cut(c, run, now, data=None, estrategia=None, empresas=None):
     if data is None:
         if previo and previo[:10] < stamp[:10]:
             olvidar_detalle(c, run, stamp[:10])
-        data = snapshot(stamp, scripted=False, curva=run.get("curve") or 0, desde=primer_dia(run),
-                        empresas=empresas_sim.seguidas(c) if empresas is None else empresas)
+        empresas, archivadas = empresas_sim.del_corte(c, run["id"]) if empresas is None else (empresas, ())
+        data = _marcar(snapshot(stamp, scripted=False, curva=run.get("curve") or 0, desde=primer_dia(run), empresas=empresas), archivadas)
     estrategia = estrategia or strategies.active(c)
     c.execute(sim_cuts.insert().values(run_id=run["id"], stamp=stamp, data=data))
     decisiones = cycle.run_cut(c, run["account_id"], stamp, data, estrategia, mode=mode, run_id=run["id"])
@@ -412,19 +420,18 @@ def precalcular(db, account_id, stamp, run_id=None, data=None, estrategia=None, 
         estrategia = estrategia or strategies.active(c)
         rueda = c.execute(sa.select(sim_runs).where(sim_runs.c.id == run_id)).mappings().first()
         curva, desde = (rueda["curve"] or 0, primer_dia(rueda)) if rueda else (0, None)  # los mismos que usará el corte
-        empresas = empresas_sim.seguidas(c)
+        empresas, archivadas = empresas_sim.del_corte(c, run_id)
         # ventas: lotes abiertos y también compras pendientes, que pueden ejecutarse al empezar el corte
+        comprando = set(c.scalars(sa.select(sim_orders.c.symbol).where(
+            sim_orders.c.run_id == run_id, sim_orders.c.side == "COMPRA", sim_orders.c.state.in_(simulado.PENDIENTES)))) if run_id else set()
         con_lotes = (set(c.scalars(sa.select(sim_lots.c.symbol).where(
-            sim_lots.c.run_id == run_id, sim_lots.c.qty_remaining > 0)))
-            | set(c.scalars(sa.select(sim_orders.c.symbol).where(
-                sim_orders.c.run_id == run_id, sim_orders.c.side == "COMPRA",
-                sim_orders.c.state.in_(("PENDIENTE", "PARCIAL")))))) if run_id else set()
+            sim_lots.c.run_id == run_id, sim_lots.c.qty_remaining > 0))) | comprando) if run_id else set()
         con_lotes |= set(cartera_iol)
     corte = f"{stamp[:10]}T{stamp[11:]}:00{ZONA}"
     motores = "/".join(sorted({config.get("nivel2.interprete"), config.get("nivel3.proponente")} & set(MOTORES_IA)))
     print(f"IA ({motores}): preparando el corte {stamp[11:]}; tarda unos segundos por empresa.", flush=True)
     cache = {}
-    for asset in (data or snapshot(stamp, scripted=False, curva=curva, desde=desde, empresas=empresas))["assets"]:
+    for asset in (data or _marcar(snapshot(stamp, scripted=False, curva=curva, desde=desde, empresas=empresas), archivadas))["assets"]:
         if asset.get("stale"):
             continue
         datos = datos_nivel1(asset, stamp)
@@ -433,7 +440,7 @@ def precalcular(db, account_id, stamp, run_id=None, data=None, estrategia=None, 
             # que ya no corre (si no, la rueda nueva esperaba a que terminara la vieja)
             print("IA: preparación cancelada, la rueda cambió o se pausó.", flush=True)
             return {}
-        for intencion in (("VENTA",) if asset["symbol"] in con_lotes else ()) + ("COMPRA",):
+        for intencion in (("VENTA",) if asset["symbol"] in con_lotes else ()) + (() if asset.get("archived") and asset["symbol"] not in comprando else ("COMPRA",)):
             solicitud = {"intencion": intencion, "horizonte": "INTRADIA", "corte": corte,
                          "instrumento": {"simbolo": asset["symbol"], "moneda": "ARS"}, "datos": datos,
                          "estrategia": estrategia}

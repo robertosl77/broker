@@ -96,6 +96,12 @@ def pendientes(c, run_id, symbol=None):
     return _filas(c, q.order_by(sim_orders.c.id))
 
 
+def en_curso(c, ruedas):
+    """{empresa} con un lote abierto o una orden pendiente en alguna de esas ruedas (ids o consulta de ids)."""
+    return {s for t, estados in ((sim_lots, ("ABIERTO", "PARCIALMENTE_VENDIDO")), (sim_orders, PENDIENTES))
+            for s in c.scalars(sa.select(t.c.symbol).where(t.c.run_id.in_(ruedas), t.c.state.in_(estados)))}
+
+
 def cartera(c, run_id, symbol, config, mercado_abierto):
     """Lo que el nivel 3 necesita saber: saldo disponible, lotes con unidades libres y órdenes pendientes."""
     _, _, disponible = saldo(c, run_id, config)

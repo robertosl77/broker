@@ -41,7 +41,7 @@ def pasos_del_corte(assets, carteras):
             cartera = carteras[a["symbol"]]
             pendientes = [o for o in cartera.get("ordenes_pendientes") or [] if o["lado"] == lado]
             pasos += [(intencion, a, o) for o in pendientes]
-            nueva = cartera["lotes"] if lado == "VENTA" else not pendientes
+            nueva = cartera["lotes"] if lado == "VENTA" else not pendientes and not a.get("archived")  # decisión 159: archivada, solo se cierra
             if nueva:
                 pasos.append((intencion, a, None))
     return pasos

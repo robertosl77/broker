@@ -871,7 +871,7 @@ function CutEvidence({ stamp, symbol, cut, close, projection, who }: { stamp: st
 }
 type Companies = {items:{symbol:string;name:string;kind:string}[]; archived:{symbol:string;name:string}[]; max:number; admin:boolean; slow:boolean; favorites:boolean; notice:string};
 // decisión 142: empresas en seguimiento. La simulación tiene su propia lista (decisión 156)
-function useCompanies(context: string, real: boolean, loaded = "") {
+function useCompanies(context: string, real: boolean, loaded = "", period = "") {
   const [list, setList] = useState<Companies>(), [busy, setBusy] = useState(""), [note, setNote] = useState<{symbol: string; text: string}>();
   const mode = real ? "" : "?mode=simulation";
   // la de Real también cambia sola (favoritos de IOL): se relee en cada corte
@@ -894,7 +894,14 @@ function useCompanies(context: string, real: boolean, loaded = "") {
     catch (e) { setNote({symbol, text: (e as Error).message}); return false; }
     finally { setBusy(""); }
   }
-  return {list, real, busy, note, run, favorites};
+  // el aviso flota sobre la lista y se va solo: no agranda la fila ni queda de una simulación anterior (decisión 159)
+  useEffect(() => { setNote(undefined); }, [context, mode, period]);
+  useEffect(() => {
+    if (!note || note.symbol === "*") return;
+    const t = setTimeout(() => setNote(undefined), 12000);
+    return () => clearTimeout(t);
+  }, [note]);
+  return {list, real, busy, note, run, favorites, dismiss: () => setNote(undefined)};
 }
 function CompanyList({assets, orders, symbol, choose, store, account}: {account?: IolState; assets: Asset[]; orders: Order[]; symbol?: string; choose: (s: string) => void; store: ReturnType<typeof useCompanies>}) {
   const [q, search] = useState(""), [filter, setFilter] = useState(0);
@@ -910,8 +917,9 @@ function CompanyList({assets, orders, symbol, choose, store, account}: {account?
   const archived = filter === ARCHIVED ? (list?.archived || []).filter(matches) : [];
   const addable = admin && filter !== ARCHIVED && /^[A-Z0-9.]{2,12}$/.test(typed) && !list!.items.some((x) => x.symbol === typed);
   const add = async (s: string) => { if (await run("add", s)) { search(""); setFilter(0); } };
-  const said = (s: string, otherwise: string) => <span className={"sub" + (note?.symbol === s ? " warning" : "")} role={note?.symbol === s ? "alert" : undefined}>{note?.symbol === s ? note.text : otherwise}</span>;
-  const archive = (s: string) => admin && list!.items.length > 1 && <button type="button" className="company-act" disabled={!!busy} aria-label={"Archivar " + s}
+  const said = (text: string) => <span className="sub">{text}</span>;
+  const warned = (s: string) => note?.symbol === s && <button type="button" role="alert" className="company-note" title="Cerrar" onClick={store.dismiss}>{note.text}</button>;
+  const archive = (s: string) => admin && list!.items.length > 1 && list!.items.some((x) => x.symbol === s) && <button type="button" className="company-act" disabled={!!busy} aria-label={"Archivar " + s}
     title="Deja de seguirla. Conserva su historia y se puede volver a seguir" onClick={() => void run("archive", s)}>Archivar</button>;
   const follow = (s: string, label: string) => <button type="button" className="company-act on" disabled={!!busy || full} title={full ? "Ya hay " + list!.max + " empresas: archivá una o subí el máximo en Parámetros" : real ? "Se comprueba en IOL" : "Con precios simulados"}
     aria-label={label + " " + s} onClick={() => void add(s)}>{busy === s ? "Buscando…" : label}</button>;
@@ -936,16 +944,16 @@ function CompanyList({assets, orders, symbol, choose, store, account}: {account?
           <button className={"company " + (symbol === x.symbol ? "on" : "")} onClick={() => choose(x.symbol)}>
             <span>
               <b>{x.symbol}</b> <small>{x.kind}</small>
-              {said(x.symbol, owned(x) ? "En cartera · " + owned(x).toLocaleString("es-AR") : real && !account?.syncedAt ? "" : "Sin posición")}
+              {said(owned(x) ? "En cartera · " + owned(x).toLocaleString("es-AR") : real && !account?.syncedAt ? "" : "Sin posición")}
             </span>
             <span className="end right">{money(x.prices.at(-1)!)}</span>
           </button>
-          {archive(x.symbol)}
+          {archive(x.symbol)}{warned(x.symbol)}
         </div>
       ))}
-      {fresh.map((x) => <div key={x.symbol} className="company-row editable"><div className="company"><span><b>{x.symbol}</b> <small>{x.kind}</small>{said(x.symbol, (owned(x) ? "En cartera · " + owned(x).toLocaleString("es-AR") + ". " : "") + "Entra en el próximo corte")}</span></div>{archive(x.symbol)}</div>)}
-      {archived.map((x) => <div key={x.symbol} className="company-row editable"><div className="company"><span><b>{x.symbol}</b>{said(x.symbol, x.name)}</span></div>{admin && follow(x.symbol, "Seguir")}</div>)}
-      {addable && <div className="company-row editable"><div className="company"><span><b>{typed}</b>{said(typed, list!.archived.some((x) => x.symbol === typed) ? "Archivada" : "No está en seguimiento")}</span></div>{follow(typed, "Agregar")}</div>}
+      {fresh.map((x) => <div key={x.symbol} className="company-row editable"><div className="company"><span><b>{x.symbol}</b> <small>{x.kind}</small>{said((owned(x) ? "En cartera · " + owned(x).toLocaleString("es-AR") + ". " : "") + "Entra en el próximo corte")}</span></div>{archive(x.symbol)}{warned(x.symbol)}</div>)}
+      {archived.map((x) => <div key={x.symbol} className="company-row editable"><div className="company"><span><b>{x.symbol}</b>{said(x.name)}</span></div>{admin && follow(x.symbol, "Seguir")}{warned(x.symbol)}</div>)}
+      {addable && <div className="company-row editable"><div className="company"><span><b>{typed}</b>{said(list!.archived.some((x) => x.symbol === typed) ? "Archivada" : "No está en seguimiento")}</span></div>{follow(typed, "Agregar")}{warned(typed)}</div>}
       {!rows.length && !fresh.length && !archived.length && !addable && <div className="pad sub">{filter === ARCHIVED && !text ? "Ninguna archivada" : "Sin coincidencias"}</div>}
     </aside>
   );
@@ -1001,8 +1009,10 @@ function Panel({ data, status, loaded, iol }: { data: Cut; status: Status; loade
     [chosenCut, chooseCut] = useState<string>(),
     [cache, setCache] = useState<Record<string, Cut>>({});
   // decisión 142: se ven las empresas en seguimiento; una archivada desaparece enseguida
-  const store = useCompanies(status.accountContext, status.mode === "real", loaded), items = store.list?.items;
-  const active = items ? data.assets.filter((x) => items.some((i) => i.symbol === x.symbol)) : data.assets, followed = active.length ? active : items ? [] : data.assets;
+  const store = useCompanies(status.accountContext, status.mode === "real", loaded, status.simulation?.runId), items = store.list?.items;
+  // en Simulación, la que otra cuenta archivó y acá sigue comprada o con una orden pendiente se ve hasta que se cierre (decisión 159)
+  const held = (x: Asset) => status.mode !== "real" && (x.lots.length > 0 || data.orders.some((o) => o.symbol === x.symbol && isPending(o)));
+  const active = items ? data.assets.filter((x) => items.some((i) => i.symbol === x.symbol) || held(x)) : data.assets, followed = active.length ? active : items ? [] : data.assets;
   const PROPOSALS = 4, inUse = status.real.strategy, isReal = status.mode === "real";
   const day = (status.stamps[0] || "").slice(0, 10), run = isReal ? "" : status.simulation?.runId || "", fast = !isReal && (status.simulation?.speed || 1) > 1;
   const [picked, setExpert] = useState<string>(), expert = picked !== inUse ? picked : undefined;

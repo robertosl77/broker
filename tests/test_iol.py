@@ -327,8 +327,8 @@ def test_sin_niveles_no_se_inventa_ni_se_pide_prestada_otra_proyeccion(base, iol
     cuentas.conectar(base, "acc1", "usuario", CLAVE, art("10:00:00"))
     original = mercado.snapshot
 
-    def en_el_minimo(c, stamp):
-        data = original(c, stamp)
+    def en_el_minimo(c, stamp, run_id=None):
+        data = original(c, stamp, run_id)
         for a in data["assets"]:
             piso = min(a["annual"][:-1])
             a["prices"] = [round(piso * 0.95) - 50 * i for i in range(len(a["prices"]))]
@@ -639,6 +639,22 @@ def test_que_empresas_se_pueden_agregar_y_archivar(base, iol, monkeypatch):
                   qty=1, filled_qty=0, reserved=1, state="PENDIENTE", created_stamp=f"{DIA} 10:40", created_index=2, processed_index=2))
     with pytest.raises(ValueError, match="en marcha"):
         empresas.archivar(base, "acc1", "GGAL")
+    # decisión 159: la propuesta de otra cuenta no se ve en pantalla y no frena; se siguen pidiendo sus precios hasta que se cierre
+    with base.begin() as c:
+        c.execute(accounts.insert().values(id="otra", google_sub="otra", email="otra@example.test"))
+        c.execute(state.insert().values(account_id="otra", paused=False, revision=0))
+        c.execute(sim_orders.update().values(account_id="otra"))
+        c.execute(store.iol_accounts.insert().values(account_id="otra", secret="x", paused=False, run_id=run["id"], status="ok", detail="", revision=1))
+        c.execute(store.iol_accounts.update().where(store.iol_accounts.c.account_id == "acc1").values(run_id=None))
+    empresas.archivar(base, "acc1", "GGAL")
+    assert "GGAL" not in lista()
+    with base.connect() as c:
+        assert "GGAL" in mercado.con_precio(c)
+        assert "GGAL" not in [a["symbol"] for a in mercado.snapshot(c, f"{DIA} 10:40")["assets"]]
+        assert [a["symbol"] for a in mercado.snapshot(c, f"{DIA} 10:40", run["id"])["assets"] if a.get("archived")] == ["GGAL"]
+    cuentas.desconectar(base, "otra")  # sin conexión ya no hay nada que cerrar
+    with base.connect() as c:
+        assert "GGAL" not in mercado.con_precio(c)
 
 
 def test_bajar_el_maximo_no_archiva_ninguna(base, iol):

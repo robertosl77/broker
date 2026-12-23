@@ -10,14 +10,13 @@ from random import Random
 
 import sqlalchemy as sa
 
+from .intermediario import simulado
 from .iol.empresas import CON_OLLAMA, maximo
 from .store import (
     audit,
     market_daily,
     sim_active,
     sim_companies,
-    sim_lots,
-    sim_orders,
     transaction,
     watchlist,
 )
@@ -83,17 +82,24 @@ def archivar(db, account, simbolo):
             raise ValueError("Broker no sigue esa empresa.")
         if len(actuales) == 1:
             raise ValueError("Tiene que quedar al menos una empresa.")
-        if en_uso(c, simbolo):
-            raise ValueError(f"La simulación tiene {simbolo} comprada o con una orden pendiente. Se puede archivar cuando la venda o se venza.")
+        if en_uso(c, account, simbolo):
+            raise ValueError(f"La simulación tiene {simbolo} comprada o con una orden pendiente. Se puede archivar cuando la venda o venza la orden.")
         c.execute(sim_companies.update().where(sim_companies.c.symbol == simbolo).values(active=False))
         audit(c, account, "Empresas", f"Se archiva {simbolo} en la simulación")
 
 
-def en_uso(c, simbolo):
-    """Si una simulación en curso tiene un lote abierto o una orden pendiente: sin precios quedarían colgados."""
-    activas = sa.select(sim_active.c.run_id)
-    return any(c.scalar(sa.select(t.c.id).where(t.c.symbol == simbolo, t.c.run_id.in_(activas), t.c.state.in_(estados)).limit(1)) is not None
-               for t, estados in ((sim_lots, ("ABIERTO", "PARCIALMENTE_VENDIDO")), (sim_orders, ("PENDIENTE", "PARCIAL"))))
+def en_uso(c, account, simbolo):
+    """Si la simulación en curso de esa cuenta tiene un lote abierto o una orden pendiente. Las de otras cuentas no se ven en la
+    pantalla y no frenan: siguen con sus precios hasta cerrar lo que tengan (decisión 159, `del_corte`)."""
+    return simbolo in simulado.en_curso(c, sa.select(sim_active.c.run_id).where(sim_active.c.account_id == account))
+
+
+def del_corte(c, run_id):
+    """(empresas del corte, símbolos archivados entre ellas). Una archivada que esa rueda tiene comprada o con una orden pendiente
+    sigue recibiendo precio para poder cerrarla; ya no se compra (decisión 159)."""
+    filas = seguidas(c)
+    archivadas = simulado.en_curso(c, [run_id]) - {s for s, *_ in filas} if run_id else set()
+    return filas + (de_simbolos(c, archivadas) if archivadas else []), archivadas
 
 
 def publico(c, es_dueno, config):

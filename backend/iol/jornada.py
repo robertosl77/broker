@@ -110,7 +110,7 @@ def avanzar(db, account, now):
     if not row:
         return None
     with db.connect() as c:
-        data = mercado.snapshot(c, stamp)
+        data = mercado.snapshot(c, stamp, row["run_id"])
     cierre = minutos(stamp) >= CIERRE
     if not data["assets"] or (not cierre and all(a["stale"] for a in data["assets"])):
         with db.begin() as c:
@@ -192,7 +192,7 @@ def recolectar(db, now):
     cuántos segundos conviene esperar de más (0 normalmente). Si IOL corta a mitad de camino, lo ya leído se guarda y se avisa
     qué empresas quedaron sin precio; la pasada siguiente empieza por ellas (decisión 148)."""
     with db.connect() as c:
-        simbolos = mercado.primero_las_atrasadas(c, [s for s, *_ in mercado.seguidas(c)], now.date().isoformat())
+        simbolos = mercado.primero_las_atrasadas(c, mercado.con_precio(c), now.date().isoformat())
         filas, faltan = cuentas.conectadas(c), mercado.falta_historia(c, simbolos, now.date())
     espera = 0
     for row in filas:
@@ -313,7 +313,7 @@ def agenda(c, account, now, noticias):
     e, hoy = estado(c, account, now), now.date().isoformat()
     hechos = [s[11:] for s in e["stamps"] if s[:10] == hoy]
     hay, m = mercado.hay_rueda(c, hoy), now.hour * 60 + now.minute
-    historia = not mercado.falta_historia(c, [s for s, *_ in mercado.seguidas(c)], now.date())
+    historia = not mercado.falta_historia(c, mercado.con_precio(c), now.date())
     revisada = repaso.leer(c, hoy) is not None
     valores = {
         "open": ("ok", "Hay rueda: IOL informa precios de hoy.") if hay else ("pending", e["text"]),

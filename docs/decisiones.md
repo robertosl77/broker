@@ -831,3 +831,10 @@ La [auditoría](fichas/revision_grafo_noticias_v1.md) delega a desarrollo ventan
     (c) El precio, el resultado por estrategia y las proyecciones tienen un signo «?» que los explica. El nombre, el símbolo y el tipo van en una sola línea; los resultados y el acierto de las proyecciones, en un solo recuadro de alto fijo.
     (d) Al instalar esta versión, la jornada guardada se recorre de nuevo una vez para calcular el resultado de cada empresa. No cambia ninguna decisión.
     (e) Criterio del asistente: el resultado por empresa no va en «Descargar jornada», porque podría dejar ver una compra hecha a mano (150 g).
+
+159. **Archivar mira solo lo que se ve en pantalla** (titular, 22/12/2026: «Pampa dice sin posición y tampoco me deja archivar»; «hay que revisarlo tanto para real como simulado»). Corrige un error de la 142 (d) y la 156 (c):
+    (a) Causa: Broker revisaba las compras y órdenes pendientes de todas las cuentas que entraron a esa instalación, no solo las de quien archiva. La lista es una para toda la aplicación, así que una compra en la simulación de otra cuenta frenaba sin mostrarse en ningún lado. «Nueva simulación» no lo resolvía, porque reemplaza solo la propia. En Real pasaba lo mismo con las propuestas de otra cuenta, y también con las de una cuenta ya desconectada de IOL, que no se cerraban nunca.
+    (b) Ahora frena solo lo de la cuenta que archiva: en Simulación, lo comprado o pendiente en su simulación en curso; en Real, una propuesta de Broker abierta, que está en «Propuestas de Broker».
+    (c) Criterio del asistente: si otra cuenta tiene abierta la empresa archivada, para ella Broker sigue tomando el precio hasta cerrarla y no la vuelve a comprar. En su simulación la ve en la lista mientras tanto.
+    (d) El aviso de que no se puede archivar flota sobre la lista: no agranda la fila. Se cierra al tocarlo, a los 12 segundos o al empezar otra simulación.
+    (e) Sin cambios: en Real se puede archivar una empresa que tengas en IOL; aparece sin opinión.

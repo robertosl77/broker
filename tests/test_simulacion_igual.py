@@ -196,3 +196,39 @@ def test_las_consultas_con_la_simulacion(api, db, monkeypatch):
 def test_las_cinco_de_siempre_dan_la_misma_curva():
     assert scenario.snapshot("2026-12-22 12:00", scripted=False, curva=3) == scenario.snapshot(
         "2026-12-22 12:00", scripted=False, curva=3, empresas=scenario.ASSETS)
+
+
+def _lote(c, run_id, simbolo):
+    c.execute(sim_lots.insert().values(run_id=run_id, symbol=simbolo, qty=1, qty_remaining=1, cost_remaining=100_000_000, state="ABIERTO",
+                                       order_id=c.execute(store.sim_orders.insert().values(
+                                           run_id=run_id, account_id="b", symbol=simbolo, side="COMPRA", kind="INMEDIATA", qty=1, filled_qty=1, reserved=0,
+                                           state="EJECUTADA", created_stamp="2026-12-21 10:33", created_index=0, processed_index=0)).inserted_primary_key[0],
+                                       opened_stamp="2026-12-21 10:33"))
+    orden = c.scalar(sa.select(sim_lots.c.order_id).where(sim_lots.c.run_id == run_id, sim_lots.c.symbol == simbolo))
+    c.execute(store.sim_fills.insert().values(run_id=run_id, order_id=orden, stamp="2026-12-21 10:33", bar=0, side="COMPRA", qty=1, price=100_000_000, fee=0))
+
+
+def test_archivar_mira_la_simulacion_que_se_ve_y_no_la_de_otra_cuenta(db):
+    """Decisión 159: «Sin posición» en pantalla y no dejaba archivar, por una compra en la simulación de otra cuenta."""
+    with db.begin() as c:
+        c.execute(accounts.insert().values(id="b", google_sub="b", email="b@example.test"))
+        c.execute(state.insert().values(account_id="b", paused=False, revision=0))
+        otra = simulation.start(c, "b", INICIO.time(), INICIO, speed=600, curve=7)
+        _lote(c, otra["id"], "GGAL")
+        propia = simulation.start(c, "a", INICIO.time(), INICIO, speed=600, curve=7)
+        _lote(c, propia["id"], "PAMP")
+    with pytest.raises(ValueError, match="comprada"):
+        empresas_sim.archivar(db, "a", "PAMP")
+    with db.begin() as c:
+        propia = simulation.start(c, "a", INICIO.time(), INICIO, speed=600, curve=7, paused=True)
+    for s in ("GGAL", "PAMP", "YPFD", "AAPL"):  # con «Nueva simulación» queda libre, también en pausa
+        empresas_sim.archivar(db, "a", s)
+    # la otra cuenta sigue viendo el precio de lo que tiene comprado, y no lo vuelve a comprar
+    avanzar(db, otra, INICIO.replace(hour=12, minute=5))
+    vista = ultimo(db, otra)
+    assert [(a["symbol"], bool(a.get("archived")), len(a["lots"])) for a in vista["assets"]] == [("EDN", False, len(vista["assets"][0]["lots"])), ("GGAL", True, 1)]
+    assert {d["intencion"] for d in vista["dayDecisions"] if d["symbol"] == "GGAL" and d["stamp"] >= "10:50"} == {"VENTA"}
+    # al cerrarla, sale del corte
+    with db.begin() as c:
+        c.execute(sim_lots.update().where(sim_lots.c.symbol == "GGAL").values(state="CERRADO", qty_remaining=0, cost_remaining=0))
+        assert empresas_sim.del_corte(c, otra["id"]) == (empresas_sim.seguidas(c), set())
