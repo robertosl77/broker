@@ -48,6 +48,17 @@ El mismo modelo local, con una consulta corta por empresa. En la PC del titular 
 
 Pruebas: `tests/test_ollama_express.py` (sin un Ollama real).
 
+## Comparar los motores (decisión 161)
+
+`scripts/comparar_motores.py` pone a mecánico, Ollama express, Ollama y un Ollama que razona ante los mismos casos: cada empresa en cuatro cortes de las últimas ruedas reales guardadas. No escribe en la base de Broker ni envía órdenes.
+
+1. Tener Ollama abierto. Broker puede seguir abierto solo si no usa Ollama como motor; si lo usa, la prueba avisa y no empieza.
+2. Desde la carpeta de Broker: `.venv\Scripts\python.exe -m scripts.comparar_motores`. Desde otra copia del código, agregar `--broker` con la carpeta de la instalación. Con `--simulado` usa días simulados.
+3. Los dos motores lentos corren hasta cumplir `--minutos` (90). Con Ctrl+C se corta sin perder lo hecho, y el mismo comando sigue.
+4. El resultado queda en `comparacion_motores.json`: solo precios del mercado y respuestas de los motores.
+
+Pruebas: `tests/test_comparar_motores.py`.
+
 ## Con Gemini (decisión 90)
 1. Verificar que el dueño tenga una conexión de Gemini activa en Parámetros › Sistema › Inteligencia artificial. Con varias claves, si una se queda sin cuota la misma consulta sigue con la siguiente (decisión 107); el corte se interrumpe solo si ninguna responde.
 2. En **Parámetros › Inteligencia artificial**, poner **Intérprete del nivel 2** = `gemini` (y, si se quiere, **Quién propone en el nivel 3** = `gemini`).
