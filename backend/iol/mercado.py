@@ -28,6 +28,9 @@ DESDE, HASTA = APERTURA * 60, CIERRE * 60
 RUEDAS = 249  # las mismas que el escenario simulado: un año
 MARGEN_VIVO = 5  # segundos: lo que tarda en guardarse una operación recibida en vivo; las más nuevas entran en la cotización siguiente
 SALTO_DUDOSO = 0.35  # ESTIMADO: un cambio mayor entre dos cierres parece un split sin ajustar, no un movimiento
+# Cambios de cantidad de acciones comprobados con una fuente: (primer día con el precio nuevo, acciones nuevas por cada una vieja). No se
+# deducen de una caída del precio (docs/fichas/noticias.md): se agregan a mano, con su fuente en docs/decisiones.md (decisión 177)
+SPLITS = {"YPFD": [("2026-08-03", 10)]}
 
 
 def _centavos(x):
@@ -101,9 +104,19 @@ def guardar_de_lo_operado(c, simbolo, now):
                              "open_price": None, "high_price": None, "low_price": None})
 
 
-def cierres(barras, hoy):
-    """[(día, cierre, volumen)] de las ruedas anteriores a hoy. Si hay un salto que parece un split sin ajustar, se descarta lo
-    anterior: las bases piden no usar una serie que no se pudo verificar."""
+def _pasar_a_acciones_de_hoy(serie, splits):
+    """Los cierres anteriores a cada split comprobado, divididos por su factor (docs/fichas/ADI.md). Si IOL ya los trae ajustados no
+    hay salto ese día, y no se tocan."""
+    for dia, factor in splits:
+        i = next((i for i, x in enumerate(serie) if x[0] >= dia), 0)
+        if i and abs(serie[i][1] * factor / serie[i - 1][1] - 1) <= SALTO_DUDOSO:
+            serie = [(d, round(p / factor), v) for d, p, v in serie[:i]] + serie[i:]
+    return serie
+
+
+def cierres(barras, hoy, simbolo=None):
+    """[(día, cierre, volumen)] de las ruedas anteriores a hoy, con los splits comprobados ya ajustados. Si queda un salto que parece
+    un split, se descarta lo anterior: las bases piden no usar una serie que no se pudo verificar."""
     por_dia = {}
     for b in barras:
         cierre, sello = _centavos(b.get("close")), b.get("timestamp")
@@ -114,6 +127,7 @@ def cierres(barras, hoy):
         if previa is None or t >= previa[0]:
             por_dia[t.date()] = (t, cierre, int(b.get("volume") or 0))
     serie = [(d.isoformat(), x[1], x[2]) for d, x in sorted(por_dia.items())]
+    serie = _pasar_a_acciones_de_hoy(serie, SPLITS.get(simbolo, ()))
     corte = max((i for i in range(1, len(serie)) if abs(serie[i][1] / serie[i - 1][1] - 1) > SALTO_DUDOSO), default=0)
     return serie[corte:], serie[corte][0] if corte else None
 
@@ -125,7 +139,7 @@ def falta_historia(c, simbolos, hoy):
 
 def guardar_historia(c, simbolo, barras, hoy):
     """Reemplaza la historia de la empresa. Devuelve el día desde el que vale si hubo que descartar lo anterior."""
-    serie, desde = cierres(barras, hoy)
+    serie, desde = cierres(barras, hoy, simbolo)
     if not serie:
         raise IolError("RESPUESTA", f"IOL no devolvió la historia de {simbolo}.")
     c.execute(market_daily.delete().where(market_daily.c.symbol == simbolo))

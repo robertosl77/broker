@@ -26,6 +26,7 @@ Decisiones [135, 136, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 158
 - **Calibración**: «En vivo» es lo que hizo Broker con tu motor. La comparación usa tus empresas, tu saldo de IOL y tus preferencias (decisión 168). Después de las 18:05 se suman las demás estrategias, recorridas con los mismos precios y el motor mecánico.
   - *Error de precio*: entre paréntesis, lo que se habría equivocado quien dijera «no cambia». Broker sirve si es menor.
   - *Momento*: 100 es haber comprado en el mínimo del día o vendido en el máximo.
+- **Historia diaria**: el último año, según IOL. Si una empresa cambió su cantidad de acciones, los precios anteriores se pasan a acciones de hoy, solo con cambios comprobados (YPFD, decisión 177). Un CEDEAR nuevo, como GEV, empieza el día en que salió.
 - **Lo que tenés en IOL**: tus acciones y CEDEARs en pesos y si Broker los vendería. Lo que compres a mano aparece en el corte siguiente.
 - **Copiar NVDA** (el nombre cambia con la empresa): copia solo la empresa y la estrategia que estás viendo arriba, para pegarla en el chat con Claude. Es texto corto: motores, parámetros, precios del día, cada decisión con su motivo, lo previsto y las propuestas. Tampoco lleva saldo, acciones ni datos de la cuenta (decisión 176).
 - **Descargar jornada**: archivo con precios y decisiones del día para revisarlo con Claude. No lleva saldo, acciones, operaciones ni datos de la cuenta. Sirve también para [simular ese día en otra PC](simulacion.md) (decisión 173).

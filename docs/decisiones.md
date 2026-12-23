@@ -939,3 +939,10 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
     (b) **Qué lleva** (criterio del asistente, a validar por el titular): motores, parámetros que intervienen en esa estrategia, últimos 60 cierres, precios de cada barra de 5 minutos, y por corte la decisión con su motivo, el mínimo y el máximo previstos y si se acertó; al final, las órdenes. Los motivos que no cambian de un corte al otro no se repiten.
     (c) Es texto y no el archivo: cerca de 15 KB hasta las 14:00, contra más de 1 MB del día entero de la misma simulación.
     (d) Deja afuera lo mismo que el archivo: saldo, tenencias, lo operado a mano y datos de la cuenta (decisiones 135 y 150). Broker no lo envía a ningún lado: queda en el portapapeles.
+
+177. **La historia de YPFD no se corta en su split** (titular, 23/12/2026: «¿no podremos llenar la historia de las empresas que seguimos?»).
+    (a) **Causa.** El 3/8/2026 YPFD empezó a cotizar con 10 acciones por cada una anterior ([iProfesional](https://www.iprofesional.com/finanzas/461205-ypf-dividira-cada-accion-en-10-unidades-y-esto-es-lo-que-deben-saber-inversores)). IOL no ajusta los precios anteriores y Broker, al ver el salto, descartaba todo lo previo: quedaban 96 días de 249.
+    (b) **Ahora** los cierres anteriores se dividen por 10, como piden las bases ([ADI](fichas/ADI.md)). La lista `SPLITS` de `backend/iol/mercado.py` lleva solo cambios comprobados con una fuente; no se deduce ninguno de una caída del precio. Si IOL pasara a entregarlos ajustados, no se dividen otra vez. Un salto grande de otra empresa se sigue recortando y avisando.
+    (c) El volumen anterior al split queda como lo da IOL. Las técnicas usan el de los últimos 20 días.
+    (d) **GEV no tiene más historia:** es un CEDEAR nuevo, [anunciado a fines de agosto de 2026](https://www.ambito.com/finanzas/lanzan-18-nuevos-cedears-acciones-y-etfs-vinculados-ia-energia-real-state-y-commodities-n6315672).
+    (e) **Efecto a tener en cuenta:** con el año completo YPFD pasa a tener tendencia semanal, que antes no se podía calcular. No cambia ninguna regla de Murphy.

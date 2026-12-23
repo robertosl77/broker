@@ -270,6 +270,17 @@ def test_historia_dudosa_se_recorta():
     assert [x[1] for x in serie] == [3100, 3200] and desde == "2026-12-16"  # posible split; hoy no entra
 
 
+@pytest.mark.parametrize("antes, espera", [((81400, 83000), [814000, 830000]), ((8140, 8300), [814000, 830000])])
+def test_split_comprobado_no_corta_la_historia(antes, espera):
+    """Decisión 177: lo anterior se pasa a acciones de hoy. Si IOL ya lo trae ajustado, no se divide otra vez."""
+    dias = ("2026-07-30", "2026-07-31", "2026-08-03", "2026-08-04")
+    barras = [{"datetime": f"{d} 17:00:00", "close": p, "volume": 5} for d, p in zip(dias, (*antes, 8105, 7855))]
+    serie, desde = mercado.cierres(barras, art("12:00:00").date(), "YPFD")
+    assert [x[1] for x in serie] == [*espera, 810500, 785500] and desde is None
+    if antes[0] > 10000:  # el mismo salto en otra empresa, sin fuente que lo confirme, se sigue recortando
+        assert mercado.cierres(barras, art("12:00:00").date(), "GGAL")[1] == "2026-08-03"
+
+
 def test_feriado_no_analiza_nada(base, iol):
     cuentas.conectar(base, "acc1", "usuario", CLAVE, art("10:00:00"))
     iol.feriado = True
