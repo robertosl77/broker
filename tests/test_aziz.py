@@ -381,7 +381,7 @@ def test_el_stop_se_mira_tambien_en_la_barra_entre_dos_cortes(programada):
         orden = {"symbol": "EDN", "side": "COMPRA", "kind": "INMEDIATA", "limit_price": 10000, "qty": 1, "stamp": f"{DIA} 10:40",
                  "precio_referencia": 10000, "stop": 9800, "meta": 10900, "jugada": "E7"}
         simulado.enviar(c, "a", "r", orden, config)
-        simulado.procesar(c, "a", "r", f"{DIA} 10:50", {"EDN": (precios, a["volume"])}, config)
+        simulado.procesar(c, "a", "r", f"{DIA} 10:50", {"EDN": {"prices": precios, "volume": a["volume"]}}, config)
         lote_id = c.scalar(sa.select(store.sim_lots.c.id))
         if programada:
             simulado.enviar(c, "a", "r", {**orden, "side": "VENTA", "kind": "PROGRAMADA", "limit_price": 10900, "lot_id": lote_id,
@@ -393,6 +393,6 @@ def test_el_stop_se_mira_tambien_en_la_barra_entre_dos_cortes(programada):
             cycle.vigilar_stops(c, "a", f"{DIA} 11:10", [a], AZIZ, config, "simulacion", "r")
         venta, = c.execute(ventas).mappings().all()
         assert venta["created_stamp"] == f"{DIA} 11:05"
-        simulado.procesar(c, "a", "r", f"{DIA} 11:10", {"EDN": (precios, a["volume"])}, config)
+        simulado.procesar(c, "a", "r", f"{DIA} 11:10", {"EDN": {"prices": precios, "volume": a["volume"]}}, config)
         assert c.scalar(sa.select(store.sim_lots.c.qty_remaining)) == 0
         assert c.scalar(sa.select(store.sim_fills.c.price).where(store.sim_fills.c.side == "VENTA")) == 9900

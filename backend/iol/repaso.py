@@ -1,7 +1,7 @@
 """Repaso de cierre (calibración, decisión 136): la misma jornada real recorrida con cada estrategia.
 
 Terminada la rueda (18:05) toma los precios guardados de las últimas ruedas y las recorre con cada estrategia, siempre con el motor
-mecánico, la misma plata inicial y las mismas comisiones: lo único que cambia es la estrategia. Corre en una base en memoria;
+mecánico, el mismo saldo y las mismas comisiones: lo único que cambia es la estrategia. Corre en una base en memoria;
 no toca las decisiones que Broker tomó en vivo ni consulta a IOL ni a una IA.
 
 Medidas, por separado como piden las bases:
@@ -16,10 +16,10 @@ from time import time
 import sqlalchemy as sa
 
 from .. import central_log as log
-from .. import settings, simulation, store, strategies
+from .. import news, settings, simulation, store, strategies
 from ..simulation_inputs import APERTURA, CIERRE, HORA_CIERRE
 from ..store import market_daily, market_reviews, market_ticks, sim_cuts, sim_runs
-from . import mercado
+from . import cuentas, mercado
 from .cuentas import elegibles
 
 RUEDAS = 10  # las que se recorren seguidas, con los lotes pasando de un día al otro
@@ -46,7 +46,8 @@ def sin_cambio(proyecciones, precios):
 
 def medir(vista, dia, previa=None):
     """Lo que dejó una jornada, a partir de su último corte. `previa`: el cierre del día anterior, para aislar el del día."""
-    precios = {a["symbol"]: [p for i, p in enumerate(a["prices"]) if i not in (a.get("missing") or ())] for a in vista["assets"]}
+    # con el mínimo y el máximo que informó IOL, si están (decisión 139)
+    precios = {a["symbol"]: [p for _, p in a.get("curve") or ()] or [p for i, p in enumerate(a["prices"]) if i not in (a.get("missing") or ())] for a in vista["assets"]}
     completos = {a["symbol"]: a["prices"] for a in vista["assets"]}
     entradas, salidas, compras, ventas = [], [], 0, 0
     for o in vista.get("orders") or []:
@@ -59,7 +60,8 @@ def medir(vista, dia, previa=None):
             precio = sum(f["price"] * f["qty"] for f in o["fills"]) / sum(f["qty"] for f in o["fills"])
             alto = min(100, max(0, 100 * (precio - min(serie)) / (max(serie) - min(serie))))
             (entradas if compra else salidas).append(100 - alto if compra else alto)
-    proyecciones = vista.get("dayProjections") or []
+    # solo las del autor en uso; las que completan un corte en que la IA no dejó recorrido no cuentan para medirla (decisión 153)
+    proyecciones = [p for p in vista.get("dayProjections") or [] if p.get("autor") == vista.get("strategy") and not p.get("referencia")]
     hechas = [p["evaluacion"] for p in proyecciones if (p.get("evaluacion") or {}).get("completa")]
     total = vista["realized"] + vista["openResult"]
     return {"compras": compras, "ventas": ventas, "realizado": vista["realized"], "abierto": vista["openResult"], "total": total,
@@ -70,34 +72,79 @@ def medir(vista, dia, previa=None):
             "calidad_compra": _promedio(entradas), "calidad_venta": _promedio(salidas)}
 
 
-def recorrer(db, estrategia_id, dias):
+def al_cierre(vista):
+    """Lo que hace falta de un cierre para aislar después el resultado del día siguiente, en total y por empresa."""
+    return {**{k: vista[k] for k in ("realized", "openResult")}, "assets": [{k: a.get(k) for k in ("symbol", "realized", "openResult")} for a in vista["assets"]]}
+
+
+def por_empresa(vista, dia, previa=None):
+    """{símbolo: resultado del día, compras y ventas} (decisión 158). `previa`: el cierre anterior, como en `medir`."""
+    def total(a):
+        return (a.get("realized") or 0) + (a.get("openResult") or 0)
+    antes = {a["symbol"]: total(a) for a in (previa or {}).get("assets") or ()}
+    salida = {a["symbol"]: {"result": total(a) - antes.get(a["symbol"], 0), "buys": 0, "sells": 0} for a in vista["assets"]}
+    for o in vista.get("orders") or []:
+        if o.get("day") == dia and o.get("fills") and o["symbol"] in salida:
+            salida[o["symbol"]]["buys" if o["side"] == "Compra" else "sells"] += 1
+    return salida
+
+
+def nueva_rueda(c, estrategia_id, primer_dia):
+    """Cuenta y rueda propias de esa estrategia en la base aparte."""
+    cuenta = f"{CUENTA}-{estrategia_id}"
+    c.execute(store.accounts.insert().values(id=cuenta, google_sub=cuenta, email="repaso@example.test"))
+    run = {"id": cuenta, "account_id": cuenta, "real_anchor": 0, "virtual_anchor": 0, "speed": 1, "curve": 0, "first_day": primer_dia, "source": "iol"}
+    c.execute(sim_runs.insert().values(**run))
+    return run
+
+
+def saldos_de_iol(c):
+    """[(corte, saldo de IOL)] de la cuenta que lleva los cortes en vivo; si hay varias, la del dueño (decisión 149)."""
+    filas = cuentas.conectadas(c)
+    fila = next((f for f in filas if f["run_id"] and news.is_admin(c, f["account_id"])), None) or next((f for f in filas if f["run_id"]), None)
+    if not fila:
+        return []
+    saldo = sa.func.coalesce(sim_cuts.c.data["iol_cash_free"].as_integer(), sim_cuts.c.data["iol_cash"].as_integer())
+    return [tuple(x) for x in c.execute(sa.select(sim_cuts.c.stamp, saldo).where(sim_cuts.c.run_id == fila["run_id"], saldo.is_not(None)).order_by(sim_cuts.c.stamp))]
+
+
+def saldo_en(saldos, stamp):
+    """El que se conocía en ese corte; antes del primero, el primero. None si no hay ninguno: rige el capital de Parámetros."""
+    return next((s for t, s in reversed(saldos) if t <= stamp), saldos[0][1] if saldos else None)
+
+
+def un_corte(c, run, stamp, estrategia, saldo=None):
+    """Analiza ese corte con los precios que había a esa hora. Sin cotizaciones no hay corte, salvo el de cierre."""
+    data = mercado.snapshot(c, stamp)
+    if not data["assets"] or (stamp[11:] != HORA_CIERRE and all(a["stale"] for a in data["assets"])):
+        return False
+    data["iol_cash"] = saldo
+    return simulation.store_cut(c, run, datetime.strptime(stamp, "%Y-%m-%d %H:%M"), data=data, estrategia=estrategia)
+
+
+def recorrer(db, estrategia_id, dias, saldos=()):
     """Las ruedas de `dias` con esa estrategia. `db`: una base aparte que ya tiene los precios. Devuelve {día: último corte}."""
-    cuenta, estrategia, cierres = f"{CUENTA}-{estrategia_id}", strategies.load(estrategia_id), {}
+    estrategia, cierres = strategies.load(estrategia_id), {}
     with db.begin() as c:
-        c.execute(store.accounts.insert().values(id=cuenta, google_sub=cuenta, email="repaso@example.test"))
-        run = {"id": cuenta, "account_id": cuenta, "real_anchor": 0, "virtual_anchor": 0, "speed": 1, "curve": 0,
-               "first_day": dias[0], "source": "iol"}
-        c.execute(sim_runs.insert().values(**run))
+        run = nueva_rueda(c, estrategia_id, dias[0])
     for dia in dias:
         for m in range(APERTURA, CIERRE + 1, 10):
-            stamp = f"{dia} {m // 60:02d}:{m % 60:02d}"
             with db.begin() as c:
-                data = mercado.snapshot(c, stamp)
-                if data["assets"] and (m == CIERRE or not all(a["stale"] for a in data["assets"])):
-                    simulation.store_cut(c, run, datetime.strptime(stamp, "%Y-%m-%d %H:%M"), data=data, estrategia=estrategia)
+                stamp = f"{dia} {m // 60:02d}:{m % 60:02d}"
+                un_corte(c, run, stamp, estrategia, saldo_en(saldos, stamp))
         with db.connect() as c:
-            vista = c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.run_id == cuenta, sim_cuts.c.stamp == f"{dia} {HORA_CIERRE}"))
+            vista = c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp == f"{dia} {HORA_CIERRE}"))
         if vista:
             cierres[dia] = vista
     return cierres
 
 
-def comparar(db, dia):
-    """Recorre las últimas ruedas hasta `dia` con cada estrategia y devuelve sus medidas."""
+def base_aparte(db, dias):
+    """Base en memoria con los precios de `dias`, las empresas y los parámetros de Broker, y siempre el motor mecánico."""
     with db.connect() as c:
-        dias = mercado.dias_guardados(c, dia, RUEDAS)
         ticks = [dict(r) for r in c.execute(sa.select(market_ticks).where(market_ticks.c.day.in_(dias))).mappings()]
         diarias = [dict(r) for r in c.execute(sa.select(market_daily)).mappings()]
+        empresas = [dict(r) for r in c.execute(sa.select(store.watchlist)).mappings()]
         parametros = [dict(r) for r in c.execute(sa.select(store.settings)).mappings()]
     memoria = sa.create_engine("sqlite://", poolclass=sa.pool.StaticPool, connect_args={"check_same_thread": False})
     store.initialize(memoria)
@@ -106,16 +153,25 @@ def comparar(db, dia):
         for tabla, filas in ((market_ticks, ticks), (market_daily, diarias)):
             if filas:
                 c.execute(tabla.insert(), filas)
+        c.execute(store.watchlist.delete())
+        c.execute(store.watchlist.insert(), empresas)
         motores = ("nivel2.interprete", "nivel3.proponente")
-        # los parámetros del sistema son los de Broker; el motor, el mismo para todas
         c.execute(store.settings.delete())
         c.execute(store.settings.insert(), [
             *({**p, "updated_by": CUENTA} for p in parametros if p["key"] in settings.BY_KEY and p["key"] not in motores),
             *({"key": k, "value": "mecanico", "updated_at": 0, "updated_by": CUENTA} for k in motores)])
+    return memoria
+
+
+def comparar(db, dia):
+    """Recorre las últimas ruedas hasta `dia` con cada estrategia y devuelve sus medidas."""
+    with db.connect() as c:
+        dias, saldos = mercado.dias_guardados(c, dia, RUEDAS), saldos_de_iol(c)
+    memoria = base_aparte(db, dias)
     token, filas = log.EN_SILENCIO.set(True), []
     try:
         for ident in elegibles():
-            cierres = recorrer(memoria, ident, dias)
+            cierres = recorrer(memoria, ident, dias, saldos)
             if dia in cierres:
                 previos = [d for d in cierres if d < dia]
                 filas.append({"estrategia": ident, **medir(cierres[dia], dia, cierres[max(previos)] if previos else None)})
@@ -147,8 +203,8 @@ def pendientes(db, now):
     return dias[-1]
 
 
-def en_vivo(c, run, dia):
-    """Las mismas medidas sobre lo que Broker decidió en vivo, con el motor y la estrategia elegidos."""
+def _vistas_en_vivo(c, run, dia):
+    """(cortes del día, el último, el último de antes de ese día) de lo que Broker decidió en vivo, o None."""
     if not run:
         return None
     cortes = c.scalars(sa.select(sim_cuts.c.stamp).where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp <= f"{dia} {HORA_CIERRE}")
@@ -158,8 +214,22 @@ def en_vivo(c, run, dia):
         return None
     def vista(stamp):
         return c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp == stamp))
-    ultima = vista(del_dia[-1])
-    return {"estrategia": ultima.get("strategy"), "cortes": len(del_dia), **medir(ultima, dia, vista(antes[-1]) if antes else None)}
+    return del_dia, vista(del_dia[-1]), vista(antes[-1]) if antes else None
+
+
+def en_vivo(c, run, dia):
+    """Las mismas medidas sobre lo que Broker decidió en vivo, con el motor y la estrategia elegidos."""
+    vistas = _vistas_en_vivo(c, run, dia)
+    if not vistas:
+        return None
+    del_dia, ultima, previa = vistas
+    return {"estrategia": ultima.get("strategy"), "cortes": len(del_dia), "hasta": del_dia[-1], **medir(ultima, dia, previa)}
+
+
+def en_vivo_por_empresa(c, run, dia):
+    """Aparte de `en_vivo` a propósito: no va en «Descargar jornada», donde dejaría ver operaciones del titular (decisión 150 g)."""
+    vistas = _vistas_en_vivo(c, run, dia)
+    return por_empresa(vistas[1], dia, vistas[2]) if vistas else None
 
 
 def archivo(c, account, run, dia):
@@ -173,7 +243,9 @@ def archivo(c, account, run, dia):
     return {"formato": "broker-jornada-1", "dia": dia, "motores": {k: config.get(k) for k in ("nivel2.interprete", "nivel3.proponente", "ollama.modelo")},
             "parametros": {k: v for k, v in config.items() if k.startswith(("nivel3.", "nivel4.", "tecnica."))},
             "estrategia_por_corte": {s[11:]: d.get("strategy") for s, d in cortes.items()},
-            "precios": [{k: a.get(k) for k in ("symbol", "prices", "volume", "missing", "annual", "annual_dates")} for a in ultima["assets"]],
+            "precios": [{k: a.get(k) for k in ("symbol", "prices", "volume", "missing", "annual", "annual_dates", "annual_volume", "annual_volume_source", "volume_day")} for a in ultima["assets"]],
             "decisiones": ultima.get("dayDecisions"), "proyecciones": ultima.get("dayProjections"),
-            "ordenes_simuladas": [o for o in ultima["orders"] if o.get("day") == dia],
+            # lo que el titular hizo a mano no sale de su PC: ni la marca, ni la hora, ni el precio de su operación (decisión 150)
+            "ordenes_simuladas": [{k: v for k, v in o.items() if not o.get("iol") or k not in ("iol", "fill", "fills", "net", "state", "filled")}
+                                  for o in ultima["orders"] if o.get("day") == dia and not (o.get("iol") and o["side"] == "Venta")],
             "en_vivo": en_vivo(c, run, dia), "comparacion": leer(c, dia)}

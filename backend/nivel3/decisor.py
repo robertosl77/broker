@@ -16,11 +16,12 @@ from . import controles, noticias, salidas
 from .proponente import PROPONENTES, salida_prevista
 from .proponente import principal as escenario_principal
 
-PROPONENTE_ACTIVO = "prueba"  # valor por defecto; el vigente sale del parámetro `nivel3.proponente`
+PROPONENTE_ACTIVO = "mecanico"  # valor por defecto; el vigente sale del parámetro `nivel3.proponente`
 
 
 def usa_noticias(config):
-    """Solo un intérprete con IA lee noticias; el de prueba traduce medias móviles y nada más."""
+    """Solo un intérprete con IA lee noticias."""
+    # Ollama express no las lee todavía (decisión 155 d): leer el grafo de una empresa tarda más que todo su análisis
     return config.get("nivel2.interprete") in ("ollama", "gemini")
 
 

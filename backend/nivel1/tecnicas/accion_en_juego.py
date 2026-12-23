@@ -6,8 +6,8 @@ habitual). La noticia que la mueve (el «catalizador») no la mide: sale del gra
 Parámetros (sin valores por defecto): `brecha_pct`, `volumen_relativo` y `dias` del promedio.
 """
 
-from ...simulation_inputs import BARRAS_POR_RUEDA
-from ..contrato import Omitida, cobertura, serie
+from ...simulation_inputs import APERTURA, BARRAS_POR_RUEDA
+from ..contrato import Omitida, cobertura, instante, serie
 from .vwap import del_dia
 
 NOMBRE, VERSION, MARCOS = "accion_en_juego", "1", ("5min",)
@@ -29,14 +29,21 @@ def calcular(parametros, datos, corte, marco):
                       "COBERTURA_INSUFICIENTE")
     if any(b.get("v") is None for b in hoy + previas[-dias:]):
         raise Omitida("Faltan datos de volumen.", cob, "DATOS_AUSENTES")
-    habitual = sum(b["v"] for b in previas[-dias:]) / dias * min(1, len(hoy) / BARRAS_POR_RUEDA)
+    # por la hora y no por las barras que hay: el volumen del día incluye el tramo sin datos (decisión 142)
+    ultima = instante(hoy[-1]["t"])
+    transcurridas = (ultima.hour * 60 + ultima.minute - APERTURA) // 5 + 1
+    habitual = sum(b["v"] for b in previas[-dias:]) / dias * min(1, transcurridas / BARRAS_POR_RUEDA)
     if habitual <= 0:
         raise Omitida("No hubo volumen en el período de comparación.", cob, "SIN_VOLUMEN")
     brecha = 100 * (hoy[0]["c"] / previas[-1]["c"] - 1)
-    relativo = sum(b["v"] for b in hoy) / habitual
+    # `va`: lo operado en todo el día según IOL, que incluye los tramos sin datos (decisión 144)
+    operado = hoy[-1]["va"] if "va" in hoy[-1] else sum(b["v"] for b in hoy)
+    relativo = operado / habitual
     return {
         "brecha_apertura_pct": round(brecha, 2),
         "volumen_relativo": round(relativo, 2),
+        "operado": round(operado),
+        "habitual": round(habitual),
         "brecha": abs(brecha) >= brecha_min,
         "volumen_alto": relativo > relativo_min,
         "en_juego": abs(brecha) >= brecha_min and relativo > relativo_min,

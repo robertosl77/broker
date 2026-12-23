@@ -42,7 +42,7 @@ from backend.simulation_inputs import ZONA, datos_nivel1
 
 def args():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--interpretes", default="mecanico", help="Separados por coma: mecanico, prueba, ollama, gemini")
+    p.add_argument("--interpretes", default="mecanico", help="Separados por coma: mecanico, ollama, gemini")
     p.add_argument("--desde", default="2026-11-02")
     p.add_argument("--dias", type=int, default=20, help="Días hábiles a recorrer")
     p.add_argument("--horas", default="11:00,11:30,12:00,12:30,13:00,13:30,14:00,14:30,15:00,15:30")

@@ -110,6 +110,8 @@ def record_level1(c, account_id, results, *, day, mode, cut, strategy=None, stra
     """Registra las respuestas del nivel 1: toda técnica deja un RESULTADO; las que no son VALIDO,
     además, una INCIDENCIA enlazada al resultado. Una técnica declarada y aún no desarrollada
     (TECNICA_NO_REGISTRADA) se avisa una sola vez por jornada. Devuelve los ids de las incidencias."""
+    if EN_SILENCIO.get():  # al repasar una jornada nadie lee el detalle de cada técnica
+        return []
     incidents = []
     seen = set()
     for r in results:

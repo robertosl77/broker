@@ -1,12 +1,13 @@
 """Seguimiento de las proyecciones del nivel 2 (decisión 121, pedido del titular 21/12/2026).
 
 En cada corte se guarda, por empresa, el recorrido que previó el nivel 2 para la HORA SIGUIENTE (cualquier motor:
-mecánico, Ollama o Gemini), con los motivos que dio. A medida que pasan las barras se compara con lo que hizo el
+mecánico, Ollama, Ollama express o Gemini), con los motivos que dio. A medida que pasan las barras se compara con lo que hizo el
 precio: error medio y si acertó la dirección. Se ve en el gráfico de la empresa (línea punteada desde el corte) y
 en el recuadro del corte; el resumen por empresa sirve para calibrar.
 
-Qué recorrido se toma: el de la intención COMPRA si trae al menos un punto después del corte (es el más completo:
-mínimo y salida), si no el de VENTA. Entre dos puntos del recorrido el precio se interpola en línea recta; después
+La proyección la calcula el nivel 2 con las reglas del autor (decisión 153): cada autor llega a sus propios valores. Se toma
+su recorrido de COMPRA (baja al mínimo y después sube) y, si no lo hay, el de VENTA (hasta el máximo). Lo que un autor no calcula
+queda vacío con el motivo: no se completa con otro. Entre dos puntos del recorrido el precio se interpola en línea recta; después
 del último, se mantiene."""
 
 from datetime import datetime, timedelta
@@ -52,22 +53,58 @@ def tramo(recorrido, corte, minutos=HORIZONTE_MIN):
     return salida
 
 
-def del_corte(decisiones, stamp):
-    """Una proyección por empresa para este corte (ver criterio arriba)."""
+def _futuros(recorrido, corte):
+    """Los puntos previstos después del corte, en orden."""
+    return sorted((p for p in recorrido or [] if isinstance(p, dict) and isinstance(p.get("precio"), (int, float)) and p.get("hora")
+                   and _minutos(p["hora"]) > _minutos(corte)), key=lambda p: _minutos(p["hora"]))
+
+
+def _punto(p):
+    m = min(round(_minutos(p["hora"])), CIERRE_MIN)
+    return {"hora": f"{m // 60:02d}:{m % 60:02d}", "precio": round(p["precio"])}
+
+
+def proyeccion(simbolo, autor, corte, stamp, compra, venta, interprete="mecanico", referencia=False):
+    """Lo que prevé el nivel 2 con las reglas de `autor`. `compra` y `venta`: {recorrido, direccion, motivos, falta} o None.
+
+    `linea` es el recorrido entero, con el mínimo y el máximo; `puntos`, la hora siguiente, que es la que se mide. `referencia`:
+    completa un corte en que la IA no dejó el suyo; se ve, pero no cuenta para medirla."""
+    compra, venta = compra or {}, venta or {}
+    de_compra, de_venta = _futuros(compra.get("recorrido"), corte), _futuros(venta.get("recorrido"), corte)
+    usada = compra if de_compra else venta
+    minimo = min(de_compra, key=lambda p: p["precio"], default=None)
+    despues = [p for p in de_compra if minimo and _minutos(p["hora"]) > _minutos(minimo["hora"])]
+    maximo = max(despues or de_venta, key=lambda p: p["precio"], default=None)
+    if interprete == "ollama_express" and de_compra:
+        # decisión 155: da un solo recorrido, que también puede subir primero o solo bajar. El mínimo y el máximo son los de todo
+        # el recorrido, contando el precio del corte, así que siempre están los dos
+        todos = [p for p in compra["recorrido"] if isinstance(p.get("precio"), (int, float))]
+        minimo, maximo = min(todos, key=lambda p: p["precio"]), max(todos, key=lambda p: p["precio"])
+    falta = compra.get("falta") if minimo is None or maximo is None else None
+    if maximo is None and minimo is None:
+        falta = falta or venta.get("falta")
+    puntos = tramo(usada.get("recorrido"), corte)
+    linea = [_punto(p) for p in sorted((p for p in usada.get("recorrido") or [] if p.get("hora")), key=lambda p: _minutos(p["hora"]))
+             if isinstance(p.get("precio"), (int, float))] if puntos else []
+    return {"stamp": stamp[11:16], "symbol": simbolo, "autor": autor, "intencion": "COMPRA" if de_compra else "VENTA", "interprete": interprete,
+            "direccion": usada.get("direccion"), "puntos": puntos, "linea": linea, "minimo": _punto(minimo) if minimo else None,
+            "maximo": _punto(maximo) if maximo else None, "falta": falta, "referencia": referencia,
+            "motivos": usada.get("motivos") or [], "evaluacion": None}
+
+
+def del_corte(decisiones, stamp, autor=None):
+    """La proyección de cada empresa a partir de lo que devolvió el motor para decidir (Ollama o Gemini)."""
     por_simbolo = {}
     for d in decisiones:
-        if not d.get("recorrido") or not d.get("corte"):
-            continue
-        puntos = tramo(d["recorrido"], d["corte"])
-        if len(puntos) < 2:
-            continue
-        previa = por_simbolo.get(d["symbol"])
-        if previa is None or (previa["intencion"] != "COMPRA" and d["intencion"] == "COMPRA"):
-            por_simbolo[d["symbol"]] = {"stamp": stamp[11:16], "symbol": d["symbol"], "intencion": d["intencion"],
-                                        "interprete": d.get("interprete"), "direccion": d.get("direccion"),
-                                        "puntos": puntos, "motivos": d.get("motivos") or d.get("fundamentos") or [],
-                                        "evaluacion": None}
-    return list(por_simbolo.values())
+        if d.get("recorrido") and d.get("corte") and len(tramo(d["recorrido"], d["corte"])) > 1:
+            por_simbolo.setdefault(d["symbol"], {})[d["intencion"]] = d
+    salida = []
+    for simbolo, ds in por_simbolo.items():
+        una = next(iter(ds.values()))
+        partes = {i: {"recorrido": d["recorrido"], "direccion": d.get("direccion"), "motivos": d.get("motivos") or d.get("fundamentos")}
+                  for i, d in ds.items()}
+        salida.append(proyeccion(simbolo, autor, una["corte"], stamp, partes.get("COMPRA"), partes.get("VENTA"), una.get("interprete")))
+    return salida
 
 
 def _indice(hora):
@@ -90,15 +127,17 @@ def evaluar(proyeccion, precios):
             "direccion_acertada": (signo(previsto) == signo(real)) if completa else None}
 
 
-def actualizar(proyecciones, assets):
-    """Vuelve a evaluar las proyecciones del día con las barras disponibles. Devuelve (proyecciones, resumen)."""
+def actualizar(proyecciones, assets, autor=None):
+    """Vuelve a evaluar las proyecciones del día con las barras disponibles. Devuelve (proyecciones, resumen); el resumen
+    cuenta solo las de `autor`: el acierto de cada uno se mide por separado."""
     precios = {a["symbol"]: a.get("prices") or [] for a in assets}
     for p in proyecciones:
         if not (p.get("evaluacion") or {}).get("completa"):
             p["evaluacion"] = evaluar(p, precios.get(p["symbol"], []))
     resumen = {}
     for simbolo in {p["symbol"] for p in proyecciones}:
-        hechas = [p["evaluacion"] for p in proyecciones if p["symbol"] == simbolo and (p.get("evaluacion") or {}).get("completa")]
+        hechas = [p["evaluacion"] for p in proyecciones if p["symbol"] == simbolo and p.get("autor") == autor
+                  and not p.get("referencia") and (p.get("evaluacion") or {}).get("completa")]
         if hechas:
             resumen[simbolo] = {"evaluadas": len(hechas),
                                 "error_medio_pct": round(sum(e["error_medio_pct"] for e in hechas) / len(hechas), 2),

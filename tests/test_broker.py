@@ -487,7 +487,7 @@ def test_close_and_calibration_are_not_real_executions(api, db):
                 sim_events.c.run_id == run["id"], sim_events.c.phase == "calibration"
             )
         ).scalar_one()
-        assert closed == "ok" and calibration == "warning"
+        assert closed == "ok" and calibration == "ok"
         assert c.scalar(sa.select(sa.func.count()).select_from(sim_cuts)) == 2
     cut = api.get("/api/cut", params={"stamp": "2026-12-20 18:00"}).json()
     assert cut["orders"] == []

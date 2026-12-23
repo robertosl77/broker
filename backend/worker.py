@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 
 import sqlalchemy as sa
 
-from .iol import jornada
+from .iol import comparadas, jornada
 from .news import run_due, startup_authorized
 from .nivel2.proyector import PRECALCULADAS
 from .simulation import active_run, advance, corte_pendiente, precalcular
@@ -117,6 +117,7 @@ def latir_siempre(db, cada=15):
 def run():
     db = connect()
     latir_siempre(db)
+    comparadas.mirar(db)  # decisión 144: la jornada según cada estrategia, solo para mirarla
     jornada.mirar_mercado(db)  # decisión 135: precios de IOL cada minuto, si alguna cuenta está conectada
     pool = ThreadPoolExecutor(max_workers=4)
     jobs = {}

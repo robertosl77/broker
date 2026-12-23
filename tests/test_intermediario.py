@@ -38,7 +38,7 @@ def orden(side="COMPRA", kind="PROGRAMADA", limite=990, qty=10, i=0, lot_id=None
 
 
 def procesar(c, i, config):
-    sim.procesar(c, "acc1", RUN, hora(i), {"AAA": (PRECIOS, VOLUMENES)}, config)
+    sim.procesar(c, "acc1", RUN, hora(i), {"AAA": {"prices": PRECIOS, "volume": VOLUMENES}}, config)
 
 
 def test_compra_programada_que_nunca_llega_queda_pendiente_y_vence_al_cierre(ctx):
@@ -179,7 +179,7 @@ def test_venta_en_el_dia_usa_el_costo_intradiario_y_en_otra_rueda_el_comun(ctx):
         siguiente = "2026-12-19 10:30"
         sim.enviar(c, "acc1", RUN, {**orden(side="VENTA", kind="INMEDIATA", limite=None, qty=10, lot_id=lote["id"]),
                                     "stamp": siguiente}, config)
-        sim.procesar(c, "acc1", RUN, "2026-12-19 10:35", {"AAA": (PRECIOS, VOLUMENES)}, config)
+        sim.procesar(c, "acc1", RUN, "2026-12-19 10:35", {"AAA": {"prices": PRECIOS, "volume": VOLUMENES}}, config)
         assert costos_venta(c) == [10, 100]  # otra rueda: 1 % común sobre 10 × 1000
 
 

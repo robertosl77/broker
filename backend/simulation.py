@@ -8,7 +8,8 @@ from zoneinfo import ZoneInfo
 import sqlalchemy as sa
 
 from . import central_log as log
-from . import cycle, panel_simulado, seguimiento, settings, strategies
+from . import cycle, empresas_sim, panel_simulado, seguimiento, settings, strategies
+from .intermediario import simulado
 from .nivel3.proponente import MOTORES_IA
 from .scenario import dia_habil_siguiente, snapshot
 from .simulation_inputs import APERTURA, CIERRE, HORA_CIERRE
@@ -20,6 +21,8 @@ from .store import (
     sim_events,
     sim_orders,
     sim_runs,
+    sim_strategy_cuts,
+    state,
 )
 
 ZONE = ZoneInfo("America/Argentina/Buenos_Aires")
@@ -63,6 +66,8 @@ def virtual_now(run, real_now):
     now = datetime.fromtimestamp(run["virtual_anchor"], ZONE)
     # decisión 122: el reloj simulado puede ir más rápido que el real (solo en simulación)
     elapsed = max(0, int(real_now.timestamp()) - run["real_anchor"]) * (run.get("speed") or 1)
+    if run.get("one_day"):  # decisión 157: no pasa al día siguiente
+        return min(now + timedelta(seconds=elapsed), max(now, datetime.combine(now.date(), time(CALIBRATION // 60, CALIBRATION % 60), ZONE)))
     # si se eligió una hora posterior al fin de la rueda, se ve unos minutos y sigue al otro día
     fin = max(datetime.combine(now.date(), FIN_DEL_DIA, ZONE), now + timedelta(minutes=10))
     queda = (fin - now).total_seconds()
@@ -76,6 +81,28 @@ def virtual_now(run, real_now):
     return datetime.combine(dia, COMIENZO_DEL_DIA, ZONE) + timedelta(seconds=resto)
 
 
+def dia_terminado(c, run):
+    """La simulación de un solo día (decisión 157) ya hizo el corte del cierre y quedó detenida."""
+    if not run.get("one_day") or not run.get("paused_at"):
+        return False
+    dia = datetime.fromtimestamp(run["paused_at"], ZONE).date().isoformat()
+    ultimo = c.scalar(sa.select(sa.func.max(sim_cuts.c.stamp)).where(sim_cuts.c.run_id == run["id"]))
+    return bool(ultimo) and ultimo >= f"{dia} {HORA_CIERRE}"
+
+
+def al_reanudar(c, run, real_now):
+    """Hora en la que sigue el reloj al reanudar: la misma, o la mañana siguiente si el día ya había terminado."""
+    now = reloj(c, run, real_now)
+    return datetime.combine(_dia_siguiente(now.date()), COMIENZO_DEL_DIA, ZONE) if dia_terminado(c, run) else now
+
+
+def _detener(c, run, real_now, now):
+    """Terminó el día y se había pedido no seguir: queda en pausa, con la jornada a la vista."""
+    fijar_reloj(c, run, real_now, now, detenido=True)
+    c.execute(state.update().where(state.c.account_id == run["account_id"]).values(paused=True, revision=state.c.revision + 1))
+    audit(c, run["account_id"], "Control", "La simulación terminó el día y se detuvo.")
+
+
 def _dia_siguiente(dia):
     return date.fromisoformat(dia_habil_siguiente(dia.isoformat()))
 
@@ -86,7 +113,35 @@ def primer_dia(run):
 
 
 def reloj(c, run, real_now):
-    """`virtual_now`, sin saltearse días: si el motor estuvo apagado o no dio abasto, sigue desde el último corte que hizo."""
+    """`virtual_now`, sin saltearse días: si el motor estuvo apagado o no dio abasto, sigue desde el último corte que hizo. Acelerado,
+    tampoco se adelanta más de una hora a las estrategias que se están comparando (decisión 156)."""
+    now = _sin_saltear_dias(c, run, real_now)
+    espera = _espera_de_expertos(c, run, real_now)
+    return min(now, espera) if espera else now
+
+
+VENTAJA = timedelta(hours=1)  # lo que la simulación puede adelantarse a las estrategias comparadas
+AL_TANTO = 20  # segundos sin noticias de las comparadas para dejar de esperarlas
+
+
+def _espera_de_expertos(c, run, real_now):
+    """Hasta qué hora simulada puede avanzar el reloj, o None. Solo espera mientras se estén calculando: si ese hilo no corre o ya
+    terminó, no frena nada."""
+    if run.get("paused_at") or (run.get("speed") or 1) <= 1:
+        return None
+    filas = c.execute(sa.select(sa.func.max(sim_strategy_cuts.c.stamp), sa.func.max(sim_strategy_cuts.c.made_at)).where(
+        sim_strategy_cuts.c.run_id == run["id"]).group_by(sim_strategy_cuts.c.strategy_id)).all()
+    if not filas or abs(real_now.timestamp() - max(f[1] for f in filas)) > AL_TANTO or not analiza_todo(c, run):
+        return None
+    atrasada = datetime.strptime(min(f[0] for f in filas), "%Y-%m-%d %H:%M").replace(tzinfo=ZONE)
+    if minute(atrasada) >= CLOSE:
+        atrasada = datetime.combine(_dia_siguiente(atrasada.date()), time(OPEN // 60, OPEN % 60), ZONE)
+    hecho = c.scalar(sa.select(sa.func.max(sim_cuts.c.stamp)).where(sim_cuts.c.run_id == run["id"]))
+    ultimo = datetime.strptime(hecho, "%Y-%m-%d %H:%M").replace(tzinfo=ZONE) if hecho else atrasada
+    return max(atrasada + VENTAJA, ultimo)
+
+
+def _sin_saltear_dias(c, run, real_now):
     now = virtual_now(run, real_now)
     previo = c.scalar(sa.select(sa.func.max(sim_cuts.c.stamp)).where(sim_cuts.c.run_id == run["id"]))
     if run.get("paused_at") or not previo or previo[:10] >= now.date().isoformat():
@@ -183,7 +238,7 @@ def prepare(c, run, now):
             OPEN,
             now,
             "ok",
-            "Históricos anuales sintéticos disponibles para cinco instrumentos.",
+            "Históricos anuales sintéticos disponibles.",
         )
     if current >= CLOSE:
         event(c, run, "close", "close", CLOSE, now, "ok", "Rueda ficticia cerrada.")
@@ -195,8 +250,8 @@ def prepare(c, run, now):
             "calibration",
             CALIBRATION,
             now,
-            "warning",
-            "Calibración pendiente de implementar; no se ejecutó.",
+            "ok",
+            "Las estrategias se comparan con los precios simulados del día.",
         )
 
 
@@ -216,9 +271,18 @@ def aviso_ia(decisiones, stamp):
     return {"kind": "cuota" if cuota else "motor", "text": texto, "detail": motivo, "stamp": stamp}
 
 
-def store_cut(c, run, now, data=None, estrategia=None):
+def _marcar(data, archivadas):
+    """Las archivadas que siguen en el corte solo para cerrar lo que la rueda tiene abierto (decisión 159)."""
+    for a in data["assets"]:
+        if a["symbol"] in archivadas:
+            a["archived"] = True
+    return data
+
+
+def store_cut(c, run, now, data=None, estrategia=None, empresas=None):
     """Analiza y guarda un corte. `data` y `estrategia` vienen dados en una rueda con precios de IOL (iol/jornada.py, decisión
-    135); en una simulación salen de la curva inventada y de la estrategia general."""
+    135); en una simulación salen de la curva inventada y de la estrategia general.
+    `empresas`: las que tenía ese corte, cuando se recorre de nuevo (expertos_sim.py); sin ellas, las que sigue la simulación."""
     stamp = now.strftime("%Y-%m-%d %H:%M")
     mode = "real" if data else "simulacion"
     if c.scalar(
@@ -239,11 +303,12 @@ def store_cut(c, run, now, data=None, estrategia=None):
     if data is None:
         if previo and previo[:10] < stamp[:10]:
             olvidar_detalle(c, run, stamp[:10])
-        data = snapshot(stamp, scripted=False, curva=run.get("curve") or 0, desde=primer_dia(run))
+        empresas, archivadas = empresas_sim.del_corte(c, run["id"]) if empresas is None else (empresas, ())
+        data = _marcar(snapshot(stamp, scripted=False, curva=run.get("curve") or 0, desde=primer_dia(run), empresas=empresas), archivadas)
     estrategia = estrategia or strategies.active(c)
     c.execute(sim_cuts.insert().values(run_id=run["id"], stamp=stamp, data=data))
     decisiones = cycle.run_cut(c, run["account_id"], stamp, data, estrategia, mode=mode, run_id=run["id"])
-    vista = panel_simulado.vista(c, run["id"], settings.values(c, run["account_id"]), data, decisiones)
+    vista = panel_simulado.vista(c, run["id"], simulado.con_saldo_real(settings.values(c, run["account_id"]), data), data, decisiones)
     vista["cutSummary"] = cycle.resumen(decisiones, None) | {"omitidos": omitidos}
     aviso = aviso_ia(decisiones, stamp)
     vista["strategy"] = strategies.label(estrategia)[0]
@@ -256,10 +321,43 @@ def store_cut(c, run, now, data=None, estrategia=None):
     vista["dayDecisions"] = anterior.get("dayDecisions", []) + [{**d, "stamp": stamp[11:]} for d in vista["decisions"]]
     # decisión 121: proyección de la hora siguiente de cada empresa, comparada con la realidad a medida que pasa
     vista["dayProjections"], vista["projectionSummary"] = seguimiento.actualizar(
-        anterior.get("dayProjections", []) + seguimiento.del_corte(vista["decisions"], stamp),
-        [{**a, "prices": [None if i in (a.get("missing") or ()) else p for i, p in enumerate(a["prices"])]} for a in data["assets"]])
+        anterior.get("dayProjections", []) + _proyecciones(vista["decisions"], stamp, data, settings.values(c, run["account_id"]), estrategia),
+        [{**a, "prices": [None if i in (a.get("missing") or ()) else p for i, p in enumerate(a["prices"])]} for a in data["assets"]], vista["strategy"])
     c.execute(sim_cuts.update().where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp == stamp).values(data=vista))
     return True
+
+
+def _proyecciones(decisiones, stamp, data, config, estrategia):
+    """La proyección del nivel 2 de cada empresa en este corte, con las reglas del autor en uso (decisión 153).
+
+    Con Ollama o Gemini es la que devolvió la IA para decidir: pedirle otra duplicaría las consultas; si no dejó un recorrido se
+    completa con el mecánico y el mismo autor, como referencia. Se calcula después de decidir y no interviene en la decisión. Si el
+    motor falló no se reemplaza su respuesta."""
+    from .nivel2 import proyector
+    from .simulation_inputs import ZONA, datos_nivel1, mercado_abierto
+    autor, con_ia = strategies.label(estrategia)[0], config.get("nivel2.interprete") in MOTORES_IA
+    propias = seguimiento.del_corte(decisiones, stamp, autor) if con_ia else []
+    hechas = {p["symbol"] for p in propias} | {d["symbol"] for d in decisiones if d["estado"] == "INTERRUMPIDA"}
+    faltan = [a for a in data["assets"] if a["symbol"] not in hechas and not a.get("stale") and a["prices"]]
+    if not faltan or not mercado_abierto(stamp):
+        return propias
+    corte = f"{stamp[:10]}T{stamp[11:]}:00{ZONA}"
+
+    def prever(a, intencion):
+        salida, error, _ = proyector.calcular({"intencion": intencion, "horizonte": "INTRADIA", "corte": corte, "estrategia": estrategia,
+                                               "instrumento": {"simbolo": a["symbol"], "moneda": "ARS"}, "datos": datos_nivel1(a, stamp)},
+                                              config, "mecanico")
+        if error:
+            return None
+        e = next((x for x in salida["escenarios"] if x.get("principal")), None)
+        if e is None:
+            return {"falta": salida.get("motivo")}
+        if len(e["recorrido_temporal"]) < 2:
+            return {"falta": "Este autor no calcula hasta dónde puede bajar o subir el precio: no hay proyección."}
+        return {"recorrido": e["recorrido_temporal"], "direccion": e["direccion"], "motivos": e["fundamentos"], "falta": salida.get("motivo")}
+
+    return propias + [seguimiento.proyeccion(a["symbol"], autor, corte, stamp, prever(a, "COMPRA"), prever(a, "VENTA"), referencia=con_ia)
+                      for a in faltan]
 
 
 DIAS_CON_DETALLE = 5
@@ -316,24 +414,24 @@ def precalcular(db, account_id, stamp, run_id=None, data=None, estrategia=None, 
     from .simulation_inputs import ZONA, datos_nivel1, decide
     from .store import sim_lots, sim_orders
     with db.connect() as c:
-        config = settings.values(c, account_id)
+        config = simulado.con_saldo_real(settings.values(c, account_id), data)
         if config.get("nivel2.interprete") not in MOTORES_IA or not stamp or not decide(stamp, config):
             return {}
         estrategia = estrategia or strategies.active(c)
         rueda = c.execute(sa.select(sim_runs).where(sim_runs.c.id == run_id)).mappings().first()
         curva, desde = (rueda["curve"] or 0, primer_dia(rueda)) if rueda else (0, None)  # los mismos que usará el corte
+        empresas, archivadas = empresas_sim.del_corte(c, run_id)
         # ventas: lotes abiertos y también compras pendientes, que pueden ejecutarse al empezar el corte
+        comprando = set(c.scalars(sa.select(sim_orders.c.symbol).where(
+            sim_orders.c.run_id == run_id, sim_orders.c.side == "COMPRA", sim_orders.c.state.in_(simulado.PENDIENTES)))) if run_id else set()
         con_lotes = (set(c.scalars(sa.select(sim_lots.c.symbol).where(
-            sim_lots.c.run_id == run_id, sim_lots.c.qty_remaining > 0)))
-            | set(c.scalars(sa.select(sim_orders.c.symbol).where(
-                sim_orders.c.run_id == run_id, sim_orders.c.side == "COMPRA",
-                sim_orders.c.state.in_(("PENDIENTE", "PARCIAL")))))) if run_id else set()
+            sim_lots.c.run_id == run_id, sim_lots.c.qty_remaining > 0))) | comprando) if run_id else set()
         con_lotes |= set(cartera_iol)
     corte = f"{stamp[:10]}T{stamp[11:]}:00{ZONA}"
     motores = "/".join(sorted({config.get("nivel2.interprete"), config.get("nivel3.proponente")} & set(MOTORES_IA)))
     print(f"IA ({motores}): preparando el corte {stamp[11:]}; tarda unos segundos por empresa.", flush=True)
     cache = {}
-    for asset in (data or snapshot(stamp, scripted=False, curva=curva, desde=desde))["assets"]:
+    for asset in (data or _marcar(snapshot(stamp, scripted=False, curva=curva, desde=desde, empresas=empresas), archivadas))["assets"]:
         if asset.get("stale"):
             continue
         datos = datos_nivel1(asset, stamp)
@@ -342,7 +440,7 @@ def precalcular(db, account_id, stamp, run_id=None, data=None, estrategia=None, 
             # que ya no corre (si no, la rueda nueva esperaba a que terminara la vieja)
             print("IA: preparación cancelada, la rueda cambió o se pausó.", flush=True)
             return {}
-        for intencion in (("VENTA",) if asset["symbol"] in con_lotes else ()) + ("COMPRA",):
+        for intencion in (("VENTA",) if asset["symbol"] in con_lotes else ()) + (() if asset.get("archived") and asset["symbol"] not in comprando else ("COMPRA",)):
             solicitud = {"intencion": intencion, "horizonte": "INTRADIA", "corte": corte,
                          "instrumento": {"simbolo": asset["symbol"], "moneda": "ARS"}, "datos": datos,
                          "estrategia": estrategia}
@@ -360,7 +458,6 @@ def precalcular(db, account_id, stamp, run_id=None, data=None, estrategia=None, 
 def _precalcular_nivel3(db, cache, solicitud, config, estrategia, stamp, run_id, cartera_iol=None):
     """Propuesta del nivel 3 con Ollama, también fuera de la transacción (decisión 85). Se calcula con la
     cartera de ahora; el decisor la reutiliza solo si lotes y órdenes pendientes siguen iguales."""
-    from .intermediario import simulado
     from .nivel2 import proyector
     from .nivel3 import decisor
     from .simulation_inputs import mercado_abierto
@@ -397,7 +494,7 @@ def cortes_omitidos(previo, stamp):
     return [f"{stamp[:10]} {clock_label(m)}" for m in range(OPEN, CLOSE, 10) if desde < m < hasta]
 
 
-VELOCIDADES = (1, 60, 300, 600, 1800)  # tiempo real, 1 s = 1 min, 5 min, 10 min y 30 min (titular)
+VELOCIDADES = (1, 60, 300, 600, 900)  # tiempo real, 1 s = 1 min, 5 min, 10 min y 15 min (titular)
 
 
 CURVAS = 9999
@@ -408,7 +505,7 @@ def curva_nueva(anterior=0):
     return choice([n for n in range(1, CURVAS + 1) if n != anterior])
 
 
-def start(c, account_id, hour, real_now, day: date | None = None, speed=1, curve=0, paused=False):
+def start(c, account_id, hour, real_now, day: date | None = None, speed=1, curve=0, paused=False, one_day=False):
     virtual = datetime.combine(day or real_now.astimezone(ZONE).date(), hour, ZONE)
     run = {
         "id": uuid.uuid4().hex,
@@ -420,10 +517,13 @@ def start(c, account_id, hour, real_now, day: date | None = None, speed=1, curve
         "first_day": virtual.date().isoformat(),
         "started_at": int(real_now.timestamp()),
         "paused_at": int(virtual.timestamp()) if paused else None,
+        "one_day": int(one_day),
     }
     c.execute(sim_runs.insert().values(**run))
     c.execute(sim_active.delete().where(sim_active.c.account_id == account_id))
     c.execute(sim_active.insert().values(account_id=account_id, run_id=run["id"]))
+    from .expertos_sim import olvidar_otras
+    olvidar_otras(c, account_id)
     # decisión 79: con Ollama, «Nueva simulación» no consulta al modelo; el primer corte lo arma el motor
     # (fuera del bloqueo de la base, con el latido activo), igual que todos los demás
     # pero si a esa hora todavía no se decide (espera tras la apertura), el primer corte no consulta a Ollama y
@@ -453,9 +553,12 @@ def advance(c, run, real_now):
         _cortes_hasta(c, run, cut.strftime("%Y-%m-%d %H:%M"))
     if not in_window(now):
         if minute(now) >= CLOSE:
-            return store_cut(
+            created = store_cut(
                 c, run, now.replace(hour=CLOSE // 60, minute=CLOSE % 60, second=0, microsecond=0)
             )
+            if run.get("one_day") and minute(now) >= CALIBRATION:
+                _detener(c, run, real_now, now)
+            return created
         return False
     created = store_cut(c, run, cut)
     if not created and not c.scalar(
@@ -486,12 +589,7 @@ def _detalle_ciclo(c, run, stamp):
     texto = f"Barrido {r['resultado'].lower()}: {r['evaluadas']} evaluaciones ({tipos}); {r['ordenes_enviadas']} órdenes enviadas."
     if r.get("omitidos"):
         texto += f" Se omitieron {len(r['omitidos'])} cortes anteriores."
-    # amarillo mientras el nivel 2 sea el intérprete de prueba (#55): la cañería funciona, la proyección no es real
-    if r["resultado"] == "INTERRUMPIDO":
-        return "error", texto
-    if settings.values(c).get("nivel2.interprete") in MOTORES_IA:
-        return "ok", texto
-    return "warning", texto + " Intérprete de prueba: elegí Ollama o Gemini en Parámetros."
+    return "error" if r["resultado"] == "INTERRUMPIDO" else "ok", texto
 
 
 def agenda(c, run, now):

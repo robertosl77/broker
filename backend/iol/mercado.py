@@ -7,15 +7,18 @@ cotización (Broker apagado, IOL caído) queda marcada como faltante: las técni
 El calendario sale de IOL: si ninguna cotización es de hoy, no hay rueda. Importes en centavos."""
 
 from datetime import date, datetime, timedelta
+from math import sqrt
+from statistics import median
 from zoneinfo import ZoneInfo
 
 import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
-from ..scenario import ASSETS, indicators
-from ..simulation_inputs import APERTURA, CIERRE, indice_barra
-from ..store import market_daily, market_ticks
+from ..intermediario import simulado
+from ..scenario import indicators
+from ..simulation_inputs import APERTURA, BARRAS_POR_RUEDA, CIERRE, indice_barra
+from ..store import iol_accounts, market_daily, market_ticks, watchlist
 from .cliente import IolError
 
 ZONA = ZoneInfo("America/Argentina/Buenos_Aires")
@@ -53,7 +56,8 @@ def tick(cotizacion, now):
     if precio is None or actualizada.date() != now.date() or not isinstance(volumen, (int, float)) or volumen <= 0:
         return None
     return {"day": now.date().isoformat(), "second": segundo(now), "price": precio, "volume": int(volumen),
-            "open_price": _centavos(precios.get("open"))}
+            "open_price": _centavos(precios.get("open")),
+            "high_price": _centavos(precios.get("high")), "low_price": _centavos(precios.get("low"))}
 
 
 def _insertar(c, tabla, filas):
@@ -99,14 +103,17 @@ def guardar_historia(c, simbolo, barras, hoy):
 
 
 def barras(c, simbolo, stamp):
-    """(precios, volúmenes, faltantes, al_dia) de la rueda hasta el corte, sin mirar nada posterior a él."""
+    """(precios, volúmenes, acumulados, faltantes, al_dia) de la rueda hasta el corte, sin mirar nada posterior a él.
+
+    IOL informa lo operado en el día. Después de un hueco (Broker apagado) la barra siguiente recibiría de golpe el volumen de todo el
+    hueco: se le deja solo su parte (decisión 144) y el total del día queda en `acumulados`."""
     ultima = indice_barra(stamp)
     filas = c.execute(sa.select(market_ticks).where(
         market_ticks.c.symbol == simbolo, market_ticks.c.day == stamp[:10],
         market_ticks.c.second <= (APERTURA + 5 * ultima) * 60 + TOLERANCIA).order_by(market_ticks.c.second)).mappings().all()
     if not filas:
-        return [], [], [], False
-    precios, volumenes, faltan, i, acumulado, ultimo = [], [], [], 0, 0, None
+        return [], [], [], [], False
+    precios, volumenes, acumulados, faltan, i, acumulado, ultimo = [], [], [], [], 0, 0, None
     for k in range(ultima + 1):
         limite = (APERTURA + 5 * k) * 60 + TOLERANCIA
         nueva = None
@@ -115,7 +122,8 @@ def barras(c, simbolo, stamp):
             i += 1
         if nueva:
             precios.append(nueva["price"])
-            volumenes.append(max(0, nueva["volume"] - acumulado))
+            hueco = next((n for n in range(k) if k - 1 - n not in faltan), k)  # barras seguidas sin dato antes de esta
+            volumenes.append(round(max(0, nueva["volume"] - acumulado) / (hueco + 1)))
             acumulado, ultimo = max(acumulado, nueva["volume"]), nueva["price"]
         elif k == 0 and filas[0]["open_price"]:  # Broker arrancó tarde: el precio de apertura lo informa IOL
             ultimo = filas[0]["open_price"]
@@ -125,30 +133,101 @@ def barras(c, simbolo, stamp):
             precios.append(ultimo if ultimo is not None else filas[0]["price"])
             volumenes.append(0)
             faltan.append(k)
-    return precios, volumenes, faltan, not faltan or faltan[-1] != ultima
+        acumulados.append(acumulado)
+    return precios, volumenes, acumulados, faltan, not faltan or faltan[-1] != ultima
+
+
+def recorrido(c, simbolo, stamp):
+    """(curva, mínimos, máximos) hasta el corte (decisión 139). `curva`: [[posición en barras, precio]] con cada cotización guardada
+    y con el mínimo o el máximo nuevo que IOL informa entre dos de ellas. Mínimos y máximos, por barra de 5 minutos: el precio que
+    de verdad se tocó, que es el que ejecuta una orden programada; una barra sin cotizaciones lleva None."""
+    ultima = indice_barra(stamp)
+    filas = c.execute(sa.select(market_ticks).where(
+        market_ticks.c.symbol == simbolo, market_ticks.c.day == stamp[:10],
+        market_ticks.c.second <= (APERTURA + 5 * ultima) * 60 + TOLERANCIA).order_by(market_ticks.c.second)).mappings().all()
+    curva, minimos, maximos, previa = [], [None] * (ultima + 1), [None] * (ultima + 1), None
+    # si empieza a seguirse con la rueda en marcha, lo anterior queda en blanco: no se une la apertura con el primer precio (dec. 142)
+    if filas and filas[0]["open_price"] and filas[0]["second"] <= DESDE + 300 + TOLERANCIA:
+        curva.append([0, filas[0]["open_price"]])
+    for f in filas:
+        k = max(0, -(-(f["second"] - TOLERANCIA - DESDE) // 300))  # la barra que la incluye, igual que en `barras`
+        vistos = [f["price"]]
+        for clave, supera in (("low_price", min), ("high_price", max)):
+            if previa and f[clave] and previa[clave] and f[clave] != previa[clave] and supera(f[clave], previa[clave], f["price"]) == f[clave]:
+                vistos.append(f[clave])
+                if f[clave] != f["price"]:
+                    curva.append([_posicion((previa["second"] + f["second"]) / 2, ultima), f[clave]])
+        curva.append([_posicion(f["second"], ultima), f["price"]])
+        minimos[k] = min(x for x in (minimos[k], *vistos) if x)
+        maximos[k] = max(x for x in (maximos[k], *vistos) if x)
+        previa = f
+    return curva, minimos, maximos
+
+
+def _posicion(seg, ultima):
+    return round(min(ultima, max(0, (seg - DESDE) / 300)), 2)
 
 
 def hay_rueda(c, dia):
     return c.scalar(sa.select(market_ticks.c.day).where(market_ticks.c.day == dia).limit(1)) is not None
 
 
-def snapshot(c, stamp):
-    """Mismo formato que `scenario.snapshot`, con precios de IOL. Solo las empresas con precio e historia."""
-    assets = []
-    for simbolo, nombre, tipo in ((s, n, k) for s, n, k, _ in ASSETS):
-        precios, volumen, faltan, al_dia = barras(c, simbolo, stamp)
+def historia_en_pesos(diarias, operado, precio, stamp):
+    """Si el volumen de la historia de esta empresa viene en pesos y no en cantidad de acciones (decisiones 143 y 152).
+
+    IOL no documenta la unidad y puede no ser la misma para todas, así que se deduce para cada una. Se compara con lo operado hoy
+    hasta el corte, que sí viene en acciones: si la historia es en pesos, da de más tantas veces como vale la acción."""
+    previos, parte = [d["volume"] for d in diarias[-20:]], (indice_barra(stamp) + 1) / BARRAS_POR_RUEDA
+    return operado > 0 and median(previos) * parte / operado > sqrt(precio / 100)
+
+
+def seguidas(c):
+    """[(símbolo, nombre, tipo)] de las empresas en seguimiento (decisión 142), en el orden en que se agregaron."""
+    return [tuple(r) for r in c.execute(sa.select(watchlist.c.symbol, watchlist.c.name, watchlist.c.kind)
+                                        .where(watchlist.c.active).order_by(watchlist.c.added_at, watchlist.c.position))]
+
+
+def _archivadas_abiertas(c, ruedas):
+    """Las archivadas que alguna de esas ruedas tiene con una propuesta abierta (decisión 159)."""
+    abiertas = simulado.en_curso(c, ruedas)
+    return [tuple(r) for r in c.execute(sa.select(watchlist.c.symbol, watchlist.c.name, watchlist.c.kind)
+                                        .where(~watchlist.c.active, watchlist.c.symbol.in_(abiertas)).order_by(watchlist.c.symbol))] if abiertas else []
+
+
+def con_precio(c):
+    """Los símbolos que se consultan en IOL: los que se siguen y los archivados que una cuenta conectada todavía tiene que cerrar."""
+    ruedas = sa.select(iol_accounts.c.run_id).where(iol_accounts.c.secret != "", iol_accounts.c.run_id.is_not(None))
+    return [s for s, *_ in [*seguidas(c), *_archivadas_abiertas(c, ruedas)]]
+
+
+def snapshot(c, stamp, run_id=None):
+    """Mismo formato que `scenario.snapshot`, con precios de IOL. Solo las empresas con precio e historia. Con `run_id`, también las
+    archivadas que esa rueda tiene que cerrar, marcadas para que no se compren (decisión 159)."""
+    assets, archivadas = [], _archivadas_abiertas(c, [run_id]) if run_id else []
+    for simbolo, nombre, tipo in [*seguidas(c), *archivadas]:
+        precios, volumen, acumulados, faltan, al_dia = barras(c, simbolo, stamp)
         diarias = c.execute(sa.select(market_daily).where(market_daily.c.symbol == simbolo, market_daily.c.day < stamp[:10])
                             .order_by(market_daily.c.day.desc()).limit(RUEDAS)).mappings().all()[::-1]
         if not precios or not diarias:
             continue
-        assets.append(dict(symbol=simbolo, name=nombre, kind=tipo, lots=[], annual=[*(d["close"] for d in diarias), precios[-1]],
-                           annual_dates=[d["day"] for d in diarias], annual_volume=[d["volume"] for d in diarias], annual_version="iol",
-                           prices=precios, volume=volumen, missing=faltan, stale=not al_dia, preopen=False, **indicators(precios)))
+        curva, minimos, maximos = recorrido(c, simbolo, stamp)
+        en_pesos = historia_en_pesos(diarias, acumulados[-1], precios[-1], stamp)
+        assets.append(dict(**({"archived": True} if (simbolo, nombre, tipo) in archivadas else {}), curve=curva, lows=minimos, highs=maximos, symbol=simbolo, name=nombre, kind=tipo, lots=[], annual=[*(d["close"] for d in diarias), precios[-1]],
+                           annual_dates=[d["day"] for d in diarias], annual_version="iol",
+                           annual_volume=[round(d["volume"] * 100 / d["close"]) if en_pesos else d["volume"] for d in diarias],
+                           annual_volume_source="pesos" if en_pesos else "acciones",
+                           prices=precios, volume=volumen, volume_day=acumulados, missing=faltan, stale=not al_dia, preopen=False, **indicators(precios)))
     alertas = []
     atrasadas = [a["symbol"] for a in assets if a["stale"]]
     if atrasadas:
         alertas.append(f"IOL no dio precio a las {stamp[11:]} de {', '.join(atrasadas)}: en este corte no se decidió sobre eso.")
     return {"assets": assets, "orders": [], "cash": 0, "reserved": 0, "available": 0, "realized": 0, "openResult": 0, "fees": 0, "alerts": alertas}
+
+
+def primero_las_atrasadas(c, simbolos, dia):
+    """Las mismas empresas, empezando por la que hace más que no tiene precio hoy."""
+    ultimo = dict(c.execute(sa.select(market_ticks.c.symbol, sa.func.max(market_ticks.c.second)).where(market_ticks.c.day == dia).group_by(market_ticks.c.symbol)).all())
+    return sorted(simbolos, key=lambda s: ultimo.get(s, -1))
 
 
 def dias_guardados(c, hasta=None, cantidad=20):

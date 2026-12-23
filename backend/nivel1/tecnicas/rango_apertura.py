@@ -35,6 +35,8 @@ def calcular(parametros, datos, corte, marco):
     cob = cobertura(marco, minutos // 5 + 2, barras)
     if not iniciales or not resto:
         raise Omitida(f"Todavía no terminaron los primeros {minutos} minutos de la rueda.", cob, "COBERTURA_INSUFICIENTE")
+    if len(iniciales) < minutos // 5 + 1:  # sin precios de la apertura no hay rango: uno parcial inventaría rupturas (decisión 142)
+        raise Omitida(f"Faltan precios de los primeros {minutos} minutos de la rueda.", cob, "COBERTURA_INSUFICIENTE")
     if len(diarias) <= dias:
         raise Omitida(f"Hacen falta {dias + 1} días para el rango diario y hay {len(diarias)}.", cob, "COBERTURA_INSUFICIENTE")
     maximo, minimo = max(b.get("h") or b["c"] for b in iniciales), min(b.get("l") or b["c"] for b in iniciales)

@@ -697,6 +697,144 @@ La [auditoría](fichas/revision_grafo_noticias_v1.md) delega a desarrollo ventan
 
 138. **Una única estrategia para operar y una sola cuenta de IOL a la vista** (titular, 22/12/2026: «me marea lo de las dos estrategias. solo deberiamos ver en las calibraciones lo que haria una estrategia o la otra. al momento de operar deberia haber una unica regla»; «deberia aparecer una leyenda de conectado a iol con la cuenta x y la opcion de desconectar»):
     (a) Vuelve a regir I-039 sin excepciones: Broker opera con la estrategia de «Estrategia y plazo», con precios reales y en la simulación. Quedan sin efecto los puntos 135 (c) y 137 (e), y la idea de dos cuentas con estrategias distintas. Si una cuenta había elegido otra, ya no se usa.
-    (b) Las demás estrategias se ven solo en la calibración: el repaso de cierre recorre la misma jornada con cada una.
+    (b) Las demás estrategias se ven solo en la calibración: el repaso de cierre recorre la misma jornada con cada una. Ampliado por la 144.
     (c) Mi cuenta de IOL muestra «Conectado a IOL con la cuenta …» y «Desconectar». Para usar otra, se desconecta y se conecta la nueva. El usuario de IOL lo ve solo su dueño; la clave no se muestra.
     (d) Dos cuentas de Broker todavía pueden conectar la misma de IOL.
+
+139. **Primera rueda real: curva por minuto, mínimo y máximo de IOL, proyección en cada corte y fin del motor «prueba»** (titular, 22/12/2026: «xq la grafica real se ve lisa»; «sobre la proyeccion esta en mecanico!»; «motor prueba ya te dije que no deberia estar mas!»):
+    (a) El gráfico real dibuja las cotizaciones guardadas minuto a minuto. Las técnicas y los stops siguen con barras de 5 minutos.
+    (b) Broker guarda también el mínimo y el máximo del día que informa IOL. Si cambian entre dos cotizaciones, ese precio se tocó ahí: se dibuja y ejecuta la orden simulada programada que lo esperaba. Sin ese dato se usan las cotizaciones guardadas. No cambia la simulación con datos ficticios.
+    (c) Si la estrategia analiza una empresa y no prevé un recorrido (Connors no lo hace), se dibuja una línea de referencia con los soportes y resistencias de Murphy, rotulada «Proy. Murphy». Se calcula después de decidir: no interviene en la decisión ni cuenta en la calibración de la estrategia. Criterio propuesto por el asistente, a confirmar por el titular.
+    (d) El motor «prueba» deja de existir en Broker. Quien lo tenía pasa al mecánico, que es el valor inicial. Queda solo dentro de las pruebas automáticas.
+    (e) La conexión de IA muestra el motivo del último error de Gemini, no solo «Error».
+
+140. **Proyección a la vista en todos los cortes y con todas las estrategias** (titular, 22/12/2026: «con aziz no me dibujaba la linea de proyeccion despues del corte seleccionado»; amplía la 139 c):
+    (a) Un corte ya analizado conserva la estrategia que regía en ese momento: cambiarla no lo rehace.
+    (b) También tienen línea de referencia el corte de apertura (10:30), que no decide, y las empresas sin un soporte o una resistencia que mirar. Si tampoco hay niveles de Murphy, usa lo que la acción se viene moviendo («Proy. movimiento»). Si el motor falla no se reemplaza: se ve el aviso.
+    (c) El detalle del corte muestra el valor previsto y su hora.
+    Las líneas de referencia no intervienen en la decisión ni cuentan en la calibración.
+
+141. **Reemplazada por la 153: salió de una mala lectura del asistente.** Decía: la proyección es del nivel 2 y es la misma con cualquier estrategia (titular, 22/12/2026: «la proyeccion se deberia armar con nivel 2 no tiene que ver con la estrategia, es entender que devolvio nivel 2»). Reemplaza la 139 (c) y los rótulos «Proy. Murphy» y «Proy. movimiento» de la 140 (b); cambia para la proyección lo que decían I-037 («cada estrategia genera sus propios escenarios») e I-039:
+    (a) Por empresa y corte hay una sola proyección. Con el motor mecánico se arma con las técnicas generales: tendencia, soportes, resistencias y medias; sin niveles cerca, con lo que la acción se viene moviendo. La elección de esas técnicas es criterio del asistente, a calibrar.
+    (b) Con Ollama o Gemini se muestra lo que devolvió la IA en el corte. Todavía recibe las reglas de la estrategia en uso; separarla exige otra consulta por empresa.
+    (c) El corte muestra «Nivel 2 prevé …» y, aparte, «Precio de la estrategia …», que es con el que decide.
+    (d) La calibración mide una vez la proyección (etapa 1) y, aparte, qué hace cada estrategia (etapa 2).
+    (e) Sin cambios: cada estrategia sigue decidiendo con sus propios precios. El titular lo confirmó el 22/12/2026: primero se mide si la proyección acierta.
+
+142. **Empresas en seguimiento: agregar y archivar** (titular, 22/12/2026: «necesito agregar empresas... si desde que se agrega la empresa no se puede rearmar la curva real desde iol entonces que deje el espacio en blanco y arranque desde el siguiente corte»; «tambien necesito quitar o archivar empresas»):
+    (a) Con precios reales rige una lista única para toda la aplicación, en el bloque «Empresas», a la izquierda del gráfico (titular, el mismo día: «no es comodo mejor operar desde el bloque de empresas»). Empieza con las cinco de siempre. La cambia solo el dueño. Tope inicial de 10, criterio del asistente: IOL no publica cuántas consultas admite. La simulación tiene su propia lista (156).
+    (b) Al agregar, se comprueba en IOL que sea una acción o un CEDEAR en pesos y se baja su último año. Entra en el corte siguiente.
+    (c) El tramo sin precios queda en blanco: no se une ni se inventa, tampoco en el repaso de cierre. Vale también si Broker estuvo apagado. La apertura y el volumen acumulado que informa IOL se usan, porque son datos reales. Si faltan precios de los primeros minutos no hay rango de apertura (Aziz), y las acciones en juego comparan el volumen por la hora, no por las barras recibidas.
+    (d) Quitar es archivar: conserva precios e historia y se puede volver a seguir. No se puede con una compra simulada abierta o una orden simulada pendiente, para no dejarla sin seguimiento. Tiene que quedar al menos una.
+    (e) Las noticias de las empresas nuevas no se buscan solas, porque gastan la cuota de Gemini del titular.
+    (f) Si IOL no da el precio de una sola empresa, las demás siguen.
+
+143. **Volumen de la historia de IOL y sentido de la proyección** (titular, 22/12/2026: «ok adelante con las correcciones mientras esten alineadas a su libro»). No cambia ninguna regla ni umbral de los autores:
+    (a) Aziz informaba «opera 0,0 veces lo habitual». La causa probable es que IOL da el volumen diario en pesos y el del día en acciones; no documenta la unidad. Broker la deduce con los datos de todas las empresas y compara siempre acciones con acciones. La regla 7 sigue igual: salto de apertura de 2 % o más y volumen mayor que el habitual (A:4).
+    (b) (Sin efecto por la 153.) La proyección general (141 a) buscaba siempre primero el soporte, así que apuntaba para abajo aun con tendencia alcista. Ahora va hacia donde apunta la tendencia, como la define Murphy: alcista, hacia la resistencia; bajista, hacia el soporte; sin tendencia, hacia el nivel más cercano. Sin nivel, usa lo que la acción se viene moviendo. No interviene en la decisión de la estrategia.
+
+144. **El mismo gráfico según cada estrategia** (titular, 22/12/2026: «el mismo grafico tener la posibilidad de ver el grafico segun murphy, segun aziz»; «quien opera es el que esta seleccionado en parametros pero de esa manera podriamos ver el resultado de varios expertos al mismo tiempo»). Amplía la 138 (b): las otras estrategias se ven también durante la rueda.
+    (a) Arriba del gráfico, en Real, hay un botón por estrategia con su resultado del día. Elegir uno cambia las letras de cada corte, los motivos, las órdenes simuladas y los lotes que se miran. La línea también cambia (153). El punto verde marca la que opera, que se elige solo en Parámetros; elegir un botón no la cambia. El azul titilante indica que esa estrategia todavía se está calculando. El detalle del corte y «Decisiones del día» dicen según quién se está mirando.
+    (b) La que opera muestra lo que Broker hizo en vivo. Las demás se recorren desde la apertura con los precios guardados: cada corte ve solo lo que se sabía a esa hora. Usan el motor mecánico y las mismas reglas del repaso de cierre, así que no consultan a IOL ni a una IA. Se calculan después del corte en vivo, para no demorarlo.
+    (c) Se guarda solo el último día. Desde la 156 la simulación también lo tiene.
+    (d) Volumen después de un hueco sin precios: la barra siguiente recibía de golpe lo operado en todo el hueco, y eso podía darle a Aziz o a Murphy una confirmación falsa. Ahora recibe solo su parte. El total del día informado por IOL se conserva para el volumen relativo.
+
+145. **La cuenta de IOL a la vista, aparte de la prueba de Broker** (titular, 22/12/2026: «en estado real el saldo sigue siendo simulado»; «no esta recuperando operaciones que hice yo en iol»):
+    (a) En Real, «Mi cuenta de IOL» muestra el saldo disponible, el valor de las acciones y CEDEARs y las compras y ventas del último año, con su estado. Solo se lee, en cada corte y con «Actualizar».
+    (b) Abajo queda «Prueba de Broker», con su plata simulada. No se mezclan: los controles siguen usando el saldo simulado.
+    (c) Causa encontrada: Broker leía las operaciones solo para armar los lotes que seguían en cartera. Una compra ya vendida o una orden pendiente no se veían en ningún lado.
+    (d) Lo que IOL informa y Broker no sigue (bonos, dividendos, otra moneda) se cuenta en pantalla. Si el saldo no llega, se avisa y lo demás sigue.
+    (e) «Descargar jornada» sigue sin llevar saldo, tenencias ni operaciones.
+
+146. **Seguir los favoritos de IOL, opcional** (titular, 22/12/2026: «las empresas marcadas en favorito en iol deberian aparecer en la lista de empresas seguidas en broker»):
+    (a) En el bloque «Empresas» hay una casilla, apagada de entrada. La cambia solo el dueño, porque la lista es de toda la aplicación.
+    (b) Al activarla, y luego cada diez minutos, Broker lee sus listas de favoritos y suma las acciones y CEDEARs de la bolsa de Buenos Aires que falten, hasta el tope de 10. Las que no entran se nombran en pantalla.
+    (c) Criterio del asistente: una archivada en Broker no vuelve sola, y quitar un favorito en IOL o apagar la casilla no archiva nada.
+    (d) Broker solo lee los favoritos; no los cambia.
+
+147. **En Real, un solo bloque y es el de IOL** (titular, 22/12/2026: «deberia ser el mismo bloque pero que altere sus datos»; «estoy en real no quiero nada simulado»). Reemplaza la 145 (a) y (b):
+    (a) El resumen está en el mismo lugar en los dos modos. En Simulación muestra los valores simulados, con el saldo inicial de Parámetros. En Real muestra solo la cuenta de IOL: saldo, acciones y CEDEARs, ganancia si vendiera ahora y órdenes ejecutadas hoy.
+    (b) Se sincroniza solo: una vez por minuto con la pantalla a la vista, y en cada corte. Si IOL se corta, queda lo último leído con su hora, en ámbar. Con la clave rechazada, la pantalla no reintenta, para no arriesgar un bloqueo de la cuenta. «Desconectar» sigue borrando el acceso y lo guardado.
+    (c) «Órdenes», «En cartera» y «Compras pendientes» son los de IOL.
+    (d) Lo que Broker decide se muestra como propuesta y en condicional («Compraría», «Se habría hecho», «Habrían ganado hoy»), en el gráfico y en «Propuestas de Broker». No se envía a IOL. Las reglas y los registros internos no cambiaron, así que lo que estaba en marcha se conserva.
+    (e) Con cuánta plata decide Broker en Real: ver la 149.
+
+148. **Hasta 20 empresas** (titular, 22/12/2026, tras ver el aviso de favoritos: «que significa no entra en el tope?»). Reemplaza el tope de 10 de las decisiones 142 (a) y 146 (b):
+    (a) El número es criterio del asistente: sus favoritos y las cinco de siempre superaban las 10. Medido con datos ficticios y el motor mecánico, un corte con 20 tarda alrededor de medio segundo y las cuatro estrategias, unos dos. Falta comprobar en una rueda real si IOL admite esa cantidad de consultas.
+    (b) Si IOL pide esperar, lo ya leído en esa vuelta se guarda, la franja de estado nombra las empresas que quedaron sin precio y queda en el registro. Broker reintenta a los dos minutos, empezando por ellas. El tramo que falte queda en blanco.
+    (c) El aviso de favoritos dice cuáles quedaron sin seguir y qué hacer.
+
+149. **En Real, Broker propone con el saldo de IOL** (titular, 22/12/2026, eligió «Mi saldo de IOL» y no el capital de Parámetros):
+    (a) Cada corte usa el saldo recién leído; si IOL no contesta, el último conocido. Si nunca se leyó, no propone compras y lo avisa.
+    (b) De ese saldo se descuenta lo que Broker ya propuso y sigue abierto o esperando precio, porque en IOL esa plata todavía figura libre. Lo que el titular hizo a mano no se descuenta de nuevo: ver la 150.
+    (c) Las demás estrategias y el repaso de cierre usan el mismo saldo en cada corte, para que la comparación sea pareja. Para los cortes anteriores a este cambio se toma el primer saldo conocido. Con varias cuentas conectadas rige el del dueño.
+    (d) El saldo no se le pasa a la IA (decisión 89) ni va en «Descargar jornada».
+    (e) La simulación sigue con el capital de Parámetros.
+
+150. **Una compra a mano en IOL cumple la propuesta de Broker** (pedido del titular del 22/12/2026: sincronizar lo que compra él, porque Broker no envía órdenes; aplica I-027, I-028, I-030, I-035 D y 108 c):
+    (a) La compra cumple la propuesta si es de la misma empresa, posterior al corte que la propuso, y la propuesta seguía viva: esperando su precio, o ya dada por hecha y sin vender. Si hay varias, la más antigua. Si la propuesta venció, se canceló o Broker ya la dio por vendida, la compra es solo del titular.
+    (b) Si compra más de lo propuesto, el resto es solo suyo. Si compra menos, lo que falta sigue como propuesta.
+    (c) La plata no se descuenta dos veces, tampoco mientras su orden espera en IOL. Si la propuesta todavía esperaba, se da por hecha al precio y la hora de IOL.
+    (d) En pantalla dice «La compraste en IOL» y deja de contarse como supuesta. La opinión de venta sobre esas acciones usa el stop y la meta de la propuesta.
+    (e) Si las vende a mano, se cierra también en Broker, al precio de IOL. Si había comprado de más, se supone que vendió primero lo que era solo suyo (criterio del asistente).
+    (f) Las demás estrategias siguen con el saldo como si esa compra no se hubiera hecho, para compararlas parejo.
+    (g) «Descargar jornada» no lleva esas operaciones: ni la marca, ni la hora, ni el precio.
+    (h) Cuenta aunque haya comprado a otro precio. Es elección del asistente, no del titular, que puede cambiarla: la alternativa es que cuente solo al precio propuesto o más barato.
+
+151. **El máximo de empresas es un parámetro** (titular, 22/12/2026: «es configurable ese valor? sino hay que hacerlo configurable»). Reemplaza el número fijo de la 148 (a):
+    (a) Está en Parámetros › Sistema › Empresas en seguimiento. Empieza en 20 y admite de 1 a 50 (criterio del asistente). Lo cambia solo el dueño, porque las consultas a IOL y los tiempos son de toda la aplicación.
+    (b) Bajarlo no archiva ninguna: las que ya se siguen continúan y no se agregan otras hasta que haya lugar.
+    (c) Al subirlo, los favoritos que esperaban lugar entran en el minuto siguiente.
+
+152. **La unidad del volumen de IOL se deduce para cada empresa** (22/12/2026: con la 143 ya instalada, Aziz seguía diciendo «opera 0,0 veces lo habitual» en un CEDEAR). Corrige la 143 (a), sin tocar la regla 7:
+    (a) Causa más probable, por confirmar con «Descargar jornada»: la unidad no es la misma para todas. Broker la decidía por mayoría y, si la mayoría viene en acciones y un CEDEAR en pesos, a ese lo comparaba mal. Ahora cada empresa se deduce por separado.
+    (b) El motivo de Aziz muestra los dos números que compara, en acciones: lo operado hoy y lo habitual a esa hora.
+    (c) Los cortes en vivo anteriores al arreglo no se rehacen y pudieron descartar compras por este error. El repaso de cierre del 22/12 sirve solo si se hace con esta corrección instalada.
+
+153. **La proyección es la de cada autor y muestra su mínimo y su máximo** (titular, 22/12/2026: «primero necesitamos saber el precio minimo y maximo proyectado»; «el primer problema es que no veo el min y max, el segundo problema es que auque cambie de autor no veo cambios en su proyeccion»; «corregi eso xfa»). Reemplaza la 141, la 143 (b) y las líneas de referencia de la 139 (c) y la 140 (b):
+    (a) La calcula el nivel 2 con las reglas del autor. Al elegir otro arriba del gráfico cambian la línea, sus dos precios y el acierto, también en los cortes que ya pasaron. Los cortes de hoy analizados con otra estrategia se recorren de nuevo solo para mirar: lo que Broker decidió en vivo no se toca.
+    (b) La línea va del corte al mínimo previsto y de ahí al máximo, con los dos precios escritos. Pueden caer a cualquier hora de la rueda (cómo se acomoda en el gráfico: 154). La hora es una estimación de Broker, no del autor.
+    (c) Lo que un autor no calcula no se completa con otro. Connors no da mínimo ni máximo: no hay línea y se avisa. Si a Murphy o a Aziz les falta un soporte debajo o una resistencia encima, se ve un solo precio y el detalle dice por qué.
+    (d) Dos autores pueden dar el mismo precio cuando el nivel más cercano es el mismo para los dos.
+    (e) El acierto se mide por autor, sobre la primera hora, como hasta ahora. No se mezclan proyecciones de dos autores.
+    (f) Sin cambios: cada estrategia decide con sus propios precios. Con Ollama o Gemini, el corte en vivo muestra lo que devolvió la IA con las reglas del autor en uso; los demás autores usan el motor mecánico.
+
+154. **La curva usa el ancho del gráfico** (titular, 22/12/2026: «el grafico perdio espacio»). Con el gráfico fijo hasta las 18:00 (153 b) quedaba media pantalla vacía. Criterio del asistente:
+    (a) Lo que falta de la rueda ocupa una franja fija a la derecha, 22 % del ancho, que se achica cerca del cierre. La proyección se acomoda ahí hasta donde termina, con esa hora escrita abajo; esas horas tienen su propia escala. La curva no se mueve al cambiar de corte o de autor.
+    (b) Si las letras de los cortes no entran en una fila, van en dos. En un teléfono, cuando tampoco entran, quedan como puntos de color.
+
+155. **Ollama express es una opción más de los niveles 2 y 3** (titular, 22/12/2026: «como motor debemos tener ollama full (o simplemente ollama) y ollama express (junto con gemini y mecanico)»). Issue #55. El motor elegido no cambia solo. Lo que sigue es criterio del asistente:
+    (a) Usa el mismo modelo local que Ollama, con una consulta corta por empresa que sirve para la compra y la venta. Medido en la PC del titular con 45 casos simulados: 13 s por empresa contra 153 s, y menos error en el mínimo y el máximo.
+    (b) Falta medir con Ollama los dos ajustes posteriores a esa comparación (vendía sin haber llegado al máximo y proyectaba demasiadas bajas) y falta medir con precios reales.
+    (c) El modelo da un solo recorrido. El mínimo y el máximo son los de todo el recorrido, contando el precio del corte, así que siempre se ven los dos (153).
+    (d) No lee noticias por ahora: leer el grafo de una empresa tarda más que todo su análisis (I-068).
+    (e) Un punto fuera de la rueda se descarta y se anota; si no queda ninguno, o la respuesta no tiene motivo, orden de horas o escala de precios válidos, el corte se interrumpe (I-040). Si no cita ninguna técnica conocida, se anota y sigue.
+    (f) Los demás autores siguen con el motor mecánico (153 f): no suman consultas a Ollama.
+
+156. **La simulación tiene la misma pantalla y la misma operatoria que Real** (titular, 22/12/2026: «el reporte ADI del real, tiene que ser el mismo que el simulado»; «toda la operatoria que está en real tiene que estar en la simulada»; «no puedo tener una minúscula diferencia… sin romper las diferencias»). Issues #85 y #86. Anula lo que la 142 (a) y la 144 (c) reservaban a Real. Toda función nueva va en los dos modos:
+    (a) Lo único distinto es la fuente: curva simulada cada 5 minutos, sin IOL, plata inicial de Parámetros y reloj con acelerador. Por eso quedan solo en Real el saldo y las órdenes de IOL, sus favoritos y «Propuestas de Broker». Lo que hizo la simulación se cuenta en presente; lo de Real y lo de una estrategia que solo se mira, en condicional (147).
+    (b) Ahora también en Simulación: los botones de cada estrategia con su resultado, su proyección con mínimo y máximo, sus decisiones en cada corte, la tabla «Calibración», «Descargar jornada», «Lo que tenés», y agregar, archivar y volver a seguir empresas. El resumen de arriba tiene las mismas cuatro casillas; lo ganado en ventas pasó a la última. Opera una sola estrategia, la de Parámetros (138).
+    (c) Las empresas de la simulación son una lista aparte: tocarla no cambia la de Real. La cambia el dueño, con el mismo máximo (151). Una con acciones compradas u órdenes pendientes en una simulación en curso no se puede archivar. Es criterio del asistente.
+    (d) Como no hay IOL para comprobarla, se acepta cualquier símbolo bien escrito. Su curva parte del último cierre que Broker tenga guardado de IOL; si no tiene, de un precio inventado entre $ 1.000 y $ 30.000. Queda fijo, así la curva no cambia al archivarla y volver a seguirla. Las curvas de las cinco originales no cambian. Es criterio del asistente.
+    (e) Las demás estrategias recorren la misma curva con el motor mecánico, sin tocar lo que decidió la simulación. Con el reloj acelerado, la simulación se les adelanta una hora como máximo: si la computadora no da abasto, el reloj las espera. Si dejan de calcular 20 segundos, no espera más. Si la rueda usa Ollama o Gemini, tampoco espera.
+    (f) Se guarda el último día de la simulación en curso. Al reiniciar Broker se recorren de nuevo los últimos tres días simulados, y el acumulado cuenta desde ahí. Con Real elegido no se calcula la simulación, y los precios reales tienen prioridad.
+
+157. **Controles de «Hora simulada»** (titular, 22/12/2026: «botones… flecha a izquierda, flecha a derecha»; «reemplazá el de por 30 por 15»; «quiero que inicie y termine el día y haga stop»). Cambia la 131 (a) y reemplaza la 132:
+    (a) La hora inicial se cambia con dos flechas, de media hora en media hora, entre las 10:30 y las 17:30. El campo sigue editable para una hora exacta. Al cargar la página siempre propone la apertura, 10:30.
+    (b) La velocidad más alta es «x15 · 1 s = 15 min»: un día dura unos 30 segundos. Una simulación ya iniciada a x30 conserva su velocidad hasta la próxima «Nueva simulación».
+    (c) «Al terminar el día»: «Seguir con el siguiente», como hasta ahora, o «Detenerse». Se elige al crear la simulación y queda guardado con ella (columna `one_day` de `broker_sim_runs`; las anteriores siguen de largo).
+    (d) Criterio del asistente: «Detenerse» frena a las 18:10 simuladas, con el corte del cierre y la calibración hechos. Queda en pausa como «Día terminado», con esa jornada a la vista. «Reanudar» hace el día siguiente y vuelve a detenerse. La página recuerda la opción de la simulación en curso.
+
+158. **El encabezado del gráfico habla solo de la empresa elegida** (titular, 22/12/2026, al ver en Edenor los $ 648,80 que Connors había ganado entre todas: «inicialmente deberíamos tener el resultado por empresa. Más adelante vemos si colocamos uno que sea resultado general»). Cambia la 144 y los textos de la 147 (d). Rige en Real y en Simulación:
+    (a) Cada botón muestra lo que esa estrategia habría ganado o perdido hoy en esa empresa, descontado lo que venía de días anteriores: lo vendido, ya con comisiones, más lo que quedaría sin vender, al último precio. El total de todas las empresas sigue en la tabla «Calibración».
+    (b) «Habrían ganado hoy» pasa a «Resultado estimado por estrategia». El titular propuso «proyecciones por estrategia» o «estimaciones»; el texto final es criterio del asistente, para no confundirlo con la proyección de precios. «No se dio» pasa a «No ejecutada».
+    (c) El precio, el resultado por estrategia y las proyecciones tienen un signo «?» que los explica. El nombre, el símbolo y el tipo van en una sola línea; los resultados y el acierto de las proyecciones, en un solo recuadro de alto fijo.
+    (d) Al instalar esta versión, la jornada guardada se recorre de nuevo una vez para calcular el resultado de cada empresa. No cambia ninguna decisión.
+    (e) Criterio del asistente: el resultado por empresa no va en «Descargar jornada», porque podría dejar ver una compra hecha a mano (150 g).
+
+159. **Archivar mira solo lo que se ve en pantalla** (titular, 22/12/2026: «Pampa dice sin posición y tampoco me deja archivar»; «hay que revisarlo tanto para real como simulado»). Corrige un error de la 142 (d) y la 156 (c):
+    (a) Causa: Broker revisaba las compras y órdenes pendientes de todas las cuentas que entraron a esa instalación, no solo las de quien archiva. La lista es una para toda la aplicación, así que una compra en la simulación de otra cuenta frenaba sin mostrarse en ningún lado. «Nueva simulación» no lo resolvía, porque reemplaza solo la propia. En Real pasaba lo mismo con las propuestas de otra cuenta, y también con las de una cuenta ya desconectada de IOL, que no se cerraban nunca.
+    (b) Ahora frena solo lo de la cuenta que archiva: en Simulación, lo comprado o pendiente en su simulación en curso; en Real, lo que tenga en IOL.
+    (c) Criterio del asistente: si otra cuenta tiene abierta la empresa archivada, para ella Broker sigue tomando el precio hasta cerrarla y no la vuelve a comprar. En su simulación la ve en la lista mientras tanto.
+    (d) El aviso de que no se puede archivar flota sobre la lista: no agranda la fila. Se cierra al tocarlo, a los 12 segundos o al empezar otra simulación.
+    (e) En Real, una propuesta de Broker abierta ya no frena. Broker la sigue hasta que se cierre o venza y no propone más compras de esa empresa. Una que tengas de verdad en IOL no se puede archivar hasta venderla; hasta ahora se podía y quedaba sin opinión. Las dos cosas son elección del asistente, no respuesta del titular: se le preguntó y se retiró la pregunta. Es fácil de revertir.

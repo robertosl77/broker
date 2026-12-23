@@ -70,6 +70,8 @@ sim_runs = sa.Table(
     sa.Column("first_day", sa.String(10)),
     sa.Column("started_at", sa.BigInteger),
     sa.Column("paused_at", sa.BigInteger),
+    # decisión 157: 1 = se detiene al terminar el día; 0 = sigue con el siguiente
+    sa.Column("one_day", sa.Integer, nullable=False, server_default="0"),
     # decisión 135: de dónde salen los precios. «simulado»: curva inventada; «iol»: precios reales con órdenes simuladas
     sa.Column("source", sa.String(12), nullable=False, server_default="simulado"),
 )
@@ -113,6 +115,16 @@ iol_accounts = sa.Table(
     sa.Column("portfolio", sa.JSON().with_variant(JSONB, "postgresql")),  # tenencias de IOL conciliadas en lotes
     sa.Column("revision", sa.Integer, nullable=False),  # cambia con la conexión: descarta sesiones viejas
 )
+# Opción de seguir en Broker los favoritos de IOL de esa cuenta (decisión 146).
+iol_favorites = sa.Table(
+    "broker_iol_favorites",
+    meta,
+    sa.Column("account_id", sa.ForeignKey(accounts.c.id), primary_key=True),
+    sa.Column("active", sa.Boolean, nullable=False),
+    sa.Column("checked_at", sa.BigInteger, nullable=False),
+    sa.Column("notice", sa.String(255), nullable=False),
+    sa.Column("rejected", sa.JSON().with_variant(JSONB, "postgresql"), nullable=False),  # los que no son acciones ni CEDEARs en pesos
+)
 # Precios de IOL. Son del mercado, no de una cuenta: una sola copia sirve a todas. Importes en centavos.
 market_ticks = sa.Table(
     "broker_market_ticks",
@@ -123,6 +135,41 @@ market_ticks = sa.Table(
     sa.Column("price", sa.Integer, nullable=False),
     sa.Column("volume", sa.BigInteger, nullable=False),  # acumulado del día
     sa.Column("open_price", sa.Integer),
+    sa.Column("high_price", sa.Integer),  # máximo y mínimo del día hasta ese momento, según IOL (decisión 139)
+    sa.Column("low_price", sa.Integer),
+)
+# Empresas que se siguen con precios reales: una lista para toda la aplicación (decisión 142).
+watchlist = sa.Table(
+    "broker_watchlist",
+    meta,
+    sa.Column("symbol", sa.String(16), primary_key=True),
+    sa.Column("name", sa.String(60), nullable=False),
+    sa.Column("kind", sa.String(16), nullable=False),
+    sa.Column("active", sa.Boolean, nullable=False),
+    sa.Column("added_at", sa.BigInteger, nullable=False),
+    sa.Column("position", sa.Integer, nullable=False),
+)
+# Las de la simulación: lista propia, con el precio del que parte su curva inventada (decisión 156).
+sim_companies = sa.Table(
+    "broker_sim_companies",
+    meta,
+    sa.Column("symbol", sa.String(16), primary_key=True),
+    sa.Column("name", sa.String(60), nullable=False),
+    sa.Column("kind", sa.String(16), nullable=False),
+    sa.Column("start", sa.Integer, nullable=False),
+    sa.Column("active", sa.Boolean, nullable=False),
+    sa.Column("added_at", sa.BigInteger, nullable=False),
+    sa.Column("position", sa.Integer, nullable=False),
+)
+# La simulación en curso según cada estrategia, corte a corte, para mirarla (decisión 156)
+sim_strategy_cuts = sa.Table(
+    "broker_sim_strategy_cuts",
+    meta,
+    sa.Column("run_id", sa.ForeignKey(sim_runs.c.id), primary_key=True),
+    sa.Column("strategy_id", sa.String(64), primary_key=True),
+    sa.Column("stamp", sa.String(16), primary_key=True),
+    sa.Column("made_at", sa.BigInteger, nullable=False),
+    sa.Column("data", sa.JSON().with_variant(JSONB, "postgresql"), nullable=False),
 )
 market_daily = sa.Table(
     "broker_market_daily",
@@ -134,6 +181,14 @@ market_daily = sa.Table(
     sa.Column("fetched", sa.String(10), nullable=False),  # día en que se pidió a IOL
 )
 # Comparación de cierre: una jornada real recorrida por cada estrategia (calibración)
+# La jornada de hoy según cada estrategia, para mirarla en el gráfico (decisión 144). Solo guarda el último día.
+strategy_cuts = sa.Table(
+    "broker_strategy_cuts",
+    meta,
+    sa.Column("strategy_id", sa.String(64), primary_key=True),
+    sa.Column("stamp", sa.String(16), primary_key=True),
+    sa.Column("data", sa.JSON().with_variant(JSONB, "postgresql"), nullable=False),
+)
 market_reviews = sa.Table(
     "broker_market_reviews",
     meta,
@@ -199,15 +254,16 @@ def initialize(db):
     # Las tablas antiguas no se borran ni se exponen a otras cuentas.
     meta.create_all(db)
     with transaction(db) as c:
-        # bases creadas antes de las decisiones 122 y 126: se agregan las columnas sin tocar las ruedas guardadas
+        # bases creadas antes de las decisiones 122, 126 y 157: se agregan las columnas sin tocar las ruedas guardadas
         columnas = {col["name"] for col in sa.inspect(c).get_columns("broker_sim_runs")}
-        for columna, inicial in (("speed", 1), ("curve", 0)):
+        for columna, inicial in (("speed", 1), ("curve", 0), ("one_day", 0)):
             if columna not in columnas:
                 c.execute(sa.text(f"ALTER TABLE broker_sim_runs ADD COLUMN {columna} INTEGER NOT NULL DEFAULT {inicial}"))
         # bases creadas antes de las decisiones 127 y 133: stop, meta y jugada de cada compra, y plazo de cada vigencia
         for tabla, columna, tipo in (("broker_sim_orders", "stop_price", "INTEGER"), ("broker_sim_lots", "stop_price", "INTEGER"),
                                      ("broker_sim_orders", "target_price", "INTEGER"), ("broker_sim_lots", "target_price", "INTEGER"),
                                      ("broker_sim_orders", "play", "VARCHAR(8)"), ("broker_sim_lots", "play", "VARCHAR(8)"),
+                                     ("broker_market_ticks", "high_price", "INTEGER"), ("broker_market_ticks", "low_price", "INTEGER"),
                                      ("broker_strategy_terms", "horizon", "VARCHAR(16) NOT NULL DEFAULT 'INTRADIA'")):
             if columna not in {col["name"] for col in sa.inspect(c).get_columns(tabla)}:
                 c.execute(sa.text(f"ALTER TABLE {tabla} ADD COLUMN {columna} {tipo}"))
@@ -221,6 +277,11 @@ def initialize(db):
             .values(id=1, status="pending", detail="Sin consultas registradas.", at=0)
             .on_conflict_do_nothing(index_elements=[news_platform.c.id])
         )
+        from .scenario import ASSETS
+        c.execute(insert(watchlist).on_conflict_do_nothing(index_elements=[watchlist.c.symbol]), [  # una archivada sigue archivada
+            {"symbol": s, "name": n, "kind": k, "active": True, "added_at": 0, "position": i} for i, (s, n, k, _) in enumerate(ASSETS)])
+        c.execute(insert(sim_companies).on_conflict_do_nothing(index_elements=[sim_companies.c.symbol]), [
+            {"symbol": s, "name": n, "kind": k, "start": p, "active": True, "added_at": 0, "position": i} for i, (s, n, k, p) in enumerate(ASSETS)])
 
 
 def migrate_legacy(c, account_id, subject):
@@ -452,6 +513,19 @@ sim_fills = sa.Table(
     sa.Column("qty", sa.Integer, nullable=False),
     sa.Column("price", sa.Integer, nullable=False),
     sa.Column("fee", sa.Integer, nullable=False),
+)
+# decisión 150: qué operación de IOL hecha a mano cumplió una propuesta de Broker, y cuántas de esas unidades ya vendió el titular
+iol_links = sa.Table(
+    "broker_iol_links",
+    meta,
+    sa.Column("id", sa.Integer, primary_key=True),
+    sa.Column("run_id", sa.ForeignKey(sim_runs.c.id), nullable=False, index=True),
+    sa.Column("order_id", sa.Integer, nullable=False),
+    sa.Column("iol_id", sa.String(40), nullable=False),
+    sa.Column("qty", sa.Integer, nullable=False),
+    sa.Column("sold", sa.Integer, nullable=False),
+    sa.Column("price", sa.Integer, nullable=False),
+    sa.Column("stamp", sa.String(16), nullable=False),
 )
 # I-029 / decisión 106: una orden que reemplaza a otra (cancelación + nueva orden por el remanente), mismo objetivo
 sim_replacements = sa.Table(

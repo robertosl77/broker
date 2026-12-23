@@ -12,9 +12,9 @@ from ..nivel1.ejecutor import ejecutar_estrategia
 from ..nivel1.registro import registrada
 from ..strategies import label
 from . import contrato
-from .interprete import INTERPRETES, NOMBRE_PRUEBA
+from .interprete import INTERPRETES
 
-INTERPRETE_ACTIVO = NOMBRE_PRUEBA  # valor por defecto; el vigente sale del parámetro `nivel2.interprete`
+INTERPRETE_ACTIVO = "mecanico"  # valor por defecto; el vigente sale del parámetro `nivel2.interprete`
 
 
 def _base(solicitud, nombre, version, estrategia):

@@ -1,7 +1,8 @@
-"""Quien propone la decisión del nivel 3. Dos proponentes con la misma entrada y la misma salida:
+"""Quien propone la decisión del nivel 3. Todos con la misma entrada y la misma salida:
 
-- `prueba`: determinístico, reemplaza a Ollama mientras no esté conectado (decisión 59).
+- `mecanico`: Python con las reglas de la estrategia, sin IA (proponente_python.py).
 - `ollama`: el modelo local interpreta la proyección del nivel 2, la cartera y la estrategia (decisión 85, #55).
+- `ollama_express`: lo mismo con consulta y respuesta cortas (decisión 155). `gemini`: la misma consulta en la nube.
 
 Ninguno inventa proyecciones ni objetivos: solo actúan con lo que entregó el nivel 2. Ninguno calcula dinero
 ni autoriza: Python controla, ajusta o veta después (controles.py).
@@ -17,7 +18,6 @@ salida:  {evaluable, motivo, accion, modalidad, precio, cantidad, lote, [fundame
 Revisión de una orden pendiente (I-029, decisión 106): con `entrada["revision"]` (la orden pendiente de esa
 intención) la acción es MANTENER, MODIFICAR (nuevo precio o modalidad, por el remanente) o CANCELAR."""
 
-NOMBRE_PRUEBA, VERSION_PRUEBA = "prueba", "2"
 NOMBRE_OLLAMA, VERSION_OLLAMA = "ollama", "1"
 
 
@@ -46,37 +46,6 @@ def _esperar(motivo):
             "lote": None, "motivo": motivo}
 
 
-def prueba(entrada):
-    if entrada.get("revision"):
-        return revisar_prueba(entrada)
-    escenario = principal(entrada["proyeccion"])
-    precio = entrada["ultimo"]
-    if escenario is None or escenario["objetivo_precio"] is None or precio is None:
-        return {"evaluable": False, "motivo": "El nivel 2 no entregó un objetivo de precio; no hay con qué evaluar la entrada o la salida."}
-    objetivo = escenario["objetivo_precio"]
-    if entrada["intencion"] == "COMPRA":
-        salida = entrada.get("salida_prevista")
-        if salida is None or salida <= max(objetivo, precio):
-            return _esperar(f"El nivel 2 no prevé una suba después del mínimo de {pesos(objetivo)}: no hay con qué ganar.")
-        if precio <= objetivo:
-            return {"evaluable": True, "accion": "COMPRAR", "modalidad": "INMEDIATA", "precio": precio, "cantidad": 1,
-                    "lote": None, "motivo": f"El precio {pesos(precio)} ya está en el mínimo previsto ({pesos(objetivo)}) "
-                                            f"y el nivel 2 prevé llegar a {pesos(salida)}."}
-        return {"evaluable": True, "accion": "COMPRAR", "modalidad": "PROGRAMADA", "precio": objetivo, "cantidad": 1,
-                "lote": None, "motivo": f"Compra programada en el mínimo previsto {pesos(objetivo)} (hoy {pesos(precio)}); "
-                                        f"después el nivel 2 prevé llegar a {pesos(salida)}."}
-    lote = entrada["lotes"][0] if entrada["lotes"] else None
-    if not lote:
-        return _esperar("No hay lote para vender.")
-    if precio >= objetivo:
-        return {"evaluable": True, "accion": "VENDER", "modalidad": "INMEDIATA", "precio": precio,
-                "cantidad": lote["cantidad"], "lote": lote["id"],
-                "motivo": f"El precio {pesos(precio)} ya alcanzó el máximo previsto ({pesos(objetivo)})."}
-    return {"evaluable": True, "accion": "VENDER", "modalidad": "PROGRAMADA", "precio": objetivo,
-            "cantidad": lote["cantidad"], "lote": lote["id"],
-            "motivo": f"Venta programada en el máximo previsto {pesos(objetivo)} (hoy {pesos(precio)})."}
-
-
 def entrada_revision(entrada):
     """La entrada de una propuesta nueva equivalente a la orden en revisión: una venta solo mira el lote de esa
     orden; una compra, lo mismo que una compra nueva (sin la orden pendiente, que es la que se revisa)."""
@@ -85,23 +54,6 @@ def entrada_revision(entrada):
     cartera["ordenes_pendientes"] = [o for o in cartera.get("ordenes_pendientes") or [] if o.get("id") != orden["id"]]
     lotes = [orden["lote"]] if orden["lado"] == "VENTA" and orden.get("lote") else entrada.get("lotes") or []
     return {**entrada, "revision": None, "cartera": cartera, "lotes": lotes}
-
-
-def revisar_prueba(entrada):
-    """Proponente de prueba en revisión: lo que propondría hoy, comparado con la orden que espera."""
-    orden = entrada["revision"]
-    nueva = prueba(entrada_revision(entrada))
-    if not nueva.get("evaluable"):
-        return nueva
-    if nueva["accion"] == "ESPERAR":
-        return {**_revision("CANCELAR"), "motivo": "Ya no conviene: " + nueva["motivo"]}
-    if nueva["modalidad"] == orden["tipo"] == "INMEDIATA" or (
-            nueva["modalidad"] == orden["tipo"] == "PROGRAMADA" and nueva["precio"] == orden["limite"]):
-        return {**_revision("MANTENER"), "motivo": "Se mantiene la orden: el nivel 2 sigue previendo ese precio."}
-    return {**nueva, "accion": "MODIFICAR", "cantidad": min(nueva["cantidad"], orden["cantidad"]),
-            "lote": (orden.get("lote") or {}).get("id"),
-            "motivo": f"Se cambia la orden{' de ' + pesos(orden['limite']) if orden['limite'] else ''} a {pesos(nueva['precio'])}"
-                      f"{' (inmediata)' if nueva['modalidad'] == 'INMEDIATA' else ''}: " + nueva["motivo"]}
 
 
 def _revision(accion):
@@ -209,11 +161,15 @@ def _consulta_revision(entrada):
     return consulta
 
 
-def _sistema(estrategia):
+def _reglas(estrategia):
     n3 = (estrategia or {}).get("nivel_3") or {}
     reglas = [r.get("descripcion") for r in (n3.get("reglas") or []) + (n3.get("gestion_posiciones") or []) if r.get("descripcion")]
     reglas += [i for i in n3.get("instrucciones_ollama") or [] if i]
-    return SISTEMA + ("\nReglas de la estrategia vigente:\n" + "\n".join("- " + r for r in reglas) if reglas else "")
+    return "\nReglas de la estrategia vigente:\n" + "\n".join("- " + r for r in reglas) if reglas else ""
+
+
+def _sistema(estrategia):
+    return SISTEMA + _reglas(estrategia)
 
 
 def validar(salida, entrada):
@@ -300,7 +256,7 @@ def gemini(entrada):
 
 
 NOMBRE_GEMINI, VERSION_GEMINI = "gemini", "1"
-PROPONENTES = {NOMBRE_PRUEBA: (prueba, VERSION_PRUEBA), NOMBRE_OLLAMA: (ollama, VERSION_OLLAMA),
+PROPONENTES = {NOMBRE_OLLAMA: (ollama, VERSION_OLLAMA),
                NOMBRE_GEMINI: (gemini, VERSION_GEMINI)}
 
 
@@ -311,4 +267,13 @@ def python(entrada):
 
 
 PROPONENTES["mecanico"] = (python, "1")
-MOTORES_IA = ("ollama", "gemini")  # los que tardan: se precalculan fuera de la transacción
+
+
+def express(entrada):
+    """Decisión 155: Ollama con la consulta y la respuesta cortas (express.py)."""
+    from . import express as corto
+    return corto.proponer(entrada)
+
+
+PROPONENTES["ollama_express"] = (express, "1")
+MOTORES_IA = ("ollama", "ollama_express", "gemini")  # los que tardan: se precalculan fuera de la transacción

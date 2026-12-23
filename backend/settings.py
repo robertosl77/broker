@@ -45,20 +45,22 @@ DEFINITIONS = [
     ("noticias.elementos_por_empresa", "Noticias por empresa en cada análisis", "elementos del grafo", "range:5:60", 25,
      "ESTIMADO (decisión 100). Cuántos elementos del grafo de noticias (hechos, sectores y entidades relacionadas) recibe la IA por empresa y corte: primero lo más cercano a la empresa. No borra conocimiento: el resto se informa como omitido. Más elementos, consultas más largas."),
     # Ollama (decisión 75, #55): dirección y modelo configurables para pasar de la PC a la VM sin tocar código
-    ("nivel2.interprete", "Intérprete del nivel 2", "prueba / mecánico / ollama / gemini", "choice:prueba|mecanico|ollama|gemini", "prueba",
-     "Motor que proyecta el precio. «gemini»: la conexión de IA de abajo (la misma de las noticias); «ollama»: modelo local; «mecánico»: Python con las reglas de la estrategia, sin IA y al instante (decisión 120); «prueba»: sin IA (no estima objetivos). Si el motor falla, el corte se interrumpe (I-040)."),
-    ("nivel3.proponente", "Quién propone en el nivel 3", "prueba / mecánico / ollama / gemini", "choice:prueba|mecanico|ollama|gemini", "prueba",
+    ("nivel2.interprete", "Intérprete del nivel 2", "mecánico / Ollama / Ollama express / Gemini", "choice:mecanico|ollama|ollama_express|gemini", "mecanico",
+     "Motor que proyecta el precio. «Gemini»: la conexión de IA de abajo (la misma de las noticias); «Ollama»: modelo local, con noticias y respuesta larga; «Ollama express»: el mismo modelo con una consulta corta por empresa, mucho más rápido y sin noticias; «mecánico»: Python con las reglas de la estrategia, sin IA y al instante (decisión 120). Si el motor falla, el corte se interrumpe (I-040)."),
+    ("nivel3.proponente", "Quién propone en el nivel 3", "mecánico / Ollama / Ollama express / Gemini", "choice:mecanico|ollama|ollama_express|gemini", "mecanico",
      "Motor que propone comprar, vender o esperar. Mismas opciones que el nivel 2; Python siempre controla y puede vetar. Si el motor falla, el corte se interrumpe (I-040)."),
     ("ollama.url", "Dirección de Ollama", "URL", "url", "http://127.0.0.1:11434",
      "En la misma PC que Broker es http://127.0.0.1:11434. En la VM o en otro equipo, su dirección."),
     ("ollama.modelo", "Modelo de Ollama", "nombre", "model", None,
-     "Nombre exacto como figura en «ollama list», por ejemplo el que se elija según la PC. Sin definir, el intérprete ollama no opera."),
+     "Nombre exacto como figura en «ollama list», por ejemplo el que se elija según la PC. Sin definir, Ollama y Ollama express no operan."),
     ("ollama.tiempo_maximo_s", "Tiempo máximo por consulta a Ollama", "segundos", "int", 120,
      "ESTIMADO. Pasado ese tiempo la consulta se da por fallida (incidencia crítica). Ajustar al medir en la PC."),
     ("ollama.contexto", "Contexto de Ollama", "tokens", "int", 8192,
      "ESTIMADO. Cuánto texto entra en cada consulta (técnicas, curva y reglas). Más contexto usa más memoria de video."),
+    ("iol.empresas_maximo", "Máximo de empresas en seguimiento", "empresas", "range:1:50", 20,
+     "Broker consulta a IOL una vez por minuto por cada empresa. Con muchas, IOL puede pedir esperar y faltar precios. Si lo bajás, no se archiva ninguna: no se agregan más hasta que haya lugar."),
     # decisión 116: lo que cada usuario ocultó del gráfico de la empresa; de entrada se ve todo. No va en la pantalla.
-    ("grafico.ocultos", "Elementos ocultos del gráfico", "lista", "strlist:tendencia|niveles|patrones|medias|operaciones|ejecuciones|volumen", [],
+    ("grafico.ocultos", "Elementos ocultos del gráfico", "lista", "strlist:tendencia|niveles|patrones|medias|operaciones|ejecuciones|volumen|proyeccion", [],
      "Lo que el usuario apagó en la leyenda del gráfico; se recuerda entre sesiones."),
     # Técnicas del nivel 1 (decisión 113): valores iniciales de la estrategia de Murphy; el dueño los ajusta
     ("tecnica.medias_moviles.periodos", "Períodos", "días", "intlist:1:250", [20, 50],
@@ -184,7 +186,12 @@ def values(c, account_id=None):
     if account_id:
         saved.update({r.key: r.value for r in c.execute(sa.select(account_settings.c.key, account_settings.c.value).where(
             account_settings.c.account_id == account_id, account_settings.c.key.in_(USUARIO)))})
-    return {key: saved[key] if key in saved else default for key, _, _, _, default, _ in DEFINITIONS}
+    # una opción guardada que ya no existe (el motor «prueba», decisión 139) vuelve al valor de Broker
+    return {key: saved[key] if key in saved and not _retirada(kind, saved[key]) else default for key, _, _, kind, default, _ in DEFINITIONS}
+
+
+def _retirada(kind, value):
+    return kind.startswith("choice:") and value not in kind[7:].split("|")
 
 
 def get(c, key, account_id=None):

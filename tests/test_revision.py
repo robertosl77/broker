@@ -42,7 +42,7 @@ def enviar(c, config, side="COMPRA", kind="PROGRAMADA", limite=995, qty=2, lot_i
 
 
 def procesar(c, i, config):
-    sim.procesar(c, "acc1", RUN, hora(i), {"EDN": (PRECIOS, VOLUMENES)}, config)
+    sim.procesar(c, "acc1", RUN, hora(i), {"EDN": {"prices": PRECIOS, "volume": VOLUMENES}}, config)
 
 
 def revisar(c, config, intencion="COMPRA"):
