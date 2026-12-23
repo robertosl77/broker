@@ -40,6 +40,7 @@ from .simulation import (
     al_reanudar,
     curva_nueva,
     dia_terminado,
+    espera_de_ia,
     fijar_reloj,
     in_window,
     reloj,
@@ -315,6 +316,7 @@ def create_app(db=None, verifier=verify):
             now = datetime.now(ZONE)
             run = active_run(c, account_id)
             simulated = reloj(c, run, now) if run else None
+            limite = espera_de_ia(c, run) if run else None
             day_done = bool(run) and dia_terminado(c, run)
             schedule = agenda(c, run, simulated)
             mode = news.selected_mode(c, account_id)
@@ -361,7 +363,8 @@ def create_app(db=None, verifier=verify):
             inWindow=in_window(simulated) if simulated else False,
             simulation={"runId": run["id"], "virtualEpoch": simulated.timestamp(), "speed": run.get("speed") or 1,
                         "curve": run.get("curve") or 0, "stopped": bool(run.get("paused_at")),
-                        "oneDay": bool(run.get("one_day")), "dayDone": day_done}
+                        "oneDay": bool(run.get("one_day")), "dayDone": day_done,
+                        "waitAt": limite.timestamp() if limite else None}
             if run
             else None,
             agenda=schedule,

@@ -115,6 +115,9 @@ def primer_dia(run):
 def reloj(c, run, real_now):
     """`virtual_now`, sin saltearse días: si el motor estuvo apagado o no dio abasto, sigue desde el último corte que hizo. Acelerado,
     tampoco se adelanta más de una hora a las estrategias que se están comparando (decisión 156)."""
+    ia = espera_de_ia(c, run)
+    if ia:
+        return min(virtual_now(run, real_now), ia)
     now = _sin_saltear_dias(c, run, real_now)
     espera = _espera_de_expertos(c, run, real_now)
     return min(now, espera) if espera else now
@@ -141,6 +144,21 @@ def _espera_de_expertos(c, run, real_now):
     return max(atrasada + VENTAJA, ultimo)
 
 
+def espera_de_ia(c, run):
+    """Con el reloj acelerado y un motor de IA, hasta qué hora simulada puede avanzar: el próximo corte sin hacer (decisión 162). Así
+    ninguno se saltea aunque la consulta tarde más que el corte. None si no hay que esperar: en tiempo real, en pausa o sin IA."""
+    if run.get("paused_at") or (run.get("speed") or 1) <= 1 or analiza_todo(c, run):
+        return None
+    hecho = c.scalar(sa.select(sa.func.max(sim_cuts.c.stamp)).where(sim_cuts.c.run_id == run["id"]))
+    if not hecho:  # el primer corte lo arma el motor (decisión 79)
+        inicio = datetime.fromtimestamp(run["virtual_anchor"], ZONE)
+        return max(inicio, datetime.combine(inicio.date(), time(OPEN // 60, OPEN % 60), ZONE))
+    ultimo = datetime.strptime(hecho, "%Y-%m-%d %H:%M").replace(tzinfo=ZONE)
+    if minute(ultimo) >= CLOSE:
+        return datetime.combine(_dia_siguiente(ultimo.date()), time(OPEN // 60, OPEN % 60), ZONE)
+    return ultimo.replace(minute=ultimo.minute // 10 * 10) + timedelta(minutes=10)
+
+
 def _sin_saltear_dias(c, run, real_now):
     now = virtual_now(run, real_now)
     previo = c.scalar(sa.select(sa.func.max(sim_cuts.c.stamp)).where(sim_cuts.c.run_id == run["id"]))
@@ -156,7 +174,7 @@ def _sin_saltear_dias(c, run, real_now):
 
 def analiza_todo(c, run):
     """Decisión 122: con el reloj acelerado no se omiten cortes: se analizan todos, en orden. Con un motor de IA no (tardaría
-    minutos dentro de la transacción): ahí rige la omisión de siempre."""
+    minutos dentro de la transacción): ahí el reloj espera cada corte (`espera_de_ia`, decisión 162)."""
     if (run.get("speed") or 1) <= 1:
         return False
     config = settings.values(c, run["account_id"])

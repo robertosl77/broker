@@ -846,3 +846,8 @@ La [auditoría](fichas/revision_grafo_noticias_v1.md) delega a desarrollo ventan
     (b) `scripts/comparar_motores.py` compara en los mismos casos los motores que usa Broker: mecánico, Ollama express y Ollama. Suma un candidato a Ollama completo, que razona antes de contestar una sola vez. El candidato no se puede elegir en Broker: se decide después de medirlo.
     (c) Usa las ruedas reales que guardó Broker, sin escribir en su base, y con la estrategia activa. Mide el error del mínimo, del máximo y de la hora siguiente, la dirección, si vende antes de tiempo y qué dejaba seguir la proyección. Todo se compara además con suponer que el precio no se mueve.
     (d) Criterio del asistente: va sin noticias, para que todos partan de lo mismo, así que no mide lo que aportan. Una sola rueda es poca evidencia, porque las empresas se mueven juntas: ningún motor se da por bueno hasta repetirla con más días.
+
+162. **Con IA, el reloj acelerado de la simulación espera cada corte** (elección del asistente, 22/12/2026, no respuesta del titular: se le preguntó y se retiró la pregunta). Cambia la 122 y la 157 solo para los motores de IA. Es fácil de revertir. Issue #55:
+    (a) Motivo: en la primera auditoría de Ollama express, un día completo quedó con 2 cortes analizados por la IA (13:20 y 16:40). La consulta tardaba más que el corte y los demás se omitían, así que el motor no se podía medir.
+    (b) El reloj no pasa del próximo corte sin hacer hasta que se guarda. Vale para Ollama, Ollama express y Gemini, en el nivel 2 o en el 3. Un corte que falla también se guarda, así que no traba el reloj.
+    (c) No cambia el motor mecánico, el tiempo real de la simulación ni el modo Real. No toca ningún motor ni las proyecciones.
