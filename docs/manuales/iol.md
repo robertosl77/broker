@@ -1,6 +1,6 @@
 # IOL: precios reales, sincronización y repaso de cierre
 
-Decisiones [135, 136, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151 y 152](../decisiones.md). Broker analiza cada corte con los precios reales de IOL. **Nunca envía una orden**: lo que decide se muestra como propuesta.
+Decisiones [135, 136, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152 y 158](../decisiones.md). Broker analiza cada corte con los precios reales de IOL. **Nunca envía una orden**: lo que decide se muestra como propuesta.
 
 ## Requisitos
 
@@ -21,7 +21,7 @@ Decisiones [135, 136, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151 y 152](..
 - **Órdenes**: tus compras y ventas en IOL del último año (las 50 más nuevas).
 - **Propuestas de Broker**: lo que habría comprado o vendido. Se calcula con tu saldo de IOL, menos lo que ya tiene propuesto y sin cerrar. No se envía a IOL ni cambia tu saldo. «Espera el precio» es una compra o venta que se haría si la acción llega a ese valor.
 - **Gráfico y decisiones**: la curva va minuto a minuto y suma puntos en cada corte (10 minutos). IOL dibuja cada operación, por eso su curva tiene más picos; el mínimo y el máximo del día sí se incluyen. La línea punteada es lo que prevé el nivel 2 con las reglas del autor que estás mirando, con el **mínimo** y el **máximo** previstos escritos. La hora es estimada; a la derecha del último precio, las horas tienen su propia escala. Si el autor no calcula alguno de los dos, no se inventa y el detalle del corte dice por qué; Connors no calcula ninguno. Si cambiás de estrategia, los cortes anteriores conservan la que tenían. Tocá un corte para ver por qué decidió.
-- **Según cada estrategia**: los botones de arriba del gráfico muestran la misma jornada como la habría hecho cada una, con su resultado del día en pesos. El punto verde marca la que opera; elegir otro botón no la cambia. El azul titilante, que todavía se está calculando. Cambian la línea de proyección, sus dos precios y su acierto. Dos autores pueden coincidir en un precio si miran el mismo nivel. Se actualizan segundos después de cada corte. Al abrir Broker o cambiar empresas o parámetros se recalculan, y puede llevar unos minutos.
+- **Según cada estrategia**: los botones de arriba del gráfico muestran la misma jornada como la habría hecho cada una, con su resultado del día en pesos **en la empresa elegida** (decisión 158; el total de todas está en «Calibración»). El punto verde marca la que opera; elegir otro botón no la cambia. El azul titilante, que todavía se está calculando. Cambian la línea de proyección, sus dos precios y su acierto. Dos autores pueden coincidir en un precio si miran el mismo nivel. Se actualizan segundos después de cada corte. Al abrir Broker o cambiar empresas o parámetros se recalculan, y puede llevar unos minutos.
 - **Calibración**: «En vivo» es lo que hizo Broker con tu motor. Después de las 18:05 se suman las demás estrategias, recorridas con los mismos precios y el motor mecánico.
   - *Error de precio*: entre paréntesis, lo que se habría equivocado quien dijera «no cambia». Broker sirve si es menor.
   - *Momento*: 100 es haber comprado en el mínimo del día o vendido en el máximo.

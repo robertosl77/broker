@@ -554,12 +554,31 @@ def test_la_jornada_segun_cada_estrategia_coincide_con_el_repaso(base, iol):
         assert [(d["stamp"], d["symbol"], d["motivo"]) for d in visto["decisions"]] == [(d["stamp"], d["symbol"], d["motivo"]) for d in entera["dayDecisions"]]
         assert visto["projections"] == entera["dayProjections"] and {p["autor"] for p in visto["projections"]} == {ident}
         assert (visto["result"], visto["buys"], visto["sells"]) == tuple(repaso.medir(entera, DIA)[k] for k in ("del_dia", "compras", "ventas"))
+        # decisión 158: el resultado de cada empresa; sumados dan el total
+        assert visto["companies"] == repaso.por_empresa(entera, DIA) and set(visto["companies"]) == {a["symbol"] for a in entera["assets"]}
+        assert [sum(x[k] for x in visto["companies"].values()) for k in ("result", "buys", "sells")] == [visto[k] for k in ("result", "buys", "sells")]
     assert not comparadas.Comparadas(base).paso()  # al reabrir Broker no se recorre de nuevo lo que ya está
-    with base.begin() as c:  # guardado por una versión anterior, sin la proyección de cada autor: se rehace
-        for f in c.execute(sa.select(strategy_cuts)).all():
-            c.execute(strategy_cuts.update().where(strategy_cuts.c.strategy_id == f.strategy_id, strategy_cuts.c.stamp == f.stamp).values(
-                data={k: v for k, v in f.data.items() if k != "projections"}))
-    assert comparadas.Comparadas(base).paso()
+    with base.connect() as c:
+        filas = c.execute(sa.select(strategy_cuts)).all()
+    for falta in ("projections", "companies"):  # guardado por una versión anterior, sin ese dato: se rehace
+        with base.begin() as c:
+            for f in filas:
+                c.execute(strategy_cuts.update().where(strategy_cuts.c.strategy_id == f.strategy_id, strategy_cuts.c.stamp == f.stamp).values(
+                    data={k: v for k, v in f.data.items() if k != falta}))
+        assert comparadas.Comparadas(base).paso()
+
+
+def test_el_resultado_de_cada_empresa_es_solo_el_del_dia():
+    def vista(edn, ggal, ordenes=()):
+        return {"realized": edn[0] + ggal[0], "openResult": edn[1] + ggal[1], "orders": list(ordenes), "assets": [
+            {"symbol": s, "realized": r, "openResult": o, "prices": []} for s, (r, o) in (("EDN", edn), ("GGAL", ggal))]}
+    def orden(symbol, side, day, fills=1):
+        return {"symbol": symbol, "side": side, "day": day, "fills": [{"price": 1, "qty": 1}] * fills}
+    ayer = repaso.al_cierre(vista((300, -100), (0, 0)))
+    hoy = vista((300, 50), (700, 0), [orden("GGAL", "Compra", "2026-12-22"), orden("GGAL", "Venta", "2026-12-22"),
+                                      orden("EDN", "Compra", "2026-12-21"), orden("EDN", "Compra", "2026-12-22", fills=0)])
+    assert repaso.por_empresa(hoy, "2026-12-22", ayer) == {
+        "EDN": {"result": 150, "buys": 0, "sells": 0}, "GGAL": {"result": 700, "buys": 1, "sells": 1}}
 
 
 # --- empresas en seguimiento (decisión 142) ----------------------------------------------------------

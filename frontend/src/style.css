@@ -686,13 +686,45 @@ body {
 #bkr .company-row.editable .company > .end { align-self:flex-start; }
 #bkr .company-act { position:absolute; right:12px; bottom:11px; min-height:0; padding:2px 0; border:0; background:none; color:var(--blue); font-size:12px; opacity:0; }
 #bkr .company-act.on, #bkr .company-row:hover .company-act, #bkr .company-row:focus-within .company-act, #bkr .company.on + .company-act { opacity:1; }
-#bkr .chart-bar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px 12px; margin-top:8px; padding:4px; border:1px solid var(--edge); border-radius:8px; background:var(--wash); }
-#bkr .chart-bar button.on { background:var(--paper); box-shadow:0 0 0 1px var(--edge); }
-#bkr .chart-bar small { font-size:12px; font-weight:400; font-variant-numeric:tabular-nums; }
-#bkr .chart-bar i { display:inline-block; width:7px; height:7px; margin-right:4px; border-radius:50%; }
-#bkr .chart-bar i.uses { background:var(--teal); }
-#bkr .chart-bar i.late { background:var(--blue); animation:pulse 1.4s ease-in-out infinite; }
-@media (prefers-reduced-motion: reduce) { #bkr .chart-bar i.late { animation:none; } }
+/* decisión 158: encabezado de la empresa. Alto y anchos reservados: cambiar de empresa, autor o corte no mueve nada */
+#bkr .asset-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
+#bkr .asset-head h2 small { margin-left:4px; font-size:13px; letter-spacing:0; }
+#bkr .asset-price { display:flex; align-items:center; gap:7px; font-size:21px; line-height:1.3; font-variant-numeric:tabular-nums; }
+#bkr .asset-price > b { font-weight:670; letter-spacing:-.6px; }
+#bkr .asset-head .tabs { padding:3px; border:1px solid var(--edge); border-radius:9px; background:var(--bg); flex-wrap:nowrap; }
+#bkr .asset-head .tabs button.on { background:var(--paper); box-shadow:0 0 0 1px var(--edge); }
+#bkr .asset-card { margin-top:10px; border:1px solid var(--edge); border-radius:10px; background:var(--wash); }
+#bkr .asset-line { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; min-height:44px; padding:5px 12px; box-sizing:border-box; }
+#bkr .asset-line + .asset-line { border-top:1px solid var(--edge); }
+#bkr .asset-line.facts { min-height:36px; gap:4px 18px; font-size:12px; color:var(--mut); }
+#bkr .asset-label { display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:600; }
+#bkr .asset-card .tabs { flex:1 1 560px; display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); }
+#bkr .asset-card .tabs button { text-align:center; }
+#bkr .asset-card .tabs button.on { background:var(--paper); box-shadow:0 0 0 1px var(--edge); }
+#bkr .asset-card .tabs small { margin-left:2px; font-size:12px; font-weight:600; font-variant-numeric:tabular-nums; }
+#bkr .asset-card .tabs small.pos { color:var(--teal); } #bkr .asset-card .tabs small.neg { color:var(--red); }
+#bkr .asset-card .tabs i { display:inline-block; width:7px; height:7px; margin-right:4px; border-radius:50%; }
+#bkr .asset-card .tabs i.uses { background:var(--teal); }
+#bkr .asset-card .tabs i.late { background:var(--blue); animation:pulse 1.4s ease-in-out infinite; }
+#bkr .fact { display:inline-flex; flex-wrap:wrap; align-items:center; gap:2px 5px; font-variant-numeric:tabular-nums; }
+#bkr .fact b { color:var(--ink); font-weight:650; } #bkr .fact b.pos { color:var(--teal); } #bkr .fact b.neg { color:var(--red); }
+#bkr .fact > i { width:3px; height:3px; margin:0 3px; border-radius:50%; background:var(--mut); }
+#bkr .help { position:relative; display:inline-flex; }
+#bkr .help > button { display:grid; place-items:center; width:17px; height:17px; padding:0; border:1px solid var(--mut); border-radius:50%; background:none; color:var(--mut); font-size:11px; font-weight:650; line-height:1; letter-spacing:0; cursor:help; }
+#bkr .help > button:hover, #bkr .help > button:focus-visible { border-color:var(--blue); color:var(--blue); }
+#bkr .help-text { position:absolute; z-index:30; top:calc(100% + 7px); left:-14px; display:none; width:330px; max-width:78vw; padding:11px 13px; background:var(--paper); border:1px solid var(--edge); border-radius:10px; box-shadow:0 8px 24px rgba(0,0,0,.14); color:var(--ink); font-size:12.5px; font-weight:400; line-height:1.45; letter-spacing:0; text-align:left; pointer-events:none; }
+#bkr .help-text b { color:var(--ink); font-weight:650; }
+#bkr .help-text > span { display:block; margin-top:6px; }
+#bkr .help:hover > .help-text, #bkr .help:focus-within > .help-text { display:block; }
+#bkr .help:hover > .help-text { z-index:31; }
+@media(max-width:650px) {  /* en el teléfono el recuadro ocupa el ancho de su bloque, sin salirse */
+  #bkr .asset-head, #bkr .asset-line { position:relative; }
+  #bkr .help { position:static; }
+  #bkr .help-text { left:0; width:100%; max-width:none; box-sizing:border-box; }
+  #bkr .asset-card .tabs { flex-basis:100%; grid-auto-flow:row; grid-template-columns:1fr 1fr; }
+  #bkr .asset-line.facts { min-height:58px; }
+}
+@media (prefers-reduced-motion: reduce) { #bkr .asset-card .tabs i.late { animation:none; } }
 #bkr .company-favorites { display:flex; align-items:baseline; gap:6px; margin-top:8px; font-size:12px; color:var(--mut); }
 #bkr .company-favorites input { width:auto; min-height:0; margin:0; }
 #bkr .iol-on { align-items:center; overflow-wrap:anywhere; }
@@ -1092,7 +1124,6 @@ body {
 #bkr .ma-line.ma1 line, #bkr polyline.ma-line.ma1 { stroke:#62588d; }
 #bkr .ma-line text { fill:var(--gold); font-size:10px; font-weight:700; }
 #bkr .ma-line.ma1 text { fill:#62588d; }
-#bkr .company-result { display:flex; gap:8px; flex-wrap:wrap; margin-top:4px; }
 #bkr .chip { display:inline-flex; gap:6px; align-items:center; padding:3px 10px; border-radius:999px; background:var(--bg); border:1px solid var(--edge); font-size:12px; color:var(--mut); }
 #bkr .chip b { color:var(--ink); }
 #bkr .chip b.neg { color:var(--red); } #bkr .chip b.pos { color:var(--teal); }
@@ -1108,7 +1139,6 @@ body {
 #bkr .fundamentos { margin:0; padding-left:16px; }
 #bkr .event.in-cut { background:var(--wash); }
 /* Estabilidad: nada de lo que aparece o desaparece solo debe empujar la pantalla */
-#bkr .company-result { min-height:24px; }
 #bkr .cut-note.loading > :not(.cut-note-head) { opacity:.45; transition:opacity .15s; }
 #bkr .pending-cut { position:fixed; top:22px; left:50%; transform:translateX(-50%); z-index:30; box-shadow:0 2px 10px rgba(0,0,0,.12); }
 #bkr { overflow-anchor:auto; }
@@ -1158,5 +1188,4 @@ body {
 #bkr .kept-title { margin:14px 0 4px; }
 #bkr .past-orders { margin-top:10px; border-top:1px solid var(--edge); padding-top:8px; }
 #bkr .past-orders > summary { cursor:pointer; font-size:13px; color:var(--mut); }
-#bkr .expert-title { align-self:center; padding:0 6px 0 8px; white-space:nowrap; }
 #bkr .alone-title { margin:14px 0 10px; }

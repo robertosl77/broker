@@ -116,16 +116,17 @@ class Expertos:
         medida = {"estrategia": ident, **repaso.medir(vista, stamp[:10], self.cierres.get(ident))}
         with self.db.begin() as c:
             if c.scalar(sa.select(sim_active.c.run_id).where(sim_active.c.run_id == run["id"])):  # pudo empezar otra mientras tanto
-                comparadas.guardar(c, ident, stamp, vista, medida, run["id"], ruedas=self.dias)
+                comparadas.guardar(c, ident, stamp, vista, medida, run["id"], ruedas=self.dias,
+                                   companies=repaso.por_empresa(vista, stamp[:10], self.cierres.get(ident)))
         if stamp[11:] == simulation.HORA_CIERRE:
-            self.cierres[ident] = {k: vista[k] for k in ("realized", "openResult")}
+            self.cierres[ident] = repaso.al_cierre(vista)
         return True
 
     @staticmethod
     def _completas(c, run, objetivo):
-        hechas = dict(c.execute(sa.select(sim_strategy_cuts.c.strategy_id, sa.func.max(sim_strategy_cuts.c.stamp)).where(
-            sim_strategy_cuts.c.run_id == run["id"]).group_by(sim_strategy_cuts.c.strategy_id)).all())
-        return all(hechas.get(i, "") >= objetivo for i in elegibles())
+        hechas = [comparadas.ultima(c, i, objetivo[:10], run["id"]) for i in elegibles()]
+        # lo guardado antes de la decisión 158 no tiene el resultado de cada empresa: se rehace
+        return all(f and f.stamp >= objetivo and "companies" in f.data for f in hechas)
 
 
 def olvidar_otras(c, account):

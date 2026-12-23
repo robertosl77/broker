@@ -72,6 +72,23 @@ def medir(vista, dia, previa=None):
             "calidad_compra": _promedio(entradas), "calidad_venta": _promedio(salidas)}
 
 
+def al_cierre(vista):
+    """Lo que hace falta de un cierre para aislar después el resultado del día siguiente, en total y por empresa."""
+    return {**{k: vista[k] for k in ("realized", "openResult")}, "assets": [{k: a.get(k) for k in ("symbol", "realized", "openResult")} for a in vista["assets"]]}
+
+
+def por_empresa(vista, dia, previa=None):
+    """{símbolo: resultado del día, compras y ventas} (decisión 158). `previa`: el cierre anterior, como en `medir`."""
+    def total(a):
+        return (a.get("realized") or 0) + (a.get("openResult") or 0)
+    antes = {a["symbol"]: total(a) for a in (previa or {}).get("assets") or ()}
+    salida = {a["symbol"]: {"result": total(a) - antes.get(a["symbol"], 0), "buys": 0, "sells": 0} for a in vista["assets"]}
+    for o in vista.get("orders") or []:
+        if o.get("day") == dia and o.get("fills") and o["symbol"] in salida:
+            salida[o["symbol"]]["buys" if o["side"] == "Compra" else "sells"] += 1
+    return salida
+
+
 def nueva_rueda(c, estrategia_id, primer_dia):
     """Cuenta y rueda propias de esa estrategia en la base aparte."""
     cuenta = f"{CUENTA}-{estrategia_id}"
@@ -186,8 +203,8 @@ def pendientes(db, now):
     return dias[-1]
 
 
-def en_vivo(c, run, dia):
-    """Las mismas medidas sobre lo que Broker decidió en vivo, con el motor y la estrategia elegidos."""
+def _vistas_en_vivo(c, run, dia):
+    """(cortes del día, el último, el último de antes de ese día) de lo que Broker decidió en vivo, o None."""
     if not run:
         return None
     cortes = c.scalars(sa.select(sim_cuts.c.stamp).where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp <= f"{dia} {HORA_CIERRE}")
@@ -197,8 +214,22 @@ def en_vivo(c, run, dia):
         return None
     def vista(stamp):
         return c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp == stamp))
-    ultima = vista(del_dia[-1])
-    return {"estrategia": ultima.get("strategy"), "cortes": len(del_dia), "hasta": del_dia[-1], **medir(ultima, dia, vista(antes[-1]) if antes else None)}
+    return del_dia, vista(del_dia[-1]), vista(antes[-1]) if antes else None
+
+
+def en_vivo(c, run, dia):
+    """Las mismas medidas sobre lo que Broker decidió en vivo, con el motor y la estrategia elegidos."""
+    vistas = _vistas_en_vivo(c, run, dia)
+    if not vistas:
+        return None
+    del_dia, ultima, previa = vistas
+    return {"estrategia": ultima.get("strategy"), "cortes": len(del_dia), "hasta": del_dia[-1], **medir(ultima, dia, previa)}
+
+
+def en_vivo_por_empresa(c, run, dia):
+    """Aparte de `en_vivo` a propósito: no va en «Descargar jornada», donde dejaría ver operaciones del titular (decisión 150 g)."""
+    vistas = _vistas_en_vivo(c, run, dia)
+    return por_empresa(vistas[1], dia, vistas[2]) if vistas else None
 
 
 def archivo(c, account, run, dia):

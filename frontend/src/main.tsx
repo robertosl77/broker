@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, useLayoutEffect, useRef } from "react";
+import { createContext, useContext, useId, useState, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
 
@@ -111,7 +111,7 @@ const isPending = (o: Order) => (o.state ? o.state === "PENDIENTE" || o.state ==
 // decisión 147: en Real Broker propone y no envía nada. Lo suyo se dice en condicional; operaciones y tenencias son solo las de IOL
 const Proposals = createContext(false);
 const orderState = (o: Order, proposal = false) =>
-  proposal ? (o.iol ? (o.side === "Compra" ? "La compraste en IOL" : "La vendiste en IOL") : o.state === "PARCIAL" ? "Se habría hecho en parte" : o.state === "VENCIDA" ? "No se dio" : o.state === "CANCELADA" ? "Retirada" : o.fill ? "Se habría hecho" : "Espera el precio") :
+  proposal ? (o.iol ? (o.side === "Compra" ? "La compraste en IOL" : "La vendiste en IOL") : o.state === "PARCIAL" ? "Se habría hecho en parte" : o.state === "VENCIDA" ? "No ejecutada" : o.state === "CANCELADA" ? "Retirada" : o.fill ? "Se habría hecho" : "Espera el precio") :
   o.state === "PARCIAL" ? "Parcial " + o.filled + " de " + o.qty
   : o.state === "VENCIDA" ? "Vencida"
   : o.state === "CANCELADA" ? "Cancelada" + (o.filled ? " (" + o.filled + " de " + o.qty + ")" : "")
@@ -428,6 +428,12 @@ function spread(ys: number[], gap: number, min: number, max: number) {
   order.reverse().forEach((i, k) => { out[i] = Math.min(out[i], k ? out[order[k - 1]] - gap : max); });
   return out;
 }
+// decisión 158: signo de pregunta con su explicación. Se abre al apoyar el mouse, con el teclado o al tocarlo, y no mueve nada
+function Help({about, children}: {about: string; children: ReactNode}) {
+  const id = useId();
+  return <span className="help"><button type="button" aria-label={"Qué es: " + about} aria-describedby={id} onKeyDown={(e) => { if (e.key === "Escape") e.currentTarget.blur(); }}>?</button>
+    <span className="help-text" role="tooltip" id={id}>{children}</span></span>;
+}
 function Chart({
   a,
   orders,
@@ -447,6 +453,9 @@ function Chart({
   context,
   day,
   experts,
+  author,
+  priceAt,
+  isReal,
 }: {
   a: Asset;
   orders: Order[];
@@ -457,6 +466,9 @@ function Chart({
   onCut?: (stamp: string) => void;
   decisions?: Decision[];
   projections?: Projection[];
+  author: string;  // la estrategia que se mira
+  priceAt: string;  // hora del último corte, la del precio que se muestra
+  isReal: boolean;
   summary?: {evaluadas: number; error_medio_pct: number; direccion_pct: number};
   highlight?: (o: Order) => boolean;
   maPeriods?: number[];
@@ -465,7 +477,7 @@ function Chart({
   chartHidden?: string[];
   context?: string;
   day?: string;
-  experts?: React.ReactNode;
+  experts?: ReactNode;
 }) {
   const [year, setYear] = useState(false),
     // decisión 116: de entrada se ve todo; lo que el usuario apaga se guarda en su cuenta y se recuerda
@@ -582,36 +594,47 @@ function Chart({
   if (!year && showOrders) a.lots.filter((l) => l.price && l.day && day && l.day < day).forEach((l) => tags.push({key: "compra", text: "C" + (l.pair ?? "") + " del " + shortDay(l.day!), short: "C" + (l.pair ?? ""), price: l.price!, from: end,
     title: "Comprada el " + shortDay(l.day!) + " y todavía sin vender"}));
   const tagYs = spread(tags.map((t) => y(inside(t.price))), 15, top - 4, floor);
+  // el precio de hoy, también con el gráfico anual a la vista
+  const price = a.prices.at(-1) ?? v[v.length - 1], unit = (a.kind === "CEDEAR" ? "un CEDEAR de " : "una acción de ") + a.name;
+  const reference = cutStamp ? projections.find((p) => p.stamp === cutStamp.slice(11)) : projections.at(-1), silent = !!reference && !reference.minimo && !reference.maximo;
   const scale = <div className="tabs end">
     <button className={!year ? "on" : ""} onClick={() => setYear(false)}>Intradiaria</button>
     <button className={year ? "on" : ""} onClick={() => setYear(true)}>Anual</button>
   </div>;
   return (
     <>
-      <div className="row">
+      <div className="asset-head">
         <div>
-          <div className="sub">
-            ADI · {a.symbol} / {a.kind}
+          <h2>{a.name} <small>{a.symbol} · {a.kind}</small></h2>
+          <div className="asset-price"><b>{money(price)}</b>
+            <Help about="este precio">{a.preopen ? <>Precio de referencia de {unit}, antes de que abra la rueda.</> : <>Es lo que vale {unit} según el último corte de Broker{priceAt && <>, el de las <b>{priceAt}</b></>}. {isReal ? "Es el precio de IOL" : "Es un precio simulado"}, sin comisiones, y cambia en cada corte.</>}</Help>
           </div>
-          <h2>
-            {a.name}　{money(v[v.length - 1])}
-          </h2>
-          {/* Siempre presente (aunque vacía) para que cambiar de empresa no mueva la pantalla */}
-          {(
-            <div className="company-result">
-              {supposed.length > 0 && <span className="chip" title={proposal ? "Lo que darían las compras propuestas si se hubieran hecho. No es de tu cuenta" : "Lo que ganarías o perderías si vendieras ahora lo que tenés, antes de los gastos de la venta"}>
-                {proposal ? "Broker habría comprado" : "Tenés"} {supposed.length} {supposed.length === 1 ? "lote" : "lotes"} · {proposal ? "hoy daría" : "si vendieras ahora"} <b className={supposedResult < 0 ? "neg" : "pos"}>{money(supposedResult)}</b></span>}
-              {(a.realized ?? 0) !== 0 && <span className="chip" title={proposal ? "Lo que habrían dejado las ventas propuestas, con todos los gastos descontados. No es de tu cuenta" : "Ganancia o pérdida de las ventas ya hechas en esta simulación, con todos los gastos descontados"}>
-                {proposal ? "Sus ventas habrían dejado" : "Ventas"} <b className={(a.realized ?? 0) < 0 ? "neg" : "pos"}>{money(a.realized ?? 0)}</b></span>}
-              {summary && <span className="chip" title="Proyecciones de la hora siguiente ya cumplidas: distancia media entre lo previsto y lo que pasó, y veces que acertó si subía o bajaba">
-                Proyecciones: {summary.evaluadas} · error medio <b>{pct(summary.error_medio_pct)}</b> · dirección {summary.direccion_pct} %</span>}
-              {proj && projEnds.length < 2 && <span className="chip" title={proj.falta || undefined}>{proj.autor ? quien(proj.autor) : "Este autor"} {projEnds.length ? (proj.minimo ? "no prevé un máximo" : "no prevé un mínimo") : "no proyecta"}</span>}
-            </div>
-          )}
         </div>
-        {!experts && scale}
+        {scale}
       </div>
-      {experts && <div className="chart-bar"><div className="tabs" role="group" aria-label="Ver la jornada según cada estrategia">{experts}</div>{scale}</div>}
+      {/* Siempre presente, con su lugar reservado, para que cambiar de empresa o de autor no mueva la pantalla */}
+      <div className="asset-card">
+        {experts && <div className="asset-line">
+          <span className="asset-label">Resultado estimado por estrategia <Help about="el resultado estimado por estrategia">
+            Lo que cada estrategia habría ganado o perdido <b>hoy en {a.name}</b>, solo en esta empresa. Suma lo vendido, ya con comisiones, y lo que quedaría sin vender, al último precio.
+            <span>El punto verde marca la estrategia que usa Broker. Tocá otra para ver qué habría hecho.</span></Help></span>
+          <div className="tabs" role="group" aria-label="Ver la jornada según cada estrategia">{experts}</div>
+        </div>}
+        <div className="asset-line facts">
+          {summary ? <span className="fact">Proyecciones de {author} <b>{summary.evaluadas}</b> <i/> Error medio <b>{pct(summary.error_medio_pct)}</b> <i/> Dirección <b>{summary.direccion_pct} %</b>
+            <Help about="las proyecciones, el error medio y la dirección">
+              En cada corte, {author} estima a qué precio va a estar {a.name} durante la hora siguiente. Cuando pasa esa hora, Broker lo compara con lo que ocurrió.
+              <span><b>Proyecciones {summary.evaluadas}:</b> las que ya se pudieron comparar hoy.</span>
+              <span><b>Error medio {pct(summary.error_medio_pct)}:</b> en promedio, lo que se alejó del precio real. Cuanto más bajo, mejor.</span>
+              <span><b>Dirección {summary.direccion_pct} %:</b> de cada 100 veces, las que acertó si el precio subía o bajaba. Cerca de 50 es como adivinar.</span></Help></span>
+            : <span className="fact">{silent ? author + " no proyecta precios" : "Todavía no hay proyecciones de " + author + " para comparar"}</span>}
+          {proj && projEnds.length === 1 && <span className="fact" title={proj.falta || undefined}>{proj.minimo ? "Sin máximo previsto" : "Sin mínimo previsto"}</span>}
+          {supposed.length > 0 && <span className="fact" title={proposal ? "Lo que darían las compras propuestas si se hubieran hecho. No es de tu cuenta" : "Lo que ganarías o perderías si vendieras ahora lo que tenés, antes de los gastos de la venta"}>
+            {proposal ? "Habría comprado" : "Tenés"} {supposed.length} {supposed.length === 1 ? "lote" : "lotes"} <b className={supposedResult < 0 ? "neg" : "pos"}>{money(supposedResult)}</b></span>}
+          {(a.realized ?? 0) !== 0 && <span className="fact" title={proposal ? "Lo que habrían dejado las ventas propuestas, con todos los gastos descontados. No es de tu cuenta" : "Ganancia o pérdida de las ventas ya hechas en esta simulación, con todos los gastos descontados"}>
+            {proposal ? "Sus ventas habrían dejado" : "Ventas"} <b className={(a.realized ?? 0) < 0 ? "neg" : "pos"}>{money(a.realized ?? 0)}</b></span>}
+        </div>
+      </div>
       <div className="chart" ref={ref}>
         <svg
           className="plot"
@@ -933,7 +956,7 @@ function CompaniesAlone({context, account}: {context: string; account?: IolState
   return <div className="main" style={{marginTop: 12}}><CompanyList assets={[]} orders={[]} store={store} account={account} choose={() => undefined}/></div>;
 }
 // decisión 144: la misma jornada según cada estrategia. Solo cambia lo que se mira: opera la de Parámetros
-type Expert = {id: string; stamp: string | null; result: number | null; buys: number | null; sells: number | null};
+type Expert = {id: string; stamp: string | null; companies: Record<string, {result: number; buys: number; sells: number}> | null};
 type ExpertDay = {stamp: string | null; projections: Projection[]; decisions: Decision[]; orders: Order[]; assets: Pick<Asset, "symbol" | "lots" | "realized" | "openResult">[]};
 // `run`: la simulación que se mira, o "" en Real. `fast`: reloj acelerado; ahí solo se trae la jornada de `wanted`, la que se está mirando
 function useExperts(context: string, run: string, on: boolean, fast: boolean, loaded: string, inUse: string, wanted?: string) {
@@ -1092,12 +1115,16 @@ function Panel({ data, status, loaded, iol }: { data: Cut; status: Status; loade
             <Proposals.Provider value={would}><section className="panel pad">
               <Chart
                 a={a}
-                experts={experts.list.length > 1 && [<small key="" className="sub expert-title">Habrían ganado hoy</small>, ...experts.list.map((e) => {
+                author={quien(expert || inUse)}
+                priceAt={loaded.slice(11, 16)}
+                isReal={isReal}
+                experts={(isReal || !!run) && experts.list.map((e) => {
                   const on = e.id === (expert || inUse), late = e.id !== inUse && (e.stamp || "") < (fast ? day : loaded);
+                  const own = e.companies?.[symbol];  // decisión 158: solo lo de la empresa que se mira
                   return <button key={e.id} type="button" className={on ? "on" : ""} aria-pressed={on} onClick={() => { pick(undefined); setExpert(e.id); }}
-                    title={(e.id === inUse ? "Es la elegida en Parámetros" : "Solo para mirar, con el motor mecánico") + (late ? ". Calculando" + (e.stamp ? ", va por las " + e.stamp.slice(11) : "") : "") + (e.result === null ? "" : ". Hoy habría hecho " + e.buys + " C · " + e.sells + " V y habría ganado " + money(e.result) + ", con gastos; lo no vendido, al último precio. No es plata de tu cuenta")}>
-                    <i className={e.id === inUse ? "uses" : late ? "late" : ""} aria-label={e.id === inUse ? "Elegida" : late ? "Calculando" : undefined}/>{quien(e.id)} <small className={(e.result || 0) < 0 ? "neg" : (e.result || 0) > 0 ? "pos" : ""}>{e.result === null ? "…" : money(e.result)}</small></button>;
-                })]}
+                    title={(e.id === inUse ? "Es la elegida en Parámetros" : "Solo para mirar, con el motor mecánico") + (late ? ". Calculando" + (e.stamp ? ", va por las " + e.stamp.slice(11) : "") : "") + (own ? ". Hoy en " + a.name + ": " + own.buys + (own.buys === 1 ? " compra y " : " compras y ") + own.sells + (own.sells === 1 ? " venta" : " ventas") : "")}>
+                    <i className={e.id === inUse ? "uses" : late ? "late" : ""} aria-label={e.id === inUse ? "Elegida" : late ? "Calculando" : undefined}/>{quien(e.id)} <small className={(own?.result || 0) < 0 ? "neg" : (own?.result || 0) > 0 ? "pos" : ""}>{own ? money(own.result) : "…"}</small></button>;
+                })}
                 orders={today}
                 day={day}
                 picked={selected}

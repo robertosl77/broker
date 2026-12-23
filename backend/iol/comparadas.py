@@ -64,8 +64,8 @@ class Comparadas:
                 return False
             if self.memoria is None:  # al abrir Broker: si ya está todo guardado, no se recorre de nuevo
                 hechos = {i: leer(c, i, objetivo[:10]) for i in elegibles()}
-                # lo guardado antes de la decisión 153 no tiene la proyección de cada autor: se rehace
-                if all((h["stamp"] or "") >= _ultimo_corte(objetivo) and h["projections"] for h in hechos.values()):
+                # lo guardado antes de la decisión 153 no tiene la proyección de cada autor: se rehace; ídem el resultado por empresa (158)
+                if all((h["stamp"] or "") >= _ultimo_corte(objetivo) and h["projections"] and h["companies"] is not None for h in hechos.values()):
                     return False
             firma = self._firma(c, objetivo[:10])
         if firma != self.firma:
@@ -90,7 +90,7 @@ class Comparadas:
         if stamp[:10] == objetivo[:10]:
             self._guardar(ident, stamp, vista)
         else:
-            self.cierres[ident] = {k: vista[k] for k in ("realized", "openResult")}
+            self.cierres[ident] = repaso.al_cierre(vista)
         return True
 
     def _traer_precios(self, dia):
@@ -103,7 +103,9 @@ class Comparadas:
 
     def _guardar(self, ident, stamp, vista):
         with self.db.begin() as c:
-            guardar(c, ident, stamp, vista, {"estrategia": ident, **repaso.medir(vista, stamp[:10], self.cierres.get(ident))})
+            previa = self.cierres.get(ident)
+            guardar(c, ident, stamp, vista, {"estrategia": ident, **repaso.medir(vista, stamp[:10], previa)},
+                    companies=repaso.por_empresa(vista, stamp[:10], previa))
 
 
 def _tabla(run_id):
@@ -147,24 +149,26 @@ def leer(c, ident, dia, run_id=None):
     t, propias = _tabla(run_id)
     filas = c.execute(sa.select(t.c.stamp, t.c.data).where(propias, t.c.strategy_id == ident, t.c.stamp.startswith(dia)).order_by(t.c.stamp)).all()
     if not filas:
-        return {"stamp": None, "result": None, "buys": 0, "sells": 0, "decisions": [], "orders": [], "assets": [], "projections": []}
+        return {"stamp": None, "result": None, "buys": 0, "sells": 0, "decisions": [], "orders": [], "assets": [], "projections": [], "companies": None}
     ultima = filas[-1].data
     return {"stamp": filas[-1].stamp, **{k: ultima[k] for k in ("result", "buys", "sells")}, "orders": ultima["orders"], "assets": ultima["assets"],
-            "projections": ultima.get("projections") or [],
+            "projections": ultima.get("projections") or [], "companies": ultima.get("companies"),
             "decisions": [{**d, "stamp": f.stamp[11:]} for f in filas for d in f.data["decisions"]]}
 
 
 def resumen(c, run, dia, en_uso, run_id=None):
-    """El resultado de hoy de cada estrategia, para compararlas de un vistazo. La que opera muestra lo que Broker hizo en vivo."""
+    """El resultado de hoy de cada estrategia, para compararlas de un vistazo, en total y por empresa (`companies`, decisión 158). La que opera muestra lo que Broker hizo en vivo."""
     filas = {i: ultima(c, i, dia, run_id) for i in elegibles()}
     vivo = repaso.en_vivo(c, run, dia)
     salida = []
     for ident in elegibles():
         fila = filas.get(ident)
         if ident == en_uso and vivo:
-            salida.append({"id": ident, "stamp": vivo["hasta"], "result": vivo["del_dia"], "buys": vivo["compras"], "sells": vivo["ventas"]})
+            salida.append({"id": ident, "stamp": vivo["hasta"], "result": vivo["del_dia"], "buys": vivo["compras"], "sells": vivo["ventas"],
+                           "companies": repaso.en_vivo_por_empresa(c, run, dia)})
         else:
-            salida.append({"id": ident, "stamp": fila.stamp if fila else None, **{k: fila.data[k] if fila else None for k in ("result", "buys", "sells")}})
+            salida.append({"id": ident, "stamp": fila.stamp if fila else None, **{k: fila.data[k] if fila else None for k in ("result", "buys", "sells")},
+                           "companies": fila.data.get("companies") if fila else None})
     return salida
 
 

@@ -138,6 +138,10 @@ def test_cada_estrategia_recorre_la_misma_simulacion(db):
     assert n == len(cortes) * len(elegibles()) and all(o["stamp"] == max(cortes) for o in otras.values())
     # la que opera, recorrida aparte, decide lo mismo que la simulación
     assert [(d["symbol"], d["intencion"], d["accion"]) for d in igual["decisions"]] == [(d["symbol"], d["intencion"], d["accion"]) for d in vivo["dayDecisions"]]
+    with db.connect() as c:  # decisión 158: cada botón muestra lo de la empresa elegida; sumadas dan el total
+        filas = comparadas.resumen(c, run, "2026-12-21", en_uso, run["id"])
+    assert len(filas) == len(elegibles()) and all(set(f["companies"]) == {a["symbol"] for a in vivo["assets"]} for f in filas)
+    assert all(sum(x["result"] for x in f["companies"].values()) == f["result"] for f in filas)
     assert igual["projections"] and {p["autor"] for p in otras["murphy"]["projections"]} == {"murphy"}
 
 
