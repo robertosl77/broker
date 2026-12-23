@@ -902,3 +902,9 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
 169. **Ejemplos dibujados en «Ritmo y ejecución»** (titular, 23/12/2026: «podés poner estos gráficos en ese collapse; sé que rompe la forma habitual, pero es claro entenderlo así»). Issue #38. Debajo de cada uno de los dos valores va un dibujo de qué pasa con tres valores distintos, con «En uso» en el que está cargado. Los números se midieron con el motor en una simulación con precios inventados (21/12, motor mecánico, Murphy). Son un ejemplo fijo: no se recalculan. Si cambia la forma de ejecutar órdenes en la simulación, hay que volver a medirlos (`EXAMPLES` en `main.tsx`). En este grupo cada tarjeta ocupa todo el ancho.
 
 171. **Título de la empresa en un solo renglón** (titular, 23/12/2026: «después del título debería continuar con (NVDA), así no ponemos cosas que se repitan… el precio debería continuar en la misma línea»). Issue #37. Queda «Cedear Nvidia Corporation (NVDA) $ …». El tipo (acción o CEDEAR) se saca del título: sigue en el detalle de la lista y al pasar el mouse por el nombre. En pantallas angostas el precio baja al renglón siguiente. Ajusta la 158.
+
+172. **Una sola barra arriba** (titular, 23/12/2026: «debería todo estar arriba, como que fuera una barra de menú… quiero una pantalla clara, no cargada y estética»; aprobado sobre la muestra: «está muy bien así»). Issue #37:
+    (a) A la izquierda va lo que se mira: Jornada, Órdenes, Alertas y Registro. En Real, también Propuestas. A la derecha, las herramientas: hora, pausa, Línea de tiempo, Parámetros y Noticias (antes «Grafo de noticias»).
+    (b) Se elimina el título «Resumen de la jornada». Alertas muestra un número solo si hay alguna.
+    (c) La hora del último corte e «Íconos» pasan al encabezado del gráfico.
+    (d) Al elegir una vista se cierra la herramienta que estuviera abierta. En pantallas angostas la barra usa más de un renglón.

@@ -694,6 +694,8 @@ body {
 #bkr .company-act.on, #bkr .company-row:hover .company-act, #bkr .company-row:focus-within .company-act, #bkr .company.on + .company-act { opacity:1; }
 /* decisión 158: encabezado de la empresa. Alto y anchos reservados: cambiar de empresa, autor o corte no mueve nada */
 #bkr .asset-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
+#bkr .asset-tools { display:flex; align-items:center; gap:12px; font-size:12px; white-space:nowrap; }
+#bkr .asset-tools .icon-legend { margin:0; } #bkr .asset-tools .icon-legend-body { white-space:normal; }
 /* decisión 171: nombre, símbolo y precio en el mismo renglón; si no entran, el precio baja */
 #bkr .asset-title { display:flex; flex-wrap:wrap; align-items:center; gap:0 16px; min-height:36px; min-width:0; }
 #bkr .asset-price { display:flex; align-items:center; gap:7px; font-size:21px; line-height:1.3; font-variant-numeric:tabular-nums; }
@@ -726,6 +728,9 @@ body {
 #bkr .help:hover > .help-text { z-index:31; }
 @media(max-width:650px) {  /* en el teléfono el recuadro ocupa el ancho de su bloque, sin salirse */
   #bkr .asset-head, #bkr .asset-line { position:relative; }
+  #bkr .asset-head { flex-wrap:wrap; }
+  #bkr .asset-tools { position:relative; width:100%; } #bkr .asset-tools .icon-legend { position:static; } #bkr .asset-tools .icon-legend-body { left:0; right:auto; top:36px; max-width:100%; box-sizing:border-box; }
+  #bkr .asset-tools .tabs { margin-left:auto; }
   #bkr .help { position:static; }
   #bkr .help-text { left:0; width:100%; max-width:none; box-sizing:border-box; }
   #bkr .asset-card .tabs { flex-basis:100%; grid-auto-flow:row; grid-template-columns:1fr 1fr; }
@@ -765,6 +770,10 @@ body {
 #bkr .toolbar-line { display:flex; align-items:center; gap:5px; flex-wrap:wrap; }
 #bkr .toolbar-line button { display:inline-flex; align-items:center; gap:6px; white-space:nowrap; padding:7px 9px; font-size:12px; }
 #bkr .toolbar-line button[aria-expanded="true"] { background:light-dark(#e6edf8,#243b54); color:var(--blue); }
+/* decisión 172: a la izquierda qué se mira, a la derecha las herramientas */
+#bkr .views { display:flex; flex-wrap:wrap; gap:2px; margin-right:auto; }
+#bkr .toolbar-line .views button { font-size:14px; padding:7px 11px; }
+#bkr .toolbar-line .views button.on { font-weight:650; }
 #bkr .toolbar-line .sim-clock, #bkr .toolbar-clock { display:inline; font-size:14px; font-weight:750; font-variant-numeric:tabular-nums; }
 #bkr .toolbar-clock { padding:7px 9px; }
 #bkr .state-dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--mut); flex-shrink:0; }
@@ -1260,4 +1269,3 @@ body {
 #bkr .kept-title { margin:14px 0 4px; }
 #bkr .past-orders { margin-top:10px; border-top:1px solid var(--edge); padding-top:8px; }
 #bkr .past-orders > summary { cursor:pointer; font-size:13px; color:var(--mut); }
-#bkr .alone-title { margin:14px 0 10px; }

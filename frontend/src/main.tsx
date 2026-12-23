@@ -567,7 +567,7 @@ function Chart({
             <Help about="este precio">{a.preopen ? <>Precio de referencia de {unit}, antes de que abra la rueda.</> : <>Es lo que vale {unit} según el último corte de Broker{priceAt && <>, el de las <b>{priceAt}</b></>}. {isReal ? "Es el precio de IOL" : "Es un precio simulado"}, sin comisiones, y cambia en cada corte.</>}</Help>
           </div>
         </div>
-        {scale}
+        <div className="asset-tools">{priceAt && <span className="sub" title="Hora del último corte que analizó Broker">Corte de las {priceAt}</span>}<IconLegend proposals={isReal}/>{scale}</div>
       </div>
       {/* Siempre presente, con su lugar reservado, para que cambiar de empresa o de autor no mueva la pantalla */}
       <div className="asset-card">
@@ -1028,9 +1028,16 @@ function useExperts(context: string, run: string, on: boolean, fast: boolean, lo
   useEffect(() => { if (first.current) first.current = false; else kick.current(); }, [loaded, wanted]);
   return {list, days};
 }
-function Panel({ data, status, loaded, iol }: { data: Cut; status: Status; loaded: string; iol: Iol }) {
-  const [page, go] = useState(0),
-    [wanted, choose] = useState("EDN"),
+// decisión 172: las vistas de la jornada van en la misma barra que las herramientas
+const PROPOSALS = 4;
+function Views({page, go, alerts, real}: {page:number; go:(n:number)=>void; alerts:number; real:boolean}) {
+  const views: [number, string][] = [[0, "Jornada"], [1, "Órdenes"], ...(real ? [[PROPOSALS, "Propuestas"] as [number, string]] : []), [2, "Alertas"], [3, "Registro"]];
+  return <nav className="views" aria-label="Vistas de la jornada">{views.map(([n, label]) =>
+    <button key={n} type="button" aria-pressed={page === n} className={page === n ? "on" : ""} title={n === PROPOSALS ? "Lo que Broker habría hecho. No se envía a IOL" : undefined} onClick={() => go(n)}>
+      {label}{n === 2 && alerts > 0 && <span className="pill warn">{alerts}</span>}</button>)}</nav>;
+}
+function Panel({ data, status, loaded, iol, page, go }: { data: Cut; status: Status; loaded: string; iol: Iol; page: number; go: (n: number) => void }) {
+  const [wanted, choose] = useState("EDN"),
     [orderFilter, of] = useState(0),
     [selection, pick] = useState<Order>(),
     [chosenCut, chooseCut] = useState<string>(),
@@ -1040,7 +1047,7 @@ function Panel({ data, status, loaded, iol }: { data: Cut; status: Status; loade
   // en Simulación, la que otra cuenta archivó y acá sigue comprada o con una orden pendiente se ve hasta que se cierre (decisión 159)
   const held = (x: Asset) => status.mode !== "real" && (x.lots.length > 0 || data.orders.some((o) => o.symbol === x.symbol && isPending(o)));
   const active = items ? data.assets.filter((x) => items.some((i) => i.symbol === x.symbol) || held(x)) : data.assets, followed = active.length ? active : items ? [] : data.assets;
-  const PROPOSALS = 4, inUse = status.real.strategy, isReal = status.mode === "real";
+  const inUse = status.real.strategy, isReal = status.mode === "real";
   const day = (status.stamps[0] || "").slice(0, 10), run = isReal ? "" : status.simulation?.runId || "", fast = !isReal && (status.simulation?.speed || 1) > 1;
   const [picked, setExpert] = useState<string>(), expert = picked !== inUse ? picked : undefined;
   // la que opera ya trae sus proyecciones en cada corte; se la pide solo si algún corte del día se hizo con otra
@@ -1135,14 +1142,6 @@ function Panel({ data, status, loaded, iol }: { data: Cut; status: Status; loade
   }
   return (
     <>
-      <nav className="row">
-        {tabs(
-          ["Jornada", "Órdenes", "Alertas · " + data.alerts.length, "Registro"],
-          page,
-          go,
-        )}
-        {isReal && <button aria-pressed={page === PROPOSALS} className={page === PROPOSALS ? "on" : ""} title="Lo que Broker habría hecho. No se envía a IOL" onClick={() => go(PROPOSALS)}>Propuestas de Broker</button>}
-      </nav>
       {page === 0 && (
         <>
           {isReal ? <IolStats iol={iol}/> : <SimStats data={data} day={day}/>}
@@ -2153,6 +2152,7 @@ function App() {
   const mode = status?.mode ?? "simulation";
   const [expanded, setExpanded] = useState<"clock"|"agenda"|"news"|"settings"|null>(null);
   const [focusAI, setFocusAI] = useState(false);
+  const [page, setPage] = useState(0);
   const [focusIol, setFocusIol] = useState(false);
   const [startTime, setStartTime] = useState(enHora(HORA_MINIMA));
   const [repeatCurve, setRepeatCurve] = useState(false);  // decisión 126: por defecto, cada rueda nueva trae otra curva
@@ -2293,7 +2293,7 @@ function App() {
         clear();
       } else {
         if (status.paused && status.simulation && status.news.startup && !status.news.startup.authorized) {
-          msg("Faltan las noticias del día anterior. Respondé el aviso en Grafo de noticias para reanudar.");
+          msg("Faltan las noticias del día anterior. Respondé el aviso en Noticias para reanudar.");
           return;
         }
         await api("control", {
@@ -2354,6 +2354,7 @@ function App() {
           <div className="wrap">
             <div className="session-toolbar panel">
               <div className="toolbar-line">
+                {data && (mode === "simulation" || status.real.stamps.length>0) && <Views page={page} go={(n)=>{setExpanded(null);setPage(n);}} alerts={data.alerts.length} real={mode==="real"}/>}
                 {mode === "simulation" ? <button aria-expanded={expanded==="clock"} onClick={()=>setExpanded(expanded==="clock"?null:"clock")}><span>Hora simulada</span> <SimulationClock simulation={status.simulation}/> <span>⌄</span></button> : <RealClock epoch={status.realEpoch}/>}
                 {mode === "simulation" && <button type="button" disabled={busy} className="status broker-control" data-state={status.paused?"paused":status.online?"enabled":"offline"}
                   aria-label={status.paused?"Reanudar Broker":"Pausar Broker"} aria-describedby="broker-control-state" onClick={()=>{setExpanded(null);action();}}>
@@ -2363,7 +2364,7 @@ function App() {
                 {mode === "simulation" && <PendingCut status={status}/>}
                 {(()=>{const ind=agendaIndicator(agendaSteps, status, mode==="real"); return <button aria-expanded={expanded==="agenda"} title={ind.text} onClick={()=>setExpanded(expanded==="agenda"?null:"agenda")}>Línea de tiempo <span className={"state-dot "+ind.cls} role="img" aria-label={ind.text}/> ⌄</button>;})()}
                 <button aria-expanded={expanded==="settings"} onClick={()=>{setFocusAI(false);setFocusIol(false);setExpanded(expanded==="settings"?null:"settings");}}>Parámetros ⌄</button>
-                <button aria-expanded={expanded==="news"} onClick={()=>setExpanded(expanded==="news"?null:"news")}>Grafo de noticias <span className={"state-dot "+newsIndicator(status.news).cls} title={newsIndicator(status.news).text} role="img" aria-label={newsIndicator(status.news).text}/> ⌄</button>
+                <button aria-expanded={expanded==="news"} onClick={()=>setExpanded(expanded==="news"?null:"news")}>Noticias <span className={"state-dot "+newsIndicator(status.news).cls} title={newsIndicator(status.news).text} role="img" aria-label={newsIndicator(status.news).text}/> ⌄</button>
               </div>
               {expanded==="clock" && mode==="simulation" && <form className="toolbar-content clock-controls" onSubmit={startSimulation}>
                 <div className="clock-fields">
@@ -2392,14 +2393,10 @@ function App() {
                 ? <button type="button" className="end" disabled={busy} title="La pausa detiene los análisis con precios reales de tu cuenta. Los precios se siguen guardando" onClick={()=>void pauseReal()}>{status.real.paused?"Reanudar":"Pausar"}</button>
                 : <button type="button" className="end btn-primary" onClick={()=>{setFocusAI(false);setFocusIol(true);setExpanded("settings");}}>Conectar mi cuenta</button>}
             </div>}
-            {mode === "real" && status.real.connected && !status.real.stamps.length && <><h2 className="alone-title">Resumen de la jornada</h2><IolStats iol={iol}/><CompaniesAlone key={status.accountContext} context={status.accountContext} account={iol.data}/></>}
+            {mode === "real" && status.real.connected && !status.real.stamps.length && <><IolStats iol={iol}/><CompaniesAlone key={status.accountContext} context={status.accountContext} account={iol.data}/></>}
             {(mode === "simulation" || status.real.stamps.length>0) && <>
             {data?.iaAlert && <div role="alert" className={"ia-alert "+data.iaAlert.kind}><b>{data.iaAlert.kind==="cuota"?"Sin cuota de Gemini":"Corte interrumpido"}</b> {data.iaAlert.text}</div>}
-            <div className="row" style={{ margin: "10px 0" }}>
-              <h2>Resumen de la jornada</h2>
-              {loadedStamp && <span className="end sub" role="status">Actualizado al corte del {weekDay(loadedStamp.slice(0, 10))}, {loadedStamp.slice(11)} <IconLegend proposals={mode === "real"}/></span>}
-            </div>
-            {data && <Proposals.Provider value={mode === "real"}><Panel key={status.accountContext + (vista(status).simulation?.runId || "preview")} data={data} status={vista(status)} loaded={loadedStamp} iol={iol} /></Proposals.Provider>}
+            {data && <Proposals.Provider value={mode === "real"}><Panel key={status.accountContext + (vista(status).simulation?.runId || "preview")} data={data} status={vista(status)} loaded={loadedStamp} iol={iol} page={page} go={setPage} /></Proposals.Provider>}
             {data && mode === "simulation" && status.simulation && <div className="real-tables">
               <Closing key={status.simulation.runId} context={status.accountContext} stamp={loadedStamp} done={false} run={status.simulation.runId}/>
               <Holdings items={simHoldings(data)} simulated/>
