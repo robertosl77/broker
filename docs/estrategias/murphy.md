@@ -1,6 +1,6 @@
 # Murphy — auditoría bibliográfica y bases para evolución de la estrategia
 
-**Versión documental:** 0.1.0 · **Fecha:** 22/12/2026 (ART) · **Estado:** auditoría abierta; especificación candidata, no implementada.  
+**Versión documental:** 0.2.0 · **Fecha:** 22/12/2026 (ART) · **Estado:** auditoría abierta; especificación candidata, no implementada.  
 **Estrategia de referencia:** [murphy.json](murphy.json), identificación 0.2.0, schema 0.1.0, borrador deshabilitado. La versión de este documento no cambia la versión del JSON.  
 **Tareas relacionadas:** [#96 · Grafo técnico](https://github.com/robertosl77/broker/issues/96), [#94 · Contexto de mercado/sector/instrumento](https://github.com/robertosl77/broker/issues/94), [#95 · Consumo del grafo de noticias por motor mecánico](https://github.com/robertosl77/broker/issues/95). I-022, I-037, I-039 e I-040.
 
@@ -78,12 +78,95 @@ N2 debe conservar por corte instrumento, horizonte, marcos, versiones, datos dis
 
 Mercado general, sector e instrumento son ámbitos de contexto (capítulos 17–19); las relaciones de precios/índices/sectores se calculan con información técnica, no mediante titulares. El grafo de noticias puede aportar hechos y riesgos contextualizados, nunca sustituir OHLC, ADX ni evidencia de confirmación de tendencias. #94/#95 contemplan evaluación de cobertura y consumo por motor mecánico, sin imponer relevancias inventadas. Separar impacto hipotético de hecho comprobado y conservar fechas al corte. No implementar las issues en esta auditoría.
 
+## Etapa 2 — primera clasificación funcional: filtros de selección y contexto
+
+**Fuentes comprobadas directamente en PDF:** cap. 8, pp. 181–182; cap. 10, pp. 251–252 y 255–256; cap. 15, pp. 384–387 y 390; cap. 19, p. 454. Las reglas siguientes son paráfrasis de pasajes concretos y no constituyen un sistema de negociación íntegro.
+
+| ID de auditoría | Herramienta / regla | Función comprobada | Referencia |
+| --- | --- | --- | --- |
+| M-F01 | ADX (parte de DMI de Wilder) | Régimen/fuerza: valorar sistemas de tendencia frente a osciladores según evolución de la fuerza direccional | 15, 384–387, 390 |
+| M-F02 | DMI (+DI, -DI) | Dirección; cruces y filtro direccional de señales de Parabolic u otros sistemas tendenciales | 15, 385–386 |
+| M-F03 | Tendencia mayor / intermedia / menor y marcos semanal y diario | Contexto/dirección; en la combinación semanal-diaria, el semanal filtra la señal diaria (ejemplos MACD y estocástico) | 8, 181–182; 10, 256; 19, 454 |
+| M-F04 | Estructura y fase del movimiento (ruptura y maduración) | Cambiar relevancia de osciladores según fase del movimiento, no solo según ADX | 10, 251–252 |
+| M-F05 | Histograma MACD y divergencias | Evidencia de debilitamiento/confirmación; la vuelta hacia cero precede al cruce, no justifica por sí sola abrir una posición contraria a la tendencia | 10, 251, 254–256 |
+| M-F06 | Dirección de mercado general y sectores | Contexto técnico top-down, junto a instrumento y marcos; no reemplazar con noticias | 17 (pendiente revisión detallada); 19, 454 |
+
+### M-F01/M-F02 · DMI/ADX
+
+**AUTOR, validado:** ADX se expresa en escala 0–100; evalúa fuerza y no dirección. Murphy favorece métodos de seguimiento cuando ADX sube y métodos no tendenciales/oscilladores cuando la fuerza direccional es baja (pp. 384–385, 390). P. 386 describe la caída desde encima de **40** como advertencia temprana de debilitamiento, y la recuperación por encima de **20** como indicio frecuente de nueva tendencia. Las figuras 15.5, 15.7 y 15.8 ilustran estas transiciones. Fig. 15.7 utiliza **14 semanas** de ADX; no se ha establecido un período universal para todos los marcos a partir de ese gráfico. Los niveles 20 y 40 son referencias textuales de Murphy, no una garantía ni fronteras rígidas de tres regímenes. No imponer el umbral 25 de otras prácticas como regla de Murphy. No extrapolar el porcentaje de tiempo en tendencia que cita de Wilder al universo Broker.
+
+DMI indica dirección mediante +DI y -DI; su relación puede filtrar señales contrarias del sistema parabólico (pp. 385–386). El uso operativo del cruce queda sujeto a N3 y controles de la aplicación. ADX por sí solo no indica precio objetivo, tendencia alcista/bajista, entrada ni salida.
+
+**ADAPTACIÓN propuesta para Broker (no código ni schema aprobado):** un nodo N1 compuesto DMI/ADX, compartiendo cálculo de movimiento direccional y rango verdadero; salida candidata: +DI, -DI, ADX, historia suficiente para evolución/cruces, período, marco, corte, cobertura y validez. La interpretación/trayectoria de estados corresponde a N2. Insumos imprescindibles para el cálculo estándar de Wilder: máximo, mínimo, cierre y cierre anterior por barra comparable (apertura útil para contrato OHLC general, no término necesario de ADX). Verificar fórmula específica de suavizado, inicialización, longitud mínima/convergencia, casos de TR o suma DI cero y referencias de Wilder en etapa 4, no atribuir fórmulas no especificadas al texto de Murphy. No rellenar highs/lows con cierres.
+
+| Evidencia de fuerza | Relevancia cualitativa en N2 (propuesta, sin pesos fijos) |
+| --- | --- |
+| ADX al alza, estructura tendencial confirmada | Favorecer métodos tendenciales; osciladores como apoyo/confirmación y contexto según fase |
+| ADX bajo y estructura de rango confirmada | Favorecer osciladores y referencias de rango (soporte/resistencia); las medias no son señal autónoma de dirección |
+| Descenso desde encima de 40 | Advertir pérdida de fuerza; comprobar si se mantiene estructura, hay transición o rango |
+| Ascenso que cruza 20 desde abajo | Indicio de inicio/reanudación; confirmar con estructura y dirección (+DI/-DI) |
+| ADX y estructura contradictorios, o faltan barras | Estado de selección indeterminado/transición según evidencia; no inventar clasificación ni forzar objetivo |
+
+Ningún estado de la tabla es una orden. Condiciones conjuntas y estado explícito de transición/indeterminación son adaptaciones de seguridad y trazabilidad; el libro no especifica este autómata.
+
+### M-F03 · Tendencia multitemporal
+
+**AUTOR, validado:** p. 181–182 exige situar comportamiento diario en estructura de largo plazo; p. 454 pide examinar marcos semanal y mensual y distinguir tendencias por escala. P. 256 indica que en combinación semanal-diaria la señal semanal determina el sentido y la diaria afina el momento; ejemplifica MACD y estocástico. No equivale a una regla universal de que todos los marcos y todos los indicadores deban concordar simultáneamente. La jerarquía semanal/diaria tiene sustento; extenderla a 1M/1W/1D/5min para intradía es una adaptación pendiente de especificar y contrastar. No confundir marco del indicador con horizonte objetivo.
+
+**ADAPTACIÓN propuesta:** N1 calcula estructura por marco y deja máximos/mínimos, rupturas, cobertura, barra final y parámetros; N2 distingue tendencia primaria/intermedia/menor, dirección del marco de contexto, relojes y estructura del marco operativo. Conservar conflicto y datos faltantes como estados distintos de lateral. Sin confirmación no simular el marco superior. Revisar fuentes de mercado/sector separadas de la serie del instrumento (M-F06), y no resolver conflicto mediante mayoría de votos.
+
+### M-F04/M-F05 · La etapa del movimiento también condiciona selección
+
+**AUTOR, validado:** cap. 10, pp. 251–252: osciladores son especialmente útiles en rango y para temporizar en el sentido de la tendencia; tras una ruptura importante pueden permanecer en extremos, por lo cual se subordina su lectura a la nueva tendencia. En una tendencia madura aumenta su relevancia (sin porcentaje dado); las divergencias advierten pérdida de impulso. P. 255: el histograma MACD puede alertar debilitamiento antes del cruce. No tomar un RSI sobrecomprado, aislado, como motivo automático de invalidación de una ruptura alcista ni una divergencia como inversión ya confirmada.
+
+**ADAPTACIÓN propuesta:** nodo de fase (ruptura/inicio, desarrollo, madurez/debilitamiento o indeterminado); requerirá evidencia de rupturas, estructura, volumen, osciladores e invalidación según respectivas fichas de auditoría. No definir aún algoritmo de madurez ni umbrales de volumen: pendientes de la revisión de cada técnica. Una ruptura no se presume por ADX al alza.
+
+### Grafo funcional candidato de esta etapa
+
+```mermaid
+flowchart TD
+  A[DMI/ADX por marco] --> D[Evaluar fuerza y régimen]
+  B[Estructura por marco] --> D
+  B --> E[Contexto y dirección de marco mayor]
+  C[Patrones, ruptura y evidencia de impulso] --> F[Fase del movimiento]
+  A --> E
+  D --> G[Selección de familia técnica según evidencia]
+  E --> G
+  F --> G
+  G --> H[Seguimiento / rango / confirmación / indeterminado]
+  H --> I[Proyección N2 sustentada y trazable]
+```
+
+Grafo ilustrativo no ejecutable. No obliga a calcular toda técnica en todo marco. Mantener reglas por autor, ejecutar cálculos compartidos una vez, y registrar los caminos usados. M-F06 se incorpora como contexto cuando se especifiquen índices y comparables; noticias no sustituyen ningún nodo de cálculo.
+
+### Primer contraste con Broker: brechas comprobadas por inspección estática
+
+Base de código: `version-1` al crear `auditoria-murphy`. No se ejecutaron pruebas ni se consultaron endpoints de mercado; la inspección no acredita disponibilidad de datos del proveedor.
+
+| Hallazgo | Evidencia | Consecuencia / requisito futuro |
+| --- | --- | --- |
+| M-B01 · ADX/DMI no registrado | [registro.py](../../backend/nivel1/registro.py) no importa ADX/DMI; [JSON Murphy](murphy.json) no lo declara | Incorporar cálculo compartido tras validar fórmula y contrato; declarar regla de selección en grafo N2. #96. |
+| M-B02 · N1 no recibe H/L en series actuales | [contrato.py](../../backend/nivel1/contrato.py) documenta intradiaria t,c,v,va y anual t,c. [simulation_inputs.py](../../backend/simulation_inputs.py) construye 5min con t,c,v,va (si disponible), anual con t,c,v. [mercado.py](../../backend/iol/mercado.py), cierres()/guardar_historia(), conserva histórico diario de cierre y volumen; recorrido() produce extremos intradiarios observados/reconstruidos, pero no se trasladan a ese contrato. | Riesgo crítico para implementar ADX/DMI auténtico y otros indicadores OHLC. Verificar qué provee IOL, persistir OHLC genuino o cobertura declarada, propagarlos al N1 real/simulado, agregar por período sin perder extremos y normalizar consistentemente. Extremos observados no equivalen necesariamente a máximos/mínimos completos de una vela debido a muestreo/huecos. No inventar OHLC usando cierre. |
+| M-B03 · Estructura mixta equivale a LATERAL en módulo actual | [tendencia.py](../../backend/nivel1/tecnicas/tendencia.py): pivotes sobre cierres; si máximos y mínimos no suben ambos ni bajan ambos, retorna LATERAL | Contrastar con cap. 4 en auditoría individual; distinguir rango real de estructura mixta, ruptura, ausencia/conflicto. Revisar pivotes H/L versus cierre como adaptación explícita. |
+| M-B04 · Marco temporal y cobertura | tendencia.py agrupar() conserva última barra diaria por semana/mes, no OHLC agregado; serie() excluye día en curso, pero agrupar() puede incluir semana/mes aún abiertos hasta el último día disponible. Histórico anual puede aportar solo ~12 barras mensuales. | Revisar reglas de barras completas/parciales, cobertura de pivotes y calentamiento de ADX/DMI por marco; no asumir que un año basta. Separar marco analítico del horizonte. Declarar uso de barra parcial si se admite y evitar datos futuros. |
+| M-B05 · Falta representación de condiciones | JSON Murphy enumera secuencia y reglas, no explicita condiciones de régimen, fase o filtro semanal/diario. MACD declarado solo 1D; estocástico no registrado en catálogo inspeccionado. | Diseñar grafo #96 y catálogo faltante en próximas etapas; no extender parámetros ni cambiar JSON vigente sin revisión. |
+
+### Criterios de aceptación que deberán convertirse en pruebas
+
+- ADX y DMI sobre serie OHLC de referencia independiente, con semilla y calentamiento documentados. Serie ascendente/descendente con igual fuerza, rango, descenso desde >40 y cruce ascendente de 20; comprobar que fuerza no se usa como dirección. TR y DI nulos/degenerados, huecos y ausencia de datos.
+- Contexto semanal/diario concordante y discordante, marcos incompletos, agregación OHLC, cierre de semana/mes, cobertura mensual insuficiente para pivotes/cálculo y ausencia de look-ahead.
+- Ruptura acompañada por oscilador extremo frente a madurez con divergencia; demostrar diferencia de relevancia sin pesos inventados. Rango confirmado vs estructura mixta; ADX decreciente con tendencia aún intacta.
+- Validar mismos datos/versión/parámetros en modo real y simulado; auditar qué se omitió y por qué. Mismos criterios de selección para motores; pruebas de salida N2 no se confunden con órdenes N3.
+- Auditar cada brecha con código, fuente, caso reproducible y estado antes de certificar corrección o calcular 90 %.
+
+**Próximo paso:** completar clasificación funcional e inventario de datos faltantes por familia; ficha específica de tendencia y DMI/ADX con fórmula verificable, parámetros, datos y pruebas; recién después cerrar condiciones del grafo. Mantener #96 y relacionar brechas de contrato de datos con tareas existentes o nuevas cuando se verifique y priorice su alcance. No se desarrolla nada en esta etapa.
+
 ## Plan incremental y registro de pendientes
 
 | Etapa | Resultado | Estado |
 | --- | --- | --- |
 | 1 | Inventario bibliográfico preliminar | Registrado; profundizar al auditar |
-| 2 | Clasificación funcional, comenzar ADX/DMI y multitemporal | En curso |
+| 2 | Clasificación funcional: DMI/ADX, multitemporal y fase del movimiento comprobados | En curso; primera entrega documentada |
 | 3 | Cotejo de técnicas y datos faltantes contra catálogo, parámetros y proveedores | Pendiente |
 | 4 | Auditoría individual de fórmula, datos, parámetros, pruebas y casos límite | Pendiente |
 | 5 | Especificar grafo y reglas de N2/N3 con referencias y criterios de aceptación | Pendiente |
@@ -92,5 +175,7 @@ Mercado general, sector e instrumento son ámbitos de contexto (capítulos 17–
 La documentación se irá actualizando en este archivo antes de programar. No hay modificaciones de código, JSON ejecutable, configuración, contratos vigentes ni operación real por este registro. Las nuevas propuestas requieren revisión del titular.
 
 ## Historial documental
+
+- 0.2.0 · 22/12/2026: revisión de pasajes primarios ADX/DMI, filtros multitemporales, fase y osciladores; contraste inicial con catálogo y contrato de datos, cinco brechas estáticas y pruebas candidatas. Sin ejecución ni porcentaje de fidelidad.
 
 - 0.1.0 · 22/12/2026: inventario inicial, objetivos de auditoría, bases conceptuales de selección por grafo técnico, distinción respecto de noticias, referencias y plan incremental. Sin certificación de fidelidad.
