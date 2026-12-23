@@ -79,14 +79,15 @@ def archivo_de_base(carpeta):
 
 
 def copiar_precios(archivo):
-    """Copia en memoria solo precios, empresas, parámetros y estrategia activa. El original se abre en modo de solo lectura."""
+    """(copia en memoria, cuenta conectada a IOL o None). Copia solo precios, empresas, parámetros y estrategia activa. El original se
+    abre en modo de solo lectura."""
     memoria = sa.create_engine("sqlite://", poolclass=sa.pool.StaticPool, connect_args={"check_same_thread": False})
     store.initialize(memoria)
     origen = sqlite3.connect(f"{archivo.as_uri()}?mode=ro", uri=True, timeout=60)
     origen.row_factory = sqlite3.Row
     try:
         with memoria.begin() as c:
-            for tabla in (store.market_ticks, store.market_daily, store.watchlist, store.settings, store.strategy_terms):
+            for tabla in (store.market_ticks, store.market_daily, store.watchlist, store.account_companies, store.settings, store.strategy_terms):
                 presentes = {f["name"] for f in origen.execute(f'PRAGMA table_info("{tabla.name}")')}
                 columnas = [x.name for x in tabla.columns if x.name in presentes]
                 if not columnas:
@@ -97,9 +98,11 @@ def copiar_precios(archivo):
                 c.execute(tabla.delete())
                 if filas:
                     c.execute(tabla.insert(), filas)
+        hay = origen.execute("SELECT 1 FROM sqlite_master WHERE name = 'broker_iol_accounts'").fetchone()
+        cuenta = origen.execute("SELECT account_id FROM broker_iol_accounts WHERE secret != '' ORDER BY account_id LIMIT 1").fetchone() if hay else None
     finally:
         origen.close()
-    return memoria
+    return memoria, cuenta["account_id"] if cuenta else None
 
 
 def leer_jornadas(archivos):
@@ -319,8 +322,9 @@ def main(lista=None):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     motores = [m for m in RAPIDOS + LENTOS if m in a.motores.split(",")]
     archivo = archivo_de_base(a.broker.resolve())
+    cuenta = None
     if archivo.exists():  # con --simulado o --jornada, de acá salen solo los parámetros
-        memoria = copiar_precios(archivo)
+        memoria, cuenta = copiar_precios(archivo)
     elif a.simulado or a.jornada:
         memoria = sa.create_engine("sqlite://", poolclass=sa.pool.StaticPool, connect_args={"check_same_thread": False})
         store.initialize(memoria)
@@ -335,8 +339,8 @@ def main(lista=None):
         elif a.simulado:
             foto, completos = (lambda s: scenario.snapshot(s, scripted=False)), list(DIAS_SIMULADOS)
         else:
-            foto, completos = (lambda s: mercado.snapshot(c, s)), dias_completos(c)[-3:]
-        estrategia = strategies.load(a.estrategia or propia) if a.estrategia or propia else strategies.active(c)
+            foto, completos = (lambda s: mercado.snapshot(c, s, cuenta)), dias_completos(c)[-3:]
+        estrategia = strategies.load(a.estrategia or propia) if a.estrategia or propia else strategies.active(c, cuenta)
         dias = a.dias.split(",") if a.dias else completos
         if not dias:
             raise SystemExit("No hay ninguna rueda completa de IOL. Se puede traer de otra PC con --jornada, o probar con --simulado.")

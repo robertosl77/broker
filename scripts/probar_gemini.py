@@ -17,6 +17,7 @@ import sys
 import time
 
 import requests
+import sqlalchemy as sa
 
 from backend import settings, strategies
 from backend.config import load_local_env
@@ -27,7 +28,7 @@ from backend.nivel3 import proponente as n3
 from backend.nivel3.decisor import entrada_proponente
 from backend.scenario import snapshot
 from backend.simulation_inputs import ZONA, datos_nivel1
-from backend.store import connect, initialize
+from backend.store import connect, initialize, strategy_terms
 
 
 def chat_gemini(key, model):
@@ -82,7 +83,7 @@ def main():
     with db.connect() as c:
         filas = candidates(c)
         config = settings.values(c)
-        estrategia = strategies.active(c)
+        estrategia = strategies.active(c, c.scalar(sa.select(strategy_terms.c.account_id).order_by(strategy_terms.c.id.desc()).limit(1)))  # la última elegida
     if "--modelo" in opciones:
         config["ollama.modelo"] = opciones["--modelo"]
     if "--timeout" in opciones:

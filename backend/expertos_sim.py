@@ -8,7 +8,7 @@ from datetime import datetime
 
 import sqlalchemy as sa
 
-from . import empresas_sim, news, simulation, store, strategies
+from . import empresas_sim, news, simulation, strategies
 from .iol import comparadas, repaso
 from .iol.cuentas import elegibles
 from .nivel1.ejecutor import RECORDADAS
@@ -31,17 +31,11 @@ class Expertos:
         self.db, self.memoria, self.firma, self.cola, self.empresas = db, None, None, iter(()), ({}, None)
         self.cierres = {}  # el último corte del día anterior de cada estrategia, para saber lo ganado hoy
 
-    def _parametros(self, c, account):
-        filas = [(t.name, r.key, r.value) for t in (store.settings, store.account_settings)
-                 for r in c.execute(sa.select(t.c.key, t.c.value).where(t.c.account_id == account if t is store.account_settings else sa.true()))]
-        return sorted((a, k, str(v)) for a, k, v in filas if not k.startswith(("grafico.", "iol.", "ollama.", "noticias.")) and k != news.MODE_KEY)
-
     def _empezar(self, run, objetivo):
         if self.memoria is not None:
             self.memoria.dispose()
-        self.memoria = repaso.base_aparte(self.db, [])
+        self.memoria = repaso.base_aparte(self.db, [], run["account_id"])
         with self.db.connect() as c:
-            propios = [dict(r) for r in c.execute(sa.select(store.account_settings).where(store.account_settings.c.account_id == run["account_id"])).mappings()]
             guardados = set(c.scalars(sa.select(sim_cuts.c.stamp).where(sim_cuts.c.run_id == run["id"])))
         dias = [simulation.primer_dia(run)]
         while dias[-1] < objetivo[:10]:
@@ -52,8 +46,6 @@ class Expertos:
             for i in elegibles():
                 rueda = repaso.nueva_rueda(c, i, simulation.primer_dia(run)) | {"curve": run["curve"], "source": "simulado"}
                 c.execute(sim_runs.update().where(sim_runs.c.id == rueda["id"]).values(curve=run["curve"], source="simulado"))
-                if propios:
-                    c.execute(store.account_settings.insert(), [{**p, "account_id": rueda["account_id"]} for p in propios])
                 self.ruedas[i] = (strategies.load(i), rueda)
         self.cierres = {}
         primero = min((s for s in guardados if s[:10] == dias[-1]), default="") if len(dias) == 1 else ""
@@ -69,7 +61,7 @@ class Expertos:
         """Las empresas que seguía la simulación en ese corte (o en el siguiente que se conserve), sin las archivadas que solo está cerrando."""
         if self.empresas[1] != (run["id"], stamp):
             data = c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp >= stamp).order_by(sim_cuts.c.stamp).limit(1))
-            self.empresas = (empresas_sim.de_simbolos(c, [a["symbol"] for a in data["assets"] if not a.get("archived")]) if data else empresas_sim.seguidas(c), (run["id"], stamp))
+            self.empresas = (empresas_sim.de_simbolos(c, [a["symbol"] for a in data["assets"] if not a.get("archived")]) if data else empresas_sim.seguidas(c, run["account_id"]), (run["id"], stamp))
         return self.empresas[0]
 
     def paso(self):
@@ -81,7 +73,7 @@ class Expertos:
                 return False
             if self.memoria is None and self._completas(c, run, objetivo):  # al abrir Broker: si ya está todo guardado, no se recorre de nuevo
                 return False
-            firma = run["id"], self._parametros(c, run["account_id"])
+            firma = run["id"], comparadas.parametros_de(c, run["account_id"])
         if firma != self.firma:
             self._empezar(run, objetivo)
             self.firma = firma

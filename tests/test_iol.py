@@ -30,8 +30,8 @@ from backend.store import (
     sim_cuts,
     sim_orders,
     sim_runs,
+    sim_strategy_cuts,
     state,
-    strategy_cuts,
     watchlist,
 )
 from backend.store import central_log as registro
@@ -200,11 +200,11 @@ def test_cada_cuenta_guarda_su_conexion_cifrada(base, iol):
 
 
 def elegir(db, estrategia):
-    strategies.activate(db, "acc1", estrategia, lambda *_: True)
+    strategies.activate(db, "acc1", estrategia)
 
 
-def test_dos_cuentas_con_la_misma_de_iol_y_una_sola_estrategia(base, iol):
-    elegir(base, "aziz")
+def test_dos_cuentas_con_la_misma_de_iol_y_cada_una_con_su_estrategia(base, iol):
+    elegir(base, "aziz")  # solo la de acc1 (decisión 168)
     for cuenta in ("acc1", "acc2"):
         cuentas.conectar(base, cuenta, "usuario", CLAVE, art("10:00:00"))
     hechos = jornada_hasta(iol, base, "10:52:05", ("acc1", "acc2"))
@@ -214,7 +214,7 @@ def test_dos_cuentas_con_la_misma_de_iol_y_una_sola_estrategia(base, iol):
                   .join(sim_cuts, sim_cuts.c.run_id == sim_runs.c.id))}
         # los precios son del mercado: una sola copia para las dos cuentas
         assert c.scalar(sa.select(sa.func.count()).select_from(market_ticks)) == 23 * len(ASSETS)
-    assert usadas == {"acc1": "aziz", "acc2": "aziz"}
+    assert usadas == {"acc1": "aziz", "acc2": "murphy"}
 
 
 def test_la_estrategia_que_una_cuenta_habia_elegido_aparte_ya_no_rige(base, iol):
@@ -303,7 +303,7 @@ def test_cada_autor_calcula_su_propia_proyeccion(iol, tmp_path, monkeypatch):
             c.execute(accounts.insert().values(id="acc1", google_sub="a", email="a@example.test"))
             c.execute(state.insert().values(account_id="acc1", paused=True, revision=0))
         if ident != "murphy":
-            strategies.activate(otra, "acc1", ident, lambda *_: True, plazo)
+            strategies.activate(otra, "acc1", ident, plazo)
         cuentas.conectar(otra, "acc1", "usuario", CLAVE, art("10:00:00"))
         jornada_hasta(iol, otra, "11:55:05")
         with otra.connect() as c:
@@ -327,8 +327,8 @@ def test_sin_niveles_no_se_inventa_ni_se_pide_prestada_otra_proyeccion(base, iol
     cuentas.conectar(base, "acc1", "usuario", CLAVE, art("10:00:00"))
     original = mercado.snapshot
 
-    def en_el_minimo(c, stamp, run_id=None):
-        data = original(c, stamp, run_id)
+    def en_el_minimo(c, stamp, account=None, run_id=None):
+        data = original(c, stamp, account, run_id)
         for a in data["assets"]:
             piso = min(a["annual"][:-1])
             a["prices"] = [round(piso * 0.95) - 50 * i for i in range(len(a["prices"]))]
@@ -362,7 +362,7 @@ def test_jornada_completa_sin_enviar_nada_y_repaso(base, iol):
     assert repaso.pendientes(base, art("18:04:00")) is None  # todavía no
     assert repaso.pendientes(base, art("18:06:05")) == DIA and repaso.pendientes(base, art("18:07:05")) is None
     with base.connect() as c:
-        r, vivo = repaso.leer(c, DIA), repaso.en_vivo(c, run, DIA)
+        r, vivo = repaso.leer(c, "acc1", DIA), repaso.en_vivo(c, run, DIA)
         datos = repaso.archivo(c, "acc1", run, DIA)
     assert {f["estrategia"] for f in r["estrategias"]} == set(cuentas.elegibles()) and r["faltantes"] == {}
     aziz = next(f for f in r["estrategias"] if f["estrategia"] == "aziz")
@@ -530,7 +530,7 @@ def test_la_cuenta_muestra_saldo_y_operaciones_y_no_oculta_nada(base, iol):
 def test_la_jornada_segun_cada_estrategia_coincide_con_el_repaso(base, iol):
     cuentas.conectar(base, "acc1", "usuario", CLAVE, art("10:00:00"))
     jornada_hasta(iol, base, "11:02:05")
-    mirador, dia = comparadas.Comparadas(base), {}
+    mirador, dia = comparadas.Comparadas(base, "acc1"), {}
     while mirador.paso():
         pass
     jornada_hasta(iol, base, "11:32:05", desde="11:03:05")
@@ -541,10 +541,10 @@ def test_la_jornada_segun_cada_estrategia_coincide_con_el_repaso(base, iol):
     with base.connect() as c:
         assert c.execute(sa.select(sim_cuts.c.stamp, sim_cuts.c.data)).all() == vivos  # no toca lo que Broker hizo en vivo
         for ident in cuentas.elegibles():
-            dia[ident] = comparadas.leer(c, ident, DIA)
+            dia[ident] = comparadas.leer(c, ident, DIA, jornada.rueda(c, "acc1")["id"])
             assert dia[ident]["stamp"] == f"{DIA} 11:30" and {d["stamp"] for d in dia[ident]["decisions"]} >= {"10:40", "11:00", "11:10", "11:30"}
         # corte a corte da lo mismo que recorrerla de una vez
-        memoria = repaso.base_aparte(base, [DIA])
+        memoria = repaso.base_aparte(base, [DIA], "acc1")
     for ident, visto in dia.items():
         with memoria.begin() as c:
             run, estrategia = repaso.nueva_rueda(c, ident, DIA), strategies.load(ident)
@@ -557,15 +557,15 @@ def test_la_jornada_segun_cada_estrategia_coincide_con_el_repaso(base, iol):
         # decisión 158: el resultado de cada empresa; sumados dan el total
         assert visto["companies"] == repaso.por_empresa(entera, DIA) and set(visto["companies"]) == {a["symbol"] for a in entera["assets"]}
         assert [sum(x[k] for x in visto["companies"].values()) for k in ("result", "buys", "sells")] == [visto[k] for k in ("result", "buys", "sells")]
-    assert not comparadas.Comparadas(base).paso()  # al reabrir Broker no se recorre de nuevo lo que ya está
+    assert not comparadas.Comparadas(base, "acc1").paso()  # al reabrir Broker no se recorre de nuevo lo que ya está
     with base.connect() as c:
-        filas = c.execute(sa.select(strategy_cuts)).all()
+        filas = c.execute(sa.select(sim_strategy_cuts)).all()
     for falta in ("projections", "companies"):  # guardado por una versión anterior, sin ese dato: se rehace
         with base.begin() as c:
             for f in filas:
-                c.execute(strategy_cuts.update().where(strategy_cuts.c.strategy_id == f.strategy_id, strategy_cuts.c.stamp == f.stamp).values(
+                c.execute(sim_strategy_cuts.update().where(sim_strategy_cuts.c.strategy_id == f.strategy_id, sim_strategy_cuts.c.stamp == f.stamp).values(
                     data={k: v for k, v in f.data.items() if k != falta}))
-        assert comparadas.Comparadas(base).paso()
+        assert comparadas.Comparadas(base, "acc1").paso()
 
 
 def test_el_resultado_de_cada_empresa_es_solo_el_del_dia():
@@ -591,7 +591,7 @@ def test_una_empresa_agregada_a_mitad_de_la_rueda_entra_en_el_corte_siguiente(ba
     assert jornada_hasta(iol, base, "11:12:05", desde="11:03:05") == [f"{DIA} 11:10"]
     with base.connect() as c:
         cortes = dict(c.execute(sa.select(sim_cuts.c.stamp, sim_cuts.c.data)).all())
-        assert repaso.comparar(base, DIA)["ruedas"] == [DIA]
+        assert repaso.comparar(base, "acc1", DIA)["ruedas"] == [DIA]
     assert len(cortes[f"{DIA} 11:00"]["assets"]) == 5
     vista = cortes[f"{DIA} 11:10"]
     nueva = vista["assets"][-1]
@@ -616,7 +616,7 @@ def test_que_empresas_se_pueden_agregar_y_archivar(base, iol, monkeypatch):
 
     def lista():
         with base.connect() as c:
-            return [s for s, *_ in mercado.seguidas(c)]
+            return [s for s, *_ in mercado.seguidas(c, "acc1")]
     for simbolo, motivo in (("GGAL", "ya sigue"), ("NADA", "no encuentra"), ("AL30", "ni un CEDEAR"), ("../orders", "símbolo")):
         with pytest.raises(ValueError, match=motivo):
             empresas.agregar(base, "acc1", simbolo, cli, art("10:00:00"))
@@ -648,7 +648,7 @@ def test_que_empresas_se_pueden_agregar_y_archivar(base, iol, monkeypatch):
     assert "GGAL" not in lista()
     with base.connect() as c:
         assert "GGAL" in mercado.con_precio(c)
-        assert "GGAL" not in [a["symbol"] for a in mercado.snapshot(c, f"{DIA} 10:40")["assets"]]
+        assert "GGAL" not in [a["symbol"] for a in mercado.snapshot(c, f"{DIA} 10:40", "acc1")["assets"]]
     assert jornada_hasta(iol, base, "10:51:05", desde="10:45:05") == [f"{DIA} 10:50"]
     with base.connect() as c:
         vista = c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.stamp == f"{DIA} 10:50"))
@@ -656,6 +656,51 @@ def test_que_empresas_se_pueden_agregar_y_archivar(base, iol, monkeypatch):
     with base.begin() as c:  # cerrada la propuesta, no se le pide más el precio a IOL
         c.execute(sim_orders.update().where(sim_orders.c.symbol == "GGAL").values(state="VENCIDA"))
         assert "GGAL" not in mercado.con_precio(c)
+
+
+def test_cada_cuenta_sigue_sus_empresas(base, iol, monkeypatch):
+    """Decisión 168: lo que agrega o archiva una cuenta no toca la lista, los cortes ni la comparación de la otra."""
+    for cuenta in ("acc1", "acc2"):
+        cuentas.conectar(base, cuenta, "usuario", CLAVE, art("10:00:00"))
+    with base.connect() as c:
+        cli = cuentas.cliente(cuentas.fila(c, "acc1"))
+    empresas.agregar(base, "acc1", "BMA", cli, art("10:00:00"))
+    empresas.archivar(base, "acc1", "AAPL")
+    empresas.archivar(base, "acc2", "EDN")
+
+    def lista(cuenta):
+        with base.connect() as c:
+            visto = empresas.publico(c, cuenta, {})
+        return [x["symbol"] for x in visto["items"]], [x["symbol"] for x in visto["archived"]]
+    suyas = {"acc1": (["EDN", "GGAL", "YPFD", "PAMP", "BMA"], ["AAPL"]), "acc2": (["GGAL", "YPFD", "PAMP", "AAPL"], ["EDN"])}
+    assert {a: lista(a) for a in suyas} == suyas
+    store.initialize(base)  # reiniciar Broker no las cambia
+    assert {a: lista(a) for a in suyas} == suyas
+    jornada_hasta(iol, base, "10:52:05", ("acc1", "acc2"))
+    vivas = {}
+    while comparadas.una_vuelta(base, vivas):
+        pass
+    with base.connect() as c:
+        assert sorted(mercado.con_precio(c)) == ["AAPL", "BMA", "EDN", "GGAL", "PAMP", "YPFD"]  # a IOL se le pide cada una una sola vez
+        assert c.scalar(sa.select(sa.func.count()).select_from(market_ticks)) == 23 * 6
+        for cuenta, (siguen, _) in suyas.items():
+            run = jornada.rueda(c, cuenta)
+            vista = c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp == f"{DIA} 10:50"))
+            assert [a["symbol"] for a in vista["assets"]] == siguen
+            for fila in comparadas.resumen(c, run, DIA, "murphy"):
+                assert set(fila["companies"]) == set(siguen) and fila["stamp"][-5:] == "10:50"
+    assert repaso.pendientes(base, art("18:06:05")) == DIA
+    with base.connect() as c:
+        assert all(repaso.leer(c, a, DIA)["dia"] == DIA for a in suyas)
+    # la que no es dueña trae sus propios favoritos, y con la lista llena no se le habla de un parámetro que no ve
+    monkeypatch.setattr(news, "is_admin", lambda c, a: a == "acc1")
+    iol.listas = [{"id": 1, "name": "Mis favoritos", "items": [{"symbol": s, "market": "BCBA"} for s in ("EDN", "KO", "BMA")]}]
+    _maximo(base, 5)
+    empresas.usar_favoritos(base, "acc2", True)
+    jornada.favoritos(base, art("11:00:00"))
+    assert lista("acc2") == (["GGAL", "YPFD", "PAMP", "AAPL", "KO"], ["EDN"]) and lista("acc1") == suyas["acc1"]
+    with base.connect() as c:
+        assert empresas.publico(c, "acc2", {})["notice"].endswith("BMA. Archivá una para hacer lugar") and not empresas.publico(c, "acc1", {})["favorites"]
 
 
 def test_bajar_el_maximo_no_archiva_ninguna(base, iol):
@@ -668,7 +713,7 @@ def test_bajar_el_maximo_no_archiva_ninguna(base, iol):
         settings.save(base, "acc1", "iol.empresas_maximo", 30, lambda *_: False)
     _maximo(base, 3)
     with base.connect() as c:
-        visto = empresas.publico(c, "acc1", True, settings.values(c, "acc1"))
+        visto = empresas.publico(c, "acc1", settings.values(c, "acc1"))
     assert len(visto["items"]) == 5 and visto["max"] == 3
     empresas.archivar(base, "acc1", "AAPL")
     with pytest.raises(ValueError, match="hasta 3"):  # 4 de 3: todavía no hay lugar
@@ -686,13 +731,13 @@ def test_seguir_los_favoritos_de_iol_es_opcional(base, iol, monkeypatch):
 
     def ver():
         with base.connect() as c:
-            return empresas.publico(c, "acc1", True, settings.values(c, "acc1"))
+            return empresas.publico(c, "acc1", settings.values(c, "acc1"))
     jornada.favoritos(base, art("10:00:00"))
     assert len(ver()["items"]) == 5 and not ver()["favorites"]  # apagada de entrada
     _maximo(base, 6)
     empresas.usar_favoritos(base, "acc1", True)
     jornada.favoritos(base, art("10:01:00"))
-    assert [x["symbol"] for x in ver()["items"]][5:] == ["BMA"] and ver()["notice"] == "Broker sigue hasta 6 empresas y ya están completas. Quedaron sin seguir: KO. Archivá alguna o subí el máximo en Parámetros"  # ni el bono ni el de Nueva York
+    assert [x["symbol"] for x in ver()["items"]][5:] == ["BMA"] and ver()["notice"] == "Broker sigue hasta 6 empresas y ya están completas. Quedaron sin seguir: KO. Archivá una o subí el máximo en Parámetros"  # ni el bono ni el de Nueva York
     _maximo(base, 10)
     empresas.archivar(base, "acc1", "BMA")
     antes = len(iol.pedidos)
@@ -750,7 +795,7 @@ def test_en_real_las_propuestas_usan_el_saldo_de_iol(base, iol):
                   order_id=1, opened_stamp=f"{DIA} 10:40"))
         assert simulado.saldo(c, run["id"], config) == (3_500_000, 1_000_000, 2_500_000)
         assert simulado.saldo(c, run["id"], {**config, simulado.SALDO_REAL: 100})[2] == 0  # nunca negativo
-        assert repaso.saldo_en(repaso.saldos_de_iol(c), f"{DIA} 10:30") == 5_000_000
+        assert repaso.saldo_en(repaso.saldos_de_iol(c, "acc1"), f"{DIA} 10:30") == 5_000_000
         c.execute(store.sim_lots.delete())
         c.execute(sim_orders.delete())
     # el saldo que cambia en IOL rige en el corte siguiente; si IOL no lo da, el último conocido
@@ -759,7 +804,7 @@ def test_en_real_las_propuestas_usan_el_saldo_de_iol(base, iol):
     iol.ars = None
     jornada_hasta(iol, base, "11:01:05", desde="10:52:05")
     with base.connect() as c:
-        vistos = [s for _, s in repaso.saldos_de_iol(c)]
+        vistos = [s for _, s in repaso.saldos_de_iol(c, "acc1")]
     assert vistos[-2:] == [8_000_000, 8_000_000]
 
 
@@ -807,7 +852,7 @@ def test_comprar_a_mano_lo_propuesto_no_descuenta_dos_veces(base, iol, monkeypat
     assert vista["available"] == 3_500_000 and vista["iol_cash_free"] == 3_500_000 + lote["cost"]
     with base.connect() as c:
         salidas = enlaces.salidas(c, jornada.rueda(c, "acc1"))
-        assert salidas["IOL-1"]["stop"] == 490_000 and repaso.saldos_de_iol(c)[-1][1] == vista["iol_cash_free"]
+        assert salidas["IOL-1"]["stop"] == 490_000 and repaso.saldos_de_iol(c, "acc1")[-1][1] == vista["iol_cash_free"]
     jornada_hasta(iol, base, "11:01:05", desde="10:52:05")  # leerla otra vez no la duplica
     assert len(_corte(base, "11:00")["orders"]) == 1 and _corte(base, "11:00")["available"] == 3_500_000
     # vende todo a mano: se cierra también acá, al precio de IOL
@@ -868,9 +913,6 @@ def test_api_por_cuenta(api, db, iol, monkeypatch, tmp_path):
     corte = api.get("/api/cut", params={"stamp": real["stamps"][0], "runId": real["runId"]}).json()
     assert corte["strategy"] == "murphy" and corte["holdings"] == [] and len(corte["assets"]) == 5
     assert api.get("/api/iol/review").json()["live"]["cortes"] == 1 and "broker-jornada-" in api.get("/api/iol/export").headers["content-disposition"]
-    assert api.get("/api/companies").json()["admin"] is False
-    assert api.post("/api/companies/add", json={"symbol": "BMA"}).status_code == 403
-    monkeypatch.setattr(news, "is_admin", lambda *_: True)
     assert [x["symbol"] for x in api.post("/api/companies/add", json={"symbol": "BMA"}).json()["items"]][-1] == "BMA"
     archivo = api.post("/api/companies/archive", json={"symbol": "BMA"}).json()
     assert archivo["archived"] == [{"symbol": "BMA", "name": "Empresa BMA"}] and "BMA" not in str(archivo["items"])

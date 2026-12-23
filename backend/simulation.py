@@ -299,7 +299,7 @@ def _marcar(data, archivadas):
 
 def store_cut(c, run, now, data=None, estrategia=None, empresas=None):
     """Analiza y guarda un corte. `data` y `estrategia` vienen dados en una rueda con precios de IOL (iol/jornada.py, decisión
-    135); en una simulación salen de la curva inventada y de la estrategia general.
+    135); en una simulación salen de la curva inventada y de la estrategia de la cuenta.
     `empresas`: las que tenía ese corte, cuando se recorre de nuevo (expertos_sim.py); sin ellas, las que sigue la simulación."""
     stamp = now.strftime("%Y-%m-%d %H:%M")
     mode = "real" if data else "simulacion"
@@ -323,7 +323,7 @@ def store_cut(c, run, now, data=None, estrategia=None, empresas=None):
             olvidar_detalle(c, run, stamp[:10])
         empresas, archivadas = empresas_sim.del_corte(c, run["id"]) if empresas is None else (empresas, ())
         data = _marcar(snapshot(stamp, scripted=False, curva=run.get("curve") or 0, desde=primer_dia(run), empresas=empresas), archivadas)
-    estrategia = estrategia or strategies.active(c)
+    estrategia = estrategia or strategies.active(c, run["account_id"])
     c.execute(sim_cuts.insert().values(run_id=run["id"], stamp=stamp, data=data))
     decisiones = cycle.run_cut(c, run["account_id"], stamp, data, estrategia, mode=mode, run_id=run["id"])
     vista = panel_simulado.vista(c, run["id"], simulado.con_saldo_real(settings.values(c, run["account_id"]), data), data, decisiones)
@@ -435,7 +435,7 @@ def precalcular(db, account_id, stamp, run_id=None, data=None, estrategia=None, 
         config = simulado.con_saldo_real(settings.values(c, account_id), data)
         if config.get("nivel2.interprete") not in MOTORES_IA or not stamp or not decide(stamp, config):
             return {}
-        estrategia = estrategia or strategies.active(c)
+        estrategia = estrategia or strategies.active(c, account_id)
         rueda = c.execute(sa.select(sim_runs).where(sim_runs.c.id == run_id)).mappings().first()
         curva, desde = (rueda["curve"] or 0, primer_dia(rueda)) if rueda else (0, None)  # los mismos que usará el corte
         empresas, archivadas = empresas_sim.del_corte(c, run_id)

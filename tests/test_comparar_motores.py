@@ -89,7 +89,7 @@ def test_compara_los_cuatro_en_los_mismos_casos_y_sigue_donde_estaba(instalacion
 
 
 def test_con_la_jornada_descargada_en_otra_pc_da_los_mismos_casos(instalacion, tmp_path):
-    memoria = cm.copiar_precios(instalacion / "broker-demo.db")
+    memoria, _ = cm.copiar_precios(instalacion / "broker-demo.db")
     claves = ("symbol", "prices", "volume", "missing", "annual", "annual_dates", "annual_volume", "annual_volume_source", "volume_day")
     with memoria.connect() as c:
         directos = cm.armar_casos(lambda s: mercado.snapshot(c, s), [DIA], ["11:30", "14:00"])

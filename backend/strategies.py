@@ -1,7 +1,7 @@
 """Estrategias y sus vigencias (I-039, decisión 59).
 
-Una sola estrategia vigente para toda la aplicación. Cambiarla cierra la anterior y abre la nueva con su
-fecha de inicio; el historial se conserva. Cada ciclo consulta la vigente una sola vez al comenzar, por lo
+Una sola estrategia vigente por cuenta, que elige cada una (decisión 168). Cambiarla cierra la anterior y abre la nueva
+con su fecha de inicio; el historial se conserva. Quien no eligió sigue con la que regía para todas. Cada ciclo consulta la vigente una sola vez al comenzar, por lo
 que un cambio nunca afecta a un ciclo ya iniciado. Cada autor tiene su template en docs/estrategias."""
 
 import json
@@ -47,21 +47,22 @@ def load(strategy_id=POR_DEFECTO):
     return json.loads((CARPETA / f"{strategy_id}.json").read_text(encoding="utf-8"))
 
 
-def current_term(c, at_ms=None):
+def current_term(c, account=None, at_ms=None):
     at_ms = at_ms if at_ms is not None else time.time_ns() // 1_000_000
     return c.execute(sa.select(strategy_terms).where(
         strategy_terms.c.start_at <= at_ms,
         sa.or_(strategy_terms.c.end_at.is_(None), strategy_terms.c.end_at > at_ms),
-    ).order_by(strategy_terms.c.start_at.desc(), strategy_terms.c.id.desc())).mappings().first()
+        sa.or_(strategy_terms.c.account_id.is_(None), strategy_terms.c.account_id == account),
+    ).order_by(strategy_terms.c.account_id.is_(None), strategy_terms.c.start_at.desc(), strategy_terms.c.id.desc())).mappings().first()
 
 
-def active(c, at_ms=None):
-    term = current_term(c, at_ms)
+def active(c, account=None, at_ms=None):
+    term = current_term(c, account, at_ms)
     return load(term["strategy_id"] if term else POR_DEFECTO)
 
 
-def activate(db, account, strategy_id, is_admin, horizon="INTRADIA"):
-    """Solo el administrador. Cierra la vigencia anterior y abre la nueva ahora, con su plazo."""
+def activate(db, account, strategy_id, horizon="INTRADIA"):
+    """Solo para esa cuenta. Cierra la vigencia anterior y abre la nueva ahora, con su plazo."""
     meta = next((s for s in available() if s["id"] == strategy_id), None)
     if meta is None:
         raise ValueError("Estrategia inexistente.")
@@ -69,23 +70,35 @@ def activate(db, account, strategy_id, is_admin, horizon="INTRADIA"):
         raise ValueError("La estrategia no opera en ese plazo, o todavía no está disponible.")
     now = time.time_ns() // 1_000_000
     with transaction(db) as c:
-        if not is_admin(c, account):
-            raise PermissionError
-        term = current_term(c, now)
+        term = current_term(c, account, now)
         if term and (term["strategy_id"], term["horizon"]) == (strategy_id, horizon):
             raise FileExistsError
-        if term:
+        if term and term["account_id"]:  # la de todas sigue abierta para las demás
             c.execute(strategy_terms.update().where(strategy_terms.c.id == term["id"]).values(end_at=now))
         c.execute(strategy_terms.insert().values(strategy_id=strategy_id, version=meta["version"], horizon=horizon,
-                                                 start_at=now, end_at=None, changed_by=account))
+                                                 start_at=now, end_at=None, changed_by=account, account_id=account))
     return meta
 
 
-def state(c):
-    term = current_term(c)
-    history = [dict(r) for r in c.execute(
-        sa.select(strategy_terms).order_by(strategy_terms.c.start_at.desc(), strategy_terms.c.id.desc())
-    ).mappings()]
+def _historial(c, account):
+    """Las vigencias de esa cuenta y, antes de su primera elección, las que regían para todas."""
+    t = strategy_terms.c
+    filas = [dict(r) for r in c.execute(sa.select(t.id, t.strategy_id, t.version, t.horizon, t.start_at, t.end_at, t.account_id).where(
+        sa.or_(t.account_id.is_(None), t.account_id == account)).order_by(t.start_at.desc(), t.id.desc())).mappings()]
+    desde = min((r["start_at"] for r in filas if r["account_id"]), default=None)
+    salida = []
+    for r in filas:
+        propia = r.pop("account_id")
+        if not propia and desde is not None:
+            if r["start_at"] >= desde:
+                continue
+            r["end_at"] = min(r["end_at"] or desde, desde)
+        salida.append(r)
+    return salida
+
+
+def state(c, account):
+    term = current_term(c, account)
     return {
         "available": available(),
         "active": {"id": term["strategy_id"] if term else POR_DEFECTO,
@@ -93,7 +106,7 @@ def state(c):
                    "horizon": term["horizon"] if term else "INTRADIA",
                    "since": term["start_at"] if term else None,
                    "default": term is None},
-        "history": history,
+        "history": _historial(c, account),
     }
 
 

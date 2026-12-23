@@ -468,22 +468,20 @@ def create_app(db=None, verifier=verify):
     @app.get("/api/strategies")
     def strategies_state(session: Annotated[tuple[str, str], Depends(scoped_user)]):
         with db.connect() as c:
-            return {**strategies.state(c), "admin": news.is_admin(c, session[0])}
+            return strategies.state(c, session[0])
 
     @app.post("/api/strategies/activate")
     def strategies_activate(
         body: StrategyChoice, session: Annotated[tuple[str, str], Depends(scoped_user)]
     ):
         try:
-            strategies.activate(db, session[0], body.id, news.is_admin, body.horizon)
-        except PermissionError:
-            raise HTTPException(403) from None
+            strategies.activate(db, session[0], body.id, body.horizon)
         except ValueError:
             raise HTTPException(400, "Estrategia o plazo no disponible") from None
         except FileExistsError:
             raise HTTPException(409, "Esa estrategia ya está vigente") from None
         with db.connect() as c:
-            return strategies.state(c)
+            return strategies.state(c, session[0])
 
     @app.post("/api/news/models")
     def news_models(
@@ -635,19 +633,21 @@ def create_app(db=None, verifier=verify):
             raise HTTPException(409, "Conectá primero tu cuenta de IOL.") from None
         return iol_publico(session[0])
 
-    # empresas en seguimiento (decisión 142): una lista para toda la aplicación, la cambia el dueño
-    # la simulación tiene la suya, separada (decisión 156)
+    # empresas en seguimiento (decisión 142): cada cuenta tiene la suya y la cambia (decisión 168)
+    # la simulación tiene otra, separada (decisión 156)
     def empresas_publico(account_id, mode="real"):
         with db.connect() as c:
             if mode == "simulation":
-                return empresas_sim.publico(c, news.is_admin(c, account_id), settings.values(c, account_id))
-            return empresas.publico(c, account_id, news.is_admin(c, account_id), settings.values(c, account_id))
+                return empresas_sim.publico(c, account_id, settings.values(c, account_id))
+            return empresas.publico(c, account_id, settings.values(c, account_id))
 
-    def solo_dueno(account_id):
+    def conexion(account_id, falta):
+        """Su conexión con IOL, o un aviso si no la tiene."""
         with db.connect() as c:
-            if not news.is_admin(c, account_id):
-                raise HTTPException(403, "Solo el dueño de la aplicación puede cambiar las empresas.")
-            return cuentas.fila(c, account_id)
+            row = cuentas.fila(c, account_id)
+        if not row or not row["secret"]:
+            raise HTTPException(409, falta)
+        return row
 
     @app.get("/api/companies")
     def companies(session: Annotated[tuple[str, str], Depends(scoped_user)], mode: Literal["real", "simulation"] = "real"):
@@ -655,15 +655,13 @@ def create_app(db=None, verifier=verify):
 
     @app.post("/api/companies/add")
     def add_company(body: Company, session: Annotated[tuple[str, str], Depends(scoped_user)], mode: Literal["real", "simulation"] = "real"):
-        row = solo_dueno(session[0])
         if mode == "simulation":
             try:
                 empresas_sim.agregar(db, session[0], body.symbol)
             except ValueError as e:
                 raise HTTPException(400, str(e)) from None
             return empresas_publico(session[0], mode)
-        if not row or not row["secret"]:
-            raise HTTPException(409, "Conectá primero tu cuenta de IOL: Broker comprueba ahí el símbolo.")
+        row = conexion(session[0], "Conectá primero tu cuenta de IOL: Broker comprueba ahí el símbolo.")
         try:
             empresas.agregar(db, session[0], body.symbol, cuentas.cliente(row), datetime.now(ZONE))
         except ValueError as e:
@@ -674,7 +672,6 @@ def create_app(db=None, verifier=verify):
 
     @app.post("/api/companies/archive")
     def archive_company(body: Company, session: Annotated[tuple[str, str], Depends(scoped_user)], mode: Literal["real", "simulation"] = "real"):
-        solo_dueno(session[0])
         try:
             (empresas_sim if mode == "simulation" else empresas).archivar(db, session[0], body.symbol)
         except ValueError as e:
@@ -683,10 +680,8 @@ def create_app(db=None, verifier=verify):
 
     @app.post("/api/companies/favorites")
     def follow_favorites(body: Favorites, session: Annotated[tuple[str, str], Depends(scoped_user)]):
-        """Opción de seguir los favoritos de IOL del dueño (decisión 146)."""
-        row = solo_dueno(session[0])
-        if not row or not row["secret"]:
-            raise HTTPException(409, "Conectá primero tu cuenta de IOL.")
+        """Opción de seguir los favoritos de IOL de la cuenta (decisión 146)."""
+        row = conexion(session[0], "Conectá primero tu cuenta de IOL.")
         empresas.usar_favoritos(db, session[0], body.active)
         if body.active:
             try:
@@ -713,13 +708,13 @@ def create_app(db=None, verifier=verify):
             if not dia:
                 return {"day": dia, "live": None, "comparison": None}
             return {"day": dia, "live": repaso.en_vivo(c, run, dia),
-                    "comparison": expertos_sim.comparacion(c, simulada, dia) if simulada else repaso.leer(c, dia)}
+                    "comparison": expertos_sim.comparacion(c, simulada, dia) if simulada else repaso.leer(c, session[0], dia)}
 
     @app.get("/api/iol/strategies")
     def iol_strategies(session: Annotated[tuple[str, str], Depends(scoped_user)], runId: str = ""):
         with db.connect() as c:
-            run, dia, simulada = jornada_vista(c, session[0], runId)
-            return comparadas.resumen(c, run, dia, strategies.label(strategies.active(c))[0], simulada) if dia else []
+            run, dia, _ = jornada_vista(c, session[0], runId)
+            return comparadas.resumen(c, run, dia, strategies.label(strategies.active(c, session[0]))[0]) if dia else []
 
     @app.get("/api/iol/strategy")
     def iol_strategy(id: str, session: Annotated[tuple[str, str], Depends(scoped_user)], runId: str = ""):
@@ -727,8 +722,8 @@ def create_app(db=None, verifier=verify):
         if id not in cuentas.elegibles():
             raise HTTPException(404, "Esa estrategia no está disponible.")
         with db.connect() as c:
-            _, dia, simulada = jornada_vista(c, session[0], runId)
-            return comparadas.leer(c, id, dia or "-", simulada)
+            run, dia, _ = jornada_vista(c, session[0], runId)
+            return comparadas.leer(c, id, dia or "-", run["id"] if run else "")
 
     @app.get("/api/iol/export")
     def iol_export(session: Annotated[tuple[str, str], Depends(scoped_user)], runId: str = ""):
