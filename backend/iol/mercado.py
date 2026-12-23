@@ -19,13 +19,14 @@ from .. import listas
 from ..intermediario import simulado
 from ..scenario import indicators
 from ..simulation_inputs import APERTURA, BARRAS_POR_RUEDA, CIERRE, indice_barra
-from ..store import iol_accounts, market_daily, market_ticks, watchlist
+from ..store import iol_accounts, market_daily, market_ticks, market_trades, watchlist
 from .cliente import IolError
 
 ZONA = ZoneInfo("America/Argentina/Buenos_Aires")
 TOLERANCIA = 60  # segundos después de la barra en que una cotización todavía cuenta para ella
 DESDE, HASTA = APERTURA * 60, CIERRE * 60
 RUEDAS = 249  # las mismas que el escenario simulado: un año
+MARGEN_VIVO = 5  # segundos: lo que tarda en guardarse una operación recibida en vivo; las más nuevas entran en la cotización siguiente
 SALTO_DUDOSO = 0.35  # ESTIMADO: un cambio mayor entre dos cierres parece un split sin ajustar, no un movimiento
 
 
@@ -66,9 +67,38 @@ def _insertar(c, tabla, filas):
     c.execute(insert(tabla).on_conflict_do_nothing(), filas)
 
 
+def _operado(c, simbolo, dia, segundo_):
+    """Las operaciones recibidas en vivo desde la última cotización guardada hasta esta, en orden (decisión 174)."""
+    t, o = market_ticks.c, market_trades.c
+    previa = c.scalar(sa.select(sa.func.max(t.second)).where(t.symbol == simbolo, t.day == dia, t.second < segundo_)) or 0
+    return c.execute(sa.select(o.second, o.price, o.volume).where(
+        o.symbol == simbolo, o.day == dia, o.second > previa - MARGEN_VIVO, o.second <= segundo_ - MARGEN_VIVO).order_by(o.volume)).all()
+
+
+def _extremos(operado, precio):
+    """[[segundo, precio]] del mínimo y del máximo de esas operaciones, en el orden en que ocurrieron. Un precio que no se parece al de
+    la cotización (otra unidad, un dato roto) no se usa."""
+    validas = [x for x in operado if abs(x.price / precio - 1) <= SALTO_DUDOSO]
+    if not validas:
+        return None
+    puntos = {(x.second, x.volume, x.price) for x in (min(validas, key=lambda x: x.price), max(validas, key=lambda x: x.price))}
+    return [[s, p] for s, _, p in sorted(puntos)]
+
+
 def guardar(c, simbolo, fila):
     if fila:
-        _insertar(c, market_ticks, [{**fila, "symbol": simbolo}])
+        _insertar(c, market_ticks, [{**fila, "path": _extremos(_operado(c, simbolo, fila["day"], fila["second"]), fila["price"]), "symbol": simbolo}])
+
+
+def guardar_de_lo_operado(c, simbolo, now):
+    """Si la consulta por minuto falló pero la transmisión en vivo sigue, la cotización es la última operación (decisión 174)."""
+    dia, t = now.date().isoformat(), market_ticks.c
+    operado = _operado(c, simbolo, dia, segundo(now))
+    if operado:
+        # el volumen sigue siendo el de la consulta: no está confirmado que los dos servicios midan lo mismo
+        volumen = c.scalar(sa.select(sa.func.max(t.volume)).where(t.symbol == simbolo, t.day == dia))
+        guardar(c, simbolo, {"day": dia, "second": segundo(now), "price": operado[-1].price, "volume": operado[-1].volume if volumen is None else volumen,
+                             "open_price": None, "high_price": None, "low_price": None})
 
 
 def cierres(barras, hoy):
@@ -168,12 +198,18 @@ def recorrido_de(filas, stamp):
         curva.append([0, filas[0]["open_price"]])
     for f in filas:
         k = max(0, -(-(f["second"] - TOLERANCIA - DESDE) // 300))  # la barra que la incluye, igual que en `barras`
-        vistos = [f["price"]]
+        # decisión 174: lo operado en vivo desde la cotización anterior. Al dibujo van solo los puntos que se salen de la línea
+        vivos = [p for p in f.get("path") or [] if p[1]]
+        vistos = [f["price"], *(p for _, p in vivos)]
+        extremos = sorted((previa["price"] if previa else f["price"], f["price"]))
+        nuevos = [[_posicion(max(s, previa["second"]) if previa else s, ultima), p] for s, p in vivos if not extremos[0] <= p <= extremos[1]]
         for clave, supera in (("low_price", min), ("high_price", max)):
             if previa and f[clave] and previa[clave] and f[clave] != previa[clave] and supera(f[clave], previa[clave], f["price"]) == f[clave]:
+                visto = supera(f[clave], *vistos) != f[clave] or f[clave] in vistos
                 vistos.append(f[clave])
-                if f[clave] != f["price"]:
-                    curva.append([_posicion((previa["second"] + f["second"]) / 2, ultima), f[clave]])
+                if not visto:
+                    nuevos.append([_posicion((previa["second"] + f["second"]) / 2, ultima), f[clave]])
+        curva += sorted(nuevos, key=lambda x: x[0])
         curva.append([_posicion(f["second"], ultima), f["price"]])
         minimos[k] = min(x for x in (minimos[k], *vistos) if x)
         maximos[k] = max(x for x in (maximos[k], *vistos) if x)

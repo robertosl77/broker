@@ -51,7 +51,9 @@ Pruebas: `python -m pytest -q tests/test_velocidad.py`.
 1. Abrir «Hora simulada» y tocar «Nueva simulación»: cada vez trae otra curva del día y otro gráfico anual para todas las empresas.
 2. Para comparar un cambio de parámetro sobre la misma curva, tildar **Repetir la misma curva** antes de tocar «Nueva simulación».
 3. El número que aparece en «Curva actual» identifica la curva. Con él y la fecha se genera el reporte corte por corte: `scripts\ver_jornada.bat 2026-12-21 murphy 4821` ([manual](ver_jornada.md)).
-Pruebas: `python -m pytest -q tests/test_curva.py`.
+Entre dos barras de 5 minutos la curva tiene un precio por minuto, también inventado (decisión 174). Se ve en el gráfico y ejecuta las órdenes programadas; las técnicas miran solo los precios de cada 5 minutos.
+
+Pruebas: `python -m pytest -q tests/test_curva.py tests/test_vivo.py`.
 
 ## Un día real en lugar de la curva al azar (decisión 173)
 1. Abrir «Hora simulada» y pasar el interruptor de «Curva de precios» a **Día real**.

@@ -32,7 +32,7 @@ from ..simulation_inputs import (
     minutos,
 )
 from ..store import central_log, exclusive, iol_accounts, sim_cuts, sim_runs
-from . import cuentas, empresas, enlaces, mercado, repaso
+from . import cuentas, empresas, enlaces, mercado, repaso, vivo
 from .cliente import IolError
 
 logger = logging.getLogger(__name__)
@@ -220,6 +220,7 @@ def recolectar(db, now):
             if not error:
                 if row["status"] != "ok":
                     cuentas.anotar(c, row, "ok")
+                _de_lo_operado(c, simbolos, now)
                 return 0
             motivo = f"{error} Sin precio a las {now:%H:%M}: {', '.join(simbolos)}." if error.codigo in ("LIMITE", "RED") and simbolos else str(error)
             cuentas.anotar(c, row, error.codigo, motivo)
@@ -227,7 +228,15 @@ def recolectar(db, now):
                 log.record(c, row["account_id"], day=now.date().isoformat(), mode="real", level="4", component="iol", kind=log.INCIDENCIA,
                            result="PARCIAL", code="IOL_LIMITE", severity="ADVERTENCIA", reason=motivo)
         espera = max(espera, 120 if error.codigo == "LIMITE" else 60 if error.codigo in ("CREDENCIALES", "SIN_PERMISO") else 0)
+    with db.begin() as c:
+        _de_lo_operado(c, simbolos, now)
     return espera
+
+
+def _de_lo_operado(c, simbolos, now):
+    """Las que quedaron sin cotización pueden tener operaciones recibidas en vivo (decisión 174)."""
+    for s in simbolos:
+        mercado.guardar_de_lo_operado(c, s, now)
 
 
 def _de_cada_una(simbolos, consulta):
@@ -304,7 +313,7 @@ def _situacion(c, row, cortes, now):
     if m >= CIERRE + 2:
         return "ok", "Rueda terminada."
     if cortes and cortes[0][:10] == hoy:
-        return "running", f"Analizando con precios de IOL. Último corte: {cortes[0][11:]}."
+        return "running", f"Analizando con precios de IOL, {'operación por operación' if vivo.llegan(c, now) else 'uno por minuto'}. Último corte: {cortes[0][11:]}."
     return "running", "Recibiendo precios de IOL. El primer corte sale en minutos."
 
 

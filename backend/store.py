@@ -139,6 +139,18 @@ market_ticks = sa.Table(
     sa.Column("open_price", sa.Integer),
     sa.Column("high_price", sa.Integer),  # máximo y mínimo del día hasta ese momento, según IOL (decisión 139)
     sa.Column("low_price", sa.Integer),
+    sa.Column("path", sa.JSON),  # [[segundo, precio]]: mínimo y máximo de lo operado desde la cotización anterior (decisión 174)
+)
+# Cada operación que transmite IOL (decisión 174). La cantidad acumulada del día la identifica.
+market_trades = sa.Table(
+    "broker_market_trades",
+    meta,
+    sa.Column("symbol", sa.String(16), primary_key=True),
+    sa.Column("day", sa.String(10), primary_key=True),
+    sa.Column("volume", sa.BigInteger, primary_key=True, autoincrement=False),
+    sa.Column("second", sa.Integer, nullable=False),
+    sa.Column("price", sa.Integer, nullable=False),
+    sa.Index("ix_market_trades_day_second", "day", "second"),
 )
 # Catálogo de empresas con precios reales y lista de partida de cada cuenta (decisiones 142 y 168, listas.py).
 watchlist = sa.Table(
@@ -281,6 +293,7 @@ def initialize(db):
                                      ("broker_sim_orders", "target_price", "INTEGER"), ("broker_sim_lots", "target_price", "INTEGER"),
                                      ("broker_sim_orders", "play", "VARCHAR(8)"), ("broker_sim_lots", "play", "VARCHAR(8)"),
                                      ("broker_market_ticks", "high_price", "INTEGER"), ("broker_market_ticks", "low_price", "INTEGER"),
+                                     ("broker_market_ticks", "path", "JSON"),
                                      ("broker_strategy_terms", "horizon", "VARCHAR(16) NOT NULL DEFAULT 'INTRADIA'"),
                                      ("broker_strategy_terms", "account_id", "VARCHAR(32)")):
             if columna not in {col["name"] for col in sa.inspect(c).get_columns(tabla)}:

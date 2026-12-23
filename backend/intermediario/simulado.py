@@ -192,8 +192,8 @@ def _evento(c, account_id, order, stamp, kind, result, reason, detail):
 def procesar(c, account_id, run_id, stamp, assets, config):
     """Ejecuta lo que el mercado permitió desde el último corte. assets: {symbol: empresa del corte}.
 
-    Una orden programada se cumple si el precio tocó su límite. Con precios de IOL se mira el mínimo o el máximo de la barra
-    (`lows`, `highs`, decisión 139); la simulación solo tiene el cierre."""
+    Una orden programada se cumple si el precio tocó su límite. Se mira el mínimo o el máximo de la barra
+    (`lows`, `highs`, decisiones 139 y 174), con precios de IOL y en la simulación."""
     hasta = indice_barra(stamp)
     for order in pendientes(c, run_id):
         if order["symbol"] not in assets:

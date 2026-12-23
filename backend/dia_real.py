@@ -15,7 +15,7 @@ from .scenario import indicators
 from .simulation_inputs import APERTURA, BARRAS_POR_RUEDA, CIERRE, indice_barra, minutos
 from .store import market_ticks, replay_days
 
-CAMPOS = ("second", "price", "volume", "open_price", "high_price", "low_price")
+CAMPOS = ("second", "price", "volume", "open_price", "high_price", "low_price", "path")
 OFRECIDOS = 60  # los días más recientes que se listan
 FORMATO = "broker-jornada-1"
 MAXIMO = 10**12  # centavos o acciones: más que eso no es un dato de la bolsa
@@ -66,7 +66,7 @@ def _guardado(c, account, simbolo, dia):
     r = replay_days.c
     traido = c.execute(sa.select(r.ticks, r.daily).where(r.account_id == account, r.day == dia, r.symbol == simbolo)).first()
     if traido:
-        return [dict(zip(CAMPOS, x)) for x in traido.ticks], [dict(zip(("day", "close", "volume"), x)) for x in traido.daily]
+        return [dict(zip(CAMPOS, [*x, None][:len(CAMPOS)])) for x in traido.ticks], [dict(zip(("day", "close", "volume"), x)) for x in traido.daily]
     filas = mercado.cotizaciones(c, simbolo, f"{dia} 18:00")
     return filas, mercado.historia(c, simbolo, dia) if filas else []
 
@@ -100,16 +100,26 @@ def _entero(x, minimo=0):
     return x
 
 
+def _camino(x):
+    """El mínimo y el máximo de lo operado antes de esa cotización (decisión 174), si el archivo los trae."""
+    if x is None:
+        return None
+    if len(x) > 2:
+        raise ValueError
+    return [[_entero(s), _entero(p, 1)] for s, p in x]
+
+
 def _muestras(p):
-    """Las cotizaciones del archivo. Los descargados antes de la decisión 173 solo traen una por barra de 5 minutos."""
+    """Las cotizaciones del archivo. Los descargados antes de la decisión 173 solo traen una por barra de 5 minutos, y los anteriores a la
+    174, ningún precio entre una cotización y la siguiente."""
     if p.get("muestras"):
-        filas = [[_entero(s), _entero(precio, 1), _entero(volumen), *(None if x is None else _entero(x, 1) for x in resto)]
+        filas = [[_entero(s), _entero(precio, 1), _entero(volumen), *(None if x is None else _entero(x, 1) for x in resto[:3]), *([_camino(resto[3])] if len(resto) == 4 else [None] * (4 - len(resto)))]
                  for s, precio, volumen, *resto in p["muestras"]]
-        if any(len(f) != len(CAMPOS) or f[0] >= 86400 for f in filas):
+        if any(len(x) not in (len(CAMPOS) - 1, len(CAMPOS)) for x in p["muestras"]) or any(len(f) != len(CAMPOS) or f[0] >= 86400 for f in filas):
             raise ValueError
     else:
         faltan = set(p.get("missing") or ())
-        filas = [[(APERTURA + 5 * i) * 60, _entero(precio, 1), _entero(volumen), None, None, None]
+        filas = [[(APERTURA + 5 * i) * 60, _entero(precio, 1), _entero(volumen), None, None, None, None]
                  for i, (precio, volumen) in enumerate(zip(p["prices"], p["volume_day"], strict=True)) if i not in faltan]
         if len(p["prices"]) > BARRAS_POR_RUEDA + 1:
             raise ValueError

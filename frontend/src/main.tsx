@@ -11,7 +11,7 @@ type Asset = {
   realized?: number;
   openResult?: number;
   prices: number[];
-  curve?: [number, number][];  // decisión 139: cotizaciones de IOL minuto a minuto, [posición en barras, precio]
+  curve?: [number, number][];  // decisión 139: el precio dentro de cada barra, [posición en barras, precio]; en Simulación, inventado (174)
   missing?: number[];  // barras sin precio de IOL
   preopen?: boolean;
   volume: number[];
@@ -385,6 +385,7 @@ function Help({about, children}: {about: string; children: ReactNode}) {
   return <span className="help"><button type="button" aria-label={"Qué es: " + about} aria-describedby={id} onKeyDown={(e) => { if (e.key === "Escape") e.currentTarget.blur(); }}>?</button>
     <span className="help-text" role="tooltip" id={id}>{children}</span></span>;
 }
+const DAY_SHARE = 0.65;  // decisión 174: parte del alto que ocupa, como mínimo, lo que se movió el día
 function Chart({
   a,
   orders,
@@ -497,7 +498,15 @@ function Chart({
   const lo = Math.min(...vals, ...seen, ...targets),
     hi = Math.max(...vals, ...seen, ...targets);
   const plot = w - 126 - tagWidth, x = (i: number) => 22 + plot * (i > now && last > now ? 1 - share + (share * (i - now)) / (last - now) : (i * (1 - share)) / Math.max(1, now)),
-    y = (n: number) => floor - ((floor - top) * (n - lo)) / Math.max(1, hi - lo);
+    // decisión 174: el día ocupa la mayor parte del alto y lo previsto, si queda lejos, se acomoda en lo que sobra arriba y abajo. Con
+    // un día casi quieto se toma un 1 % alrededor del precio, para no agrandar un movimiento mínimo
+    dayLo = Math.min(...vals, ...seen), dayHi = Math.max(...vals, ...seen), slack = Math.max(0, dayHi * 0.01 - (dayHi - dayLo)) / 2,
+    midLo = Math.max(lo, dayLo - slack), midHi = Math.min(hi, dayHi + slack), split = !year && midHi > midLo && midHi - midLo < DAY_SHARE * (hi - lo),
+    spare = (floor - top) * (1 - DAY_SHARE), outside = midLo - lo + hi - midHi || 1, below = split ? (spare * (midLo - lo)) / outside : 0, above = split ? spare - below : 0,
+    y = (n: number) => !split ? floor - ((floor - top) * (n - lo)) / Math.max(1, hi - lo)
+      : n < midLo ? floor - (below * (n - lo)) / (midLo - lo)
+      : n > midHi ? top + (above * (hi - n)) / (hi - midHi)
+      : floor - below - ((floor - below - top - above) * (n - midLo)) / (midHi - midLo);
   // compra debajo y venta arriba del precio: en un mismo corte pueden enviarse las dos y no deben taparse
   // decisión 104: la marca va sobre la curva, en el corte en que se envió; solo se separa si en ese mismo corte
   // hay una compra y una venta (para que no se tapen)
@@ -609,6 +618,7 @@ function Chart({
           </defs>
           {(hi === lo
             ? [lo]
+            : split ? [...(below > 14 ? [lo] : []), ...[0, 1, 2, 3].map((i) => midLo + ((midHi - midLo) * i) / 3), ...(above > 14 ? [hi] : [])]
             : [0, 1, 2, 3, 4].map((i) => lo + ((hi - lo) * i) / 4)
           ).map((n) => (
             <g key={n}>

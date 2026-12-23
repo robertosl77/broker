@@ -1,6 +1,7 @@
 """Datos de ejemplo sin conexión a cuentas ni precios externos. Importes en centavos."""
 
 from datetime import date, timedelta
+from itertools import pairwise
 from math import sin
 from random import Random
 from statistics import mean
@@ -156,6 +157,25 @@ def curve(day, symbol, start, count, curva=0, amplitud=1):
     return points
 
 
+VAIVEN = 0.0021  # ESTIMADO: desvío por minuto. Con él una barra recorre 0,38 % en promedio, lo medido en 7 empresas del 17 al 22/12/2026
+
+
+def recorrido(day, symbol, prices, curva=0, amplitud=1):
+    """(curva, mínimos, máximos) en el formato de `iol/mercado.recorrido` (decisión 174): un precio por minuto entre dos barras, inventado,
+    que sale de una y llega a la otra. No cambia ningún precio de `prices`, que es lo que miran las técnicas."""
+    rng = Random("minutos" + semilla(day, symbol, curva))
+    puntos, minimos, maximos = [[0, prices[0]]], [prices[0]], [prices[0]]
+    for k, (previo, precio) in enumerate(pairwise(prices)):
+        desvios = [0]
+        for _ in range(5):
+            desvios.append(desvios[-1] + rng.gauss(0, VAIVEN * amplitud))
+        tramo = [max(1, round(previo + (precio - previo) * i / 5 + previo * (desvios[i] - desvios[5] * i / 5))) for i in range(1, 5)]
+        puntos += [[round(k + i / 5, 1), p] for i, p in enumerate(tramo, 1)] + [[k + 1, precio]]
+        minimos.append(min(*tramo, precio))
+        maximos.append(max(*tramo, precio))
+    return puntos, minimos, maximos
+
+
 BARRAS = BARRAS_POR_RUEDA + 1  # precios de una rueda completa, cada 5 minutos
 SALTO_NOCTURNO, DERIVA = 0.01, 0.0007  # ESTIMADO: desvío entre un cierre y la apertura siguiente; `curve` sube 0,07 % por rueda
 _CADENAS, _CANDADO = {}, Lock()
@@ -265,6 +285,8 @@ def snapshot(stamp, *, scripted=True, curva=0, desde=None, empresas=None):
         annual, annual_volume, prices, volume = (_rueda(day, symbol, start, curva, desde, count) if desde and desde < day
                                                  else _primer_dia(day, symbol, start, curva, count))
         annual = [*annual, prices[-1]]
+        movida = 2 if symbol in en_juego(day, curva, symbol) else 3 if not (desde and desde < day) and symbol in en_caida(day, curva, symbol) else 1
+        puntos, minimos, maximos = recorrido(day, symbol, prices, curva, movida)
         held = [{"id": k, "cost": cost} for k, (s, cost) in lots.items() if s == symbol]
         opened += sum(prices[-1] - x["cost"] for x in held)
         assets.append(
@@ -276,6 +298,9 @@ def snapshot(stamp, *, scripted=True, curva=0, desde=None, empresas=None):
                 annual=annual,
                 annual_volume=annual_volume,
                 prices=prices,
+                curve=puntos,
+                lows=minimos,
+                highs=maximos,
                 preopen=clock < "10:30",
                 volume=volume if clock >= "10:30" else [0],
                 **indicators(prices),
