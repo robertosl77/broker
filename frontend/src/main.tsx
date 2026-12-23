@@ -1,6 +1,7 @@
 import { createContext, useContext, useId, useState, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
+import { pivots, pricePattern, type Pattern, type PatternConfig } from "./patrones";
 
 type Asset = {
   symbol: string;
@@ -14,6 +15,7 @@ type Asset = {
   missing?: number[];  // barras sin precio de IOL
   preopen?: boolean;
   volume: number[];
+  annual_volume?: (number | null)[];
   average: (number | null)[];
   annual: number[];
   changes: (number | null)[];
@@ -165,6 +167,7 @@ type Status = {
   maPeriods?: number[];
   trend?: {ventana: number; cantidad: number};
   levels?: {tolerancia_pct: number; toques: number};
+  patterns?: PatternSettings;
   chartHidden?: string[];
   mode:"simulation"|"real";
   realEpoch:number;
@@ -324,22 +327,19 @@ function Marker({ o }: { o: Order }) {
     </span>
   );
 }
+// el cuello prolongado hasta la barra `i`
+function neckNow(p: Pattern, i: number): [number, number] {
+  const [i0, v0] = p.neck0, [i1, v1] = p.neck1;
+  return [i, i1 === i0 ? v1 : v0 + (v1 - v0) * (i - i0) / (i1 - i0)];
+}
+const patternState = (p: Pattern) => p.objetivo !== null ? "confirmado" : ({FORMANDO: "formándose", RUPTURA: "sin confirmar", CONFIRMADO: "sin objetivo", SUSPENDIDO: "en duda", FALLIDO: "fallido"} as const)[p.estado] + ": " + p.motivos.join("; ");
 type CutMark = { stamp: string; i: number };
 const MA_PERIODS = [20, 50];  // valor inicial de Murphy; el vigente llega en el estado (Parámetros › Técnicas, decisión 113)
 const TREND = {ventana: 5, cantidad: 2};
+const PATTERNS = {ruptura_pct: 1, cierres: 2, dias: 20, barras: 20};
 const LEVELS = {tolerancia_pct: 1, toques: 2};  // valores iniciales; los vigentes llegan en el estado
+type PatternSettings = PatternConfig & {dias: number; barras: number};  // dias y barras: con cuántas se compara el volumen
 type TrendLine = {edge: "soporte" | "resistencia"; from: [number, number]; end: number; points: [number, number][]};
-// Igual que backend/nivel1/tecnicas/tendencia.py: un cierre es máximo si supera a los `ventana` anteriores y no es
-// superado por los `ventana` siguientes (mínimo, al revés); se comparan los últimos `cantidad`.
-function pivots(v: number[], ventana: number) {
-  const highs: number[] = [], lows: number[] = [];
-  for (let i = ventana; i < v.length - ventana; i++) {
-    const left = v.slice(i - ventana, i), right = v.slice(i + 1, i + 1 + ventana);
-    if (v[i] > Math.max(...left) && v[i] >= Math.max(...right)) highs.push(i);
-    if (v[i] < Math.min(...left) && v[i] <= Math.min(...right)) lows.push(i);
-  }
-  return {highs, lows};
-}
 // Igual que backend/nivel1/tecnicas/soporte_resistencia.py (decisión 115): soporte más cercano debajo del último
 // precio y resistencia más cercana arriba, agrupando máximos y mínimos a menos de `tolerancia` % entre sí.
 function priceLevels(v: number[], ventana: number, tolerancia: number, toques: number) {
@@ -355,55 +355,6 @@ function priceLevels(v: number[], ventana: number, tolerancia: number, toques: n
   const last = v[v.length - 1];
   const below = levels.filter((l) => l.value < last), above = levels.filter((l) => l.value > last);
   return {support: below[below.length - 1] ?? null, resistance: above[0] ?? null};
-}
-// Igual que backend/nivel1/tecnicas/patrones_precio.py (decisión 117): doble techo, doble piso y hombro-cabeza-
-// hombro (normal e invertido) sobre los máximos y mínimos alternados; devuelve el más reciente que sigue vigente.
-type Pattern = {tipo: string; idx: number[]; signo: number; confirmado: boolean; alcanzado: boolean; neck0: [number, number]; neck1: [number, number]; objetivo: number};
-function pricePattern(v: number[], ventana: number, tolerancia: number): Pattern | null {
-  const {highs, lows} = pivots(v, ventana);
-  const pts = [...highs.map((i) => [i, 1]), ...lows.map((i) => [i, -1])].sort((a, b) => a[0] - b[0]);
-  const seq: number[][] = [];
-  for (const [i, t] of pts) {
-    const last = seq[seq.length - 1];
-    if (last && last[1] === t) { if (t * v[i] > t * v[last[0]]) last[0] = i; continue; }
-    seq.push([i, t]);
-  }
-  const near = (a: number, b: number) => Math.abs(a - b) <= ((a + b) / 2) * tolerancia / 100;
-  const found: {tipo: string; idx: number[]; signo: number}[] = [];
-  for (let k = 0; k < seq.length; k++) {
-    if (k + 4 < seq.length) {
-      const idx = seq.slice(k, k + 5).map((p) => p[0]), sg = seq[k][1];
-      const [s1, , cab, , s2] = idx.map((i) => v[i]);
-      if (sg * cab > sg * s1 && sg * cab > sg * s2 && near(s1, s2)) found.push({tipo: sg === 1 ? "Hombro-cabeza-hombro" : "Hombro-cabeza-hombro invertido", idx, signo: sg});
-    }
-    if (k + 2 < seq.length) {
-      const idx = seq.slice(k, k + 3).map((p) => p[0]), sg = seq[k][1];
-      const [a, m, b] = idx.map((i) => v[i]);
-      if (near(a, b) && sg * m < Math.min(sg * a, sg * b)) found.push({tipo: sg === 1 ? "Doble techo" : "Doble piso", idx, signo: sg});
-    }
-  }
-  const hch = found.filter((f) => f.tipo.startsWith("Hombro")).map((f) => new Set(f.idx));
-  const list = found.filter((f) => f.tipo.startsWith("Hombro") || !hch.some((g) => f.idx.every((i) => g.has(i))))
-    .sort((a, b) => a.idx[a.idx.length - 1] - b.idx[b.idx.length - 1] || a.idx.length - b.idx.length);
-  let best: Pattern | null = null;
-  for (const f of list) {
-    const ext = f.idx.filter((_, j) => j % 2 === 0).map((i) => v[i]);
-    const top = f.signo === 1 ? Math.max(...ext) : Math.min(...ext);
-    const after = v.slice(f.idx[f.idx.length - 1] + 1);
-    if (after.some((c) => f.signo * c > f.signo * top * (1 + f.signo * tolerancia / 100))) continue;
-    const necks = f.idx.filter((_, j) => j % 2 === 1).map((i) => [i, v[i]] as [number, number]);
-    const n0 = necks[0], n1 = necks[necks.length - 1];
-    const at = (i: number) => n1[0] === n0[0] ? n1[1] : n0[1] + (n1[1] - n0[1]) * (i - n0[0]) / (n1[0] - n0[0]);
-    const peak = f.tipo.startsWith("Hombro") ? f.idx[2] : f.idx[0];
-    const height = f.tipo.startsWith("Hombro") ? Math.abs(v[peak] - at(peak)) : Math.abs(ext.reduce((t, c) => t + c, 0) / ext.length - n0[1]);
-    const end = v.length - 1;
-    let ruptura = -1;
-    for (let j = f.idx[f.idx.length - 1] + 1; j <= end; j++) if (f.signo * v[j] < f.signo * at(j)) { ruptura = j; break; }
-    const objetivo = at(ruptura >= 0 ? ruptura : end) - f.signo * height;  // decisión 134: fijo desde la ruptura
-    const alcanzado = ruptura >= 0 && v.slice(ruptura).some((c) => f.signo * c <= f.signo * objetivo);
-    best = {...f, confirmado: ruptura >= 0, alcanzado, neck0: n0, neck1: [end, at(end)], objetivo};
-  }
-  return best;
 }
 function trendLines(v: number[], ventana: number, cantidad: number): {kind: "alcista" | "bajista" | "lateral"; lines: TrendLine[]} | null {
   const {highs, lows} = pivots(v, ventana);
@@ -449,6 +400,7 @@ function Chart({
   maPeriods = MA_PERIODS,
   trendCfg = TREND,
   levelCfg = LEVELS,
+  patternCfg = PATTERNS,
   chartHidden = [],
   context,
   day,
@@ -474,6 +426,7 @@ function Chart({
   maPeriods?: number[];
   trendCfg?: {ventana: number; cantidad: number};
   levelCfg?: {tolerancia_pct: number; toques: number};
+  patternCfg?: PatternSettings;
   chartHidden?: string[];
   context?: string;
   day?: string;
@@ -560,10 +513,14 @@ function Chart({
   // precios que se ven. Alcista: une los últimos mínimos; bajista: los últimos máximos; lateral: los dos bordes.
   // Se calculan sobre los precios que hay y se ubican en su hora.
   const place = ([i, p]: [number, number]): [number, number] => [known[i], p];
-  const rawFit = trendLines(vals, trendCfg.ventana, trendCfg.cantidad), rawPat = pricePattern(vals, trendCfg.ventana, levelCfg.tolerancia_pct);
+  const rawFit = trendLines(vals, trendCfg.ventana, trendCfg.cantidad);
+  // decisión 164: en Anual el patrón se arma con días cerrados, como la técnica; el cuello llega hasta el precio de hoy
+  const patVals = year ? vals.slice(0, -1) : vals, patVol = year ? a.annual_volume ?? [] : known.map((i) => a.volume[i]);
+  const rawPat = pricePattern(patVals, trendCfg.ventana, levelCfg.tolerancia_pct, patternCfg.ruptura_pct, year ? patternCfg.cierres : null,
+    patVol, year ? patternCfg.dias : patternCfg.barras);
   const fit = rawFit && {...rawFit, lines: rawFit.lines.map((l) => ({...l, from: place(l.from), points: l.points.map(place)}))};
   const sr = priceLevels(vals, trendCfg.ventana, levelCfg.tolerancia_pct, levelCfg.toques);
-  const pat = rawPat && {...rawPat, idx: rawPat.idx.map((i) => known[i]), neck0: place(rawPat.neck0), neck1: place(rawPat.neck1)};
+  const pat = rawPat && {...rawPat, idx: rawPat.idx.map((i) => known[i]), neck0: place(rawPat.neck0), neck1: place(neckNow(rawPat, vals.length - 1)), confirmado: rawPat.objetivo !== null};
   // Medias móviles del nivel 1: sobre cierres diarios, con los periodos de la estrategia vigente (Murphy 0.1.0: 20 y 50)
   const closes = a.annual.slice(0, -1);
   const movingAverages = maPeriods.map((p) => ({
@@ -583,9 +540,9 @@ function Chart({
   if (levelsOn && sr.resistance) tags.push({key: "resistencia", text: "Resistencia", short: "Resist.", price: sr.resistance.value, from: end});
   if (levelsOn && sr.support) tags.push({key: "soporte", text: "Soporte", short: "Soporte", price: sr.support.value, from: end});
   if (patternOn && pat) {
-    tags.push({key: "patron", text: pat.tipo.replace("Hombro-cabeza-hombro", "HCH") + (pat.confirmado ? "" : " (en curso)"), short: "Patrón", price: pat.neck1[1], from: x(pat.neck1[0]), plain: true,
-      title: pat.tipo + (pat.confirmado ? " confirmado" : " formándose: falta que el precio cruce el cuello")});
-    if (pat.confirmado) tags.push({key: "patron", text: pat.alcanzado ? "Obj. alcanzado" : "Objetivo", short: "Objet.", price: pat.objetivo, from: end,
+    tags.push({key: "patron", text: pat.tipo.replace("Hombro-cabeza-hombro", "HCH") + (pat.confirmado ? "" : pat.estado === "FORMANDO" ? " (en curso)" : pat.estado === "RUPTURA" ? " (sin confirmar)" : " (en duda)"), short: "Patrón", price: pat.neck1[1], from: x(pat.neck1[0]), plain: true,
+      title: pat.tipo + " " + patternState(pat)});
+    if (pat.objetivo !== null) tags.push({key: "patron", text: pat.alcanzado ? "Obj. alcanzado" : "Objetivo", short: "Objet.", price: pat.objetivo, from: end,
       title: "Objetivo de " + pat.tipo.toLowerCase() + (pat.alcanzado ? " (ya alcanzado)" : "")});
   }
   if (averages) movingAverages.forEach((m, k) => m.now !== null && tags.push({key: "ma" + k, text: "MM" + m.p, short: "MM" + m.p, price: m.now, from: end,
@@ -712,9 +669,9 @@ function Chart({
             <g className="pattern">
               <polyline points={pat.idx.map((i) => x(i) + "," + y(v[i])).join(" ")} />
               <line className="neck" clipPath="url(#price-area)" x1={x(pat.neck0[0])} y1={y(pat.neck0[1])} x2={x(pat.neck1[0])} y2={y(pat.neck1[1])} />
-              {pat.confirmado && !arrow(pat.objetivo) &&
+              {pat.objetivo !== null && !arrow(pat.objetivo) &&
                 <line className="goal" x1={x(Math.max(0, v.length - 1 - Math.round(v.length / 8)))} x2={end} y1={y(pat.objetivo)} y2={y(pat.objetivo)} />}
-              <title>{pat.tipo + (pat.confirmado ? " confirmado · objetivo $ " + Math.round(pat.objetivo).toLocaleString("es-AR") + (pat.alcanzado ? " (ya alcanzado)" : "") : " formándose: falta que el precio cruce el cuello")}</title>
+              <title>{pat.tipo + " " + patternState(pat) + (pat.objetivo !== null ? " · objetivo $ " + Math.round(pat.objetivo).toLocaleString("es-AR") + (pat.alcanzado ? " (ya alcanzado)" : "") : "")}</title>
             </g>
           )}
           {trend && fit && fit.lines.map((l, k) => (
@@ -1214,6 +1171,7 @@ function Panel({ data, status, loaded, iol }: { data: Cut; status: Status; loade
                 maPeriods={status.maPeriods}
                 trendCfg={status.trend}
                 levelCfg={status.levels}
+                patternCfg={status.patterns}
                 chartHidden={status.chartHidden}
                 context={status.accountContext}
               />
@@ -1640,7 +1598,7 @@ const TECHNIQUES: Record<string, {name:string; what:string; note?:string; shared
   macd: {name:"MACD", what:"Distancia entre una media rápida y una lenta"},
   confirmacion_volumen: {name:"Confirmación por volumen", what:"Si el volumen acompaña el movimiento del precio"},
   soporte_resistencia: {name:"Soportes y resistencias", what:"Precios donde la acción frenó varias veces", note:"La ventana de máximos y mínimos se toma de la técnica Tendencia."},
-  patrones_precio: {name:"Patrones de precio", what:"Doble techo, doble piso y hombro-cabeza-hombro", note:"No tiene parámetros propios: la ventana se toma de Tendencia y la tolerancia de Soportes y resistencias."},
+  patrones_precio: {name:"Patrones de precio", what:"Doble techo, doble piso y hombro-cabeza-hombro", note:"La ventana se toma de Tendencia, la tolerancia de Soportes y resistencias, y el volumen habitual de Confirmación por volumen."},
   vwap: {name:"VWAP", what:"Precio medio del día según el volumen: arriba mandan los compradores", note:"No tiene parámetros."},
   soporte_resistencia_dia: {name:"Soportes y resistencias del día", what:"Precios donde la acción frenó varias veces en la rueda", note:"La ventana de máximos y mínimos se toma de la técnica Tendencia."},
   medias_intradia: {name:"Medias del día", what:"Promedios sobre el gráfico de 5 minutos"},

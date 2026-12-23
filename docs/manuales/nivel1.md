@@ -45,7 +45,7 @@ backend/simulation_inputs.py   traduce el escenario simulado al formato de entra
 | confirmacion_volumen | 1D, 5min | `dias` (1D) y `barras` (5min) | `volumen`, `volumen_promedio`, `relacion`, `sobre_promedio`, `precio` (SUBE, BAJA, IGUAL), `confirmacion` (CONFIRMA_SUBA, CONFIRMA_BAJA, SIN_CONFIRMACION), `hasta` |
 | tendencia | 1D, 1W, 1M (y 5min para el gráfico) | `ventana`, `cantidad` | `tendencia` (ALCISTA, BAJISTA, LATERAL), `maximos_sentido` y `minimos_sentido` (SUBEN, BAJAN, MIXTOS), `maximos` y `minimos` usados, `soporte` y `resistencia` (valor de cada línea en la última barra), `linea_tendencia`, `ultimo_cierre`, `hasta` |
 | soporte_resistencia | 1D, 5min | `ventana` (de la técnica de tendencia), `tolerancia_pct`, `toques` | `niveles` (valor, toques, último toque), `soporte` y `resistencia` más cercanos al último precio con `distancia_pct`, `ultimo`, `hasta` |
-| patrones_precio | 1D, 5min | `ventana` (de Tendencia) y `tolerancia_pct` (de Soportes y resistencias) | `patrones` (tipo, dirección, estado FORMANDO o CONFIRMADO, puntos, ruptura, `cuello`, `altura`, `objetivo`, `objetivo_alcanzado`) y `activo` (el más reciente) |
+| patrones_precio | 1D, 5min | `ruptura_pct`, `cierres`; `ventana` (de Tendencia), `tolerancia_pct` (de Soportes y resistencias), `dias` y `barras` (de Confirmación por volumen) | `patrones` (tipo, dirección, `estado`, `apto`, `motivos`, puntos, `ruptura`, `confirmacion`, `tendencia_previa`, `volumen`, `cuello`, `altura`, `objetivo` o nulo, `objetivo_alcanzado`) y `activo` (el que manda) |
 | vwap | 5min | – | `valor` (precio medio del día según el volumen), `posicion` |
 | medias_intradia | 5min | `exponenciales`, `simples` (listas) | `medias` con barras suficientes, `faltan`, `tendencia` |
 | cierre_anterior | 1D | – | `valor`, `color` (ROJO o VERDE) |
@@ -68,7 +68,21 @@ El RSI informa `divergencia` (BAJISTA o ALCISTA) comparando sus valores en los d
 Toma los máximos y mínimos confirmados con la misma regla y la misma `ventana` que la tendencia (la tarjeta lo aclara: «La ventana de máximos y mínimos se toma de la técnica Tendencia»). Los que quedan a menos de `tolerancia_pct` entre sí forman un nivel; cuenta si tiene al menos `toques` puntos. Máximos y mínimos se mezclan: un soporte roto pasa a ser resistencia. Informa el soporte más cercano por debajo del último precio y la resistencia más cercana por encima; si no hay niveles, la técnica es válida y lo dice (nulos). El gráfico dibuja esos dos niveles como líneas horizontales punteadas (soporte celeste, resistencia magenta, decisión 116) con el botón «═ Soporte y resistencia». Técnicas que comparten parámetros los declaran en `COMPARTIDOS` del módulo. Con Murphy: tolerancia 1 % y 2 toques (aprobados por el titular, ajustables).
 
 ### Patrones de precio (Murphy, M:5-6)
-Doble techo, doble piso y hombro-cabeza-hombro (normal e invertido), sobre los máximos y mínimos alternados de la tendencia. «Casi iguales» = dentro de la tolerancia de soportes y resistencias. No tiene parámetros propios; su tarjeta en Parámetros dice de dónde los toma. Un patrón se CONFIRMA cuando un cierre posterior cruza el cuello; queda anulado si el precio supera su extremo. Objetivo según la regla PR1 de la estrategia: la altura del patrón proyectada desde el cuello; se informa si ya se alcanzó. Un doble techo o piso armado con puntos de un hombro-cabeza-hombro no se informa aparte. El gráfico dibuja el patrón vigente más reciente (puntos, cuello y objetivo) con el botón «◇ Patrón». Triángulos, banderas, cuñas y el resto quedan para V2 (I-071).
+Doble techo, doble piso y hombro-cabeza-hombro (normal e invertido), sobre los máximos y mínimos alternados de la tendencia. «Casi iguales» = dentro de la tolerancia de soportes y resistencias; un patrón más bajo que esa tolerancia no se informa. Un doble techo o piso armado con puntos de un hombro-cabeza-hombro no se informa aparte, y si el precio supera el extremo del patrón queda anulado.
+
+Estados (decisión 164):
+
+| Estado | Qué pasó |
+|---|---|
+| FORMANDO | Ningún cierre cruzó el cuello |
+| RUPTURA | Lo cruzó, todavía no de forma decisiva |
+| CONFIRMADO | Lo cruzó por `ruptura_pct` (1 %) o, solo en días, con `cierres` (2) seguidos |
+| SUSPENDIDO | Estaba confirmado y un cierre volvió a pasar el cuello; si lo pierde otra vez, vuelve a CONFIRMADO |
+| FALLIDO | Lo recuperó con el mismo filtro. Es definitivo |
+
+Un patrón es `apto` si está CONFIRMADO, tenía una tendencia previa que revertir y, en los alcistas, la ruptura vino con más volumen que el promedio. Lo que no se puede medir (NO_MEDIBLE, SIN_DATOS) se informa y no descarta. Solo un patrón apto tiene `objetivo` (regla PR1: la altura proyectada desde el cuello en el punto de la ruptura); a los demás `motivos` les dice qué les falta. `activo` es el apto más reciente que no llegó a su objetivo; si no hay, el más reciente que no falló.
+
+El gráfico usa la misma regla (`frontend/src/patrones.ts`) y dibuja ese patrón con el botón «◇ Patrón»; `tests/test_patrones.py` comprueba con 300 curvas que los dos coincidan. Triángulos, banderas, cuñas y el resto quedan para V2 (I-071).
 
 ### RSI (Murphy, M:10)
 Índice de fuerza relativa de Wilder: la primera media de subas y bajas es simple sobre `periodo` cambios y después se suaviza (media anterior × (periodo − 1) + cambio nuevo, dividido periodo). Hacen falta `periodo + 1` cierres. En 1D usa solo días cerrados, así que el valor no cambia durante la rueda; en 5min usa las barras hasta el corte, por lo que en los primeros cortes del día se omite por cobertura (con Murphy, 14 períodos: unos 75 minutos desde la apertura). Si el precio no se movió en todo el tramo se omite con SIN_VARIACION en vez de inventar un 50. Con Murphy: periodo 14, sobreventa 30, sobrecompra 70 (estos dos vienen de `configuracion.parametros`). El nivel 2 recibe el valor y la zona; la técnica no decide comprar ni vender. Murphy pide usar el oscilador subordinado a la tendencia (principio P3).
