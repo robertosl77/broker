@@ -14,7 +14,8 @@ pueden ajustar o vetar. Por defecto aplica SOLO reglas de la estrategia de Murph
 - Revisión de una orden pendiente (común a todas las estrategias, decisión 106): se mantiene si el precio nuevo está
   dentro de la tolerancia de soportes y resistencias (no se cambia por diferencias insignificantes).
 
-Agregados que NO son de Murphy: solo si la estrategia los declara en `configuracion.parametros` («Roberto IA»):
+Agregados que NO son de Murphy: solo si la estrategia los declara en `configuracion.parametros` (hoy ninguna: «Roberto IA» tiene
+sus propias reglas en proponente_roberto.py, decisión 190):
 - `comisiones_en_beneficio_riesgo`: beneficio y riesgo con las comisiones, y espera si la suba no las cubre.
 - `compra_en_lateral`: también compra con dirección neutra.
 - `agregado_maximo_del_ultimo_lote`: tope de lo que se agrega, como fracción del último lote (0,5 = la mitad)."""
@@ -137,8 +138,8 @@ def vender(entrada, escenario):
 def proponer(entrada):
     modulo = ((entrada.get("estrategia") or {}).get("nivel_3") or {}).get("modulo_mecanico")
     if modulo:  # un autor con otra forma de operar trae sus propias reglas (decisión 127)
-        from . import proponente_aziz, proponente_connors
-        autor = {"aziz": proponente_aziz, "connors": proponente_connors}.get(modulo)
+        from . import proponente_aziz, proponente_connors, proponente_roberto
+        autor = {"aziz": proponente_aziz, "connors": proponente_connors, "roberto": proponente_roberto}.get(modulo)
         if autor is None:
             raise ValueError(f"El motor mecánico no conoce las reglas «{modulo}».")
         return autor.proponer(entrada)

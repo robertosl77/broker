@@ -21,9 +21,9 @@ Cada cuenta tiene una sola estrategia vigente y la elige ella (decisión 168). Q
 | `murphy.json` | Solo lo que dice Murphy. Es la que rige si no se elige otra. |
 | `aziz.json` | Andrew Aziz, para comprar y vender en el día (decisión 127). Borrador, elegible. Detalle en [motor mecánico](interprete_python.md#aziz-operar-en-el-día). |
 | `connors.json` | Larry Connors, para comprar una caída y esperar el rebote (decisión 130). **Borrador hecho con un resumen, no con el libro.** Elegible. Detalle en [motor mecánico](interprete_python.md#connors-comprar-la-caída-y-esperar-el-rebote). |
-| `roberto_ia.json` | «Roberto IA»: Murphy más los agregados propios y el delta de $ 50 (I-034). Borrador, no activa. |
+| `roberto_ia.json` | «Roberto IA»: espera el menor precio, vuelve a comprar si sigue bajando y vende cada lote ganando al menos $ 50 (decisión 190). Borrador, elegible. Detalle en [motor mecánico](interprete_python.md#roberto-ia-esperar-el-menor-precio). |
 
-Lo que no diga el libro no se agrega a `murphy.json` ni al motor para Murphy: va como parámetro en «Roberto IA». Los parámetros están en [motor mecánico](interprete_python.md#los-agregados-de-roberto-ia).
+Lo que no diga el libro no se agrega a `murphy.json` ni al motor para Murphy: va en «Roberto IA».
 
 ## Noticias (decisiones 187 y 189)
 | Estrategia | Noticias |
@@ -31,7 +31,7 @@ Lo que no diga el libro no se agrega a `murphy.json` ni al motor para Murphy: va
 | Murphy | No las usa: el precio ya las refleja. |
 | Aziz | Las exige: noticia propia de la empresa, del día o del día anterior. |
 | Connors | No las usa por ahora; a revisar con el libro completo. |
-| Roberto IA | Ante una mala noticia, esperar el menor precio y comprar por lotes. Falta definir los límites; todavía sin código. |
+| Roberto IA | Ante una mala noticia no deja de comprar: rige la misma espera del menor precio (decisión 190). |
 
 Con cualquier estrategia, cada corte muestra si las noticias van a favor o en contra de la empresa. Detalle en [noticias](noticias.md#tendencia-de-noticias-en-cada-corte-decisión-189).
 

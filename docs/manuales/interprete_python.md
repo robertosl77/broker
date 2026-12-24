@@ -68,17 +68,21 @@ La ganancia mínima de «Parámetros» rige para las ventas en un nivel, no para
 
 Prueba automática: `python -m pytest -q tests/test_connors.py`.
 
-## Los agregados de «Roberto IA»
-Van en `configuracion.parametros` de `docs/estrategias/roberto_ia.json`. Lo demás es igual a Murphy.
+## Roberto IA: esperar el menor precio
+**BORRADOR** (decisión 190). Código: `backend/nivel3/proponente_roberto.py`. Reglas del titular; los dos porcentajes son criterio propio.
 
-| Parámetro | Qué agrega |
-|---|---|
-| `objetivo_por_volatilidad` | Usa solo los niveles que el precio puede alcanzar antes del cierre según su volatilidad; si no hay ninguno, usa el extremo probable de ese recorrido, con stop al doble. |
-| `senales_netas_minimas` = 2 | La dirección sale de sumar las señales de todas las técnicas. |
-| `compra_en_lateral` | También compra con dirección neutra. |
-| `comisiones_en_beneficio_riesgo` | Descuenta comisiones en la regla 3 a 1 y espera si la suba no las cubre. |
-| `agregado_maximo_del_ultimo_lote` = 0,5 | Lo que se agrega es, como máximo, la mitad del último lote. |
-| `delta_minimo_neto_por_unidad` = 5000 | El delta de $ 50 (I-034). Declarado; el motor todavía no lo lee: rige la ganancia mínima de «Parámetros» al vender. |
+- **Compra:** una acción cuando el precio está 5 % por debajo de lo más alto entre el cierre anterior y la rueda de hoy, y ya subió 0,5 % desde lo más bajo del día.
+- **Si sigue bajando:** vuelve a comprar cuando cae otro 5 % por debajo de la compra más barata sin vender. Sin tope por empresa: el límite es el saldo.
+- **Venta:** cada lote con su propia orden, en el máximo previsto o, si no alcanza, en el menor precio que deja $ 50 netos por acción (o la ganancia mínima de Parámetros, si es mayor). Nunca perdiendo. Se pone una venta nueva por empresa en cada corte, empezando por el lote más barato.
+- **No usa** stop, 3 a 1 ni tendencia. Si la acción no se recupera, el lote queda sin plazo y esa plata, trabada.
+- Se cambian en Parámetros › Roberto IA: «Caída para comprar» y «Suba que confirma el mínimo».
+
+La proyección del nivel 2 sigue con `objetivo_por_volatilidad` (niveles alcanzables antes del cierre) y `senales_netas_minimas` (la dirección suma todas las técnicas).
+
+Prueba automática: `python -m pytest -q tests/test_roberto_ia.py`. Para ver varias semanas con precios al azar: `python -m scripts.ver_semanas --estrategia roberto_ia --semanas 4`.
+
+### Opciones del motor sin uso
+`compra_en_lateral`, `comisiones_en_beneficio_riesgo` y `agregado_maximo_del_ultimo_lote` siguen disponibles en `configuracion.parametros`, pero desde la decisión 190 ninguna estrategia las usa.
 
 ## Cómo medir la calidad
 `python -m scripts.medir_interprete` recorre 20 días del escenario, las 5 empresas y 10 cortes por día, y compara cada proyección con lo que pasó después. Con `--interpretes python,ollama --modelo …` agrega Ollama a la misma corrida (en la PC del titular).

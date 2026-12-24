@@ -1040,3 +1040,23 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
     (f) «Banco Galicia» ya cuenta como GGAL para esto. Lo que reciben Ollama y Gemini no cambió.
     (g) **Las demás estrategias deciden igual.** Se recorrieron tres jornadas simuladas con Murphy, Connors y Roberto IA, antes y después del cambio: las mismas decisiones, proyecciones y órdenes. No interfiere con la medición de la 183.
     (h) **Vuelta atrás:** quitar `exigir_noticia` de `docs/estrategias/aziz.json`.
+
+190. **«Roberto IA» espera el menor precio y vende cada lote por separado** (titular, 24/12/2026: «esperaría el menor valor posible… pero si compra y sigue bajando debe seguir buscando el menor valor y volver a comprar, luego venta debe operar independientemente por cada lote»; «una acción por operación con límite de plata marcado por IOL»). Issue #51. Reemplaza las reglas de la 124 para esta estrategia y define lo que la 187 dejó pendiente. Los porcentajes y los detalles son criterio del asistente, a validar por el titular:
+    (a) **Compra.** El mínimo no se conoce hasta que pasó: se compra cuando el precio está **5 %** por debajo de lo más alto entre el cierre anterior y la rueda de hoy, y ya subió **0,5 %** desde lo más bajo del día. Si sigue cayendo, otra acción cada 5 % por debajo de la compra más barata sin vender. Una acción por operación, sin tope por empresa: el límite es el saldo.
+    (b) **Venta.** Cada lote con su orden, en el máximo previsto o, si no alcanza, en el menor precio que deja $ 50 netos por acción (o la ganancia mínima de Parámetros, si es mayor). Nunca perdiendo.
+    (c) **Deja de usar** el stop, el 3 a 1, la tendencia para comprar y «agregar solo a ganadoras»: son de Murphy y se contradicen con comprar mientras cae.
+    (d) **Los dos porcentajes no salen de un libro.** Se cambian en Parámetros › Roberto IA (dueño).
+    (e) **Medición.** Precios diarios reales de data912, del 2/1/2025 al 23/12/2026, $ 100.000 de arranque, 13 de sus 17 empresas (de GEV, MRVL, TSM y UAL no se obtuvieron datos). Con un precio por día no se sabe el recorrido de la rueda: van dos cálculos, comprando apenas llega al escalón o en el mínimo del día. Se vende apenas quedan $ 50.
+
+        | Caída | Ganado en ventas | Pérdida de lo no vendido | Trabado al final | Días que faltó saldo (de 481) |
+        |---|---|---|---|---|
+        | 2 % | $ 17.850 a 75.550 | $ 18.514 a 23.391 | $ 117.456 a 145.324 | 270 a 458 |
+        | 3 % | $ 26.300 a 73.750 | $ 17.791 a 24.808 | $ 126.099 a 135.905 | 137 a 387 |
+        | **5 %** | **$ 31.700 a 34.300** | **$ 0 a 5.989** | **$ 0 a 49.914** | **25 a 101** |
+        | 8 % | $ 6.850 a 10.000 | $ 0 a 2.663 | $ 0 a 23.205 | 7 a 11 |
+
+        Caídas largas, cada empresa sola, con 5 %: GGAL (−53 %, enero a septiembre de 2025) terminó con $ 10.957 a 29.872 trabados y $ 2.811 a 5.436 de pérdida sin vender; TRAN (−57 %, diciembre de 2025 a noviembre de 2026), $ 9.096 a 23.173 y $ 1.706 a 6.544. Con 3 %, GGAL llegaba a $ 80.266 trabados.
+    (f) **Límites.** El 5 % se eligió mirando los mismos precios con los que se midió, y la mayoría de esas empresas subió en el período: no asegura el resultado futuro. Una acción que no se recupera deja la plata trabada sin plazo. No incluye la venta más alta cuando el nivel 2 prevé más. Script: `/mnt/project-files/roberto-ia/medir_caida.py`.
+    (g) **En acciones baratas $ 50 netos piden una suba mayor:** cerca de 5 % si cuesta $ 1.300 y 1 a 2 % si cuesta $ 30.000.
+    (h) **Murphy, Aziz y Connors deciden igual:** tres jornadas simuladas cada uno, antes y después, con las mismas decisiones, proyecciones y órdenes. No interfiere con la medición de la 183.
+    (i) **Con Ollama o Gemini** estas reglas viajan como texto y la IA propone; la espera exacta y los porcentajes rigen con el motor mecánico.

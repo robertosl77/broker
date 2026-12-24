@@ -123,6 +123,11 @@ DEFINITIONS = [
      "Solo se compran acciones que cerraron por encima de este promedio."),
     ("tecnica.media_salida.dias", "Promedio corto", "días", "range:2:60", 5,
      "Se vende cuando la acción cierra por encima de este promedio."),
+    # Roberto IA (decisión 190): criterio propio, elegido midiendo con precios reales de 2025 y 2026
+    ("roberto.caida_pct", "Caída para comprar", "%", "range:1:50", 5,
+     "Criterio propio, no sale de un libro. Cuánto tiene que caer la acción para la primera compra y, después, cuánto por debajo de la compra más barata sin vender para volver a comprar. Con menos compra más seguido y el saldo se agota antes."),
+    ("roberto.rebote_pct", "Suba que confirma el mínimo", "%", "float", 0.5,
+     "Criterio propio. Cuánto tiene que subir desde lo más bajo del día para creer que dejó de caer. Con 0 compra apenas llega a la caída, aunque siga bajando."),
 ]
 BY_KEY = {d[0]: d for d in DEFINITIONS}
 # decisión 78: lo que cada usuario decide para su operación. El resto es del sistema: solo el dueño
