@@ -46,7 +46,7 @@ Con **Real** elegido, en el bloque **Empresas**, a la izquierda del gráfico. Ca
 - **Filtros**: con el ícono a la derecha de «Empresas» se ven solo las de cartera, sin posición, con compras pendientes o archivadas. El filtro puesto queda escrito al lado del ícono.
 - **Lista**: cada empresa ocupa un renglón y la lista se recorre con la rueda del mouse. El número junto al símbolo es lo que tenés en cartera; los puntos, lo de hoy que todavía no viste: azul, compra; verde, venta; rojo, algo raro (falló el análisis, no se pudo decidir, no llega el precio o IOL rechazó una orden). Si coinciden, se ven juntos (decisión 184). Primero van las que tenés, después las que tuvieron movimiento hoy (decisión 163).
 - **Archivar**: tocá la empresa y el botón aparece en su detalle. Deja de seguirse, conserva su historia y queda en «Archivadas», donde se reactiva con «Seguir». No se puede si la tenés en IOL. Una propuesta de Broker abierta no frena: la sigue hasta que se cierre o venza, en «Propuestas de Broker», sin proponer más compras de esa empresa.
-- **Noticias**: no se buscan solas para las empresas nuevas, porque gastan tu cuota de Gemini. El motor mecánico no las usa.
+- **Noticias**: no se buscan solas para las empresas nuevas, porque gastan tu cuota de Gemini. El motor mecánico las muestra en cada corte, y Aziz no compra sin una (decisión 189). Se pueden cargar a mano con otra IA.
 
 ## Problemas habituales
 

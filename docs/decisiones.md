@@ -1014,7 +1014,7 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
     (d) **No da por cubierto el día anterior** (I-040): que una IA diga que buscó no es una prueba. Queda consultado al titular si prefiere que alcance.
     (e) Cada cuenta carga solo en su grafo. No hace falta ser el dueño, porque no gasta cuota.
 
-187. **Las noticias se usan según el libro de cada autor** (titular, 24/12/2026: «cada autor/estrategia aplica su libro como ley»; «con Aziz es necesario sí o sí las noticias»). Issue #95. Extiende la 124 a las noticias. **Es una regla de diseño: todavía no hay código ni cambia ninguna decisión.**
+187. **Las noticias se usan según el libro de cada autor** (titular, 24/12/2026: «cada autor/estrategia aplica su libro como ley»; «con Aziz es necesario sí o sí las noticias»). Issue #95. Extiende la 124 a las noticias. El código llegó con la 189.
     (a) **Murphy: no las usa.** Parte de que el precio ya refleja todo (cap. 1). El cap. 10 mira si el precio reacciona a una noticia, pero junto con el consenso de los operadores, un dato que Broker no tiene.
     (b) **Aziz: las exige** (reglas 4 y 7). La acción en juego tiene una noticia propia de la empresa, no del mercado ni del sector, publicada el día anterior o el mismo día (cap. 4). Puede ser buena o mala. Se suma al salto y al volumen que ya se piden (decisión 129). Sin noticia, o sin información, no compra. Las ventas no cambian.
     (c) **Connors: no las usa por ahora.** El resumen que tenemos no las incluye entre sus reglas; a revisar con el libro completo.
@@ -1030,3 +1030,13 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
     (d) **Qué no lleva:** saldo, tenencias, operaciones de IOL ni datos de la cuenta, igual que las otras dos.
     (e) «Copiar» de una empresa y «Descargar jornada» siguen al pie de la pantalla. «Descargar jornada» es otro archivo: trae el año completo de cierres diarios y sirve para simular ese día en otra PC (173).
     (f) Para que la barra siga entrando en un renglón se achicó un poco el espacio entre los botones.
+
+189. **Tendencia de noticias en cada corte, y Aziz no compra sin una noticia** (titular, 24/12/2026: «con Aziz es necesario sí o sí las noticias»; sobre mostrar en cada corte si van a favor o en contra sin cambiar la decisión: «sí, está bien eso»). Issues #95 y #69. Aplica la 187. Salvo lo pedido, los detalles son criterio del asistente, a validar por el titular:
+    (a) **Qué se ve.** Al tocar un corte: «Noticias: a favor de la empresa», «en contra», «contradictorias», «sin un efecto claro», «sin novedades» o que Broker no tiene ninguna, con el título y la fecha de la última. Es de la empresa, no de la orden. Se ve con todas las estrategias y también va en «Copiar».
+    (b) **Cuándo se analiza.** Una vez por cada versión nueva del grafo; los demás cortes consultan la conclusión vigente. Lo hace Python con los campos del grafo, sin IA. Manda la última noticia con efecto conocido; si ese día hay buenas y malas, son contradictorias. No se usa ninguna que Broker todavía no tuviera a la hora del corte. No se guarda en una tabla aparte: queda en el registro de cada decisión.
+    (c) **Aziz.** Si se cumple todo lo demás, exige una noticia propia de la empresa, buena o mala, publicada hoy o desde la rueda anterior (el lunes vale la del viernes). No sirven los rumores ni las estimaciones. Una con el enlace sin comprobar sirve, y el motivo lo avisa. Si falta, el motivo dice «No compra porque falta la noticia» y por qué. Rige con cualquier motor. Las ventas no cambian.
+    (d) **Con precios inventados no se exige**, porque ninguna noticia real explica un salto inventado; el motivo lo aclara. En un día real grabado sí, con las noticias que Broker tenía ese día: los días anteriores a cargar noticias, Aziz no compra.
+    (e) **Límite:** Broker no comprueba que la noticia explique el salto, solo que exista y sea reciente.
+    (f) «Banco Galicia» ya cuenta como GGAL para esto. Lo que reciben Ollama y Gemini no cambió.
+    (g) **Las demás estrategias deciden igual.** Se recorrieron tres jornadas simuladas con Murphy, Connors y Roberto IA, antes y después del cambio: las mismas decisiones, proyecciones y órdenes. No interfiere con la medición de la 183.
+    (h) **Vuelta atrás:** quitar `exigir_noticia` de `docs/estrategias/aziz.json`.

@@ -176,6 +176,10 @@ def _decision(d, previos):
             lineas.append("  Ya no cuenta: " + " ".join(quitados))
     elif motivos:
         lineas.append("  Motivos: " + " ".join(motivos))
+    if (t := d.get("tendencia")) and t != previos.get("tendencia"):  # se escribe la primera vez y cuando cambia
+        previos["tendencia"] = t
+        lineas.append(f"  Noticias desde este corte: {t['estado'].lower().replace('_', ' ')}" + (f", última «{t['titulo']}» del {t['fecha']}" if t.get("titulo") else "")
+                      + (" (enlace sin comprobar)" if t.get("sin_comprobar") else ""))
     if d.get("noticias"):
         lineas.append(f"  Noticias: {d['noticias'] if isinstance(d['noticias'], str) else 'intervinieron en la decisión'}")
     return lineas

@@ -64,6 +64,7 @@ type Decision = {
   incertidumbre?: string | null;
   fundamentos?: string[] | null;
   noticias?: {hechos: number; cobertura: string; version: number | null} | null;  // decisión 100
+  tendencia?: {estado: string; titulo: string | null; fecha: string | null; sin_comprobar: boolean} | null;  // decisión 187
   stamp?: string;
 };
 type CutSummary = { resultado: string; evaluadas: number; por_tipo: Record<string, number>; ordenes_enviadas: number; omitidos?: string[] };
@@ -857,6 +858,13 @@ function Chart({
   );
 }
 // decisión 183: esos dos motivos hablan de dónde compraría y vendería, no de lo que se estima para el día
+// decisión 187: lo que dice la última novedad de la empresa. Es de la empresa, no de la orden: por eso va una sola vez por corte
+const NEWS_TREND: Record<string, string> = {FAVORABLE: "a favor de la empresa", DESFAVORABLE: "en contra de la empresa", CONTRADICTORIA: "contradictorias", INCIERTA: "sin un efecto claro",
+  SIN_NOVEDADES: "sin novedades", SIN_INFORMACION: "Broker no tiene ninguna de esta empresa"};
+function NewsTrend({trend}: {trend: NonNullable<Decision["tendencia"]>}) {
+  return <div className="sub news-used" title="Según la última noticia que Broker conocía a esa hora. Solo la estrategia de Aziz la exige para comprar.">Noticias: <b>{NEWS_TREND[trend.estado] || trend.estado}</b>
+    {trend.titulo && trend.fecha ? " · «" + trend.titulo + "» (" + trend.fecha.slice(8) + "/" + trend.fecha.slice(5, 7) + ")" : ""}{trend.sin_comprobar ? " · enlace sin comprobar" : ""}</div>;
+}
 const levelText = (f: string) => f.replace(/^Mínimo previsto/, "Soporte para comprar").replace(/^Máximo previsto/, "Resistencia para vender").replace(/^Después del mínimo, suba prevista hasta/, "Resistencia para vender");
 function CutEvidence({ stamp, symbol, cut, close, projection, who }: { stamp: string; symbol: string; cut?: Cut; close: () => void; projection?: Projection; who: string }) {
   // Solo lo que decidió el nivel 3 en ese corte; las órdenes ya están en la lista de abajo.
@@ -889,6 +897,7 @@ function CutEvidence({ stamp, symbol, cut, close, projection, who }: { stamp: st
               {d.salida != null ? " · sube hasta " + money(d.salida) : ""}{costos ? " · costos " + money(costos) : ""}{k.delta_minimo != null ? " · mínimo exigido " + money(k.delta_minimo) : ""}</div>}
           </div>}
           {!frenada && <div className="sub">{d.motivo || "Sin motivo registrado."}</div>}
+          {d.tendencia && i === decisions.findIndex((x) => x.tendencia) && <NewsTrend trend={d.tendencia}/>}
           {d.noticias && <div className="sub news-used">{d.noticias.version == null ? "Sin grafo de noticias al corte" : d.noticias.hechos ? "Noticias consideradas: " + d.noticias.hechos + (d.noticias.hechos === 1 ? " hecho" : " hechos") + (d.noticias.cobertura === "parcial" ? " · cobertura parcial" : "") : "Sin noticias de la empresa en el grafo"}</div>}
           {d.fundamentos?.length ? <ul className="sub fundamentos">{d.fundamentos.map((f, i) => <li key={i}>{projection?.rango ? levelText(f) : f}</li>)}</ul> : null}
         </li>;

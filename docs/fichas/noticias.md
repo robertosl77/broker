@@ -6,7 +6,7 @@
 
 [Mapa de ideas](../ideas.md#registro-de-ideas) · [ADI](ADI.md) · [REA](REA.md)
 
-> **Decisión 187 (24/12/2026):** las noticias se usan según el libro de cada autor: Murphy no, Aziz las exige, Connors no por ahora y Roberto IA con reglas propias. Se analizan solo cuando cambian y queda una «tendencia de noticias» por empresa. Todavía sin código. Ver [decisiones](../decisiones.md).
+> **Decisión 187 (24/12/2026):** las noticias se usan según el libro de cada autor: Murphy no, Aziz las exige, Connors no por ahora y Roberto IA con reglas propias. Se analizan solo cuando cambian y queda una «tendencia de noticias» por empresa. Ya está la tendencia y la exigencia de Aziz (decisión 189); falta Roberto IA. Ver [decisiones](../decisiones.md).
 
 ## Propuesta I-007 · 2026-12-19
 

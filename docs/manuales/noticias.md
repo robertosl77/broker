@@ -160,3 +160,12 @@ Los splits y contrasplits anunciados en las noticias entran a un registro versio
 2. Al entrar al rango debe retomar los pendientes; contrastar que el campo «Noticias reales · actualizado» y los períodos de investigación permanezcan en hora real.
 3. Reiniciar la simulación después de Hasta aunque el reloj real esté dentro del rango: no iniciar una consulta incremental nueva. Seleccionar Real: la agenda vuelve a seguir el reloj ART efectivo, sin perder el grafo ni cambiar la rueda.
 4. Si no hay otra ventana alcanzable en la jornada simulada, el detalle lo informa; iniciar otra simulación o seleccionar Real. La frecuencia no se reinicia artificialmente al cambiar de hora.
+
+## Tendencia de noticias en cada corte (decisión 189)
+Al tocar un corte en el gráfico, debajo del motivo se lee si las noticias van a favor o en contra de la empresa, con el título y la fecha de la última. No cambia la decisión, salvo con Aziz, que no compra si falta la noticia.
+
+**Cómo probar**
+1. Cargar una noticia de una empresa con «Cargar con otra IA» o esperar la próxima búsqueda.
+2. Esperar el corte siguiente y tocarlo en el gráfico de esa empresa: aparece «Noticias: a favor de la empresa» o la que corresponda.
+3. En una empresa sin noticias dice que Broker no tiene ninguna.
+4. Prueba automática: `python -m pytest -q tests/test_tendencia_noticias.py`.

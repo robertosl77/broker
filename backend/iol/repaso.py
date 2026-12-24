@@ -17,6 +17,7 @@ import sqlalchemy as sa
 
 from .. import central_log as log
 from .. import periodos, ritmo, seguimiento, settings, simulation, store, strategies
+from ..nivel3.tendencia_noticias import leer_de
 from ..simulation_inputs import APERTURA, CIERRE, HORA_CIERRE
 from ..store import (
     account_reviews,
@@ -190,7 +191,8 @@ def comparar(db, account, dia):
     token, filas = log.EN_SILENCIO.set(True), []
     try:
         for ident in elegibles():
-            cierres = recorrer(memoria, ident, dias, saldos)
+            with leer_de(db, account):
+                cierres = recorrer(memoria, ident, dias, saldos)
             if dia in cierres:
                 previos = [d for d in cierres if d < dia]
                 filas.append({"estrategia": ident, **medir(cierres[dia], dia, cierres[max(previos)] if previos else None)})

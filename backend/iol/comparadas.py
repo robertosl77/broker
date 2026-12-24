@@ -12,6 +12,7 @@ import sqlalchemy as sa
 
 from .. import central_log as log
 from .. import ritmo, store, strategies
+from ..nivel3.tendencia_noticias import leer_de
 from ..simulation_inputs import HORA_CIERRE
 from ..store import (
     market_daily,
@@ -82,7 +83,7 @@ class Comparadas:
             return False
         ident, stamp = siguiente
         estrategia, run = self.ruedas[ident]
-        with self.memoria.begin() as c:
+        with leer_de(self.db, self.account), self.memoria.begin() as c:
             if not repaso.un_corte(c, run, stamp, estrategia, repaso.saldo_en(self.saldos, stamp)):
                 return True
             vista = c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp == stamp))

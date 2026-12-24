@@ -4,7 +4,7 @@
     "id": "aziz",
     "nombre": "Operar en el día",
     "autor": "Andrew Aziz",
-    "version": "0.3.0",
+    "version": "0.4.0",
     "estado": "BORRADOR",
     "habilitada": false
   },
@@ -69,7 +69,8 @@
       "cerrar_en_el_dia": true,
       "vender_mitad_en_el_primer_nivel": true,
       "minutos_apertura": 90,
-      "solo_acciones_en_juego": true
+      "solo_acciones_en_juego": true,
+      "exigir_noticia": true
     },
     "modo": "HIBRIDO"
   },
@@ -251,7 +252,7 @@
     "reglas": [
       {
         "id": "E0",
-        "descripcion": "Operar solo acciones en juego: las que abren con un salto de 2 % o más y operan más volumen que el habitual (regla 7).",
+        "descripcion": "Operar solo acciones en juego: las que abren con un salto de 2 % o más y operan más volumen que el habitual, movidas por una noticia propia de la empresa, buena o mala, de hoy o de la rueda anterior (regla 7).",
         "origen": "AUTOR",
         "referencia": "A:4"
       },
@@ -461,7 +462,7 @@
     "pendientes": [
       "Sin desarrollar: Bull Flag (2) y Reversiones (3 y 4). Necesitan velas con apertura, máximo y mínimo, y en parte gráficos de 1 minuto",
       "Sin desarrollar: vender en corto. Broker solo compra para después vender",
-      "Acción en juego (regla 7): se exigen el salto de apertura y el volumen. Falta exigir también la noticia que la mueve, cuando el motor mecánico lea el grafo",
+      "Acción en juego (regla 7): se exigen el salto de apertura, el volumen y una noticia propia. No se comprueba que esa noticia explique el salto. Con precios inventados la noticia no se exige",
       "Medidas propias a calibrar: ancho de la zona, barras que tiene que aguantar C, días del movimiento habitual y del volumen",
       "Medir con historia real antes de habilitar"
     ],

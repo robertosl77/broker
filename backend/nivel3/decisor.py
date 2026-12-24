@@ -12,7 +12,7 @@ antes de cancelar) o CANCELAR."""
 from .. import central_log as log
 from ..nivel2.proyector import PRECALCULADAS, calcular, proyectar
 from ..strategies import label
-from . import controles, noticias, salidas
+from . import controles, noticias, salidas, tendencia_noticias
 from .proponente import PROPONENTES, salida_prevista
 from .proponente import principal as escenario_principal
 
@@ -67,11 +67,14 @@ def decidir(c, account_id, *, intencion, instrumento, corte, datos, cartera, est
     _, version = PROPONENTES[nombre]
     ident, ver = label(estrategia)
     simbolo = instrumento["simbolo"]
+    tendencia = tendencia_noticias.vigente(c, account_id, simbolo, corte)
     base = {"intencion": intencion, "instrumento": simbolo, "corte": corte,
             "proponente": {"nombre": nombre, "version": version}, "estrategia": {"id": ident, "version": ver},
             "estado": None, "accion": None, "motivo": None, "propuesta_original": None,
             "cantidad_propuesta": None, "cantidad_validada": None, "precio_limite": None,
             "validacion": None, "vetos": [], "calculos": {}, "proyeccion": None, "configuracion": config,
+            # decisión 187: a favor o en contra de la empresa; se muestra con cualquier autor y no cambia la decisión
+            "tendencia_noticias": {k: v for k, v in tendencia.items() if k != "noticias"},
             "revision": None if revision is None else {k: revision.get(k) for k in ("id", "tipo", "limite", "cantidad", "enviada")}}
 
     def cerrar(decision, proy=None, severidad=None):
@@ -149,6 +152,9 @@ def decidir(c, account_id, *, intencion, instrumento, corte, datos, cartera, est
     if revision:
         return _revisar(c, account_id, base, propuesta, revision, salida, cartera, estrategia, config, corte, ultimo,
                         intermediario, run_id, day, mode, ident, ver, simbolo, lambda d: cerrar(d, proy))
+    if propuesta["accion"] == "COMPRAR" and salidas.parametros(estrategia).get("exigir_noticia"):  # decisión 187: Aziz, regla 7
+        propuesta = base["propuesta_original"] = tendencia_noticias.exigir(
+            propuesta, tendencia, datos, corte, tendencia_noticias.precios_inventados(c, mode, run_id))
     if propuesta["accion"] == "COMPRAR" and salidas.parametros(estrategia).get("salida_en_stop"):
         propuesta = base["propuesta_original"] = {**propuesta, "stop": _stop(propuesta, solicitud, config)}
     return _controlar_y_enviar(c, account_id, base, propuesta, salida, cartera, estrategia, config, corte, ultimo,

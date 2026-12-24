@@ -25,13 +25,15 @@ Cada cuenta tiene una sola estrategia vigente y la elige ella (decisión 168). Q
 
 Lo que no diga el libro no se agrega a `murphy.json` ni al motor para Murphy: va como parámetro en «Roberto IA». Los parámetros están en [motor mecánico](interprete_python.md#los-agregados-de-roberto-ia).
 
-## Noticias (decisión 187, todavía sin código)
+## Noticias (decisiones 187 y 189)
 | Estrategia | Noticias |
 |---|---|
 | Murphy | No las usa: el precio ya las refleja. |
 | Aziz | Las exige: noticia propia de la empresa, del día o del día anterior. |
 | Connors | No las usa por ahora; a revisar con el libro completo. |
-| Roberto IA | Ante una mala noticia, esperar el menor precio y comprar por lotes. Falta definir los límites. |
+| Roberto IA | Ante una mala noticia, esperar el menor precio y comprar por lotes. Falta definir los límites; todavía sin código. |
+
+Con cualquier estrategia, cada corte muestra si las noticias van a favor o en contra de la empresa. Detalle en [noticias](noticias.md#tendencia-de-noticias-en-cada-corte-decisión-189).
 
 ## Plazo (decisión 127)
 Cada estrategia declara en `configuracion.plazos` para qué plazos sirve: `id` (INTRADIA, CORTO, MEDIANO o LARGO), `ajuste` (RECOMENDADO o POSIBLE), `motivo` y `referencia`. El plazo elegido queda en la vigencia y en el historial. Broker hoy opera solo INTRADIA; una estrategia puede habilitar otro con `operativo: true` (Connors, CORTO).

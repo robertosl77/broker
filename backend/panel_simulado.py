@@ -51,6 +51,14 @@ def _noticias(proyeccion):
                                "version": n.get("version_grafo")}
 
 
+def _tendencia(t):
+    """Decisión 187: hacia dónde van las noticias de la empresa y cuál es la última."""
+    if not t:
+        return None
+    u = t.get("ultima") or {}
+    return {"estado": t["estado"], "titulo": u.get("titulo"), "fecha": u.get("fecha"), "sin_comprobar": bool(u.get("sin_comprobar"))}
+
+
 def resumen_decisiones(decisiones):
     """Lo mínimo de cada decisión del nivel 3 para verla en el gráfico y en la evidencia del corte."""
     return [{"symbol": d["instrumento"], "intencion": d["intencion"], "estado": d["estado"], "accion": d["accion"],
@@ -60,6 +68,7 @@ def resumen_decisiones(decisiones):
              **{k: (d.get("proyeccion") or {}).get(k) for k in ("direccion", "momento", "incertidumbre")},
              "fundamentos": _con_titulos(d.get("proyeccion") or {}),
              "noticias": _noticias(d.get("proyeccion") or {}),
+             "tendencia": _tendencia(d.get("tendencia_noticias")),
              # decisión 92: qué propuso el nivel 3 y con qué números lo frenó Python, para verlo en el corte
              "salida": (d.get("proyeccion") or {}).get("salida_prevista"),
              "corte": d.get("corte"), "recorrido": (d.get("proyeccion") or {}).get("recorrido"),

@@ -37,6 +37,8 @@ Decisión 127. Código: `backend/nivel2/aziz.py`, `backend/nivel3/proponente_azi
 
 Solo opera **acciones en juego** (decisión 129): las que abrieron con un salto de 2 % o más y operan más volumen que el habitual. En las demás espera y lo dice en el motivo.
 
+Además exige una **noticia propia de la empresa** (decisión 189), buena o mala, de hoy o de la rueda anterior. Si se cumple todo lo demás y falta la noticia, no compra y el motivo lo dice. Con precios inventados no la exige. Se controla en `backend/nivel3/tendencia_noticias.py`, con cualquier motor.
+
 **Compra** (inmediata, solo si se cumple alguna; si se cumplen varias, la de mejor relación entre ganancia y riesgo):
 
 | Estrategia | Cuándo | Meta | Stop |

@@ -12,6 +12,7 @@ from . import empresas_sim, news, ritmo, simulation, strategies
 from .iol import comparadas, repaso
 from .iol.cuentas import elegibles
 from .nivel1.ejecutor import RECORDADAS
+from .nivel3.tendencia_noticias import leer_de
 from .store import sim_active, sim_cuts, sim_runs, sim_strategy_cuts
 
 RUEDAS = 3  # días simulados que se vuelven a recorrer al empezar
@@ -43,7 +44,7 @@ class Expertos:
         with self.memoria.begin() as c:
             for i in elegibles():
                 rueda = repaso.nueva_rueda(c, i, simulation.primer_dia(run)) | {"curve": run["curve"], "source": "simulado", "replay": run["replay"]}
-                c.execute(sim_runs.update().where(sim_runs.c.id == rueda["id"]).values(curve=run["curve"], source="simulado"))
+                c.execute(sim_runs.update().where(sim_runs.c.id == rueda["id"]).values(curve=run["curve"], source="simulado", replay=run["replay"]))
                 self.ruedas[i] = (strategies.load(i), rueda)
         self.cierres = {}
         primero = min((s for s in guardados if s[:10] == dias[-1]), default="") if len(dias) == 1 else ""
@@ -95,7 +96,7 @@ class Expertos:
             self.corte, self.tecnicas = stamp, {}
         token = RECORDADAS.set(self.tecnicas)
         try:
-            with self.memoria.begin() as c:
+            with leer_de(self.db, run["account_id"]), self.memoria.begin() as c:
                 if not simulation.store_cut(c, rueda, datetime.strptime(stamp, "%Y-%m-%d %H:%M"), data=data, estrategia=estrategia, empresas=empresas):
                     return True
                 vista = c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.run_id == rueda["id"], sim_cuts.c.stamp == stamp))
