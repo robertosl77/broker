@@ -18,6 +18,8 @@ Agregados que NO son de Murphy: solo se usan si la estrategia los declara en `co
 «Roberto IA»):
 - `objetivo_por_volatilidad`: limita los niveles a lo que el precio suele recorrer de acá al cierre (volatilidad x
   raíz(barras que quedan) x raíz(2/pi)) y, si no hay ninguno al alcance, usa ese extremo como objetivo o salida.
+- `salida_dentro_de_la_rueda` (propuesta 192, la declara Murphy en esta rama): la compra sigue en el soporte, pero la salida prevista
+  no puede quedar más lejos de lo que el precio suele subir desde la compra hasta el cierre. El 3 a 1 se mide con esa salida.
 - `senales_netas_minimas`: la dirección sale de sumar las señales de todas las técnicas (+1 / -1).
 
 El horario tampoco es de Murphy: es una estimación de Broker (lo que tarda un camino al azar en recorrer esa
@@ -201,6 +203,9 @@ def niveles(tecnicas):
         sr = _resultado(tecnicas, "soporte_resistencia", marco)
         for n in (sr or {}).get("niveles") or []:
             out.append((n["valor"], f"nivel {marco} de {pesos(n['valor'])} ({n.get('toques')} toques)", False))
+        for n in (sr or {}).get("sueltos") or []:  # propuesta 192: un máximo o un mínimo anterior ya es un nivel (Murphy, cap. 4)
+            que = f"{n['toques']} toque" + ("" if n["toques"] == 1 else "s")
+            out.append((n["valor"], f"máximo o mínimo anterior {marco} en {pesos(n['valor'])} ({que}: nivel más débil)", False))
     for marco in ("5min",) + MARCOS_MAYORES:
         t = _resultado(tecnicas, "tendencia", marco)
         for clave in ("soporte", "resistencia"):
@@ -267,6 +272,7 @@ def interpretar(entrada):
         return _indeterminado(entrada, "No hay barras suficientes para medir cuánto se mueve la acción.")
     parametros = entrada.get("parametros") or {}
     por_volatilidad = bool(parametros.get("objetivo_por_volatilidad"))
+    en_la_rueda = bool(parametros.get("salida_dentro_de_la_rueda")) and not por_volatilidad
     senales_netas = parametros.get("senales_netas_minimas")
     tolerancia = ((entrada.get("config") or {}).get("tecnica.soporte_resistencia.tolerancia_pct") or 0) / 100
     sentido, puntaje, senales = direccion(tecnicas, senales_netas)
@@ -302,6 +308,12 @@ def interpretar(entrada):
             sin_salida = de_donde
             fundamentos.append(de_donde)
         else:
+            if en_la_rueda:
+                tope = round(objetivo * exp(sigma * sqrt(resto) * FACTOR))
+                if salida > tope:
+                    de_donde = (f"lo que el precio suele subir desde la compra hasta el cierre ({fuente_sigma}; criterio de Broker). "
+                                f"La resistencia más cercana, {pesos(salida)}, queda más lejos")
+                    salida = tope
             barras = b_obj + _barras_para(log(salida / objetivo), sigma, max(1, resto))
             recorrido.append({"hora": _hora(t0, min(n, barras)), "precio": salida, "tipo": "SALIDA"})
             fundamentos.append(f"Después del mínimo, {'rebote probable' if por_volatilidad else 'suba prevista'} "

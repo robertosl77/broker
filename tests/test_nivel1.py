@@ -292,12 +292,21 @@ def test_soporte_y_resistencia_agrupan_toques_y_toman_la_ventana_de_tendencia():
               "tecnica.soporte_resistencia.toques": 2}
     salida = ejecutor.ejecutar_estrategia(estrategia, CORTE, INSTRUMENTO, datos(cierres, ultimo=1050), config)
     r = next(x for x in salida if x["tecnica"] == "soporte_resistencia" and x["marco"] == "1D")
-    assert r["parametros"] == {"ventana": 2, "tolerancia_pct": 1.0, "toques": 2}
+    assert r["parametros"] == {"ventana": 2, "tolerancia_pct": 1.0, "toques": 2, "un_toque": True}
     assert r["estado"] == "VALIDO", r["motivo"]
     res = r["resultado"]
     assert res["soporte"]["valor"] == 1000 and res["soporte"]["toques"] == 2 and res["soporte"]["distancia_pct"] == -4.76
     assert res["resistencia"]["valor"] == 1100 and res["resistencia"]["toques"] == 2
     assert [n["valor"] for n in res["niveles"]] == [1000, 1100]
+
+
+def test_un_maximo_anterior_se_informa_aparte_y_no_cambia_los_niveles():
+    """Propuesta 192: con `un_toque` se suman los extremos con menos toques, solo en 1D y sin tocar lo demás."""
+    d = datos(zigzag((6, 25), (6, -10), (3, 5), inicio=1000), ultimo=1100)
+    base = {"ventana": 2, "tolerancia_pct": 1, "toques": 2}
+    sin, con = (pedir(p, d, tecnica="soporte_resistencia")["resultado"] for p in (base, {**base, "un_toque": True}))
+    assert "sueltos" not in sin and {k: v for k, v in con.items() if k != "sueltos"} == sin
+    assert sin["resistencia"] is None and any(n["toques"] == 1 and n["valor"] > 1100 for n in con["sueltos"])
 
 
 def test_soporte_y_resistencia_sin_niveles_y_omisiones():

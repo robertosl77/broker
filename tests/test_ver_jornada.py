@@ -63,8 +63,8 @@ def test_las_cuentas_coinciden_con_el_motivo_de_la_decision(datos):
 
 
 def test_las_ordenes_dicen_cuando_se_pusieron_y_como_terminaron():
-    """18/12: Murphy pone compras y ventas programadas; unas se ejecutan, otras se cancelan y una cambia de precio."""
-    e = next(e for e in simular(date(2026, 12, 18))["empresas"] if e["simbolo"] == "YPFD")
+    """9/10: Murphy pone compras y ventas programadas; unas se ejecutan, otras se cancelan y una cambia de precio."""
+    e = next(e for e in simular(date(2026, 10, 9))["empresas"] if e["simbolo"] == "AAPL")
     ordenes = e["ordenes"]
     assert {o["lado"] for o in ordenes} == {"Compra", "Venta"}
     horas = {c["hora"] for c in e["cortes"]}

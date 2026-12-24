@@ -20,6 +20,7 @@ CARPETA = Path(__file__).resolve().parent.parent / "docs/estrategias"
 ESTRATEGIA, ROBERTO_IA = (json.loads((CARPETA / f"{n}.json").read_text(encoding="utf-8")) for n in ("murphy", "roberto_ia"))
 MURPHY, RIA = (e["configuracion"]["parametros"] for e in (ESTRATEGIA, ROBERTO_IA))
 OPCIONALES = {**MURPHY, "compra_en_lateral": True, "comisiones_en_beneficio_riesgo": True, "agregado_maximo_del_ultimo_lote": 0.5}
+SIN_TOPE = {k: v for k, v in MURPHY.items() if k != "salida_dentro_de_la_rueda"}  # las reglas del libro solas (sin la propuesta 192)
 AGREGADOS = {*OPCIONALES, *RIA} - set(MURPHY)
 CONFIG = {d[0]: d[4] for d in settings.DEFINITIONS}
 CORTE = "2026-12-18T13:00:00" + ZONA
@@ -90,7 +91,7 @@ def test_registrado_y_elegible():
 
 
 def test_murphy_compra_en_el_soporte_y_vende_en_la_resistencia_mas_cercanos():
-    salida = interprete.interpretar(entrada("COMPRA", [sr([90000, 97000, 104000, 110000])], ZIGZAG))
+    salida = interprete.interpretar(entrada("COMPRA", [sr([90000, 97000, 104000, 110000])], ZIGZAG, parametros=SIN_TOPE))
     esc = salida["escenarios"][0]
     assert salida["estado"] == "COMPLETO"
     assert esc["objetivo_precio"] == 97000 and salida_prevista(esc) == 104000  # sin límite por volatilidad
@@ -290,3 +291,38 @@ def test_g1_mira_el_precio_de_la_compra_programada_y_no_el_de_ahora():
     proy = proyeccion(98000, salida=120000, stop=97000)
     assert "quedaría en pérdida" in proponer("COMPRA", proy, [{"id": 1, "cantidad": 5, "costo": 5 * 99000}], config=config)["motivo"]
     assert proponer("COMPRA", proy, [{"id": 1, "cantidad": 5, "costo": 5 * 97500}], config=config)["accion"] == "COMPRAR"
+
+
+@pytest.mark.parametrize("ultimo, soporte, resistencia, pasaba", [
+    (1798000, 1795500, 2051472, True),  # AVGO, 24/12/2026 a las 12:20: 14,3 a 1 con una resistencia a 14 %
+    (3032000, 3022700, 3202000, True),  # AAPL, el mismo día, con un máximo anterior como resistencia
+    (100000, 99500, 100900, False),     # la resistencia está cerca: ya no pasaba
+])
+def test_el_3_a_1_se_mide_con_una_salida_alcanzable_en_la_rueda(ultimo, soporte, resistencia, pasaba):
+    """Propuesta 192: si la resistencia no está al alcance, la salida es lo que el precio suele subir desde la compra hasta el cierre."""
+    precios = [round(ultimo * (1 + (0.001 if i % 2 else -0.001))) for i in range(30)] + [ultimo]
+    tecnicas = [tendencia("ALCISTA"), sr([soporte, resistencia])]
+    antes, ahora = (interprete.interpretar(entrada("COMPRA", tecnicas, precios, parametros=p)) for p in (SIN_TOPE, MURPHY))
+    a, b = antes["escenarios"][0], ahora["escenarios"][0]
+    assert a["objetivo_precio"] == b["objetivo_precio"] == soporte and a["precio_invalidacion"] == b["precio_invalidacion"]
+    assert salida_prevista(a) == resistencia and soporte < salida_prevista(b) <= resistencia
+    assert b["recorrido_temporal"][1]["hora"] < b["recorrido_temporal"][2]["hora"]  # se vende después de comprar
+    assert (proponer("COMPRA", antes, ultimo=ultimo, parametros=SIN_TOPE)["accion"] == "COMPRAR") is pasaba
+    p = proponer("COMPRA", ahora, ultimo=ultimo)
+    assert p["accion"] == "ESPERAR" and "R1" in p["motivo"]
+    if pasaba:
+        assert "criterio de Broker" in " ".join(b["fundamentos"]) and "queda más lejos" in " ".join(b["fundamentos"])
+
+
+def test_con_mucha_volatilidad_el_3_a_1_se_puede_cumplir_en_la_rueda():
+    precios = [round(100000 * (1 + (0.006 if i % 2 else -0.006))) for i in range(30)] + [100000]
+    ahora = interprete.interpretar(entrada("COMPRA", [tendencia("ALCISTA"), sr([99800, 115000])], precios))
+    assert salida_prevista(ahora["escenarios"][0]) < 115000 and proponer("COMPRA", ahora)["accion"] == "COMPRAR"
+
+
+def test_un_maximo_anterior_cuenta_como_resistencia_mas_debil():
+    suelto = {**sr([99000]), "resultado": {**sr([99000])["resultado"], "sueltos": [{"valor": 101500, "toques": 1}]}}
+    precios = ZIGZAG[:-1] + [100000]
+    sin, con = (interprete.interpretar(entrada("COMPRA", [tendencia("ALCISTA"), t], precios)) for t in (sr([99000]), suelto))
+    assert sin["estado"] == "PARCIAL" and con["estado"] == "COMPLETO" and salida_prevista(con["escenarios"][0]) == 101500
+    assert "1 toque: nivel más débil" in " ".join(con["escenarios"][0]["fundamentos"])

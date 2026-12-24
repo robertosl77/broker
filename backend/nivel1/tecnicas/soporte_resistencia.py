@@ -5,6 +5,9 @@ de esa técnica). Los que quedan a menos de `tolerancia_pct` entre sí forman un
 tiene al menos `toques` puntos. Un máximo y un mínimo pueden formar el mismo nivel: un soporte roto pasa a ser
 resistencia y al revés. Informa el soporte más cercano por debajo del último precio y la resistencia más
 cercana por encima. Parámetros sin valores por defecto: ventana, tolerancia_pct, toques.
+
+`un_toque` (opcional, propuesta 192): suma aparte, en `sueltos`, los máximos y mínimos confirmados que quedaron con menos toques. Solo
+en 1D. No cambia `niveles`, `soporte` ni `resistencia`.
 """
 
 from ..contrato import Omitida, cobertura, serie
@@ -57,10 +60,15 @@ def calcular(parametros, datos, corte, marco):
 
     debajo = [n for n in lista if n["valor"] < precio]
     encima = [n for n in lista if n["valor"] > precio]
+    sueltos = {}
+    if parametros.get("un_toque") is True and marco == "1D":
+        todos = niveles(cierres, ventana, tolerancia, 1)
+        sueltos = {"sueltos": [{**n, "ultimo_toque": barras[n["ultimo_toque"]]["t"]} for n in todos if n["toques"] < toques]}
     return {
         "ultimo": precio,
         "niveles": lista,
         "soporte": cercano(debajo[-1] if debajo else None),
         "resistencia": cercano(encima[0] if encima else None),
         "hasta": barras[-1]["t"],
+        **sueltos,
     }, cob

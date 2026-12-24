@@ -105,9 +105,13 @@ def limitar(p, alcance, corte, ultimo):
     cierre = f"{CIERRE_MIN // 60:02d}:{CIERRE_MIN % 60:02d}"
 
     def lado(nombre, nivel, llega, borde, cual):
-        """(punto, motivo). Sin un nivel de ese lado no se inventa un precio (PR3): sigue vacío."""
-        if not nivel:
+        """(punto, motivo). Si solo falta el nivel de ese lado se muestra el borde, para que no parezca que se espera un solo sentido
+        (propuesta 192). Es solo lo que se ve: para decidir, sin nivel sigue sin haber precio (PR3)."""
+        if not nivel and not (p["minimo"] or p["maximo"]):
             return None, None
+        if not nivel:
+            return {"hora": cierre, "precio": borde}, (f"{nombre} previsto {pesos(borde)}: lo que el precio suele recorrer hasta el cierre. "
+                                                       f"No hay {'un soporte por debajo' if nombre == 'Mínimo' else 'una resistencia por encima'} que lo marque.")
         precio = nivel["precio"] if llega(nivel["precio"]) else borde
         por = f"{cual}, al alcance antes del cierre" if precio == nivel["precio"] else (
             f"lo que el precio suele recorrer hasta el cierre. {cual[0].upper() + cual[1:]}, {pesos(nivel['precio'])}, queda más lejos")
@@ -117,7 +121,7 @@ def limitar(p, alcance, corte, ultimo):
     # esos motivos del motor describen el soporte y la resistencia como si fueran el recorrido del día
     resto = [m for m in p["motivos"] if not m.startswith(("Mínimo previsto", "Máximo previsto", "Después del mínimo"))]
     return {**p, "rango": True, "puntos": [], "linea": [{"hora": corte[11:16], "precio": ultimo}] if minimo or maximo else [],
-            "minimo": minimo, "maximo": maximo, "motivos": [m for m in (de_minimo, de_maximo) if m] + resto,
+            "minimo": minimo, "maximo": maximo, "falta": None if minimo and maximo else p["falta"], "motivos": [m for m in (de_minimo, de_maximo) if m] + resto,
             "anterior": {"minimo": p["minimo"], "maximo": p["maximo"]}}
 
 
@@ -133,7 +137,9 @@ def medir_extremos(p, a):
             "maximo": max((altos[i] if i < len(altos) else None) or precios[i] for i in barras)}
 
     def error(q):
-        return {f"{x}_pct": round(abs(q[x]["precio"] - real[x]) / real[x] * 100, 2) if q.get(x) else None for x in real}
+        # `desvio`: el mismo error con signo (+ quedó por encima del real, - por debajo), para ver si se equivoca siempre para el mismo lado
+        d = {x: round((q[x]["precio"] - real[x]) / real[x] * 100, 2) if q.get(x) else None for x in real}
+        return {**{f"{x}_pct": None if v is None else abs(v) for x, v in d.items()}, **{f"{x}_desvio_pct": v for x, v in d.items()}}
     return {**error(p), "real_minimo": real["minimo"], "real_maximo": real["maximo"], "barras": len(barras),
             "completa": len(precios) > (CIERRE_MIN - APERTURA_MIN) // PASO_MIN,
             **({"anterior": error(p["anterior"])} if p.get("anterior") else {})}

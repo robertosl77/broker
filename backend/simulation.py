@@ -408,8 +408,13 @@ def _proyecciones(decisiones, stamp, data, config, estrategia):
         return propias
     corte = f"{stamp[:10]}T{stamp[11:]}:00{ZONA}"
 
+    # propuesta 192: lo que se muestra parte del soporte y la resistencia y lo limita `limitar`; el tope de la salida es solo para decidir
+    configuracion = estrategia.get("configuracion") or {}
+    para_ver = {**estrategia, "configuracion": {**configuracion, "parametros": {
+        k: v for k, v in (configuracion.get("parametros") or {}).items() if k != "salida_dentro_de_la_rueda"}}}
+
     def prever(a, intencion):
-        salida, error, _ = proyector.calcular({"intencion": intencion, "horizonte": "INTRADIA", "corte": corte, "estrategia": estrategia,
+        salida, error, _ = proyector.calcular({"intencion": intencion, "horizonte": "INTRADIA", "corte": corte, "estrategia": para_ver,
                                                "instrumento": {"simbolo": a["symbol"], "moneda": "ARS"}, "datos": datos_nivel1(a, stamp)},
                                               config, "mecanico")
         if error:

@@ -1082,3 +1082,24 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
         Con precios al azar ninguna estrategia puede ganar: esa prueba solo muestra cuánto pesa la comisión con tantas operaciones (casi 12 por día entre cinco empresas). La versión semanal se calculó aparte y no está en Broker. Falta medir la intradiaria con precios reales: Broker los graba desde el 22/12. Scripts: `/mnt/project-files/elder/`.
     (l) **Sin desarrollar:** vender en corto, las divergencias (sus mejores señales, según el libro) y el plazo corto.
     (m) **Con Ollama o Gemini** las reglas viajan como texto y la IA no puede proponer la orden que espera la suba: lo exacto rige con el motor mecánico.
+
+192. **PROPUESTA, solo en la rama `fix/murphy-coherencia-n2-n3`: Murphy mide el 3 a 1 dentro de la rueda y cuenta un máximo anterior como resistencia** (pedido del titular, 24/12/2026, a partir del análisis de ChatGPT sobre AVGO y del caso AAPL). No rige en `version-1`. Issues #104, #105 y #100. Tres cambios independientes:
+    (a) **Salida alcanzable** (`salida_dentro_de_la_rueda` en `murphy.json`, regla R3). El 3 a 1 usaba la resistencia más cercana aunque no se pudiera llegar en el día: en AVGO, $ 20.514,72 con el precio en $ 17.980. Ahora la salida no pasa de lo que el precio suele subir desde la compra hasta el cierre. La compra sigue en el soporte, y el stop, 1 % debajo. Las bases ya pedían no confundir un objetivo futuro con uno alcanzable en la rueda ([motor de decisiones](fichas/motor_decisiones.md)). El tope es **criterio de Broker, no de Murphy**, que recomienda su método sobre todo para semanas a meses.
+    (b) **No se usó `objetivo_por_volatilidad`**, como proponía ChatGPT: además de limitar la salida mueve la compra y el stop, y sin soporte ni resistencia pone un precio por volatilidad, contra PR3. Con ese parámetro las compras bajan casi lo mismo (de 4.260 a 223).
+    (c) **Un solo toque** (`un_toque`, solo en 1D). Un máximo o un mínimo anterior ya es un nivel para Murphy (cap. 4: «Usually a resistance level is identified by a previous peak»); los 2 toques son criterio de Broker (decisión 115). Se informan aparte, en `sueltos`, y el motivo aclara que son más débiles. El nivel 2 sigue eligiendo el más cercano.
+    (d) **Lo que se ve cuando falta un lado.** AAPL mostraba solo el mínimo y parecía que Broker esperaba una baja. Ahora el lado sin nivel muestra lo que el precio suele recorrer, y el motivo dice que no hay resistencia o soporte. Cambia la 183 (b) solo en pantalla: para decidir, sin nivel sigue sin haber precio (PR3). Ese lado no cuenta al comparar con el cálculo anterior, que no lo tenía.
+    (e) **Desvío con signo** en «Copiar»: dice si el previsto quedó por encima o por debajo del real.
+    (f) **La venta no cambia:** los lotes se siguen ofreciendo en la resistencia.
+    (g) **Medición de las compras** (37 empresas, precios diarios de data912, 2020 a 2026, una de cada cuatro ruedas: 12.271 casos; decisión tomada en la apertura, cada compra por separado). «Contra el promedio» es el resultado a 20 ruedas menos el de todas las empresas, antes de comisiones:
+
+        | Regla | Compras propuestas | Ejecutadas | Contra el promedio |
+        |---|---|---|---|
+        | `version-1` | 4.260 | 1.200 | +0,08 % |
+        | Solo la salida alcanzable (a) | 202 | 141 | −1,01 % |
+        | Solo un toque (c) | 3.182 | 1.183 | +0,66 % |
+        | La rama completa | 263 | 178 | +0,98 % |
+
+        La salida alcanzable frena el 95 % de las compras, y las que frena no eran peores (+0,23 %). El motivo es aritmético: con el stop a 1 % hace falta una suba de 3 %, y pocas empresas la recorren en un día. Un solo toque propone 25 % menos compras y ejecuta casi las mismas. Las diferencias de resultado son chicas y no se probó que no sean azar.
+    (h) **Medición de la proyección** en los mismos casos, contra el mínimo y el máximo de cada día. El límite de la 183 ya corrige el exceso: el máximo pasa de 4,87 % de error y 3,62 % por encima, a 1,57 % de error y 0,17 % por debajo. Un solo toque no lo mejora ni lo empeora (1,56 %). Donde no hay resistencia (10 % de los casos), el borde yerra 1,71 % contra 2,27 % de suponer el precio quieto.
+    (i) **Descartado:** usar el máximo del día como resistencia. En la rueda del 23/12 (17 empresas) empeoró el error del máximo de 0,96 % a 1,09 %.
+    (j) **Recomendación del asistente:** aprobar (c), (d) y (e); no aprobar (a) con el stop a 1 %, y resolver antes el plazo de Murphy (#105). Nada pasa a `version-1` antes de medir la 183 el 28/12.

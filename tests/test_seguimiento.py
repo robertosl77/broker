@@ -119,14 +119,18 @@ def previa(minimo, maximo):
 
 
 def test_el_minimo_y_el_maximo_se_limitan_a_lo_alcanzable():
-    """Decisión 183: un nivel que el precio puede alcanzar queda; uno más lejos se cambia por el borde; sin nivel no se inventa."""
+    """Decisión 183: un nivel que el precio puede alcanzar queda; uno más lejos se cambia por el borde. Propuesta 192: si falta
+    un solo lado se muestra el borde y se dice por qué; sin ninguno de los dos no se inventa nada."""
     q = seguimiento.limitar(previa(985, 1200), (980, 1020), h("13:00"), 1000)
-    assert (q["minimo"]["precio"], q["maximo"]["precio"]) == (985, 1020) and q["falta"] == "algo"
+    assert (q["minimo"]["precio"], q["maximo"]["precio"]) == (985, 1020) and q["falta"] is None
     assert q["anterior"] == {"minimo": {"hora": "17:55", "precio": 985}, "maximo": {"hora": "18:00", "precio": 1200}}
     assert q["linea"] == [{"hora": "13:00", "precio": 1000}] and q["puntos"] == []
     assert "el soporte más cercano, al alcance" in q["motivos"][0] and "La resistencia más cercana, $ 12,00, queda más lejos" in q["motivos"][1] and q["motivos"][2:] == ["Tendencia 1W."]
     sin = seguimiento.limitar(previa(985, None), (980, 1020), h("13:00"), 1000)
-    assert sin["minimo"]["precio"] == 985 and sin["maximo"] is None and sin["falta"] == "algo"
+    assert (sin["minimo"]["precio"], sin["maximo"]["precio"], sin["falta"]) == (985, 1020, None) and sin["anterior"]["maximo"] is None
+    assert "No hay una resistencia por encima" in sin["motivos"][1]
+    nada = seguimiento.limitar(previa(None, None), (980, 1020), h("13:00"), 1000)
+    assert nada["minimo"] is nada["maximo"] is None and nada["falta"] == "algo"
     igual = previa(985, 1200)
     assert seguimiento.limitar(igual, None, h("13:00"), 1000) is igual  # los demás autores no cambian
 
@@ -138,7 +142,8 @@ def test_se_miden_los_dos_calculos_sobre_la_misma_rueda():
     a = {"symbol": "X", "prices": precios, "lows": [500] * (n - 2) + [990, None], "highs": [2000] * (n - 2) + [1000, 1010]}
     e = seguimiento.medir_extremos(q, a)  # solo lo que pasó después del corte
     assert (e["real_minimo"], e["real_maximo"], e["barras"], e["completa"]) == (990, 1010, 2, False)
-    assert (e["minimo_pct"], e["maximo_pct"]) == (1.01, 0.99) and e["anterior"] == {"minimo_pct": 9.09, "maximo_pct": 18.81}
+    assert (e["minimo_pct"], e["maximo_pct"], e["minimo_desvio_pct"], e["maximo_desvio_pct"]) == (1.01, 0.99, -1.01, 0.99)
+    assert e["anterior"] == {"minimo_pct": 9.09, "maximo_pct": 18.81, "minimo_desvio_pct": -9.09, "maximo_desvio_pct": 18.81}
     seguimiento.actualizar([q], [a])
     assert q["extremos"] == e and seguimiento.medidas([q]) == []  # todavía no pasó una hora
     a["prices"] = precios + [1000] * (91 - n)

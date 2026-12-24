@@ -76,13 +76,16 @@ def medir(vista, dia, previa=None):
     extremos = seguimiento.medidas(proyecciones)
     antes = [e["anterior"] for e in extremos if e.get("anterior")]
 
+    # propuesta 192: donde el cálculo anterior no tenía ese lado no hay con qué compararlo; no cuenta para ninguno de los dos
+    iguales = [{k: v for k, v in e.items() if not e.get("anterior") or e["anterior"].get(k, 0) is not None} for e in extremos]
+
     def error(xs, k):
         return _promedio([x[k] for x in xs if x.get(k) is not None])
     total = vista["realized"] + vista["openResult"]
     return {"compras": compras, "ventas": ventas, "realizado": vista["realized"], "abierto": vista["openResult"], "total": total,
             "del_dia": total - ((previa["realized"] + previa["openResult"]) if previa else 0), "comisiones": vista["fees"],
             "proyecciones": len(hechas) or len(extremos),
-            "error_minimo_pct": error(extremos, "minimo_pct"), "error_maximo_pct": error(extremos, "maximo_pct"),
+            "error_minimo_pct": error(iguales, "minimo_pct"), "error_maximo_pct": error(iguales, "maximo_pct"),
             "anterior_minimo_pct": error(antes, "minimo_pct"), "anterior_maximo_pct": error(antes, "maximo_pct"), "error_pct": _promedio([e["error_medio_pct"] for e in hechas]),
             "error_sin_cambio_pct": sin_cambio(proyecciones, completos),
             "direccion_pct": round(100 * sum(bool(e["direccion_acertada"]) for e in hechas) / len(hechas)) if hechas else None,

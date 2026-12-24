@@ -1,7 +1,7 @@
 # Murphy — auditoría bibliográfica y bases para evolución de la estrategia
 
-**Versión documental:** 0.6.0 · **Fecha:** 23/12/2026 (ART) · **Estado:** auditoría abierta; especificación candidata, no implementada.  
-**Estrategia de referencia:** [murphy.json](murphy.json), identificación 0.2.0, schema 0.1.0, borrador deshabilitado. La versión de este documento no cambia la versión del JSON.  
+**Versión documental:** 0.7.0 · **Fecha:** 24/12/2026 (ART) · **Estado:** auditoría abierta; especificación candidata, no implementada.  
+**Estrategia de referencia:** [murphy.json](murphy.json), identificación 0.3.0, schema 0.1.0, borrador deshabilitado. La versión de este documento no cambia la versión del JSON.  
 **Tareas relacionadas:** [#96 · Grafo técnico](https://github.com/robertosl77/broker/issues/96), [#94 · Contexto de mercado/sector/instrumento](https://github.com/robertosl77/broker/issues/94), [#95 · Consumo del grafo de noticias por motor mecánico](https://github.com/robertosl77/broker/issues/95). I-022, I-037, I-039 e I-040.
 
 ## Objetivo y criterios de auditoría
@@ -481,6 +481,8 @@ Orden sugerido, cada etapa dependiente de revisión, sin habilitación actual:
 La documentación se irá actualizando en este archivo antes de programar. La única modificación de código es la de M-T04-R, ya en `version-1`; el JSON ejecutable y la operación real no cambian. Las nuevas propuestas requieren revisión del titular.
 
 ## Historial documental
+
+- 0.7.0 · 24/12/2026 (rama `fix/murphy-coherencia-n2-n3`, sin aprobar): M-T03a programada como propuesta (máximos y mínimos de un solo toque, en 1D) y salida alcanzable en la rueda como adaptación de Broker (R3). `murphy.json` 0.3.0. Medición en la decisión 192.
 
 - 0.6.0 · 23/12/2026: corrección de los patrones programada con aprobación del titular e integrada a `version-1` (decisión 164, M-T04-R), con origen de cada regla, medición antes y después y pasos de validación.
 

@@ -142,7 +142,8 @@ def _prevision(p):
                                                                 for k, nombre in (("minimo", "mínimo"), ("maximo", "máximo"))))
     if x := p.get("extremos"):
         def error(q):
-            return " y ".join(f"{_numero(q[k])} % en el {nombre}" for k, nombre in (("minimo_pct", "mínimo"), ("maximo_pct", "máximo")) if q.get(k) is not None)
+            return " y ".join(f"{_numero(q[k])} % {'por encima' if q[k[:-3] + 'desvio_pct'] > 0 else 'por debajo'} en el {nombre}" if q.get(k[:-3] + "desvio_pct")
+                              else f"{_numero(q[k])} % en el {nombre}" for k, nombre in (("minimo_pct", "mínimo"), ("maximo_pct", "máximo")) if q.get(k) is not None)
         lineas.append(f"  Desde el corte {'hasta el cierre' if x['completa'] else 'hasta ahora'}: mínimo real {_precio(x['real_minimo'])}, máximo real "
                       f"{_precio(x['real_maximo'])}; error {error(x)}" + (f" (cálculo anterior: {error(x['anterior'])})" if x.get("anterior") else ""))
     e = p.get("evaluacion") or {}

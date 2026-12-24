@@ -4,7 +4,7 @@
     "id": "murphy",
     "nombre": "Seguimiento de tendencia y confirmación",
     "autor": "John J. Murphy",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "estado": "BORRADOR",
     "habilitada": false
   },
@@ -80,7 +80,8 @@
       "rsi_periodo": 14,
       "rsi_sobreventa": 30,
       "rsi_sobrecompra": 70,
-      "ratio_beneficio_riesgo_minimo": 3
+      "ratio_beneficio_riesgo_minimo": 3,
+      "salida_dentro_de_la_rueda": true
     },
     "modo": "HIBRIDO"
   },
@@ -136,7 +137,9 @@
           "1D",
           "5min"
         ],
-        "parametros": {},
+        "parametros": {
+          "un_toque": true
+        },
         "referencia": "M:4",
         "registro_verificado": false
       },
@@ -328,6 +331,12 @@
         "descripcion": "Exigir relación beneficio/riesgo mínima de 3 a 1.",
         "origen": "AUTOR",
         "referencia": "M:16"
+      },
+      {
+        "id": "R3",
+        "descripcion": "Medir el 3 a 1 con una salida que el precio pueda alcanzar entre la compra y el cierre, según su volatilidad.",
+        "origen": "ADAPTACION",
+        "referencia": null
       },
       {
         "id": "R2",

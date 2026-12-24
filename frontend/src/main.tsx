@@ -102,7 +102,10 @@ const rangeScore = (ps: Projection[]) => {
     return xs.length ? xs.reduce((n, x) => n + x, 0) / xs.length : null;
   };
   const both = (es: (ExtremeError | undefined)[]): ExtremeError => ({minimo_pct: mean(es, "minimo_pct"), maximo_pct: mean(es, "maximo_pct")});
-  return done.length ? {evaluadas: done.length, cerrada: done.every((e) => e.completa), ahora: both(done), antes: both(done.map((e) => e.anterior))} : undefined;
+  // propuesta 192: donde el cálculo anterior no tenía ese lado no hay con qué compararlo; no cuenta para ninguno de los dos
+  const comparable = (e: ExtremeError & {anterior?: ExtremeError}): ExtremeError => !e.anterior ? e
+    : {minimo_pct: e.anterior.minimo_pct == null ? null : e.minimo_pct, maximo_pct: e.anterior.maximo_pct == null ? null : e.maximo_pct};
+  return done.length ? {evaluadas: done.length, cerrada: done.every((e) => e.completa), ahora: both(done.map(comparable)), antes: both(done.map((e) => e.anterior))} : undefined;
 };
 type Cut = {
   assets: Asset[];
