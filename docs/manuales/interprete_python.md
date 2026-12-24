@@ -22,6 +22,7 @@ Con la estrategia Murphy el motor aplica **solo reglas de Murphy** (decisión 12
 | Salida prevista (compra) | La resistencia más cercana por encima del precio actual. Sin ella no hay salida. | PR1, PR2 |
 | Tope de la salida (propuesta 192, solo en `fix/murphy-coherencia-n2-n3`) | Si la resistencia está más lejos de lo que el precio suele subir desde la compra hasta el cierre, la salida es ese tope. Se apaga con `salida_dentro_de_la_rueda` en `murphy.json`. | Criterio de Broker (R3) |
 | Un solo toque (propuesta 192, solo en esa rama) | También cuentan los máximos y mínimos anteriores de un solo toque, marcados como más débiles. Se apaga con `un_toque`. | Cap. 4 |
+| Ruptura clara (propuesta 193, solo en esa rama) | Un techo no sirve como lugar de compra hasta que un cierre lo supera por más de 1 %. Si el precio está apenas por encima, no hay salida prevista y no se compra. Se apaga con `cambio_de_rol`. | Cap. 4; el techo a prueba es criterio de Broker |
 | Sin nivel | INDETERMINADO: no se inventa un precio. | PR3 |
 | Stop | 1 % (la tolerancia de soportes y resistencias) del otro lado del nivel. Va en `precio_invalidacion`. | R2, I1; caps. 4 y 16 |
 

@@ -1103,3 +1103,33 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
     (h) **Medición de la proyección** en los mismos casos, contra el mínimo y el máximo de cada día. El límite de la 183 ya corrige el exceso: el máximo pasa de 4,87 % de error y 3,62 % por encima, a 1,57 % de error y 0,17 % por debajo. Un solo toque no lo mejora ni lo empeora (1,56 %). Donde no hay resistencia (10 % de los casos), el borde yerra 1,71 % contra 2,27 % de suponer el precio quieto.
     (i) **Descartado:** usar el máximo del día como resistencia. En la rueda del 23/12 (17 empresas) empeoró el error del máximo de 0,96 % a 1,09 %.
     (j) **Recomendación del asistente:** aprobar (c), (d) y (e); no aprobar (a) con el stop a 1 %, y resolver antes el plazo de Murphy (#105). Nada pasa a `version-1` antes de medir la 183 el 28/12.
+193. **PROPUESTA, solo en la rama `fix/murphy-coherencia-n2-n3`: un techo pasa a ser piso recién con una ruptura clara** (consulta del titular, 24/12/2026: «xq propone comprar "C2" estando en el pico?»). No rige en `version-1`. Issues #103 y #105. Es independiente de la 192 y se apaga con `cambio_de_rol` en `murphy.json` (0.4.0).
+    (a) **El caso.** AVGO, 14:30: precio $ 18.040, compra propuesta en $ 18.000, salida $ 20.514,72 y 14 a 1. Los $ 18.000 eran la línea que une dos **máximos** del día (12:35 y 13:15). Como el precio quedó 0,2 % arriba, Broker la tomó como soporte. Al quedar todos los techos del día por debajo del precio, la salida saltó a la línea de tendencia mensual. A las 14:00, con el precio en $ 17.960, la misma cuenta daba 0,2 a 1.
+    (b) **El libro.** Murphy, cap. 4: un soporte o una resistencia cambia de papel solo «penetrated by a significant margin». Menciona 3 % para niveles importantes y alrededor de 1 % para plazos cortos, y aclara que cada analista decide. Es la brecha M-T03b.
+    (c) **La regla.** Cada nivel y cada línea nace como lo que fue: techo si salió de máximos, piso si salió de mínimos. Cambia cuando un cierre de su marco lo pasa por más de 1 %, la tolerancia que Broker ya usa para el stop. Un techo sin superar no sirve como lugar de compra.
+    (d) **Techo a prueba** (criterio de Broker). Si el precio está apenas por encima de un techo sin superar, tampoco se toma como salida la resistencia siguiente: no hay salida prevista y no se compra. Sin esta parte, C2 no desaparece: solo baja a $ 17.926,67, con 14,4 a 1.
+    (e) **Medición** (los mismos 12.271 casos de la 192). Esta medición decide en la apertura, sin niveles de 5 minutos, que es donde ocurrió C2:
+
+        | Regla | Compras propuestas | Ejecutadas | Contra el promedio |
+        |---|---|---|---|
+        | `version-1` | 4.260 | 1.200 | +0,08 % |
+        | Solo (c), sin techo a prueba | 4.434 | 1.127 | +0,09 % |
+        | Ruptura clara, (c) y (d) | 4.139 | 1.035 | +0,04 % |
+        | Solo un toque (192 c) | 3.182 | 1.183 | +0,66 % |
+        | Ruptura clara y un toque | 3.025 | 951 | +0,67 % |
+
+        La ruptura clara ejecuta 14 % menos compras y el resultado no cambia de forma apreciable. En las 37 empresas, las ejecutadas que frena no eran peores (+0,66 %); en las del titular sí (−0,58 %, solo 30 casos). Se justifica por el libro, no por rendimiento.
+    (f) **AVGO del 24/12**, reconstruido con los cierres de 5 minutos: con la ruptura clara no hay compra a las 12:20 ni entre las 14:10 y las 14:30. Un solo toque **no** evitaba C2: la salida bajaba a $ 18.590, el máximo del año, y daba 3,3 a 1.
+    (g) **Rueda del 23/12** (17 empresas, con 5 minutos): `version-1` propone 15 compras, todas de MSFT. La ruptura clara deja las mismas 15; un solo toque, ninguna.
+    (h) **Dentro de la rueda la regla deja a Murphy casi sin comprar.** En 11 ruedas simuladas (5 empresas, curvas al azar, cortes de 10 minutos), sin la 192 (a):
+
+        | Regla | Órdenes de compra | Ejecutadas |
+        |---|---|---|
+        | `version-1` | 26 | 7 |
+        | Solo un toque | 16 | 7 |
+        | Ruptura clara | 81 | 0 |
+        | Ruptura clara y un toque | 76 | 0 |
+
+        No es un error de la regla: las 7 compras de `version-1` eran del mismo tipo que C2, apoyadas en un techo diario recién cruzado y sin superar. Con un margen de 0,3 % o 0,5 % en 5 minutos el resultado es el mismo (0). Lo que queda son soportes lejanos, a los que el precio no llega en el día. Las curvas son al azar: muestran cómo decide Broker, no si gana.
+    (i) **La salida mensual.** Un solo toque es la alternativa menos drástica que limitarla al día: en AVGO la acerca de $ 20.514,72 a $ 18.590. Sola no evita C2.
+    (j) **Recomendación del asistente:** la regla es la del libro, pero no aprobarla suelta. Conviene decidirla junto con el plazo de Murphy (#105), porque con stop de 1 % y venta en el día casi no quedan compras. Un solo toque se puede aprobar aparte. Nada pasa a `version-1` antes de medir la 183 el 28/12.

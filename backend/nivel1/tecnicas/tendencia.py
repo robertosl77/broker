@@ -62,6 +62,18 @@ def linea(puntos, hasta):
     return round(v1 + pendiente * (hasta - i1))
 
 
+def rol(cierres, nivel, desde, nace, margen):
+    """SOPORTE o RESISTENCIA (propuesta 193). Un nivel nace como lo que fue y solo cambia de papel si un cierre posterior lo pasa por
+    más de `margen` (Murphy, cap. 4: «only after a significant penetration»). `nivel(i)`: su valor en la barra i."""
+    papel = nace
+    for i in range(desde + 1, len(cierres)):
+        if cierres[i] > nivel(i) * (1 + margen):
+            papel = "SOPORTE"
+        elif cierres[i] < nivel(i) * (1 - margen):
+            papel = "RESISTENCIA"
+    return papel
+
+
 def rota(cierres, puntos, cantidad, signo, margen):
     """`puntos`: todos los mínimos de una alcista (signo 1) o los máximos de una bajista (signo -1)."""
     def perdio(nivel):
@@ -105,6 +117,11 @@ def calcular(parametros, datos, corte, marco):
         "ultimo_cierre": {"valor": cierres[-1]},
         "hasta": barras[-1]["t"],
     }
+    if parametros.get("cambio_de_rol") is True:  # propuesta 193
+        margen = (parametros.get("tolerancia_pct") or 0) / 100
+        for clave, indices, nace in (("soporte", bajos, "SOPORTE"), ("resistencia", altos, "RESISTENCIA")):
+            puntos = [(i, cierres[i]) for i in indices]
+            resultado[clave]["rol"] = rol(cierres, lambda i, puntos=puntos: linea(puntos, i), indices[-1], nace, margen)
     if tendencia == "ALCISTA":
         resultado["linea_tendencia"] = "soporte"
     elif tendencia == "BAJISTA":

@@ -326,3 +326,17 @@ def test_un_maximo_anterior_cuenta_como_resistencia_mas_debil():
     sin, con = (interprete.interpretar(entrada("COMPRA", [tendencia("ALCISTA"), t], precios)) for t in (sr([99000]), suelto))
     assert sin["estado"] == "PARCIAL" and con["estado"] == "COMPLETO" and salida_prevista(con["escenarios"][0]) == 101500
     assert "1 toque: nivel más débil" in " ".join(con["escenarios"][0]["fundamentos"])
+
+
+@pytest.mark.parametrize("papel, compra", [("RESISTENCIA", False), ("SOPORTE", True), (None, True)])
+def test_no_compra_apoyada_en_un_techo_que_apenas_paso(papel, compra):
+    """Propuesta 193. AVGO, 24/12/2026 a las 14:30: compraba en 18.000, la línea de los máximos, con el precio en 18.040."""
+    precios = [1796000 + (2000 if i % 2 else -2000) for i in range(30)] + [1804000]
+    niveles = [{"valor": v, "toques": 2, "ultimo_toque": CORTE, **({"rol": r} if papel else {})}
+               for v, r in ((1792700, "SOPORTE"), (1800000, papel), (2051472, "RESISTENCIA"))]
+    tecnica = {**sr([]), "resultado": {**sr([])["resultado"], "niveles": niveles}}
+    salida = interprete.interpretar(entrada("COMPRA", [tendencia("ALCISTA"), tecnica], precios, parametros=SIN_TOPE))
+    assert salida["escenarios"][0]["objetivo_precio"] == (1800000 if compra else 1792700)
+    assert (proponer("COMPRA", salida, ultimo=1804000, parametros=SIN_TOPE)["accion"] == "COMPRAR") is compra
+    if not compra:
+        assert "todavía no superó con claridad" in salida["motivo"]

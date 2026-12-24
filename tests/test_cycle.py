@@ -26,7 +26,7 @@ def test_cada_corte_ejecuta_el_nivel_1_y_deja_resultados_e_incidencias(db, acc):
         todo = log.query(c, acc, day="2026-12-18")
     resultados = [r for r in todo if r["kind"] == "RESULTADO" and r["technique"] == "medias_moviles"]
     assert sorted(r["symbol"] for r in resultados) == ["AAPL", "EDN", "GGAL", "PAMP", "YPFD"]
-    assert all(r["result"] == "VALIDO" and r["strategy"] == "murphy" and r["strategy_version"] == "0.3.0" for r in resultados)
+    assert all(r["result"] == "VALIDO" and r["strategy"] == "murphy" and r["strategy_version"] == "0.4.0" for r in resultados)
     assert all(r["mode"] == "simulacion" and r["cut"].startswith("2026-12-18T10:30") for r in resultados)
     # lo no desarrollado se avisa una sola vez por jornada, no por instrumento ni por corte
     faltantes = [r for r in todo if r["kind"] == "INCIDENCIA" and r["code"] == "TECNICA_NO_REGISTRADA"]

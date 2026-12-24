@@ -8,16 +8,19 @@ cercana por encima. Parámetros sin valores por defecto: ventana, tolerancia_pct
 
 `un_toque` (opcional, propuesta 192): suma aparte, en `sueltos`, los máximos y mínimos confirmados que quedaron con menos toques. Solo
 en 1D. No cambia `niveles`, `soporte` ni `resistencia`.
+
+`cambio_de_rol` (opcional, propuesta 193): cada nivel dice su papel (`rol`). Nace como techo si su primer toque fue un máximo y como piso
+si fue un mínimo, y lo cambia recién cuando un cierre lo pasa por más de `tolerancia_pct`.
 """
 
 from ..contrato import Omitida, cobertura, serie
-from .tendencia import pivotes
+from .tendencia import pivotes, rol
 
 NOMBRE, VERSION, MARCOS = "soporte_resistencia", "1", ("1D", "5min")
 COMPARTIDOS = {"ventana": ("tendencia", "ventana")}  # decisión 115: la ventana se toma de la técnica de tendencia
 
 
-def niveles(cierres, ventana, tolerancia_pct, toques):
+def niveles(cierres, ventana, tolerancia_pct, toques, con_rol=False):
     """Niveles con sus toques, de menor a mayor precio. Cada punto es (índice, precio)."""
     altos, bajos = pivotes(cierres, ventana)
     puntos = sorted(((i, cierres[i]) for i in altos + bajos), key=lambda p: p[1])
@@ -30,8 +33,17 @@ def niveles(cierres, ventana, tolerancia_pct, toques):
                 g.append(p)
                 continue
         grupos.append([p])
-    return [{"valor": round(sum(x[1] for x in g) / len(g)), "toques": len(g), "ultimo_toque": max(x[0] for x in g)}
-            for g in grupos if len(g) >= toques]
+    salida = []
+    for g in grupos:
+        if len(g) < toques:
+            continue
+        valor, primero = sum(x[1] for x in g) / len(g), min(x[0] for x in g)
+        nivel = {"valor": round(valor), "toques": len(g), "ultimo_toque": max(x[0] for x in g)}
+        if con_rol:
+            nace = "RESISTENCIA" if primero in altos else "SOPORTE"
+            nivel["rol"] = rol(cierres, lambda _, v=valor: v, primero, nace, tolerancia_pct / 100)
+        salida.append(nivel)
+    return salida
 
 
 def calcular(parametros, datos, corte, marco):
@@ -50,8 +62,9 @@ def calcular(parametros, datos, corte, marco):
     precio = ((datos or {}).get("ultimo") or {}).get("precio")
     if precio is None:
         raise Omitida("No hay último valor de la acción.", cob, "ULTIMO_AUSENTE")
-    cierres = [b["c"] for b in barras]
-    lista = [{**n, "ultimo_toque": barras[n["ultimo_toque"]]["t"]} for n in niveles(cierres, ventana, tolerancia, toques)]
+    cierres, con_rol = [b["c"] for b in barras], parametros.get("cambio_de_rol") is True
+    lista = [{**n, "ultimo_toque": barras[n["ultimo_toque"]]["t"]}
+             for n in niveles(cierres, ventana, tolerancia, toques, con_rol)]
 
     def cercano(nivel):
         if nivel is None:
@@ -62,7 +75,7 @@ def calcular(parametros, datos, corte, marco):
     encima = [n for n in lista if n["valor"] > precio]
     sueltos = {}
     if parametros.get("un_toque") is True and marco == "1D":
-        todos = niveles(cierres, ventana, tolerancia, 1)
+        todos = niveles(cierres, ventana, tolerancia, 1, con_rol)
         sueltos = {"sueltos": [{**n, "ultimo_toque": barras[n["ultimo_toque"]]["t"]} for n in todos if n["toques"] < toques]}
     return {
         "ultimo": precio,

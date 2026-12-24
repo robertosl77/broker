@@ -4,7 +4,7 @@
     "id": "murphy",
     "nombre": "Seguimiento de tendencia y confirmación",
     "autor": "John J. Murphy",
-    "version": "0.3.0",
+    "version": "0.4.0",
     "estado": "BORRADOR",
     "habilitada": false
   },
@@ -126,7 +126,9 @@
           "1D",
           "5min"
         ],
-        "parametros": {},
+        "parametros": {
+          "cambio_de_rol": true
+        },
         "referencia": "M:4",
         "registro_verificado": false
       },
@@ -138,7 +140,8 @@
           "5min"
         ],
         "parametros": {
-          "un_toque": true
+          "un_toque": true,
+          "cambio_de_rol": true
         },
         "referencia": "M:4",
         "registro_verificado": false

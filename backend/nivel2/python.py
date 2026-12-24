@@ -197,32 +197,40 @@ def al_alcance(estrategia, datos, corte, ultimo):
 # 3. Niveles
 
 def niveles(tecnicas):
-    """[(precio, descripción, es_patron)] de todo lo que el nivel 1 marca como piso o techo."""
+    """[(precio, descripción, es_patron, papel)] de todo lo que el nivel 1 marca como piso o techo. Papel: None si no lo informa."""
     out = []
     for marco in ("5min", "1D"):
         sr = _resultado(tecnicas, "soporte_resistencia", marco)
         for n in (sr or {}).get("niveles") or []:
-            out.append((n["valor"], f"nivel {marco} de {pesos(n['valor'])} ({n.get('toques')} toques)", False))
+            out.append((n["valor"], f"nivel {marco} de {pesos(n['valor'])} ({n.get('toques')} toques)", False, n.get("rol")))
         for n in (sr or {}).get("sueltos") or []:  # propuesta 192: un máximo o un mínimo anterior ya es un nivel (Murphy, cap. 4)
             que = f"{n['toques']} toque" + ("" if n["toques"] == 1 else "s")
-            out.append((n["valor"], f"máximo o mínimo anterior {marco} en {pesos(n['valor'])} ({que}: nivel más débil)", False))
+            out.append((n["valor"], f"máximo o mínimo anterior {marco} en {pesos(n['valor'])} ({que}: nivel más débil)", False, n.get("rol")))
     for marco in ("5min",) + MARCOS_MAYORES:
         t = _resultado(tecnicas, "tendencia", marco)
         for clave in ("soporte", "resistencia"):
-            v = ((t or {}).get(clave) or {}).get("valor")
+            punto = (t or {}).get(clave) or {}
+            v = punto.get("valor")
             if isinstance(v, int):
-                out.append((v, f"línea de tendencia {marco} en {pesos(v)}", False))
+                out.append((v, f"línea de tendencia {marco} en {pesos(v)}", False, punto.get("rol")))
     mm = _resultado(tecnicas, "medias_moviles", "1D")
     for m in (mm or {}).get("medias") or []:
         if isinstance(m.get("valor"), (int, float)):
-            out.append((round(m["valor"]), f"media móvil de {m.get('periodo')} días en {pesos(m['valor'])}", False))
+            out.append((round(m["valor"]), f"media móvil de {m.get('periodo')} días en {pesos(m['valor'])}", False, None))
     for marco in ("5min", "1D"):
         pat = (_resultado(tecnicas, "patrones_precio", marco) or {}).get("activo")
         if pat and pat.get("apto") and not pat.get("objetivo_alcanzado"):  # decisión 164
             v = (pat.get("objetivo") or {}).get("valor")
             if isinstance(v, int):
-                out.append((v, f"objetivo del {_nombre_patron(pat)} {marco} en {pesos(v)} (altura del patrón, PR1)", True))
+                out.append((v, f"objetivo del {_nombre_patron(pat)} {marco} en {pesos(v)} (altura del patrón, PR1)", True, None))
     return out
+
+
+def techo_a_prueba(candidatos, precio, tolerancia):
+    """El techo que el precio acaba de pasar sin superarlo con claridad (propuesta 193), o None. Mientras no lo supere, la resistencia
+    que sigue más arriba no es un objetivo defendible."""
+    validos = [c for c in candidatos if c[3] == "RESISTENCIA" and precio / (1 + tolerancia) <= c[0] <= precio]
+    return max(validos, key=lambda c: c[0]) if validos else None
 
 
 def _mas_cercano(candidatos, precio, limite, abajo):
@@ -230,7 +238,7 @@ def _mas_cercano(candidatos, precio, limite, abajo):
     if limite is None:
         limite = 0 if abajo else float("inf")
     if abajo:
-        validos = [c for c in candidatos if limite <= c[0] < precio]
+        validos = [c for c in candidatos if limite <= c[0] < precio and c[3] != "RESISTENCIA"]
         return max(validos, key=lambda c: c[0]) if validos else None
     validos = [c for c in candidatos if precio < c[0] <= limite]
     return min(validos, key=lambda c: c[0]) if validos else None
@@ -304,6 +312,9 @@ def interpretar(entrada):
     if compra:
         resto = n - b_obj
         salida, de_donde = _salida(candidatos, ultimo, objetivo, sigma, resto, tolerancia, por_volatilidad)
+        if salida is not None and (techo_cerca := techo_a_prueba(candidatos, ultimo, tolerancia)):
+            salida, de_donde = None, (f"El precio está probando un techo que todavía no superó con claridad (más de {100 * tolerancia:g} %): "
+                                      f"{techo_cerca[1]}. Hasta entonces no hay hasta dónde prever la suba (Murphy, cap. 4).")
         if salida is None:
             sin_salida = de_donde
             fundamentos.append(de_donde)
