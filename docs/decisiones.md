@@ -988,3 +988,9 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
     (f) **Medido antes** (17 empresas, rueda del 23/12/2026): el error del mínimo baja de 1,85 % a 0,66 % y el del máximo, de 1,40 % a 0,94 %. Es un solo día. En el mínimo empata con suponer que el precio no se mueve.
     (g) **Rueda corta.** Broker calcula hasta las 18:00. Si la rueda termina a las 15:00, el rango sale más ancho de lo debido: 1,3 veces a las 10:40, 1,4 a las 12:00 y el doble a las 14:00. No se corrigió, para no sumar otro cambio; esa rueda no sirve para decidir si quedó mejor.
     (h) **Vuelta atrás:** si en las próximas ruedas no le erra menos que el cálculo anterior, se deshace.
+
+184. **El punto de novedad dice qué pasó: azul compra, verde venta, rojo algo raro** (titular, 24/12/2026: «dejaría la azul para compra y para la venta verde, y si surge algo raro (que no sea esperar) rojo»). Issue #37. Cambia la 163 (c). Igual en Simulación y en Real:
+    (a) Compra y venta: una orden o propuesta nueva, o una ejecución. En Real, también las de IOL.
+    (b) **Qué es raro** (criterio del asistente, a validar por el titular): falló el análisis de esa empresa, Broker no pudo decidir por falta de datos, dejó de llegar su precio, o IOL rechazó una orden. No lo son esperar, mantener o cancelar una orden, ni que no alcance el saldo o la ganancia mínima. Varios cortes seguidos con el mismo problema avisan una vez.
+    (c) Si coinciden, se ve un punto de cada color, uno al lado del otro, con el rojo primero. Al abrir la empresa se apagan, y arriba de las operaciones queda escrito qué pasó y a qué hora. El rojo por falta de precio también se apaga si el precio vuelve.
+    (d) En el gráfico y en las decisiones los colores siguen al revés (compra verde, venta azul). Falta que el titular decida si se unifican.

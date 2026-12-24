@@ -13,6 +13,7 @@ type Asset = {
   prices: number[];
   curve?: [number, number][];  // decisión 139: el precio dentro de cada barra, [posición en barras, precio]; en Simulación, inventado (174)
   missing?: number[];  // barras sin precio de IOL
+  stale?: boolean;  // sin precio al momento del corte: no se analiza
   preopen?: boolean;
   volume: number[];
   annual_volume?: (number | null)[];
@@ -947,8 +948,31 @@ function useSeen(place: string, scope: string, viewing: string[]) {
   });
   return keys;
 }
-type Move = {key: string; at: string; text: string; state: string};
-function CompanyList({assets, orders, symbol, choose, store, account, context = "", runId = "", day = ""}: {account?: IolState; assets: Asset[]; orders: Order[]; symbol?: string; choose: (s: string) => void; store: ReturnType<typeof useCompanies>; context?: string; runId?: string; day?: string}) {
+// decisión 184: azul compra, verde venta, rojo algo raro
+type Novelty = "raro" | "compra" | "venta";
+type Move = {key: string; at: string; text: string; state: string; kind: Novelty; why?: string};
+const NOVELTIES: [Novelty, string][] = [["raro", "Pasó algo raro y no lo viste"], ["compra", "Compra sin ver"], ["venta", "Venta sin ver"]];
+const FAILED: Record<string, string> = {INTERRUMPIDA: "Falló el análisis", NO_EVALUABLE: "No se pudo decidir"};
+/** Lo raro de una empresa en el día. Esperar no lo es. Varios cortes seguidos con problemas avisan una sola vez. */
+function strangeOf(x: Asset, decisions: Decision[]): Move[] {
+  const cuts = new Map<string, Decision | undefined>();
+  for (const d of decisions) if (d.symbol === x.symbol && d.stamp) cuts.set(d.stamp, FAILED[d.estado] ? d : cuts.get(d.stamp));
+  const out: Move[] = [];
+  let before = false;
+  for (const [at, d] of [...cuts].sort(([p], [q]) => p.localeCompare(q))) {
+    if (d && !before) out.push({key: "raro:" + x.symbol + at, at, text: FAILED[d.estado], state: "", kind: "raro", why: d.motivo || undefined});
+    before = !!d;
+  }
+  if (x.stale && !x.preopen) {
+    const blank = new Set(x.missing || []);
+    let last = x.prices.length - 1;
+    while (last >= 0 && blank.has(last)) last--;
+    const m = 630 + 5 * Math.max(0, last), at = String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+    out.push({key: "raro:" + x.symbol + ":precio:" + last, at, text: "Sin precio" + (last < 0 ? "" : " desde las " + at), state: "", kind: "raro", why: "Mientras no llegue un precio, Broker no la analiza."});
+  }
+  return out;
+}
+function CompanyList({assets, orders, decisions = [], symbol, choose, store, account, context = "", runId = "", day = ""}: {account?: IolState; assets: Asset[]; orders: Order[]; decisions?: Decision[]; symbol?: string; choose: (s: string) => void; store: ReturnType<typeof useCompanies>; context?: string; runId?: string; day?: string}) {
   const [q, search] = useState(""), [filter, setFilter] = useState(0);
   const {list, real, busy, note, run} = store, full = !!list && list.items.length >= list.max;
   const text = q.trim().toLowerCase(), typed = q.trim().toUpperCase(), ARCHIVED = 4;
@@ -968,13 +992,14 @@ function CompanyList({assets, orders, symbol, choose, store, account, context = 
   // decisión 163: operaciones de hoy. En Real, las de IOL y las propuestas de Broker (una cumplida en IOL se cuenta una sola vez)
   const movesOf = (s: string): Move[] => [
     ...orders.filter((o) => o.symbol === s && (!o.day || o.day === day) && !(real && o.iol)).map((o) => ({key: orderKey(o) + ":" + (o.filled ?? (o.fill ? 1 : 0)), at: o.at,
-      text: (real ? (o.side === "Compra" ? "Compraría " : "Vendería ") : o.side + " ") + (o.qty ?? 1) + (hasTarget(o) ? " a " + money(o.target) : ""), state: orderState(o, real)})),
+      text: (real ? (o.side === "Compra" ? "Compraría " : "Vendería ") : o.side + " ") + (o.qty ?? 1) + (hasTarget(o) ? " a " + money(o.target) : ""), state: orderState(o, real), kind: (o.side === "Compra" ? "compra" : "venta") as Novelty})),
     ...(real && day ? account?.operations || [] : []).filter((o) => o.symbol === s && o.stamp.slice(0, 10) >= day).map((o) => ({key: o.id + o.stamp + ":" + o.state, at: o.stamp.slice(11, 16),
-      text: o.side + " " + (o.qty ?? "") + (o.price === null ? "" : " a " + (o.currency === "ARS" ? money(o.price) : o.currency + " " + (o.price / 100).toLocaleString("es-AR"))), state: o.state + " en IOL"})),
+      text: o.side + " " + (o.qty ?? "") + (o.price === null ? "" : " a " + (o.currency === "ARS" ? money(o.price) : o.currency + " " + (o.price / 100).toLocaleString("es-AR"))), state: o.state + " en IOL", kind: (o.state === "Rechazada" ? "raro" : o.side === "Compra" ? "compra" : "venta") as Novelty})),
   ].sort((x, y) => y.at.localeCompare(x.at));
-  const moves = Object.fromEntries(assets.map((x) => [x.symbol, movesOf(x.symbol)]));
+  const moves = Object.fromEntries(assets.map((x) => [x.symbol, [...strangeOf(x, decisions), ...movesOf(x.symbol)]]));
   const seen = useSeen(context + (real ? ":real" : ":simulacion"), runId + day, (symbol && moves[symbol] || []).map((m) => m.key));
-  const news = (s: string) => s !== symbol && moves[s].some((m) => !seen.includes(m.key));
+  // decisión 184: un punto por cada clase de novedad sin ver; si coinciden, van uno al lado del otro
+  const news = (s: string) => s === symbol ? [] : NOVELTIES.filter(([k]) => moves[s].some((m) => m.kind === k && !seen.includes(m.key)));
   // primero lo que se tiene, después lo que tuvo operaciones hoy; con el mouse encima no se reordena
   const [hover, setHover] = useState(false), order = useRef<string[]>([]);
   const group = (x: Asset) => owned(x) ? 0 : moves[x.symbol].length || buying(x.symbol) ? 1 : 2;
@@ -1033,7 +1058,7 @@ function CompanyList({assets, orders, symbol, choose, store, account, context = 
         return <div key={x.symbol} className="company-row">
           <button className={"company slim " + (on ? "on" : "")} aria-expanded={unfolded} aria-current={on || undefined} title={x.name} onClick={(e) => touch(x.symbol, e.currentTarget)}>
             <b>{x.symbol}</b>
-            {news(x.symbol) && <i className="company-dot" role="img" aria-label="Con operaciones sin ver" title="Con operaciones sin ver"/>}
+            {news(x.symbol).map(([k, t]) => <i key={k} className={"company-dot " + k} role="img" aria-label={t} title={t}/>)}
             {qty > 0 && <small title="En cartera" aria-label={qty.toLocaleString("es-AR") + " en cartera"}>{qty.toLocaleString("es-AR")}</small>}
             <span className="company-price">{money(x.prices.at(-1)!)}</span>
             <i className="company-chevron" aria-hidden="true"/>
@@ -1041,7 +1066,7 @@ function CompanyList({assets, orders, symbol, choose, store, account, context = 
           {unfolded && <div className="company-more">
             <div>{x.name} · {x.kind}</div>
             {(qty > 0 || !real || !!account?.syncedAt) && <div>{qty ? "En cartera · " + qty.toLocaleString("es-AR") : "Sin posición"}</div>}
-            {list.length ? <ul>{list.slice(0, 3).map((m) => <li key={m.key}><span>{m.at}</span><span>{m.text}<small>{m.state}</small></span></li>)}</ul> : <div>Sin operaciones hoy</div>}
+            {list.length ? <ul>{list.slice(0, 3).map((m) => <li key={m.key} className={m.kind} title={m.why}><span>{m.at}</span><span>{m.text}<small>{m.state || (m.why && m.why.length > 110 ? m.why.slice(0, 108) + "…" : m.why)}</small></span></li>)}</ul> : <div>Sin operaciones hoy</div>}
             {list.length > 3 && <div>y {list.length - 3} más hoy</div>}
             {archive(x.symbol)}
           </div>}
@@ -1219,7 +1244,7 @@ function Panel({ data, status, loaded, iol, page, go, onView }: { data: Cut; sta
         <>
           {isReal ? <IolStats iol={iol}/> : <SimStats data={data} day={day}/>}
           <div className="main">
-            <CompanyList assets={followed} orders={orders} symbol={symbol} store={store} account={iol.data} context={status.accountContext} runId={run} day={day}
+            <CompanyList assets={followed} orders={orders} decisions={data.dayDecisions} symbol={symbol} store={store} account={iol.data} context={status.accountContext} runId={run} day={day}
               choose={(s) => { choose(s); pick(undefined); }}/>
             <Proposals.Provider value={would}><section className="panel pad">
               <Chart
