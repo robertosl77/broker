@@ -344,6 +344,11 @@ def datos_del_corte(c, run, stamp, empresas=None):
     return _marcar(data, archivadas)
 
 
+def cerro_antes(c, run, stamp):
+    """La hora de la última operación si en ese corte la bolsa ya había cerrado antes de hora (decisión 194), o None."""
+    return c.scalar(sa.select(sim_cuts.c.data["closed_early"].as_string()).where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp == stamp))
+
+
 def store_cut(c, run, now, data=None, estrategia=None, empresas=None):
     """Analiza y guarda un corte. `data` y `estrategia` vienen dados en una rueda con precios de IOL (iol/jornada.py, decisión
     135); en una simulación salen de la curva inventada y de la estrategia de la cuenta.
@@ -357,7 +362,7 @@ def store_cut(c, run, now, data=None, estrategia=None, empresas=None):
     ):
         return False
     previo = c.scalar(sa.select(sa.func.max(sim_cuts.c.stamp)).where(sim_cuts.c.run_id == run["id"]))
-    omitidos = cortes_omitidos(previo, stamp, ritmo.cada(c))
+    omitidos = [] if previo and cerro_antes(c, run, previo) else cortes_omitidos(previo, stamp, ritmo.cada(c))
     if omitidos:
         # orquestador §1: si el barrido se demoró o el motor estuvo pausado, no se reproducen cortes atrasados
         log.record(c, run["account_id"], day=stamp[:10], mode=mode, level="4", component="nivel4",
@@ -404,7 +409,7 @@ def _proyecciones(decisiones, stamp, data, config, estrategia):
     propias = seguimiento.del_corte(decisiones, stamp, autor) if con_ia else []
     hechas = {p["symbol"] for p in propias} | {d["symbol"] for d in decisiones if d["estado"] == "INTERRUMPIDA"}
     faltan = [a for a in data["assets"] if a["symbol"] not in hechas and not a.get("stale") and a["prices"]]
-    if not faltan or not mercado_abierto(stamp):
+    if not faltan or not mercado_abierto(stamp) or data.get("closed_early"):
         return propias
     corte = f"{stamp[:10]}T{stamp[11:]}:00{ZONA}"
 
@@ -491,6 +496,8 @@ def precalcular(db, account_id, stamp, run_id=None, data=None, estrategia=None, 
         rueda = c.execute(sa.select(sim_runs).where(sim_runs.c.id == run_id)).mappings().first()
         if not data:  # los mismos que usará el corte
             data = datos_del_corte(c, rueda, stamp) if rueda else snapshot(stamp, scripted=False, empresas=empresas_sim.del_corte(c, run_id)[0])
+        if data.get("closed_early"):  # decisión 194: ese corte no decide nada
+            return {}
         # ventas: lotes abiertos y también compras pendientes, que pueden ejecutarse al empezar el corte
         comprando = set(c.scalars(sa.select(sim_orders.c.symbol).where(
             sim_orders.c.run_id == run_id, sim_orders.c.side == "COMPRA", sim_orders.c.state.in_(simulado.PENDIENTES)))) if run_id else set()

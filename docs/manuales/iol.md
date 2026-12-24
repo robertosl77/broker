@@ -36,6 +36,15 @@ Decisiones [135, 136, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 158
 
 Ejemplo ficticio: comprás 3 GGAL a mano a las 10:45. En el corte de las 10:50 aparecen con su costo y «Esperaría». Si Broker te las había propuesto en un corte anterior, la propuesta pasa a decir «La compraste en IOL» y no se descuenta dos veces de tu saldo. Si después las vendés a mano, también se cierra.
 
+## Días en que la bolsa cierra antes
+
+IOL no avisa el horario del día. Si durante 15 minutos ninguna de tus empresas opera, Broker da la rueda por cerrada (decisión 194): hace un último corte sin decisiones, vence lo pendiente, lo avisa y deja de analizar. Los precios se siguen tomando: si vuelven las operaciones, analiza en el corte siguiente. Las propuestas vencidas no se recuperan; las puede volver a hacer.
+
+- **Ejemplo**: el 24/12/2026 la bolsa cerró a las 15:00, con algunas operaciones hasta las 15:15. Broker habría dejado de analizar en el corte de las 15:30.
+- **Cuándo no lo reconoce** y sigue hasta las 18:00, como antes: con menos de 5 empresas que operen seguido, si faltaron precios en esos 15 minutos (internet, IOL o la PC), o si abriste Broker menos de media hora antes del cierre.
+- **Qué no hace**: saber desde la mañana que ese día cierra antes. La proyección, y las estrategias que venden todo antes del cierre, siguen contando con las 18:00.
+- El plazo se cambia en Parámetros › Ritmo y ejecución (dueño), de 15 a 120 minutos.
+
 ## Agregar o archivar empresas
 
 Con **Real** elegido, en el bloque **Empresas**, a la izquierda del gráfico. Cada cuenta tiene su lista y la cambia sin tocar la de las demás (decisión 168), de hasta 20 empresas. El máximo lo cambia el dueño en Parámetros › Empresas en seguimiento; bajarlo no archiva ninguna. Hasta que agregás o archivás algo, ves la que había cuando era una sola para todos. Si dos cuentas siguen la misma empresa, a IOL se le pide el precio una sola vez. La simulación tiene su propia lista, que se maneja igual (ver [simulación](simulacion.md)).
@@ -54,6 +63,7 @@ Con **Real** elegido, en el bloque **Empresas**, a la izquierda del gráfico. Ca
 |---|---|
 | IOL rechazó el usuario o la clave | Revisalos. Si ya estabas conectado, tocá «Desconectar» y volvé a conectar |
 | IOL no informa precios de hoy | Es feriado, o Broker estuvo apagado durante la rueda |
+| Parece que la bolsa cerró antes | Nada: lo pendiente venció y Broker no analiza más. Si vuelven a operar, sigue solo (decisión 194) |
 | No coincide con tus operaciones | IOL tiene menos acciones de las que dan tus operaciones del último año (por ejemplo, una transferencia). Broker no opina sobre esa empresa |
 | IOL no encuentra ese símbolo | Copialo como figura en la web de IOL, en la bolsa de Buenos Aires |
 | IOL no entregó tu saldo | Broker sigue con lo demás. Si se repite, consultá a IOL si tu cuenta lo permite por API |
@@ -61,7 +71,7 @@ Con **Real** elegido, en el bloque **Empresas**, a la izquierda del gráfico. Ca
 
 ## Cómo funciona
 
-`backend/iol/`: `cliente.py` (consultas permitidas), `cuentas.py` (conexión cifrada por cuenta), `vivo.py` (cada operación, por la transmisión de IOL), `mercado.py` (muestras por minuto, barras de 5 minutos e historia diaria), `conciliacion.py` (lotes), `empresas.py` (empresas en seguimiento; la lista de cada cuenta, en `backend/listas.py`), `enlaces.py` (une tus operaciones con las propuestas), `jornada.py` (cortes) `repaso.py` (cierre) y `comparadas.py` (la jornada según cada estrategia). Tablas: `broker_iol_accounts`, `broker_iol_favorites`, `broker_market_ticks`, `broker_market_trades`, `broker_market_daily`, `broker_account_reviews`, `broker_watchlist` (catálogo y lista de partida), `broker_account_companies`, `broker_sim_strategy_cuts`, `broker_iol_links`. Los registros llevan `mode = real`. El stop de Aziz se revisa cada 5 minutos, pero recién al llegar el corte de 10.
+`backend/iol/`: `cliente.py` (consultas permitidas), `cuentas.py` (conexión cifrada por cuenta), `vivo.py` (cada operación, por la transmisión de IOL), `mercado.py` (muestras por minuto, barras de 5 minutos e historia diaria), `conciliacion.py` (lotes), `empresas.py` (empresas en seguimiento; la lista de cada cuenta, en `backend/listas.py`), `cierre.py` (reconoce que la bolsa cerró antes), `enlaces.py` (une tus operaciones con las propuestas), `jornada.py` (cortes) `repaso.py` (cierre) y `comparadas.py` (la jornada según cada estrategia). Tablas: `broker_iol_accounts`, `broker_iol_favorites`, `broker_market_ticks`, `broker_market_trades`, `broker_market_daily`, `broker_account_reviews`, `broker_watchlist` (catálogo y lista de partida), `broker_account_companies`, `broker_sim_strategy_cuts`, `broker_iol_links`. Los registros llevan `mode = real`. El stop de Aziz se revisa cada 5 minutos, pero recién al llegar el corte de 10.
 
 Volumen: IOL no documenta si el volumen diario viene en pesos o en acciones. Broker lo deduce para cada empresa, comparándolo con lo operado en el día, y lo pasa a acciones. El motivo de Aziz muestra los dos números que compara. «Descargar jornada» indica qué dedujo (`annual_volume_source`).
 

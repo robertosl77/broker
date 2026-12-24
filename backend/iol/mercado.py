@@ -21,6 +21,7 @@ from ..intermediario import simulado
 from ..scenario import indicators
 from ..simulation_inputs import APERTURA, BARRAS_POR_RUEDA, CIERRE, indice_barra
 from ..store import iol_accounts, market_daily, market_ticks, market_trades, watchlist
+from . import cierre
 from .cliente import IolError
 
 ZONA = ZoneInfo("America/Argentina/Buenos_Aires")
@@ -346,9 +347,10 @@ def previas_de(c, simbolo, dia):
 def snapshot(c, stamp, account=None, run_id=None):
     """Mismo formato que `scenario.snapshot`, con precios de IOL. Solo las empresas con precio e historia. Con `run_id`, también las
     archivadas que esa rueda tiene que cerrar, marcadas para que no se compren (decisión 159)."""
-    assets, archivadas = [], _archivadas_abiertas(c, account, run_id)
+    assets, vistas, archivadas = [], [], _archivadas_abiertas(c, account, run_id)
     for simbolo, nombre, tipo in [*seguidas(c, account), *archivadas]:
         filas, diarias = cotizaciones(c, simbolo, stamp), historia(c, simbolo, stamp[:10])
+        vistas.append(filas)
         if filas and diarias:
             archivada = {"archived": True} if (simbolo, nombre, tipo) in archivadas else {}
             assets.append(archivada | empresa(simbolo, nombre, tipo, filas, diarias, stamp) | {"previas": previas_de(c, simbolo, stamp[:10])})
@@ -356,7 +358,8 @@ def snapshot(c, stamp, account=None, run_id=None):
     atrasadas = [a["symbol"] for a in assets if a["stale"]]
     if atrasadas:
         alertas.append(f"IOL no dio precio a las {stamp[11:]} de {', '.join(atrasadas)}: en este corte no se decidió sobre eso.")
-    return {"assets": assets, "orders": [], "cash": 0, "reserved": 0, "available": 0, "realized": 0, "openResult": 0, "fees": 0, "alerts": alertas}
+    data = {"assets": assets, "orders": [], "cash": 0, "reserved": 0, "available": 0, "realized": 0, "openResult": 0, "fees": 0, "alerts": alertas}
+    return cierre.marcar(c, data, vistas, stamp, hasta_segundo(stamp))
 
 
 def primero_las_atrasadas(c, simbolos, dia):

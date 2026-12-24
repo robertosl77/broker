@@ -100,7 +100,7 @@ def run_cut(c, account_id, stamp, snapshot, strategy, mode="simulacion", run_id=
                 else {"saldo_disponible": snapshot["available"], "lotes": [], "mercado_abierto": abierto}
                 for a in assets}
     # fuera de la ventana no se evalúan nuevas operaciones (orquestador §1); igual se ejecuta y se vence lo pendiente
-    pasos = pasos_del_corte(assets, carteras) if decide(stamp, config) else []  # decisión 79: tras la apertura se espera
+    pasos = pasos_del_corte(assets, carteras) if decide(stamp, config) and not snapshot.get("closed_early") else []  # decisión 79: tras la apertura se espera
     datos = {a["symbol"]: datos_nivel1(a, stamp) for a in assets}
     decisiones = []
     revisados = {o["id"] for _, _, o in pasos if o}
@@ -134,7 +134,7 @@ def run_cut(c, account_id, stamp, snapshot, strategy, mode="simulacion", run_id=
                        strategy=name, strategy_version=version,
                        detail={"pendientes": [f"{i} {a['symbol']}" for i, a, _ in pasos[len(decisiones):]]})
             break
-    if run_id and minutos(stamp) >= CIERRE:
+    if run_id and (minutos(stamp) >= CIERRE or snapshot.get("closed_early")):  # decisión 194: también si la bolsa cerró antes
         simulado.cerrar_rueda(c, account_id, run_id, stamp)
     _registrar_resumen(c, account_id, day, corte, mode, strategy, decisiones, len(pasos), run_id, config)
     return decisiones

@@ -11,7 +11,7 @@ from weakref import WeakKeyDictionary
 import sqlalchemy as sa
 
 from . import empresas_sim, velas
-from .iol import mercado
+from .iol import cierre, mercado
 from .scenario import indicators
 from .simulation_inputs import APERTURA, BARRAS_POR_RUEDA, CIERRE, indice_barra, minutos
 from .store import market_ticks, replay_days
@@ -101,17 +101,19 @@ def _sin_precio(simbolo, nombre, tipo, diarias, stamp):
 
 def snapshot(c, account, stamp, empresas):
     """Mismo formato que `scenario.snapshot`. Una empresa sin precios de ese día no aparece."""
-    assets, limite = [], mercado.hasta_segundo(stamp) if minutos(stamp) >= APERTURA else 0
+    assets, vistas, limite = [], [], mercado.hasta_segundo(stamp) if minutos(stamp) >= APERTURA else 0
     for simbolo, nombre, tipo, *_ in empresas:
         todas, diarias = _guardado(c, account, simbolo, stamp[:10])
         if not todas or not diarias:
             continue
         filas = [f for f in todas if f["second"] <= limite]
+        vistas.append(filas)
         asset = mercado.empresa(simbolo, nombre, tipo, filas, diarias, stamp) if filas else _sin_precio(simbolo, nombre, tipo, diarias, stamp)
         assets.append(asset | {"previas": _previas(c, account, simbolo, stamp[:10])})
     atrasadas = [a["symbol"] for a in assets if a["stale"]]
     alertas = [f"No hay precio grabado a las {stamp[11:]} de {', '.join(atrasadas)}: en este corte no se decidió sobre eso."] if atrasadas else []
-    return {"assets": assets, "orders": [], "cash": 0, "reserved": 0, "available": 0, "realized": 0, "openResult": 0, "fees": 0, "alerts": alertas}
+    data = {"assets": assets, "orders": [], "cash": 0, "reserved": 0, "available": 0, "realized": 0, "openResult": 0, "fees": 0, "alerts": alertas}
+    return cierre.marcar(c, data, vistas, stamp, limite)
 
 
 # --- traer un día de otra PC -------------------------------------------------------------------------

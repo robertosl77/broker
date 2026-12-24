@@ -9,7 +9,7 @@ En cada corte (cada 10 minutos, o lo que se elija en Parámetros › «Ritmo y e
 1. Le pide al intermediario simulado que ejecute lo que el mercado permitió desde el corte anterior.
 2. Recorre primero las ventas (empresas con lotes libres) y después las compras de las empresas en seguimiento (en la simulación, las cinco de ejemplo). Por cada una el nivel 3 decide.
 3. Si falla algo crítico, interrumpe el corte y anota lo que quedó sin evaluar (I-040).
-4. Al cierre vence lo pendiente.
+4. Al cierre vence lo pendiente. También si la bolsa cerró antes de hora: ese corte no decide nada (decisión 194, [detalle](iol.md#días-en-que-la-bolsa-cierra-antes)).
 5. Registra el **resumen del corte** en el log central (nivel 4, tipo RESULTADO).
 
 Si el motor estuvo detenido y se saltearon cortes, no los reproduce: anota una incidencia `CORTES_OMITIDOS` con la lista y sigue con el corte vigente.
