@@ -793,6 +793,18 @@ def create_app(db=None, verifier=verify):
             raise HTTPException(404, "Todavía no hay datos de esa empresa para copiar.")
         return {"text": texto}
 
+    @app.get("/api/iol/calibration")
+    def iol_calibration(strategy: str, session: Annotated[tuple[str, str], Depends(scoped_user)], runId: str = ""):
+        """Lo mismo que «Copiar», de todas las empresas juntas (decisión 188)."""
+        if strategy not in cuentas.elegibles():
+            raise HTTPException(404, "Esa estrategia no está disponible.")
+        with db.connect() as c:
+            run, dia, simulada = jornada_vista(c, session[0], runId)
+            hecho = porcion.todas(c, session[0], run, dia, strategy, real=not simulada) if dia else None
+        if not hecho:
+            raise HTTPException(404, "Todavía no hay una jornada para copiar.")
+        return {"day": dia, "text": hecho[0], "companies": hecho[1]}
+
     @app.get("/api/simulation/days")
     def recorded_days(session: Annotated[tuple[str, str], Depends(scoped_user)]):
         """Los días reales que se pueden simular (decisión 173)."""

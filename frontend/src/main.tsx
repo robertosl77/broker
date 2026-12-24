@@ -2377,6 +2377,42 @@ async function toClipboard(text: string) {
   area.remove();
   if (!ok) throw new Error("No se pudo copiar");
 }
+function saveFile(blob: Blob, name: string) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob); link.download = name; link.click();
+  URL.revokeObjectURL(link.href);
+}
+// decisión 188: lo mismo que «Copiar», de todas las empresas. El texto se arma al abrir y no al tocar el botón: con muchas
+// empresas tarda, y el navegador solo deja copiar enseguida después del clic
+const PASTE_KB = 200;  // desde acá se aconseja el archivo; ESTIMADO, no frena la copia
+type Calibration = {day: string; text: string; companies: number};
+function CalibrationPanel({context, stamp, run, strategy}: {context:string; stamp:string; run?:string; strategy:string}) {
+  const [got, setGot] = useState<Calibration & {strategy:string; stamp:string}>(), [error, setError] = useState(""), [copied, setCopied] = useState("");
+  const opened = useRef(false);
+  useEffect(()=>{
+    let live = true;
+    const timer = setTimeout(()=>{
+      opened.current = true;
+      const q = new URLSearchParams({strategy, ...(run?{runId:run}:{})});
+      api<Calibration>("iol/calibration?"+q, undefined, context).then(x=>{ if(live){ setGot({...x, strategy, stamp}); setError(""); } },
+        ()=>{ if(live) setError("No se pudo armar la calibración. Cerrá y volvé a abrir este panel."); });
+    }, opened.current ? 1500 : 0);  // con el reloj acelerado no se rearma en cada corte
+    return ()=>{ live = false; clearTimeout(timer); };
+  },[context, run, strategy, stamp]);
+  useEffect(()=>{ if(!copied)return; const t=setTimeout(()=>setCopied(""),2500); return ()=>clearTimeout(t); },[copied]);
+  const ready = got?.strategy === strategy ? got : undefined;
+  const kb = ready ? Math.ceil(new Blob([ready.text]).size/1024) : 0;
+  return <div className="calibration" aria-label="Calibración de todas las empresas">
+    <div className="row"><div><b>Todas las empresas juntas</b>
+      <div className="sub" aria-live="polite">{ready ? [ready.companies+(ready.companies===1?" empresa":" empresas"), quien(strategy), weekDay(ready.day)+", hasta las "+ready.stamp.slice(11), kb.toLocaleString("es-AR")+" KB"].join(" · ") : error || <Spinner label="Armando el texto…"/>}</div></div>
+      <div className="end closing-actions">
+        <button type="button" className="btn-primary copy" disabled={!ready} aria-live="polite" onClick={()=>void toClipboard(ready!.text).then(()=>setCopied("Copiado"),()=>setCopied("No se pudo"))}>{copied||"Copiar todas"}</button>
+        <button type="button" disabled={!ready} title="El mismo texto, en un archivo para adjuntar en el chat" onClick={()=>saveFile(new Blob([ready!.text],{type:"text/plain;charset=utf-8"}), "broker-calibracion-"+(run?"simulacion-":"")+ready!.day+".txt")}>Descargar</button>
+      </div></div>
+    <small className="sub">Del día: precios cada 5 minutos, decisiones y órdenes. De antes: los últimos 60 cierres diarios y los semanales y mensuales guardados. No lleva tu saldo, tus acciones ni tus datos.</small>
+    {kb > PASTE_KB && <small className="sub"> <b>Es mucho texto para pegar en un chat: conviene descargarlo y adjuntar el archivo.</b></small>}
+  </div>;
+}
 function Closing({context, stamp, done, run, view}: {context:string; stamp:string; done:boolean; run?:string; view?:View}) {
   const query = run ? "?runId=" + encodeURIComponent(run) : "";
   const [data, setData] = useState<Review>();
@@ -2394,9 +2430,7 @@ function Closing({context, stamp, done, run, view}: {context:string; stamp:strin
   async function download() {
     const r = await fetch("/api/iol/export" + query, {headers:{"X-Broker-Account":context}});
     if (!r.ok) return;
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(await r.blob()); link.download = (run?"broker-simulacion-":"broker-jornada-")+(data?.day||"")+".json"; link.click();
-    URL.revokeObjectURL(link.href);
+    saveFile(await r.blob(), (run?"broker-simulacion-":"broker-jornada-")+(data?.day||"")+".json");
   }
   const c = data?.comparison, num = (n:number|null, tail="") => n===null ? "—" : n.toLocaleString("es-AR",{maximumFractionDigits:2})+tail;
   const rows: [string, Medida][] = [...(data?.live ? [[(run ? "En la simulación · " : "En vivo · ")+quien(data.live.estrategia), data.live] as [string, Medida]] : []), ...(c?.estrategias||[]).map(x=>[quien(x.estrategia), x] as [string, Medida])];
@@ -2418,7 +2452,7 @@ function App() {
     [busy, lock] = useState(false);
   const [pendingPause, setPendingPause] = useState<{accountContext: string; revision: number}>();
   const mode = status?.mode ?? "simulation";
-  const [expanded, setExpanded] = useState<"clock"|"agenda"|"news"|"settings"|null>(null);
+  const [expanded, setExpanded] = useState<"clock"|"agenda"|"news"|"settings"|"calibration"|null>(null);
   const [focusAI, setFocusAI] = useState(false);
   const [page, setPage] = useState(0), [view, setView] = useState<View>();
   const [focusIol, setFocusIol] = useState(false);
@@ -2589,6 +2623,7 @@ function App() {
     }
   }
   const agendaSteps = status ? (mode==="real"?status.realAgenda:status.agenda) : [];
+  const calibrable = !!data && !!loadedStamp && !!data.assets.length && (mode==="real" ? !!status?.real.stamps.length : !!status?.simulation);
   function confirmPause() {
     if (!pendingPause || busy) return;
     setPendingPause(undefined);
@@ -2643,6 +2678,7 @@ function App() {
                 {mode === "simulation" && <PendingCut status={status}/>}
                 {(()=>{const ind=agendaIndicator(agendaSteps, status, mode==="real"); return <button aria-expanded={expanded==="agenda"} title={ind.text} onClick={()=>setExpanded(expanded==="agenda"?null:"agenda")}>Línea de tiempo <span className={"state-dot "+ind.cls} role="img" aria-label={ind.text}/> ⌄</button>;})()}
                 <button aria-expanded={expanded==="settings"} onClick={()=>{setFocusAI(false);setFocusIol(false);setExpanded(expanded==="settings"?null:"settings");}}>Parámetros ⌄</button>
+                {calibrable && <button aria-expanded={expanded==="calibration"} title="Copiar o descargar la jornada de todas las empresas juntas" onClick={()=>setExpanded(expanded==="calibration"?null:"calibration")}>Calibración ⌄</button>}
                 <button aria-expanded={expanded==="news"} onClick={()=>setExpanded(expanded==="news"?null:"news")}>Noticias <span className={"state-dot "+newsIndicator(status.news).cls} title={newsIndicator(status.news).text} role="img" aria-label={newsIndicator(status.news).text}/> ⌄</button>
               </div>
               {expanded==="clock" && mode==="simulation" && <form className="toolbar-content clock-controls" onSubmit={startSimulation}>
@@ -2662,6 +2698,7 @@ function App() {
               </form>}
               {expanded==="agenda" && <div className="toolbar-content"><Agenda key={mode} steps={mode==="real"?status.realAgenda:status.agenda} real={mode==="real"}/></div>}
               {expanded==="settings" && <div className="toolbar-content"><SettingsPanel key={status.accountContext+(focusAI?":ia":focusIol?":iol":"")} context={status.accountContext} refresh={refresh} focusAI={focusAI} focusIol={focusIol}/></div>}
+              {expanded==="calibration" && calibrable && <div className="toolbar-content"><CalibrationPanel key={mode+(status.simulation?.runId||"")} context={status.accountContext} stamp={loadedStamp} run={mode==="simulation"?status.simulation?.runId:undefined} strategy={view?.strategy||status.real.strategy}/></div>}
               {expanded==="news" && <div className="toolbar-content"><NewsPanel key={status.accountContext} status={status} refresh={refresh} openSettings={()=>{setFocusIol(false);setFocusAI(true);setExpanded("settings");}}/></div>}
             </div>
             {mode === "real" && <div className="real-status panel" role="status">

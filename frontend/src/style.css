@@ -772,12 +772,12 @@ body {
 
 /* Una sola franja de trabajo; detalles bajo demanda. */
 #bkr .session-toolbar { margin: 0 0 12px; padding: 5px 8px; }
-#bkr .toolbar-line { display:flex; align-items:center; gap:5px; flex-wrap:wrap; }
-#bkr .toolbar-line button { display:inline-flex; align-items:center; gap:6px; white-space:nowrap; padding:7px 9px; font-size:12px; }
+#bkr .toolbar-line { display:flex; align-items:center; gap:4px; flex-wrap:wrap; }
+#bkr .toolbar-line button { display:inline-flex; align-items:center; gap:6px; white-space:nowrap; padding:7px 7px; font-size:12px; }
 #bkr .toolbar-line button[aria-expanded="true"] { background:light-dark(#e6edf8,#243b54); color:var(--blue); }
 /* decisión 172: a la izquierda qué se mira, a la derecha las herramientas */
 #bkr .views { display:flex; flex-wrap:wrap; gap:2px; margin-right:auto; }
-#bkr .toolbar-line .views button { font-size:14px; padding:7px 11px; }
+#bkr .toolbar-line .views button { font-size:14px; padding:7px 9px; }
 #bkr .toolbar-line .views button.on { font-weight:650; }
 #bkr .toolbar-line .sim-clock, #bkr .toolbar-clock { display:inline; font-size:14px; font-weight:750; font-variant-numeric:tabular-nums; }
 #bkr .toolbar-clock { padding:7px 9px; }
