@@ -13,6 +13,7 @@ from . import (
     dia_real,
     empresas_sim,
     panel_simulado,
+    ritmo,
     seguimiento,
     settings,
     strategies,
@@ -187,7 +188,7 @@ def espera_de_ia(c, run):
     ultimo = datetime.strptime(hecho, "%Y-%m-%d %H:%M").replace(tzinfo=ZONE)
     if minute(ultimo) >= CLOSE:
         return datetime.combine(_proximo_dia(c, run, ultimo.date()) or _dia_siguiente(ultimo.date()), time(OPEN // 60, OPEN % 60), ZONE)
-    return ultimo.replace(minute=ultimo.minute // 10 * 10) + timedelta(minutes=10)
+    return _a_las(ultimo, ritmo.siguiente(minute(ultimo), ritmo.cada(c)))
 
 
 def _sin_saltear_dias(c, run, real_now):
@@ -202,7 +203,7 @@ def _sin_saltear_dias(c, run, real_now):
     cerrado = minute(ultimo) >= CLOSE
     if now.date() <= siguiente and (cerrado or analiza_todo(c, run)):  # `advance` termina primero el día anterior
         return now
-    return datetime.combine(siguiente, COMIENZO_DEL_DIA, ZONE) if cerrado else ultimo + timedelta(minutes=10)
+    return datetime.combine(siguiente, COMIENZO_DEL_DIA, ZONE) if cerrado else min(ultimo + timedelta(minutes=ritmo.cada(c)), _a_las(ultimo, CLOSE))
 
 
 def analiza_todo(c, run):
@@ -217,13 +218,13 @@ def analiza_todo(c, run):
 def _cortes_hasta(c, run, stamp):
     """Analiza los cortes que faltan antes de `stamp`; si cambió el día, primero los que quedaban del anterior y su cierre."""
     previo = c.scalar(sa.select(sa.func.max(sim_cuts.c.stamp)).where(sim_cuts.c.run_id == run["id"]))
-    faltan = []
+    faltan, frecuencia = [], ritmo.cada(c)
     if previo and previo[:10] < stamp[:10]:
         if minute(datetime.strptime(previo, "%Y-%m-%d %H:%M")) < CLOSE:
             desde = max(previo, f"{previo[:10]} 10:29")
-            faltan = [*cortes_omitidos(desde, f"{previo[:10]} {HORA_CIERRE}"), f"{previo[:10]} {HORA_CIERRE}"]
+            faltan = [*cortes_omitidos(desde, f"{previo[:10]} {HORA_CIERRE}", frecuencia), f"{previo[:10]} {HORA_CIERRE}"]
         previo = f"{stamp[:10]} 10:29"
-    for falta in faltan + cortes_omitidos(previo, stamp):
+    for falta in faltan + cortes_omitidos(previo, stamp, frecuencia):
         store_cut(c, run, datetime.strptime(falta, "%Y-%m-%d %H:%M").replace(tzinfo=ZONE))
 
 
@@ -237,6 +238,11 @@ def fijar_reloj(c, run, real_now, now, detenido=False):
 
 def minute(now):
     return now.hour * 60 + now.minute
+
+
+def _a_las(now, minutos):
+    """Ese mismo día, a esa hora en minutos."""
+    return now.replace(hour=minutos // 60, minute=minutos % 60, second=0, microsecond=0)
 
 
 def in_window(now):
@@ -351,7 +357,7 @@ def store_cut(c, run, now, data=None, estrategia=None, empresas=None):
     ):
         return False
     previo = c.scalar(sa.select(sa.func.max(sim_cuts.c.stamp)).where(sim_cuts.c.run_id == run["id"]))
-    omitidos = cortes_omitidos(previo, stamp)
+    omitidos = cortes_omitidos(previo, stamp, ritmo.cada(c))
     if omitidos:
         # orquestador §1: si el barrido se demoró o el motor estuvo pausado, no se reproducen cortes atrasados
         log.record(c, run["account_id"], day=stamp[:10], mode=mode, level="4", component="nivel4",
@@ -447,7 +453,7 @@ def corte_pendiente(c, run, real_now):
     now = reloj(c, run, real_now)
     if not in_window(now):
         return None
-    stamp = now.replace(minute=now.minute // 10 * 10, second=0, microsecond=0).strftime("%Y-%m-%d %H:%M")
+    stamp = _a_las(now, ritmo.corte(minute(now), ritmo.cada(c))).strftime("%Y-%m-%d %H:%M")
     existe = c.scalar(sa.select(sim_cuts.c.stamp).where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp >= stamp))
     return None if existe else stamp
 
@@ -550,12 +556,12 @@ def _precalcular_nivel3(db, cache, solicitud, config, estrategia, stamp, run_id,
         cache[decisor.clave(simbolo, intencion, solicitud["corte"], rid)] = (decisor.firma(cartera, revision), propuesta, error)
 
 
-def cortes_omitidos(previo, stamp):
-    """Cortes de 10 minutos de la ventana que quedaron entre el anterior y este (sin contar el cierre)."""
+def cortes_omitidos(previo, stamp, frecuencia=10):
+    """Cortes de la ventana que quedaron entre el anterior y este (sin contar el cierre)."""
     if not previo or previo[:10] != stamp[:10]:
         return []
     desde, hasta = (int(x[11:13]) * 60 + int(x[14:16]) for x in (previo, stamp))
-    return [f"{stamp[:10]} {clock_label(m)}" for m in range(OPEN, CLOSE, 10) if desde < m < hasta]
+    return [f"{stamp[:10]} {clock_label(m)}" for m in ritmo.cortes(frecuencia) if desde < m < hasta]
 
 
 VELOCIDADES = (1, 60, 300, 600, 900)  # tiempo real, 1 s = 1 min, 5 min, 10 min y 15 min (titular)
@@ -614,7 +620,7 @@ def advance(c, run, real_now):
     if run.get("paused_at") or now != virtual_now(run, real_now):
         run = fijar_reloj(c, run, real_now, now)
     prepare(c, run, now)
-    cut = now.replace(minute=now.minute // 10 * 10, second=0, microsecond=0)
+    cut = _a_las(now, ritmo.corte(minute(now), ritmo.cada(c)))
     if analiza_todo(c, run):
         _cortes_hasta(c, run, cut.strftime("%Y-%m-%d %H:%M"))
     if not in_window(now):
@@ -683,7 +689,7 @@ def agenda(c, run, now):
         last = records[-1] if records else None
         next_time = None
         if key in ("news", "cycle"):
-            times = NEWS if key == "news" else range(OPEN, CLOSE, 10)
+            times = NEWS if key == "news" else ritmo.cortes(ritmo.cada(c))
             future = [n for n in times if n > current]
             next_time = clock_label(future[0]) if future else None
         result.append(

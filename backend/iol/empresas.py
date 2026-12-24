@@ -8,7 +8,7 @@ import time
 
 import sqlalchemy as sa
 
-from .. import listas, news, settings
+from .. import listas, news, ritmo, settings
 from ..store import (
     audit,
     iol_accounts,
@@ -21,7 +21,6 @@ from .cliente import IolError
 from .mercado import seguidas
 
 MAXIMO = "iol.empresas_maximo"  # en Parámetros › Sistema (decisión 151). IOL no publica cuántas consultas admite
-CON_OLLAMA = 5  # más no entran en un corte de 10 minutos (I-063)
 # lo que IOL cotiza y Broker no sigue, por cómo empieza el nombre del tipo; IOL no publica la lista
 OTROS_TIPOS = ("bon", "letr", "lett", "gov", "titul", "títul", "ons", "oblig", "option",
                "opc", "fci", "fondo", "fund", "cauc", "collat", "fut", "deferred", "cheq")
@@ -138,10 +137,10 @@ def en_cartera(c, account, simbolo):
 
 def publico(c, account, config):
     items = [{"symbol": s, "name": n, "kind": k} for s, n, k in seguidas(c, account)]
-    con_ollama = "ollama" in (config.get("nivel2.interprete"), config.get("nivel3.proponente"))
     archivadas = [{"symbol": r["symbol"], "name": r["name"]} for r in listas.leer(c, account, "real", False)]
     favoritos = opcion_favoritos(c, account)
-    return {"items": items, "favorites": bool(favoritos and favoritos["active"]), "notice": favoritos["notice"] if favoritos else "", "archived": archivadas, "max": maximo(c), "slow": con_ollama and len(items) > CON_OLLAMA}
+    return {"items": items, "favorites": bool(favoritos and favoritos["active"]), "notice": favoritos["notice"] if favoritos else "", "archived": archivadas, "max": maximo(c), "slow": ritmo.no_alcanza(config, len(items)),
+            **ritmo.publico(config)}
 
 
 def hacer_lugar(c, account):

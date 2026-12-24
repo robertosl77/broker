@@ -994,3 +994,15 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
     (b) **Qué es raro** (criterio del asistente, a validar por el titular): falló el análisis de esa empresa, Broker no pudo decidir por falta de datos, dejó de llegar su precio, o IOL rechazó una orden. No lo son esperar, mantener o cancelar una orden, ni que no alcance el saldo o la ganancia mínima. Varios cortes seguidos con el mismo problema avisan una vez.
     (c) Si coinciden, se ve un punto de cada color, uno al lado del otro, con el rojo primero. Al abrir la empresa se apagan, y arriba de las operaciones queda escrito qué pasó y a qué hora. El rojo por falta de precio también se apaga si el precio vuelve.
     (d) En el gráfico y en las decisiones los colores siguen al revés (compra verde, venta azul). Falta que el titular decida si se unifican.
+
+185. **Se puede elegir cada cuánto analiza Broker** (titular, 24/12/2026: «una tarjeta más para configurar la frecuencia de los cortes pero también quiero una descripción gráfica de cuáles son los mínimos óptimos por cada motor»). Issue #38. Las bases ya pedían que fuera configurable, con 10 minutos de inicio y comparando con 15 ([orquestador](fichas/orquestador.md)). Los detalles son criterio del asistente, a validar por el titular:
+    (a) **Valores.** 5, 10, 15, 20, 30 o 60 minutos, en Parámetros › «Ritmo y ejecución». Sigue en 10. Menos de 5 no suma, porque los precios se analizan en barras de 5. Lo cambia solo el dueño.
+    (b) **Dónde rige.** En Real, en Simulación y en la comparación de estrategias. Se cuenta desde la apertura (10:30) y el corte de las 18:00 se hace siempre.
+    (c) **El dibujo.** Una barra por motor: qué parte del tiempo entre dos cortes ocupa analizando las empresas de la cuenta. Cambia al elegir otro valor, antes de guardar. El mínimo aconsejado es el menor valor en el que el análisis ocupa hasta tres cuartos del tiempo (ESTIMADO, por si un corte se demora).
+    (d) **Segundos por empresa** (`backend/ritmo.py`): mecánico 0,025 (148); Ollama express 13 y Ollama 153, en la PC personal del titular (155); Gemini 5, con 5 empresas y solo compras (88). En la virtual, Ollama tarda mucho más (119). Si se vuelve a medir, se cambian ahí.
+    (e) El aviso de la lista de empresas usa la misma cuenta. Antes avisaba con más de cinco y solo con Ollama.
+    (f) **Stop de Aziz.** Entre dos cortes se mira cada barra de 5 minutos, no solo una. Con 10 minutos es igual que antes.
+    (g) **Al cambiarlo durante la rueda** rige desde el corte siguiente, y la comparación de estrategias vuelve a recorrer el día con el valor nuevo. Lo ya decidido no cambia. Los repasos de cierre anteriores quedan con la frecuencia que tenían.
+    (h) **Espacio.** Un día simulado con 5 empresas ocupó 23 MB con cortes cada 10 minutos y 74 MB cada 5.
+    (i) Conviene no cambiarlo hasta terminar de medir la 183: con otra frecuencia los días no son comparables.
+    (j) `scripts\ver_jornada.bat` y `scripts\ver_semanas.bat` siguen cada 10 minutos.

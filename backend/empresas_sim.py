@@ -10,9 +10,9 @@ from random import Random
 
 import sqlalchemy as sa
 
-from . import listas
+from . import listas, ritmo
 from .intermediario import simulado
-from .iol.empresas import CON_OLLAMA, hacer_lugar, maximo
+from .iol.empresas import hacer_lugar, maximo
 from .store import (
     audit,
     market_daily,
@@ -107,7 +107,6 @@ def del_corte(c, run_id):
 def publico(c, account, config):
     """El mismo formato que la lista de Real."""
     items = [{"symbol": s, "name": n, "kind": k} for s, n, k, _ in seguidas(c, account)]
-    con_ollama = "ollama" in (config.get("nivel2.interprete"), config.get("nivel3.proponente"))
     archivadas = [{"symbol": r["symbol"], "name": r["name"]} for r in listas.leer(c, account, "simulation", False)]
     return {"items": items, "favorites": False, "notice": "", "archived": archivadas, "max": maximo(c),
-            "slow": con_ollama and len(items) > CON_OLLAMA}
+            "slow": ritmo.no_alcanza(config, len(items)), **ritmo.publico(config)}

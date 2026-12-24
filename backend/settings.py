@@ -27,10 +27,12 @@ DEFINITIONS = [
      "Lo mínimo que te tiene que quedar por acción en cada compra-venta, ya descontadas las comisiones. Broker no vende por debajo de esto."),
     ("simulador.capital_inicial", "Capital inicial de la simulación", "centavos", "int", 10_000_000,
      "Saldo con el que arranca cada rueda simulada."),
+    ("nivel4.frecuencia_cortes_min", "Cada cuánto analiza Broker", "minutos", "minutos:5|10|15|20|30|60", 10,
+     "En cada corte Broker mira los precios de todas las empresas y decide. Se cuenta desde la apertura y vale para Real y para Simulación. Menos de 5 minutos no suma: los precios se analizan en barras de 5."),
     ("simulador.participacion_volumen_pct", "Parte del volumen de una barra que se puede ejecutar", "% del volumen", "float", 10,
      "ESTIMADO. Limita cuánto de una orden se ejecuta en cada barra de 5 minutos; con una unidad por orden casi nunca hay ejecución parcial."),
     ("nivel4.espera_apertura_min", "Espera tras la apertura antes de decidir", "minutos", "int", 10,
-     "ESTIMADO (decisión 79). Al abrir el mercado no hay historia del día: hasta que pase este tiempo los cortes solo observan. Con 10 minutos el primer corte con decisiones es el de las 10:40."),
+     "ESTIMADO (decisión 79). Al abrir el mercado no hay historia del día: hasta que pase este tiempo los cortes solo observan. Con 10 minutos, y un corte cada 10, el primer corte con decisiones es el de las 10:40."),
     # Noticias (decisión 81): antes se configuraban dentro del grafo de noticias
     ("noticias.frecuencia_incremental_min", "Frecuencia de la actualización incremental", "minutos", "range:5:1440", 60,
      "Cada cuánto se buscan noticias nuevas, una vez terminado el histórico y dentro del horario configurado (todos los días; entre 5 y 1440)."),
@@ -169,6 +171,10 @@ def _coerce(kind, value):
         return sorted(set(value))
     if kind.startswith("choice:"):
         if value not in kind[7:].split("|"):
+            raise ValueError("Opción inválida.")
+        return value
+    if kind.startswith("minutos:"):
+        if isinstance(value, bool) or not isinstance(value, int) or str(value) not in kind[8:].split("|"):
             raise ValueError("Opción inválida.")
         return value
     if kind == "url":

@@ -16,7 +16,7 @@ from time import time
 import sqlalchemy as sa
 
 from .. import central_log as log
-from .. import periodos, seguimiento, settings, simulation, store, strategies
+from .. import periodos, ritmo, seguimiento, settings, simulation, store, strategies
 from ..simulation_inputs import APERTURA, CIERRE, HORA_CIERRE
 from ..store import (
     account_reviews,
@@ -140,9 +140,9 @@ def recorrer(db, estrategia_id, dias, saldos=()):
     """Las ruedas de `dias` con esa estrategia. `db`: una base aparte que ya tiene los precios. Devuelve {día: último corte}."""
     estrategia, cierres = strategies.load(estrategia_id), {}
     with db.begin() as c:
-        run = nueva_rueda(c, estrategia_id, dias[0])
+        run, cada = nueva_rueda(c, estrategia_id, dias[0]), ritmo.cada(c)
     for dia in dias:
-        for m in range(APERTURA, CIERRE + 1, 10):
+        for m in (*ritmo.cortes(cada), CIERRE):
             with db.begin() as c:
                 stamp = f"{dia} {m // 60:02d}:{m % 60:02d}"
                 un_corte(c, run, stamp, estrategia, saldo_en(saldos, stamp))

@@ -12,7 +12,7 @@ Ver una jornada simulada completa y entender por qué Broker compró o esperó e
 4. Para decidir sin saber el final, destildar «Mostrar lo que pasó después».
 5. Ante una duda, «Copiar este corte» y pegarlo en el chat.
 
-Para probar otro ritmo de cortes: `.venv\Scripts\python.exe -m scripts.ver_jornada --fecha 2026-12-21 --cada 2` (1, 2, 5 o 10 minutos; Broker usa 10). La curva es la misma y tiene un precio cada 5 minutos: los cortes que caen entre dos precios ven el último.
+Para probar otro ritmo de cortes: `.venv\Scripts\python.exe -m scripts.ver_jornada --fecha 2026-12-21 --cada 2` (1, 2, 5 o 10 minutos; sin `--cada`, 10, aunque en Parámetros haya otra frecuencia). La curva es la misma y tiene un precio cada 5 minutos: los cortes que caen entre dos precios ven el último.
 
 ## Qué muestra
 | Parte | Contenido |

@@ -29,7 +29,7 @@ def chat(config, sistema, usuario, esquema, *, post=requests.post):
               "messages": [{"role": "system", "content": sistema},
                            {"role": "user", "content": usuario if en_texto else json.dumps(usuario, ensure_ascii=False)}]}
     if en_texto:
-        cuerpo["keep_alive"] = "15m"  # el corte siguiente llega a los 10 minutos: sin esto Ollama descarga el modelo a los 5
+        cuerpo["keep_alive"] = f"{max(15, (config.get('nivel4.frecuencia_cortes_min') or 10) + 5)}m"  # hasta el corte siguiente: sin esto Ollama descarga el modelo a los 5
     else:
         cuerpo["format"] = esquema
     inicio = time.monotonic()

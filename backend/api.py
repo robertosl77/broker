@@ -29,6 +29,7 @@ from . import (
     news,
     panel_simulado,
     periodos,
+    ritmo,
     settings,
     strategies,
     version,
@@ -343,6 +344,7 @@ def create_app(db=None, verifier=verify):
             levels = {k: settings.get(c, f"tecnica.soporte_resistencia.{k}") for k in ("tolerancia_pct", "toques")}
             patterns = {k: settings.get(c, f"tecnica.{de}.{k}") for de, k in (
                 ("patrones_precio", "ruptura_pct"), ("patrones_precio", "cierres"), ("confirmacion_volumen", "dias"), ("confirmacion_volumen", "barras"))}
+            cut_minutes = ritmo.cada(c)
             chart_hidden = settings.get(c, "grafico.ocultos", account_id)
             if run:
                 stamps = c.scalars(
@@ -395,6 +397,7 @@ def create_app(db=None, verifier=verify):
             levels=levels,
             patterns=patterns,
             chartHidden=chart_hidden,
+            cutMinutes=cut_minutes,
             online=bool(
                 current["heartbeat"] and time.time() - current["heartbeat"] < 50
             ),

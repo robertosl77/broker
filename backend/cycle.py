@@ -6,8 +6,10 @@ primero y compras después: por cada instrumento e intención el nivel 3 decide 
 este las técnicas al nivel 1) y, si corresponde, envía una orden; 3) al cierre lo pendiente vence. Todo queda en
 el log central. Si una dependencia crítica falla (nivel 2 o proponente) el corte se interrumpe (I-040)."""
 
+import sqlalchemy as sa
+
 from . import central_log as log
-from . import settings
+from . import ritmo, settings
 from .intermediario import simulado
 from .nivel3 import salidas
 from .nivel3.decisor import decidir
@@ -21,6 +23,7 @@ from .simulation_inputs import (
     mercado_abierto,
     minutos,
 )
+from .store import sim_cuts
 from .strategies import label
 
 
@@ -48,11 +51,19 @@ def pasos_del_corte(assets, carteras):
 
 
 def vigilar_stops(c, account_id, stamp, assets, strategy, config, mode, run_id):
-    """El stop de Aziz es el cierre de una barra de 5 minutos y los cortes son cada 10: acá se mira la barra del medio. Con lo que
-    se sabía en esa barra; si perdió el stop, la venta sale en ese momento y se ejecuta en la barra siguiente."""
-    barra = indice_barra(stamp) - 1
-    if barra < 1 or not salidas.parametros(strategy).get("salida_en_stop"):
+    """El stop de Aziz es el cierre de una barra de 5 minutos y los cortes son cada 10 o lo que se elija: acá se miran las barras que
+    quedaron en el medio. Con lo que se sabía en cada una; si perdió el stop, la venta sale en ese momento y se ejecuta en la barra
+    siguiente. Con cortes cada 5 no hay ninguna."""
+    if not salidas.parametros(strategy).get("salida_en_stop"):
         return
+    ultima = indice_barra(stamp)
+    anterior = c.scalar(sa.select(sa.func.max(sim_cuts.c.stamp)).where(sim_cuts.c.run_id == run_id, sim_cuts.c.stamp < stamp))
+    vista = indice_barra(anterior) if anterior and anterior[:10] == stamp[:10] else 0
+    for barra in range(max(1, vista + 1, ultima - ritmo.cada(c) // 5 + 1), ultima):
+        _stops_en(c, account_id, stamp, barra, assets, strategy, config, mode, run_id)
+
+
+def _stops_en(c, account_id, stamp, barra, assets, strategy, config, mode, run_id):
     m = APERTURA + 5 * barra
     previo = f"{stamp[:10]} {m // 60:02d}:{m % 60:02d}"
     corte = f"{previo[:10]}T{previo[11:]}:00{ZONA}"

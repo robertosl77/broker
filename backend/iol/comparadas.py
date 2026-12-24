@@ -11,8 +11,8 @@ import time
 import sqlalchemy as sa
 
 from .. import central_log as log
-from .. import store, strategies
-from ..simulation_inputs import APERTURA, CIERRE
+from .. import ritmo, store, strategies
+from ..simulation_inputs import HORA_CIERRE
 from ..store import (
     market_daily,
     market_ticks,
@@ -48,12 +48,13 @@ class Comparadas:
         if self.memoria is not None:
             self.memoria.dispose()
         with self.db.connect() as c:
+            self.cada = ritmo.cada(c)
             dias, self.saldos = mercado.dias_guardados(c, dia, repaso.RUEDAS), repaso.saldos_de_iol(c, self.account)
         self.memoria = repaso.base_aparte(self.db, dias, self.account)
         with self.memoria.begin() as c:
             self.ruedas = {i: (strategies.load(i), repaso.nueva_rueda(c, i, dias[0])) for i in elegibles()}
         self.cierres = {}
-        self.cola = iter([(i, s) for d in dias for s in cortes(d) if s <= hasta for i in self.ruedas])
+        self.cola = iter([(i, s) for d in dias for s in cortes(d, self.cada) if s <= hasta for i in self.ruedas])
         self.hasta = hasta
 
     def paso(self):
@@ -65,7 +66,7 @@ class Comparadas:
             if self.memoria is None:  # al abrir Broker: si ya está todo guardado, no se recorre de nuevo
                 hechos = {i: leer(c, i, objetivo[:10], self.run_id) for i in elegibles()}
                 # lo guardado antes de la decisión 153 no tiene la proyección de cada autor: se rehace; ídem el resultado por empresa (158)
-                if all((h["stamp"] or "") >= _ultimo_corte(objetivo) and h["projections"] and h["companies"] is not None for h in hechos.values()):
+                if all((h["stamp"] or "") >= _ultimo_corte(objetivo, ritmo.cada(c)) and h["projections"] and h["companies"] is not None for h in hechos.values()):
                     return False
             firma = self._firma(c, objetivo[:10])
         if firma != self.firma:
@@ -74,7 +75,7 @@ class Comparadas:
         siguiente = next(self.cola, None)
         if siguiente is None and objetivo > self.hasta:
             self._traer_precios(objetivo[:10])
-            self.cola = iter([(i, s) for s in cortes(objetivo[:10]) if self.hasta < s <= objetivo for i in self.ruedas])
+            self.cola = iter([(i, s) for s in cortes(objetivo[:10], self.cada) if self.hasta < s <= objetivo for i in self.ruedas])
             self.hasta = objetivo
             siguiente = next(self.cola, None)
         if siguiente is None:
@@ -137,12 +138,12 @@ def ultima(c, ident, dia, run_id):
                      .order_by(t.c.stamp.desc()).limit(1)).first()
 
 
-def cortes(dia):
-    return [f"{dia} {m // 60:02d}:{m % 60:02d}" for m in range(APERTURA, CIERRE + 1, 10)]
+def cortes(dia, frecuencia):
+    return [f"{dia} {m // 60:02d}:{m % 60:02d}" for m in ritmo.cortes(frecuencia)] + [f"{dia} {HORA_CIERRE}"]
 
 
-def _ultimo_corte(objetivo):
-    return max((s for s in cortes(objetivo[:10]) if s <= objetivo), default="")
+def _ultimo_corte(objetivo, frecuencia):
+    return max((s for s in cortes(objetivo[:10], frecuencia) if s <= objetivo), default="")
 
 
 def leer(c, ident, dia, run_id):

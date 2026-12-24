@@ -4,7 +4,7 @@
 
 ## Qué hace
 
-En cada corte de 10 minutos el nivel 4 (`backend/cycle.py`):
+En cada corte (cada 10 minutos, o lo que se elija en Parámetros › «Ritmo y ejecución», decisión 185) el nivel 4 (`backend/cycle.py`):
 
 1. Le pide al intermediario simulado que ejecute lo que el mercado permitió desde el corte anterior.
 2. Recorre primero las ventas (empresas con lotes libres) y después las compras de las empresas en seguimiento (en la simulación, las cinco de ejemplo). Por cada una el nivel 3 decide.

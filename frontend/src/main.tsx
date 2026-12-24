@@ -195,6 +195,7 @@ type Status = {
   levels?: {tolerancia_pct: number; toques: number};
   patterns?: PatternSettings;
   chartHidden?: string[];
+  cutMinutes?: number;
   mode:"simulation"|"real";
   realEpoch:number;
   realAgenda:AgendaStep[];
@@ -900,7 +901,7 @@ function CutEvidence({ stamp, symbol, cut, close, projection, who }: { stamp: st
     </section>
   );
 }
-type Companies = {items:{symbol:string;name:string;kind:string}[]; archived:{symbol:string;name:string}[]; max:number; slow:boolean; favorites:boolean; notice:string};
+type Companies = {items:{symbol:string;name:string;kind:string}[]; archived:{symbol:string;name:string}[]; max:number; slow:boolean; favorites:boolean; notice:string; engines:string[]; engineSeconds:Record<string,number>};
 // decisión 142: empresas en seguimiento. La simulación tiene su propia lista (decisión 156)
 function useCompanies(context: string, real: boolean, loaded = "", period = "") {
   const [list, setList] = useState<Companies>(), [busy, setBusy] = useState(""), [note, setNote] = useState<{symbol: string; text: string}>();
@@ -1037,7 +1038,7 @@ function CompanyList({assets, orders, decisions = [], symbol, choose, store, acc
     <div className="company-col"><aside className="panel company-panel">
       <div className="pad">
         <div className="company-title"><h3>Empresas</h3>
-          {list && !filter && <small className={list.slow || list.notice ? "warn" : "sub"} title={list.notice || (list.slow ? "Con Ollama, más de cinco pueden no entrar en un corte de 10 minutos" : "Empresas en seguimiento")}>{list.items.length} de {list.max}</small>}
+          {list && !filter && <small className={list.slow || list.notice ? "warn" : "sub"} title={list.notice || (list.slow ? "Con el motor elegido, tantas empresas pueden no entrar en un corte. Mirá «Cada cuánto analiza Broker» en Parámetros" : "Empresas en seguimiento")}>{list.items.length} de {list.max}</small>}
           <div className="company-filter" ref={menu}>
             <button type="button" className={filter ? "on" : ""} aria-expanded={filtering} aria-label={"Filtrar empresas: " + FILTERS[filter]} title="Filtrar empresas" onClick={() => setFiltering(!filtering)}>
               {filter > 0 && <span>{filter === 3 ? "Pendientes" : FILTERS[filter]}</span>}
@@ -1476,7 +1477,7 @@ function pendingCutClock(status: Status): string | null {
   const get = (t:string) => parts.find(p=>p.type===t)?.value || "";
   const minutes = Number(get("hour"))*60 + Number(get("minute"));
   if (minutes < 630 || minutes >= 1080) return null;
-  const floor = minutes - minutes % 10;
+  const every = status.cutMinutes || 10, floor = 630 + Math.floor((minutes - 630) / every) * every;  // decisión 185: desde la apertura
   const clock = String(Math.floor(floor/60)).padStart(2,"0")+":"+String(floor%60).padStart(2,"0");
   const stamp = get("year")+"-"+get("month")+"-"+get("day")+" "+clock;
   if (status.stamps.some(t => t >= stamp)) return null;
@@ -1690,7 +1691,7 @@ function SettingRow({item, admin, context, onSaved, bare=false}: {item:SettingIt
   // decisión 101: los importes se guardan en centavos pero se muestran y se cargan en pesos
   const pesos = item.unit.startsWith("centavos");
   const unit = pesos ? item.unit.replace(/^centavos/, "pesos") : item.unit;
-  const list = item.type.startsWith("intlist:");
+  const list = item.type.startsWith("intlist:"), minutes = item.type.startsWith("minutos:");
   const show = (v:SettingItem["value"]) => v===null ? "" : Array.isArray(v) ? v.join(", ") : typeof v==="boolean" ? (v?"si":"no") : pesos && typeof v==="number" ? String(v/100).replace(".",",") : String(v);
   const [text, setText] = useState(show(item.value));
   const [error, setError] = useState("");
@@ -1717,6 +1718,8 @@ function SettingRow({item, admin, context, onSaved, bare=false}: {item:SettingIt
     ? <select value={text} disabled={!admin} onChange={e=>setText(e.target.value)}><option value="si">Sí</option><option value="no">No</option></select>
     : item.type.startsWith("choice:")
     ? <select value={text} disabled={!admin} onChange={e=>setText(e.target.value)}>{item.type.slice(7).split("|").map(o=><option key={o} value={o}>{ETIQUETA_OPCION[o] ?? o}</option>)}</select>
+    : minutes
+    ? <select id={"set-"+item.key} value={text} disabled={!admin} onChange={e=>setText(e.target.value)}>{item.type.slice(8).split("|").map(o=><option key={o} value={o}>{o} minutos</option>)}</select>
     : <input id={"set-"+item.key} type={item.type==="time"?"time":"text"} className={textual||list?"wide":""} value={text} inputMode={textual||list ? "text" : "decimal"} disabled={!admin} placeholder="sin definir" onChange={e=>setText(e.target.value)}/>;
   const help = item.help.replace(/\s*\bESTIMADO\b[^.]*\.\s*/g, " ").trim();
   const Tag = bare ? "div" : "li";
@@ -1726,21 +1729,49 @@ function SettingRow({item, admin, context, onSaved, bare=false}: {item:SettingIt
       {item.value===null && <span className="pill bad">Sin definir</span>}
     </div>
     <div className="setting-control">
-      <span className="input-group">{control}{item.type!=="bool" && !item.type.startsWith("choice:") && <span className="input-unit">{unit}</span>}</span>
+      <span className="input-group">{control}{item.type!=="bool" && !item.type.startsWith("choice:") && !minutes && <span className="input-unit">{unit}</span>}</span>
       {admin && <button type="button" className="btn-primary" disabled={busy||value===undefined||same} onClick={()=>void save()}>{busy ? <Spinner/> : "Guardar"}</button>}
     </div>
     <small className="setting-help">{(h=>h.charAt(0).toUpperCase()+h.slice(1))(help.replace(/^ESTIMADO\s*(\((decisión \d+)\))?[.,:]?\s*/,"").replace(/\s*\(decisi[oó]n(es)? [\d y,]+\)/g,""))}</small>
     {error && <small className="warning">{error}</small>}
-    <SettingExample item={item}/>
+    {minutes ? <FrequencyExample every={Number(text)} options={item.type.slice(8).split("|").map(Number)} context={context}/> : <SettingExample item={item}/>}
   </Tag>;
 }
-// Ejemplo dibujado de los dos valores de «Ritmo y ejecución» (decisión 169). Medido con el motor en una simulación del 21/12: es fijo, no
+// decisión 185: cuánto tarda cada motor en un corte con las empresas de la cuenta, y desde qué frecuencia entra. Sigue al valor
+// que se está eligiendo, aunque todavía no se haya guardado. Los segundos por empresa vienen de `backend/ritmo.py`
+const HOLGURA = .75;  // un corte puede demorar más que lo medido: tiene que entrar en tres cuartos del tiempo
+const duration = (s:number) => s < 1 ? "menos de 1 segundo" : s < 60 ? Math.round(s)+" segundos" : s < 3600 ? (s/60).toLocaleString("es-AR",{maximumFractionDigits:s<600?1:0})+" minutos" : (s/3600).toLocaleString("es-AR",{maximumFractionDigits:1})+" horas";
+function FrequencyExample({every, options, context}: {every:number; options:number[]; context:string}) {
+  const [lists, setLists] = useState<Companies[]>();
+  useEffect(() => {
+    let live = true;
+    const load = () => void Promise.all(["", "?mode=simulation"].map(m=>api<Companies>("companies"+m, undefined, context))).then(x=>{ if (live) setLists(x); }).catch(()=>undefined);
+    load(); window.addEventListener("broker:settings", load);
+    return () => { live = false; window.removeEventListener("broker:settings", load); };
+  }, [context]);
+  const count = Math.max(1, ...(lists||[]).map(l=>l.items.length)), seconds = lists?.[0].engineSeconds || {};
+  return <div className="setting-example frequency-example">
+    <p>Cuánto tarda cada motor en analizar {lists ? <><b>tus {count} empresas</b></> : "tus empresas"}, y cada cuánto conviene como mínimo.</p>
+    {["mecanico","ollama_express","gemini","ollama"].map(id=>{
+      const takes = (seconds[id] || 0) * count, share = takes / (every*60) * 100, late = share > 100;
+      const least = options.find(o=>takes <= o*60*HOLGURA);
+      return <div key={id} className="example-row">
+        <b>{id==="mecanico" ? "Mecánico" : ETIQUETA_OPCION[id]}{lists?.[0].engines.includes(id) && <span className="pill">En uso</span>}</b>
+        <div className="example-bar" aria-hidden="true">{!lists ? <span className="none" style={{width:"100%"}}/> : late ? <span className="late" style={{width:"100%"}}>no termina a tiempo: se saltea cortes</span>
+          : <><span className="wait" style={{width:Math.max(share,.6)+"%"}}>{share>=14 && "analiza"}</span><span className="free" style={{width:(100-Math.max(share,.6))+"%"}}>{share<=80 && "libre hasta el corte siguiente"}</span></>}</div>
+        <span>{!lists ? "…" : least ? <>Mínimo: <b>{least} minutos</b></> : <b>No entra ni en {options[options.length-1]} minutos</b>}<small>{lists ? "tarda "+duration(takes) : "\u00a0"}</small></span>
+      </div>;})}
+    <small className="example-axis">La barra va de un corte al siguiente: {every} minutos</small>
+    <p className="example-end">Ollama y Ollama express se midieron en tu PC personal: en la virtual tardan mucho más. Gemini se midió con 5 empresas y solo compras: con acciones para vender puede tardar el doble. Gemini además tiene un límite de consultas por día, y <b>cuanto más seguido, antes se agota</b>.</p>
+  </div>;
+}
+// Ejemplo dibujado de los otros dos valores de «Ritmo y ejecución» (decisión 169). Medido con el motor en una simulación del 21/12: es fijo, no
 // se recalcula con el valor cargado. Cada tramo: ancho en %, clase y texto.
 const RHYTHM_TITLE = "Ritmo y ejecución";
 type Bar = {value:number; name:string; parts:[number,string,string][]; result:ReactNode; detail:string};
 const EXAMPLES: Record<string,{intro:ReactNode; bars:Bar[]; axis?:string; end:ReactNode}> = {
   "nivel4.espera_apertura_min": {
-    intro:<>Ejemplo: qué hace Broker desde que abre el mercado, a las 10:30.</>,
+    intro:<>Ejemplo: qué hace Broker desde que abre el mercado, a las 10:30, con un corte cada 10 minutos.</>,
     bars:[
       {value:0, name:"Sin espera", parts:[[100,"free","puede comprar y vender"]], result:<>Primera decisión <b>10:33</b></>, detail:"45 cortes con decisión"},
       {value:10, name:"10 minutos", parts:[[10,"wait","mira"],[90,"free","puede comprar y vender"]], result:<>Primera decisión <b>10:40</b></>, detail:"44 cortes con decisión"},
@@ -1811,7 +1842,7 @@ const SETTING_GROUPS: {title:string; hint:string; match:(k:string)=>boolean; per
   {title:"Mi simulación", hint:"Con qué saldo arranca cada rueda ficticia", match:k=>k.startsWith("simulador.capital")},
   {title:COMPANIES_TITLE, hint:"Tu lista de empresas: si suma tus favoritos de IOL y cuántas puede tener", match:k=>k==="iol.empresas_maximo", personal:true},
   {title:"Costos de IOL", hint:"Comisiones de compra y de venta", match:k=>k.startsWith("nivel3.comision")},
-  {title:RHYTHM_TITLE, hint:"Espera tras la apertura y cuánto se ejecuta por barra", match:k=>k.startsWith("nivel4.")||k.startsWith("simulador.participacion")},
+  {title:RHYTHM_TITLE, hint:"Cada cuánto analiza, espera tras la apertura y cuánto se ejecuta por barra", match:k=>k.startsWith("nivel4.")||k.startsWith("simulador.participacion")},
   {title:"Noticias", hint:"Noticias del día anterior y búsqueda de novedades", match:k=>k.startsWith("noticias.")},
   {title:TECH_TITLE, hint:"Cada técnica de análisis con sus parámetros", match:k=>k.startsWith("tecnica.")},
   {title:AI_TITLE, hint:"Motor de los niveles 2 y 3 y conexión de IA (Gemini) que usan también las noticias", match:k=>k.startsWith("nivel2.")||k.startsWith("nivel3.proponente")||k.startsWith("ollama.")},
@@ -1862,7 +1893,7 @@ function SettingGroup({title, hint, items: all, context, onSaved, open, owner=fa
       {connection && <div className="engine-connection"><ConnectionsManager context={context} refresh={connection}/></div>}
     </> : title === TECH_TITLE ? <TechniqueCards items={items} context={context} onSaved={onSaved} active={techniques}/>
     : <ul className={"card-grid"+(title===RHYTHM_TITLE?" wide":"")}>{items.map(i=><SettingRow key={i.key} item={i} admin={true} context={context} onSaved={onSaved}/>)}{title===COMPANIES_TITLE && <FavoritesCard context={context}/>}</ul>}
-    {title===RHYTHM_TITLE && <small className="example-source">Ejemplos medidos con el motor de Broker en una simulación, con precios inventados. No cambian con el valor que cargues.</small>}
+    {title===RHYTHM_TITLE && <small className="example-source">Los ejemplos de la ejecución y de la espera se midieron en una simulación, con precios inventados y un corte cada 10 minutos. No cambian con el valor que cargues.</small>}
   </details>;
 }
 function SettingsPanel({context, refresh, focusAI=false, focusIol=false}: {context:string; refresh:()=>Promise<void>; focusAI?:boolean; focusIol?:boolean}) {
@@ -2544,7 +2575,7 @@ function App() {
                   <button type="button" aria-label="Media hora antes" title="Media hora antes" disabled={busy || startTime <= enHora(HORA_MINIMA)} onClick={()=>setStartTime(mediaHora(startTime, -1))}>◀</button>
                   <input id="start-hour" type="time" required value={startTime} onChange={e=>setStartTime(e.target.value)} disabled={busy}/>
                   <button type="button" aria-label="Media hora después" title="Media hora después" disabled={busy || startTime >= enHora(HORA_MAXIMA)} onClick={()=>setStartTime(mediaHora(startTime, 1))}>▶</button></div></div>
-                <label className="clock-field" title="Velocidad del reloj simulado. Con «1 s = 10 min», cada segundo real es un corte de 10 minutos; con «1 s = 15 min», un día entero dura unos 30 segundos. Con IA, el reloj espera a que termine cada corte: el día tarda lo que tarden las consultas."><span>Velocidad</span><select value={speed} onChange={e=>setSpeed(Number(e.target.value))} disabled={busy}>{VELOCIDADES.map(([n,t])=><option key={n} value={n}>{t}</option>)}</select></label>
+                <label className="clock-field" title="Velocidad del reloj simulado. Con «1 s = 10 min», cada segundo real son diez minutos de rueda; con «1 s = 15 min», un día entero dura unos 30 segundos. Con IA, el reloj espera a que termine cada corte: el día tarda lo que tarden las consultas."><span>Velocidad</span><select value={speed} onChange={e=>setSpeed(Number(e.target.value))} disabled={busy}>{VELOCIDADES.map(([n,t])=><option key={n} value={n}>{t}</option>)}</select></label>
                 <label className="clock-field" title="«Detenerse»: hace el cierre y la calibración del día y queda en pausa con esa jornada a la vista. «Reanudar» sigue con el día siguiente."><span>Al terminar el día</span><select value={soloUnDia?"1":""} onChange={e=>setOneDay(e.target.value==="1")} disabled={busy}><option value="">Seguir con el siguiente</option><option value="1">Detenerse</option></select></label>
                 <CurveField recorded={recorded} real={conDiaReal} setReal={setRealDay} day={elDia} setDay={setDay} repeat={repite} setRepeat={setRepeatCurve} repeatable={repetible} busy={busy}/>
                 </div>

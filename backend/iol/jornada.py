@@ -16,7 +16,7 @@ from datetime import datetime, timedelta
 import sqlalchemy as sa
 
 from .. import central_log as log
-from .. import news, settings, simulation, strategies
+from .. import news, ritmo, settings, simulation, strategies
 from ..intermediario import simulado
 from ..nivel2.proyector import PRECALCULADAS
 from ..nivel3 import decisor
@@ -54,13 +54,13 @@ def _crear(c, account, now):
     return run
 
 
-def corte_vigente(now):
+def corte_vigente(now, frecuencia):
     """El corte que corresponde analizar a esta hora, o None. Espera un minuto: es lo que tarda en cerrarse su barra."""
     t = now - timedelta(seconds=mercado.TOLERANCIA)
     m = t.hour * 60 + t.minute
     if t.weekday() >= 5 or m < APERTURA:
         return None
-    m = min(m // 10 * 10, CIERRE)
+    m = ritmo.corte(m, frecuencia)
     return f"{t.date().isoformat()} {m // 60:02d}:{m % 60:02d}"
 
 
@@ -74,7 +74,7 @@ def ultimo_dia(c, run):
 
 def pendiente(c, account, now):
     """(fila de la cuenta, corte por analizar) o (None, None)."""
-    row, stamp = cuentas.fila(c, account), corte_vigente(now)
+    row, stamp = cuentas.fila(c, account), corte_vigente(now, ritmo.cada(c))
     if not row or not row["secret"] or row["paused"] or not stamp or not mercado.hay_rueda(c, stamp[:10]):
         return None, None
     if (_ultimo(c, rueda(c, account)) or "") >= stamp:
@@ -337,7 +337,7 @@ def agenda(c, account, now, noticias):
         if key == "news":
             continue
         status, detalle = valores[key]
-        siguiente = next((f"{x // 60:02d}:{x % 60:02d}" for x in range(APERTURA, CIERRE, 10) if x > m), None) if key == "cycle" and hay else None
+        siguiente = next((f"{x // 60:02d}:{x % 60:02d}" for x in ritmo.cortes(ritmo.cada(c)) if x > m), None) if key == "cycle" and hay else None
         pasos.append({"key": key, "label": label, "planned": simulation.clock_label(planned), "actual": hechos[0] if key == "cycle" and hechos else None,
                       "status": status, "detail": detalle, "next": siguiente})
     return pasos

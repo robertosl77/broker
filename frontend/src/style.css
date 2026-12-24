@@ -1075,6 +1075,7 @@ body {
 #bkr .example-bar .got { background:#007761; color:#fff; }
 #bkr .example-bar .later { background:light-dark(#2f8a76,#35907c); color:#fff; }
 #bkr .example-bar .none { background:light-dark(#e6ecf2,#2a3a4c); color:var(--mut); }
+#bkr .example-bar .late { background:light-dark(#fbe3e1,#4d2320); color:light-dark(#a5281f,#f5aaa3); }
 #bkr .example-axis { margin-left:144px; color:var(--mut); }
 #bkr .example-end { padding-top:10px; border-top:1px solid var(--edge); }
 #bkr .example-source { display:block; padding:0 14px 14px; color:var(--mut); }
