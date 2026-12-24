@@ -1006,3 +1006,10 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
     (h) **Espacio.** Un día simulado con 5 empresas ocupó 23 MB con cortes cada 10 minutos y 74 MB cada 5.
     (i) Conviene no cambiarlo hasta terminar de medir la 183: con otra frecuencia los días no son comparables.
     (j) `scripts\ver_jornada.bat` y `scripts\ver_semanas.bat` siguen cada 10 minutos.
+
+186. **Cargar noticias con cualquier IA, copiando y pegando** (titular, 24/12/2026: «que pueda copiar el patrón y pasárselo a cualquier IA, me genera el JSON y ese lo cargo en noticias»). Issue #20. En Noticias, botón «Cargar con otra IA». No usa las claves de Broker. Salvo el pedido, los detalles son criterio del asistente, a validar por el titular:
+    (a) **Dos pasos:** se copia un pedido ya armado con las empresas seguidas, el período y el formato, y se pega la respuesta. Primero se revisa y después se carga.
+    (b) **Contra las noticias inventadas:** la IA tiene que declarar que buscó en internet, y cada noticia necesita una fuente con enlace a la nota y fecha de publicación. Broker abre los enlaces: descarta los que no existen y marca los que no pudo comprobar. Si más de la mitad no existe, rechaza todo (la mitad es ESTIMADO).
+    (c) **Queda registrado** que la carga fue manual y con qué IA, en Registro y en cada fuente del grafo.
+    (d) **No da por cubierto el día anterior** (I-040): que una IA diga que buscó no es una prueba. Queda consultado al titular si prefiere que alcance.
+    (e) Cada cuenta carga solo en su grafo. No hace falta ser el dueño, porque no gasta cuota.

@@ -181,7 +181,7 @@ declare const __BROKER_BUILD__: {commit:string; dirty:boolean; builtAt:string};
 type CodeInfo = {commit:string; branch?:string; date?:string|null; dirty:boolean};
 type ServerVersion = {running:CodeInfo&{startedAt:number}; disk:CodeInfo; restartNeeded:boolean};
 type AgendaStep = {key: string; label: string; planned: string; actual: string | null; status: "ok" | "warning" | "error" | "pending" | "running"; detail: string; next: string | null};
-type NewsGraph = {generatedAt:number; model:string; provider?:string; nodes:{id:string; label:string; kind:string; detail:string; otherDetails?:string[]; sources:number[]; eventDate?:string|null; validFrom?:string|null; validTo?:string|null; confirmation?:string|null; incorporatedAt?:number}[]; edges:{from:string; to:string; label:string; sources:number[]; validFrom?:string|null; validTo?:string|null; confirmation?:string|null}[]; sources:{title:string;url:string;publishedAt?:string|null;publishedAtBasis?:string|null;otherPublishedAt?:string[]}[]; evidence:{text:string;sources:number[]}[]};
+type NewsGraph = {generatedAt:number; model:string; provider?:string; nodes:{id:string; label:string; kind:string; detail:string; otherDetails?:string[]; sources:number[]; eventDate?:string|null; validFrom?:string|null; validTo?:string|null; confirmation?:string|null; incorporatedAt?:number}[]; edges:{from:string; to:string; label:string; sources:number[]; validFrom?:string|null; validTo?:string|null; confirmation?:string|null}[]; sources:{title:string;url:string;publishedAt?:string|null;publishedAtBasis?:string|null;otherPublishedAt?:string[];origin?:string;ai?:string;linkCheck?:string}[]; evidence:{text:string;sources:number[]}[]};
 type NewsProgress = {completed:number; total:number; stage:string};
 type ResearchFlow = {planned:number; completed:number; remaining:number; percent:number|null; failed?:number; pending?:number; running?:number; lastSuccessfulAt?:number|null; latestCoveredEnd?:number|null; missing:{scopeKind:string;scopeKey:string;start:number;end:number;status:string}[]};
 type ResearchScope = ResearchFlow & {scopeKind:string; scopeKey:string; flow:string};
@@ -1997,10 +1997,84 @@ function StrategyPanel({data, context, onChange}: {data:StrategyState; context:s
   </div>;
 }
 
+// decisión 186: noticias pedidas a mano a cualquier IA, sin usar las claves de Broker
+type ExternalResult = {ok:boolean; saved:boolean; problem?:string; fix?:string|null; summary?:{ai:string; news:number; new:number; sources:number; checked:number; companies:{symbol:string;news:number}[]; without:string[]; items:{title:string;links:{url:string;linkCheck:string}[]}[]; dropped:string[]}};
+function ExternalNews({context, refresh}: {context:string; refresh:()=>Promise<void>}) {
+  const [companies, setCompanies] = useState<string[]>([]);
+  const [chosen, setChosen] = useState<string[]>([]);
+  const [days, setDays] = useState(7);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState<""|"check"|"save">("");
+  const [copied, setCopied] = useState("");
+  const [error, setError] = useState("");
+  const [result, setResult] = useState<ExternalResult>();
+  const file = useRef<HTMLInputElement>(null);
+  useEffect(()=>{
+    let live = true;
+    api<{companies:string[]}>("news/external",undefined,context).then(d=>{if(live){setCompanies(d.companies);setChosen(d.companies);}}).catch(()=>{if(live)setError("No se pudo preparar el pedido. Volvé a abrir esta sección.");});
+    return ()=>{live=false;};
+  },[context]);
+  useEffect(()=>{ if(!copied)return; const t=setTimeout(()=>setCopied(""),2500); return ()=>clearTimeout(t); },[copied]);
+  const change = (value:string) => { setText(value); setResult(undefined); setError(""); };
+  async function copy() {
+    setError("");
+    try {
+      const q = new URLSearchParams({days:String(days), symbols:chosen.length===companies.length?"":chosen.join(",")});
+      await toClipboard((await api<{text:string}>("news/external?"+q, undefined, context)).text);
+      setCopied("ask");
+    } catch { setError("No se pudo copiar el pedido."); }
+  }
+  async function send(save:boolean) {
+    setBusy(save?"save":"check"); setError("");
+    try {
+      const r = await api<ExternalResult>("news/external", {text, save}, context);
+      setResult(r);
+      if (r.saved) { setText(""); await refresh(); }
+    } catch { setError("No se pudo revisar la respuesta. Volvé a intentar."); }
+    finally { setBusy(""); }
+  }
+  const s = result?.summary, plural = (n:number, one:string, many:string) => n+" "+(n===1?one:many);
+  return <div className="external-news">
+    <section>
+      <h4>1. Copiá el pedido y pegalo en una IA con búsqueda web</h4>
+      <div className="external-row">
+        <label>Noticias de los últimos <select value={days} onChange={e=>setDays(Number(e.target.value))}>{[3,7,30].map(d=><option key={d} value={d}>{d} días</option>)}</select></label>
+        <button type="button" className="btn-primary" disabled={!chosen.length} onClick={()=>void copy()}>{copied==="ask"?"Copiado":"Copiar pedido"}</button>
+      </div>
+      <div className="external-companies" role="group" aria-label="Empresas del pedido">{companies.map(x=><button key={x} type="button" aria-pressed={chosen.includes(x)} onClick={()=>setChosen(chosen.includes(x)?chosen.filter(y=>y!==x):companies.filter(y=>y===x||chosen.includes(y)))}>{x}</button>)}</div>
+      <small className="sub">Si la respuesta sale cortada, pedí menos empresas por vez.</small>
+    </section>
+    <section>
+      <h4>2. Pegá acá la respuesta</h4>
+      <textarea aria-label="Respuesta de la IA" rows={6} spellCheck={false} value={text} disabled={!!busy} placeholder="{ … }" onChange={e=>change(e.target.value)}/>
+      <div className="external-row">
+        <button type="button" className="btn-ghost" disabled={!!busy} onClick={()=>file.current?.click()}>Elegir archivo</button>
+        <input ref={file} type="file" accept=".json,.txt,application/json,text/plain" hidden onChange={e=>{const f=e.target.files?.[0]; e.target.value=""; if(f) void f.text().then(change);}}/>
+        <button type="button" className={result?.ok&&!result.saved?"btn-ghost":"btn-primary"} disabled={!!busy||!text.trim()} onClick={()=>void send(false)}>{busy==="check"?<Spinner label="Abriendo los enlaces…"/>:"Revisar"}</button>
+      </div>
+    </section>
+    {error && <p className="external-result bad" role="alert">{error}</p>}
+    {result && !result.ok && <div className="external-result bad" role="alert"><p>{result.problem}</p>
+      {result.fix && <button type="button" className="btn-ghost" onClick={()=>void toClipboard(result.fix!).then(()=>setCopied("fix"),()=>setError("No se pudo copiar."))}>{copied==="fix"?"Copiado":"Copiar corrección para la IA"}</button>}</div>}
+    {result?.ok && s && <div className={"external-result "+(s.checked<s.sources||s.dropped.length?"warn":"ok")} role="status">
+      <b>{result.saved ? "Listo: se "+(s.new===1?"cargó 1 noticia nueva":"cargaron "+s.new+" noticias nuevas")+"." : plural(s.news,"noticia","noticias")+" para cargar"+(s.new<s.news?" ("+plural(s.new,"nueva","nuevas")+")":"")}</b>
+      <span>{s.companies.map(x=>x.symbol+": "+x.news).join(" · ") || "Ninguna toca directamente a tus empresas."}{s.without.length ? " · Sin noticias: "+s.without.join(", ") : ""}</span>
+      <span>{s.checked===s.sources ? "Broker abrió "+plural(s.sources,"enlace","enlaces")+" y todos coinciden con la noticia." : "Enlaces comprobados: "+s.checked+" de "+s.sources+". A los demás Broker no pudo entrar o no encontró ahí la noticia"+(result.saved?".":": abrilos desde «Ver las noticias» antes de cargar.")}</span>
+      <details><summary>Ver las noticias</summary><ul>{s.items.map((x,i)=><li key={i}>{x.title} {x.links.map((l,j)=><a key={j} href={l.url} target="_blank" rel="noreferrer">{l.linkCheck==="ok"?"nota":"nota sin comprobar"} </a>)}</li>)}</ul></details>
+      {s.dropped.length>0 && <details><summary>{plural(s.dropped.length,"descarte","descartes")}</summary><ul>{s.dropped.map((t,i)=><li key={i}>{t}</li>)}</ul></details>}
+      {!result.saved && <div className="external-row">
+        <button type="button" className="btn-primary" disabled={!!busy} onClick={()=>void send(true)}>{busy==="save"?<Spinner label="Cargando…"/>:"Cargar en Broker"}</button>
+        {result.fix && <button type="button" className="btn-ghost" onClick={()=>void toClipboard(result.fix!).then(()=>setCopied("fix"),()=>setError("No se pudo copiar."))}>{copied==="fix"?"Copiado":"Copiar corrección para la IA"}</button>}
+      </div>}
+    </div>}
+  </div>;
+}
+
 function NewsPanel({status, refresh, openSettings}: {status:Status; refresh:()=>Promise<void>; openSettings:()=>void}) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [selected, select] = useState<string>();
+  const [external, setExternal] = useState(false);
   const g = status.news.graph;
   useEffect(()=>select(undefined),[g?.generatedAt]);
   const node = g?.nodes.find(n => n.id === selected);
@@ -2067,10 +2141,12 @@ function NewsPanel({status, refresh, openSettings}: {status:Status; refresh:()=>
       </div>
       <div className="news-actions">
         {g && <button type="button" className="btn-ghost" onClick={()=>void download()} title="Grafo completo y resumen de completitud, sin claves">Descargar JSON</button>}
+        <button type="button" className="btn-ghost" aria-expanded={external} title="Pedile las noticias a cualquier IA y cargá su respuesta, sin gastar la cuota de Broker" onClick={()=>setExternal(!external)}>Cargar con otra IA</button>
         {status.news.canManage&&status.news.configured&&<button type="button" className="btn-primary" disabled={running} onClick={()=>void submit()}>{running ? <Spinner label="Consultando…"/> : g?"Actualizar grafo":"Generar grafo"}</button>}
       </div>
     </header>
     {status.news.canManage&&!status.news.configured&&<div className="ai-empty"><p>Configurá la IA en Parámetros para obtener noticias reales.</p><button type="button" className="btn-primary" onClick={openSettings}>Ir a Parámetros</button></div>}
+    {external && <ExternalNews context={status.accountContext} refresh={refresh}/>}
     {running && <div className="news-progress" role="status" aria-live="polite">
       <div><b>{progress.stage}</b><span>Etapa {Math.min(progress.completed+1,progress.total)} de {progress.total}</span></div>
       <progress aria-label="Etapas completadas del grafo" max={progress.total} value={progress.completed}/>
@@ -2123,7 +2199,7 @@ function NewsPanel({status, refresh, openSettings}: {status:Status; refresh:()=>
               </dl>
             </section>
             <section><h5>Fuentes ({node.sources.length})</h5>
-              {node.sources.length ? <ul className="graph-sources">{node.sources.map(i=>{const src=g.sources[i];return <li key={i}><a href={src?.url} target="_blank" rel="noreferrer">{src?.title||"Fuente "+(i+1)}</a>{src?.publishedAt && <small> · {src.publishedAt}</small>}</li>;})}</ul> : <p className="sub">Sin fuentes registradas.</p>}
+              {node.sources.length ? <ul className="graph-sources">{node.sources.map(i=>{const src=g.sources[i];return <li key={i}><a href={src?.url} target="_blank" rel="noreferrer">{src?.title||"Fuente "+(i+1)}</a>{src?.publishedAt && <small> · {src.publishedAt}</small>}{src?.origin==="externa" && <small> · cargada a mano con {src.ai}{src.linkCheck!=="ok" ? ", enlace sin comprobar" : ""}</small>}</li>;})}</ul> : <p className="sub">Sin fuentes registradas.</p>}
             </section>
             {(["out","in"] as const).map(dir=>{
               const list=related.filter(e=>dir==="out"?e.from===node.id:e.to===node.id);
@@ -2147,7 +2223,7 @@ function NewsPanel({status, refresh, openSettings}: {status:Status; refresh:()=>
           </div>
           <div className="scroll-box">
             <table className="mini-table"><thead><tr><th>#</th><th>Fuente</th><th>Publicación</th></tr></thead>
-              <tbody>{g.sources.map((source,i)=><tr key={i}><td className="sub">{i+1}</td><td><a href={source.url} target="_blank" rel="noreferrer">{source.title}</a></td><td className="sub">{source.publishedAt ? source.publishedAt+(source.publishedAtBasis==="declared"?" (declarada)":"") : "Desconocida"}{source.otherPublishedAt?.length ? " · otras: "+source.otherPublishedAt.join(", ") : ""}</td></tr>)}</tbody></table>
+              <tbody>{g.sources.map((source,i)=><tr key={i}><td className="sub">{i+1}</td><td><a href={source.url} target="_blank" rel="noreferrer">{source.title}</a></td><td className="sub">{source.publishedAt ? source.publishedAt+(source.publishedAtBasis==="declared"?" (declarada)":"") : "Desconocida"}{source.otherPublishedAt?.length ? " · otras: "+source.otherPublishedAt.join(", ") : ""}{source.origin==="externa" ? " · a mano, "+source.ai+(source.linkCheck!=="ok"?", sin comprobar":"") : ""}</td></tr>)}</tbody></table>
           </div>
         </div>
       </details>

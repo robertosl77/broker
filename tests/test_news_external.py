@@ -1,0 +1,167 @@
+"""Noticias pedidas a mano a otra IA (decisión 186): pedido, control de lo pegado y carga. Sin red ni cuota."""
+
+import json
+import socket
+
+import pytest
+from test_broker import login, now
+
+from backend import news, news_external
+from backend.nivel3 import noticias
+from backend.store import events, news_attempts, news_graph_versions
+
+AT = now(16, 10, 0)
+
+
+@pytest.fixture(autouse=True)
+def enlaces(monkeypatch):
+    """Todos los enlaces existen salvo los que cada prueba indique."""
+    estados = {}
+    monkeypatch.setattr(news_external, "PROBADOS", {})
+    monkeypatch.setattr(news_external, "abrir", lambda f: next((r for k, r in estados.items() if k in f["url"]), "existe"))
+    return estados
+
+
+@pytest.fixture
+def account(api, db):
+    return login(api)
+
+
+def respuesta(**cambios):
+    return {
+        "pattern": news_external.PATRON, "ai": "IA de prueba", "webSearch": True,
+        "companies": [{"symbol": "EDN", "news": True}, {"symbol": "AAPL", "news": False}],
+        "sources": [
+            {"id": "f1", "title": "Suben las tarifas eléctricas", "url": "https://diario.com.ar/tarifas?utm_source=chatgpt.com", "publishedAt": "2026-12-15", "quote": "El aumento rige desde enero"},
+            {"id": "f2", "title": "Balance de Edenor", "url": "https://otro.com.ar/balance", "publishedAt": "2026-12-14", "quote": "Edenor informó una ganancia"},
+        ],
+        "nodes": [
+            {"id": "n1", "kind": "noticia", "label": "Aumento de tarifas", "detail": "Rige desde enero", "eventDate": "2026-12-15", "confirmation": "hecho", "sources": ["f1"]},
+            {"id": "n2", "kind": "noticia", "label": "Balance positivo", "detail": "Ganancia trimestral", "eventDate": None, "confirmation": "declaracion", "sources": ["f2"]},
+            {"id": "s1", "kind": "sector", "label": "Energía eléctrica", "detail": "Distribución"},
+            {"id": "e1", "kind": "empresa", "symbol": "EDN", "label": "Edenor S.A.", "detail": "Distribuidora", "sources": ["f2"]},
+        ],
+        "edges": [
+            {"from": "n1", "to": "s1", "label": "afecta", "sources": ["f1"]},
+            {"from": "s1", "to": "e1", "label": "incluye"},
+            {"from": "n2", "to": "e1", "label": "informa", "sources": ["f2"]},
+        ],
+        "impacts": [{"event": "n2", "affected": "e1", "direction": "positiva", "intensity": "media", "duration": "semanas", "sources": ["f2"]}],
+        "corporateEvents": [], **cambios,
+    }
+
+
+def enviar(db, account, datos, guardar=False):
+    return news_external.recibir(db, account, AT, datos if isinstance(datos, str) else json.dumps(datos), guardar)
+
+
+def versiones(db):
+    with db.connect() as c:
+        return c.execute(news_graph_versions.select()).mappings().all()
+
+
+def test_pedido_lleva_empresas_fecha_y_formato_sin_datos_de_la_cuenta(db, account):
+    with db.connect() as c:
+        texto = news_external.pedido(c, account, AT, 7, {"EDN"})
+        with pytest.raises(ValueError):
+            news_external.pedido(c, account, AT, 7, {"NOEXISTE"})
+    assert "- EDN: Edenor" in texto and "PAMP" not in texto
+    assert "del 2026-12-09 al 2026-12-16" in texto and '"webSearch": false' in texto
+    assert account not in texto and "example.test" not in texto
+
+
+def test_revisar_no_guarda_y_cargar_deja_registro_externo(db, account):
+    r = enviar(db, account, "Acá está:\n```json\n" + json.dumps(respuesta()) + "\n```")
+    assert r["ok"] and not r["saved"] and not versiones(db)
+    assert r["summary"]["companies"] == [{"symbol": "EDN", "news": 2}] and r["summary"]["without"] == ["AAPL"]
+    r = enviar(db, account, respuesta(), True)
+    assert r["saved"] and r["summary"]["new"] == 2
+    grafo = versiones(db)[0]["data"]
+    assert grafo["provider"] == "EXTERNA" and "IA de prueba" in grafo["model"]
+    assert {(f["origin"], f["ai"], f["linkCheck"], f["publishedAtBasis"]) for f in grafo["sources"]} == {("externa", "IA de prueba", "ok", "declared")}
+    assert "https://diario.com.ar/tarifas" in {f["url"] for f in grafo["sources"]}
+    with db.connect() as c:
+        assert any("Carga manual con IA de prueba" in e["text"] for e in c.execute(events.select()).mappings())
+        assert c.execute(news_attempts.select()).mappings().one()["slot"].startswith("externa:")
+        # no acredita cobertura: la confirmación de inicio (I-040) sigue pidiendo respuesta
+        assert news.startup_state(c, account, AT)["requiresConfirmation"]
+    # repetir la misma respuesta no crea otra versión
+    assert not enviar(db, account, respuesta(), True)["saved"] and len(versiones(db)) == 1
+
+
+def test_nivel_3_lee_lo_cargado(db, account):
+    enviar(db, account, respuesta(), True)
+    corte = "2099-01-01T10:00:00-03:00"
+    with db.connect() as c:
+        sub = noticias.reunir(c, account, "EDN", corte, {})
+    assert {n["label"] for n in sub["nodes"]} == {"Edenor", "Balance positivo", "Energía eléctrica", "Aumento de tarifas"}
+
+
+@pytest.mark.parametrize("texto,parte", [
+    ("no pude", "no hay un JSON"),
+    ('{"webSearch": true, "nodes": [{"id": "n1"', "cortada"),
+    ('{"webSearch": true, nodes}', "escribió mal"),
+    ('{"webSearch": false}', "no pudo buscar en internet"),
+    ('{"exportedAt": "x", "graph": {}}', "que descarga Broker"),
+    ('{"hola": 1}', "faltan las noticias o las fuentes"),
+    ('{"nodes": [], "sources": []}', "no dice si la IA buscó"),
+    ('{"webSearch": true, "nodes": [], "sources": []}', "Ninguna fuente sirve"),
+])
+def test_rechazos_en_palabras_simples(db, account, texto, parte):
+    r = enviar(db, account, texto, True)
+    assert not r["ok"] and parte in r["problem"] and r["fix"] and not versiones(db)
+
+
+@pytest.mark.parametrize("cambio,motivo", [
+    ({"publishedAt": None}, "no dice en qué fecha"),
+    ({"publishedAt": "2026-12-20"}, "publicación futura"),
+    ({"url": "https://diario.com.ar/"}, "portada"),
+    ({"url": "https://www.google.com/search?q=x"}, "buscador"),
+    ({"url": "tarifas"}, "enlace válido"),
+    ({"publishedAt": "2025-01-10"}, "hace más de un año"),
+])
+def test_noticia_sin_fuente_valida_se_descarta_y_se_explica(db, account, cambio, motivo):
+    datos = respuesta()
+    datos["sources"][0].update(cambio)
+    r = enviar(db, account, datos)
+    assert r["ok"] and [x["title"] for x in r["summary"]["items"]] == ["Balance positivo"]
+    assert any(motivo in d for d in r["summary"]["dropped"]) and motivo in r["fix"]
+
+
+def test_enlaces_inventados(db, account, enlaces):
+    enlaces["tarifas"] = "no_existe"
+    r = enviar(db, account, respuesta())
+    assert r["ok"] and [x["title"] for x in r["summary"]["items"]] == ["Balance positivo"]
+    news_external.PROBADOS.clear()
+    enlaces["balance"] = "sin_sitio"  # con internet, un sitio que no se encuentra es inventado
+    r = enviar(db, account, respuesta(), True)
+    assert not r["ok"] and "inventado" in r["problem"] and not versiones(db)
+
+
+def test_enlace_que_no_se_puede_abrir_se_carga_marcado(db, account, enlaces):
+    enlaces.update(tarifas="sin_acceso", balance="sin_sitio")  # sin internet no se acusa a la IA
+    r = enviar(db, account, respuesta(), True)
+    assert r["saved"] and r["summary"]["checked"] == 0
+    assert {f["linkCheck"] for f in versiones(db)[0]["data"]["sources"]} == {"sin_comprobar"}
+
+
+def test_no_abre_direcciones_de_la_red_local(monkeypatch):
+    monkeypatch.undo()
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *a, **k: [(0, 0, 0, "", ("192.168.0.1", 443))])
+    monkeypatch.setattr(news_external.requests, "get", lambda *a, **k: pytest.fail("no debe abrirse"))
+    assert news_external.abrir({"url": "https://router.local/x", "title": "x"}) == "sin_acceso"
+
+
+def test_la_pagina_tiene_que_hablar_de_la_noticia():
+    fuente = {"title": "Suben las tarifas eléctricas en enero", "quote": "El aumento rige desde el primero de enero"}
+    assert news_external._coincide("<p>El <b>aumento</b> rige desde el primero de enero.</p>", fuente)
+    assert news_external._coincide("<title>Suben las tarifas el&eacute;ctricas en enero</title>", fuente)
+    assert not news_external._coincide("<title>Portada</title>", fuente)
+
+
+def test_api(api, db, account):
+    assert "EDN" in api.get("/api/news/external").json()["companies"]
+    assert api.get("/api/news/external?days=5").status_code == 400
+    r = api.post("/api/news/external", json={"text": json.dumps(respuesta()), "save": True})
+    assert r.status_code == 200 and r.json()["saved"]
+    assert api.get("/api/status").json()["news"]["graph"]["provider"] == "EXTERNA"

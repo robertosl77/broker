@@ -27,6 +27,7 @@ from . import (
     empresas_sim,
     expertos_sim,
     news,
+    news_external,
     panel_simulado,
     periodos,
     ritmo,
@@ -137,6 +138,11 @@ class NewsModels(BaseModel):
     provider: str = Field(pattern=r"^(GEMINI|OPENAI|ANTHROPIC)$")
     key: SecretStr | None = None
     id: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
+
+
+class ExternalNews(BaseModel):
+    text: str = Field(min_length=1, max_length=news_external.MAX_TEXTO * 2)
+    save: StrictBool = False
 
 
 class NewsDelete(BaseModel):
@@ -548,6 +554,25 @@ def create_app(db=None, verifier=verify):
             raise HTTPException(403) from None
         with db.connect() as c:
             return news.public_state(c, session[0])
+
+    @app.get("/api/news/external")
+    def external_news_request(
+        session: Annotated[tuple[str, str], Depends(scoped_user)], days: int = 7, symbols: str = ""
+    ):
+        # decisión 186: el pedido para pegar en cualquier IA; no consulta a ninguna.
+        elegidas = {s for s in symbols.split(",") if s}
+        with db.connect() as c:
+            try:
+                text = news_external.pedido(c, session[0], datetime.now(ZONE), days, elegidas)
+            except ValueError as e:
+                raise HTTPException(400, str(e)) from None
+            return {"text": text, "companies": list(news_external.empresas(c, session[0])), "days": news_external.DIAS}
+
+    @app.post("/api/news/external")
+    def external_news_receive(
+        body: ExternalNews, session: Annotated[tuple[str, str], Depends(scoped_user)]
+    ):
+        return news_external.recibir(db, session[0], datetime.now(ZONE), body.text, body.save)
 
     @app.get("/api/version")
     def code_version(session: Annotated[tuple[str, str], Depends(user)]):

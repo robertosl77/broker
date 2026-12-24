@@ -68,6 +68,26 @@ La actualización muestra tres etapas comprobables por el backend: consulta de f
 
 La fecha de actualización real y el modelo quedan visibles, sin referencias a simulación en el visor. El mismo grafo actual de la cuenta se muestra en ambos modos; eso no autoriza usar información futura como evidencia en una calibración de instantes anteriores. Los colores representan categorías y no recomendaciones: azul empresa, verde noticia/hecho, marrón sector y violeta contexto/otros. Al seleccionar un nodo se destacan únicamente las relaciones directas entrantes y salientes y sus vecinos, sin alterar los colores de categoría. El panel lateral muestra detalle, fuentes y vínculos directos navegables; se elimina la lista duplicada y su área de desplazamiento. La lista global de relaciones y fuentes permanece plegable. No se incorporan reglas de decisión ni se modifican credenciales, estrategias u operaciones.
 
+## Cargar noticias con otra IA (decisión 186)
+
+Sirve cuando las claves de Broker se quedaron sin cuota, o sin tener ninguna configurada. Issue [#20](https://github.com/robertosl77/broker/issues/20).
+
+1. En **Noticias**, pulsar **Cargar con otra IA**. Elegir el período (3, 7 o 30 días) y las empresas, y pulsar **Copiar pedido**.
+2. Pegarlo en cualquier IA **con búsqueda web activada** (ChatGPT, Claude, Gemini u otra).
+3. Copiar la respuesta completa, pegarla en Broker (o **Elegir archivo**) y pulsar **Revisar**. Broker abre cada enlace; todavía no guarda nada.
+4. Leer el resumen: noticias por empresa, enlaces comprobados y descartes con su motivo. En **Ver las noticias** está el enlace de cada una.
+5. Pulsar **Cargar en Broker**. Si algo falló, **Copiar corrección para la IA** da el texto para pedirle que lo arregle.
+
+**Qué exige Broker.** Que la IA declare que buscó en internet; por cada noticia, una fuente con enlace a la nota y fecha de publicación que no sea futura; que esté unida a una empresa o a un sector. Se descarta lo que no cumple. Si más de la mitad de los enlaces no existen, se rechaza todo.
+
+**Enlace sin comprobar.** Muchos diarios no dejan entrar a programas, o la página no muestra el título ni la frase citada. Esas noticias se pueden cargar, pero quedan marcadas. Un enlace comprobado prueba que la nota existe, no que lo que la IA contó de ella sea exacto.
+
+**Qué queda registrado.** En Registro, la IA usada, cuántas noticias nuevas, cuántas fuentes y la versión del grafo. En el grafo, cada fuente dice que se cargó a mano, con qué IA y si se comprobó.
+
+**Qué no hace.** No da por cubierto el período: el aviso «Faltan las noticias del día anterior» sigue pidiendo respuesta. No borra ni reemplaza lo anterior: suma. No hay botón para deshacer una carga. El pedido lleva los símbolos de las empresas seguidas y los títulos de noticias ya cargadas; no lleva saldo, tenencias ni datos de la cuenta.
+
+**Para desarrollo.** `backend/news_external.py`; `GET` y `POST /api/news/external`. Mismo formato de grafo; las fuentes suman `origin: "externa"`, `ai` y `linkCheck` (`ok` o `sin_comprobar`), y `provider` es `EXTERNA`. En estas cargas `intensity` es alta, media, baja o null y `duration`, dia, semanas, meses, permanente o null. Pruebas: `tests/test_news_external.py`.
+
 ## I-011 · Investigación histórica e incremental, cobertura y confirmación de inicio
 
 Tareas [#22](https://github.com/robertosl77/broker/issues/22) a [#33](https://github.com/robertosl77/broker/issues/33). Todo funciona sin navegador, con proveedores simulados en las pruebas y sin emitir órdenes. Una cuenta solo ve y modifica su propio grafo y su propia cola.
