@@ -138,8 +138,13 @@ def vender(entrada, escenario):
 def proponer(entrada):
     modulo = ((entrada.get("estrategia") or {}).get("nivel_3") or {}).get("modulo_mecanico")
     if modulo:  # un autor con otra forma de operar trae sus propias reglas (decisión 127)
-        from . import proponente_aziz, proponente_connors, proponente_roberto
-        autor = {"aziz": proponente_aziz, "connors": proponente_connors, "roberto": proponente_roberto}.get(modulo)
+        from . import (
+            proponente_aziz,
+            proponente_connors,
+            proponente_elder,
+            proponente_roberto,
+        )
+        autor = {"aziz": proponente_aziz, "connors": proponente_connors, "elder": proponente_elder, "roberto": proponente_roberto}.get(modulo)
         if autor is None:
             raise ValueError(f"El motor mecánico no conoce las reglas «{modulo}».")
         return autor.proponer(entrada)

@@ -3,7 +3,7 @@
 Estado: primera entrega (decisiones 59, 62, 127 y 130, issue #51).
 
 ## Qué hace
-Cada cuenta tiene una sola estrategia vigente y la elige ella (decisión 168). Quien todavía no eligió usa la que regía para todos. Cada autor tiene su template en `docs/estrategias` (hoy, Murphy, Aziz, Connors y Roberto IA). Cambiar de estrategia cierra la anterior y abre la nueva con su fecha de inicio; el historial se conserva. Cada corte de la simulación usa la estrategia vigente de su cuenta y la deja anotada en el log central, con su versión.
+Cada cuenta tiene una sola estrategia vigente y la elige ella (decisión 168). Quien todavía no eligió usa la que regía para todos. Cada autor tiene su template en `docs/estrategias` (hoy, Murphy, Aziz, Connors, Elder y Roberto IA). Cambiar de estrategia cierra la anterior y abre la nueva con su fecha de inicio; el historial se conserva. Cada corte de la simulación usa la estrategia vigente de su cuenta y la deja anotada en el log central, con su versión.
 
 ## Cómo probar
 1. Iniciar sesión en Broker con cualquier cuenta.
@@ -21,6 +21,7 @@ Cada cuenta tiene una sola estrategia vigente y la elige ella (decisión 168). Q
 | `murphy.json` | Solo lo que dice Murphy. Es la que rige si no se elige otra. |
 | `aziz.json` | Andrew Aziz, para comprar y vender en el día (decisión 127). Borrador, elegible. Detalle en [motor mecánico](interprete_python.md#aziz-operar-en-el-día). |
 | `connors.json` | Larry Connors, para comprar una caída y esperar el rebote (decisión 130). **Borrador hecho con un resumen, no con el libro.** Elegible. Detalle en [motor mecánico](interprete_python.md#connors-comprar-la-caída-y-esperar-el-rebote). |
+| `elder.json` | Alexander Elder, «Triple pantalla», hecha con el libro completo (decisión 191). Elegible en la intradiaria. Detalle en [motor mecánico](interprete_python.md#elder-triple-pantalla). |
 | `roberto_ia.json` | «Roberto IA»: espera el menor precio, vuelve a comprar si sigue bajando y vende cada lote ganando al menos $ 50 (decisión 190). Borrador, elegible. Detalle en [motor mecánico](interprete_python.md#roberto-ia-esperar-el-menor-precio). |
 
 Lo que no diga el libro no se agrega a `murphy.json` ni al motor para Murphy: va en «Roberto IA».
@@ -31,6 +32,7 @@ Lo que no diga el libro no se agrega a `murphy.json` ni al motor para Murphy: va
 | Murphy | No las usa: el precio ya las refleja. |
 | Aziz | Las exige: noticia propia de la empresa, del día o del día anterior. |
 | Connors | No las usa por ahora; a revisar con el libro completo. |
+| Elder | No las usa: el método es solo de precios. |
 | Roberto IA | Ante una mala noticia no deja de comprar: rige la misma espera del menor precio (decisión 190). |
 
 Con cualquier estrategia, cada corte muestra si las noticias van a favor o en contra de la empresa. Detalle en [noticias](noticias.md#tendencia-de-noticias-en-cada-corte-decisión-189).
@@ -43,4 +45,5 @@ Cada estrategia declara en `configuracion.plazos` para qué plazos sirve: `id` (
 | Murphy | Posible | Posible | Recomendado | Posible |
 | Aziz | Recomendado | – | – | – |
 | Connors (borrador) | – | Recomendado | – | – |
+| Elder | Posible | Recomendado (versión 2) | – | – |
 | Roberto IA | Recomendado | – | – | – |

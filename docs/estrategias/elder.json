@@ -1,0 +1,396 @@
+{
+  "schema_version": "0.1.0",
+  "identificacion": {
+    "id": "elder",
+    "nombre": "Triple pantalla",
+    "autor": "Alexander Elder",
+    "version": "1.0.0",
+    "estado": "BORRADOR",
+    "habilitada": false
+  },
+  "fuentes": [
+    {
+      "id": "E",
+      "titulo": "Trading for a Living",
+      "edicion": 1993,
+      "isbn": null
+    }
+  ],
+  "principios": [
+    {
+      "id": "P1",
+      "descripcion": "Mirar siempre más de un gráfico: el mayor manda y solo se opera a su favor.",
+      "origen": "AUTOR",
+      "referencia": "E:43 (págs. 235-238)"
+    },
+    {
+      "id": "P2",
+      "descripcion": "Comprar cuando la acción cae dentro de una suba mayor, no cuando ya subió.",
+      "origen": "AUTOR",
+      "referencia": "E:43 (pág. 239)"
+    },
+    {
+      "id": "P3",
+      "descripcion": "La primera pérdida es la mejor: si la compra no funciona rápido, salir.",
+      "origen": "AUTOR",
+      "referencia": "E:43 (pág. 243)"
+    },
+    {
+      "id": "P4",
+      "descripcion": "Sobrevivir primero: ninguna operación puede poner en juego la cuenta.",
+      "origen": "AUTOR",
+      "referencia": "E:47 (págs. 258-260)"
+    }
+  ],
+  "configuracion": {
+    "horizontes_habilitados": [
+      "INTRADIA"
+    ],
+    "plazos": [
+      {
+        "id": "INTRADIA",
+        "ajuste": "ADAPTABLE",
+        "motivo": "El libro da los gráficos para operar en el día: una hora, 10 minutos y la entrada con la orden que baja. Aconseja aprender antes con operaciones de varios días.",
+        "referencia": "E:43 (pág. 237), E:24"
+      },
+      {
+        "id": "CORTO",
+        "ajuste": "RECOMENDADO",
+        "motivo": "Es para lo que Elder la explica: gráfico semanal y diario, con operaciones de varios días.",
+        "referencia": "E:43"
+      }
+    ],
+    "marcos_temporales": [
+      "60min",
+      "10min"
+    ],
+    "mercados": [
+      "ACCIONES",
+      "CEDEARS"
+    ],
+    "parametros": {
+      "riesgo_maximo_cuenta_pct": 2,
+      "perdida_maxima_mes_pct": 6,
+      "salida_en_stop": true,
+      "cerrar_en_el_dia": true
+    },
+    "modo": "HIBRIDO"
+  },
+  "datos_requeridos": [
+    {
+      "id": "ohlcv_normalizado_multimarco",
+      "obligatorio": true
+    },
+    {
+      "id": "cotizacion_actual",
+      "obligatorio": true
+    },
+    {
+      "id": "grafo_noticias",
+      "obligatorio": true
+    },
+    {
+      "id": "posiciones_y_lotes",
+      "obligatorio": true
+    },
+    {
+      "id": "capital",
+      "obligatorio": true
+    },
+    {
+      "id": "ordenes_pendientes",
+      "obligatorio": true
+    },
+    {
+      "id": "costos",
+      "obligatorio": true
+    }
+  ],
+  "nivel_1": {
+    "tecnicas": [
+      {
+        "id": "marea",
+        "modulo_ref": "marea",
+        "marcos": [
+          "60min"
+        ],
+        "parametros": {
+          "media": 13
+        },
+        "referencia": "E:43 (págs. 237-238)",
+        "registro_verificado": true
+      },
+      {
+        "id": "estocastico",
+        "modulo_ref": "estocastico",
+        "marcos": [
+          "10min"
+        ],
+        "parametros": {
+          "periodo": 5,
+          "suavizado": 3,
+          "sobreventa": 30,
+          "sobrecompra": 70
+        },
+        "referencia": "E:30 (págs. 156-160), E:43 (págs. 240 y 243)",
+        "registro_verificado": true
+      },
+      {
+        "id": "barra_previa",
+        "modulo_ref": "barra_previa",
+        "marcos": [
+          "10min"
+        ],
+        "parametros": {
+          "barras": 45
+        },
+        "referencia": "E:43 (págs. 241-243), E:48 (pág. 267)",
+        "registro_verificado": true
+      },
+      {
+        "id": "canal",
+        "modulo_ref": "canal",
+        "marcos": [
+          "10min"
+        ],
+        "parametros": {
+          "media": 13,
+          "barras": 45,
+          "contiene_pct": 95
+        },
+        "referencia": "E:45 (págs. 247-250)",
+        "registro_verificado": true
+      }
+    ]
+  },
+  "nivel_2": {
+    "modulo_mecanico": "elder",
+    "secuencia": [
+      "marea",
+      "estocastico",
+      "barra_previa",
+      "canal",
+      "interpretacion"
+    ],
+    "reglas": [
+      {
+        "id": "T1",
+        "descripcion": "Primera pantalla: la dirección es la pendiente de la media de 13 barras del gráfico de una hora. Si sube, solo se compra o se espera.",
+        "origen": "AUTOR",
+        "referencia": "E:43 (págs. 237-238)"
+      },
+      {
+        "id": "T2",
+        "descripcion": "Segunda pantalla: esperar una caída en el gráfico de 10 minutos, con el Estocástico debajo de 30.",
+        "origen": "AUTOR",
+        "referencia": "E:43 (pág. 240), E:30 (pág. 160)"
+      },
+      {
+        "id": "T3",
+        "descripcion": "Tercera pantalla: no necesita gráfico. La compra se pone un escalón por encima del máximo de la última barra.",
+        "origen": "AUTOR",
+        "referencia": "E:43 (pág. 241)"
+      },
+      {
+        "id": "C1",
+        "descripcion": "El canal son dos líneas a la misma distancia de la media de 13 barras, con el 90 a 95 % de los precios adentro. Abajo está barata; arriba, cara.",
+        "origen": "AUTOR",
+        "referencia": "E:45 (págs. 247-250)"
+      },
+      {
+        "id": "N1",
+        "descripcion": "El mínimo y el máximo previstos son las dos líneas del canal de 10 minutos. Elder no da una proyección con horario.",
+        "origen": "ADAPTACION",
+        "referencia": "E:45"
+      },
+      {
+        "id": "N2",
+        "descripcion": "Solo cuentan las barras ya cerradas, y la historia incluye las ruedas anteriores.",
+        "origen": "ADAPTACION",
+        "referencia": "E:43"
+      },
+      {
+        "id": "N3",
+        "descripcion": "Se usa el Estocástico y no el Índice de Fuerza, que Elder prefiere: necesita un volumen confiable y el del día de IOL no lo es.",
+        "origen": "ADAPTACION",
+        "referencia": "E:43 (pág. 240)"
+      }
+    ],
+    "instrucciones_ollama": [
+      "Aplicar las tres pantallas de Elder: dirección del gráfico de una hora, caída en el de 10 minutos y entrada por encima del máximo de la última barra. Si la hora no sube, no se compra. Decir qué pantalla falta. No inventar indicadores ni objetivos. No emitir órdenes."
+    ],
+    "salida": [
+      "direccion",
+      "objetivo_precio",
+      "horizonte",
+      "incertidumbre",
+      "fundamentos",
+      "invalidacion",
+      "estado",
+      "intencion",
+      "escenarios",
+      "recorrido_temporal",
+      "momento_objetivo",
+      "referencias_evidencia"
+    ]
+  },
+  "nivel_3": {
+    "modulo_mecanico": "elder",
+    "secuencia": [
+      "validar_datos",
+      "evaluar_proyeccion",
+      "evaluar_riesgo",
+      "evaluar_posiciones",
+      "decidir",
+      "validar_politica_global",
+      "persistir"
+    ],
+    "reglas": [
+      {
+        "id": "D1",
+        "descripcion": "Con la hora subiendo y una caída en 10 minutos, comprar si el precio sube un escalón por encima del máximo de la última barra.",
+        "origen": "AUTOR",
+        "referencia": "E:43 (págs. 241-242)",
+        "accion": "COMPRAR",
+        "condicion_ref": "tres_pantallas"
+      },
+      {
+        "id": "D2",
+        "descripcion": "Si la acción sigue cayendo, bajar la orden en cada barra. Nunca subirla.",
+        "origen": "AUTOR",
+        "referencia": "E:43 (pág. 242)",
+        "accion": "COMPRAR",
+        "condicion_ref": "orden_que_baja"
+      },
+      {
+        "id": "D3",
+        "descripcion": "Si el gráfico de una hora se da vuelta, cancelar la compra que espera y vender lo que haya.",
+        "origen": "AUTOR",
+        "referencia": "E:43 (págs. 242-243)",
+        "accion": "VENDER",
+        "condicion_ref": "marea_en_contra"
+      },
+      {
+        "id": "D4",
+        "descripcion": "Tomar la ganancia cuando el Estocástico llega a 70 o el precio toca la línea de arriba del canal.",
+        "origen": "AUTOR",
+        "referencia": "E:43 (pág. 243), E:45 (pág. 250)",
+        "accion": "VENDER",
+        "condicion_ref": "sobrecompra"
+      },
+      {
+        "id": "D5",
+        "descripcion": "Vender en el stop, aceptando la pérdida.",
+        "origen": "AUTOR",
+        "referencia": "E:43 (pág. 243)",
+        "accion": "VENDER",
+        "condicion_ref": "stop_alcanzado"
+      },
+      {
+        "id": "D6",
+        "descripcion": "Esperar si falta alguna de las tres pantallas.",
+        "origen": "AUTOR",
+        "referencia": "E:43 (pág. 242)",
+        "accion": "ESPERAR",
+        "condicion_ref": "sin_senal_valida"
+      },
+      {
+        "id": "D7",
+        "descripcion": "Vender todo antes del cierre. Elder habla de operar en el día, pero no fija una hora.",
+        "origen": "ADAPTACION",
+        "referencia": "E:43 (pág. 237)",
+        "accion": "VENDER",
+        "condicion_ref": "fin_de_rueda"
+      }
+    ],
+    "instrucciones_ollama": [
+      "Comprar solo si el nivel 2 informa que se cumplen las tres pantallas. Justificar la decisión con evidencia; no eludir restricciones Python."
+    ],
+    "acciones": [
+      "COMPRAR",
+      "VENDER",
+      "ESPERAR"
+    ],
+    "modalidades": [
+      "AL_SUBIR",
+      "INMEDIATA"
+    ],
+    "gestion_posiciones": [
+      {
+        "id": "G1",
+        "descripcion": "Agregar solo si lo que ya se tiene no puede perder: su stop llegó al precio de compra. Nunca promediar a la baja.",
+        "origen": "AUTOR",
+        "referencia": "E:47 (págs. 261-262)"
+      },
+      {
+        "id": "G2",
+        "descripcion": "El stop solo sube. Cuando la suba supera lo que mide una barra en promedio, protege la mitad de lo ganado.",
+        "origen": "AUTOR",
+        "referencia": "E:43 (pág. 243), E:48 (págs. 267-268)"
+      }
+    ]
+  },
+  "riesgo": {
+    "reglas": [
+      {
+        "id": "R1",
+        "descripcion": "No arriesgar más del 2 % de la cuenta en una operación, comisiones incluidas.",
+        "origen": "AUTOR",
+        "referencia": "E:47 (pág. 260)"
+      },
+      {
+        "id": "R2",
+        "descripcion": "Si en el mes se pierde el 6 % de la cuenta, no comprar más hasta el mes siguiente (el libro dice 6 u 8).",
+        "origen": "AUTOR",
+        "referencia": "E:47 (pág. 260)"
+      },
+      {
+        "id": "R3",
+        "descripcion": "Stop un escalón debajo del mínimo de la barra anterior o de la barra en que se compró, el más bajo de los dos.",
+        "origen": "AUTOR",
+        "referencia": "E:43 (pág. 243)"
+      }
+    ],
+    "parametros": {
+      "riesgo_maximo_por_operacion": null,
+      "exposicion_maxima": null
+    },
+    "politica_global_obligatoria": true
+  },
+  "invalidacion": [
+    {
+      "id": "I1",
+      "descripcion": "El gráfico de una hora se da vuelta.",
+      "origen": "AUTOR",
+      "referencia": "E:43 (pág. 242)"
+    }
+  ],
+  "calibracion": {
+    "metricas_proyeccion": [
+      "error_absoluto",
+      "acierto_direccion",
+      "objetivo_alcanzado_en_horizonte"
+    ],
+    "metricas_decision": [
+      "resultado_neto",
+      "drawdown",
+      "ratio_beneficio_riesgo_realizado"
+    ],
+    "comparacion_retrospectiva": true,
+    "control_sobreajuste": [
+      "separar_datos_temporalmente",
+      "registrar_versiones",
+      "evitar_datos_futuros"
+    ]
+  },
+  "validacion": {
+    "pendientes": [
+      "Sin desarrollar: vender en corto. Broker solo compra para después vender",
+      "Sin desarrollar: divergencias entre el precio y los osciladores, que Elder considera sus mejores señales, y el Índice de Fuerza (falta un volumen confiable, #101)",
+      "Un escalón es un centavo; no se usa el escalón de precios de BYMA",
+      "La hora se mide con barras cerradas desde las 10:30; la última de la rueda dura 30 minutos",
+      "Medir con historia real: hasta tener varias semanas grabadas solo se midió con precios inventados"
+    ],
+    "aprobacion_requerida": true
+  }
+}

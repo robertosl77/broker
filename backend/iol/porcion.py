@@ -73,7 +73,8 @@ def _reglas(estrategia):
               for g in grupos for r in g or ())]
 
 
-EN_PESOS = {"valor", "c", "macd", "macd_senal", "histograma", "histograma_anterior", "minimo", "maximo", "limite", "nivel", "cierre_anterior"}
+EN_PESOS = {"valor", "c", "macd", "macd_senal", "histograma", "histograma_anterior", "minimo", "maximo", "limite", "nivel", "cierre_anterior",
+            "media", "media_anterior", "abajo", "arriba", "gatillo", "stop", "recorrido"}  # las últimas, de Elder
 SOBRAN = {"ultimo", "ultimo_cierre", "hasta", "umbrales", "patrones", "minutos"}
 
 

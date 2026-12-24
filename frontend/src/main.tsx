@@ -35,6 +35,7 @@ type Order = {
   lot: string;
   fill: string | null;
   fills?: {bar:number; at:string; price:number; qty:number}[];  // ejecuciones simuladas, también parciales (decisión 104)
+  rising?: boolean;  // la compra espera a que el precio suba hasta ahí (Elder, decisión 191)
   target: number | null;  // null: compra inmediata todavía sin ejecutar (no tiene precio objetivo)
   reason: string;
   net: number | null;
@@ -1002,7 +1003,7 @@ function CompanyList({assets, orders, decisions = [], symbol, choose, store, acc
   // decisión 163: operaciones de hoy. En Real, las de IOL y las propuestas de Broker (una cumplida en IOL se cuenta una sola vez)
   const movesOf = (s: string): Move[] => [
     ...orders.filter((o) => o.symbol === s && (!o.day || o.day === day) && !(real && o.iol)).map((o) => ({key: orderKey(o) + ":" + (o.filled ?? (o.fill ? 1 : 0)), at: o.at,
-      text: (real ? (o.side === "Compra" ? "Compraría " : "Vendería ") : o.side + " ") + (o.qty ?? 1) + (hasTarget(o) ? " a " + money(o.target) : ""), state: orderState(o, real), kind: (o.side === "Compra" ? "compra" : "venta") as Novelty})),
+      text: (real ? (o.side === "Compra" ? "Compraría " : "Vendería ") : o.side + " ") + (o.qty ?? 1) + (hasTarget(o) ? (o.rising ? " si sube a " : " a ") + money(o.target) : ""), state: orderState(o, real), kind: (o.side === "Compra" ? "compra" : "venta") as Novelty})),
     ...(real && day ? account?.operations || [] : []).filter((o) => o.symbol === s && o.stamp.slice(0, 10) >= day).map((o) => ({key: o.id + o.stamp + ":" + o.state, at: o.stamp.slice(11, 16),
       text: o.side + " " + (o.qty ?? "") + (o.price === null ? "" : " a " + (o.currency === "ARS" ? money(o.price) : o.currency + " " + (o.price / 100).toLocaleString("es-AR"))), state: o.state + " en IOL", kind: (o.state === "Rechazada" ? "raro" : o.side === "Compra" ? "compra" : "venta") as Novelty})),
   ].sort((x, y) => y.at.localeCompare(x.at));
@@ -1227,7 +1228,7 @@ function Panel({ data, status, loaded, iol, page, go, onView }: { data: Cut; sta
                 (data.assets.find((x) => x.symbol === o.symbol)?.kind || "Archivada") +
                 " · "
               : ""}
-            {would ? (o.side === "Compra" ? "Compraría" : "Vendería") + (o.kind === "Programada" ? "" : " en el momento") : o.side + " " + o.kind.toLowerCase()}{hasTarget(o) ? " · " + money(o.target) : ""}{o.replaces ? " · reemplaza la de las " + o.replaces : ""}
+            {would ? (o.side === "Compra" ? "Compraría" : "Vendería") + (o.kind === "Programada" ? "" : " en el momento") : o.side + " " + o.kind.toLowerCase()}{hasTarget(o) ? (o.rising ? " · si sube a " : " · ") + money(o.target) : ""}{o.replaces ? " · reemplaza la de las " + o.replaces : ""}
           </span>
           <span className={"state " + (o.fill ? "pos" : isPending(o) ? "warn" : "sub")}>
             {orderState(o, would)}
@@ -1834,6 +1835,10 @@ const TECHNIQUES: Record<string, {name:string; what:string; note?:string; shared
   caida_dia: {name:"Caída en el día", what:"Cerró ayer en su precio más bajo y hoy cae más"},
   media_tendencia: {name:"Promedio largo", what:"Si la acción viene subiendo a largo plazo"},
   media_salida: {name:"Promedio corto de salida", what:"Si la acción ya rebotó"},
+  marea: {name:"Dirección de la hora", what:"Si el gráfico de una hora sube o baja"},
+  estocastico: {name:"Estocástico", what:"Si la acción cayó o subió de más en el gráfico de 10 minutos"},
+  barra_previa: {name:"Última barra", what:"De dónde salen el precio de compra y el stop"},
+  canal: {name:"Canal", what:"Entre qué precios se movió casi siempre"},
 };
 // decisión 127: primero las técnicas de la estrategia vigente; las de las demás quedan plegadas
 function TechniqueCards({items, context, onSaved, active}: {items:SettingItem[]; context:string; onSaved:(items:SettingItem[])=>void; active?:string[]}) {
@@ -2244,7 +2249,7 @@ function NewsPanel({status, refresh, openSettings}: {status:Status; refresh:()=>
 // La rueda que se está mirando: la simulada o la de precios reales
 const vista = (s: Status): Status => s.mode === "real" ? {...s, stamps: s.real.stamps, simulation: s.real.runId ? {runId: s.real.runId, virtualEpoch: s.realEpoch} : null} : s;
 const PHASE_DOT = {idle:"", running:"working", ok:"connected", warning:"incident", error:"error"};
-const quien = (id: string) => ({murphy:"Murphy", aziz:"Aziz", connors:"Connors", roberto_ia:"Roberto IA"} as Record<string,string>)[id] || id;
+const quien = (id: string) => ({murphy:"Murphy", aziz:"Aziz", connors:"Connors", elder:"Elder", roberto_ia:"Roberto IA"} as Record<string,string>)[id] || id;
 // decisión 135: cada cuenta de Broker conecta su propia cuenta de IOL, solo para consultar
 function IolCard({context, refresh, open, data, setData}: {context:string; refresh:()=>Promise<void>; open:boolean; data?:IolState; setData:(d:IolState)=>void}) {
   const [user, setUser] = useState(""), [password, setPassword] = useState("");

@@ -128,6 +128,25 @@ DEFINITIONS = [
      "Criterio propio, no sale de un libro. Cuánto tiene que caer la acción para la primera compra y, después, cuánto por debajo de la compra más barata sin vender para volver a comprar. Con menos compra más seguido y el saldo se agota antes."),
     ("roberto.rebote_pct", "Suba que confirma el mínimo", "%", "float", 0.5,
      "Criterio propio. Cuánto tiene que subir desde lo más bajo del día para creer que dejó de caer. Con 0 compra apenas llega a la caída, aunque siga bajando."),
+    # Técnicas de Elder (decisión 191)
+    ("tecnica.marea.media", "Promedio", "barras de una hora", "range:2:30", 13,
+     "Elder solo compra si este promedio sube. Con más barras cambia menos seguido y hace falta más historia."),
+    ("tecnica.estocastico.periodo", "Período", "barras de 10 min", "range:2:30", 5,
+     "Con cuántas barras se compara el último precio. Elder usa 5 para giros cortos."),
+    ("tecnica.estocastico.suavizado", "Suavizado", "barras de 10 min", "range:1:10", 3,
+     "Cuántas barras se promedian para que no dé señales por cualquier movimiento."),
+    ("tecnica.estocastico.sobreventa", "Caída para comprar", "de 0 a 100", "range:1:99", 30,
+     "Por debajo de este valor hubo una caída y Broker pone la orden de compra."),
+    ("tecnica.estocastico.sobrecompra", "Suba para vender", "de 0 a 100", "range:1:99", 70,
+     "Desde este valor Broker toma la ganancia, si alcanza la ganancia mínima."),
+    ("tecnica.barra_previa.barras", "Barras que se promedian", "barras de 10 min", "range:5:60", 45,
+     "ESTIMADO. Para saber cuánto mide una barra: cuando la suba lo supera, el stop pasa a cuidar lo ganado. 45 barras son una rueda."),
+    ("tecnica.canal.media", "Promedio", "barras de 10 min", "range:2:15", 13,
+     "La línea del medio del canal."),
+    ("tecnica.canal.barras", "Barras que se miran", "barras de 10 min", "range:10:45", 45,
+     "ESTIMADO. Con cuántas barras se ajusta el ancho del canal. 45 son una rueda."),
+    ("tecnica.canal.contiene_pct", "Precios adentro", "%", "range:50:100", 95,
+     "Qué parte de los precios tiene que quedar dentro del canal. Elder pide entre 90 y 95."),
 ]
 BY_KEY = {d[0]: d for d in DEFINITIONS}
 # decisión 78: lo que cada usuario decide para su operación. El resto es del sistema: solo el dueño

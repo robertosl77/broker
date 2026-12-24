@@ -1,12 +1,14 @@
 """Datos de ejemplo sin conexión a cuentas ni precios externos. Importes en centavos."""
 
 from datetime import date, timedelta
+from functools import lru_cache
 from itertools import pairwise
 from math import sin
 from random import Random
 from statistics import mean
 from threading import Lock
 
+from . import velas
 from .simulation_inputs import BARRAS_POR_RUEDA, CIERRE
 
 ASSETS = [
@@ -239,6 +241,32 @@ def _rueda(day, symbol, start, curva, desde, count):
                 prices[:count + 1], volume[:count + 1])
 
 
+@lru_cache(maxsize=512)
+def _previas(day, symbol, start, curva, desde):
+    """Las barras de las ruedas anteriores (velas.py). Los primeros días de una simulación no tienen: se inventan, con su propio azar para
+    no cambiar ninguna curva, y se escalan para terminar en el cierre de ayer."""
+    dias, cursor = [], date.fromisoformat(day)
+    while len(dias) < velas.RUEDAS:
+        cursor -= timedelta(days=1)
+        if cursor.weekday() < 5:
+            dias.append(cursor.isoformat())
+    dias.reverse()
+    inventados, ruedas = [d for d in dias if d < desde], []
+    if inventados:
+        precios, previo = [], start
+        for d in inventados:
+            rng = Random("previas" + semilla(d, symbol, curva))
+            precios.append(curve(d, "previas" + symbol, round(previo * (1 + rng.gauss(-DERIVA, SALTO_NOCTURNO))), BARRAS - 1, curva or -1))
+            previo = precios[-1][-1]
+        escala = _primer_dia(desde, symbol, start, curva, 0)[0][-1] / previo
+        ruedas += [(d, [round(p * escala) for p in ps], 1) for d, ps in zip(inventados, precios)]
+    for d in dias[len(inventados):]:
+        movida = 2 if symbol in en_juego(d, curva, symbol) else 3 if d == desde and symbol in en_caida(d, curva, symbol) else 1
+        precios = (_rueda(d, symbol, start, curva, desde, BARRAS - 1) if desde < d else _primer_dia(d, symbol, start, curva, BARRAS - 1))[2]
+        ruedas.append((d, precios, movida))
+    return velas.previas([(ps, *recorrido(d, symbol, ps, curva, movida)[1:]) for d, ps, movida in ruedas])
+
+
 def snapshot(stamp, *, scripted=True, curva=0, desde=None, empresas=None):
     """`empresas`: las que sigue la simulación (decisión 156), como `ASSETS`; sin ellas, las cinco de siempre. `desde`: el día en que empezó la simulación (decisión 131). Los siguientes continúan sus precios; sin él, el día es único."""
     day, clock = stamp.split()
@@ -301,6 +329,7 @@ def snapshot(stamp, *, scripted=True, curva=0, desde=None, empresas=None):
                 curve=puntos,
                 lows=minimos,
                 highs=maximos,
+                previas=_previas(day, symbol, start, curva, min(desde or day, day)),
                 preopen=clock < "10:30",
                 volume=volume if clock >= "10:30" else [0],
                 **indicators(prices),

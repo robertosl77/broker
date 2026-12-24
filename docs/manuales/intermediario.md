@@ -8,7 +8,7 @@ Propósito: reemplazar al intermediario real (IOL) en la simulación para ver c�
 ## Cómo funciona (corte a corte)
 1. Se ejecuta lo que el mercado permitió desde el corte anterior.
 2. Ventas primero, compras después. En cada lado primero se revisa cada orden pendiente de la empresa (mantener, cambiar o cancelar, decisión 106) y después se evalúa una operación nueva: venta si hay lotes libres; compra si no había una compra pendiente.
-3. Cada orden enviada queda PENDIENTE; se ejecuta desde la barra siguiente (inmediata al precio de esa barra; programada solo si el precio alcanza el límite, y siempre a su precio límite: decisión 105), por partes si el volumen no alcanza.
+3. Cada orden enviada queda PENDIENTE; se ejecuta desde la barra siguiente (inmediata al precio de esa barra; programada solo si el precio alcanza el límite, y siempre a su precio límite: decisión 105), por partes si el volumen no alcanza. Una compra «si sube a» (Elder, decisión 191) espera al revés: se cumple cuando una barra alcanza ese precio desde abajo; si lo salta, paga el mínimo de esa barra.
 4. Al cierre lo pendiente vence y se libera lo reservado.
 
 ## Ver el resultado

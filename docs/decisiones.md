@@ -1060,3 +1060,25 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
     (g) **En acciones baratas $ 50 netos piden una suba mayor:** cerca de 5 % si cuesta $ 1.300 y 1 a 2 % si cuesta $ 30.000.
     (h) **Murphy, Aziz y Connors deciden igual:** tres jornadas simuladas cada uno, antes y después, con las mismas decisiones, proyecciones y órdenes. No interfiere con la medición de la 183.
     (i) **Con Ollama o Gemini** estas reglas viajan como texto y la IA propone; la espera exacta y los porcentajes rigen con el motor mecánico.
+191. **Alexander Elder, «Triple pantalla», se suma para operar** (titular, 24/12/2026: «sumalo para operar, que se pueda seleccionar como estrategia, que aparezca en ADI… todo metelo de una al sistema»). Issue #51. Fuente: *Trading for a Living* (1993), completo en `books/` de `develop`. El libro es la ley, stop incluido; lo que agregó Broker está marcado ADAPTACION en `elder.json`:
+    (a) **Gráficos.** Los que da el libro para operar en el día (pág. 237): una hora, 10 minutos y la entrada, que «no necesita gráfico ni indicador» (pág. 241). El de 2 minutos no hizo falta.
+    (b) **Compra** (págs. 237-242). Con la media de 13 barras de una hora subiendo y el Estocástico (5 y 3) de 10 minutos debajo de 30, una orden espera un escalón por encima del máximo de la última barra. Si la acción sigue cayendo, la orden baja con ella; nunca sube. Si la hora se da vuelta, se cancela.
+    (c) **Orden nueva en el simulador:** comprar si el precio **sube** hasta un valor (`AL_SUBIR`). Si el precio lo salta, se paga el mínimo de esa barra. En pantalla: «si sube a». Broker sigue sin enviar órdenes a IOL.
+    (d) **Stop** (págs. 243, 266-268). Un escalón debajo del mínimo de la barra anterior o de la de compra, el más bajo. Solo sube: cuando la suba supera lo que mide una barra en promedio, protege la mitad de lo ganado. Alcanza con que el precio lo toque.
+    (e) **Venta** (págs. 243 y 250). Estocástico en 70 o línea de arriba del canal, si deja la ganancia mínima de Parámetros. Si la hora se da vuelta, vende aunque pierda.
+    (f) **Riesgo** (págs. 260-262). 2 % de la cuenta por operación, con comisiones; con 6 % perdido en el mes no compra hasta el siguiente (el libro dice 6 u 8); agrega solo si lo que ya tiene no puede perder.
+    (g) **Proyección.** El canal de la media de 13 barras de 10 minutos con el 95 % de los precios adentro (págs. 247-250): la línea de abajo es el mínimo y la de arriba, el máximo.
+    (h) **Criterio de Broker, no del libro:** cerrar todo desde las 17:40 y no comprar desde las 17:30; un escalón es un centavo; 45 barras (una rueda) para el canal y para lo que mide una barra; la última hora dura 30 minutos; Estocástico en lugar del Índice de Fuerza, porque el volumen del día de IOL no es confiable (#101).
+    (i) **Historia.** La media de una hora necesita 14 horas: hacen falta dos ruedas anteriores guardadas (Real y días grabados). Cada empresa lleva ahora sus barras de las 5 ruedas anteriores (`velas.py`). En Simulación, las previas al primer día son inventadas con un azar aparte: ninguna curva cambió.
+    (j) **Las otras deciden igual.** Murphy, Aziz, Connors y Roberto IA, tres ruedas en cinco curvas, con precios inventados y en formato real, antes y después: las mismas decisiones, proyecciones y órdenes. No interfiere con la medición de la 183.
+    (k) **Medición.** Todavía **no gana** después de comisiones:
+
+        | Prueba | Operaciones | Antes de comisiones | Después | Ganadoras |
+        |---|---|---|---|---|
+        | Intradiaria, precios inventados (40 curvas, 2 ruedas) | 926 | +0,01 % | −0,71 % | 22 % |
+        | Aziz en las mismas curvas | 190 | +0,15 % | −0,58 % | 31 % |
+        | Versión semanal y diaria del libro, precios reales de data912, 15 empresas, 2025 y 2026 | 175 | +0,51 % | −0,82 % | 41 % |
+
+        Con precios al azar ninguna estrategia puede ganar: esa prueba solo muestra cuánto pesa la comisión con tantas operaciones (casi 12 por día entre cinco empresas). La versión semanal se calculó aparte y no está en Broker. Falta medir la intradiaria con precios reales: Broker los graba desde el 22/12. Scripts: `/mnt/project-files/elder/`.
+    (l) **Sin desarrollar:** vender en corto, las divergencias (sus mejores señales, según el libro) y el plazo corto.
+    (m) **Con Ollama o Gemini** las reglas viajan como texto y la IA no puede proponer la orden que espera la suba: lo exacto rige con el motor mecánico.

@@ -17,6 +17,8 @@ Según los JSON de [Aziz](aziz.json) y [Connors](connors.json), sus fuentes prin
 - Andrew Aziz: *How to Day Trade for a Living*, tercera edición. No se encontró el archivo en las ramas revisadas.
 - Larry Connors y Cesar Alvarez: *Short Term Trading Strategies That Work* (2008). No se encontró el libro completo ni el resumen como archivo en las ramas revisadas.
 
+[Elder](elder.json) se hizo con el libro completo de la tabla (decisión 191).
+
 ## Trazabilidad
 
 Se renombraron los archivos sin alterar sus bytes; se reutilizó el SHA de cada objeto Git. Los nombres se identificaron por los nombres anteriores y datos bibliográficos; esta tarea no certifica el contenido, la edición, la integridad editorial ni la cobertura de los libros.

@@ -86,6 +86,7 @@ Sin ESTRATEGIA usa murphy (solo reglas de Murphy). Con aziz usa la de Andrew Azi
 (comprar y vender en el día, decisión 127). Con roberto_ia usa Murphy
 más los agregados propios (borrador; no queda activa en Broker).
 Con connors usa la de Larry Connors (borrador, decisión 130).
+Con elder usa la de Alexander Elder (triple pantalla, decisión 191).
 CURVA es el número que muestra Broker en «Hora simulada»: genera el reporte de
 esa simulación. Sin número usa la curva propia de la fecha.
 

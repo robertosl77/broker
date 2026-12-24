@@ -11,6 +11,9 @@ Programada: cuando una barra cierra en el límite o mejor (compra <= límite, ve
 barra. Que una barra toque el límite no garantiza ejecución completa: se ejecuta como máximo una parte del
 volumen de la barra (parámetro). No se rellenan barras faltantes.
 
+Al subir (`AL_SUBIR`, decisión 191; la usa Elder): una compra que espera por encima del precio actual. Se cumple cuando una barra
+alcanza ese precio; si lo saltó, al más bajo de esa barra. Desde ahí lo que falte se compra al precio de cada barra.
+
 Cancelación y reemplazo (I-029, decisión 106): el simulador confirma la cancelación en el acto. Las ejecuciones
 hasta el corte ya se aplicaron al empezarlo (`procesar`), así que lo que queda es el remanente real. Un
 reemplazo es una orden nueva por ese remanente, vinculada a la que cancela."""
@@ -29,6 +32,7 @@ from ..store import (
 )
 
 PENDIENTES = ("PENDIENTE", "PARCIAL")
+AL_SUBIR = "AL_SUBIR"  # compra que se activa si el precio sube hasta ahí
 SALDO_REAL, EN_ESPERA = "iol.saldo", "iol.en_espera"  # solo en memoria, durante el corte: no son parámetros
 
 
@@ -89,6 +93,23 @@ def saldo(c, run_id, config):
     return efectivo, reservado, efectivo - reservado
 
 
+def patrimonio(c, run_id, config):
+    """El efectivo más lo que costaron las acciones sin vender."""
+    return saldo(c, run_id, config)[0] + (c.scalar(sa.select(sa.func.sum(sim_lots.c.cost_remaining)).where(
+        sim_lots.c.run_id == run_id, sim_lots.c.qty_remaining > 0)) or 0)
+
+
+def resultado_del_mes(c, run_id, dia):
+    """Lo ganado o perdido con lo vendido en el mes de ese día, ya con comisiones."""
+    compras = dict(c.execute(sa.select(sim_fills.c.order_id, sa.func.sum(sim_fills.c.price * sim_fills.c.qty + sim_fills.c.fee) * 1.0
+                                       / sa.func.sum(sim_fills.c.qty)).where(sim_fills.c.run_id == run_id, sim_fills.c.side == "COMPRA")
+                             .group_by(sim_fills.c.order_id)).all())
+    ventas = c.execute(sa.select(sim_lots.c.order_id, sim_fills.c.price, sim_fills.c.qty, sim_fills.c.fee)
+                       .join(sim_orders, sim_orders.c.id == sim_fills.c.order_id).join(sim_lots, sim_lots.c.id == sim_orders.c.lot_id)
+                       .where(sim_fills.c.run_id == run_id, sim_fills.c.side == "VENTA", sim_fills.c.stamp >= dia[:7], sim_fills.c.stamp <= f"{dia} 24"))
+    return round(sum(p * q - f - compras[o] * q for o, p, q, f in ventas))
+
+
 def pendientes(c, run_id, symbol=None):
     q = sa.select(sim_orders).where(sim_orders.c.run_id == run_id, sim_orders.c.state.in_(PENDIENTES))
     if symbol:
@@ -137,6 +158,8 @@ def _pendiente(c, o):
     restante = o["qty"] - o["filled_qty"]
     fila = {"id": o["id"], "lado": o["side"], "tipo": o["kind"], "cantidad": restante, "limite": o["limit_price"],
             "reservado": o["reserved"], "enviada": o["created_stamp"], "lote": None}
+    if o["kind"] == AL_SUBIR:
+        fila["ejecutada"] = o["filled_qty"]
     if o["side"] == "VENTA" and o["lot_id"] is not None:
         lot = c.execute(sa.select(sim_lots).where(sim_lots.c.id == o["lot_id"])).mappings().first()
         if lot and lot["qty_remaining"] > 0:
@@ -170,7 +193,7 @@ def enviar(c, account_id, run_id, orden, config):
     idx = indice_barra(orden["stamp"])
     result = c.execute(sim_orders.insert().values(
         run_id=run_id, account_id=account_id, symbol=orden["symbol"], side=orden["side"], kind=orden["kind"],
-        limit_price=orden["limit_price"] if orden["kind"] == "PROGRAMADA" else None, qty=orden["qty"],
+        limit_price=orden["limit_price"] if orden["kind"] in ("PROGRAMADA", AL_SUBIR) else None, qty=orden["qty"],
         filled_qty=0, reserved=reservado, state="PENDIENTE", lot_id=orden.get("lot_id"),
         decision_id=orden.get("decision_id"), stop_price=orden.get("stop"),
         target_price=orden.get("meta"), play=orden.get("jugada"), created_stamp=orden["stamp"], created_index=idx, processed_index=idx))
@@ -211,8 +234,15 @@ def procesar(c, account_id, run_id, stamp, assets, config):
                 ok = tocado <= order["limit_price"] if order["side"] == "COMPRA" else tocado >= order["limit_price"]
                 if not ok:
                     continue
+            elif order["kind"] == AL_SUBIR and order["filled_qty"] == 0:
+                if ((a.get("highs") or precios)[i] or precio) < order["limit_price"]:
+                    continue
+                precio = max(order["limit_price"], (a.get("lows") or precios)[i] or precio)
             cuota = int((volumenes[i] if i < len(volumenes) and volumenes[i] else 0) * config["simulador.participacion_volumen_pct"] / 100)
             cantidad = min(restante, cuota)
+            if order["kind"] == AL_SUBIR and precio > order["limit_price"]:  # lo reservado puede no alcanzar
+                libre = saldo(c, run_id, config)[2] + order["reserved"]
+                cantidad = min(cantidad, int(libre // (precio * (1 + config["nivel3.comision_compra_pct"] / 100))))
             if cantidad <= 0:
                 continue
             restante -= cantidad

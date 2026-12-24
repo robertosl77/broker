@@ -7,6 +7,7 @@ Solicitud (misma forma con datos simulados o reales; importes en centavos):
              "intradiaria": {"marco": "5min", "barras": [{"t", "c", "v", "va"}]},
              "anual": {"marco": "1D", "normalizada": bool, "version", "barras": [{"t", "c"}]},
              "larga": como "anual", con varios años resumidos por semana y por mes (opcional, decisión 179),
+             "velas": barras de 10 minutos y de una hora, con ruedas anteriores (`velas.py`, opcional, decisión 191),
              "grafo": {"referencia": ...} | None}}
 Respuesta:
   {"tecnica", "version", "marco", "parametros", "corte", "instrumento",

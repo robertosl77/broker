@@ -5,6 +5,8 @@ El nivel 1 recibe exactamente este formato también con datos reales de IOL; no 
 
 from datetime import date, datetime, timedelta
 
+from . import velas
+
 ZONA = "-03:00"
 APERTURA, CIERRE = 630, 1080  # minutos desde las 00:00: 10:30 y 18:00, el horario de BYMA desde el 2/11/2026 (decisión 137)
 HORA_CIERRE = f"{CIERRE // 60:02d}:{CIERRE % 60:02d}"
@@ -66,6 +68,7 @@ def datos_nivel1(asset, stamp):
         "anual": {"marco": "1D", "normalizada": True, "version": asset.get("annual_version") or "escenario", "barras": anual},
         # decisión 179: el año más lo anterior, resumido por semana y por mes; solo para la tendencia de esos dos marcos
         "larga": {"marco": "1D", "barras": [*({"t": d, "c": c} for d, c in asset.get("older_closes") or ()), *anual]},
+        "velas": velas.de_empresa(asset),  # decisión 191: barras de 10 minutos y de una hora; solo las usa Elder
         "grafo": None,
     }
 

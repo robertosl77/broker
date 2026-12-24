@@ -10,6 +10,7 @@ decisión 106): MANTENER, MODIFICAR (cancelación + orden nueva por el remanente
 antes de cancelar) o CANCELAR."""
 
 from .. import central_log as log
+from ..intermediario import simulado
 from ..nivel2.proyector import PRECALCULADAS, calcular, proyectar
 from ..strategies import label
 from . import controles, noticias, salidas, tendencia_noticias
@@ -149,6 +150,9 @@ def decidir(c, account_id, *, intencion, instrumento, corte, datos, cartera, est
     # prevista (el mayor precio del recorrido del nivel 2), no contra ese mínimo
     salida = escenario["objetivo_precio"] if intencion == "VENTA" else salida_prevista(escenario)
     base["proyeccion"]["salida_prevista"] = salida if intencion == "COMPRA" else None
+    if intencion == "COMPRA" and run_id and (limite := salidas.parametros(estrategia).get("perdida_maxima_mes_pct")) and (
+            frenada := _mes_perdido(c, run_id, corte[:10], limite, config, propuesta)):
+        propuesta = base["propuesta_original"] = frenada
     if revision:
         return _revisar(c, account_id, base, propuesta, revision, salida, cartera, estrategia, config, corte, ultimo,
                         intermediario, run_id, day, mode, ident, ver, simbolo, lambda d: cerrar(d, proy))
@@ -159,6 +163,17 @@ def decidir(c, account_id, *, intencion, instrumento, corte, datos, cartera, est
         propuesta = base["propuesta_original"] = {**propuesta, "stop": _stop(propuesta, solicitud, config)}
     return _controlar_y_enviar(c, account_id, base, propuesta, salida, cartera, estrategia, config, corte, ultimo,
                                intermediario, run_id, day, mode, ident, ver, simbolo, lambda d: cerrar(d, proy))
+
+
+def _mes_perdido(c, run_id, dia, limite, config, propuesta):
+    """Elder (E:47, pág. 260): con esa pérdida en el mes no se compra más hasta el mes siguiente. None si no llegó."""
+    if propuesta["accion"] not in ("COMPRAR", "MODIFICAR", "MANTENER"):
+        return None
+    perdida = -simulado.resultado_del_mes(c, run_id, dia)
+    if perdida <= 0 or perdida < limite / 100 * (simulado.patrimonio(c, run_id, config) + perdida):
+        return None
+    return {**propuesta, "accion": "ESPERAR" if propuesta["accion"] == "COMPRAR" else "CANCELAR", "cantidad": 0,
+            "motivo": f"Este mes ya perdió el {limite:g} % de la cuenta: Elder no compra más hasta el mes que viene (R2)."}
 
 
 def _stop(propuesta, solicitud, config):

@@ -5,11 +5,12 @@ Los días salen de dos lugares: las cotizaciones que este Broker tomó de IOL y 
 posterior ni un cierre diario de ese día en adelante. Las cuentas con los precios son las mismas de Real (`iol/mercado.py`)."""
 
 import re
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
+from weakref import WeakKeyDictionary
 
 import sqlalchemy as sa
 
-from . import empresas_sim
+from . import empresas_sim, velas
 from .iol import mercado
 from .scenario import indicators
 from .simulation_inputs import APERTURA, BARRAS_POR_RUEDA, CIERRE, indice_barra, minutos
@@ -18,6 +19,7 @@ from .store import market_ticks, replay_days
 CAMPOS = ("second", "price", "volume", "open_price", "high_price", "low_price", "path")
 OFRECIDOS = 60  # los días más recientes que se listan
 FORMATO = "broker-jornada-1"
+_LEIDAS = WeakKeyDictionary()  # ruedas anteriores ya leídas; se olvidan al traer un archivo
 MAXIMO = 10**12  # centavos o acciones: más que eso no es un dato de la bolsa
 
 
@@ -71,6 +73,25 @@ def _guardado(c, account, simbolo, dia):
     return filas, mercado.historia(c, simbolo, dia) if filas else []
 
 
+def _previas(c, account, simbolo, dia):
+    """Las barras de los días anteriores que se tengan (decisión 191), con la misma preferencia que `_guardado`."""
+    t, r, desde = market_ticks.c, replay_days.c, (date.fromisoformat(dia) - timedelta(days=4 * velas.RUEDAS)).isoformat()
+    traidos = {*c.scalars(sa.select(r.day).where(r.account_id == account, r.symbol == simbolo, r.day >= desde, r.day < dia))}
+    if not traidos:
+        return mercado.previas_de(c, simbolo, dia)
+    propios = {*c.scalars(sa.select(t.day).where(t.symbol == simbolo, t.day >= desde, t.day < dia).distinct())}
+    leidas = _LEIDAS.setdefault(c.engine, {})
+    ruedas = []
+    for d in sorted(traidos | propios)[-velas.RUEDAS:]:
+        clave = account, simbolo, d
+        if clave not in leidas:
+            while len(leidas) >= 400:
+                leidas.pop(next(iter(leidas)))
+            leidas[clave] = mercado.rueda_terminada(_guardado(c, account, simbolo, d)[0], d)
+        ruedas.append(leidas[clave])
+    return velas.previas(ruedas)
+
+
 def _sin_precio(simbolo, nombre, tipo, diarias, stamp):
     """Antes de la primera cotización del día: el último cierre, sin decidir sobre él. Con la rueda abierta esas barras faltan."""
     cierre, n, abierta = diarias[-1]["close"], indice_barra(stamp) + 1, minutos(stamp) >= APERTURA
@@ -86,7 +107,8 @@ def snapshot(c, account, stamp, empresas):
         if not todas or not diarias:
             continue
         filas = [f for f in todas if f["second"] <= limite]
-        assets.append(mercado.empresa(simbolo, nombre, tipo, filas, diarias, stamp) if filas else _sin_precio(simbolo, nombre, tipo, diarias, stamp))
+        asset = mercado.empresa(simbolo, nombre, tipo, filas, diarias, stamp) if filas else _sin_precio(simbolo, nombre, tipo, diarias, stamp)
+        assets.append(asset | {"previas": _previas(c, account, simbolo, stamp[:10])})
     atrasadas = [a["symbol"] for a in assets if a["stale"]]
     alertas = [f"No hay precio grabado a las {stamp[11:]} de {', '.join(atrasadas)}: en este corte no se decidió sobre eso."] if atrasadas else []
     return {"assets": assets, "orders": [], "cash": 0, "reserved": 0, "available": 0, "realized": 0, "openResult": 0, "fees": 0, "alerts": alertas}
@@ -157,6 +179,7 @@ def traer(c, account, archivo, now=None):
         raise ValueError("Esa rueda todavía no terminó. Descargá el archivo después de las 18:05.")
     c.execute(replay_days.delete().where(replay_days.c.account_id == account, replay_days.c.day == dia))
     c.execute(replay_days.insert(), filas)
+    _LEIDAS.pop(c.engine, None)
     siguen = {s for s, *_ in empresas_sim.seguidas(c, account)}
     simbolos = [f["symbol"] for f in filas]
     return dia, [s for s in simbolos if s in siguen], [s for s in simbolos if s not in siguen]

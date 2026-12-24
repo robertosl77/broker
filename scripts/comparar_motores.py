@@ -122,7 +122,7 @@ def leer_jornadas(archivos):
     def foto(stamp):
         """Los precios hasta ese corte, sin nada posterior."""
         n = indice_barra(stamp) + 1
-        return {"assets": [{**a, **{k: (a.get(k) or [])[:n] for k in ("prices", "volume", "volume_day")}, "annual_version": "iol",
+        return {"assets": [{**a, **{k: (a.get(k) or [])[:n] for k in ("prices", "volume", "volume_day", "lows", "highs")}, "annual_version": "iol",
                             "missing": [i for i in a.get("missing") or () if i < n], "stale": n - 1 in (a.get("missing") or ())}
                            for a in jornadas[stamp[:10]]["precios"] if a.get("prices") and a.get("annual")]}
     completas = sorted(d for d, j in jornadas.items() if any(len(a.get("prices") or ()) >= BARRAS_POR_RUEDA - 2 for a in j["precios"]))

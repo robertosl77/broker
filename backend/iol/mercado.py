@@ -9,13 +9,14 @@ El calendario sale de IOL: si ninguna cotización es de hoy, no hay rueda. Impor
 from datetime import date, datetime, timedelta
 from math import sqrt
 from statistics import median
+from weakref import WeakKeyDictionary
 from zoneinfo import ZoneInfo
 
 import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
-from .. import listas
+from .. import listas, velas
 from ..intermediario import simulado
 from ..scenario import indicators
 from ..simulation_inputs import APERTURA, BARRAS_POR_RUEDA, CIERRE, indice_barra
@@ -317,6 +318,31 @@ def historia(c, simbolo, dia):
                      .order_by(market_daily.c.day)).mappings().all()
 
 
+_RUEDAS_LEIDAS = WeakKeyDictionary()  # {base: {(símbolo, día, cotizaciones, última): (precios, mínimos, máximos)}}: un día terminado no cambia
+
+
+def rueda_terminada(filas, dia):
+    """(precios, mínimos, máximos) de 5 minutos de una rueda entera; una barra sin dato va en None."""
+    cierre = f"{dia} {CIERRE // 60:02d}:{CIERRE % 60:02d}"
+    precios, _, _, faltan, _ = barras_de(filas, cierre)
+    return [None if i in faltan else p for i, p in enumerate(precios)], *recorrido_de(filas, cierre)[1:]
+
+
+def previas_de(c, simbolo, dia):
+    """Las barras de las ruedas guardadas antes de ese día (decisión 191), en el formato de `velas.previas`."""
+    t, desde = market_ticks.c, (date.fromisoformat(dia) - timedelta(days=4 * velas.RUEDAS)).isoformat()
+    claves = c.execute(sa.select(t.symbol, t.day, sa.func.count(), sa.func.max(t.second)).where(t.symbol == simbolo, t.day >= desde, t.day < dia)
+                       .group_by(t.symbol, t.day).order_by(t.day.desc()).limit(velas.RUEDAS)).all()
+    leidas, ruedas = _RUEDAS_LEIDAS.setdefault(c.engine, {}), []
+    for clave in map(tuple, reversed(claves)):
+        if clave not in leidas:
+            while len(leidas) >= 400:
+                leidas.pop(next(iter(leidas)))
+            leidas[clave] = rueda_terminada(cotizaciones(c, simbolo, f"{clave[1]} 23:59"), clave[1])
+        ruedas.append(leidas[clave])
+    return velas.previas(ruedas)
+
+
 def snapshot(c, stamp, account=None, run_id=None):
     """Mismo formato que `scenario.snapshot`, con precios de IOL. Solo las empresas con precio e historia. Con `run_id`, también las
     archivadas que esa rueda tiene que cerrar, marcadas para que no se compren (decisión 159)."""
@@ -325,7 +351,7 @@ def snapshot(c, stamp, account=None, run_id=None):
         filas, diarias = cotizaciones(c, simbolo, stamp), historia(c, simbolo, stamp[:10])
         if filas and diarias:
             archivada = {"archived": True} if (simbolo, nombre, tipo) in archivadas else {}
-            assets.append(archivada | empresa(simbolo, nombre, tipo, filas, diarias, stamp))
+            assets.append(archivada | empresa(simbolo, nombre, tipo, filas, diarias, stamp) | {"previas": previas_de(c, simbolo, stamp[:10])})
     alertas = []
     atrasadas = [a["symbol"] for a in assets if a["stale"]]
     if atrasadas:

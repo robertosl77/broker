@@ -1,13 +1,14 @@
 """Ventas obligadas de la estrategia (decisión 127): stop y fin de la rueda.
 
-Solo existen si la estrategia las declara en `configuracion.parametros` (`salida_en_stop`, `cerrar_en_el_dia`); hoy, Aziz. Las
-demás siguen la decisión 108: los lotes esperan. Las decide Python antes de consultar a cualquier motor, así valen igual con
+Solo existen si la estrategia las declara en `configuracion.parametros` (`salida_en_stop`, `cerrar_en_el_dia`); hoy, Aziz y
+Elder. Las demás siguen la decisión 108: los lotes esperan. Las decide Python antes de consultar a cualquier motor, así valen igual con
 el mecánico y con una IA, y no dependen de que haya proyección. No las frena la ganancia mínima: su fin es cortar la pérdida."""
 
 from ..nivel1.ejecutor import ejecutar
 from ..nivel1.ejecutor import parametros as parametros_tecnica
 from ..nivel2.aziz import zona
 from ..nivel2.python import barras_restantes
+from . import stop_elder
 from .proponente import pesos
 
 ULTIMAS_BARRAS = 4  # desde el corte de las 17:40: quedan cuatro barras para que la venta se ejecute completa
@@ -22,6 +23,36 @@ def parametros(estrategia):
 
 def fin_de_rueda(corte, margen=ULTIMAS_BARRAS):
     return barras_restantes(corte)[0] <= margen
+
+
+def _es_elder(estrategia):
+    return ((estrategia or {}).get("nivel_3") or {}).get("modulo_mecanico") == "elder"
+
+
+def _tecnica(estrategia, ident, marco, corte, datos, config):
+    """El resultado de una técnica de la estrategia, o None."""
+    tecnica = next((t for t in ((estrategia or {}).get("nivel_1") or {}).get("tecnicas") or [] if t["id"] == ident), None)
+    if not tecnica or not datos:
+        return None
+    return ejecutar({"tecnica": tecnica["modulo_ref"], "parametros": parametros_tecnica(estrategia, tecnica, config),
+                     "corte": corte, "datos": datos}, marco)["resultado"]
+
+
+def barras_del_recorrido(estrategia, config):
+    """Cuántas barras de 10 minutos se promedian para saber cuánto mide una (Elder)."""
+    tecnica = next(t for t in estrategia["nivel_1"]["tecnicas"] if t["id"] == "barra_previa")
+    return int(parametros_tecnica(estrategia, tecnica, config)["barras"])
+
+
+def _de_elder(estrategia, lote, ultimo, corte, datos, config):
+    """(motivo, código) si el precio tocó el stop o si la hora se dio vuelta (E:43)."""
+    stop = stop_elder.alcanzado(lote, datos, corte, barras_del_recorrido(estrategia, config), ultimo)
+    if stop is not None:
+        gana = lote.get("entrada") and stop >= lote["entrada"]
+        return f"El precio tocó el stop {pesos(stop)}: se vende para {'cuidar lo ganado' if gana else 'cortar la pérdida'}.", "STOP"
+    if (_tecnica(estrategia, "marea", "60min", corte, datos, config) or {}).get("marea") == "BAJA":
+        return "El gráfico de una hora se dio vuelta y baja: Elder vende y sale.", "TENDENCIA"
+    return None
 
 
 def linea(estrategia, lote, corte, datos, config):
@@ -55,8 +86,11 @@ def obligada(estrategia, lotes, ultimo, corte, datos=None, config=None):
     if ultimo is None:
         return None
     for lote in lotes or []:
-        stop = stop_vigente(lote, linea(estrategia, lote, corte, datos, config), config)
-        if p.get("salida_en_stop") and stop is not None and ultimo < stop:
+        de_elder = _de_elder(estrategia, lote, ultimo, corte, datos, config) if _es_elder(estrategia) and lote.get("stop") is not None else None
+        stop = None if _es_elder(estrategia) else stop_vigente(lote, linea(estrategia, lote, corte, datos, config), config)
+        if de_elder:
+            motivo, codigo = de_elder
+        elif p.get("salida_en_stop") and stop is not None and ultimo < stop:
             motivo = f"El precio {pesos(ultimo)} cayó por debajo del stop {pesos(stop)}: se vende para cortar la pérdida."
             codigo = "STOP"
         elif p.get("cerrar_en_el_dia") and fin_de_rueda(corte):
