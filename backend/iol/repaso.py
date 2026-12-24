@@ -16,7 +16,7 @@ from time import time
 import sqlalchemy as sa
 
 from .. import central_log as log
-from .. import periodos, settings, simulation, store, strategies
+from .. import periodos, seguimiento, settings, simulation, store, strategies
 from ..simulation_inputs import APERTURA, CIERRE, HORA_CIERRE
 from ..store import (
     account_reviews,
@@ -71,10 +71,18 @@ def medir(vista, dia, previa=None):
     # solo las del autor en uso; las que completan un corte en que la IA no dejó recorrido no cuentan para medirla (decisión 153)
     proyecciones = [p for p in vista.get("dayProjections") or [] if p.get("autor") == vista.get("strategy") and not p.get("referencia")]
     hechas = [p["evaluacion"] for p in proyecciones if (p.get("evaluacion") or {}).get("completa")]
+    # decisión 183: el mínimo y el máximo contra los de lo que quedaba de la rueda, y los del cálculo anterior si los hay
+    extremos = seguimiento.medidas(proyecciones)
+    antes = [e["anterior"] for e in extremos if e.get("anterior")]
+
+    def error(xs, k):
+        return _promedio([x[k] for x in xs if x.get(k) is not None])
     total = vista["realized"] + vista["openResult"]
     return {"compras": compras, "ventas": ventas, "realizado": vista["realized"], "abierto": vista["openResult"], "total": total,
             "del_dia": total - ((previa["realized"] + previa["openResult"]) if previa else 0), "comisiones": vista["fees"],
-            "proyecciones": len(hechas), "error_pct": _promedio([e["error_medio_pct"] for e in hechas]),
+            "proyecciones": len(hechas) or len(extremos),
+            "error_minimo_pct": error(extremos, "minimo_pct"), "error_maximo_pct": error(extremos, "maximo_pct"),
+            "anterior_minimo_pct": error(antes, "minimo_pct"), "anterior_maximo_pct": error(antes, "maximo_pct"), "error_pct": _promedio([e["error_medio_pct"] for e in hechas]),
             "error_sin_cambio_pct": sin_cambio(proyecciones, completos),
             "direccion_pct": round(100 * sum(bool(e["direccion_acertada"]) for e in hechas) / len(hechas)) if hechas else None,
             "calidad_compra": _promedio(entradas), "calidad_venta": _promedio(salidas)}

@@ -392,6 +392,7 @@ def _proyecciones(decisiones, stamp, data, config, estrategia):
     completa con el mecánico y el mismo autor, como referencia. Se calcula después de decidir y no interviene en la decisión. Si el
     motor falló no se reemplaza su respuesta."""
     from .nivel2 import proyector
+    from .nivel2.python import al_alcance
     from .simulation_inputs import ZONA, datos_nivel1, mercado_abierto
     autor, con_ia = strategies.label(estrategia)[0], config.get("nivel2.interprete") in MOTORES_IA
     propias = seguimiento.del_corte(decisiones, stamp, autor) if con_ia else []
@@ -414,8 +415,13 @@ def _proyecciones(decisiones, stamp, data, config, estrategia):
             return {"falta": "Este autor no calcula hasta dónde puede bajar o subir el precio: no hay proyección."}
         return {"recorrido": e["recorrido_temporal"], "direccion": e["direccion"], "motivos": e["fundamentos"], "falta": salida.get("motivo")}
 
-    return propias + [seguimiento.proyeccion(a["symbol"], autor, corte, stamp, prever(a, "COMPRA"), prever(a, "VENTA"), referencia=con_ia)
-                      for a in faltan]
+    def una(a):
+        p = seguimiento.proyeccion(a["symbol"], autor, corte, stamp, prever(a, "COMPRA"), prever(a, "VENTA"), referencia=con_ia)
+        datos = datos_nivel1(a, stamp)
+        ultimo = datos["ultimo"]["precio"]
+        return seguimiento.limitar(p, al_alcance(estrategia, datos, corte, ultimo), corte, ultimo)
+
+    return propias + [una(a) for a in faltan]
 
 
 DIAS_CON_DETALLE = 5

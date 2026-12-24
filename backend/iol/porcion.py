@@ -132,9 +132,18 @@ def _todas(resultados):
 def _prevision(p):
     if not p:
         return []
-    partes = [f"{nombre} {_precio(p[k]['precio'])} a las {p[k]['hora']}" for k, nombre in (("minimo", "mínimo"), ("maximo", "máximo")) if p.get(k)]
+    partes = [f"{nombre} {_precio(p[k]['precio'])}" + ("" if p.get("rango") else f" a las {p[k]['hora']}") for k, nombre in (("minimo", "mínimo"), ("maximo", "máximo")) if p.get(k)]
     lineas = [f"  Previsto: {p['direccion'].lower() if p.get('direccion') else 'sin dirección'}" + (f"; {', '.join(partes)}" if partes else "")
               + (" (la completó el motor mecánico, no intervino)" if p.get("referencia") else "") + (f". Falta: {p['falta']}" if p.get("falta") else "")]
+    if p.get("rango"):  # decisión 183: el cálculo anterior viaja al lado para compararlos
+        lineas[0] += " (hasta el cierre, sin decir cuál llega primero)"
+        lineas.append("  Con el cálculo anterior: " + ", ".join(f"{nombre} {_precio(p['anterior'][k]['precio']) if p['anterior'].get(k) else 'sin dato'}"
+                                                                for k, nombre in (("minimo", "mínimo"), ("maximo", "máximo"))))
+    if x := p.get("extremos"):
+        def error(q):
+            return " y ".join(f"{_numero(q[k])} % en el {nombre}" for k, nombre in (("minimo_pct", "mínimo"), ("maximo_pct", "máximo")) if q.get(k) is not None)
+        lineas.append(f"  Desde el corte {'hasta el cierre' if x['completa'] else 'hasta ahora'}: mínimo real {_precio(x['real_minimo'])}, máximo real "
+                      f"{_precio(x['real_maximo'])}; error {error(x)}" + (f" (cálculo anterior: {error(x['anterior'])})" if x.get("anterior") else ""))
     e = p.get("evaluacion") or {}
     if e.get("completa"):
         lineas.append(f"  Pasó: error medio {_numero(e['error_medio_pct'])} %, dirección {'acertada' if e['direccion_acertada'] else 'errada'}")
@@ -227,7 +236,9 @@ def texto(c, account, run, dia, simbolo, estrategia, real):
     lineas += _periodo("CIERRES POR SEMANA", vista.get("weekly")) + _periodo("CIERRES POR MES", vista.get("monthly"))
     lineas += ["", "PRECIOS DE HOY (hora | precio | mínimo | máximo | acciones operadas; barras de 5 minutos)", *_barras(a),
                "", f"LO QUE DIO CADA TÉCNICA A LAS {cortes[-1][11:]} (lo de 1D usa días cerrados y no cambia durante el día)", *_todas(_tecnicas(ficha, a, cortes[-1], config)),
-               "", "DECISIONES POR CORTE (las técnicas se recalculan con los parámetros de ahora; si no coinciden con el motivo, vale el motivo)"]
+               "", "DECISIONES POR CORTE (las técnicas se recalculan con los parámetros de ahora; si no coinciden con el motivo, vale el motivo)",
+               *([("En los motivos de una decisión, «mínimo previsto» es el soporte donde compraría y «máximo previsto», la resistencia donde vendería: "
+                  "no son lo que se estima para el día.")] if any(p.get("rango") for p in previstas.values()) else [])]
     previos = {}
     for hora in sorted({d["stamp"] for d in propias} | set(previstas)):
         otra = (previstas.get(hora) or {}).get("autor")

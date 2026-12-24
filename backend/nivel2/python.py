@@ -176,6 +176,21 @@ def _barras_para(distancia_log, sigma, disponibles):
     return max(1, min(disponibles, ceil((abs(distancia_log) / sigma) ** 2)))
 
 
+def al_alcance(estrategia, datos, corte, ultimo):
+    """(piso, techo) de lo que el precio suele recorrer desde el corte hasta el cierre, para limitar el mínimo y el máximo que se
+    muestran (decisión 183). None si no corresponde: solo rige con las reglas de este módulo; un autor con módulo propio trae las
+    suyas, y con `objetivo_por_volatilidad` los niveles ya vienen limitados. No interviene en ninguna decisión."""
+    parametros = (estrategia.get("configuracion") or {}).get("parametros") or {}
+    if (estrategia.get("nivel_2") or {}).get("modulo_mecanico") or parametros.get("objetivo_por_volatilidad"):
+        return None
+    n, _ = barras_restantes(corte)
+    sigma, _ = volatilidad(datos, corte)
+    if n < 1 or sigma is None:
+        return None
+    alcance = sigma * sqrt(n) * FACTOR
+    return round(ultimo * exp(-alcance)), round(ultimo * exp(alcance))
+
+
 # ---------------------------------------------------------------------------------------------------------
 # 3. Niveles
 

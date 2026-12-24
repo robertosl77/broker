@@ -69,13 +69,20 @@ type CutSummary = { resultado: string; evaluadas: number; por_tipo: Record<strin
 // Decisión 121: recorrido que previó el nivel 2 para la hora siguiente, y cómo le fue contra la realidad
 // Decisión 153: la calcula el nivel 2 con las reglas de cada autor; «linea» es el recorrido entero, con su mínimo y su máximo
 type ProjectionPoint = {hora: string; precio: number};
+type ExtremeError = {minimo_pct: number | null; maximo_pct: number | null};
 type Projection = {autor?: string; linea?: ProjectionPoint[]; minimo?: ProjectionPoint | null; maximo?: ProjectionPoint | null; falta?: string | null; referencia?: boolean;
   stamp: string; symbol: string; intencion: string; interprete?: string | null; direccion?: string | null;
   puntos: ProjectionPoint[]; motivos: string[];
+  // decisión 183: «rango» es un mínimo y un máximo hasta el cierre, sin decir cuál llega primero; «anterior», lo que daba el cálculo de antes
+  rango?: boolean; anterior?: {minimo: ProjectionPoint | null; maximo: ProjectionPoint | null};
+  extremos?: (ExtremeError & {real_minimo: number; real_maximo: number; barras: number; completa: boolean; anterior?: ExtremeError}) | null;
   evaluacion: {evaluados: number; total: number; hasta: string; completa: boolean; error_medio_pct: number; direccion_acertada: boolean | null} | null;
 };
 const pct = (n: number) => n.toLocaleString("es-AR", {maximumFractionDigits: 2}) + " %";
-const projectionText = (p?: Projection) => !p ? "" : !p.evaluacion ? "Se compara con la realidad a medida que pase la hora."
+const bothErrors = (e: ExtremeError) => (e.minimo_pct == null ? "sin dato" : pct(e.minimo_pct)) + " en el mínimo y " + (e.maximo_pct == null ? "sin dato" : pct(e.maximo_pct)) + " en el máximo";
+const projectionText = (p?: Projection) => !p ? "" : p.rango ? (!p.extremos ? "Se compara con la realidad a medida que pase el día."
+    : (p.extremos.completa ? "Hasta el cierre" : "Hasta ahora") + " se alejó " + bothErrors(p.extremos) + "."
+      + (p.extremos.anterior ? " Con el cálculo anterior: " + bothErrors(p.extremos.anterior) + "." : "")) : !p.evaluacion ? "Se compara con la realidad a medida que pase la hora."
   : (p.evaluacion.completa ? "Error medio " : "Hasta las " + p.evaluacion.hasta + ", error medio ") + pct(p.evaluacion.error_medio_pct)
     + (p.evaluacion.direccion_acertada == null ? "" : p.evaluacion.direccion_acertada ? " · acertó la dirección" : " · no acertó la dirección");
 // el acierto de cada autor, con sus proyecciones ya cumplidas
@@ -83,6 +90,16 @@ const projectionScore = (ps: Projection[]) => {
   const done = ps.filter((p) => !p.referencia && p.evaluacion?.completa).map((p) => p.evaluacion!);
   return done.length ? {evaluadas: done.length, error_medio_pct: done.reduce((n, e) => n + e.error_medio_pct, 0) / done.length,
     direccion_pct: Math.round(100 * done.filter((e) => e.direccion_acertada).length / done.length)} : undefined;
+};
+// decisión 183: lo mismo para un mínimo y un máximo hasta el cierre. Cuentan los cortes con una hora cumplida, o todos al cerrar
+const rangeScore = (ps: Projection[]) => {
+  const done = ps.filter((p) => !p.referencia && p.rango && p.extremos && (p.extremos.completa || p.extremos.barras >= 12)).map((p) => p.extremos!);
+  const mean = (es: (ExtremeError | undefined)[], k: keyof ExtremeError) => {
+    const xs = es.map((e) => e?.[k]).filter((x): x is number => x != null);
+    return xs.length ? xs.reduce((n, x) => n + x, 0) / xs.length : null;
+  };
+  const both = (es: (ExtremeError | undefined)[]): ExtremeError => ({minimo_pct: mean(es, "minimo_pct"), maximo_pct: mean(es, "maximo_pct")});
+  return done.length ? {evaluadas: done.length, cerrada: done.every((e) => e.completa), ahora: both(done), antes: both(done.map((e) => e.anterior))} : undefined;
 };
 type Cut = {
   assets: Asset[];
@@ -110,7 +127,8 @@ type IolPosition = {symbol: string; name: string; kind: string; qty: number; pri
 type IolState = {connected: boolean; user: string; paused: boolean; status: string; detail: string; syncedAt: number | null; positions: IolPosition[]; cash: number | null; cash_t1: number | null; cash_at?: number | null; value: number | null; operations: IolOperation[] | null; aside: Record<string, number> | null; notice: string | null};
 type IolOperation = {id: string; stamp: string; symbol: string; side: "Compra" | "Venta"; qty: number | null; done: boolean; price: number | null; state: string; currency: string};
 type RealState = {connected: boolean; paused: boolean; runId: string | null; stamps: string[]; strategy: string; phase: "idle" | "running" | "ok" | "warning" | "error"; text: string};
-type Medida = {estrategia: string; cortes?: number; compras: number; ventas: number; realizado: number; abierto: number; total: number; del_dia: number; comisiones: number; proyecciones: number; error_pct: number | null; error_sin_cambio_pct: number | null; direccion_pct: number | null; calidad_compra: number | null; calidad_venta: number | null};
+type Medida = {estrategia: string; cortes?: number; compras: number; ventas: number; realizado: number; abierto: number; total: number; del_dia: number; comisiones: number; proyecciones: number; error_pct: number | null; error_sin_cambio_pct: number | null; direccion_pct: number | null; calidad_compra: number | null; calidad_venta: number | null;
+  error_minimo_pct?: number | null; error_maximo_pct?: number | null; anterior_minimo_pct?: number | null; anterior_maximo_pct?: number | null};
 type Review = {day: string | null; live: Medida | null; comparison: {dia: string; ruedas: string[]; estrategias: Medida[]; faltantes: Record<string, number>} | null};
 // Estado de una orden: el simulador informa el estado exacto; el escenario escrito a mano solo la hora de ejecución.
 const hasTarget = (o: Order): o is Order & {target:number} => o.target !== null && o.target !== undefined;
@@ -423,6 +441,7 @@ function Chart({
   author,
   priceAt,
   isReal,
+  range,
 }: {
   a: Asset;
   orders: Order[];
@@ -437,6 +456,7 @@ function Chart({
   priceAt: string;  // hora del último corte, la del precio que se muestra
   isReal: boolean;
   summary?: {evaluadas: number; error_medio_pct: number; direccion_pct: number};
+  range?: ReturnType<typeof rangeScore>;
   highlight?: (o: Order) => boolean;
   maPeriods?: number[];
   trendCfg?: {ventana: number; cantidad: number};
@@ -494,6 +514,8 @@ function Chart({
     .filter((p) => p.i >= 0 && p.i <= last)
     // el corte puede caer fuera de la grilla (10:59 al iniciar): la línea arranca donde se dibuja el corte
     .map((p, k) => (k === 0 ? {...p, i: Math.min(p.i, v.length - 1)} : p));
+  // decisión 183: sin orden entre el mínimo y el máximo, sale una línea hacia cada uno
+  const projPaths = proj?.rango ? (projPts.length ? projEnds.map((p) => [projPts[0], p]) : []) : projPts.length > 1 ? [projPts] : [];
   const targets: number[] = [...projPts, ...projEnds].map((p) => p.precio);
   const showVolume = !wide && volume;
   // decisión 128: cada cosa en su franja, para que nada se tape: hora del corte, decisiones, precio, volumen y horas;
@@ -606,7 +628,13 @@ function Chart({
           <div className="tabs" role="group" aria-label="Ver la jornada según cada estrategia">{experts}</div>
         </div>}
         <div className="asset-line facts">
-          {summary ? <span className="fact">Proyecciones de {author} <b>{summary.evaluadas}</b> <i/> Error medio <b>{pct(summary.error_medio_pct)}</b> <i/> Dirección <b>{summary.direccion_pct} %</b>
+          {range ? <span className="fact">Proyecciones de {author} <b>{range.evaluadas}</b> <i/> Error del mínimo <b>{range.ahora.minimo_pct == null ? "—" : pct(range.ahora.minimo_pct)}</b> <i/> Error del máximo <b>{range.ahora.maximo_pct == null ? "—" : pct(range.ahora.maximo_pct)}</b>
+            <Help about="las proyecciones y el error del mínimo y del máximo">
+              En cada corte, {author} estima el precio más bajo y el más alto de {a.name} desde ahí hasta el cierre. No dice cuál llega primero.
+              <span><b>Proyecciones {range.evaluadas}:</b> las que ya se pudieron comparar hoy.</span>
+              <span><b>Error:</b> en promedio, lo que se alejó del mínimo y del máximo reales. Cuanto más bajo, mejor.{range.cerrada ? "" : " Cambia hasta que cierre la rueda."}</span>
+              {(range.antes.minimo_pct != null || range.antes.maximo_pct != null) && <span><b>Con el cálculo anterior:</b> {bothErrors(range.antes)}.</span>}</Help></span>
+          : summary ? <span className="fact">Proyecciones de {author} <b>{summary.evaluadas}</b> <i/> Error medio <b>{pct(summary.error_medio_pct)}</b> <i/> Dirección <b>{summary.direccion_pct} %</b>
             <Help about="las proyecciones, el error medio y la dirección">
               En cada corte, {author} estima a qué precio va a estar {a.name} durante la hora siguiente. Cuando pasa esa hora, Broker lo compara con lo que ocurrió.
               <span><b>Proyecciones {summary.evaluadas}:</b> las que ya se pudieron comparar hoy.</span>
@@ -681,11 +709,11 @@ function Chart({
               <title>{"Corte " + c.stamp.slice(11) + decisions.filter((d) => d.stamp === c.stamp.slice(11)).map((d) => "\n" + d.intencion.toLowerCase() + ": " + decisionLabel(d).text).join("")}</title>
             </g>
           ))}
-          {projPts.length > 1 && (
+          {projPaths.length > 0 && (
             <g className="projection">
-              <polyline points={projPts.map((p) => x(p.i) + "," + y(p.precio)).join(" ")} />
+              {projPaths.map((path, k) => <polyline key={k} points={path.map((p) => x(p.i) + "," + y(p.precio)).join(" ")} />)}
               <circle cx={x(projPts[0].i)} cy={y(projPts[0].precio)} r={2.5} />
-              <title>{"Nivel 2 (" + (ETIQUETA_OPCION[proj!.interprete || ""] ?? (proj!.interprete || "s/d")) + ")" + (proj!.autor ? " según " + quien(proj!.autor) : "") + ", corte " + proj!.stamp + ": recorrido previsto.\n" + projectionText(proj) + (proj!.motivos.length ? "\n· " + proj!.motivos.join("\n· ") : "")}</title>
+              <title>{"Nivel 2 (" + (ETIQUETA_OPCION[proj!.interprete || ""] ?? (proj!.interprete || "s/d")) + ")" + (proj!.autor ? " según " + quien(proj!.autor) : "") + ", corte " + proj!.stamp + (proj!.rango ? ": mínimo y máximo previstos hasta el cierre, sin decir cuál llega primero.\n" : ": recorrido previsto.\n") + projectionText(proj) + (proj!.motivos.length ? "\n· " + proj!.motivos.join("\n· ") : "")}</title>
             </g>
           )}
           {levelsOn && ([["soporte", sr.support], ["resistencia", sr.resistance]] as const).map(([name, l]) => l && (
@@ -771,7 +799,7 @@ function Chart({
             return <g key={p.name} className="projection">
               <circle cx={x(p.i)} cy={py} r={3.5} />
               <text x={Math.min(Math.max(x(p.i), half), tagX - 12 - half)} y={up ? (py - 9 < 48 && !wide ? py + 17 : py - 9) : (py + 17 > floor - 2 ? py - 9 : py + 17)} textAnchor="middle">{p.name + " " + money(p.precio)}</text>
-              <title>{(up ? "Máximo" : "Mínimo") + " previsto: " + money(p.precio) + ". La hora (" + p.hora + ") es estimada, solo para dibujar"}</title>
+              <title>{(up ? "Máximo" : "Mínimo") + " previsto: " + money(p.precio) + (proj?.rango ? " hasta el cierre. No se sabe a qué hora ni cuál llega primero" : ". La hora (" + p.hora + ") es estimada, solo para dibujar")}</title>
             </g>;
           })}
           {ticks.map((i, j) => (
@@ -826,6 +854,8 @@ function Chart({
     </>
   );
 }
+// decisión 183: esos dos motivos hablan de dónde compraría y vendería, no de lo que se estima para el día
+const levelText = (f: string) => f.replace(/^Mínimo previsto/, "Soporte para comprar").replace(/^Máximo previsto/, "Resistencia para vender").replace(/^Después del mínimo, suba prevista hasta/, "Resistencia para vender");
 function CutEvidence({ stamp, symbol, cut, close, projection, who }: { stamp: string; symbol: string; cut?: Cut; close: () => void; projection?: Projection; who: string }) {
   // Solo lo que decidió el nivel 3 en ese corte; las órdenes ya están en la lista de abajo.
   // Mientras carga otro corte se deja visible el anterior (atenuado) para que la caja no se achique y crezca.
@@ -845,7 +875,9 @@ function CutEvidence({ stamp, symbol, cut, close, projection, who }: { stamp: st
         const frenada = d.veto && d.propuesta;
         return <li key={d.intencion + i}>
           <div className="cut-line-head"><b className={"decision-text " + l.tone}>{d.intencion === "VENTA" ? "Venta" : "Compra"} · {l.text}</b>
-            {d.estimado != null ? <span className="chip" title={d.intencion === "VENTA" ? "Máximo que el nivel 2 considera defendible para vender" : "Mínimo que el nivel 2 considera defendible para comprar"}>
+            {d.estimado != null && projection?.rango ? <span className="chip" title="Con Murphy, Broker compra en el soporte y vende en la resistencia. No es lo que se estima para el día: eso está en «Proyección»">
+              {d.intencion === "VENTA" ? "Vendería en la resistencia " : "Compraría en el soporte "}<b>{money(d.estimado)}</b>{d.direccion ? " · " + d.direccion.toLowerCase() : ""}</span>
+              : d.estimado != null ? <span className="chip" title={d.intencion === "VENTA" ? "Máximo que el nivel 2 considera defendible para vender" : "Mínimo que el nivel 2 considera defendible para comprar"}>
               Nivel 2 estima <b>{money(d.estimado)}</b>{when ? " hacia las " + when : ""}{d.direccion ? " · " + d.direccion.toLowerCase() : ""}{d.incertidumbre ? " · incertidumbre " + d.incertidumbre.toLowerCase().split(/[,;(]/)[0].trim() : ""}</span>
               : <span className="chip">Nivel 2 sin valor estimado</span>}</div>
           {frenada && <div className="veto-box">
@@ -856,7 +888,7 @@ function CutEvidence({ stamp, symbol, cut, close, projection, who }: { stamp: st
           </div>}
           {!frenada && <div className="sub">{d.motivo || "Sin motivo registrado."}</div>}
           {d.noticias && <div className="sub news-used">{d.noticias.version == null ? "Sin grafo de noticias al corte" : d.noticias.hechos ? "Noticias consideradas: " + d.noticias.hechos + (d.noticias.hechos === 1 ? " hecho" : " hechos") + (d.noticias.cobertura === "parcial" ? " · cobertura parcial" : "") : "Sin noticias de la empresa en el grafo"}</div>}
-          {d.fundamentos?.length ? <ul className="sub fundamentos">{d.fundamentos.map((f, i) => <li key={i}>{f}</li>)}</ul> : null}
+          {d.fundamentos?.length ? <ul className="sub fundamentos">{d.fundamentos.map((f, i) => <li key={i}>{projection?.rango ? levelText(f) : f}</li>)}</ul> : null}
         </li>;
       })}</ul> : <p className="sub">En este corte no se evaluó esta empresa.</p>}
       {projection && (projection.minimo || projection.maximo ? <details className="sub projection-note">
@@ -1212,7 +1244,8 @@ function Panel({ data, status, loaded, iol, page, go, onView }: { data: Cut; sta
                 onCut={(t) => { pick(undefined); chooseCut((c) => (c === t ? undefined : t)); }}
                 decisions={((expert ? seen?.decisions : data.dayDecisions) || []).filter((d) => d.symbol === symbol)}
                 projections={projected}
-                summary={projectionScore(projected)}
+                summary={projected.some((p) => p.rango) ? undefined : projectionScore(projected)}
+                range={rangeScore(projected)}
                 maPeriods={status.maPeriods}
                 trendCfg={status.trend}
                 levelCfg={status.levels}
@@ -2238,8 +2271,8 @@ function Closing({context, stamp, done, run, view}: {context:string; stamp:strin
   return <section className="panel pad">
     <div className="row"><h3>Calibración{data?.day ? " del "+weekDay(data.day) : ""}</h3>{data?.live && <div className="end closing-actions">{view && <button type="button" className="copy" aria-live="polite" disabled={copied==="Copiando…"} title={"Copia la jornada de "+view.symbol+" según "+quien(view.strategy)+", la que estás viendo, para pegarla en el chat con Claude. No lleva tu saldo, tus acciones ni tus datos"} onClick={()=>void copy(view)}>{copied||"Copiar "+view.symbol}</button>}<button type="button" title="Todas las empresas: precios del día y decisiones de Broker, para revisarlos con Claude. No lleva tu saldo, tus acciones ni tus datos" onClick={()=>void download()}>Descargar jornada</button></div>}</div>
     {!rows.length ? <p className="sub">Aparece con el primer corte del día.</p> :
-    <div className="table-scroll"><table className="mini-table"><thead><tr><th>Estrategia</th><th>Habría comprado / vendido</th><th title="Ganado o perdido en el día si se hubieran hecho las propuestas, ya con comisiones; lo no vendido, al último precio">Habría ganado</th>{c && <th title={"Sumando las últimas ruedas guardadas ("+c.ruedas.length+"), con las acciones pasando de un día al otro"}>Acumulado</th>}<th title="Cuánto se equivocó en el precio de la hora siguiente. Entre paréntesis, lo que se habría equivocado quien dijera «no cambia»: Broker tiene que ser menor">Error de precio</th><th title="De cada 100 veces, cuántas acertó si subía o bajaba">Dirección</th><th title="100 es comprar en el mínimo del día o vender en el máximo; 0, lo contrario">Momento compra / venta</th></tr></thead>
-      <tbody>{rows.map(([name,m])=><tr key={name}><td>{name}</td><td>{m.compras} / {m.ventas}</td><td className={m.del_dia<0?"neg":m.del_dia>0?"pos":""}>{money(m.del_dia)}</td>{c && <td>{money(m.total)}</td>}<td>{num(m.error_pct," %")}{m.error_sin_cambio_pct!==null&&<small className="sub"> ({num(m.error_sin_cambio_pct," %")})</small>}</td><td>{num(m.direccion_pct," %")}</td><td>{num(m.calidad_compra===null?null:Math.round(m.calidad_compra))} / {num(m.calidad_venta===null?null:Math.round(m.calidad_venta))}</td></tr>)}</tbody></table></div>}
+    <div className="table-scroll"><table className="mini-table"><thead><tr><th>Estrategia</th><th>Habría comprado / vendido</th><th title="Ganado o perdido en el día si se hubieran hecho las propuestas, ya con comisiones; lo no vendido, al último precio">Habría ganado</th>{c && <th title={"Sumando las últimas ruedas guardadas ("+c.ruedas.length+"), con las acciones pasando de un día al otro"}>Acumulado</th>}<th title="Cuánto se equivocó en el precio de la hora siguiente. Entre paréntesis, lo que se habría equivocado quien dijera «no cambia»: Broker tiene que ser menor">Error de precio</th><th title="De cada 100 veces, cuántas acertó si subía o bajaba">Dirección</th><th title="Cuánto se alejaron el mínimo y el máximo previstos de los que hubo desde cada corte hasta el cierre. Entre paréntesis, con el cálculo anterior de Murphy">Error del mínimo / máximo</th><th title="100 es comprar en el mínimo del día o vender en el máximo; 0, lo contrario">Momento compra / venta</th></tr></thead>
+      <tbody>{rows.map(([name,m])=><tr key={name}><td>{name}</td><td>{m.compras} / {m.ventas}</td><td className={m.del_dia<0?"neg":m.del_dia>0?"pos":""}>{money(m.del_dia)}</td>{c && <td>{money(m.total)}</td>}<td>{num(m.error_pct," %")}{m.error_sin_cambio_pct!==null&&<small className="sub"> ({num(m.error_sin_cambio_pct," %")})</small>}</td><td>{num(m.direccion_pct," %")}</td><td>{num(m.error_minimo_pct??null)} / {num(m.error_maximo_pct??null)}{m.error_minimo_pct!=null||m.error_maximo_pct!=null?" %":""}{(m.anterior_minimo_pct!=null||m.anterior_maximo_pct!=null)&&<small className="sub"> (antes {num(m.anterior_minimo_pct??null)} / {num(m.anterior_maximo_pct??null)} %)</small>}</td><td>{num(m.calidad_compra===null?null:Math.round(m.calidad_compra))} / {num(m.calidad_venta===null?null:Math.round(m.calidad_venta))}</td></tr>)}</tbody></table></div>}
     <small className="sub">{c ? "Todas las estrategias se recorrieron con los mismos precios, cada una con su proyección, con el motor mecánico."+(Object.keys(c.faltantes).length?" Faltaron precios en algunos momentos del día.":"") : run ? "La comparación aparece sola cuando cada estrategia tiene su primer corte del día." : "La comparación entre estrategias se hace sola después de las 18:05."}</small>
   </section>;
 }

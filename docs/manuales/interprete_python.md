@@ -23,7 +23,7 @@ Con la estrategia Murphy el motor aplica **solo reglas de Murphy** (decisión 12
 | Sin nivel | INDETERMINADO: no se inventa un precio. | PR3 |
 | Stop | 1 % (la tolerancia de soportes y resistencias) del otro lado del nivel. Va en `precio_invalidacion`. | R2, I1; caps. 4 y 16 |
 
-El **horario** no sale de Murphy: es una estimación de Broker para poder dibujar la proyección. No interviene en la decisión y se aclara en cada proyección.
+El **horario** no sale de Murphy: es una estimación de Broker para poder dibujar la proyección. No interviene en la decisión y se aclara en cada proyección. Lo que se muestra como mínimo y máximo del día se limita aparte a lo alcanzable, sin hora ni orden (decisión 183); la compra sigue en el soporte.
 
 Sin precio, sin barras para medir la volatilidad o con la rueda cerrada: INDETERMINADO.
 

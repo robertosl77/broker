@@ -81,4 +81,14 @@ En cada corte Broker guarda lo que el nivel 2 previó para la hora siguiente de 
 3. Tocar un corte anterior: la línea pasa a ser la de ese corte, encima de lo que pasó de verdad. Al pie del recuadro del corte, «Proyección de la hora siguiente» muestra el error medio y si acertó la dirección; al desplegarlo, los motivos.
 4. En la cabecera del gráfico, «Proyecciones de (autor) N · Error medio · Dirección» resume las horas ya cumplidas de la empresa. El signo «?» explica cada número (decisión 158).
 5. El botón «Proyección», debajo del gráfico, la oculta o la muestra (se recuerda por usuario).
+
+### Con Murphy: mínimo y máximo hasta el cierre (decisión 183)
+Murphy no muestra un recorrido. Da el precio más bajo y el más alto que espera hasta el cierre, limitados a lo que la acción suele moverse en el tiempo que falta, sin decir cuál llega primero.
+1. Elegir Murphy arriba del gráfico: del último precio salen dos líneas, una hacia «Mín.» y otra hacia «Máx.».
+2. Mirar varios cortes seguidos: si el soporte está lejos, el mínimo acompaña al precio en lugar de quedar fijo. Si está al alcance, puede repetirse.
+3. En la cabecera, «Error del mínimo» y «Error del máximo» dicen cuánto se alejó. El «?» muestra lo mismo **con el cálculo anterior**. Cambian hasta que cierra la rueda.
+4. En «Calibración», la columna «Error del mínimo / máximo» lo resume para todas las empresas; entre paréntesis, el cálculo anterior. Cuanto más bajo, mejor.
+5. El detalle del corte separa las dos cosas: «Compraría en el soporte» es dónde operaría y «Proyección», lo que estima para el día.
+Si la rueda termina antes de las 18:00, el rango sale más ancho de lo debido.
+
 Pruebas: `python -m pytest -q tests/test_seguimiento.py`.

@@ -105,8 +105,63 @@ def test_la_rueda_guarda_y_evalua_las_proyecciones(db, monkeypatch):
     proyecciones = ultimo["dayProjections"]
     assert proyecciones and {p["stamp"] for p in proyecciones} >= {"13:00"}
     primera = next(p for p in proyecciones if p["stamp"] == "13:00")
-    assert primera["interprete"] == "mecanico" and primera["motivos"] and primera["evaluacion"]["completa"]
-    assert ultimo["projectionSummary"]
+    # decisión 183: con Murphy hay mínimo y máximo hasta el cierre, sin recorrido ni hora siguiente
+    assert primera["interprete"] == "mecanico" and primera["motivos"] and primera["rango"] and primera["evaluacion"] is None
+    assert primera["puntos"] == [] and primera["minimo"]["hora"] == primera["maximo"]["hora"] == "18:00"
+    assert primera["extremos"]["barras"] == 14 and not primera["extremos"]["completa"] and primera["extremos"]["anterior"]
+
+
+def previa(minimo, maximo):
+    punto = lambda p, hora: {"hora": hora, "precio": p} if p else None
+    return {"symbol": "X", "stamp": "13:00", "puntos": [{"hora": "13:00", "precio": 1000}], "linea": [], "falta": "algo",
+            "motivos": ["Mínimo previsto $ 9,00: nivel.", "Después del mínimo, suba prevista hasta $ 11,00: nivel.", "Tendencia 1W."],
+            "minimo": punto(minimo, "17:55"), "maximo": punto(maximo, "18:00")}
+
+
+def test_el_minimo_y_el_maximo_se_limitan_a_lo_alcanzable():
+    """Decisión 183: un nivel que el precio puede alcanzar queda; uno más lejos se cambia por el borde; sin nivel no se inventa."""
+    q = seguimiento.limitar(previa(985, 1200), (980, 1020), h("13:00"), 1000)
+    assert (q["minimo"]["precio"], q["maximo"]["precio"]) == (985, 1020) and q["falta"] == "algo"
+    assert q["anterior"] == {"minimo": {"hora": "17:55", "precio": 985}, "maximo": {"hora": "18:00", "precio": 1200}}
+    assert q["linea"] == [{"hora": "13:00", "precio": 1000}] and q["puntos"] == []
+    assert "el soporte más cercano, al alcance" in q["motivos"][0] and "La resistencia más cercana, $ 12,00, queda más lejos" in q["motivos"][1] and q["motivos"][2:] == ["Tendencia 1W."]
+    sin = seguimiento.limitar(previa(985, None), (980, 1020), h("13:00"), 1000)
+    assert sin["minimo"]["precio"] == 985 and sin["maximo"] is None and sin["falta"] == "algo"
+    igual = previa(985, 1200)
+    assert seguimiento.limitar(igual, None, h("13:00"), 1000) is igual  # los demás autores no cambian
+
+
+def test_se_miden_los_dos_calculos_sobre_la_misma_rueda():
+    q = seguimiento.limitar(previa(900, 1200), (980, 1020), h("13:00"), 1000)
+    precios = precios_hasta("13:00") + [1000, 1010]
+    n = len(precios)
+    a = {"symbol": "X", "prices": precios, "lows": [500] * (n - 2) + [990, None], "highs": [2000] * (n - 2) + [1000, 1010]}
+    e = seguimiento.medir_extremos(q, a)  # solo lo que pasó después del corte
+    assert (e["real_minimo"], e["real_maximo"], e["barras"], e["completa"]) == (990, 1010, 2, False)
+    assert (e["minimo_pct"], e["maximo_pct"]) == (1.01, 0.99) and e["anterior"] == {"minimo_pct": 9.09, "maximo_pct": 18.81}
+    seguimiento.actualizar([q], [a])
+    assert q["extremos"] == e and seguimiento.medidas([q]) == []  # todavía no pasó una hora
+    a["prices"] = precios + [1000] * (91 - n)
+    seguimiento.actualizar([q], [a])
+    assert q["extremos"]["completa"] and seguimiento.medidas([q]) == [q["extremos"]]
+
+
+def test_solo_murphy_se_limita_y_nada_de_esto_decide():
+    from backend import strategies
+    from backend.nivel2.python import al_alcance
+    datos = {"intradiaria": {"marco": "5min", "barras": [{"t": h(f"{10 + (30 + 5 * i) // 60}:{(30 + 5 * i) % 60:02d}"), "c": 1000 + 5 * (i % 2)} for i in range(31)]}}
+    piso, techo = al_alcance(strategies.load("murphy"), datos, h("13:00"), 1000)
+    assert 960 < piso < 1000 < techo < 1040
+    tarde = al_alcance(strategies.load("murphy"), datos, h("17:30"), 1000)
+    assert piso < tarde[0] and tarde[1] < techo  # cuanto menos falta, menos puede recorrer
+    assert al_alcance(strategies.load("murphy"), datos, h("18:00"), 1000) is None
+    for otra in set(strategies_ids()) - {"murphy"}:
+        assert al_alcance(strategies.load(otra), datos, h("13:00"), 1000) is None
+
+
+def strategies_ids():
+    from backend.iol.cuentas import elegibles
+    return elegibles()
 
 
 def test_corte_fuera_de_la_grilla_sigue_en_las_barras():

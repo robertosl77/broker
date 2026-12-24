@@ -8,7 +8,10 @@ en el recuadro del corte; el resumen por empresa sirve para calibrar.
 La proyección la calcula el nivel 2 con las reglas del autor (decisión 153): cada autor llega a sus propios valores. Se toma
 su recorrido de COMPRA (baja al mínimo y después sube) y, si no lo hay, el de VENTA (hasta el máximo). Lo que un autor no calcula
 queda vacío con el motivo: no se completa con otro. Entre dos puntos del recorrido el precio se interpola en línea recta; después
-del último, se mantiene."""
+del último, se mantiene.
+
+Con las reglas de Murphy el mínimo y el máximo se limitan a lo alcanzable y no hay recorrido (decisión 183): `limitar`. El mínimo y
+el máximo de todos los autores se comparan con los de lo que queda de la rueda: `medir_extremos`."""
 
 from datetime import datetime, timedelta
 
@@ -92,6 +95,55 @@ def proyeccion(simbolo, autor, corte, stamp, compra, venta, interprete="mecanico
             "motivos": usada.get("motivos") or [], "evaluacion": None}
 
 
+def limitar(p, alcance, corte, ultimo):
+    """La misma proyección con el mínimo y el máximo limitados a `alcance` (piso, techo), sin recorrido: no se sabe cuál llega primero
+    (decisión 183). En `anterior` queda lo que se mostraba antes, para comparar los dos cálculos sobre la misma rueda."""
+    if not alcance:
+        return p
+    from .nivel2.python import pesos
+    piso, techo = alcance
+    cierre = f"{CIERRE_MIN // 60:02d}:{CIERRE_MIN % 60:02d}"
+
+    def lado(nombre, nivel, llega, borde, cual):
+        """(punto, motivo). Sin un nivel de ese lado no se inventa un precio (PR3): sigue vacío."""
+        if not nivel:
+            return None, None
+        precio = nivel["precio"] if llega(nivel["precio"]) else borde
+        por = f"{cual}, al alcance antes del cierre" if precio == nivel["precio"] else (
+            f"lo que el precio suele recorrer hasta el cierre. {cual[0].upper() + cual[1:]}, {pesos(nivel['precio'])}, queda más lejos")
+        return {"hora": cierre, "precio": precio}, f"{nombre} previsto {pesos(precio)}: {por}."
+    minimo, de_minimo = lado("Mínimo", p["minimo"], lambda x: x >= piso, piso, "el soporte más cercano")
+    maximo, de_maximo = lado("Máximo", p["maximo"], lambda x: x <= techo, techo, "la resistencia más cercana")
+    # esos motivos del motor describen el soporte y la resistencia como si fueran el recorrido del día
+    resto = [m for m in p["motivos"] if not m.startswith(("Mínimo previsto", "Máximo previsto", "Después del mínimo"))]
+    return {**p, "rango": True, "puntos": [], "linea": [{"hora": corte[11:16], "precio": ultimo}] if minimo or maximo else [],
+            "minimo": minimo, "maximo": maximo, "motivos": [m for m in (de_minimo, de_maximo) if m] + resto,
+            "anterior": {"minimo": p["minimo"], "maximo": p["maximo"]}}
+
+
+def medir_extremos(p, a):
+    """Cuánto se alejaron el mínimo y el máximo previstos de los que hubo desde el corte hasta ahora (decisión 183). Es provisorio
+    hasta el cierre. Usa el mínimo y el máximo de cada barra; una barra sin dato no cuenta."""
+    k, precios = _indice(p["stamp"]), a.get("prices") or []
+    bajos, altos = a.get("lows") or [], a.get("highs") or []
+    barras = [i for i in range(k + 1, len(precios)) if precios[i]]
+    if not barras:
+        return None
+    real = {"minimo": min((bajos[i] if i < len(bajos) else None) or precios[i] for i in barras),
+            "maximo": max((altos[i] if i < len(altos) else None) or precios[i] for i in barras)}
+
+    def error(q):
+        return {f"{x}_pct": round(abs(q[x]["precio"] - real[x]) / real[x] * 100, 2) if q.get(x) else None for x in real}
+    return {**error(p), "real_minimo": real["minimo"], "real_maximo": real["maximo"], "barras": len(barras),
+            "completa": len(precios) > (CIERRE_MIN - APERTURA_MIN) // PASO_MIN,
+            **({"anterior": error(p["anterior"])} if p.get("anterior") else {})}
+
+
+def medidas(proyecciones):
+    """Las que ya se pueden medir: pasó al menos una hora desde el corte, o cerró la rueda."""
+    return [p["extremos"] for p in proyecciones if (e := p.get("extremos")) and (e["completa"] or e["barras"] >= HORIZONTE_MIN // PASO_MIN)]
+
+
 def del_corte(decisiones, stamp, autor=None):
     """La proyección de cada empresa a partir de lo que devolvió el motor para decidir (Ollama o Gemini)."""
     por_simbolo = {}
@@ -114,6 +166,8 @@ def _indice(hora):
 def evaluar(proyeccion, precios):
     """Compara la proyección con las barras reales que ya existen (`precios`: cierres de 5 min desde 10:30)."""
     puntos = proyeccion["puntos"]
+    if not puntos:  # decisión 183: sin recorrido no hay hora siguiente que comparar; se mide con `medir_extremos`
+        return None
     pares = [(p, precios[i]) for p in puntos[1:] if 0 <= (i := _indice(p["hora"])) < len(precios) and precios[i]]
     if not pares:
         return None
@@ -130,8 +184,11 @@ def evaluar(proyeccion, precios):
 def actualizar(proyecciones, assets, autor=None):
     """Vuelve a evaluar las proyecciones del día con las barras disponibles. Devuelve (proyecciones, resumen); el resumen
     cuenta solo las de `autor`: el acierto de cada uno se mide por separado."""
-    precios = {a["symbol"]: a.get("prices") or [] for a in assets}
+    activos = {a["symbol"]: a for a in assets}
+    precios = {s: a.get("prices") or [] for s, a in activos.items()}
     for p in proyecciones:
+        if p["symbol"] in activos and (p.get("minimo") or p.get("maximo")) and not (p.get("extremos") or {}).get("completa"):
+            p["extremos"] = medir_extremos(p, activos[p["symbol"]])
         if not (p.get("evaluacion") or {}).get("completa"):
             p["evaluacion"] = evaluar(p, precios.get(p["symbol"], []))
     resumen = {}

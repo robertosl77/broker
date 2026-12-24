@@ -379,7 +379,8 @@ def test_cada_autor_calcula_su_propia_proyeccion(iol, tmp_path, monkeypatch):
     precios = {i: [(p["minimo"], p["maximo"]) for p in ps] for i, ps in lineas.items()}
     assert precios["murphy"] != precios["aziz"]
     assert set(precios["connors"]) == {(None, None)} and all(not p["linea"] and "no calcula" in p["falta"] for p in lineas["connors"])
-    for p in lineas["murphy"] + lineas["aziz"]:  # los dos precios están en la línea; el que falta dice por qué
+    assert all(p["rango"] and not p["puntos"] and (p["minimo"] and p["maximo"] or p["falta"]) for p in lineas["murphy"])  # decisión 183
+    for p in lineas["aziz"]:  # los dos precios están en la línea; el que falta dice por qué
         assert all(x in p["linea"] for x in (p["minimo"], p["maximo"]) if x) and (p["minimo"] and p["maximo"] or p["falta"])
     assert decisiones["murphy"] != decisiones["aziz"] != decisiones["connors"]
 
