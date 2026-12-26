@@ -93,7 +93,15 @@ Prueba automática: `python -m pytest -q tests/test_elder.py tests/test_elder_n1
 - **No usa** stop, 3 a 1 ni tendencia. Si la acción no se recupera, el lote queda sin plazo y esa plata, trabada.
 - Se cambian en Parámetros › Roberto IA: «Caída para comprar» y «Suba que confirma el mínimo».
 
-La proyección del nivel 2 sigue con `objetivo_por_volatilidad` (niveles alcanzables antes del cierre) y `senales_netas_minimas` (la dirección suma todas las técnicas).
+Desde 0.3.0, Roberto IA mantiene `objetivo_por_volatilidad` y `senales_netas_minimas` y habilita `proyeccion_direccional`:
+
+- N1 solicita tendencia de 5 min junto a 1M, 1W y 1D. Si faltan pivotes confirmados, informa cobertura insuficiente; no anticipa pivotes.
+- N2 mezcla las varianzas de los retornos diarios (hasta 60, divididos por las barras de una rueda) e intradiarios de 5 min; la participación intradiaria es `min(0.95, retornos/24)` cuando existe histórica. Antes de dos retornos usa la histórica; si no hay histórica válida, exige 12 retornos intradiarios con desvío positivo.
+- Sesgo direccional: hasta ±50% del alcance logarítmico base, escalado por consenso de señales netas, eficiencia de los últimos 12 retornos (desplazamiento neto dividido por recorrido absoluto) y cobertura de esa hora. Tendencia neutra o indeterminada implica sesgo cero. Si los precios contradicen la dirección, se atenúa el sesgo.
+- El alcance de baja es el alcance base por `(1 - sesgo)`, y el de suba por `(1 + sesgo)`. Se conservan los niveles técnicos alcanzables y se usa el extremo por volatilidad solo si faltan. La salida posterior a un mínimo se estima con el tiempo restante y el alcance de suba, sin superar el techo global. No es una predicción de que ocurrirán ambos extremos en ese orden.
+- El sesgo y la fuente de volatilidad se registran en los fundamentos. Los parámetros numéricos son hipótesis conservadoras de implementación, pendientes de calibración multirrueda y fuera del libro de Murphy. N3 no cambia sus condiciones de compra o venta; sí puede recibir objetivos de venta diferentes.
+
+Detalle y pruebas: [base de proyección Roberto IA](../estrategias/roberto_ia.md).
 
 Prueba automática: `python -m pytest -q tests/test_roberto_ia.py`. Para ver varias semanas con precios al azar: `python -m scripts.ver_semanas --estrategia roberto_ia --semanas 4`.
 

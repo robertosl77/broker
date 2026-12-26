@@ -19,6 +19,8 @@ Agregados que NO son de Murphy: solo se usan si la estrategia los declara en `co
 - `objetivo_por_volatilidad`: limita los niveles a lo que el precio suele recorrer de acá al cierre (volatilidad x
   raíz(barras que quedan) x raíz(2/pi)) y, si no hay ninguno al alcance, usa ese extremo como objetivo o salida.
 - `senales_netas_minimas`: la dirección sale de sumar las señales de todas las técnicas (+1 / -1).
+- `proyeccion_direccional`: Roberto IA combina las dos volatilidades gradualmente y sesga el alcance
+  según la fuerza de las señales y la trayectoria de las barras conocidas. No es una probabilidad calibrada.
 
 El horario tampoco es de Murphy: es una estimación de Broker (lo que tarda un camino al azar en recorrer esa
 distancia) para poder dibujar la proyección. No interviene en ninguna decisión y se aclara en la incertidumbre.
@@ -38,6 +40,10 @@ from ..simulation_inputs import BARRAS_POR_RUEDA, CIERRE_DEL_DIA
 NOMBRE, VERSION = "mecanico", "2"  # «mecánico» en Parámetros (titular, 21/12/2026)
 MIN_BARRAS_INTRADIA = 12  # con menos retornos de 5 minutos la volatilidad del día no es confiable
 MIN_DIAS = 20
+BARRAS_MEZCLA_ROBERTO = 24  # retornos para llevar el peso intradiario a su máximo
+PESO_INTRADIA_MAXIMO_ROBERTO = 0.95  # conserva un 5 % de varianza histórica si está disponible
+BARRAS_EFICIENCIA_ROBERTO = 12  # una hora de retornos de 5 minutos
+SESGO_MAXIMO_ROBERTO = 0.5  # máximo desplazamiento relativo de cada extremo; a calibrar
 MARCOS_MAYORES = ("1M", "1W", "1D")
 FACTOR = sqrt(2 / pi)  # recorrido esperado del extremo de un camino al azar, en desvíos
 
@@ -165,6 +171,54 @@ def volatilidad(datos, corte):
     return None, None
 
 
+def _retornos(datos, marco, corte):
+    """Retornos logarítmicos: utiliza el mismo contrato causal de N1."""
+    try:
+        cierres = [b["c"] for b in serie(datos, marco, corte)
+                   if isinstance(b.get("c"), (int, float)) and b["c"] > 0]
+    except Omitida:
+        return []
+    return [log(b / a) for a, b in pairwise(cierres)]
+
+
+def volatilidad_roberto(datos, corte):
+    """Mezcla las varianzas histórica e intradiaria; el peso de hoy crece con sus retornos."""
+    diarios = _retornos(datos, "1D", corte)[-60:]
+    intra = _retornos(datos, "5min", corte)
+    hist = pstdev(diarios) / sqrt(BARRAS_POR_RUEDA) if len(diarios) >= MIN_DIAS else 0
+    hoy = pstdev(intra) if len(intra) >= 2 else 0
+    if hist > 0:
+        # Dos retornos permiten estimar la varianza, pero al principio pesan muy poco.
+        if len(intra) < 2:
+            return hist, "volatilidad histórica diaria"
+        peso = min(PESO_INTRADIA_MAXIMO_ROBERTO, len(intra) / BARRAS_MEZCLA_ROBERTO)
+        sigma = sqrt((1 - peso) * hist ** 2 + peso * hoy ** 2)
+        return sigma, f"volatilidad combinada, {peso:.0%} intradiaria ({len(intra)} retornos)"
+    if len(intra) >= MIN_BARRAS_INTRADIA and hoy > 0:
+        return hoy, f"volatilidad intradiaria ({len(intra)} retornos; sin histórica válida)"
+    return None, None
+
+
+def sesgo_roberto(datos, corte, sentido, puntaje, senales):
+    """Sesgo acotado en [-0,5; 0,5], no una probabilidad.
+
+    La dirección debe superar RI2; la fuerza es el consenso de las señales disponibles.
+    La eficiencia (desplazamiento neto / camino absoluto) mide si los precios recientes
+    acompañan la dirección. Una trayectoria contraria atenúa el sesgo, no lo invierte.
+    """
+    signo = _signo(sentido, "ALCISTA", "BAJISTA")
+    if not signo or not senales:
+        return 0.0
+    fuerza = min(1.0, abs(puntaje) / len(senales))
+    retornos = _retornos(datos, "5min", corte)[-BARRAS_EFICIENCIA_ROBERTO:]
+    camino = sum(abs(r) for r in retornos)
+    eficiencia = max(-1.0, min(1.0, sum(retornos) / camino)) if camino else 0.0
+    confirmacion = (1 + signo * eficiencia) / 2
+    # No confundir una única barra con tendencia persistente.
+    cobertura = min(1.0, len(retornos) / BARRAS_EFICIENCIA_ROBERTO)
+    return signo * SESGO_MAXIMO_ROBERTO * fuerza * confirmacion * cobertura
+
+
 def barras_restantes(corte):
     t = datetime.fromisoformat(corte)
     cierre = CIERRE_DEL_DIA.get()
@@ -268,16 +322,20 @@ def interpretar(entrada):
     n, t0 = barras_restantes(corte)
     if n < 1:
         return _indeterminado(entrada, "La rueda ya terminó: no queda recorrido que proyectar.")
-    sigma, fuente_sigma = volatilidad(entrada.get("datos"), corte)
-    if sigma is None:
-        return _indeterminado(entrada, "No hay barras suficientes para medir cuánto se mueve la acción.")
     parametros = entrada.get("parametros") or {}
     por_volatilidad = bool(parametros.get("objetivo_por_volatilidad"))
+    direccional = por_volatilidad and bool(parametros.get("proyeccion_direccional"))
+    medir_volatilidad = volatilidad_roberto if direccional else volatilidad
+    sigma, fuente_sigma = medir_volatilidad(entrada.get("datos"), corte)
+    if sigma is None:
+        return _indeterminado(entrada, "No hay barras suficientes para medir cuánto se mueve la acción.")
     senales_netas = parametros.get("senales_netas_minimas")
     tolerancia = ((entrada.get("config") or {}).get("tecnica.soporte_resistencia.tolerancia_pct") or 0) / 100
     sentido, puntaje, senales = direccion(tecnicas, senales_netas)
     alcance = sigma * sqrt(n) * FACTOR
-    piso, techo = round(ultimo * exp(-alcance)), round(ultimo * exp(alcance))
+    sesgo = sesgo_roberto(entrada.get("datos"), corte, sentido, puntaje, senales) if direccional else 0.0
+    alcance_baja, alcance_suba = alcance * (1 - sesgo), alcance * (1 + sesgo)
+    piso, techo = round(ultimo * exp(-alcance_baja)), round(ultimo * exp(alcance_suba))
     candidatos = niveles(tecnicas)
     compra = entrada["intencion"] == "COMPRA"
     limite = (piso if compra else techo) if por_volatilidad else None
@@ -290,7 +348,7 @@ def interpretar(entrada):
         origen = ("sin soporte al alcance: mínimo probable por volatilidad" if compra
                   else "sin resistencia al alcance: máximo probable por volatilidad")
         # sin nivel que lo sostenga, el escenario se invalida si el precio recorre el doble de lo esperado
-        stop = round(ultimo * exp(-2 * alcance)) if compra else round(ultimo * exp(2 * alcance))
+        stop = round(ultimo * exp(-2 * alcance_baja)) if compra else round(ultimo * exp(2 * alcance_suba))
     else:
         return _indeterminado(entrada, f"No hay {'un soporte por debajo' if compra else 'una resistencia por encima'} "
                                        f"de {pesos(ultimo)}: sin objetivo defendible no se inventa un precio (PR3).")
@@ -303,7 +361,8 @@ def interpretar(entrada):
     sin_salida = None
     if compra:
         resto = n - b_obj
-        salida, de_donde = _salida(candidatos, ultimo, objetivo, sigma, resto, tolerancia, por_volatilidad)
+        salida, de_donde = _salida(candidatos, ultimo, objetivo, sigma, resto, tolerancia, por_volatilidad,
+                                   sesgo=sesgo, techo_global=techo if direccional else None)
         if salida is None:
             sin_salida = de_donde
             fundamentos.append(de_donde)
@@ -312,6 +371,9 @@ def interpretar(entrada):
             recorrido.append({"hora": _hora(t0, min(n, barras)), "precio": salida, "tipo": "SALIDA"})
             fundamentos.append(f"Después del mínimo, {'rebote probable' if por_volatilidad else 'suba prevista'} "
                                f"hasta {pesos(salida)}: {de_donde}.")
+    if direccional:
+        fundamentos.append(f"Alcance direccional: sesgo {sesgo:+.1%} (consenso y trayectoria de hasta una hora); "
+                           f"{fuente_sigma}.")
     fundamentos += [texto for _, texto in senales][:5]
     if senales_netas:
         fundamentos.append(f"Dirección {sentido.lower()}: {puntaje:+d} señales netas (hacen falta {senales_netas}).")
@@ -332,7 +394,7 @@ def interpretar(entrada):
             "intencion": entrada["intencion"], "horizonte": entrada["horizonte"], "escenarios": [escenario]}
 
 
-def _salida(candidatos, ultimo, objetivo, sigma, resto, tolerancia, por_volatilidad):
+def _salida(candidatos, ultimo, objetivo, sigma, resto, tolerancia, por_volatilidad, *, sesgo=0.0, techo_global=None):
     """(precio, de dónde sale) de la salida prevista de una compra, o (None, por qué no hay)."""
     if not por_volatilidad:
         sube = _mas_cercano(candidatos, ultimo, None, abajo=False)
@@ -340,6 +402,8 @@ def _salida(candidatos, ultimo, objetivo, sigma, resto, tolerancia, por_volatili
         return (sube[0], sube[1]) if sube else (None, falta)
     if resto < 1:
         return None, "No queda rueda después del mínimo para prever una salida."
-    techo = round(objetivo * exp(sigma * sqrt(resto) * FACTOR))
+    techo = round(objetivo * exp(sigma * sqrt(resto) * FACTOR * (1 + sesgo)))
+    if techo_global is not None:
+        techo = min(techo, techo_global)
     sube = _mas_cercano(candidatos, round(objetivo * (1 + tolerancia)), techo, abajo=False)
     return (sube[0], sube[1]) if sube else (techo, "sin resistencia al alcance, máximo probable por volatilidad")

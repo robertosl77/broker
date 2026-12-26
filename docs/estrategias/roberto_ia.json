@@ -4,7 +4,7 @@
     "id": "roberto_ia",
     "nombre": "Roberto IA",
     "autor": "Roberto, ChatGPT y Claude",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "estado": "BORRADOR",
     "habilitada": false
   },
@@ -63,6 +63,7 @@
       "rsi_sobreventa": 30,
       "rsi_sobrecompra": 70,
       "objetivo_por_volatilidad": true,
+      "proyeccion_direccional": true,
       "senales_netas_minimas": 2,
       "delta_minimo_neto_por_unidad": 5000,
       "acciones_por_compra": 1
@@ -107,7 +108,8 @@
         "marcos": [
           "1M",
           "1W",
-          "1D"
+          "1D",
+          "5min"
         ],
         "parametros": {},
         "referencia": "M:4",
@@ -217,7 +219,7 @@
       },
       {
         "id": "RI1",
-        "descripcion": "Usar solo niveles que el precio pueda alcanzar antes del cierre según su volatilidad; si no hay ninguno, usar el extremo probable de ese recorrido.",
+        "descripcion": "Usar solo niveles alcanzables antes del cierre; sin niveles, usar el extremo estimado mediante volatilidad combinada histórica/intradiaria y alcance ajustado por dirección, consenso y trayectoria reciente. No equivale a una probabilidad calibrada.",
         "origen": "ADAPTACION",
         "referencia": null
       },
