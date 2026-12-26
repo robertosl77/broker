@@ -1215,3 +1215,9 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
     (a) En «Días anteriores», el botón principal es **«Desde este día con…»**: simula el día elegido y pasa solo al siguiente día real, hasta el último. Ahí se detiene como «Día terminado». Los días sin rueda se saltean.
     (b) Criterio del asistente, a validar por el titular: es una sola simulación, así que el saldo y las acciones que quedan pasan de un día al otro, con su costo. «Solo este día» se conserva al lado. En el último día el botón principal se deshabilita.
     (c) **Comprobación con precios reales** de EDN, GGAL, YPFD, PAMP y AAPL, motor mecánico, capital $ 100.000: del 17/12 al 24/12 recorrió los seis días con Murphy y con Elder y se detuvo solo en el último. Comprueba que funciona; no mide las estrategias.
+
+206. **Los precios inventados ya no suben solos** (criterio del asistente, a validar por el titular; salió al analizar su simulación con Elder del 28/12/2026 al 25/05/2027). Issue #19. Corrige un error de la 137:
+    (a) **Qué pasaba.** La curva inventada llevaba una onda que casi se anulaba con la rueda vieja (+0,08 % por día). Al llevar la rueda hasta las 18:00 quedó cortada en la parte alta: +1,09 % por día. En esa simulación las 10 empresas se multiplicaron por 3,8 y cualquier estrategia parecía buena.
+    (b) **Ahora** se mueven solo al azar, sin tendencia de un día al otro ni la misma onda todos los días.
+    (c) **Solo en simulaciones nuevas.** Sus curvas llevan un número desde 10.000. Las empezadas antes tienen uno menor y conservan sus precios; «Repetir la misma curva» sobre una de ellas repite también la suba.
+    (d) **Efecto.** Elder, cuatro curvas, 28/12 al 15/01, 9 empresas, sin vender en pérdida: con la suba ganaba en las cuatro (+3,9 a +18,0 %); sin ella pierde en las cuatro (−0,4 a −26,5 %). Los días reales nunca tuvieron este error.

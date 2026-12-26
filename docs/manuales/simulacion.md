@@ -53,6 +53,8 @@ Pruebas: `python -m pytest -q tests/test_velocidad.py`.
 3. El número que aparece en «Curva actual» identifica la curva. Con él y la fecha se genera el reporte corte por corte: `scripts\ver_jornada.bat 2026-12-21 murphy 4821` ([manual](ver_jornada.md)).
 Entre dos barras de 5 minutos la curva tiene un precio por minuto, también inventado (decisión 174). Se ve en el gráfico y ejecuta las órdenes programadas; las técnicas miran solo los precios de cada 5 minutos.
 
+Los precios inventados se mueven al azar, sin tendencia (decisión 206). Las simulaciones empezadas antes, con un número de curva menor que 10.000, suben solas cerca de 1 % por día y conservan sus precios: no sirven para juzgar una estrategia. **Repetir la misma curva** sobre una de esas repite también esa suba.
+
 Pruebas: `python -m pytest -q tests/test_curva.py tests/test_vivo.py`.
 
 ## Los días anteriores de cada empresa (decisión 195)

@@ -20,7 +20,7 @@ from . import (
 )
 from .intermediario import simulado
 from .nivel3.proponente import MOTORES_IA
-from .scenario import dia_habil_siguiente, snapshot
+from .scenario import SIN_EMPUJE, dia_habil_siguiente, snapshot
 from .simulation_inputs import APERTURA, CIERRE, HORA_CIERRE
 from .store import (
     audit,
@@ -581,12 +581,12 @@ def cortes_omitidos(previo, stamp, frecuencia=10):
 VELOCIDADES = (1, 60, 300, 600, 900)  # tiempo real, 1 s = 1 min, 5 min, 10 min y 15 min (titular)
 
 
-CURVAS = 9999
+CURVAS = 10_000  # cuántas hay para elegir, desde `scenario.SIN_EMPUJE`
 
 
 def curva_nueva(anterior=0):
-    """Número de curva para una simulación nueva, distinto del de la anterior (decisión 126)."""
-    return choice([n for n in range(1, CURVAS + 1) if n != anterior])
+    """Número de curva para una simulación nueva, distinto del de la anterior (decisión 126) y de las que no suben solas (decisión 206)."""
+    return choice([n for n in range(SIN_EMPUJE, SIN_EMPUJE + CURVAS) if n != anterior])
 
 
 def start(c, account_id, hour, real_now, day: date | None = None, speed=1, curve=0, paused=False, one_day=False, replay=False):
