@@ -54,3 +54,7 @@ Ver [detalle de acuerdos](motor_decisiones_detalle.md). V1 prioriza proyección 
 ## I-037 · Minuta 02 — normalización de proyección temporal
 
 La definición funcional ya existente queda consolidada en [contrato vigente del nivel 2](contrato_nivel_2.md). Por intención y horizonte devolver escenario principal y alternativas sustentadas con recorrido cronológico, precios/rangos y tiempos estimados, objetivo destacado (mínimo COMPRA, máximo VENTA), incertidumbre, fundamentos, invalidación y estado. No reducir salida a un extremo aislado ni suprimir puntos relevantes del recorrido. No inventar alternativas ni tiempos; no confundir escenarios con estrategias ni combinar extremos incompatibles. Nivel 3 decide, nivel 1 aporta técnicas, nivel 4 coordina. V1 intradiaria; multihorizonte opcional condicionado. Persistir y calibrar por escenario y corte. Minuta 02 resuelta funcionalmente; contrato técnico definitivo y pruebas pendientes. Prevalece sobre formulaciones históricas incompatibles. No cambia operación actual ni minutas 03–05.
+
+## Experimento Elder 1.3 — dirección en el alcance
+
+[Base y calibración](../estrategias/elder_alcance_direccional.md), [#104](https://github.com/robertosl77/broker/issues/104). El ajuste experimental del rango mecánico se registra separado del canal y de la operación; conserva el comparador simétrico y las señales. Pendiente validación independiente de varias ruedas, en particular del mínimo. No supone una aprobación del pase ni modifica las pautas generales de los demás autores.

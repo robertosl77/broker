@@ -75,6 +75,7 @@ def medir(vista, dia, previa=None):
     # decisión 183: el mínimo y el máximo contra los de lo que quedaba de la rueda, y los del cálculo anterior si los hay
     extremos = seguimiento.medidas(proyecciones)
     antes = [e["anterior"] for e in extremos if e.get("anterior")]
+    pares_sim = [e for e in extremos if e.get("simetrico")]
 
     def error(xs, k):
         return _promedio([x[k] for x in xs if x.get(k) is not None])
@@ -84,6 +85,11 @@ def medir(vista, dia, previa=None):
             "proyecciones": len(hechas) or len(extremos),
             "error_minimo_pct": error(extremos, "minimo_pct"), "error_maximo_pct": error(extremos, "maximo_pct"),
             "anterior_minimo_pct": error(antes, "minimo_pct"), "anterior_maximo_pct": error(antes, "maximo_pct"), "error_pct": _promedio([e["error_medio_pct"] for e in hechas]),
+            **({"cortes_alcance_direccional": len(pares_sim),
+                "simetrico_minimo_pct": error([e["simetrico"] for e in pares_sim], "minimo_pct"),
+                "simetrico_maximo_pct": error([e["simetrico"] for e in pares_sim], "maximo_pct"),
+                "direccional_minimo_pct": error(pares_sim, "minimo_pct"),
+                "direccional_maximo_pct": error(pares_sim, "maximo_pct")} if pares_sim else {}),
             "error_sin_cambio_pct": sin_cambio(proyecciones, completos),
             "direccion_pct": round(100 * sum(bool(e["direccion_acertada"]) for e in hechas) / len(hechas)) if hechas else None,
             "calidad_compra": _promedio(entradas), "calidad_venta": _promedio(salidas)}

@@ -6,8 +6,8 @@ El Nivel 3 sigue recibiendo marea/gatillo/stop/activa/tomar_ganancia sin cambios
 """
 
 from copy import deepcopy
-from datetime import datetime
-from math import isfinite, log
+from datetime import datetime, timedelta
+from math import exp, isfinite, log, sqrt
 
 from . import python as base
 
@@ -120,6 +120,64 @@ def _estado(entrada, escenario, faltan, motivo_proyeccion):
             "intencion": entrada["intencion"], "horizonte": entrada["horizonte"], "escenarios": [escenario]}
 
 
+# Adaptación experimental de Broker: no cambia ninguna pantalla ni el canal.
+# Desplazamiento fijo, no estimación estadística de probabilidad ni fuerza.
+SESGO_ALCANCE = 0.20
+BARRAS_CONFIRMACION = 6  # media hora de cierres de cinco minutos consecutivos
+
+
+def sesgo_alcance(datos, corte, marea):
+    """Solo desplaza el rango si la dirección horaria y la reciente coinciden.
+    En desacuerdo, lateralidad o cobertura insuficiente, conserva la simetría.
+    No modifica marea ni señal de entrada y nunca consume barras futuras.
+    """
+    signo = {"SUBE": 1, "BAJA": -1}.get(marea, 0)
+    if not signo:
+        return 0.0, "marea lateral o no disponible"
+    try:
+        barras = base.serie(datos, "5min", corte)[-(BARRAS_CONFIRMACION + 1):]
+        tiempos = [datetime.fromisoformat(b["t"]) for b in barras]
+        cierres = [b["c"] for b in barras]
+    except (base.Omitida, KeyError, TypeError, ValueError):
+        return 0.0, "sin cierres recientes suficientes"
+    if (len(barras) != BARRAS_CONFIRMACION + 1 or not all(_precio(p) for p in cierres)
+            or not timedelta(0) <= datetime.fromisoformat(corte) - tiempos[-1] < timedelta(minutes=5)
+            or any(b - a != timedelta(minutes=5) for a, b in zip(tiempos, tiempos[1:]))):
+        return 0.0, "sin media hora consecutiva y vigente"
+    if signo * (cierres[-1] - cierres[0]) <= 0:
+        return 0.0, "la media hora reciente no confirma la marea"
+    return signo * SESGO_ALCANCE, "la media hora reciente confirma la marea"
+
+
+def desplazar_alcance(ultimo, alcance, sesgo):
+    """Extremos en centavos; el ancho logarítmico total se conserva."""
+    return (max(1, round(ultimo * exp(-alcance * (1 - sesgo)))),
+            max(1, round(ultimo * exp(alcance * (1 + sesgo)))))
+
+
+def rango_al_cierre(datos, corte, ultimo, canal, marea, sigma):
+    """Rango informativo independiente del objetivo/gatillo operativo.
+    Mantiene la decisión 198: el canal se limita a lo alcanzable. La marea
+    confirmada redistribuye el alcance base entre baja y suba, sin ampliar
+    el ancho logarítmico total. Conserva el cálculo simétrico para calibrar.
+    """
+    n, _ = base.barras_restantes(corte)
+    habitual = (datos or {}).get("alcance_historico")
+    fuente = "histórica a esta hora"
+    if not isinstance(habitual, (int, float)) or isinstance(habitual, bool) or not isfinite(habitual) or habitual < 0:
+        habitual, fuente = sigma * base.FACTOR, "volatilidad (sin historia suficiente)"
+    alcance = habitual * sqrt(n)
+    sesgo, motivo = sesgo_alcance(datos, corte, marea)
+    piso, techo = desplazar_alcance(ultimo, alcance, sesgo)
+    piso_sim, techo_sim = desplazar_alcance(ultimo, alcance, 0.0)
+    bajo_canal, alto_canal = min(canal["abajo"], ultimo), max(canal["arriba"], ultimo)
+    return {"minimo": max(bajo_canal, piso), "maximo": min(alto_canal, techo),
+            "piso_alcance": piso, "techo_alcance": techo,
+            "simetrico": {"minimo": max(bajo_canal, piso_sim), "maximo": min(alto_canal, techo_sim),
+                          "piso_alcance": piso_sim, "techo_alcance": techo_sim},
+            "sesgo": sesgo, "motivo": motivo, "fuente": fuente}
+
+
 def interpretar(entrada, *, proyectar=True):
     """Pantallas determinísticas comunes. El rango/horario mecánico es opcional e independiente.
     `activa` es la puerta de nueva compra; `onda_activa` describe solo el oscilador.
@@ -209,6 +267,7 @@ def interpretar(entrada, *, proyectar=True):
     objetivo, momento = None, None
     motivo_proyeccion = "Proyección no solicitada al motor mecánico."
     referencias_proyeccion = []
+    rango = None
     incertidumbre = "No se estima un recorrido sin datos suficientes; las pantallas se evalúan por separado."
     if proyectar:
         sigma, _ = base.volatilidad(entrada.get("datos"), corte)
@@ -234,6 +293,11 @@ def interpretar(entrada, *, proyectar=True):
             objetivo, momento = (minimo if compra else maximo), recorrido[1]["hora"]
             motivo_proyeccion = None
             referencias_proyeccion = _referencias(entrada, {("canal", "10min")})
+            if (entrada.get("parametros") or {}).get("alcance_direccional") is True:
+                rango = rango_al_cierre(entrada.get("datos"), corte, ultimo, canal, sentido, sigma)
+                # La trayectoria legada conserva sus referencias. El rango
+                # nuevo declara las suyas sin mezclarlas con señales operativas.
+                rango["referencias_evidencia"] = _referencias(entrada, {("canal", "10min"), ("marea", "60min")})
             incertidumbre = ("El horario es una estimación de Broker para dibujar la proyección "
                              "(no sale de la estrategia ni interviene en la decisión).")
     escenario = {"id": "principal", "principal": True, "direccion": SENTIDO.get(sentido, "INDETERMINADA"),
@@ -247,6 +311,10 @@ def interpretar(entrada, *, proyectar=True):
                  "origen_proyeccion": "mecanico" if not motivo_proyeccion else None,
                  "motivo_proyeccion": motivo_proyeccion,
                  "precio_invalidacion": previa["stop"] if previa else None, **extras}
+    if rango is not None:
+        # Campo informativo; el recorrido legado y los campos que consume N3
+        # siguen idénticos. No se le atribuye esta proyección al autor.
+        escenario["rango_proyectado"] = rango
     return _estado(entrada, escenario, faltan, motivo_proyeccion)
 
 

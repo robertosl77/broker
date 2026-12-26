@@ -8,6 +8,7 @@ Solicitud (misma forma con datos simulados o reales; importes en centavos):
              "anual": {"marco": "1D", "normalizada": bool, "version", "barras": [{"t", "c"}]},
              "larga": como "anual", con varios años resumidos por semana y por mes (opcional, decisión 179),
              "velas": barras de 10 minutos y de una hora, con ruedas anteriores (`velas.py`, opcional, decisión 191),
+             "alcance_historico": escalar de alcance a esta hora de ruedas anteriores (opcional; decisión 198),
              "grafo": {"referencia": ...} | None}}
 Respuesta:
   {"tecnica", "version", "marco", "parametros", "corte", "instrumento",

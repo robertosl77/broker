@@ -125,6 +125,19 @@ def limitar(p, alcance, corte, ultimo):
             "anterior": {"minimo": p["minimo"], "maximo": p["maximo"]}}
 
 
+def limitar_elder(p, rango, corte, ultimo):
+    """Usa el alcance calculado en N2, no recalcula ni cambia la decisión.
+    Mantiene el canal legado y el alcance simétrico anterior como comparadores.
+    """
+    sin_sesgo = rango["simetrico"]
+    simetrico = limitar(p, (sin_sesgo["piso_alcance"], sin_sesgo["techo_alcance"]), corte, ultimo)
+    nuevo = limitar(p, (rango["piso_alcance"], rango["techo_alcance"]), corte, ultimo)
+    nuevo["simetrico"] = {k: simetrico[k] for k in ("minimo", "maximo")}
+    nuevo["ajuste_direccional"] = {k: rango[k] for k in ("sesgo", "motivo", "fuente")}
+    nuevo["motivos"].append(f"Alcance direccional {rango['sesgo']:+.0%}: {rango['motivo']}; base {rango['fuente']}.")
+    return nuevo
+
+
 def medir_extremos(p, a):
     """Cuánto se alejaron el mínimo y el máximo previstos de los que hubo desde el corte hasta ahora (decisión 183). Es provisorio
     hasta el cierre. Usa el mínimo y el máximo de cada barra; una barra sin dato no cuenta."""
@@ -140,7 +153,8 @@ def medir_extremos(p, a):
         return {f"{x}_pct": round(abs(q[x]["precio"] - real[x]) / real[x] * 100, 2) if q.get(x) else None for x in real}
     return {**error(p), "real_minimo": real["minimo"], "real_maximo": real["maximo"], "barras": len(barras),
             "completa": len(precios) > (CIERRE_MIN - APERTURA_MIN) // PASO_MIN,
-            **({"anterior": error(p["anterior"])} if p.get("anterior") else {})}
+            **({"anterior": error(p["anterior"])} if p.get("anterior") else {}),
+            **({"simetrico": error(p["simetrico"])} if p.get("simetrico") else {})}
 
 
 def medidas(proyecciones):
