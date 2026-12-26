@@ -160,3 +160,12 @@ Regla metodológica del titular: conservar un catálogo N1 reutilizable; una est
 
 
 **Elder (26/12/2026):** [base de auditoría y N1/N2](estrategias/elder.md). Triple Pantalla intradiaria, técnicas alternativas seleccionables y divergencias; aprobación expresa de completar N1/N2. Pendientes: volumen confiable, N3 y calibración. #51.
+
+**Elder N2 (26/12/2026):** [auditoría de Triple Pantalla, contrato y proyección](estrategias/elder_auditoria_n2.md).
+Base auditada `version-1` e6490d1. Once hallazgos, agrupados en #51, #104 y
+#101. Orden de corrección propuesto, pendiente de validación del titular;
+sin implementar cambios operativos ni auditar N3.
+
+**Elder N2 · fase 1 (26/12/2026):** [Corrección de contrato y paridad](estrategias/elder_correccion_n2_fase1.md).
+Se resolvieron B01–B04, B08–B09 y B11 con aprobación del titular para desarrollar.
+Pendientes B05–B07 (#104), B10 y volumen #101; pase de rama no aprobado todavía.

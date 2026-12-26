@@ -78,6 +78,16 @@ def proyectar(c, account_id, solicitud, *, day, mode, interprete=None):
     salida, motivo, codigo = previa if previa else calcular(solicitud, config, nombre)
     if solicitud.get("noticias_ref"):
         base["noticias"] = solicitud["noticias_ref"]
+    if not motivo and (estrategia.get("nivel_2") or {}).get("modulo_mecanico") == "elder":
+        principal = next((e for e in salida["escenarios"] if e.get("principal")), None)
+        # Solo lo evaluado en pantallas para decidir se registra como usado;
+        # el pronóstico y alternativas quedan diferenciados. Si no hay escenario
+        # no se atribuyen decisiones a resultados disponibles.
+        insumos["usados"] = (principal or {}).get("referencias_evidencia", [])
+        insumos["proyeccion"] = (principal or {}).get("referencias_proyeccion", [])
+        claves = {(t["tecnica"], t["marco"]) for t in insumos["usados"] + insumos["proyeccion"]}
+        insumos["informativos"] = [{"tecnica": r["tecnica"], "marco": r["marco"]} for r in validas
+                                   if (r["tecnica"], r["marco"]) not in claves]
     if motivo:
         respuesta = {**base, "estado": "ERROR", "motivo": motivo, "insumos": insumos, "escenarios": []}
     else:

@@ -4,7 +4,7 @@
     "id": "elder",
     "nombre": "Triple pantalla",
     "autor": "Alexander Elder",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "estado": "BORRADOR",
     "habilitada": false
   },
@@ -269,7 +269,7 @@
       },
       {
         "id": "T4",
-        "descripcion": "Alternativas para la segunda pantalla: Elder-Ray con Bear Power negativo y ascendiendo, Williams %R en sobreventa o divergencia alcista, Force Index EMA2 negativo sin nuevo mínimo relevante. Seleccionar una sola; el resto documenta evidencia, no suma votos. Ninguna reemplaza la marea ni el gatillo.",
+        "descripcion": "Alternativas para la segunda pantalla: Elder-Ray con Bear Power negativo y ascendiendo, Williams %R en sobreventa o divergencia alcista con primer extremo fuera de banda y segundo dentro (E:29), Force Index EMA2 negativo sin nuevo mínimo relevante. Seleccionar una sola; el resto documenta evidencia, no suma votos. Ninguna reemplaza la marea ni el gatillo.",
         "origen": "AUTOR",
         "referencia": "E:29 (págs. 151-156), E:41 (págs. 225-226), E:42 (págs. 229-232), E:43 (págs. 239-241)"
       },
@@ -284,10 +284,16 @@
         "descripcion": "Adaptación para señales reproducibles: extremos locales H/L confirmados con ventana simétrica de 2 barras; divergencia nueva solo al confirmar el segundo pivote; referencia al extremo de Force Index en 10 barras anteriores. Sin datos suficientes para la alternativa elegida no se habilita compra. EMA13 y Estocástico siguen siendo valores iniciales.",
         "origen": "ADAPTACION",
         "referencia": "E:29, E:30, E:41, E:42, E:43"
+      },
+      {
+        "id": "N5",
+        "descripcion": "Python calcula las tres pantallas y su puerta operativa para todos los motores de N2. La onda activa no habilita por sí sola una compra: se exige marea ascendente y barra previa válida con stop inferior al gatillo. Canal, volatilidad y proyección tienen disponibilidad separada; sin pronóstico válido se devuelve recorrido solo con el corte y objetivo nulo, sin suprimir señales defendibles. IA solo complementa pronóstico; no reemplaza condiciones ni precios operativos. Identificar evidencia decisiva, de proyección y alternativas.",
+        "origen": "ADAPTACION",
+        "referencia": "E:29, E:43; auditoría N2 B01–B04, B08–B09, B11"
       }
     ],
     "instrucciones_ollama": [
-      "Respetar las tres pantallas: marea horaria elegida, retroceso o divergencia válida del único oscilador seleccionado y entrada sobre el máximo de la última barra. No sumar votos de alternativas ni inferir volumen faltante. La marea debe subir para comprar. El canal no es una trayectoria garantizada; no emitir órdenes."
+      "Python calcula y valida las pantallas de Elder, la señal y el gatillo. El motor IA solo proyecta precios con marea, oscilador elegido y referencias de precio disponibles. No modificar ni inventar campos operativos; no sumar votos de alternativas ni inferir volumen faltante. El canal es una referencia, no una trayectoria garantizada."
     ],
     "salida": [
       "direccion",
@@ -301,7 +307,22 @@
       "escenarios",
       "recorrido_temporal",
       "momento_objetivo",
-      "referencias_evidencia"
+      "referencias_evidencia",
+      "marea",
+      "onda_activa",
+      "activa",
+      "gatillo",
+      "stop",
+      "tomar_ganancia",
+      "pantallas",
+      "estado_pantallas",
+      "estado_salida_discrecional",
+      "estado_proyeccion",
+      "canal_referencia",
+      "referencias_proyeccion",
+      "referencias_informativas",
+      "origen_pantallas",
+      "origen_proyeccion"
     ]
   },
   "nivel_3": {

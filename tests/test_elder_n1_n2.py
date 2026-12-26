@@ -31,7 +31,7 @@ def leer(d, elegido, resultados=None, intencion="COMPRA"):
         resultados = ejecutar_estrategia(ELDER, CORTE, {"simbolo": "X"}, d)
     entrada = dict(intencion=intencion, horizonte="INTRADIA", corte=CORTE, ultimo=d["ultimo"],
                    tecnicas=[r for r in resultados if r["estado"] == "VALIDO"], datos=d,
-                   config={"elder.oscilador": elegido})
+                   config={"elder.oscilador": elegido}, modulo="elder")
     salida = elder.interpretar(entrada)
     assert contrato.validar_salida(salida, entrada) is None
     return salida
@@ -134,7 +134,7 @@ class TestElderPantallas(unittest.TestCase):
         por_id["estocastico"]["resultado"].update(zona="SOBRECOMPRA", divergencias=[])
         por_id["williams_r"]["resultado"].update(zona="MEDIA", divergencias=[])
         self.assertIn("Estocástico", leer(d, "estocastico", resultados, "VENTA")["escenarios"][0]["tomar_ganancia"])
-        self.assertNotIn("tomar_ganancia", leer(d, "williams_r", resultados, "VENTA")["escenarios"][0])
+        self.assertIsNone(leer(d, "williams_r", resultados, "VENTA")["escenarios"][0]["tomar_ganancia"])
 
     def test_sin_barras_futuras(self):
         d = datos()

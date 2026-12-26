@@ -65,6 +65,41 @@ def a_pesos(x, clave=None):
     return x
 
 
+# Las técnicas Elder distinguen precios, diferencias de precio, osciladores
+# adimensionales y fuerza (centavos × volumen). No aplicar CLAVES_PRECIO
+# indiscriminadamente. El conversor genérico se conserva para los otros autores.
+_CAMPOS_ELDER_PRECIO = {
+    "marea": {"media", "media_anterior", "histograma", "histograma_anterior"},
+    "barra_previa": {"minimo", "maximo", "gatillo", "stop", "recorrido"},
+    "canal": {"media", "abajo", "arriba"},
+    "elder_ray": {"media", "bull_power", "bull_anterior", "bear_power", "bear_anterior",
+                  "oscilador_primero", "oscilador_segundo"},
+    "estocastico": set(),
+    "williams_r": set(),
+    "indice_fuerza": set(),
+}
+
+
+def resultado_a_pesos(tecnica, resultado, *, elder=False):
+    if not elder or tecnica not in _CAMPOS_ELDER_PRECIO:
+        return a_pesos(resultado)
+    campos = _CAMPOS_ELDER_PRECIO[tecnica] | {"precio_primero", "precio_segundo"}
+
+    def convertir(x, clave=None):
+        if isinstance(x, dict):
+            return {k: convertir(v, k) for k, v in x.items()}
+        if isinstance(x, list):
+            return [convertir(v, clave) for v in x]
+        if clave in campos and isinstance(x, (int, float)) and not isinstance(x, bool):
+            return x / 100
+        return x
+
+    convertido = convertir(resultado)
+    if tecnica == "indice_fuerza" and isinstance(convertido, dict):
+        convertido["unidad_fuerza"] = "centavos × cantidad negociada (producto, no precio)"
+    return convertido
+
+
 def a_centavos(x):
     if isinstance(x, bool) or x is None:
         return x
@@ -78,25 +113,36 @@ def _barras_recientes(datos, cantidad=36):
     return [{"hora": b["t"][11:16], "precio": b["c"] / 100, "volumen": b.get("v")} for b in barras[-cantidad:]]
 
 
-def ollama(entrada, *, chat=None):
+def ollama(entrada, *, chat=None, motor="ollama"):
     """`entrada` trae las técnicas válidas, config, datos (para la curva) y reglas."""
-    from .. import ollama_cliente
-    chat = chat or ollama_cliente.chat
+    from . import elder
+    es_elder = elder.es_elder(entrada)
+    tecnicas = elder.tecnicas_proyeccion(entrada) if es_elder else entrada["tecnicas"]
+    if es_elder:
+        previo = elder.interpretar(entrada, proyectar=False)
+        if not previo["escenarios"]:
+            return previo
+    if chat is None:
+        from .. import ollama_cliente
+        chat = ollama_cliente.chat
     ultimo = (entrada.get("ultimo") or {}).get("precio")
-    if ultimo is None or not entrada["tecnicas"]:
-        return {"estado": "INDETERMINADO", "motivo": "No hay precio o técnicas válidas que interpretar.",
-                "intencion": entrada["intencion"], "horizonte": entrada["horizonte"], "escenarios": []}
+    if ultimo is None or not tecnicas:
+        salida = {"estado": "INDETERMINADO", "motivo": "No hay precio o técnicas válidas que interpretar.",
+                  "intencion": entrada["intencion"], "horizonte": entrada["horizonte"], "escenarios": []}
+        return elder.integrar_proyeccion_ia(entrada, salida, motor) if es_elder else salida
     sistema = SISTEMA
     reglas = [r for r in (entrada.get("reglas") or []) if r] + [i for i in (entrada.get("instrucciones") or []) if i]
     if reglas:
         sistema += "\nReglas de la estrategia vigente:\n" + "\n".join("- " + r for r in reglas)
+    if es_elder:
+        sistema += "\nElder: Python calcula las pantallas; devolvé solo el pronóstico. No decidas gatillo, stop, marea ni toma de ganancia. K/D y %R conservan escala; Fuerza viene en centavos × cantidad negociada."
     if entrada.get("noticias"):  # decisión 100: subgrafo de noticias de la empresa, armado por Python
         from ..nivel3.noticias import INSTRUCCION
         sistema += "\n" + INSTRUCCION
     usuario = {"intencion": entrada["intencion"], "horizonte": entrada["horizonte"], "corte": entrada["corte"],
                "instrumento": entrada["instrumento"], "ultimo": a_pesos(entrada["ultimo"]),
-               "tecnicas": [{"tecnica": t["tecnica"], "marco": t["marco"], "resultado": a_pesos(t["resultado"])}
-                            for t in entrada["tecnicas"]],
+               "tecnicas": [{"tecnica": t["tecnica"], "marco": t["marco"], "resultado": resultado_a_pesos(t["tecnica"], t["resultado"], elder=es_elder)}
+                            for t in tecnicas],
                "curva_intradiaria_reciente": _barras_recientes(entrada.get("datos"))}
     if entrada.get("noticias"):
         usuario["noticias"] = entrada["noticias"]
@@ -107,7 +153,7 @@ def ollama(entrada, *, chat=None):
     for e in escenarios:
         if not isinstance(e, dict):
             continue
-        e.setdefault("referencias_evidencia", [{"tecnica": t["tecnica"], "marco": t["marco"]} for t in entrada["tecnicas"]])
+        e.setdefault("referencias_evidencia", [{"tecnica": t["tecnica"], "marco": t["marco"]} for t in tecnicas])
         e["objetivo_precio"] = a_centavos(e.get("objetivo_precio"))
         for punto in e.get("recorrido_temporal") or []:
             if isinstance(punto, dict):
@@ -117,8 +163,9 @@ def ollama(entrada, *, chat=None):
         if isinstance(objetivo, int) and not isinstance(objetivo, bool) and not (ultimo / 2 <= objetivo <= ultimo * 2):
             raise ValueError(f"Objetivo {objetivo} fuera de rango para el precio {ultimo}: posible error de unidades.")
     # la intención y el horizonte son los pedidos; el modelo no los elige
-    return {"estado": salida.get("estado"), "motivo": salida.get("motivo"), "intencion": entrada["intencion"],
-            "horizonte": entrada["horizonte"], "escenarios": escenarios, "ollama": meta}
+    resultado = {"estado": salida.get("estado"), "motivo": salida.get("motivo"), "intencion": entrada["intencion"],
+                 "horizonte": entrada["horizonte"], "escenarios": escenarios, "ollama": meta}
+    return elder.integrar_proyeccion_ia(entrada, resultado, motor) if es_elder else resultado
 
 
 INTERPRETES[NOMBRE_OLLAMA] = (ollama, VERSION_OLLAMA)
@@ -128,9 +175,11 @@ INTERPRETES[NOMBRE_OLLAMA] = (ollama, VERSION_OLLAMA)
 NOMBRE_GEMINI, VERSION_GEMINI = "gemini", "1"
 
 
-def gemini(entrada):
-    from .. import gemini_cliente
-    return ollama(entrada, chat=gemini_cliente.chat)
+def gemini(entrada, *, chat=None):
+    if chat is None:
+        from .. import gemini_cliente
+        chat = gemini_cliente.chat
+    return ollama(entrada, chat=chat, motor="gemini")
 
 
 INTERPRETES[NOMBRE_GEMINI] = (gemini, VERSION_GEMINI)
