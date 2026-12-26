@@ -89,3 +89,10 @@ El [contrato específico y la paridad de pantallas](elder_correccion_n2_fase1.md
 corrigen B01–B04, B08–B09 y B11. El pronóstico de IA no reemplaza señales
 determinísticas. 19/23 criterios diagnósticos conformes; siguen pendientes
 B05–B07 (rango y trayectoria) y B10 (integridad de barras). No se altera N3.
+
+## Alcance direccional experimental (1.3.0)
+
+[Base y prueba del rango direccional](elder_alcance_direccional.md): ajusta
+el alcance informativo según la marea confirmada por el precio reciente,
+conservando el canal, la simetría como comparador y todas las pantallas.
+La calibración independiente y la revisión del canal siguen pendientes.

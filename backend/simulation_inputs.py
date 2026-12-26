@@ -85,6 +85,7 @@ def datos_nivel1(asset, stamp):
         # decisión 179: el año más lo anterior, resumido por semana y por mes; solo para la tendencia de esos dos marcos
         "larga": {"marco": "1D", "barras": [*({"t": d, "c": c} for d, c in asset.get("older_closes") or ()), *anual]},
         "velas": velas.de_empresa(asset),  # decisión 191: barras de 10 minutos y de una hora; solo las usa Elder
+        **({"alcance_historico": asset["alcance"]} if asset.get("alcance") is not None else {}),
         "grafo": None,
     }
 

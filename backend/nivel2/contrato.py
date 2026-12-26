@@ -11,6 +11,8 @@ Respuesta:
                    objetivo_precio, momento_objetivo, incertidumbre, fundamentos, invalidacion,
                    referencias_evidencia}]}
 No se inventan alternativas, horarios, probabilidades ni extremos: lo que no se puede sustentar va nulo.
+Elder mecánico puede agregar al escenario `rango_proyectado`, con ambos extremos al cierre
+sin orden temporal y su comparador simétrico; no sustituye las pantallas ni el objetivo legado.
 """
 
 INTENCIONES = ("COMPRA", "VENTA")
@@ -156,6 +158,23 @@ def _validar_elder(salida, solicitud):
                 return "No se permite inventar una trayectoria Elder sin proyección."
         elif e["estado_proyeccion"] not in ("COMPLETO", "PARCIAL") or not elder._precio(e["objetivo_precio"]) or not e["momento_objetivo"] or len(e["recorrido_temporal"]) < 2 or e["origen_proyeccion"] not in ("mecanico", "ollama", "gemini", "ollama_express"):
             return "Estado de pronóstico Elder inválido."
+        if "rango_proyectado" in e:
+            r = e["rango_proyectado"]
+            ultimo = ((solicitud.get("datos") or {}).get("ultimo") or solicitud.get("ultimo") or {}).get("precio")
+            if e["origen_proyeccion"] != "mecanico" or e["estado_proyeccion"] != "COMPLETO" or not canal or not elder._precio(ultimo):
+                return "Rango al cierre Elder sin pronóstico mecánico o canal válido."
+            if (not isinstance(r, dict) or type(r.get("sesgo")) not in (int, float)
+                    or r["sesgo"] not in (-elder.SESGO_ALCANCE, 0, elder.SESGO_ALCANCE)):
+                return "Sesgo del rango Elder inválido."
+            if (r["sesgo"] > 0 and e["marea"] != "SUBE") or (r["sesgo"] < 0 and e["marea"] != "BAJA"):
+                return "Sesgo del rango Elder incompatible con la marea."
+            for rr in (r, r.get("simetrico")):
+                if (not isinstance(rr, dict) or not all(elder._precio(rr.get(k)) for k in
+                        ("minimo", "maximo", "piso_alcance", "techo_alcance"))
+                        or not rr["piso_alcance"] <= ultimo <= rr["techo_alcance"]
+                        or rr["minimo"] != max(min(canal["abajo"], ultimo), rr["piso_alcance"])
+                        or rr["maximo"] != min(max(canal["arriba"], ultimo), rr["techo_alcance"])):
+                    return "Rango Elder incompatible con precio, alcance o canal."
         if e["principal"]:
             estado_esperado = "COMPLETO" if e["estado_pantallas"] == e["estado_proyeccion"] == "COMPLETO" and not falta_salida else "PARCIAL"
             if salida["estado"] != estado_esperado:

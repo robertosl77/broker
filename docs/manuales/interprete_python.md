@@ -75,14 +75,14 @@ Decisión 191. Del libro *Trading for a Living*, sección 43. Código: `backend/
 - **Stop:** debajo del mínimo de la barra anterior o de la de compra. Solo sube: cuando la suba supera lo que mide una barra en promedio, cuida la mitad de lo ganado.
 - **Venta:** Señal discrecional del oscilador elegido (por defecto ambas líneas del Estocástico en 70 o más, o divergencia bajista nueva) o precio en la línea de arriba del canal, con la ganancia mínima de Parámetros. Vende aunque pierda si toca el stop, si la hora se da vuelta o desde las 17:40, salvo que en Parámetros esté elegido no vender en pérdida (decisión 199).
 - **Riesgo:** 2 % de la cuenta por operación; con 6 % perdido en el mes deja de comprar hasta el siguiente.
-- **Proyección:** las dos líneas del canal, mínimo y máximo.
+- **Proyección:** las líneas del canal son referencias técnicas. En la variante experimental 1.3, el alcance informativo al cierre se sesga ±20% si marea y media hora reciente coinciden, conservando el recorte del canal. Sin confirmación es simétrico; no implica un orden de extremos ni altera pantallas.
 - Necesita **dos ruedas anteriores guardadas**. Broker las trae al agregar la empresa (decisión 195). Sin ellas espera y lo dice.
 
 Cómo probar: en Simulación, elegir Elder en «Parámetros › Estrategia y plazo» o, con otra elegida, tocarlo en «Resultado estimado por estrategia». Verificar que la compra diga «si sube a» y que cada reemplazo tenga un precio menor.
 
 Alternativas en Parámetros: Elder-Ray, Williams %R, Índice de Fuerza (solo volumen validado). No votan entre ellas. [Base técnica](../estrategias/elder.md).
 
-Prueba automática: `python -m pytest -q tests/test_elder.py tests/test_elder_n1_n2.py`.
+Prueba automática: `python -m pytest -q tests/test_elder.py tests/test_elder_n1_n2.py`. Prueba aislada del rango: `PYTHONPATH=. python tests/test_elder_alcance_direccional.py`. Para calibrar exportaciones: `python -m scripts.calibrar_alcance_elder informe.txt`. [Base de alcance direccional](../estrategias/elder_alcance_direccional.md).
 
 ## Roberto IA: esperar el menor precio
 **BORRADOR** (decisión 190). Código: `backend/nivel3/proponente_roberto.py`. Reglas del titular; los dos porcentajes son criterio propio.

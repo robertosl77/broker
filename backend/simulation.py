@@ -424,13 +424,18 @@ def _proyecciones(decisiones, stamp, data, config, estrategia):
             return {"falta": salida.get("motivo")}
         if len(e["recorrido_temporal"]) < 2:
             return {"falta": "Este autor no calcula hasta dónde puede bajar o subir el precio: no hay proyección."}
-        return {"recorrido": e["recorrido_temporal"], "direccion": e["direccion"], "motivos": e["fundamentos"], "falta": salida.get("motivo")}
+        return {"recorrido": e["recorrido_temporal"], "direccion": e["direccion"], "motivos": e["fundamentos"], "falta": salida.get("motivo"),
+                **({"rango_proyectado": e["rango_proyectado"]} if "rango_proyectado" in e else {})}
 
     def una(a):
         with hasta_el_cierre(a):
-            p = seguimiento.proyeccion(a["symbol"], autor, corte, stamp, prever(a, "COMPRA"), prever(a, "VENTA"), referencia=con_ia)
+            compra, venta = prever(a, "COMPRA"), prever(a, "VENTA")
+            p = seguimiento.proyeccion(a["symbol"], autor, corte, stamp, compra, venta, referencia=con_ia)
             datos = datos_nivel1(a, stamp)
             ultimo = datos["ultimo"]["precio"]
+            rango = (compra or {}).get("rango_proyectado") or (venta or {}).get("rango_proyectado")
+            if autor == "elder" and rango:
+                return seguimiento.limitar_elder(p, rango, corte, ultimo)
             return seguimiento.limitar(p, al_alcance(estrategia, datos, corte, ultimo, a.get("alcance")), corte, ultimo)
 
     return propias + [una(a) for a in faltan]

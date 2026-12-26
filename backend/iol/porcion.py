@@ -140,11 +140,19 @@ def _prevision(p):
         lineas[0] += " (hasta el cierre, sin decir cuál llega primero)"
         lineas.append("  Con el cálculo anterior: " + ", ".join(f"{nombre} {_precio(p['anterior'][k]['precio']) if p['anterior'].get(k) else 'sin dato'}"
                                                                 for k, nombre in (("minimo", "mínimo"), ("maximo", "máximo"))))
+    if sim := p.get("simetrico"):
+        lineas.append("  Con el alcance simétrico: " + ", ".join(
+            f"{nombre} {_precio(sim[k]['precio']) if sim.get(k) else 'sin dato'}"
+            for k, nombre in (("minimo", "mínimo"), ("maximo", "máximo"))))
+        ajuste = p.get("ajuste_direccional") or {}
+        if ajuste:
+            lineas.append(f"  Sesgo: {ajuste['sesgo']:+.0%}; {ajuste['motivo']}; base {ajuste['fuente']}.")
     if x := p.get("extremos"):
         def error(q):
             return " y ".join(f"{_numero(q[k])} % en el {nombre}" for k, nombre in (("minimo_pct", "mínimo"), ("maximo_pct", "máximo")) if q.get(k) is not None)
         lineas.append(f"  Desde el corte {'hasta el cierre' if x['completa'] else 'hasta ahora'}: mínimo real {_precio(x['real_minimo'])}, máximo real "
-                      f"{_precio(x['real_maximo'])}; error {error(x)}" + (f" (cálculo anterior: {error(x['anterior'])})" if x.get("anterior") else ""))
+                      f"{_precio(x['real_maximo'])}; error {error(x)}" + (f" (cálculo anterior: {error(x['anterior'])})" if x.get("anterior") else "")
+                      + (f" (alcance simétrico: {error(x['simetrico'])})" if x.get("simetrico") else ""))
     e = p.get("evaluacion") or {}
     if e.get("completa"):
         lineas.append(f"  Pasó: error medio {_numero(e['error_medio_pct'])} %, dirección {'acertada' if e['direccion_acertada'] else 'errada'}")
