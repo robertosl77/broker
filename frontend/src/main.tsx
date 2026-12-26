@@ -1030,19 +1030,23 @@ function useSeen(place: string, scope: string, viewing: string[]) {
   return keys;
 }
 // decisiones 184 y 204: verde compra, azul venta (como en el gráfico), rojo algo raro
-type Novelty = "raro" | "compra" | "venta";
+type Novelty = "raro" | "falta" | "compra" | "venta";
 type Move = {key: string; at: string; text: string; state: string; kind: Novelty; why?: string};
 const NOVELTIES: [Novelty, string][] = [["raro", "Pasó algo raro y no lo viste"], ["compra", "Compra sin ver"], ["venta", "Venta sin ver"]];
 const FAILED: Record<string, string> = {INTERRUMPIDA: "Falló el análisis", NO_EVALUABLE: "No se pudo decidir"};
+// decisión 212: en los primeros días de una simulación la estrategia todavía no tiene días anteriores que mirar. Es esperable, no una falla
+const YOUNG = /Faltan ruedas anteriores/;
 /** Lo raro de una empresa en el día. Esperar no lo es. Varios cortes seguidos con problemas avisan una sola vez. */
-function strangeOf(x: Asset, decisions: Decision[]): Move[] {
+function strangeOf(x: Asset, decisions: Decision[], real: boolean): Move[] {
   const cuts = new Map<string, Decision | undefined>();
   for (const d of decisions) if (d.symbol === x.symbol && d.stamp) cuts.set(d.stamp, FAILED[d.estado] ? d : cuts.get(d.stamp));
   const out: Move[] = [];
-  let before = false;
+  let before = "";
   for (const [at, d] of [...cuts].sort(([p], [q]) => p.localeCompare(q))) {
-    if (d && !before) out.push({key: "raro:" + x.symbol + at, at, text: FAILED[d.estado], state: "", kind: "raro", why: d.motivo || undefined});
-    before = !!d;
+    const kind = !d ? "" : !real && d.estado === "NO_EVALUABLE" && YOUNG.test(d.motivo || "") ? "falta" : "raro";
+    if (d && kind && kind !== before) out.push(kind === "falta" ? {key: "falta:" + x.symbol + at, at, text: "Todavía no opera", state: "", kind, why: "La estrategia necesita más días anteriores."}
+      : {key: "raro:" + x.symbol + at, at, text: FAILED[d.estado], state: "", kind: "raro", why: d.motivo || undefined});
+    before = kind;
   }
   if (x.stale && !x.preopen && !x.ended) {
     const blank = new Set(x.missing || []);
@@ -1077,7 +1081,7 @@ function CompanyList({assets, orders, decisions = [], symbol, choose, store, acc
     ...(real && day ? account?.operations || [] : []).filter((o) => o.symbol === s && o.stamp.slice(0, 10) >= day).map((o) => ({key: o.id + o.stamp + ":" + o.state, at: o.stamp.slice(11, 16),
       text: o.side + " " + (o.qty ?? "") + (o.price === null ? "" : " a " + (o.currency === "ARS" ? money(o.price) : o.currency + " " + (o.price / 100).toLocaleString("es-AR"))), state: o.state + " en IOL", kind: (o.state === "Rechazada" ? "raro" : o.side === "Compra" ? "compra" : "venta") as Novelty})),
   ].sort((x, y) => y.at.localeCompare(x.at));
-  const moves = Object.fromEntries(assets.map((x) => [x.symbol, [...strangeOf(x, decisions), ...movesOf(x.symbol)]]));
+  const moves = Object.fromEntries(assets.map((x) => [x.symbol, [...strangeOf(x, decisions, real), ...movesOf(x.symbol)]]));
   const seen = useSeen(context + (real ? ":real" : ":simulacion"), runId + day, (symbol && moves[symbol] || []).map((m) => m.key));
   // decisión 184: un punto por cada clase de novedad sin ver; si coinciden, van uno al lado del otro
   const news = (s: string) => s === symbol ? [] : NOVELTIES.filter(([k]) => moves[s].some((m) => m.kind === k && !seen.includes(m.key)));
@@ -1539,7 +1543,7 @@ function useRecordedDays(context: string|undefined, open: boolean) {
 }
 // decisión 209: qué precios recorre la simulación nueva: todos los días reales, los que siguen a una fecha, o ninguno
 type Source = "todos" | "fecha" | "azar";
-type Ending = "fin" | "azar" | "dia";  // decisión 210: detenerse al final, seguir al azar o detenerse cada día
+type Ending = "fin" | "azar" | "dia";  // decisión 210: parar después del último día, seguir al azar o parar cada día
 function PriceField({recorded, source, setSource, day, setDay, repeat, setRepeat, repeatable, busy}: {recorded: ReturnType<typeof useRecordedDays>; source: Source; setSource: (x:Source)=>void; day: string; setDay: (x:string)=>void; repeat: boolean; setRepeat: (x:boolean)=>void; repeatable: boolean; busy: boolean}) {
   const days = recorded.days, none = !!days && !days.length;
   return <>
@@ -1557,10 +1561,10 @@ function BringDay({recorded, busy, done}: {recorded: ReturnType<typeof useRecord
 /** En una frase, lo que va a hacer la simulación nueva. */
 function planText(days: RecordedDay[]|undefined, source: Source, day: string, ending: Ending) {
   if (!days) return "Buscando los días reales…";
-  if (source === "azar") return (days.length ? "" : "Todavía no hay días reales de tus empresas. ") + "Precios inventados" + (ending === "dia" ? ": se detiene al cierre de cada día." : ", hasta que la pares.");
+  if (source === "azar") return (days.length ? "" : "Todavía no hay días reales de tus empresas. ") + "Precios inventados" + (ending === "dia" ? ": para al final de cada día y seguís con «Reanudar»." : ", hasta que la pares.");
   const count = days.findIndex(d=>d.day===day) + 1, last = days[0].day;
   return (count === 1 ? "Recorre el " + weekDay(last) : "Recorre " + (source === "todos" ? "los " : "") + count + " días reales, del " + shortDay(day) + " al " + shortDay(last) + ",")
-    + (ending === "azar" ? " y después sigue al azar, sin pedirte nada, hasta que la pares." : ending === "dia" ? " y se detiene al cierre de cada día." : " y se detiene.");
+    + (ending === "azar" ? " y después sigue al azar, sin pedirte nada, hasta que la pares." : ending === "dia" ? " y para al final de cada uno: seguís con «Reanudar»." : " y para.");
 }
 function PendingCut({status}: {status:Status}) {
   const clock = pendingCutClock(status);
@@ -2819,8 +2823,9 @@ function App() {
                   <input id="start-hour" type="time" required value={startTime} onChange={e=>setStartTime(e.target.value)} disabled={busy}/>
                   <button type="button" aria-label="Media hora después" title="Media hora después" disabled={busy || startTime >= enHora(HORA_MAXIMA)} onClick={()=>setStartTime(mediaHora(startTime, 1))}>▶</button></div></div>
                 <label className="clock-field" title="Velocidad del reloj simulado. Con «1 s = 10 min», cada segundo real son diez minutos de rueda; con «1 s = 15 min», un día entero dura unos 30 segundos. Con IA, el reloj espera a que termine cada corte: el día tarda lo que tarden las consultas."><span>Velocidad</span><select value={speed} onChange={e=>setSpeed(Number(e.target.value))} disabled={busy}>{VELOCIDADES.map(([n,t])=><option key={n} value={n}>{t}</option>)}</select></label>
-                <label className="clock-field" title={conDiaReal ? "«Continuar al azar» conserva el saldo y las acciones. Lo ganado al azar se muestra aparte" : undefined}><span>Al terminar</span><select value={final} onChange={e=>setEnding(e.target.value as Ending)} disabled={busy}>
-                  {conDiaReal && <option value="azar">Continuar al azar</option>}<option value="fin">{conDiaReal ? "Detenerse" : "Seguir hasta que la pares"}</option><option value="dia">Detenerse cada día</option></select></label>
+                <label className="clock-field ending" title={conDiaReal ? "«Seguir al azar» conserva el saldo y las acciones. Lo ganado al azar se muestra aparte" : undefined}><span>Al terminar</span><select value={final} onChange={e=>setEnding(e.target.value as Ending)} disabled={busy}>
+                  <option value="dia">Parar al final de cada día</option><option value="fin">{conDiaReal ? "Parar después del último día" : "Seguir hasta que la pares"}</option>
+                  {conDiaReal && <option value="azar">Seguir al azar después del último día</option>}</select></label>
                 <div className="clock-field clock-go"><BringDay recorded={recorded} busy={busy} done={(d)=>{setSource("fecha");setDay(d);}}/>
                   <button type="submit" className="btn-primary" title={status.simulation ? "Reemplaza la simulación actual" : undefined} disabled={busy || (conDiaReal && !elDia)}>{busy ? <Spinner label="Iniciando…"/> : status.simulation?"Nueva simulación":"Iniciar simulación"}</button></div>
                 </div>

@@ -73,12 +73,16 @@ Código: `backend/historial.py`. Pruebas: `python -m pytest -q tests/test_histor
    - **Reales desde una fecha**: aparece «Desde» para elegirla.
    - **Al azar**: precios inventados desde el principio.
 2. En **Al terminar**, con días reales:
-   - **Continuar al azar**: después del último día real sigue sola, sin preguntar, hasta que se la pare.
-   - **Detenerse**: para con el último día real. **Reanudar** sigue con el día real siguiente, si ya se sumó uno; si no, pregunta si se quiere seguir al azar.
-   - **Detenerse cada día**: espera a «Reanudar» en cada cierre.
+   - **Parar al final de cada día**: en cada cierre espera a «Reanudar» para pasar al siguiente.
+   - **Parar después del último día**: recorre todos los días seguidos y para. **Reanudar** sigue con el día real siguiente, si ya se sumó uno; si no, pregunta si se quiere seguir al azar.
+   - **Seguir al azar después del último día**: no pregunta nada y sigue hasta que se la pare.
+
+   Con precios al azar: «Parar al final de cada día» o «Seguir hasta que la pares».
 3. Elegir hora y velocidad y tocar «Nueva simulación»: arranca enseguida, aunque la anterior estuviera en pausa. Si falta responder el aviso de Noticias, queda en pausa y lo dice.
 
 Vale para todas las empresas en seguimiento, con un solo saldo; la que no tiene precios de un día no se opera ese día. El saldo y las acciones pasan de un día al otro. Al azar es la misma simulación y los precios parten del último cierre real. En «Tu plata hoy» se ve por separado lo ganado con días reales y al azar.
+
+**Los primeros días** la estrategia puede no tener días anteriores que mirar. La lista dice «Todavía no opera», sin punto rojo (decisión 212). Elder empieza el segundo día real, cerca del mediodía.
 
 **Para dejarla de noche:** se puede cerrar el navegador y apagar la pantalla. Tienen que quedar abierta la ventana de Broker (`iniciar.bat`) y la PC prendida, sin suspenderse. A la velocidad máxima, un día simulado tarda unos 33 segundos si la PC da abasto.
 
@@ -100,7 +104,7 @@ También trae una acción en caída: cerró en su precio más bajo de 10 días y
 
 ## Días seguidos (decisión 131)
 1. Elegir la hora inicial y la velocidad, y tocar «Nueva simulación». No hay que hacer nada más.
-2. Al azar, con **Al terminar** en «Seguir hasta que la pares», a las 18:30 simuladas pasa a las 10:00 del día hábil siguiente. Con «Detenerse cada día» (decisión 157) hace el cierre y la calibración, y a las 18:10 queda en pausa como «Día terminado»; «Reanudar» hace el día siguiente y vuelve a detenerse. La barra muestra el día: «mar 22/12 · 11:20:00».
+2. Al azar, con **Al terminar** en «Seguir hasta que la pares», a las 18:30 simuladas pasa a las 10:00 del día hábil siguiente. Con «Parar al final de cada día» (decisión 157) hace el cierre y la calibración, y a las 18:10 queda en pausa como «Día terminado»; «Reanudar» hace el día siguiente y vuelve a detenerse. La barra muestra el día: «mar 22/12 · 11:20:00».
 3. Los precios siguen desde el cierre anterior y lo comprado queda en cartera. En la empresa aparece «De días anteriores, sin vender» y, al costado del gráfico, el precio de esa compra («C1 del 22/12»).
 4. «Pausar» detiene también el reloj. Si se cierra Broker, al abrirlo sigue desde el último corte.
 5. El gráfico muestra el último día; los anteriores se ven en «Anual» por su cierre. De los días pasados no se guarda cada corte, solo el del cierre.

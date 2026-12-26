@@ -799,7 +799,7 @@ body {
 #bkr .clock-controls { padding:10px 6px 7px; }
 #bkr .clock-fields { display:flex; gap:1px; border:1px solid var(--edge); border-radius:10px; overflow:hidden; background:var(--edge); }
 #bkr .clock-field { flex:1 1 150px; display:grid; align-content:start; gap:6px; min-width:0; padding:10px 12px 12px; background:var(--paper); }
-#bkr .clock-field.wide { flex-grow:1.8; }
+#bkr .clock-field.wide { flex-basis:190px; } #bkr .clock-field.ending { flex-basis:278px; }
 #bkr .clock-go { flex:0 0 auto; display:flex; align-items:end; gap:8px; }
 #bkr .clock-go button { height:36px; white-space:nowrap; }
 #bkr .clock-file { display:grid; place-items:center; width:36px; padding:0; border:1px solid var(--edge); color:var(--mut); }
@@ -811,6 +811,7 @@ body {
 #bkr .clock-note { display:block; margin-top:8px; color:var(--mut); font-size:12px; }
 #bkr .clock-field > span, #bkr .clock-field > label:first-child { font-size:12px; font-weight:600; color:var(--mut); }
 #bkr .clock-field select, #bkr .start-hour { width:100%; height:36px; margin:0; font-size:13px; }
+#bkr .clock-field select { padding-inline:8px 4px; }
 #bkr .start-hour { display:flex; border:1px solid var(--edge); border-radius:7px; overflow:hidden; }
 #bkr .start-hour:focus-within { border-color:var(--blue); }
 #bkr .start-hour input { flex:1; width:auto; min-width:0; margin:0; padding:0 8px; border:0; border-radius:0; outline:none; text-align:center; font-size:13px; }
@@ -818,9 +819,9 @@ body {
 #bkr .start-hour button { flex:none; width:34px; padding:0; border-radius:0; background:var(--bg); text-align:center; font-size:10px; line-height:1; }
 #bkr .start-hour button:first-child { border-right:1px solid var(--edge); } #bkr .start-hour button:last-child { border-left:1px solid var(--edge); }
 #bkr .start-hour button:focus-visible { outline:2px solid var(--blue); outline-offset:-2px; }
-@container (max-width:1130px) { #bkr .clock-fields { flex-wrap:wrap; } #bkr .clock-field { flex-basis:30%; } #bkr .clock-field.wide { flex-grow:1; } #bkr .clock-go { flex:1 1 30%; } #bkr .clock-go .btn-primary { flex:1; text-align:center; justify-content:center; } }
+@container (max-width:1130px) { #bkr .clock-fields { flex-wrap:wrap; } #bkr .clock-field { flex-basis:30%; } #bkr .clock-field.wide, #bkr .clock-field.ending { flex-basis:30%; } #bkr .clock-go { flex:1 1 30%; } #bkr .clock-go .btn-primary { flex:1; text-align:center; justify-content:center; } }
 @container (max-width:520px) {
-  #bkr .clock-field { flex-basis:100%; grid-template-columns:minmax(0,2fr) minmax(0,3fr); align-items:center; padding:7px 10px; }
+  #bkr .clock-field, #bkr .clock-field.wide, #bkr .clock-field.ending { flex-basis:100%; grid-template-columns:minmax(0,2fr) minmax(0,3fr); align-items:center; padding:7px 10px; }
 }
 #bkr .day-agenda { margin:0; padding:0; }
 #bkr .agenda-step.ok .agenda-dot { background:var(--teal); color:white; }
