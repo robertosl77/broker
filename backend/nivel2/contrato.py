@@ -63,12 +63,43 @@ def validar_salida_generica(salida, solicitud):
 
 
 def validar_salida(salida, solicitud):
-    """Contrato común más requisitos propios de Elder, sin afectar otros autores."""
+    """Contrato común más requisitos propios del autor, sin afectar otras estrategias."""
     error = validar_salida_generica(salida, solicitud)
     if error:
         return error
     from . import elder
-    return _validar_elder(salida, solicitud) if elder.es_elder(solicitud) else None
+    if elder.es_elder(solicitud):
+        return _validar_elder(salida, solicitud)
+    modulo = (solicitud.get("estrategia", {}).get("nivel_2") or {}).get("modulo_mecanico") or solicitud.get("modulo")
+    if modulo == "aziz" and "rango_informativo" in salida:
+        return _validar_rango_aziz(salida["rango_informativo"], solicitud)
+    return None
+
+
+def _validar_rango_aziz(rango, solicitud):
+    if not isinstance(rango, dict):
+        return "Rango informativo Aziz inválido."
+    if rango.get("estado") == "NO_DISPONIBLE":
+        if not isinstance(rango.get("motivo"), str) or not rango["motivo"] or any(rango.get(k) is not None for k in ("minimo", "maximo")):
+            return "Rango Aziz no disponible con extremos o sin motivo."
+        return None
+    ultimo = ((solicitud.get("datos") or {}).get("ultimo") or solicitud.get("ultimo") or {}).get("precio")
+    def precio(v):
+        return type(v) is int and v > 0
+    if (rango.get("estado") != "COMPLETO" or not precio(ultimo)
+            or rango.get("fuente") not in ("histórica a esta hora", "volatilidad (sin historia suficiente)")
+            or not precio(rango.get("barras_restantes"))
+            or not all(precio(rango.get(k)) for k in ("minimo", "maximo", "piso_alcance", "techo_alcance"))):
+        return "Rango Aziz incompleto o de fuente inválida."
+    piso, techo = rango["piso_alcance"], rango["techo_alcance"]
+    soporte, resistencia = rango.get("soporte_referencia"), rango.get("resistencia_referencia")
+    if (not piso <= ultimo <= techo
+            or soporte is not None and (not precio(soporte) or soporte >= ultimo)
+            or resistencia is not None and (not precio(resistencia) or resistencia <= ultimo)
+            or rango["minimo"] != (max(piso, soporte) if soporte is not None else piso)
+            or rango["maximo"] != (min(techo, resistencia) if resistencia is not None else techo)):
+        return "Rango Aziz incoherente con el precio y las referencias."
+    return None
 
 
 def _validar_elder(salida, solicitud):

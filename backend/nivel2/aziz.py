@@ -14,7 +14,7 @@ posterior, sin `jugada`, y en `espera` dice qué falta. VENTA: `niveles_siguient
 Adaptaciones de Broker (no son del libro): si se cumplen varias a la vez se elige la de mejor beneficio/riesgo; «frenó» se
 mide con los cierres de 5 minutos, porque la curva no trae velas; el horario solo sirve para dibujar."""
 
-from math import log
+from math import exp, isfinite, log, sqrt
 
 from . import python as base
 
@@ -131,7 +131,7 @@ def _contexto(tecnicas):
     return textos
 
 
-def interpretar(entrada):
+def _interpretar_operativo(entrada):
     ultimo = (entrada.get("ultimo") or {}).get("precio")
     tecnicas = entrada.get("tecnicas") or []
     if not isinstance(ultimo, int) or ultimo <= 0 or not tecnicas:
@@ -208,3 +208,44 @@ def interpretar(entrada):
                  "precio_invalidacion": stop, **extra}
     return {"estado": "PARCIAL" if motivo else "COMPLETO", "motivo": motivo, "intencion": entrada["intencion"],
             "horizonte": entrada["horizonte"], "escenarios": [escenario]}
+
+
+def rango_informativo(entrada):
+    """Alcance estadístico al cierre, separado de la jugada, su meta y su stop.
+    Adaptación de Broker (decisiones 197/198), no regla de Aziz. No fija horas.
+    """
+    ultimo = (entrada.get("ultimo") or {}).get("precio")
+    n, _ = base.barras_restantes(entrada["corte"])
+    if type(ultimo) is not int or ultimo <= 0 or n < 1:
+        return {"estado": "NO_DISPONIBLE", "motivo": "Sin precio válido o sin rueda restante."}
+    datos = entrada.get("datos") or {}
+    habitual = datos.get("alcance_historico")
+    fuente = "histórica a esta hora"
+    if type(habitual) not in (int, float) or not isfinite(habitual) or habitual < 0:
+        sigma, _ = base.volatilidad(datos, entrada["corte"])
+        if type(sigma) not in (int, float) or not isfinite(sigma) or sigma <= 0:
+            return {"estado": "NO_DISPONIBLE", "motivo": "Sin historia o volatilidad suficiente."}
+        habitual, fuente = sigma * base.FACTOR, "volatilidad (sin historia suficiente)"
+    alcance = habitual * sqrt(n)
+    try:
+        piso = max(1, round(ultimo * exp(-alcance)))
+        techo = round(ultimo * exp(alcance))
+    except (OverflowError, ValueError):
+        return {"estado": "NO_DISPONIBLE", "motivo": "Alcance estadístico no válido."}
+    ancho = zona(entrada.get("config"))
+    candidatos = niveles(entrada.get("tecnicas") or [])
+    soporte = max((v for v, _ in candidatos if type(v) is int and 0 < v < ultimo), default=None)
+    resistencia = min((v for v, _ in candidatos if type(v) is int and v > ultimo * (1 + ancho)), default=None)
+    # Una referencia más próxima acota el rango; una lejana no se declara alcanzable.
+    # Si no hay referencia, el extremo es exclusivamente estadístico, NUNCA una meta.
+    return {"estado": "COMPLETO", "fuente": fuente, "barras_restantes": n,
+            "piso_alcance": piso, "techo_alcance": techo,
+            "soporte_referencia": soporte, "resistencia_referencia": resistencia,
+            "minimo": max(piso, soporte) if soporte is not None else piso,
+            "maximo": min(techo, resistencia) if resistencia is not None else techo}
+
+
+def interpretar(entrada):
+    """Conservar la salida operativa; publicar el alcance como dato independiente de su disponibilidad."""
+    salida = _interpretar_operativo(entrada)
+    return {**salida, "rango_informativo": rango_informativo(entrada)}

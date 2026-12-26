@@ -40,3 +40,15 @@ Validación de una propuesta: APROBADA, AJUSTADA (se redujo la cantidad al máxi
 3. Elegir `ollama`, `ollama express` o `gemini` en «Intérprete del nivel 2» y en «Quién propone en el nivel 3». Ollama necesita el modelo definido; Gemini, la conexión de IA activa en Parámetros › Motor de interpretación.
 4. Iniciar una simulación y mirar la consola donde corre Broker: «IA: corte HH:MM preparado, N consultas» cuenta las del nivel 2 y las del nivel 3.
 5. Tocar un corte en el gráfico de una empresa: el recuadro muestra la decisión, el valor estimado por el nivel 2 y el motivo que escribió el modelo.
+
+### Aziz 0.5: venta existente sin un nuevo máximo
+
+Ante falta de evidencia N2 (no un fallo de motor), la decisión de venta
+de Aziz tiene un camino determinista común a los cuatro proponentes.
+Una orden pendiente se conserva, una meta persistida puede evaluarse
+sin proyección nueva, y no se repite la primera mitad si no hay evidencia
+del segundo nivel. Un lote sin meta aplicable espera; los stops y el cierre
+siguen teniendo prioridad, sujetos a la configuración de pérdidas.
+Comisiones, delta y controles de una orden nueva siguen activos.
+El rango informativo N2 nunca se usa como meta. Ver
+[auditoría Aziz](../estrategias/aziz_auditoria_n2_n3.md).

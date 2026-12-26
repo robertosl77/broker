@@ -74,6 +74,8 @@ def resumen_decisiones(decisiones):
              "corte": d.get("corte"), "recorrido": (d.get("proyeccion") or {}).get("recorrido"),
              "interprete": (d.get("proyeccion") or {}).get("interprete_nombre"),
              "motivos": (d.get("proyeccion") or {}).get("motivos"),
+             **({"rango_informativo": d["proyeccion"]["rango_informativo"]}
+                if "rango_informativo" in (d.get("proyeccion") or {}) else {}),
              "propuesta": _propuesta(d.get("propuesta_original")),
              "calculos": {k: (d.get("calculos") or {}).get(k) for k in
                           ("neto_esperado", "costo_compra", "costo_venta_previsto", "costo_venta", "delta_minimo")}}

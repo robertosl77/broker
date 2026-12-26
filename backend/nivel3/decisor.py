@@ -48,10 +48,22 @@ def entrada_proponente(intencion, instrumento, corte, datos, proyeccion, cartera
             "instrumento": instrumento, "revision": revision}
 
 
+def _venta_aziz_sin_objetivo(entrada):
+    proy = entrada["proyeccion"]
+    escenario = escenario_principal(proy)
+    return (entrada["intencion"] == "VENTA"
+            and ((entrada.get("estrategia") or {}).get("nivel_3") or {}).get("modulo_mecanico") == "aziz"
+            and proy.get("estado") != "ERROR"
+            and (proy.get("estado") == "INDETERMINADO" or not escenario or escenario.get("objetivo_precio") is None))
+
+
 def proponer(nombre, entrada):
     """Llama al proponente sin tocar la base. Devuelve (propuesta, error o None)."""
     funcion, _ = PROPONENTES[nombre]
     try:
+        if _venta_aziz_sin_objetivo(entrada):
+            from .proponente_aziz import venta_sin_objetivo
+            return venta_sin_objetivo(entrada), None
         return funcion(entrada), None
     except Exception as e:  # noqa: BLE001 - se informa como incidencia crítica (I-040)
         return None, f"{type(e).__name__}: {e}"
@@ -119,21 +131,29 @@ def decidir(c, account_id, *, intencion, instrumento, corte, datos, cartera, est
                           # decisión 121: recorrido previsto, para dibujar la hora siguiente y compararla con la realidad
                           "recorrido": principal.get("recorrido_temporal") if principal else None,
                           "interprete_nombre": (proy.get("interprete") or {}).get("nombre"),
-                          "motivos": (principal.get("fundamentos") or [])[:6] if principal else []}
+                          "motivos": (principal.get("fundamentos") or [])[:6] if principal else [],
+                          **({"rango_informativo": proy["rango_informativo"]} if "rango_informativo" in proy else {})}
     if proy["estado"] == "ERROR":
         base.update(estado="INTERRUMPIDA", motivo="Falló el nivel 2: " + (proy["motivo"] or ""),
                     incidencia_id=proy.get("incidencia_id"))
         return cerrar(base, proy)
-    if proy["estado"] == "INDETERMINADO":
+    # Aziz: la gestión de una venta previa no depende de pronosticar un nivel nuevo.
+    # Solo ausencia de evidencia (ERROR ya se registró arriba), con cualquier proponente;
+    # no usar una propuesta precalculada que exigía el máximo. No cambia nuevas compras.
+    entrada = entrada_proponente(intencion, instrumento, corte, datos, proy, cartera, estrategia, config, revision)
+    venta_aziz_sin_objetivo = _venta_aziz_sin_objetivo(entrada)
+    if proy["estado"] == "INDETERMINADO" and not venta_aziz_sin_objetivo:
         base.update(estado="NO_EVALUABLE", motivo="El nivel 2 no pudo proyectar: " + (proy["motivo"] or "evidencia insuficiente."))
         return cerrar(base, proy)
     rid = revision["id"] if revision else None
     previa = (PRECALCULADAS.get() or {}).get(clave(simbolo, intencion, corte, rid)) if not proponente else None
-    if previa and previa[0] == firma(cartera, revision):
+    if venta_aziz_sin_objetivo:
+        propuesta, error = proponer(nombre, entrada)
+        base["proponente"]["resolucion"] = "aziz_meta_guardada_sin_objetivo_nuevo"
+    elif previa and previa[0] == firma(cartera, revision):
         propuesta, error = previa[1], previa[2]
     else:  # sin precálculo, o la cartera cambió durante el corte: se propone en el momento
-        propuesta, error = proponer(nombre, entrada_proponente(intencion, instrumento, corte, datos, proy, cartera,
-                                                               estrategia, config, revision))
+        propuesta, error = proponer(nombre, entrada)
     if error:  # el proponente falló o devolvió algo inadmisible: crítico, igual que el nivel 2 (I-040)
         incidencia = log.record(c, account_id, day=day, mode=mode, level="3", component="nivel3", kind=log.INCIDENCIA,
                                 cut=corte, symbol=simbolo, result="ERROR", code="PROPONENTE_FALLO", severity="CRITICA",
@@ -151,7 +171,7 @@ def decidir(c, account_id, *, intencion, instrumento, corte, datos, cartera, est
     escenario = escenario_principal(proy)
     # decisión 85: el objetivo de COMPRA es el mínimo; la ganancia de una compra se mide contra la salida
     # prevista (el mayor precio del recorrido del nivel 2), no contra ese mínimo
-    salida = escenario["objetivo_precio"] if intencion == "VENTA" else salida_prevista(escenario)
+    salida = (escenario or {}).get("objetivo_precio") if intencion == "VENTA" else salida_prevista(escenario)
     base["proyeccion"]["salida_prevista"] = salida if intencion == "COMPRA" else None
     if intencion == "COMPRA" and run_id and (limite := salidas.parametros(estrategia).get("perdida_maxima_mes_pct")) and (
             frenada := _mes_perdido(c, run_id, corte[:10], limite, config, propuesta)):

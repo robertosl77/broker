@@ -444,11 +444,12 @@ def _proyecciones(decisiones, stamp, data, config, estrategia):
         if error:
             return None
         e = next((x for x in salida["escenarios"] if x.get("principal")), None)
+        extra = {"rango_informativo": salida["rango_informativo"]} if "rango_informativo" in salida else {}
         if e is None:
-            return {"falta": salida.get("motivo")}
+            return {"falta": salida.get("motivo"), **extra}
         if len(e["recorrido_temporal"]) < 2:
-            return {"falta": "Este autor no calcula hasta dónde puede bajar o subir el precio: no hay proyección."}
-        return {"recorrido": e["recorrido_temporal"], "direccion": e["direccion"], "motivos": e["fundamentos"], "falta": salida.get("motivo"),
+            return {"falta": "Este autor no calcula hasta dónde puede bajar o subir el precio: no hay proyección.", **extra}
+        return {"recorrido": e["recorrido_temporal"], "direccion": e["direccion"], "motivos": e["fundamentos"], "falta": salida.get("motivo"), **extra,
                 **({"rango_proyectado": e["rango_proyectado"]} if "rango_proyectado" in e else {})}
 
     def una(a):
@@ -460,6 +461,9 @@ def _proyecciones(decisiones, stamp, data, config, estrategia):
             rango = (compra or {}).get("rango_proyectado") or (venta or {}).get("rango_proyectado")
             if autor == "elder" and rango:
                 return seguimiento.limitar_elder(p, rango, corte, ultimo)
+            info = (compra or {}).get("rango_informativo") or (venta or {}).get("rango_informativo")
+            if autor == "aziz" and info:
+                return seguimiento.rango_aziz(p, info, corte, ultimo)
             return seguimiento.limitar(p, al_alcance(estrategia, datos, corte, ultimo, a.get("alcance")), corte, ultimo)
 
     return propias + [una(a) for a in faltan]

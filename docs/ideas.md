@@ -170,3 +170,7 @@ sin implementar cambios operativos ni auditar N3.
 **Elder N2 · fase 1 (26/12/2026):** [Corrección de contrato y paridad](estrategias/elder_correccion_n2_fase1.md).
 Se resolvieron B01–B04, B08–B09 y B11 con aprobación del titular para desarrollar.
 Pendientes B05–B07 (#104), B10 y volumen #101; pase de rama no aprobado todavía.
+
+**Aziz N2/N3 (26/12/2026):** [auditoría de alcance y evaluación de ventas](estrategias/aziz_auditoria_n2_n3.md). Instrucción del titular: preservar las reglas del autor. Dos propuestas de corrección de adaptaciones de Broker: A1 separar alcance informativo de meta técnica (#104); A2 evaluar una venta/orden previa aunque no haya máximo nuevo. Prioridad técnica sugerida A2 antes de A1, pendiente de validación; no se autoriza todavía programar ni fusionar.
+
+Actualización 26/12/2026: titular aprobó desarrollar A2 y A1, preservando las reglas del autor. Correcciones Aziz 0.5.0 en rama de auditoría sincronizada con la decisión 209: [implementación y pruebas](estrategias/aziz_auditoria_n2_n3.md#implementación). #112 (ventas), #104 (alcance). Pendiente validación integral y aprobación del pase.

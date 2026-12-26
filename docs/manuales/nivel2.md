@@ -107,3 +107,14 @@ sin objetivo estimado, no se inventa un mínimo/máximo. Si las pantallas
 faltan, no habilitan una entrada nueva. Las IA solo complementan el pronóstico,
 con `direccion_proyectada` separada de la marea. Ver
 [corrección N2 fase 1](../estrategias/elder_correccion_n2_fase1.md).
+
+### Aziz 0.5: nivel técnico y rango informativo
+
+El mecánico mantiene sus metas técnicas, jugadas, stops y recorrido legado
+para N3. Publica además `rango_informativo` separado, del corte al cierre
+efectivo; el histórico de la misma hora tiene prioridad sobre volatilidad.
+La calibración usa ese rango sin trayectoria, conserva los extremos
+anteriores y anuncia si un soporte o resistencia está fuera del alcance.
+Si no hay referencia técnica de un lado, ese extremo solo es estadístico
+y no habilita una entrada/salida. Sin datos válidos no estima el rango.
+Ver [auditoría Aziz](../estrategias/aziz_auditoria_n2_n3.md).
