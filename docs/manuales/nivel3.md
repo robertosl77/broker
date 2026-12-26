@@ -32,6 +32,7 @@ Validación de una propuesta: APROBADA, AJUSTADA (se redujo la cantidad al máxi
 6. Revisión de una orden pendiente (decisión 106): un cambio se prevalida con estos mismos controles antes de cancelar la orden; si no pasa, la orden sigue como estaba. La orden nueva es solo por lo que quedaba sin ejecutar. Al revisar una compra, la plata que esa misma orden tiene reservada cuenta como disponible (decisión 175).
 7. Con una estrategia que corta pérdidas (Aziz y Elder, decisiones 127 y 191): la compra lleva stop obligatorio, y las ventas por stop o por fin de la rueda no pasan por el control 4.
 8. «Permitir vender en pérdida» (decisión 199, Parámetros › Mis operaciones, de cada cuenta). Con «Sí» rige el punto 7. Con «No», el control 4 vale para todas las ventas de cualquier estrategia, y una venta inmediata no se ejecuta por debajo de ese precio aunque el mercado baje entre medio. El lote queda para las ruedas siguientes y el corte dice a qué precio se vendería.
+9. Máximo de plata por empresa (decisión 207): la cuenta dividida por la cantidad de empresas que se siguen, todo medido al costo. La compra se achica a lo que entra; si no entra ninguna acción, espera. Si todavía no hay nada puesto en esa empresa, se permite una acción aunque cueste más. Prueba: `python -m pytest -q tests/test_tope_empresa.py`.
 
 ## Cómo probar
 1. Ejecutar `python3 -m pytest -q tests/test_nivel3.py tests/test_nivel3_ollama.py tests/test_ollama_express.py tests/test_revision.py tests/test_settings.py`.

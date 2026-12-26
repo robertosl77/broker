@@ -140,6 +140,9 @@ def avanzar(db, account, now):
         data["iol_cash"] = 0
         data["alerts"].append("IOL todavía no informó tu saldo: en este corte no se proponen compras.")
     data["iol_waiting"] = enlaces.en_espera(row["portfolio"])
+    # decisión 207: lo puesto en cada empresa, para el máximo por empresa. Si no se sabe cuánto costó, a lo que vale
+    data["iol_costs"] = {p["symbol"]: sum(x["costo"] for x in p["lots"]) if p["lots"] else round((p.get("price") or 0) * p["qty"])
+                         for p in (row["portfolio"] or {}).get("positions") or []}
     with exclusive(db, account) as (c, _):  # decisión 150: lo que el titular hizo a mano cumple la propuesta, no se suma a ella
         enlaces.sincronizar(c, account, run, row["portfolio"], config)
         # para las demás estrategias: el saldo como si nada de lo propuesto se hubiera comprado

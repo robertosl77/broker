@@ -34,7 +34,7 @@ from ..store import (
 
 PENDIENTES = ("PENDIENTE", "PARCIAL")
 AL_SUBIR = "AL_SUBIR"  # compra que se activa si el precio sube hasta ahí
-SALDO_REAL, EN_ESPERA = "iol.saldo", "iol.en_espera"  # solo en memoria, durante el corte: no son parámetros
+SALDO_REAL, EN_ESPERA, COSTOS_REALES = "iol.saldo", "iol.en_espera", "iol.costos"  # solo en memoria, durante el corte: no son parámetros
 
 
 def _costo(monto, pct):
@@ -47,7 +47,7 @@ def _filas(c, query):
 
 def con_saldo_real(config, data):
     """La configuración del corte. Si `data` trae el saldo de IOL, las compras se calculan con él y no con el capital de Parámetros."""
-    return {**config, SALDO_REAL: data["iol_cash"], EN_ESPERA: data.get("iol_waiting") or []} if (data or {}).get("iol_cash") is not None else config
+    return {**config, SALDO_REAL: data["iol_cash"], EN_ESPERA: data.get("iol_waiting") or [], COSTOS_REALES: data.get("iol_costs") or {}} if (data or {}).get("iol_cash") is not None else config
 
 
 def cubierto(c, run_id, config):
@@ -98,6 +98,24 @@ def patrimonio(c, run_id, config):
     """El efectivo más lo que costaron las acciones sin vender."""
     return saldo(c, run_id, config)[0] + (c.scalar(sa.select(sa.func.sum(sim_lots.c.cost_remaining)).where(
         sim_lots.c.run_id == run_id, sim_lots.c.qty_remaining > 0)) or 0)
+
+
+def tope_por_empresa(c, run_id, symbol, config, empresas):
+    """(máximo que puede haber puesto en una empresa, lo que ya hay) en centavos, al costo (decisión 207): partes iguales entre las
+    empresas que se siguen, así que cambia solo al agregar o archivar una. Al costo, una acción que cae no libera plata para comprar
+    más de ella. Una venta pendiente no resta hasta que se ejecuta (I-035 E). En Real cuentan las acciones que hay en IOL, y de lo
+    propuesto solo lo que el titular no compró."""
+    total, puesto = patrimonio(c, run_id, config), 0
+    unidas = {}
+    if SALDO_REAL in config:
+        reales = config.get(COSTOS_REALES) or {}
+        total, puesto = config[SALDO_REAL] + sum(reales.values()), reales.get(symbol, 0)
+        unidas = dict(c.execute(sa.select(iol_links.c.order_id, sa.func.sum(iol_links.c.qty - iol_links.c.sold)).where(iol_links.c.run_id == run_id)
+                                .group_by(iol_links.c.order_id)).all())
+    for x in _filas(c, sa.select(sim_lots).where(sim_lots.c.run_id == run_id, sim_lots.c.symbol == symbol, sim_lots.c.qty_remaining > 0)):
+        falta = x["qty_remaining"] - min(unidas.get(x["order_id"], 0), x["qty_remaining"])
+        puesto += round(x["cost_remaining"] * falta / x["qty_remaining"])
+    return max(0, total) // max(1, empresas), puesto
 
 
 def resultado_del_mes(c, run_id, dia):

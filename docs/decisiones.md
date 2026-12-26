@@ -1221,3 +1221,11 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
     (b) **Ahora** se mueven solo al azar, sin tendencia de un día al otro ni la misma onda todos los días.
     (c) **Solo en simulaciones nuevas.** Sus curvas llevan un número desde 10.000. Las empezadas antes tienen uno menor y conservan sus precios; «Repetir la misma curva» sobre una de ellas repite también la suba.
     (d) **Efecto.** Elder, cuatro curvas, 28/12 al 15/01, 9 empresas, sin vender en pérdida: con la suba ganaba en las cuatro (+3,9 a +18,0 %); sin ella pierde en las cuatro (−0,4 a −26,5 %). Los días reales nunca tuvieron este error.
+
+207. **Máximo de plata por empresa, en partes iguales** (titular, 26/12/2026: «el % debería calcularse x empresa y si agrego o quito debería actualizarse»; eligió «Partes iguales» entre tres formas de repartir). Issue #111. Define la fórmula que faltaba en I-035 (E):
+    (a) **Cuenta.** Lo máximo que puede haber puesto en una empresa es la plata de la cuenta dividida por la cantidad de empresas que se siguen, sin las archivadas. Con 10 empresas, 10 % cada una. Se calcula en cada compra: al agregar o archivar una, cambia solo. El precio de cada acción define cuántas entran.
+    (b) **Si se pasa,** la compra se achica y el motivo dice cuántas y por qué. Si no entra ninguna, espera. Lo comprado antes no se vende por esto.
+    (c) **Una acción más cara que el máximo** se compra de a una, solo si todavía no hay nada puesto en esa empresa.
+    (d) **Vale para todas las estrategias y motores,** en Simulación y en Real. También para Roberto IA, que la decisión 190 definía sin tope por empresa: es lectura del asistente, a validar por el titular.
+    (e) **Criterio del asistente, a validar:** la cuenta y lo puesto se miden al costo, así una acción que cae no libera plata para comprar más de ella. En Real cuentan las acciones que hay en IOL. Una venta pendiente no libera lugar hasta que se ejecuta.
+    (f) **Medido con Elder:** en 19 días reales en suba, +$ 19.782 sin tope y +$ 15.316 con tope; en la peor curva inventada, −$ 265.035 y −$ 94.142. No hace ganar más: achica la pérdida cuando una empresa cae. Son dos pruebas.

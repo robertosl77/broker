@@ -194,11 +194,11 @@ def _controlar_y_enviar(c, account_id, base, propuesta, salida, cartera, estrate
         propuesta, {"objetivo": salida, "saldo": cartera["saldo_disponible"],
                     "lotes": cartera["lotes"], "delta_por_unidad": _delta_por_unidad(estrategia),
                     "mercado_abierto": cartera.get("mercado_abierto", True),
-                    "ordenes_pendientes": cartera.get("ordenes_pendientes", []), "dia": corte[:10],
+                    "ordenes_pendientes": cartera.get("ordenes_pendientes", []), "dia": corte[:10], "tope": cartera.get("tope"),
                     "exige_stop": bool(salidas.parametros(estrategia).get("salida_en_stop"))}, config)
     vetada = veredicto["validacion"] == "VETADA"
     base.update(estado="DECIDIDA", accion="ESPERAR" if vetada else propuesta["accion"],
-                motivo=(veredicto["vetos"][0]["motivo"] if vetada else propuesta["motivo"]),
+                motivo=(veredicto["vetos"][0]["motivo"] if vetada else " ".join(filter(None, (propuesta["motivo"], veredicto["calculos"].get("ajuste"))))),
                 cantidad_propuesta=propuesta["cantidad"], cantidad_validada=veredicto["cantidad_validada"],
                 precio_limite=propuesta["precio"], validacion=veredicto["validacion"],
                 vetos=veredicto["vetos"], calculos=veredicto["calculos"])
@@ -223,7 +223,7 @@ def _revisar(c, account_id, base, propuesta, revision, salida, cartera, estrateg
         contexto = {"objetivo": salida, "delta_por_unidad": _delta_por_unidad(estrategia),
                     "saldo": cartera["saldo_disponible"] + ((revision.get("reservado") or 0) if compra else 0),
                     "lotes": cartera["lotes"] if compra else ([revision["lote"]] if revision.get("lote") else []),
-                    "mercado_abierto": cartera.get("mercado_abierto", True), "dia": corte[:10],
+                    "mercado_abierto": cartera.get("mercado_abierto", True), "dia": corte[:10], "tope": cartera.get("tope"),
                     "ordenes_pendientes": [o for o in cartera.get("ordenes_pendientes", []) if o.get("id") != revision["id"]]}
         veredicto = controles.controlar(nueva, contexto, config)
         if veredicto["validacion"] == "VETADA":
