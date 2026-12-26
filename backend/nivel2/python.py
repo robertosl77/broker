@@ -179,10 +179,10 @@ def _barras_para(distancia_log, sigma, disponibles):
 
 def al_alcance(estrategia, datos, corte, ultimo):
     """(piso, techo) de lo que el precio suele recorrer desde el corte hasta el cierre, para limitar el mínimo y el máximo que se
-    muestran (decisión 183). None si no corresponde: solo rige con las reglas de este módulo; un autor con módulo propio trae las
-    suyas, y con `objetivo_por_volatilidad` los niveles ya vienen limitados. No interviene en ninguna decisión."""
+    muestran (decisiones 183 y 197). None si no corresponde: rige con las reglas de este módulo y con Elder; los demás autores con módulo
+    propio traen las suyas, y con `objetivo_por_volatilidad` los niveles ya vienen limitados. No interviene en ninguna decisión."""
     parametros = (estrategia.get("configuracion") or {}).get("parametros") or {}
-    if (estrategia.get("nivel_2") or {}).get("modulo_mecanico") or parametros.get("objetivo_por_volatilidad"):
+    if (estrategia.get("nivel_2") or {}).get("modulo_mecanico") not in (None, "elder") or parametros.get("objetivo_por_volatilidad"):
         return None
     n, _ = barras_restantes(corte)
     sigma, _ = volatilidad(datos, corte)

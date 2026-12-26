@@ -887,8 +887,8 @@ function CutEvidence({ stamp, symbol, cut, close, projection, who }: { stamp: st
         const frenada = d.veto && d.propuesta;
         return <li key={d.intencion + i}>
           <div className="cut-line-head"><b className={"decision-text " + l.tone}>{d.intencion === "VENTA" ? "Venta" : "Compra"} · {l.text}</b>
-            {d.estimado != null && projection?.rango ? <span className="chip" title="Con Murphy, Broker compra en el soporte y vende en la resistencia. No es lo que se estima para el día: eso está en «Proyección»">
-              {d.intencion === "VENTA" ? "Vendería en la resistencia " : "Compraría en el soporte "}<b>{money(d.estimado)}</b>{d.direccion ? " · " + d.direccion.toLowerCase() : ""}</span>
+            {d.estimado != null && projection?.rango ? <span className="chip" title={projection.autor === "elder" ? "El canal de Elder: abajo está barata y arriba, cara. No es lo que se estima para el día: eso está en «Proyección»" : "Con Murphy, Broker compra en el soporte y vende en la resistencia. No es lo que se estima para el día: eso está en «Proyección»"}>
+              {projection.autor === "elder" ? (d.intencion === "VENTA" ? "Arriba del canal " : "Abajo del canal ") : d.intencion === "VENTA" ? "Vendería en la resistencia " : "Compraría en el soporte "}<b>{money(d.estimado)}</b>{d.direccion ? " · " + d.direccion.toLowerCase() : ""}</span>
               : d.estimado != null ? <span className="chip" title={d.intencion === "VENTA" ? "Máximo que el nivel 2 considera defendible para vender" : "Mínimo que el nivel 2 considera defendible para comprar"}>
               Nivel 2 estima <b>{money(d.estimado)}</b>{when ? " hacia las " + when : ""}{d.direccion ? " · " + d.direccion.toLowerCase() : ""}{d.incertidumbre ? " · incertidumbre " + d.incertidumbre.toLowerCase().split(/[,;(]/)[0].trim() : ""}</span>
               : <span className="chip">Nivel 2 sin valor estimado</span>}</div>

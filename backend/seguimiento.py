@@ -10,7 +10,7 @@ su recorrido de COMPRA (baja al mínimo y después sube) y, si no lo hay, el de 
 queda vacío con el motivo: no se completa con otro. Entre dos puntos del recorrido el precio se interpola en línea recta; después
 del último, se mantiene.
 
-Con las reglas de Murphy el mínimo y el máximo se limitan a lo alcanzable y no hay recorrido (decisión 183): `limitar`. El mínimo y
+Con las reglas de Murphy y de Elder el mínimo y el máximo se limitan a lo alcanzable y no hay recorrido (decisión 183): `limitar`. El mínimo y
 el máximo de todos los autores se comparan con los de lo que queda de la rueda: `medir_extremos`."""
 
 from datetime import datetime, timedelta
@@ -101,8 +101,12 @@ def limitar(p, alcance, corte, ultimo):
     if not alcance:
         return p
     from .nivel2.python import pesos
+    from .simulation_inputs import CIERRE_DEL_DIA
     piso, techo = alcance
-    cierre = f"{CIERRE_MIN // 60:02d}:{CIERRE_MIN % 60:02d}"
+    fin = CIERRE_DEL_DIA.get()
+    cierre = f"{fin // 60:02d}:{fin % 60:02d}"
+    de_abajo, de_arriba = (("la línea de abajo del canal", "la línea de arriba del canal") if p.get("autor") == "elder"
+                           else ("el soporte más cercano", "la resistencia más cercana"))
 
     def lado(nombre, nivel, llega, borde, cual):
         """(punto, motivo). Sin un nivel de ese lado no se inventa un precio (PR3): sigue vacío."""
@@ -112,8 +116,8 @@ def limitar(p, alcance, corte, ultimo):
         por = f"{cual}, al alcance antes del cierre" if precio == nivel["precio"] else (
             f"lo que el precio suele recorrer hasta el cierre. {cual[0].upper() + cual[1:]}, {pesos(nivel['precio'])}, queda más lejos")
         return {"hora": cierre, "precio": precio}, f"{nombre} previsto {pesos(precio)}: {por}."
-    minimo, de_minimo = lado("Mínimo", p["minimo"], lambda x: x >= piso, piso, "el soporte más cercano")
-    maximo, de_maximo = lado("Máximo", p["maximo"], lambda x: x <= techo, techo, "la resistencia más cercana")
+    minimo, de_minimo = lado("Mínimo", p["minimo"], lambda x: x >= piso, piso, de_abajo)
+    maximo, de_maximo = lado("Máximo", p["maximo"], lambda x: x <= techo, techo, de_arriba)
     # esos motivos del motor describen el soporte y la resistencia como si fueran el recorrido del día
     resto = [m for m in p["motivos"] if not m.startswith(("Mínimo previsto", "Máximo previsto", "Después del mínimo"))]
     return {**p, "rango": True, "puntos": [], "linea": [{"hora": corte[11:16], "precio": ultimo}] if minimo or maximo else [],

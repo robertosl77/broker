@@ -146,7 +146,7 @@ def test_se_miden_los_dos_calculos_sobre_la_misma_rueda():
     assert q["extremos"]["completa"] and seguimiento.medidas([q]) == [q["extremos"]]
 
 
-def test_solo_murphy_se_limita_y_nada_de_esto_decide():
+def test_solo_murphy_y_elder_se_limitan_y_nada_de_esto_decide():
     from backend import strategies
     from backend.nivel2.python import al_alcance
     datos = {"intradiaria": {"marco": "5min", "barras": [{"t": h(f"{10 + (30 + 5 * i) // 60}:{(30 + 5 * i) % 60:02d}"), "c": 1000 + 5 * (i % 2)} for i in range(31)]}}
@@ -155,7 +155,10 @@ def test_solo_murphy_se_limita_y_nada_de_esto_decide():
     tarde = al_alcance(strategies.load("murphy"), datos, h("17:30"), 1000)
     assert piso < tarde[0] and tarde[1] < techo  # cuanto menos falta, menos puede recorrer
     assert al_alcance(strategies.load("murphy"), datos, h("18:00"), 1000) is None
-    for otra in set(strategies_ids()) - {"murphy"}:
+    assert al_alcance(strategies.load("elder"), datos, h("13:00"), 1000) == (piso, techo)  # decisión 197
+    q = seguimiento.limitar(previa(900, 1010) | {"autor": "elder"}, (piso, techo), h("13:00"), 1000)
+    assert q["minimo"]["precio"] == piso and q["maximo"]["precio"] == 1010 and "canal" in q["motivos"][0] and "soporte" not in " ".join(q["motivos"])
+    for otra in set(strategies_ids()) - {"murphy", "elder"}:
         assert al_alcance(strategies.load(otra), datos, h("13:00"), 1000) is None
 
 

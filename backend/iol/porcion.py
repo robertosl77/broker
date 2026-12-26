@@ -255,7 +255,7 @@ def _empresa(j, a, real):
                "", f"LO QUE DIO CADA TÉCNICA A LAS {corte[11:]} (lo de 1D usa días cerrados y no cambia durante el día)", *_todas(_tecnicas(ficha, a, corte, config)),
                "", "DECISIONES POR CORTE (las técnicas se recalculan con los parámetros de ahora; si no coinciden con el motivo, vale el motivo)",
                *([("En los motivos de una decisión, «mínimo previsto» es el soporte donde compraría y «máximo previsto», la resistencia donde vendería: "
-                  "no son lo que se estima para el día.")] if any(p.get("rango") for p in previstas.values()) else [])]
+                  "no son lo que se estima para el día.")] if any(p.get("rango") and p.get("autor") != "elder" for p in previstas.values()) else [])]
     previos = {}
     for hora in sorted({d["stamp"] for d in propias} | set(previstas)):
         otra = (previstas.get(hora) or {}).get("autor")

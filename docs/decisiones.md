@@ -1117,3 +1117,22 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
 
         Antes de comisiones queda casi en cero; lo que se pierde es la comisión de comprar y vender, cerca de 0,73 %. La mitad de las operaciones dura 25 minutos o menos. En 213 de las 404 el precio llegó a subir después, antes de las 17:00, lo suficiente para cubrirla: Elder vendió antes. Ese máximo solo se conoce al terminar el día.
     (e) **Límites.** Es un solo mes, de 11:00 a 17:00, con la compra y la venta al precio tocado. No se cambió ninguna regla de Elder. Scripts: `/mnt/project-files/elder/`.
+
+197. **El mínimo y el máximo de Elder también se limitan a lo que el precio puede alcanzar** (titular, 26/12/2026: «que suba o baje la curva, siempre se mantiene más o menos en el mismo mínimo y el máximo… esa parte todavía no me está gustando para nada del nivel 2»). Issues #104 y #51. Extiende la 183 a Elder; los detalles son criterio del asistente, a validar por el titular:
+    (a) **Qué estaba mal.** Elder no da una proyección. Broker mostraba las dos líneas de su canal como mínimo y máximo del día. El canal mira los precios de más de una rueda y se mueve despacio: a las 16:30 seguía mostrando un máximo que el precio no podía alcanzar antes del cierre. Además dibujaba siempre primero la baja.
+    (b) **Ahora.** Si la línea del canal está al alcance, queda. Si está más lejos, se muestra hasta dónde suele llegar el precio en lo que falta. No se dice cuál llega primero. En un día de Yahoo el cierre son las 17:00 (195). El cálculo anterior sigue al lado para comparar.
+    (c) **No cambia ninguna compra ni venta.** Elder compra cuando el precio sube después de una caída, no en el mínimo previsto, y para vender mira el canal.
+    (d) **Medido con 19 empresas y 19 días reales** (27/11 al 24/12), de cada corte al cierre:
+
+        | | Error del mínimo | Error del máximo |
+        |---|---|---|
+        | Elder, antes | 1,33 % | 1,32 % |
+        | Elder, ahora | 0,96 % | 1,01 % |
+        | Suponer que el precio no se mueve | 1,36 % | 1,15 % |
+        | Murphy, antes de la 183 | 2,52 % | 1,94 % |
+        | Murphy, con la 183 | 1,03 % | 0,99 % |
+
+        Para Murphy esto adelanta la medición que la 183 dejó pendiente: le erra menos y queda. Falta verlo con la rueda completa de IOL.
+    (e) **Lo que sigue sin saber: si va a subir o bajar.** La dirección de Elder (el gráfico de una hora) acertó cómo terminaba el día en el 50,3 % de los cortes: lo mismo que una moneda. Inclinar el mínimo y el máximo hacia ese lado empeoró el resultado, así que no se hizo.
+    (f) **Exigir que la suba prevista pague la comisión no mejora a Elder.** De las 404 compras de la 196, las 303 que esperaban ganar dieron −0,74 %, y las 101 que no, −0,76 %. No se agrega esa regla.
+    (g) **El 3 a 1 es de Murphy** (capítulo 16, regla R1 de `murphy.json`). Aziz pide 2 a 1. Elder, Connors y Roberto IA no lo usan.
