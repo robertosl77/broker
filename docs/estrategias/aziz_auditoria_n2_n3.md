@@ -25,3 +25,64 @@ Instrucción del titular: «todo lo que esta bajo la regla del autor lo tomamos 
 **Aceptación:** reproducir los dos cortes, no cambiar el límite válido por falta de máximo; comprobar meta alcanzada/no alcanzada, sin meta, segundo nivel ausente, orden duplicada, stop y fin de rueda con permitir pérdida Sí/No, comisiones y delta. Resultado de proyección independiente no modifica decisiones de compra/venta por sí mismo. No se ejecutaron pruebas nuevas de integración; revisión estática y valores del reporte.
 
 Prioridad técnica sugerida: A2 (gestión de posiciones existentes) antes que A1 (calibración de pronóstico). Pendiente de validación del titular.
+
+## Implementación
+
+Titular, 26/12/2026: «ok avanza con lo que puedas corregir» y «reanuda la tarea pero ojo que hubo cambios».
+Aziz 0.5.0. Se incorporan los ocho commits de `version-1` hasta b079e35
+(decisiones 203–209, incluido tope por empresa y continuación real/azar).
+No se sustituye ninguna modificación externa ni se cambia la política de pérdidas.
+Refs [#112](https://github.com/robertosl77/broker/issues/112) (A2) y
+[#104](https://github.com/robertosl77/broker/issues/104) (A1).
+
+- **A2:** en el decisor y el proponente específico de Aziz, venta con N2 INDETERMINADO
+  o sin objetivo principal se resuelve de modo determinista, incluso si el proponente
+  configurado es IA. Conserva estado N2 y registra la resolución; no llama otro motor.
+  ERROR permanece INTERRUMPIDA; otros autores y entradas nuevas no cambian.
+  Se mantiene orden de venta existente, se usa una meta persistida para programar
+  o evaluar venta inmediata si alcanzada, o se espera con motivo cuando no hay
+  evidencia. Una meta ya utilizada tras la primera mitad no se repite ante falta
+  del siguiente nivel; una ejecución parcial de esa primera mitad conserva su
+  remanente. E8 se vende entero, E5 sigue por la media. Las ventas obligadas
+  se evalúan primero. Las propuestas nuevas pasan los controles comunes
+  (mercado, lote, comisiones, delta, política de pérdidas, etc.).
+
+- **A1:** el intérprete mecánico conserva exactamente su respuesta operativa
+  y añade `rango_informativo` al objeto N2, incluso si el objetivo falta.
+  Base simétrica: alcance histórico de 10 ruedas (mediana de desplazamientos
+  normalizados, mínimo 5) si está disponible; volatilidad del corte como respaldo.
+  Limita el alcance con referencias válidas del lado correspondiente; sin
+  referencia, el extremo estadístico es **informativo**, jamás una meta de
+  compra/venta ni una señal. Si faltan datos, NO_DISPONIBLE, sin precios inventados.
+  No genera horas ni orden de llegada; la calibración mecánica utiliza el
+  rango y conserva los extremos anteriores. Contrato, bitácora y respuesta de
+  decisión transportan el rango separado. Otros autores y pronósticos IA
+  existentes no se alteran.
+  La elección del tope simétrico y de acercarlo a un nivel técnico es una
+  adaptación experimental de Broker, no una regla de Aziz.
+
+### Evidencia de pruebas
+
+- 28 casos focalizados: 24 ejecutados directamente con Python/unittest,
+  4 del decisor con dobles en el límite de persistencia/proyección
+  (el entorno no tiene SQLAlchemy; se cargó el decisor real con módulos de
+  frontera sustituidos). Todos pasaron en esos ámbitos; no es una suite integral.
+- 8 regresiones existentes de N3 Aziz ejecutadas aisladamente de la suite
+  `tests/test_aziz.py` (compra, ratio, cantidades, parciales, metas y media).
+  Pasaron; compilación Python correcta.
+- EDN 11:40 y 12:00: N2 conserva INDETERMINADO (VWAP dentro de zona);
+  N3 ahora MANTENER la orden original, incluida la prueba de los cuatro
+  selectores de proponente. No crea otra orden ni ejecuta una venta.
+- APPL 14:20: reconstrucción puntual con las 47 barras de 5 minutos hasta el
+  corte y niveles del informe sintético. Sigma 0,252695 %/barra,
+  44 barras restantes, sin datos históricos intradiarios. Mínimo
+  anterior $16.827,87; informativo $19.200,56; mínimo posterior $19.409,55.
+  Error 13,30 % → 1,08 %. El máximo se conserva en $19.537,57
+  (máximo posterior $20.117,03, error 2,88 %); no se afirma mejora general.
+- No se contactó IOL ni IA remota; no se ejecutaron órdenes, suite BD/API
+  ni calibración multijornada. Comparar con precio constante después;
+  las curvas sintéticas previas presentan además la limitación de la
+  decisión 206. Se conserva como pendiente validar la precisión con
+  ruedas reales sin mirar datos posteriores y la vista completa en aplicación.
+
+Estado: implementado en rama propia; pendiente aprobación explícita de fusión.

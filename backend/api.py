@@ -46,11 +46,13 @@ from .simulation import (
     al_reanudar,
     curva_nueva,
     dia_terminado,
+    en_dias_reales,
     espera_de_ia,
     fijar_reloj,
     in_window,
     primer_dia,
     reloj,
+    seguir_al_azar,
     start,
 )
 from .store import (
@@ -105,6 +107,7 @@ class ModeChange(BaseModel):
 class Control(BaseModel):
     paused: StrictBool
     revision: int = Field(ge=0)
+    random: StrictBool = False  # decisión 209: si ya no quedan días reales, seguir con precios al azar
 
 
 def valid_provider_key(key):
@@ -390,6 +393,7 @@ def create_app(db=None, verifier=verify):
                         "curve": run.get("curve") or 0, "stopped": bool(run.get("paused_at")),
                         "oneDay": bool(run.get("one_day")), "dayDone": day_done,
                         "replay": primer_dia(run) if run.get("replay") else None, "noMoreDays": day_done and sin_mas_dias,
+                        "randomFrom": run.get("random_from"), "realResult": run.get("real_result"),
                         "waitAt": limite.timestamp() if limite else None}
             if run
             else None,
@@ -723,16 +727,19 @@ def create_app(db=None, verifier=verify):
         return empresas_publico(session[0], mode)
 
     # el último mes real de cada empresa (decisión 195)
-    def historial_publico(c, simbolo):
-        now = datetime.now(ZONE)
-        return historial.resumen(c, [simbolo], now)[simbolo] | {"symbol": simbolo, "items": historial.dias(c, simbolo, now)}
+    def historial_publico(c, account, simbolo):
+        now, iol = datetime.now(ZONE), cuentas.fila(c, account)
+        # decisión 209: lo que esa cuenta compró y vendió en IOL cada día. Se muestra solo en Real
+        hechas = [{k: o[k] for k in ("id", "stamp", "side", "qty", "price")} for o in ((iol or {}).get("portfolio") or {}).get("operations") or ()
+                  if o["symbol"] == simbolo and o["done"] and o["currency"] == "ARS" and o["price"]]
+        return historial.resumen(c, [simbolo], now)[simbolo] | {"symbol": simbolo, "items": historial.dias(c, simbolo, now), "operations": hechas}
 
     @app.get("/api/companies/history")
     def company_history(symbol: str, session: Annotated[tuple[str, str], Depends(scoped_user)]):
         if not historial.valido(symbol):
             raise HTTPException(400, "Ese símbolo no es válido.")
         with db.connect() as c:
-            return historial_publico(c, symbol)
+            return historial_publico(c, session[0], symbol)
 
     @app.post("/api/companies/history")
     def bring_history(body: Company, session: Annotated[tuple[str, str], Depends(scoped_user)]):
@@ -741,7 +748,7 @@ def create_app(db=None, verifier=verify):
             if body.symbol not in {s for s, *_ in [*empresas.seguidas(c, session[0]), *empresas_sim.seguidas(c, session[0])]}:
                 raise HTTPException(400, "Broker no sigue esa empresa.")
             historial.pedir(c, body.symbol, siempre=True)
-            return historial_publico(c, body.symbol)
+            return historial_publico(c, session[0], body.symbol)
 
     @app.post("/api/companies/favorites")
     def follow_favorites(body: Favorites, session: Annotated[tuple[str, str], Depends(scoped_user)]):
@@ -796,7 +803,7 @@ def create_app(db=None, verifier=verify):
             run, dia, simulada = jornada_vista(c, session[0], runId)
             datos = repaso.archivo(c, session[0], run, dia) if dia else None
             if datos and simulada:
-                datos |= {"fuente": "simulación", "dia_real": bool(run["replay"]), "curva": run["curve"], "comparacion": expertos_sim.comparacion(c, simulada, dia)}
+                datos |= {"fuente": "simulación", "dia_real": en_dias_reales(run, dia), "curva": run["curve"], "comparacion": expertos_sim.comparacion(c, simulada, dia)}
         if not datos:
             raise HTTPException(404, "Todavía no hay una jornada para descargar.")
         nombre = "simulacion" if simulada else "jornada"
@@ -890,6 +897,8 @@ def create_app(db=None, verifier=verify):
                 if run and (body.paused or run.get("paused_at")):  # decisión 131: en pausa el reloj simulado también se detiene
                     real = datetime.now(ZONE)
                     hora = reloj(c, run, real) if body.paused else al_reanudar(c, run, real)
+                    if hora is None and body.random:
+                        hora = seguir_al_azar(c, run, real)
                     if hora is None:
                         raise HTTPException(409, detail="sin-mas-dias")  # decisión 173
                     fijar_reloj(c, run, real, hora, detenido=body.paused)

@@ -10,6 +10,7 @@ import sqlalchemy as sa
 
 from .. import periodos, settings, strategies
 from ..nivel1.ejecutor import ejecutar_estrategia
+from ..simulation import en_dias_reales
 from ..simulation_inputs import APERTURA, HORA_CIERRE, ZONA, datos_nivel1, indice_barra
 from ..store import sim_cuts
 from . import comparadas
@@ -237,7 +238,7 @@ def _general(j, run, real):
         if unidad.startswith("centavos"):
             return f"{_precio(v)} pesos{unidad.removeprefix('centavos')}"
         return ("sin definir" if v is None else ", ".join(map(str, v)) if isinstance(v, list) else str(v).replace(".", ",")) + (f" {unidad}" if unidad else "")
-    fuente = "precios reales de IOL" if real else "simulación con un día real ya grabado" if run.get("replay") else "simulación, precios inventados"
+    fuente = "precios reales de IOL" if real else "simulación con un día real ya grabado" if en_dias_reales(run, j["dia"]) else "simulación, precios inventados"
     return [f"Fuente: {fuente}. Importes en pesos por acción.",
               f"Estrategia: {estrategia}" + (", la que usa Broker." if j["opera"] else f", solo para comparar: Broker opera con {j['en_uso']}."),
               f"Motores: nivel 2 {motores[0]}, nivel 3 {motores[1]}.",

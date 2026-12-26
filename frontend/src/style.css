@@ -750,7 +750,7 @@ body {
 #bkr .company-price { margin-left:auto; white-space:nowrap; }
 #bkr .company-dot { flex:none; width:8px; height:8px; border-radius:50%; background:var(--blue); }
 #bkr .company-dot + .company-dot { margin-left:-3px; }
-#bkr .company-dot.venta { background:light-dark(#0a9b7d, #54dfc2); } #bkr .company-dot.raro { background:var(--red); }
+#bkr .company-dot.compra { background:light-dark(#0a9b7d, #54dfc2); } #bkr .company-dot.raro { background:var(--red); }
 #bkr .company-more li.raro { color:var(--red); }
 #bkr .company-chevron { flex:none; width:7px; height:7px; margin:0 3px 3px 2px; border:solid var(--mut); border-width:0 1.5px 1.5px 0; transform:rotate(45deg); }
 #bkr .company.slim[aria-expanded="true"] .company-chevron { margin:3px 3px 0 2px; transform:rotate(225deg); }
@@ -759,7 +759,16 @@ body {
 #bkr .company-more ul { list-style:none; margin:0; padding:0; display:grid; gap:4px; color:var(--ink); }
 #bkr .company-more li { display:grid; grid-template-columns:36px 1fr; gap:4px; }
 #bkr .company-more li small { display:block; color:var(--mut); font-size:12px; }
-#bkr .company-more .company-act { position:static; justify-self:end; opacity:1; }
+#bkr .company-about { display:flex; flex-wrap:wrap; justify-content:space-between; gap:0 8px; }
+#bkr .company-more .company-rest { padding-left:40px; }
+#bkr .company-foot { display:flex; align-items:center; gap:8px; min-height:30px; color:var(--mut); font-size:12px; }
+#bkr .company-more .company-foot { margin-top:3px; padding-top:4px; border-top:1px solid var(--edge); }
+#bkr .company-row.fresh .company > span:first-child { max-width:100%; }
+#bkr .company-row.fresh .company-foot { padding:0 12px 8px; }
+#bkr .company-tools { display:flex; gap:4px; margin-left:auto; margin-right:-6px; }
+#bkr .company-tools button { display:grid; place-items:center; width:28px; height:28px; min-height:0; padding:0; border:0; border-radius:7px; background:none; color:var(--mut); }
+#bkr .company-tools button:hover:not(:disabled), #bkr .company-tools button:focus-visible { background:var(--paper); color:var(--blue); }
+#bkr .company-row.fresh .company-tools button:hover:not(:disabled) { background:var(--wash); }
 @container (max-width:700px) {
   #bkr .company-col { min-height:0; width:100%; }
   #bkr .company-panel { position:relative; }
@@ -800,28 +809,20 @@ body {
 #bkr .start-hour button:focus-visible { outline:2px solid var(--blue); outline-offset:-2px; }
 #bkr .clock-check { display:flex; align-items:center; gap:8px; cursor:pointer; }
 #bkr .clock-check input { width:16px; height:16px; margin:0; accent-color:var(--blue); }
-/* decisión 173: el interruptor, «Repetir la misma» y, solo con «Día real», la fecha */
+/* decisión 209: de dónde salen los precios y, al lado, la fecha o «Repetir la misma» */
 #bkr .curve-field { grid-column:1/-1; }
-#bkr .curve-line { display:flex; align-items:center; flex-wrap:wrap; gap:4px 22px; }
-#bkr .curve-line .clock-check { width:auto; }
-#bkr .curve-switch { display:inline-flex; align-items:center; gap:9px; height:36px; padding:0; border:0; background:none; color:var(--mut); font-size:13px; }
-#bkr .curve-switch:hover:not(:disabled) { background:none; color:var(--mut); }
-#bkr .curve-switch .picked { color:var(--ink); font-weight:650; }
-#bkr .curve-switch i { position:relative; width:36px; height:20px; border-radius:10px; background:var(--blue); }
-#bkr .curve-switch i::after { content:""; position:absolute; top:3px; left:3px; width:14px; height:14px; border-radius:50%; background:#fff; transition:transform .15s; }
-#bkr .curve-switch[aria-checked="true"] i::after { transform:translateX(16px); }
-#bkr .curve-day { flex:1 1 420px; min-width:0; display:grid; grid-template-columns:minmax(140px,190px) auto minmax(0,1fr); align-items:center; gap:4px 10px; }
-#bkr .curve-day.off { visibility:hidden; }
-#bkr .curve-day button { height:36px; border:1px solid var(--edge); padding:0 11px; font-size:12px; white-space:nowrap; }
-#bkr .curve-day small { min-height:32px; display:flex; align-items:center; color:var(--mut); font-size:12px; line-height:16px; }
+#bkr .curve-line { display:grid; grid-template-columns:230px 190px minmax(0,1fr) auto; align-items:center; gap:6px 12px; }
+#bkr .curve-extra { min-height:36px; }
+#bkr .curve-line button { height:36px; border:1px solid var(--edge); padding:0 11px; font-size:12px; white-space:nowrap; }
+#bkr .curve-line small { color:var(--mut); font-size:12px; line-height:16px; }
 #bkr .clock-foot { display:flex; align-items:center; justify-content:space-between; gap:10px 16px; margin-top:10px; }
 #bkr .clock-foot small { color:var(--mut); font-size:12px; }
 #bkr .clock-foot button { flex:none; }
-@container (max-width:900px) { #bkr .curve-day { grid-template-columns:minmax(140px,190px) auto; justify-content:start; } #bkr .curve-day small { grid-column:1/-1; min-height:48px; align-items:flex-start; } }
+@container (max-width:900px) { #bkr .curve-line { grid-template-columns:230px minmax(0,1fr); } #bkr .curve-line small { min-height:32px; } #bkr .curve-line button { justify-self:end; } }
 @container (max-width:520px) {
   #bkr .clock-fields { grid-template-columns:1fr; }
   #bkr .clock-field { grid-template-columns:minmax(0,2fr) minmax(0,3fr); align-items:center; padding:7px 10px; }
-  #bkr .curve-day { grid-template-columns:1fr; justify-content:stretch; }
+  #bkr .curve-field { grid-template-columns:1fr; } #bkr .curve-line { grid-template-columns:1fr; } #bkr .curve-line button { justify-self:start; }
   #bkr .clock-foot { flex-direction:column; align-items:stretch; }
   #bkr .clock-foot button { text-align:center; justify-content:center; }
 }
@@ -1312,16 +1313,12 @@ body {
 #bkr .past-orders > summary { cursor:pointer; font-size:13px; color:var(--mut); }
 
 /* decisión 195: los días anteriores de una empresa */
-#bkr .company-history { display:flex; justify-content:space-between; gap:8px; align-items:baseline; color:var(--mut); font-size:12px; }
-#bkr .company-row.editable .company-history { padding:0 12px 10px; }
-#bkr .company-history .company-act { position:static; opacity:1; }
 #bkr .past-days { width:min(780px, calc(100vw - 24px)); max-height:calc(100vh - 24px); padding:0; border:1px solid var(--edge); border-radius:12px; background:var(--paper); color:var(--ink); }
 #bkr .past-days::backdrop { background:rgb(10 20 32 / .45); }
 #bkr .past-box { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; padding:16px; }
 #bkr .past-box header, #bkr .past-box footer, #bkr .past-line { display:flex; align-items:center; gap:10px; }
 #bkr .past-box h2 { flex:1; margin:0; font-size:17px; }
 #bkr .past-box footer small { flex:1; }
-#bkr .past-line small { margin-left:auto; }
 #bkr .past-list { display:grid; grid-template-columns:repeat(auto-fill, minmax(104px, 1fr)); grid-auto-rows:max-content; gap:6px; max-height:270px; overflow:auto; }
 #bkr .past-list button { display:block; height:auto; min-height:0; text-align:center; padding:6px; border:1px solid var(--edge); border-radius:8px; background:none; color:var(--ink); font-size:12px; }
 #bkr .past-list button.on { border-color:var(--blue); background:var(--wash); }
@@ -1330,6 +1327,9 @@ body {
 #bkr .past-list .day-curve { height:38px; margin:2px 0; }
 #bkr .day-curve path { fill:none; stroke:var(--teal); stroke-width:1.6; stroke-linejoin:round; }
 #bkr .day-curve.down path { stroke:var(--red); }
+#bkr .day-curve .buy { fill:var(--teal); stroke:var(--paper); } #bkr .day-curve .sell { fill:var(--blue); stroke:var(--paper); }
+#bkr .past-done { display:flex; flex-wrap:wrap; gap:4px 16px; min-height:18px; color:var(--mut); font-size:12px; }
+#bkr .past-done .buy { color:var(--teal); } #bkr .past-done .sell { color:var(--blue); }
 #bkr .day-curve text { fill:var(--mut); font-size:12px; }
 #bkr .day-curve .guide { stroke:var(--edge); }
 #bkr .day-curve .previous { stroke:var(--mut); stroke-dasharray:4 4; }

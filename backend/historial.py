@@ -1,6 +1,6 @@
-"""El último mes real de cada empresa, para no tener que esperar días hasta poder analizarla (decisión 195).
+"""Los últimos meses reales de cada empresa, para no tener que esperar días hasta poder analizarla (decisión 195).
 
-IOL solo da un precio por día de los días pasados. Yahoo da barras de 5 minutos del último mes, de 11:00 a 17:00, de acciones argentinas y
+IOL solo da un precio por día de los días pasados. Yahoo da barras de 5 minutos de los últimos 60 días (decisión 209), de 11:00 a 17:00, de acciones argentinas y
 CEDEARs. Se piden una vez, al empezar a seguir la empresa, y otra solo si alguien lo pide. No es un servicio oficial y sus condiciones no
 permiten bajar datos en forma automática: el titular lo aprobó sabiéndolo. Si falla, la empresa se sigue igual y queda el aviso.
 
@@ -32,7 +32,9 @@ from .store import (
 logger = logging.getLogger(__name__)
 URL = "https://query1.finance.yahoo.com/v8/finance/chart/{}.BA"
 HASTA = 17 * 60  # Yahoo no trae la última hora
-DIAS = 30  # corridos: la ventana que se cuenta y se muestra
+RANGO = "60d"  # días de bolsa: lo máximo que Yahoo da con barras de 5 minutos
+DIAS = 366  # corridos: la ventana que se cuenta y se muestra. Lo que Yahoo deja de dar se conserva
+AMPLIADO = 1798300382  # lo pedido antes de la decisión 209 trajo un solo mes: se vuelve a pedir sin esperar al otro día
 PAUSA = 2  # segundos entre una empresa y la siguiente
 INTENTOS = (0, 3, 10)  # segundos de espera antes de cada intento: una falla suelta no demora a la empresa
 REINTENTO = 300  # segundos antes de volver a probar si Yahoo sigue sin responder
@@ -101,10 +103,10 @@ def _barras(ticks):
 
 
 def traer(db, simbolo, now):
-    """Descarga y guarda el mes de esa empresa. Devuelve cuántos días quedaron. Los que Yahoo ya no da se conservan."""
-    dias = {d: t for d, t in por_dia(consultar(simbolo, "5m", "1mo")).items() if d < now.date().isoformat()}
+    """Descarga y guarda los días de esa empresa. Devuelve cuántos días quedaron. Los que Yahoo ya no da se conservan."""
+    dias = {d: t for d, t in por_dia(consultar(simbolo, "5m", RANGO)).items() if d < now.date().isoformat()}
     if not dias:
-        raise SinDatos(f"Yahoo no tiene precios de {simbolo} del último mes.")
+        raise SinDatos(f"Yahoo no tiene precios de {simbolo} de los últimos meses.")
     with db.connect() as c:
         cierres = dict(c.execute(sa.select(market_daily.c.day, market_daily.c.close).where(market_daily.c.symbol == simbolo)).all())
     diarias = [] if cierres else _diarias(simbolo, now)
@@ -163,7 +165,7 @@ def pendientes(c, ahora):
     def toca_ya(r):
         if r.status == "error":
             return ahora - r.at >= REINTENTO
-        return r.status == "pendiente" or datetime.fromtimestamp(r.at, mercado.ZONA).date() < hoy
+        return r.status == "pendiente" or r.at < AMPLIADO or datetime.fromtimestamp(r.at, mercado.ZONA).date() < hoy
     toca = [s for s in siguen if s not in hechas or toca_ya(hechas[s])]
     # primero lo que alguien acaba de pedir
     return sorted(toca, key=lambda s: (s not in hechas or hechas[s].status != "pendiente", s))
@@ -208,6 +210,12 @@ def mirar(db):
 
 
 # --- lo que hay guardado ----------------------------------------------------------------------------------
+def terminada(dia, now=None):
+    """Si esa rueda ya terminó. La de hoy cuenta desde las 18:02, con el corte del cierre hecho."""
+    now = now or datetime.now(mercado.ZONA)
+    return dia < now.date().isoformat() or dia == now.date().isoformat() and now.hour * 60 + now.minute > CIERRE + 1
+
+
 def _desde(now):
     return (now.date() - timedelta(days=DIAS)).isoformat()
 
@@ -224,14 +232,14 @@ def barras_por_dia(c, simbolos, desde=""):
 
 
 def resumen(c, simbolos, now):
-    """{símbolo: {days, expected, coverage, status, detail}} de los últimos 30 días. `coverage`: qué parte del horario de esas ruedas
+    """{símbolo: {days, expected, coverage, status, detail}} guardados. `coverage`: qué parte del horario de esas ruedas
     tiene precio, en %, contando también los días que faltan."""
     if not simbolos:
         return {}
     desde, hoy, m, t = _desde(now), now.date().isoformat(), market_daily.c, history_imports.c
     guardadas, ruedas = {}, {}
     for (s, d), n in barras_por_dia(c, simbolos, desde).items():
-        if d < hoy:
+        if terminada(d, now):
             guardadas.setdefault(s, {})[d] = min(n, BARRAS_POR_RUEDA + 1)
     for s, d in c.execute(sa.select(m.symbol, m.day).where(m.symbol.in_(simbolos), m.day >= desde, m.day < hoy)):
         ruedas.setdefault(s, set()).add(d)
@@ -239,7 +247,7 @@ def resumen(c, simbolos, now):
     salida = {}
     for s in simbolos:
         dias = guardadas.get(s, {})
-        previstas = len(ruedas.get(s, set()) | set(dias))
+        previstas = len({d for d in ruedas.get(s, ()) if d >= min(dias)} | set(dias)) if dias else 0
         salida[s] = {"days": len(dias), "expected": previstas, "status": estados[s].status if s in estados else "pendiente",
                      "detail": estados[s].detail if s in estados else "",
                      "coverage": round(100 * sum(dias.values()) / previstas / (BARRAS_POR_RUEDA + 1)) if previstas else 0}
@@ -247,11 +255,11 @@ def resumen(c, simbolos, now):
 
 
 def dias(c, simbolo, now):
-    """Las curvas de los últimos 30 días de esa empresa, de la más nueva a la más vieja."""
-    hoy, cierres = now.date().isoformat(), {r["day"]: r["close"] for r in mercado.historia(c, simbolo, now.date().isoformat())}
+    """Las curvas guardadas de esa empresa, de la más nueva a la más vieja."""
+    cierres = {r["day"]: r["close"] for r in mercado.historia(c, simbolo, now.date().isoformat())}
     orden, salida = sorted(cierres), []
     for (_, dia), n in sorted(barras_por_dia(c, [simbolo], _desde(now)).items(), reverse=True):
-        if dia >= hoy:
+        if not terminada(dia, now):
             continue
         curva, _, _ = mercado.recorrido_de(mercado.guardadas(c, simbolo, dia), f"{dia} {CIERRE // 60}:{CIERRE % 60:02d}")
         if not curva:

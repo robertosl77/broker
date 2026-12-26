@@ -138,6 +138,29 @@ def limitar_elder(p, rango, corte, ultimo):
     return nuevo
 
 
+
+def rango_aziz(p, info, corte, ultimo):
+    """Muestra el alcance de N2, NO sus metas/horario. Guarda los extremos legados como comparador."""
+    from .nivel2.python import pesos
+    from .simulation_inputs import CIERRE_DEL_DIA
+    nuevo = {**p, "rango": True, "puntos": [], "linea": [], "minimo": None, "maximo": None,
+             "anterior": {k: p[k] for k in ("minimo", "maximo")},
+             "rango_informativo": info, "falta_operativa": p.get("falta")}
+    if info["estado"] != "COMPLETO":
+        return {**nuevo, "falta": info["motivo"]}
+    fin = CIERRE_DEL_DIA.get()
+    cierre = f"{fin // 60:02d}:{fin % 60:02d}"
+    motivos = [f"Rango informativo hasta el cierre ({info['fuente']}), no es una meta de Aziz."]
+    for lado, ref, extremo in (("Mínimo", "soporte_referencia", "minimo"), ("Máximo", "resistencia_referencia", "maximo")):
+        referencia = info[ref]
+        texto = ("sin referencia técnica de ese lado" if referencia is None else
+                 f"referencia {pesos(referencia)}" + (", fuera del alcance" if referencia != info[extremo] else ", al alcance"))
+        motivos.append(f"{lado} previsto {pesos(info[extremo])}: {texto}.")
+        nuevo[extremo] = {"hora": cierre, "precio": info[extremo]}
+    if p.get("falta"):
+        motivos.append("Evidencia operativa ausente: " + p["falta"])
+    return {**nuevo, "linea": [{"hora": corte[11:16], "precio": ultimo}], "falta": None, "motivos": motivos + p["motivos"]}
+
 def medir_extremos(p, a):
     """Cuánto se alejaron el mínimo y el máximo previstos de los que hubo desde el corte hasta ahora (decisión 183). Es provisorio
     hasta el cierre. Usa el mínimo y el máximo de cada barra; una barra sin dato no cuenta."""

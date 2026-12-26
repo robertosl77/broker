@@ -9,15 +9,21 @@ from test_broker import login
 from test_dia_real import AHORA, avanzar, empezar, grabar, marcha, ver  # noqa: F401
 from test_iol import base  # noqa: F401
 
-from backend import dia_real, empresas_sim, historial, listas, velas
+from backend import dia_real, empresas_sim, historial, listas, simulation, velas
 from backend.iol import mercado
 from backend.nivel2.python import barras_restantes
+from backend.nivel3.tendencia_noticias import precios_inventados
 from backend.simulation_inputs import hasta_el_cierre
 from backend.store import (
     history_imports,
     imported_days,
     market_daily,
+    market_ticks,
     sim_cuts,
+    sim_fills,
+    sim_lots,
+    sim_orders,
+    state,
 )
 
 DIAS = ["2026-12-21", "2026-12-22", "2026-12-23"]
@@ -183,6 +189,88 @@ def test_la_simulacion_recorre_un_dia_importado(base, yahoo, marcha):  # noqa: F
     with base.connect() as c:
         cortes = dict(c.execute(sa.select(sim_cuts.c.stamp, sim_cuts.c.data).where(sim_cuts.c.run_id == run)).all())
     assert cortes[f"{DIAS[2]} 12:00"]["decisions"] and not cortes[f"{DIAS[2]} 17:10"]["decisions"] and f"{DIAS[2]} 18:00" in cortes
+
+
+def comprar(db, run, dia):
+    """3 GGAL a $ 2.000 en la apertura de ese día, que quedan en cartera."""
+    with db.begin() as c:
+        orden = c.execute(sim_orders.insert().values(run_id=run, account_id="acc1", symbol="GGAL", side="COMPRA", kind="INMEDIATA", qty=3, filled_qty=3, reserved=0,
+                                                     state="EJECUTADA", created_stamp=f"{dia} 10:30", created_index=0, processed_index=0)).inserted_primary_key[0]
+        c.execute(sim_fills.insert().values(run_id=run, order_id=orden, stamp=f"{dia} 10:30", bar=0, side="COMPRA", qty=3, price=200_000, fee=0))
+        c.execute(sim_lots.insert().values(run_id=run, symbol="GGAL", qty=3, qty_remaining=3, cost_remaining=600_000, state="ABIERTO", order_id=orden,
+                                           opened_stamp=f"{dia} 10:30"))
+
+
+def test_desde_un_dia_sigue_hasta_el_ultimo_con_la_misma_cartera(base, yahoo, marcha):  # noqa: F811
+    historial.traer(base, "GGAL", AHORA)
+    run = empezar(base, DIAS[0])
+    comprar(base, run, DIAS[0])  # algo comprado el primer día
+    for s in range(60, 241, 60):
+        avanzar(base, s)
+    with base.connect() as c:
+        cortes = c.execute(sa.select(sim_cuts.c.stamp, sim_cuts.c.data).where(sim_cuts.c.run_id == run).order_by(sim_cuts.c.stamp)).all()
+        r = dict(simulation.active_run(c, "acc1"))
+        assert simulation.dia_terminado(c, r) and simulation.al_reanudar(c, r, AHORA) is None  # se detuvo en el último
+    cierres = {s[:10]: d for s, d in cortes if s.endswith("18:00")}
+    assert sorted(cierres) == DIAS
+    for d in cierres.values():
+        ggal = next(a for a in d["assets"] if a["symbol"] == "GGAL")
+        assert [(x["qty"], x["day"]) for x in ggal["lots"]] == [(3, DIAS[0])] and d["initial"] - d["cash"] == 600_000
+
+
+def test_si_se_suma_un_dia_la_simulacion_terminada_continua_con_su_cartera(base, yahoo, marcha):  # noqa: F811
+    historial.traer(base, "GGAL", AHORA)
+    run = empezar(base, DIAS[2])
+    comprar(base, run, DIAS[2])
+    avanzar(base, 60)
+    nuevo, tarde = "2026-12-24", AHORA.replace(day=24, hour=18, minute=5)
+    with base.begin() as c:  # la rueda siguiente, grabada con IOL
+        r = dict(simulation.active_run(c, "acc1"))
+        assert simulation.dia_terminado(c, r) and simulation.al_reanudar(c, r, tarde) is None
+        c.execute(market_ticks.insert(), [{"symbol": "GGAL", "day": nuevo, "second": (630 + 5 * i) * 60, "price": 107_000 + i, "volume": 100 * i} for i in range(91)])
+        abierta = tarde.replace(hour=17)
+        assert historial.dias(c, "GGAL", abierta)[0]["day"] == DIAS[2] and simulation.al_reanudar(c, r, abierta) is None
+        assert historial.dias(c, "GGAL", tarde)[0]["day"] == nuevo and historial.resumen(c, ["GGAL"], tarde)["GGAL"]["days"] == 4
+        hora = simulation.al_reanudar(c, r, tarde)
+        assert hora.date().isoformat() == nuevo
+        simulation.fijar_reloj(c, r, tarde, hora)
+        c.execute(state.update().values(paused=False))
+    for s in (30, 60):
+        with base.begin() as c:
+            simulation.advance(c, dict(simulation.active_run(c, "acc1")), tarde + timedelta(seconds=s))
+    with base.connect() as c:
+        data = c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.run_id == run, sim_cuts.c.stamp == f"{nuevo} 18:00"))
+        assert simulation.dia_terminado(c, dict(simulation.active_run(c, "acc1")))
+    assert [(x["qty"], x["day"]) for x in data["assets"][0]["lots"]] == [(3, DIAS[2])]
+
+
+def test_despues_del_ultimo_dia_real_sigue_al_azar_con_la_misma_cartera(base, yahoo, marcha):  # noqa: F811
+    historial.traer(base, "GGAL", AHORA)
+    run = empezar(base, DIAS[2])
+    comprar(base, run, DIAS[2])
+    avanzar(base, 60)
+    with base.begin() as c:
+        r = dict(simulation.active_run(c, "acc1"))
+        simulation.fijar_reloj(c, r, AHORA, simulation.seguir_al_azar(c, r, AHORA))
+        c.execute(state.update().values(paused=False))
+    for s in range(20, 181, 20):
+        avanzar(base, s)
+    with base.connect() as c:
+        r = dict(simulation.active_run(c, "acc1"))
+        cortes = dict(c.execute(sa.select(sim_cuts.c.stamp, sim_cuts.c.data).where(sim_cuts.c.run_id == run)).all())
+        dias = simulation.dias_recorridos(c, r, DIAS[2], "2026-12-28")
+        otra_vez = simulation.datos_del_corte(c, r, "2026-12-24 12:00")["assets"][0]
+        assert precios_inventados(c, "simulacion", run, "2026-12-24T12:00") and not precios_inventados(c, "simulacion", run, f"{DIAS[2]}T12:00")
+    assert r["random_from"] == "2026-12-24" and dias == [DIAS[2], "2026-12-24", "2026-12-25", "2026-12-28"]
+    real, azar = cortes[f"{DIAS[2]} 18:00"], cortes["2026-12-24 18:00"]
+    assert r["real_result"] == real["assets"][0]["prices"][-1] * 3 - 600_000
+    antes, a = real["assets"][0], azar["assets"][0]
+    assert [(x["qty"], x["day"]) for x in a["lots"]] == [(3, DIAS[2])] and azar["initial"] == real["initial"]
+    assert abs(a["prices"][0] / antes["prices"][-1] - 1) < 0.06 and len(set(a["prices"])) > 50 and len(a["prices"]) == 91 and not a["missing"]
+    assert a["annual_dates"][-1] == DIAS[2] and a["annual"][-2] == antes["prices"][-1]
+    assert 0.2 < sum(a["volume"]) / sum(antes["volume"]) < 12 and all(v >= 0 for v in a["volume"])
+    assert otra_vez["prices"] == a["prices"][:len(otra_vez["prices"])]  # con el mismo número, los mismos precios
+    assert "2026-12-25 18:00" in cortes  # y no se detiene al terminar ese día
 
 
 def test_el_panel_ve_los_dias_y_los_puede_pedir_de_nuevo(api, db, yahoo):

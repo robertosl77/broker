@@ -74,6 +74,9 @@ sim_runs = sa.Table(
     sa.Column("one_day", sa.Integer, nullable=False, server_default="0"),
     # decisión 173: 1 = recorre días reales ya grabados (dia_real.py) en lugar de una curva inventada
     sa.Column("replay", sa.Integer, nullable=False, server_default="0"),
+    # decisión 209: al terminar los días reales sigue al azar desde ese día, con el número de `curve`; y lo ganado hasta ahí, en centavos
+    sa.Column("random_from", sa.String(10)),
+    sa.Column("real_result", sa.BigInteger),
     # decisión 135: de dónde salen los precios. «simulado»: curva inventada; «iol»: precios reales con órdenes simuladas
     sa.Column("source", sa.String(12), nullable=False, server_default="simulado"),
 )
@@ -323,6 +326,7 @@ def initialize(db):
             if columna not in {col["name"] for col in sa.inspect(c).get_columns(tabla)}:
                 c.execute(sa.text(f"ALTER TABLE {tabla} ADD COLUMN {columna} {tipo}"))
         for columna, tipo in (("first_day", "VARCHAR(10)"), ("started_at", "BIGINT"), ("paused_at", "BIGINT"),  # decisión 131
+                              ("random_from", "VARCHAR(10)"), ("real_result", "BIGINT"),  # decisión 209
                               ("source", "VARCHAR(12) NOT NULL DEFAULT 'simulado'")):  # decisión 135
             if columna not in columnas:
                 c.execute(sa.text(f"ALTER TABLE broker_sim_runs ADD COLUMN {columna} {tipo}"))

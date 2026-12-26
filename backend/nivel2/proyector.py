@@ -95,13 +95,17 @@ def proyectar(c, account_id, solicitud, *, day, mode, interprete=None):
                      "insumos": insumos, "escenarios": salida["escenarios"]}
         if salida.get("ollama"):
             respuesta["ollama"] = salida["ollama"]
+        if nombre == "mecanico" and (estrategia.get("nivel_2") or {}).get("modulo_mecanico") == "aziz" and "rango_informativo" in salida:
+            respuesta["rango_informativo"] = salida["rango_informativo"]
     common = dict(day=day, mode=mode, level="2", component="nivel2", symbol=base["instrumento"],
                   cut=solicitud["corte"], strategy=ident, strategy_version=ver)
     rid = log.record(c, account_id, kind=log.RESULTADO, result=respuesta["estado"], reason=respuesta["motivo"],
                      detail={"intencion": base["intencion"], "horizonte": base["horizonte"],
                              "interprete": base["interprete"], "insumos": insumos,
                              "escenarios": respuesta["escenarios"], "ollama": respuesta.get("ollama"),
-                             "noticias": base.get("noticias")}, **common)
+                             "noticias": base.get("noticias"),
+                             **({"rango_informativo": respuesta["rango_informativo"]}
+                                if "rango_informativo" in respuesta else {})}, **common)
     respuesta["registro_id"] = rid
     if motivo:
         incidencia = log.record(c, account_id, kind=log.INCIDENCIA, result="ERROR", code=codigo, reason=motivo,

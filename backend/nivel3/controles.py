@@ -3,7 +3,7 @@
 Ajustan el exceso de cantidad y revalidan; rechazan si el delta o los controles siguen fallando. La ganancia
 mínima de la operación se controla al VENDER (decisión 101): la preferencia del usuario o el delta de la
 estrategia (`delta_por_unidad`, centavos por unidad), el mayor. Si el usuario no permite vender en pérdida (decisión 199),
-rige también para las ventas obligadas. Sin los costos configurados no se opera."""
+rige también para las ventas obligadas. Una compra no deja en la empresa más plata que su parte (decisión 207). Sin los costos configurados no se opera."""
 
 from math import ceil
 
@@ -31,6 +31,13 @@ def precio_minimo(lote, config, dia, delta_unidad=None):
     return precio
 
 
+def _entran(tope, precio, comision):
+    """Cuántas acciones entran en lo que le queda a la empresa. Si todavía no tiene nada puesto, al menos una, aunque cueste más."""
+    maximo, puesto = tope
+    cantidad = max(0, int((maximo - puesto) // (precio * (1 + comision / 100))))
+    return cantidad or int(not puesto)
+
+
 def controlar(propuesta, contexto, config):
     """Devuelve {validacion: APROBADA|AJUSTADA|VETADA, cantidad_validada, vetos[], calculos{}}."""
     accion = propuesta["accion"]
@@ -56,6 +63,15 @@ def controlar(propuesta, contexto, config):
         cantidad = min(propuesta_cant, config["nivel3.cantidad_maxima_compra"])
         if cantidad <= 0:
             return _veto("CANTIDAD_INVALIDA", "La cantidad máxima configurada es cero.")
+        nota = None
+        if contexto.get("tope"):  # decisión 207
+            from .proponente import pesos
+            maximo, puesto = contexto["tope"]
+            entran = _entran(contexto["tope"], precio, c_compra)
+            if not entran:
+                return _veto("TOPE_EMPRESA", f"Esta empresa ya tiene {pesos(puesto)} de los {pesos(maximo)} que le tocan: no entra otra acción.")
+            if entran < cantidad:
+                nota, cantidad = f"Se compran {entran} y no {cantidad}: el máximo para cada empresa es {pesos(maximo)}.", entran
         monto = precio * cantidad
         costo_entrada = _costo(monto, c_compra)
         # objetivo = salida prevista por el nivel 2 (decisión 85); sin ella no se puede estimar la ganancia
@@ -70,6 +86,8 @@ def controlar(propuesta, contexto, config):
         # no se frena por la ganancia; la ganancia mínima de la operación se exige al vender. El neto esperado
         # queda solo como dato informativo.
         calculos["delta_minimo"] = None
+        if contexto.get("tope"):
+            calculos.update(tope_empresa=contexto["tope"][0], puesto_en_la_empresa=contexto["tope"][1], ajuste=nota)
     else:
         lote = next((x for x in contexto["lotes"] if x["id"] == propuesta["lote"]), None)
         if lote is None:

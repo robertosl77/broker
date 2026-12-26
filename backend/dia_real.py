@@ -5,28 +5,26 @@ cuenta trajo de otra PC con el archivo de «Descargar jornada». Si un día est�
 posterior ni un cierre diario de ese día en adelante. Las cuentas con los precios son las mismas de Real (`iol/mercado.py`)."""
 
 import re
-from datetime import date, datetime, timedelta
-from functools import partial
+from datetime import date, timedelta
+from functools import lru_cache, partial
+from statistics import median
+from threading import RLock
 from weakref import WeakKeyDictionary
 
 import sqlalchemy as sa
 
-from . import empresas_sim, historial, velas
+from . import empresas_sim, historial, scenario, velas
 from .iol import cierre, mercado
 from .scenario import indicators
-from .simulation_inputs import APERTURA, BARRAS_POR_RUEDA, CIERRE, indice_barra, minutos
+from .simulation_inputs import APERTURA, BARRAS_POR_RUEDA, indice_barra, minutos
 from .store import imported_days, market_ticks, replay_days
 
 CAMPOS = mercado.CAMPOS
-OFRECIDOS = 60  # los días más recientes que se listan
+OFRECIDOS = 400  # los días más recientes que se listan
 FORMATO = "broker-jornada-1"
 _LEIDAS = WeakKeyDictionary()  # ruedas anteriores ya leídas; se olvidan al traer un archivo
+_CADENAS, _CANDADO = WeakKeyDictionary(), RLock()  # días inventados después de los reales
 MAXIMO = 10**12  # centavos o acciones: más que eso no es un dato de la bolsa
-
-
-def _terminada(dia, now=None):
-    now = now or datetime.now(mercado.ZONA)
-    return dia < now.date().isoformat() or dia == now.date().isoformat() and now.hour * 60 + now.minute > CIERRE + 1
 
 
 def disponibles(c, account, now=None):
@@ -41,7 +39,7 @@ def disponibles(c, account, now=None):
             r.account_id == account, r.symbol.in_(siguen)).order_by(r.day.desc())):
         barras.setdefault(dia, {})[simbolo] = len({mercado.barra(x[0]) for x in ticks})
     return [{"day": d, "symbols": [s for s in siguen if s in de], "coverage": min(100, round(100 * sum(de.values()) / len(de) / (BARRAS_POR_RUEDA + 1)))}
-            for d, de in sorted(barras.items(), reverse=True)[:OFRECIDOS] if _terminada(d, now)]
+            for d, de in sorted(barras.items(), reverse=True)[:OFRECIDOS] if historial.terminada(d, now)]
 
 
 def dias(c, account, now=None, desde=""):
@@ -50,15 +48,18 @@ def dias(c, account, now=None, desde=""):
     r = replay_days.c
     todos = {*(d for t in (market_ticks.c, imported_days.c) for d in c.scalars(sa.select(t.day).where(t.symbol.in_(siguen), t.day >= desde).distinct())),
              *c.scalars(sa.select(r.day).where(r.account_id == account, r.symbol.in_(siguen), r.day >= desde).distinct())}
-    return sorted(d for d in todos if _terminada(d, now))
+    return sorted(d for d in todos if historial.terminada(d, now))
 
 
 def proximo(c, account, dia, now=None):
     return next((d for d in dias(c, account, now, dia) if d > dia), None)
 
 
-def _guardado(c, account, simbolo, dia):
-    """(cotizaciones, historia diaria, si se importaron de Yahoo) de esa empresa ese día. Sin datos, dos listas vacías."""
+def _guardado(c, account, simbolo, dia, azar=None):
+    """(cotizaciones, historia diaria, si se importaron de Yahoo) de esa empresa ese día. Sin datos, dos listas vacías. Con `azar`, los
+    días posteriores a los reales son inventados."""
+    if azar and dia >= azar[0]:
+        return *_inventado(c, account, simbolo, dia, azar), False
     r = replay_days.c
     traido = c.execute(sa.select(r.ticks, r.daily).where(r.account_id == account, r.day == dia, r.symbol == simbolo)).first()
     if traido:
@@ -68,8 +69,13 @@ def _guardado(c, account, simbolo, dia):
     return filas, mercado.historia(c, simbolo, dia) if filas else [], bool(traidas)
 
 
-def _ruedas(c, account, simbolo, dia, cuantas):
+def _ruedas(c, account, simbolo, dia, azar, cuantas):
     """Las ruedas anteriores que se tengan (decisiones 191 y 198), con la misma preferencia que `_guardado`."""
+    if azar and dia >= azar[0]:
+        cadena = _cadena(c, account, simbolo, dia, azar)
+        inventadas = [_rueda_inventada(simbolo, d, azar[1], *cadena["ruedas"][d]) for d in sorted(cadena["ruedas"]) if d < dia][-cuantas:] if cadena else []
+        faltan = cuantas - len(inventadas)
+        return (_ruedas(c, account, simbolo, azar[0], None, faltan) if faltan else []) + inventadas
     r, desde = replay_days.c, (date.fromisoformat(dia) - timedelta(days=velas.dias_corridos(cuantas))).isoformat()
     traidos = {*c.scalars(sa.select(r.day).where(r.account_id == account, r.symbol == simbolo, r.day >= desde, r.day < dia))}
     if not traidos:
@@ -82,9 +88,67 @@ def _ruedas(c, account, simbolo, dia, cuantas):
         if clave not in leidas:
             while len(leidas) >= 400:
                 leidas.pop(next(iter(leidas)))
-            leidas[clave] = mercado.rueda_terminada(_guardado(c, account, simbolo, d)[0], d)
+            leidas[clave] = mercado.ruedahistorial.terminada(_guardado(c, account, simbolo, d)[0], d)
         ruedas.append(leidas[clave])
     return ruedas
+
+
+# --- después del último día real (decisión 209) --------------------------------------------------------
+def _cadena(c, account, simbolo, dia, azar):
+    """Los días inventados de esa empresa hasta `dia`, a partir de su último cierre real: {base: historia diaria real, ruedas: {día: (precios,
+    volúmenes)}}. None si no tiene ningún día real. Lo ya inventado se recuerda; con el mismo número sale siempre lo mismo."""
+    desde, curva = azar
+    cadenas, clave = _CADENAS.setdefault(c.engine, {}), (account, simbolo, desde, curva)
+    with _CANDADO:
+        cadena = cadenas.get(clave)
+        if cadena is None:
+            r = replay_days.c
+            reales = sorted({*(d for t in (market_ticks.c, imported_days.c) for d in c.scalars(sa.select(t.day).where(t.symbol == simbolo, t.day < desde).distinct())),
+                             *c.scalars(sa.select(r.day).where(r.account_id == account, r.symbol == simbolo, r.day < desde))})[-10:]
+            leidos = [(d, *_guardado(c, account, simbolo, d)[:2]) for d in reales]
+            leidos = [x for x in leidos if x[1] and x[2]]
+            if not leidos:
+                return None
+            ultimo, filas, diarias = leidos[-1]
+            cierre, operado = filas[-1]["price"], round(median(f[-1]["volume"] for _, f, _ in leidos))
+            # la historia puede venir en pesos (decisión 143): lo inventado se anota en la misma unidad
+            unidad = cierre / 100 if mercado.historia_en_pesos(diarias, operado, cierre, f"{ultimo} 18:00") else 1
+            base = [{k: d[k] for k in ("day", "close", "volume")} for d in diarias] + [{"day": ultimo, "close": cierre, "volume": round(filas[-1]["volume"] * unidad)}]
+            while len(cadenas) >= 100:
+                cadenas.pop(next(iter(cadenas)))
+            cadena = cadenas[clave] = {"base": base, "cierre": cierre, "operado": operado, "unidad": unidad, "ruedas": {}}
+        ruedas = cadena["ruedas"]
+        d = max(ruedas, default=None)
+        while d is None or d < dia:
+            d, previo = (scenario.dia_habil_siguiente(d), ruedas[d][0][-1]) if d else (desde, cadena["cierre"])
+            precios, volumen = scenario.continuar(d, simbolo, previo, curva)
+            # `continuar` da de 100 a 2.400 acciones por barra: se lleva a lo que esa empresa opera de verdad
+            ruedas[d] = tuple(precios), tuple(round(v * cadena["operado"] / 1250 / len(volumen)) for v in volumen)
+    return cadena
+
+
+@lru_cache(maxsize=256)
+def _ticks_inventados(simbolo, dia, curva, precios, volumen):
+    """Una cotización por minuto, como las que graba Broker de IOL."""
+    movida = 2 if simbolo in scenario.en_juego(dia, curva, simbolo) else 1
+    ticks, antes = [], [sum(volumen[:k]) for k in range(len(volumen) + 1)]
+    for pos, precio in scenario.recorrido(dia, simbolo, precios, curva, movida)[0]:
+        k = -int(-pos // 1)
+        ticks.append([round(APERTURA * 60 + pos * 300), precio, round(antes[k + 1] - volumen[k] * (k - pos)), precios[0], None, None, None])
+    return mercado.como_filas(ticks)
+
+
+@lru_cache(maxsize=1024)
+def _rueda_inventada(simbolo, dia, curva, precios, volumen):
+    return mercado.rueda_terminada(_ticks_inventados(simbolo, dia, curva, precios, volumen), dia)
+
+
+def _inventado(c, account, simbolo, dia, azar):
+    cadena = _cadena(c, account, simbolo, dia, azar)
+    if not cadena:
+        return [], []
+    previas = [{"day": d, "close": p[-1], "volume": round(sum(v) * cadena["unidad"])} for d, (p, v) in sorted(cadena["ruedas"].items()) if d < dia]
+    return _ticks_inventados(simbolo, dia, azar[1], *cadena["ruedas"][dia]), cadena["base"] + previas
 
 
 def _sin_precio(simbolo, nombre, tipo, diarias, stamp):
@@ -108,11 +172,12 @@ def _terminar(assets, importadas, stamp):
     return [f"Ese día hay precios hasta las {fin // 60}:{fin % 60:02d} de {', '.join(terminadas)}."] if terminadas else []
 
 
-def snapshot(c, account, stamp, empresas):
-    """Mismo formato que `scenario.snapshot`. Una empresa sin precios de ese día no aparece."""
+def snapshot(c, account, stamp, empresas, azar=None):
+    """Mismo formato que `scenario.snapshot`. Una empresa sin precios de ese día no aparece. `azar`: (día desde el que los precios son
+    inventados, número de curva), si la simulación siguió después del último día real (decisión 209)."""
     assets, vistas, importadas, limite = [], [], {}, mercado.hasta_segundo(stamp) if minutos(stamp) >= APERTURA else 0
     for simbolo, nombre, tipo, *_ in empresas:
-        todas, diarias, importada = _guardado(c, account, simbolo, stamp[:10])
+        todas, diarias, importada = _guardado(c, account, simbolo, stamp[:10], azar)
         if not todas or not diarias:
             continue
         if importada:
@@ -122,7 +187,7 @@ def snapshot(c, account, stamp, empresas):
         asset = mercado.empresa(simbolo, nombre, tipo, filas, diarias, stamp) if filas else _sin_precio(simbolo, nombre, tipo, diarias, stamp)
         if importada and not filas:  # Yahoo empieza a las 11:00 (decisión 195): no es una falla
             asset["preopen"] = True
-        assets.append(asset | mercado.anteriores(partial(_ruedas, c, account, simbolo, stamp[:10]), stamp))
+        assets.append(asset | mercado.anteriores(partial(_ruedas, c, account, simbolo, stamp[:10], azar), stamp))
     alertas = _terminar(assets, importadas, stamp)
     atrasadas = [a["symbol"] for a in assets if a["stale"] and not a.get("ended") and not a["preopen"]]
     alertas += [f"No hay precio grabado a las {stamp[11:]} de {', '.join(atrasadas)}: en este corte no se decidió sobre eso."] if atrasadas else []
@@ -191,7 +256,7 @@ def traer(c, account, archivo, now=None):
             raise ValueError
     except (KeyError, TypeError, ValueError, AttributeError):
         raise ValueError("El archivo está incompleto o dañado. Volvé a descargarlo.") from None
-    if not _terminada(dia, now):
+    if not historial.terminada(dia, now):
         raise ValueError("Esa rueda todavía no terminó. Descargá el archivo después de las 18:05.")
     c.execute(replay_days.delete().where(replay_days.c.account_id == account, replay_days.c.day == dia))
     c.execute(replay_days.insert(), filas)

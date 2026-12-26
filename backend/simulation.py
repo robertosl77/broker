@@ -20,7 +20,7 @@ from . import (
 )
 from .intermediario import simulado
 from .nivel3.proponente import MOTORES_IA
-from .scenario import dia_habil_siguiente, snapshot
+from .scenario import SIN_EMPUJE, dia_habil_siguiente, snapshot
 from .simulation_inputs import APERTURA, CIERRE, HORA_CIERRE
 from .store import (
     audit,
@@ -68,6 +68,12 @@ def active_run(c, account_id):
     )
 
 
+def en_dias_reales(run, dia=None):
+    """Si esa simulación recorre días reales; con `dia`, si los precios de ese día lo son. Al terminarlos puede seguir al azar (decisión 209)."""
+    desde = run.get("random_from")
+    return bool(run.get("replay")) and (not desde or bool(dia) and dia < desde)
+
+
 def virtual_now(run, real_now):
     """Hora simulada. Sigue día tras día (decisión 131): terminada la rueda pasa a la mañana del día hábil siguiente."""
     if run.get("paused_at"):
@@ -76,7 +82,7 @@ def virtual_now(run, real_now):
     # decisión 122: el reloj simulado puede ir más rápido que el real (solo en simulación)
     elapsed = max(0, int(real_now.timestamp()) - run["real_anchor"]) * (run.get("speed") or 1)
     # decisión 157: no pasa al día siguiente. Con días reales tampoco pasa solo: lo hace `advance`, al próximo grabado (decisión 173)
-    if run.get("one_day") or run.get("replay"):
+    if run.get("one_day") or en_dias_reales(run):
         return min(now + timedelta(seconds=elapsed), max(now, datetime.combine(now.date(), time(CALIBRATION // 60, CALIBRATION % 60), ZONE)))
     # si se eligió una hora posterior al fin de la rueda, se ve unos minutos y sigue al otro día
     fin = max(datetime.combine(now.date(), FIN_DEL_DIA, ZONE), now + timedelta(minutes=10))
@@ -93,7 +99,7 @@ def virtual_now(run, real_now):
 
 def dia_terminado(c, run):
     """La simulación de un solo día (decisión 157), o la que recorrió todos los días grabados, ya hizo el corte del cierre y quedó detenida."""
-    if not (run.get("one_day") or run.get("replay")) or not run.get("paused_at"):
+    if not (run.get("one_day") or en_dias_reales(run)) or not run.get("paused_at"):
         return False
     dia = datetime.fromtimestamp(run["paused_at"], ZONE).date().isoformat()
     ultimo = c.scalar(sa.select(sa.func.max(sim_cuts.c.stamp)).where(sim_cuts.c.run_id == run["id"]))
@@ -110,6 +116,18 @@ def al_reanudar(c, run, real_now):
     return datetime.combine(dia, COMIENZO_DEL_DIA, ZONE) if dia else None
 
 
+def seguir_al_azar(c, run, real_now):
+    """Terminados los días reales, la misma simulación sigue con precios inventados que parten del último cierre, con su saldo y sus
+    acciones (decisión 209). Anota lo ganado hasta ahí, para mostrarlo aparte. Devuelve la hora en la que sigue el reloj."""
+    now = reloj(c, run, real_now)
+    dia, vista = _dia_siguiente(now.date()), c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.run_id == run["id"]).order_by(sim_cuts.c.stamp.desc()).limit(1))
+    acciones = sum(a["prices"][-1] * x["qty"] for a in vista["assets"] for x in a["lots"])
+    valores = {"random_from": dia.isoformat(), "curve": curva_nueva(run.get("curve")), "real_result": round(vista["available"] + vista["reserved"] + acciones - vista["initial"])}
+    c.execute(sim_runs.update().where(sim_runs.c.id == run["id"]).values(**valores))
+    audit(c, run["account_id"], "Control", f"Terminaron los días reales: desde el {dia:%d/%m} los precios son al azar.")
+    return datetime.combine(dia, COMIENZO_DEL_DIA, ZONE)
+
+
 def _detener(c, run, real_now, now):
     """Terminó el día y se había pedido no seguir: queda en pausa, con la jornada a la vista."""
     fijar_reloj(c, run, real_now, now, detenido=True)
@@ -123,7 +141,7 @@ def _dia_siguiente(dia):
 
 def _proximo_dia(c, run, dia, real_now=None):
     """El que sigue en esa simulación: el próximo hábil o, con días reales, el próximo grabado. None si no quedan."""
-    if not run.get("replay"):
+    if not en_dias_reales(run):
         return _dia_siguiente(dia)
     siguiente = dia_real.proximo(c, run["account_id"], dia.isoformat(), real_now)
     return date.fromisoformat(siguiente) if siguiente else None
@@ -132,7 +150,12 @@ def _proximo_dia(c, run, dia, real_now=None):
 def dias_recorridos(c, run, desde, hasta):
     """Los días de esa simulación entre esas fechas, incluidas las dos."""
     if run.get("replay"):
-        return [d for d in dia_real.dias(c, run["account_id"], desde=desde) if d <= hasta]
+        azar = run.get("random_from") or "9999"
+        reales = [d for d in dia_real.dias(c, run["account_id"], desde=desde) if d <= hasta and d < azar]
+        if hasta < azar:
+            return reales
+        desde = max(desde, azar)
+        return reales + dias_recorridos(c, {**run, "replay": 0}, desde, hasta)
     dias = [desde]
     while dias[-1] < hasta:
         dias.append(dia_habil_siguiente(dias[-1]))
@@ -193,7 +216,7 @@ def espera_de_ia(c, run):
 
 def _sin_saltear_dias(c, run, real_now):
     now = virtual_now(run, real_now)
-    if run.get("replay"):  # su reloj nunca pasa solo de un día a otro
+    if en_dias_reales(run):  # su reloj nunca pasa solo de un día a otro
         return now
     previo = c.scalar(sa.select(sa.func.max(sim_cuts.c.stamp)).where(sim_cuts.c.run_id == run["id"]))
     if run.get("paused_at") or not previo or previo[:10] >= now.date().isoformat():
@@ -339,7 +362,8 @@ def _marcar(data, archivadas):
 def datos_del_corte(c, run, stamp, empresas=None):
     """Los precios de la simulación en ese corte: los de un día real grabado (decisión 173) o los de la curva inventada."""
     empresas, archivadas = empresas_sim.del_corte(c, run["id"]) if empresas is None else (empresas, ())
-    data = (dia_real.snapshot(c, run["account_id"], stamp, empresas) if run.get("replay")
+    azar = (run["random_from"], run["curve"]) if run.get("random_from") else None
+    data = (dia_real.snapshot(c, run["account_id"], stamp, empresas, azar) if run.get("replay")
             else snapshot(stamp, scripted=False, curva=run.get("curve") or 0, desde=primer_dia(run), empresas=empresas))
     return _marcar(data, archivadas)
 
@@ -420,11 +444,12 @@ def _proyecciones(decisiones, stamp, data, config, estrategia):
         if error:
             return None
         e = next((x for x in salida["escenarios"] if x.get("principal")), None)
+        extra = {"rango_informativo": salida["rango_informativo"]} if "rango_informativo" in salida else {}
         if e is None:
-            return {"falta": salida.get("motivo")}
+            return {"falta": salida.get("motivo"), **extra}
         if len(e["recorrido_temporal"]) < 2:
-            return {"falta": "Este autor no calcula hasta dónde puede bajar o subir el precio: no hay proyección."}
-        return {"recorrido": e["recorrido_temporal"], "direccion": e["direccion"], "motivos": e["fundamentos"], "falta": salida.get("motivo"),
+            return {"falta": "Este autor no calcula hasta dónde puede bajar o subir el precio: no hay proyección.", **extra}
+        return {"recorrido": e["recorrido_temporal"], "direccion": e["direccion"], "motivos": e["fundamentos"], "falta": salida.get("motivo"), **extra,
                 **({"rango_proyectado": e["rango_proyectado"]} if "rango_proyectado" in e else {})}
 
     def una(a):
@@ -436,6 +461,9 @@ def _proyecciones(decisiones, stamp, data, config, estrategia):
             rango = (compra or {}).get("rango_proyectado") or (venta or {}).get("rango_proyectado")
             if autor == "elder" and rango:
                 return seguimiento.limitar_elder(p, rango, corte, ultimo)
+            info = (compra or {}).get("rango_informativo") or (venta or {}).get("rango_informativo")
+            if autor == "aziz" and info:
+                return seguimiento.rango_aziz(p, info, corte, ultimo)
             return seguimiento.limitar(p, al_alcance(estrategia, datos, corte, ultimo, a.get("alcance")), corte, ultimo)
 
     return propias + [una(a) for a in faltan]
@@ -581,12 +609,12 @@ def cortes_omitidos(previo, stamp, frecuencia=10):
 VELOCIDADES = (1, 60, 300, 600, 900)  # tiempo real, 1 s = 1 min, 5 min, 10 min y 15 min (titular)
 
 
-CURVAS = 9999
+CURVAS = 10_000  # cuántas hay para elegir, desde `scenario.SIN_EMPUJE`
 
 
 def curva_nueva(anterior=0):
-    """Número de curva para una simulación nueva, distinto del de la anterior (decisión 126)."""
-    return choice([n for n in range(1, CURVAS + 1) if n != anterior])
+    """Número de curva para una simulación nueva, distinto del de la anterior (decisión 126) y de las que no suben solas (decisión 206)."""
+    return choice([n for n in range(SIN_EMPUJE, SIN_EMPUJE + CURVAS) if n != anterior])
 
 
 def start(c, account_id, hour, real_now, day: date | None = None, speed=1, curve=0, paused=False, one_day=False, replay=False):
@@ -642,7 +670,7 @@ def advance(c, run, real_now):
             created = store_cut(
                 c, run, now.replace(hour=CLOSE // 60, minute=CLOSE % 60, second=0, microsecond=0)
             )
-            if (run.get("one_day") or run.get("replay")) and minute(now) >= CALIBRATION:
+            if (run.get("one_day") or en_dias_reales(run)) and minute(now) >= CALIBRATION:
                 siguiente = None if run.get("one_day") else _proximo_dia(c, run, now.date(), real_now)
                 if siguiente:
                     fijar_reloj(c, run, real_now, datetime.combine(siguiente, COMIENZO_DEL_DIA, ZONE))

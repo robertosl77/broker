@@ -107,6 +107,7 @@ def run_cut(c, account_id, stamp, snapshot, strategy, mode="simulacion", run_id=
     datos = {a["symbol"]: datos_nivel1(a, stamp) for a in assets}
     decisiones = []
     revisados = {o["id"] for _, _, o in pasos if o}
+    empresas = sum(not a.get("archived") for a in assets)
     for pos, (intencion, asset, orden) in enumerate(pasos):
         # la cartera se vuelve a leer: una compra anterior de este mismo corte ya reservó saldo
         cartera = simulado.cartera(c, run_id, asset["symbol"], config, abierto) if run_id else carteras[asset["symbol"]]
@@ -121,6 +122,8 @@ def run_cut(c, account_id, stamp, snapshot, strategy, mode="simulacion", run_id=
             cartera = {**cartera, "lotes": [x for x in cartera["lotes"] if x["id"] not in reservados]}
             if not cartera["lotes"]:
                 continue
+        if intencion == "COMPRA" and run_id:  # se vuelve a calcular en cada compra, como el saldo
+            cartera["tope"] = simulado.tope_por_empresa(c, run_id, asset["symbol"], config, empresas)
         with hasta_el_cierre(asset):
             decision = decidir(
                 c, account_id, intencion=intencion, instrumento={"simbolo": asset["symbol"], "moneda": "ARS"},

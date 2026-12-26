@@ -9,7 +9,7 @@ import sqlalchemy as sa
 from test_iol import CLAVE, DIA, art, base, elegir, iol, jornada_hasta  # noqa: F401
 from test_news_cycle import setup as news_setup  # noqa: F401
 
-from backend import dia_real, empresas_sim, expertos_sim, news, simulation
+from backend import dia_real, empresas_sim, expertos_sim, historial, news, simulation
 from backend.iol import cuentas, jornada, mercado, repaso
 from backend.scenario import ASSETS
 from backend.store import (
@@ -152,7 +152,7 @@ def test_sigue_con_el_proximo_dia_grabado_y_al_final_se_detiene(marcha, monkeypa
         r = dict(simulation.active_run(c, "acc1"))
         assert simulation.dia_terminado(c, r) and simulation.al_reanudar(c, r, AHORA) is None  # no quedan
         assert c.scalar(sa.select(state.c.paused).where(state.c.account_id == "acc1"))
-        monkeypatch.setattr(dia_real, "_terminada", lambda dia, now=None: True)  # el reloj de la PC de pruebas es anterior
+        monkeypatch.setattr(historial, "terminada", lambda dia, now=None: True)  # el reloj de la PC de pruebas es anterior
         assert simulation.dias_recorridos(c, r, DIA, OTRO) == [DIA, OTRO]
         assert news._dia_continuado(c, "acc1", art("11:00:00"))  # no gasta la cuota en noticias de otra fecha
 

@@ -53,28 +53,35 @@ Pruebas: `python -m pytest -q tests/test_velocidad.py`.
 3. El número que aparece en «Curva actual» identifica la curva. Con él y la fecha se genera el reporte corte por corte: `scripts\ver_jornada.bat 2026-12-21 murphy 4821` ([manual](ver_jornada.md)).
 Entre dos barras de 5 minutos la curva tiene un precio por minuto, también inventado (decisión 174). Se ve en el gráfico y ejecuta las órdenes programadas; las técnicas miran solo los precios de cada 5 minutos.
 
+Los precios inventados se mueven al azar, sin tendencia (decisión 206). Las simulaciones empezadas antes, con un número de curva menor que 10.000, suben solas cerca de 1 % por día y conservan sus precios: no sirven para juzgar una estrategia. **Repetir la misma curva** sobre una de esas repite también esa suba.
+
 Pruebas: `python -m pytest -q tests/test_curva.py tests/test_vivo.py`.
 
 ## Los días anteriores de cada empresa (decisión 195)
-1. En la lista de empresas, tocar una. Debajo de sus datos dice cuántos días reales hay y qué parte de la rueda tienen, por ejemplo «20 días reales · 80 %».
-2. Tocar **Ver días**: se ve la curva de cada día, su precio final y cuánto cambió contra el día anterior. Se elige con las flechas o tocando una curva chica.
-3. Tocar **Simular este día con…**: arranca una simulación de ese día, a las 10:30, con la estrategia elegida. Reemplaza la simulación en curso.
+1. En la lista de empresas, tocar una. Debajo de sus datos dice cuántos días reales hay, por ejemplo «20 días reales».
+2. Tocar el ícono del **calendario** («Ver días anteriores»): se ve la curva de cada día, su precio final y cuánto cambió contra el día anterior. Se elige con las flechas o tocando una curva chica.
+3. En «Real» se ven además las compras y ventas que esa cuenta hizo en IOL ese día (decisión 209): verde compra, azul venta. En «Simulación» solo se ve la curva. La ventana es para mirar: las simulaciones se inician en «Hora simulada».
 
-Broker trae el último mes de Yahoo al agregar la empresa. Yahoo cubre de 11:00 a 17:00, por eso el máximo es 80 %. A las 17:00 el día se da por terminado y lo que se vende en el día se vende antes. Lo vuelve a pedir una vez por día, por si Broker estuvo apagado (decisión 196); «Actualizar» lo pide en el momento.
+Broker trae de Yahoo los últimos 59 o 60 días de bolsa al agregar la empresa, que es todo lo que Yahoo da cada 5 minutos. A las que ya estaban se los trae solo, y conserva los que Yahoo deja de dar. Yahoo cubre de 11:00 a 17:00, por eso el máximo es 80 %. A las 17:00 el día se da por terminado y lo que se vende en el día se vende antes. Lo vuelve a pedir una vez por día, por si Broker estuvo apagado (decisión 196); si algo falló, «Reintentar» lo pide en el momento.
 
 Si dice «Yahoo no respondió», Broker prueba solo cada cinco minutos. Yahoo no es un servicio oficial y puede cortarse: lo ya traído queda.
 Código: `backend/historial.py`. Pruebas: `python -m pytest -q tests/test_historial.py`.
 
 ## Un día real en lugar de la curva al azar (decisión 173)
-1. Abrir «Hora simulada» y pasar el interruptor de «Curva de precios» a **Día real**.
-2. Elegir la fecha. Al lado se ve de qué empresas hay precios y qué parte de la rueda se grabó. Solo aparecen los días con alguna empresa que siga tu simulación.
-3. Elegir la velocidad y tocar «Nueva simulación». Para comparar estrategias sobre ese día, cambiar la estrategia en Parámetros y volver a empezar con la misma fecha, o mirar los botones sobre el gráfico.
+1. Abrir «Hora simulada» y elegir en **Precios** (decisión 209):
+   - **Todos los días reales**: desde el más viejo guardado hasta el último.
+   - **Días reales desde una fecha**: desde la que se elija hasta el último.
+   - **Al azar**: precios inventados desde el principio.
+2. Elegir hora y velocidad y tocar «Nueva simulación». Vale para todas las empresas en seguimiento, con un solo saldo; la que no tiene precios de un día no se opera ese día. El saldo y las acciones pasan de un día al otro.
+3. Después del último día real se detiene. **Reanudar** sigue con el día real siguiente, si ya se sumó uno. Si no hay, pregunta si se quiere **seguir al azar**: es la misma simulación, con el mismo saldo y las mismas acciones, y los precios parten del último cierre real. En «Tu plata hoy» se ve por separado lo ganado con días reales y al azar.
+
+Los precios al azar muestran cómo se comporta Broker y cuánto puede variar la cuenta. No dicen cuánto se va a ganar ni qué estrategia es mejor. No conocen feriados. Una empresa sin ningún día real no se opera.
 
 Los días salen de lo que trae de Yahoo (sección anterior) y de lo que Broker graba: uno por cada rueda en la que esté abierto, con IOL conectado. Si hay de los dos, usa el más completo. Las horas en las que estuvo cerrado quedan en blanco. La rueda de hoy aparece cuando termina.
 
 **Para usar en esta PC un día grabado en otra:** en la otra, en «Real», tocar «Descargar jornada» después de las 18:05; en esta, tocar «Traer de un archivo» y elegirlo. Si la simulación no sigue alguna de esas empresas, lo avisa: hay que agregarla en Empresas.
 
-«Repetir la misma» vuelve al día en que empezó la simulación en curso. «Seguir con el siguiente» pasa al próximo día grabado; si no quedan, se detiene.
+«Repetir la misma» aparece solo con «Al azar». Para repetir una simulación con días reales, elegir la misma fecha.
 
 Límite: IOL entrega un año de historia hasta hoy y Broker la renueva cada día. Cuanto más viejo sea el día elegido, menos cierres anteriores tiene. En el archivo de «Descargar jornada» la historia va completa.
 Código: `backend/dia_real.py`. Pruebas: `python -m pytest -q tests/test_dia_real.py`.
@@ -99,6 +106,6 @@ Pruebas: `python -m pytest -q tests/test_dias_seguidos.py`.
 La pantalla y la operatoria son las de Real. Cambia la fuente: la curva es inventada, no hay conexión con IOL, la plata inicial sale de Parámetros y el reloj se puede acelerar.
 
 - **Estrategias.** Los botones sobre el gráfico muestran la misma jornada según cada una, con su resultado, su proyección y sus decisiones. El punto verde marca la que opera, que es la de Parámetros. Las demás son solo para mirar y usan el motor mecánico (`backend/expertos_sim.py`). Con el reloj acelerado van detrás de la simulación, una hora simulada como máximo.
-- **Empresas.** Escribir el símbolo en el buscador del bloque **Empresas** y tocar **Agregar**; **Archivar**, en el detalle que se despliega al tocarla, la quita y desde **Archivadas** se vuelve a seguir. Entra o sale en el corte siguiente. Es una lista aparte de la de Real (`backend/empresas_sim.py`) y es de tu cuenta: cambiarla no toca la de las demás (decisión 168). No se comprueba en IOL: revisar que el símbolo esté bien escrito. No se puede archivar una que tu simulación en curso tenga comprada o con una orden pendiente; con «Nueva simulación» queda libre. Lo que tengan otras cuentas no frena (decisión 159).
+- **Empresas.** Escribir el símbolo en el buscador del bloque **Empresas** y tocar **Agregar**; **Archivar** (el ícono de la caja, en el detalle que se despliega al tocarla) la quita y desde **Archivadas** se vuelve a seguir. Entra o sale en el corte siguiente. Es una lista aparte de la de Real (`backend/empresas_sim.py`) y es de tu cuenta: cambiarla no toca la de las demás (decisión 168). No se comprueba en IOL: revisar que el símbolo esté bien escrito. No se puede archivar una que tu simulación en curso tenga comprada o con una orden pendiente; con «Nueva simulación» queda libre. Lo que tengan otras cuentas no frena (decisión 159).
 - **Precio de partida de una agregada.** El último cierre que Broker tenga guardado de IOL o, si no hay, uno inventado.
 - **Calibración (la tabla y la de la barra), «Copiar», «Descargar jornada» y «Lo que tenés»** funcionan igual, con los datos de la simulación.

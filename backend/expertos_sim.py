@@ -88,6 +88,10 @@ class Expertos:
             return False
         ident, stamp = siguiente
         estrategia, rueda = self.ruedas[ident]
+        if run["random_from"] != rueda.get("random_from"):  # siguió al azar después del último día real (decisión 209)
+            rueda["random_from"] = run["random_from"]
+            with self.memoria.begin() as c:
+                c.execute(sim_runs.update().where(sim_runs.c.id == rueda["id"]).values(random_from=run["random_from"]))
         with self.db.connect() as c:
             empresas = self._que_seguia(c, run, stamp)
             # los días reales grabados están en la base de Broker, no en la que se usa para comparar (decisión 173)
