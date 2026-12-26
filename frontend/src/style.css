@@ -750,7 +750,7 @@ body {
 #bkr .company-price { margin-left:auto; white-space:nowrap; }
 #bkr .company-dot { flex:none; width:8px; height:8px; border-radius:50%; background:var(--blue); }
 #bkr .company-dot + .company-dot { margin-left:-3px; }
-#bkr .company-dot.venta { background:light-dark(#0a9b7d, #54dfc2); } #bkr .company-dot.raro { background:var(--red); }
+#bkr .company-dot.compra { background:light-dark(#0a9b7d, #54dfc2); } #bkr .company-dot.raro { background:var(--red); }
 #bkr .company-more li.raro { color:var(--red); }
 #bkr .company-chevron { flex:none; width:7px; height:7px; margin:0 3px 3px 2px; border:solid var(--mut); border-width:0 1.5px 1.5px 0; transform:rotate(45deg); }
 #bkr .company.slim[aria-expanded="true"] .company-chevron { margin:3px 3px 0 2px; transform:rotate(225deg); }

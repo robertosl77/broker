@@ -1030,7 +1030,7 @@ function useSeen(place: string, scope: string, viewing: string[]) {
   });
   return keys;
 }
-// decisión 184: azul compra, verde venta, rojo algo raro
+// decisiones 184 y 204: verde compra, azul venta (como en el gráfico), rojo algo raro
 type Novelty = "raro" | "compra" | "venta";
 type Move = {key: string; at: string; text: string; state: string; kind: Novelty; why?: string};
 const NOVELTIES: [Novelty, string][] = [["raro", "Pasó algo raro y no lo viste"], ["compra", "Compra sin ver"], ["venta", "Venta sin ver"]];
