@@ -74,3 +74,11 @@ cobertura suficiente.
 - Pendientes: auditoría separada N3 (stops/riesgo y continuidad), volumen real,
   y calibración comparativa fuera de muestra con comisiones y deslizamiento.
   No se modifica la estrategia activa, no se efectúa pase ni operación.
+
+## Auditoría posterior de N2 (26/12/2026)
+
+[Auditoría de fidelidad, contrato y proyección](elder_auditoria_n2.md)
+sobre Elder 1.1 integrado en `version-1` (`e6490d1`). Doce casos conformes
+y once hallazgos/criterios de mejora reproducibles; incluye barrido de
+2.112 interpretaciones sintéticas. Se documentan por separado adaptaciones,
+fidelidad y problemas de interfaz. No se modificaron reglas operativas.
