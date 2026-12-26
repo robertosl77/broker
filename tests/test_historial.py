@@ -96,6 +96,15 @@ def test_si_yahoo_falla_la_empresa_se_sigue_igual_y_queda_el_aviso(base, yahoo, 
         assert ("BMA" in historial.pendientes(c, AHORA.timestamp() + 3600)) is insiste
 
 
+def test_cada_dia_se_vuelve_a_traer_por_si_broker_estuvo_apagado(base, yahoo):  # noqa: F811
+    empresas_sim.agregar(base, "acc1", "BMA")
+    historial.una(base, "BMA", AHORA)
+    manana = datetime.combine(AHORA.date() + timedelta(days=1), datetime.min.time(), AHORA.tzinfo).timestamp()
+    with base.connect() as c:
+        assert "BMA" not in historial.pendientes(c, manana - 1)
+        assert "BMA" in historial.pendientes(c, manana)
+
+
 def test_una_falla_suelta_no_demora_a_la_empresa(base, yahoo, monkeypatch):  # noqa: F811
     bien, fallas = historial.consultar, [requests.ConnectionError()]
     def consultar(*a):

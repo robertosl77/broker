@@ -151,13 +151,20 @@ def _anotar(c, simbolo, estado, detalle, cuando):
 
 
 def pendientes(c, ahora):
-    """Las empresas seguidas por alguna cuenta, en Real o en la simulación, a las que todavía hay que traerles el mes."""
+    """Las empresas seguidas por alguna cuenta, en Real o en la simulación, a las que todavía hay que traerles el mes. Una vez por día se
+    vuelve a pedir: así no falta la rueda anterior si Broker estuvo apagado (decisión 196)."""
     siguen = {*c.scalars(sa.select(account_companies.c.symbol).where(account_companies.c.active).distinct())}
     for cat in (watchlist, sim_companies):
         siguen |= {*c.scalars(sa.select(cat.c.symbol).where(cat.c.active, cat.c.position >= 0))}
     t = history_imports.c
     hechas = {r.symbol: r for r in c.execute(sa.select(t.symbol, t.status, t.at))}
-    toca = [s for s in siguen if s not in hechas or hechas[s].status == "pendiente" or hechas[s].status == "error" and ahora - hechas[s].at >= REINTENTO]
+    hoy = datetime.fromtimestamp(ahora, mercado.ZONA).date()
+
+    def toca_ya(r):
+        if r.status == "error":
+            return ahora - r.at >= REINTENTO
+        return r.status == "pendiente" or datetime.fromtimestamp(r.at, mercado.ZONA).date() < hoy
+    toca = [s for s in siguen if s not in hechas or toca_ya(hechas[s])]
     # primero lo que alguien acaba de pedir
     return sorted(toca, key=lambda s: (s not in hechas or hechas[s].status != "pendiente", s))
 

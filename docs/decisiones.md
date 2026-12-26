@@ -1103,3 +1103,17 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
     (g) **Elder** ya no espera dos ruedas en una empresa nueva: usa las importadas.
     (h) **Comprobación.** Contra los precios de IOL del 23/12, 15 empresas, la diferencia media es 0,022 %. Seis empresas importadas: 20 días cada una, cerca de un segundo por empresa. El 22, 23 y 24/12 simulados con Elder, Aziz y Murphy: todos los cortes se evaluaron. Elder operó los tres días y no dejó nada sin vender (−$ 568, −$ 258 y −$ 40); son tres días, no una medición. Aziz no compró: exige una noticia en los días reales (189).
     (i) **Límites.** Un mes hacia atrás; lo ya traído no se borra. Con días de Yahoo no hay precio minuto a minuto. No se guardan noticias viejas.
+
+196. **El último mes se vuelve a traer una vez por día** (titular, 26/12/2026: «¿podemos continuar con elder intradiario y su validación de 2 días para atrás?»). Issues #51 y #19. Completa la 195:
+    (a) **Qué faltaba.** El mes se traía solo al agregar la empresa. Si después Broker quedaba apagado un día, a Elder le faltaba esa rueda y usaba otras más viejas sin avisar.
+    (b) **Ahora** cada empresa seguida se pide de nuevo una vez por día, con Broker abierto. Lo que Broker grabó de IOL sigue valiendo si es más completo.
+    (c) **Comprobación.** 19 empresas con sus precios del último mes. Sin ruedas anteriores Elder no decide y lo dice; con una, decide en una parte de los cortes; con dos o más, en ninguno faltaron ruedas (19 días, 14.209 decisiones).
+    (d) **Medición de Elder intradiaria con precios reales** (27/11 al 24/12, $ 1.000.000 por día, sin arrastrar resultados; completa la 191 (k)). **No gana:**
+
+        | Análisis | Operaciones | Antes de comisiones | Después | Ganadoras después de comisiones | Días en ganancia |
+        |---|---|---|---|---|---|
+        | Cada 10 minutos | 404 | −0,02 % | −0,74 % | 68 (17 %) | 0 de 19 |
+        | Cada 5 minutos | 431 | −0,02 % | −0,75 % | 75 (17 %) | 0 de 19 |
+
+        Antes de comisiones queda casi en cero; lo que se pierde es la comisión de comprar y vender, cerca de 0,73 %. La mitad de las operaciones dura 25 minutos o menos. En 213 de las 404 el precio llegó a subir después, antes de las 17:00, lo suficiente para cubrirla: Elder vendió antes. Ese máximo solo se conoce al terminar el día.
+    (e) **Límites.** Es un solo mes, de 11:00 a 17:00, con la compra y la venta al precio tocado. No se cambió ninguna regla de Elder. Scripts: `/mnt/project-files/elder/`.

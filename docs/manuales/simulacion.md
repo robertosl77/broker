@@ -60,7 +60,7 @@ Pruebas: `python -m pytest -q tests/test_curva.py tests/test_vivo.py`.
 2. Tocar **Ver días**: se ve la curva de cada día, su precio final y cuánto cambió contra el día anterior. Se elige con las flechas o tocando una curva chica.
 3. Tocar **Simular este día con…**: arranca una simulación de ese día, a las 10:30, con la estrategia elegida. Reemplaza la simulación en curso.
 
-Broker trae el último mes de Yahoo al agregar la empresa. Yahoo cubre de 11:00 a 17:00, por eso el máximo es 80 %. A las 17:00 el día se da por terminado y lo que se vende en el día se vende antes. «Actualizar» vuelve a pedir el mes.
+Broker trae el último mes de Yahoo al agregar la empresa. Yahoo cubre de 11:00 a 17:00, por eso el máximo es 80 %. A las 17:00 el día se da por terminado y lo que se vende en el día se vende antes. Lo vuelve a pedir una vez por día, por si Broker estuvo apagado (decisión 196); «Actualizar» lo pide en el momento.
 
 Si dice «Yahoo no respondió», Broker prueba solo cada cinco minutos. Yahoo no es un servicio oficial y puede cortarse: lo ya traído queda.
 Código: `backend/historial.py`. Pruebas: `python -m pytest -q tests/test_historial.py`.
