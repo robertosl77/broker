@@ -1328,7 +1328,7 @@ function Panel({ data, status, loaded, iol, page, go, onView, first }: { first?:
     <>
       {page === 0 && (
         <>
-          {isReal ? <IolStats iol={iol}/> : <SimStats data={data} day={day}/>}
+          {isReal ? <IolStats iol={iol}/> : <SimStats data={data}/>}
           <div className="main">
             <CompanyList assets={followed} orders={orders} decisions={data.dayDecisions} symbol={symbol} store={store} account={iol.data} context={status.accountContext} runId={run} day={day}
               choose={(s) => { choose(s); pick(undefined); }}/>
@@ -2396,30 +2396,35 @@ const readAt = (at: number) => { const t = new Date(at * 1000).toLocaleString("s
 function IolStats({iol}: {iol: Iol}) {
   const {data, failed} = iol, cut = failed || (!!data && !["ok", "sin_probar"].includes(data.status)), at = data?.cash_at || data?.syncedAt;
   const stale = cut || !!data?.notice, today = artToday(), ops = data?.operations || [], known = data?.positions.filter((p) => p.state === "OK" && p.price != null && p.lots.length) || [];
-  const open = known.length || data?.syncedAt ? known.reduce((n, p) => n + Math.round(p.price! * p.qty) - p.lots.reduce((m, l) => m + l.costo, 0), 0) : null;
-  const done = (side: string) => ops.filter((o) => o.done && o.side === side && o.stamp.startsWith(today)).length, waiting = ops.filter((o) => o.state === "Pendiente").length;
+  const seen = known.length || data?.syncedAt, invested = seen ? known.reduce((n, p) => n + p.lots.reduce((m, l) => m + l.costo, 0), 0) : null;
+  const worth = known.reduce((n, p) => n + Math.round(p.price! * p.qty), 0), open = invested == null ? null : worth - invested;
+  // decisión 203: el total usa todas las acciones que IOL valúa, también las que no tienen costo conocido
+  const total = data?.cash == null || data.value == null ? null : data.cash + data.value;
   const amount = (n: number | null | undefined) => n == null ? "—" : money(n), left = (data?.positions.length || 0) - known.length;
   const cells: {title: string; n: string; sub: string; tone?: string; warn?: boolean; hint?: string}[] = [
     {title: "Saldo en IOL", n: amount(data?.cash), warn: stale, sub: stale ? (at ? "Último dato: " + readAt(at) + " · " : "") + (data?.status === "CREDENCIALES" ? "IOL rechazó la clave" : failed ? "Broker no responde" : "IOL no responde") : at ? "Leído a las " + readAt(at) : "Leyendo…",
       hint: (cut && data?.detail) || data?.notice || "Dinero en pesos disponible hoy." + (data?.cash_t1 != null ? " En 24 horas: " + money(data.cash_t1) : "")},
-    {title: "Acciones y CEDEARs", n: amount(data?.value), sub: !data?.syncedAt ? "" : data.positions.length === 1 ? "1 empresa" : data.positions.length + " empresas", hint: "Lo que tenés en IOL, en pesos, al precio que informa IOL"},
-    {title: "Si vendieras ahora", n: amount(open), tone: open ? (open < 0 ? "neg" : "pos") : "", sub: left > 0 ? "Sin contar " + left + (left === 1 ? " empresa" : " empresas") : "Contra lo que pagaste, antes de gastos",
-      hint: left > 0 ? "De esas empresas falta el precio o no se sabe con seguridad cuánto pagaste" : undefined},
-    {title: "Órdenes ejecutadas hoy", n: data?.operations ? done("Compra") + " C · " + done("Venta") + " V" : "—", sub: data?.operations ? waiting + (waiting === 1 ? " pendiente" : " pendientes") + " en IOL" : ""},
+    {title: "Invertido", n: amount(invested), sub: left > 0 ? "Sin contar " + left + (left === 1 ? " empresa" : " empresas") : !data?.syncedAt ? "" : known.length === 1 ? "1 empresa" : known.length + " empresas",
+      hint: left > 0 ? "De esas empresas falta el precio o no se sabe con seguridad cuánto pagaste" : "Lo que pagaste por las acciones que todavía tenés"},
+    {title: "Si vendieras ahora", n: amount(open), tone: open ? (open < 0 ? "neg" : "pos") : "", sub: open == null ? "" : "Hoy valen " + money(worth), hint: "Lo que ganarías o perderías contra lo que pagaste, antes de los gastos de vender"},
+    {title: "Tu plata hoy", n: amount(total), sub: total == null ? "" : "Saldo + acciones al precio actual",
+      hint: "Saldo en IOL más todas tus acciones y CEDEARs en pesos, al precio que informa IOL, antes de los gastos de vender." + (data?.cash_t1 != null && data.cash_t1 !== data.cash ? " No incluye lo que IOL acredita en 24 horas" : "")},
   ];
   return <div className="stats panel" aria-label="Tu cuenta de IOL">{cells.map((x) => <div key={x.title} className="stat" title={x.hint}>
     <div className="sub">{x.title}</div><div className={"num " + (x.tone || "")}>{x.n}</div><div className="sub" style={x.warn ? {color: "var(--gold)"} : undefined} role={x.title === "Saldo en IOL" ? "status" : undefined}>{x.sub || "\u00a0"}</div>
   </div>)}</div>;
 }
 // decisión 156: el mismo resumen de Real, con la plata y las acciones de la simulación
-function SimStats({data, day}: {data: Cut; day: string}) {
+function SimStats({data}: {data: Cut}) {
   const mine = data.assets.filter((a) => a.lots.length), value = mine.reduce((n, a) => n + (a.prices.at(-1) || 0) * a.lots.reduce((m, l) => m + (l.qty ?? 1), 0), 0);
-  const today = data.orders.filter((o) => !o.day || o.day === day), done = (side: string) => today.filter((o) => o.fill && o.side === side).length, waiting = data.orders.filter(isPending).length;
+  // decisión 203: lo reservado para compras pendientes sigue siendo plata propia
+  const invested = value - data.openResult, total = data.available + (data.reserved || 0) + value, gain = total - (data.initial ?? 10000000);
   const cells: {title: string; n: string; sub: string; tone?: string; hint?: string}[] = [
     {title: "Saldo simulado", n: money(data.available), sub: "Inicio " + money(data.initial ?? 10000000) + (data.reserved ? " · Reservado " + money(data.reserved) : ""), hint: "Dinero disponible para comprar. El inicial se cambia en Parámetros"},
-    {title: "Acciones y CEDEARs", n: money(value), sub: mine.length === 1 ? "1 empresa" : mine.length + " empresas", hint: "Lo que tenés en la simulación, al último precio"},
-    {title: "Si vendieras ahora", n: money(data.openResult), tone: data.openResult ? (data.openResult < 0 ? "neg" : "pos") : "", sub: "Contra lo que pagaste, antes de gastos"},
-    {title: "Órdenes ejecutadas hoy", n: done("Compra") + " C · " + done("Venta") + " V", sub: waiting + (waiting === 1 ? " pendiente" : " pendientes") + " · Ventas: " + money(data.realized), hint: "Ventas: lo ganado o perdido en todas las ventas de la simulación, ya descontados los gastos (" + money(data.fees) + ")"},
+    {title: "Invertido", n: money(invested), sub: mine.length === 1 ? "1 empresa" : mine.length + " empresas", hint: "Lo que pagaste por las acciones que todavía tenés, con los gastos de comprar"},
+    {title: "Si vendieras ahora", n: money(data.openResult), tone: data.openResult ? (data.openResult < 0 ? "neg" : "pos") : "", sub: "Hoy valen " + money(value), hint: "Lo que ganarías o perderías contra lo que pagaste, antes de los gastos de vender"},
+    {title: "Tu plata hoy", n: money(total), sub: gain ? (gain > 0 ? "Ganás " : "Perdés ") + money(Math.abs(gain)) + " desde el inicio" : "Igual que al inicio",
+      hint: "Saldo" + (data.reserved ? ", lo reservado para compras pendientes" : "") + " y acciones al precio actual, antes de los gastos de vender. Ventas ya hechas: " + money(data.realized) + ", descontados los gastos"},
   ];
   return <div className="stats panel" aria-label="La cuenta de la simulación">{cells.map((x) => <div key={x.title} className="stat" title={x.hint}>
     <div className="sub">{x.title}</div><div className={"num " + (x.tone || "")}>{x.n}</div><div className="sub">{x.sub}</div>
