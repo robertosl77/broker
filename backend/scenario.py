@@ -332,6 +332,7 @@ def snapshot(stamp, *, scripted=True, curva=0, desde=None, empresas=None):
                 previas=_previas(day, symbol, start, curva, min(desde or day, day)),
                 preopen=clock < "10:30",
                 volume=volume if clock >= "10:30" else [0],
+                volume_source="SIMULADO",
                 **indicators(prices),
             )
         )

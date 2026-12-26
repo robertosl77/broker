@@ -13,7 +13,7 @@ ESCALON = 1  # centavo: el menor cambio de precio que maneja Broker
 
 def calcular(parametros, datos, corte, marco):
     cantidad = int(numero(parametros, "barras"))
-    barras, cob = cerradas(datos, marco, cantidad)
+    barras, cob = cerradas(datos, marco, cantidad, corte)
     _, minimo, maximo = barras[-1]
     return {"minimo": minimo, "maximo": maximo, "gatillo": maximo + ESCALON, "stop": minimo - ESCALON,
             "recorrido": round(mean(b[2] - b[1] for b in barras[-cantidad:]))}, cob

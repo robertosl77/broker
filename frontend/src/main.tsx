@@ -162,7 +162,7 @@ const mediaHora = (hora: string, sentido: 1 | -1) => {
   const m = hora ? Number(hora.slice(0, 2)) * 60 + Number(hora.slice(3)) : HORA_MINIMA;
   return enHora(Math.max(HORA_MINIMA, Math.min(HORA_MAXIMA, sentido > 0 ? Math.floor(m / 30) * 30 + 30 : Math.ceil(m / 30) * 30 - 30)));
 };
-const ETIQUETA_OPCION: Record<string, string> = {mecanico: "mecánico", ollama: "Ollama", ollama_express: "Ollama express", gemini: "Gemini"};  // decisiones 120 y 155
+const ETIQUETA_OPCION: Record<string, string> = {mecanico: "mecánico", ollama: "Ollama", ollama_express: "Ollama express", gemini: "Gemini", ema:"EMA", macd:"MACD", estocastico:"Estocástico lento", elder_ray:"Elder-Ray", williams_r:"Williams %R", indice_fuerza:"Índice de Fuerza"};  // decisiones 120 y 155
 
 function decisionLabel(d: Decision) {
   if (d.estado === "INTERRUMPIDA") return { glyph: "!", tone: "neg", text: "Corte interrumpido" };
@@ -1912,6 +1912,9 @@ const TECHNIQUES: Record<string, {name:string; what:string; note?:string; shared
   media_salida: {name:"Promedio corto de salida", what:"Si la acción ya rebotó"},
   marea: {name:"Dirección de la hora", what:"Si el gráfico de una hora sube o baja"},
   estocastico: {name:"Estocástico", what:"Si la acción cayó o subió de más en el gráfico de 10 minutos"},
+  elder_ray: {name:"Elder-Ray", what:"Potencia compradora y vendedora respecto a la EMA"},
+  williams_r: {name:"Williams %R", what:"Posición del cierre en el rango reciente"},
+  indice_fuerza: {name:"Índice de Fuerza", what:"Movimiento de precio ponderado por volumen confiable"},
   barra_previa: {name:"Última barra", what:"De dónde salen el precio de compra y el stop"},
   canal: {name:"Canal", what:"Entre qué precios se movió casi siempre"},
 };
@@ -1933,6 +1936,7 @@ const SETTING_GROUPS: {title:string; hint:string; match:(k:string)=>boolean; per
   {title:"Costos de IOL", hint:"Comisiones de compra y de venta", match:k=>k.startsWith("nivel3.comision")},
   {title:RHYTHM_TITLE, hint:"Cada cuánto analiza, espera tras la apertura y cuánto se ejecuta por barra", match:k=>k.startsWith("nivel4.")||k.startsWith("simulador.participacion")},
   {title:"Noticias", hint:"Noticias del día anterior y búsqueda de novedades", match:k=>k.startsWith("noticias.")},
+  {title:"Elder", hint:"Oscilador alternativo para la segunda pantalla", match:k=>k.startsWith("elder.")},
   {title:"Roberto IA", hint:"Cuánto tiene que caer una acción para comprar y volver a comprar", match:k=>k.startsWith("roberto.")},
   {title:TECH_TITLE, hint:"Cada técnica de análisis con sus parámetros", match:k=>k.startsWith("tecnica.")},
   {title:AI_TITLE, hint:"Motor de los niveles 2 y 3 y conexión de IA (Gemini) que usan también las noticias", match:k=>k.startsWith("nivel2.")||k.startsWith("nivel3.proponente")||k.startsWith("ollama.")},

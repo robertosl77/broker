@@ -21,7 +21,7 @@ Cada cuenta tiene una sola estrategia vigente y la elige ella (decisión 168). Q
 | `murphy.json` | Solo lo que dice Murphy. Es la que rige si no se elige otra. |
 | `aziz.json` | Andrew Aziz, para comprar y vender en el día (decisión 127). Borrador, elegible. Detalle en [motor mecánico](interprete_python.md#aziz-operar-en-el-día). |
 | `connors.json` | Larry Connors, para comprar una caída y esperar el rebote (decisión 130). **Borrador hecho con un resumen, no con el libro.** Elegible. Detalle en [motor mecánico](interprete_python.md#connors-comprar-la-caída-y-esperar-el-rebote). |
-| `elder.json` | Alexander Elder, «Triple pantalla», hecha con el libro completo (decisión 191). Elegible en la intradiaria. Detalle en [motor mecánico](interprete_python.md#elder-triple-pantalla). |
+| `elder.json` | Alexander Elder, «Triple pantalla», hecha con el libro completo (decisión 191). Elegible en la intradiaria. Detalle en [motor mecánico](interprete_python.md#elder-triple-pantalla) y [base intradiaria](../estrategias/elder.md). |
 | `roberto_ia.json` | «Roberto IA»: espera el menor precio, vuelve a comprar si sigue bajando y vende cada lote ganando al menos $ 50 (decisión 190). Borrador, elegible. Detalle en [motor mecánico](interprete_python.md#roberto-ia-esperar-el-menor-precio). |
 
 Lo que no diga el libro no se agrega a `murphy.json` ni al motor para Murphy: va en «Roberto IA».

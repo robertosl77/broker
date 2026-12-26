@@ -54,12 +54,15 @@ backend/simulation_inputs.py   traduce el escenario simulado al formato de entra
 | accion_en_juego | 5min | `brecha_pct`, `volumen_relativo`, `dias` | `brecha_apertura_pct`, `volumen_relativo`, `en_juego` (con Aziz es obligatorio para comprar, decisión 129) |
 | caida_dia | 1D | `dias`, `caida_pct` | `cierre_anterior`, `en_minimo`, `limite`, `alcanzada` (Connors, decisión 130) |
 | media_salida | 1D | `dias` | `nivel`, `valor`, `posicion`; el precio de ahora cuenta como cierre de hoy (Connors, decisión 130) |
-| marea | 60min | `media` | `marea` (SUBE, BAJA, PLANA), `media`, `media_anterior` (Elder, decisión 191) |
-| estocastico | 10min | `periodo`, `suavizado`, `sobreventa`, `sobrecompra` | `valor`, `anterior`, `zona` (Elder) |
+| marea | 60min | `media`, `indicador`, períodos MACD | Pendientes de EMA e histograma MACD; `marea` elegida (Elder) |
+| estocastico | 10min | `periodo`, `suavizado`, umbrales, ventana de divergencia | K y D lentos, zona y divergencias (Elder) |
+| elder_ray | 10min | EMA, ventana de divergencia | Bull/Bear Power, retroceso y divergencias |
+| williams_r | 10min | período, umbrales, ventana de divergencia | %R invertido 0–100, zona y divergencias |
+| indice_fuerza | 10min | EMA corta/larga, ventanas de extremo y divergencia | Fuerza ponderada por volumen fiable, retroceso y divergencias |
 | barra_previa | 10min | `barras` | `maximo`, `minimo`, `gatillo`, `stop`, `recorrido` promedio (Elder) |
 | canal | 10min | `media`, `barras`, `contiene_pct` | `abajo`, `media`, `arriba`, `ancho_pct` (Elder) |
 
-Las cuatro de Elder leen el bloque `velas`: barras cerradas de 10 minutos y de una hora, con las de las 5 ruedas anteriores.
+Las siete de Elder leen el bloque `velas`: barras cerradas de 10 minutos y de una hora, con las de las 5 ruedas anteriores.
 
 Las seis anteriores a las dos de Connors son de la estrategia de Aziz (decisión 127). Como la curva trae un solo precio por barra, el VWAP usa ese precio; con máximo y mínimo usa el precio típico.
 
@@ -111,3 +114,5 @@ Pendientes: más patrones (I-071, V2), marcos 1W, 1M y 5min (#44), persistencia 
 
 ## Registro en el log central
 `central_log.record_level1(c, cuenta, resultados, day, mode, cut, strategy, strategy_version)` guarda por cada técnica un RESULTADO (con parámetros, cobertura y lo calculado, para la calibración) y, si no fue VALIDO, una INCIDENCIA enlazada. `central_log.follow(...)` cambia el seguimiento (ABIERTA, EN_REVISION, RESUELTA) sin borrar la causa. `central_log.query(...)` filtra por jornada, nivel, componente, tipo, código, instrumento y técnica; `pending=True` oculta las resueltas sin perderlas. Prueba: `python3 -m pytest -q tests/test_central_log.py`.
+
+Ver [base Elder](../estrategias/elder.md) para parámetros, cobertura y origen del volumen.

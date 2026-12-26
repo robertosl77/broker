@@ -71,16 +71,18 @@ Prueba automática: `python -m pytest -q tests/test_connors.py`.
 ## Elder: triple pantalla
 Decisión 191. Del libro *Trading for a Living*, sección 43. Código: `backend/nivel2/elder.py`, `backend/nivel3/proponente_elder.py`, `backend/nivel3/stop_elder.py` y `backend/velas.py` (barras de 10 minutos y de una hora).
 
-- **Compra:** el gráfico de una hora sube (media de 13 barras) y el de 10 minutos cayó (Estocástico debajo de 30). Broker deja una orden que espera a que el precio **suba** un centavo por encima del máximo de la última barra. Mientras siga cayendo, la orden baja.
+- **Compra:** el gráfico de una hora sube (EMA13 o histograma MACD seleccionado) y el oscilador de 10 minutos elegido confirma el retroceso (por defecto ambas líneas del Estocástico lento debajo de 30 o divergencia alcista nueva). Broker deja una orden que espera a que el precio **suba** un centavo por encima del máximo de la última barra. Mientras siga cayendo, la orden baja.
 - **Stop:** debajo del mínimo de la barra anterior o de la de compra. Solo sube: cuando la suba supera lo que mide una barra en promedio, cuida la mitad de lo ganado.
-- **Venta:** Estocástico en 70 o precio en la línea de arriba del canal, con la ganancia mínima de Parámetros. Vende aunque pierda si toca el stop, si la hora se da vuelta o desde las 17:40, salvo que en Parámetros esté elegido no vender en pérdida (decisión 199).
+- **Venta:** Señal discrecional del oscilador elegido (por defecto ambas líneas del Estocástico en 70 o más, o divergencia bajista nueva) o precio en la línea de arriba del canal, con la ganancia mínima de Parámetros. Vende aunque pierda si toca el stop, si la hora se da vuelta o desde las 17:40, salvo que en Parámetros esté elegido no vender en pérdida (decisión 199).
 - **Riesgo:** 2 % de la cuenta por operación; con 6 % perdido en el mes deja de comprar hasta el siguiente.
 - **Proyección:** las dos líneas del canal, mínimo y máximo.
 - Necesita **dos ruedas anteriores guardadas**. Broker las trae al agregar la empresa (decisión 195). Sin ellas espera y lo dice.
 
 Cómo probar: en Simulación, elegir Elder en «Parámetros › Estrategia y plazo» o, con otra elegida, tocarlo en «Resultado estimado por estrategia». Verificar que la compra diga «si sube a» y que cada reemplazo tenga un precio menor.
 
-Prueba automática: `python -m pytest -q tests/test_elder.py`.
+Alternativas en Parámetros: Elder-Ray, Williams %R, Índice de Fuerza (solo volumen validado). No votan entre ellas. [Base técnica](../estrategias/elder.md).
+
+Prueba automática: `python -m pytest -q tests/test_elder.py tests/test_elder_n1_n2.py`.
 
 ## Roberto IA: esperar el menor precio
 **BORRADOR** (decisión 190). Código: `backend/nivel3/proponente_roberto.py`. Reglas del titular; los dos porcentajes son criterio propio.

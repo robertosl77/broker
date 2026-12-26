@@ -1,18 +1,52 @@
-"""Primera pantalla de Elder: la «marea», la dirección del gráfico de una hora (E:43, págs. 237 y 238).
+"""Primera pantalla (E:43, pp. 237-239): pendiente EMA13 o histograma MACD
+en 60 minutos. Se conserva la EMA como elección inicial de Broker. La misma
+marea llega a N2 y al código de salida N3 ya existente.
+"""
 
-Es la pendiente de la media exponencial entre las dos últimas barras. Elder usa el histograma del MACD o, más simple, una media
-exponencial de 13 barras: se tomó la segunda porque el histograma necesita unas 35 horas de historia. Parámetro: `media` (barras)."""
-
-from ._velas import cerradas, numero
+from ..contrato import Omitida
+from ._velas import cerradas, entero
 from .medias_intradia import exponencial
 
-NOMBRE, VERSION, MARCOS = "marea", "1", ("60min",)
+NOMBRE, VERSION, MARCOS = "marea", "2", ("60min",)
+
+
+def _pendiente(antes, ahora):
+    return "SUBE" if ahora > antes else "BAJA" if ahora < antes else "PLANA"
+
+
+def histograma(cierres, rapida, lenta, senal):
+    if len(cierres) < lenta + senal:
+        return []
+    corta, larga = exponencial(cierres, rapida)[lenta - rapida:], exponencial(cierres, lenta)
+    linea = [a - b for a, b in zip(corta, larga)]
+    return [a - b for a, b in zip(linea[senal - 1:], exponencial(linea, senal))]
 
 
 def calcular(parametros, datos, corte, marco):
-    periodo = int(numero(parametros, "media"))
-    barras, cob = cerradas(datos, marco, periodo + 1)
-    media = exponencial([b[0] for b in barras], periodo)
-    antes, ahora = media[-2], media[-1]
+    periodo = entero(parametros, "media", 2)
+    modo = parametros.get("indicador", "ema")
+    if modo not in ("ema", "macd"):
+        raise Omitida("Indicador de marea inválido.", codigo="PARAMETRO_INVALIDO")
+    try:
+        rapida, lenta, senal = (entero(parametros, k) for k in ("macd_rapida", "macd_lenta", "macd_senal"))
+        if rapida >= lenta:
+            raise Omitida("La media rápida MACD debe ser menor que la lenta.", codigo="PARAMETRO_INVALIDO")
+        macd_valido = True
+    except Omitida:
+        if modo == "macd":
+            raise
+        # Un parámetro incorrecto de una alternativa no seleccionada no invalida la EMA.
+        macd_valido = False
+    requeridas = max(periodo + 1, lenta + senal) if modo == "macd" else periodo + 1
+    barras, cob = cerradas(datos, marco, requeridas, corte)
+    cierres = [b[0] for b in barras]
+    media = exponencial(cierres, periodo)
+    antes, ahora = media[-2:]
+    hist = histograma(cierres, rapida, lenta, senal) if macd_valido else []
+    marea_ema = _pendiente(antes, ahora)
+    marea_macd = _pendiente(hist[-2], hist[-1]) if hist else None
     return {"media": round(ahora), "media_anterior": round(antes), "periodo": periodo,
-            "marea": "SUBE" if ahora > antes else "BAJA" if ahora < antes else "PLANA"}, cob
+            "indicador": modo, "marea": marea_macd if modo == "macd" else marea_ema,
+            "marea_ema": marea_ema, "marea_macd": marea_macd,
+            "histograma": round(hist[-1], 4) if hist else None,
+            "histograma_anterior": round(hist[-2], 4) if hist else None}, cob

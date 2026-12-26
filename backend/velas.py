@@ -79,7 +79,10 @@ def de_empresa(asset):
     faltan = set(asset.get("missing") or ())
     precios = [None if i in faltan else p for i, p in enumerate(asset["prices"])]
     return {"previas": asset.get("previas") or {"10min": [], "60min": []}, "precios": precios,
-            "minimos": asset.get("lows") or [], "maximos": asset.get("highs") or []}
+            "minimos": asset.get("lows") or [], "maximos": asset.get("highs") or [],
+            # La fuente es explícita. No inferir fiabilidad a partir de un volumen positivo.
+            **({"fuente_volumen": asset["volume_source"], "volumenes": asset.get("volume") or []}
+               if asset.get("volume_source") in ("SIMULADO", "VERIFICADO") else {})}
 
 
 def barras(velas, marco):

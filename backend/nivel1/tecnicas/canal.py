@@ -13,7 +13,7 @@ NOMBRE, VERSION, MARCOS = "canal", "1", ("10min",)
 
 def calcular(parametros, datos, corte, marco):
     periodo, cantidad, contiene = int(numero(parametros, "media")), int(numero(parametros, "barras")), numero(parametros, "contiene_pct")
-    barras, cob = cerradas(datos, marco, periodo + cantidad - 1)
+    barras, cob = cerradas(datos, marco, periodo + cantidad - 1, corte)
     media = exponencial([b[0] for b in barras], periodo)
     # lo que se aleja de la media cada mínimo y cada máximo, como fracción: el ancho deja adentro el porcentaje pedido
     lejos = sorted(abs(x / m - 1) for b, m in zip(barras[-cantidad:], media[-cantidad:]) for x in b[1:])
