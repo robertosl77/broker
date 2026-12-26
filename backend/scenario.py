@@ -217,7 +217,7 @@ def _primer_dia(day, symbol, start, curva, count):
             [rng_dia.randint(100, 2400) * (6 if salto is not None else 1) for _ in prices])
 
 
-def _continuar(day, symbol, previo, curva):
+def continuar(day, symbol, previo, curva):
     """Una rueda que sigue a otra (decisión 131): abre cerca del cierre anterior y se mueve al azar, sin tendencia. También hay una o dos
     acciones en juego por día; la caída que busca Connors no se fuerza: aparece sola o no aparece."""
     salto, base = en_juego(day, curva, symbol).get(symbol), semilla(day, symbol, curva)
@@ -241,7 +241,7 @@ def _rueda(day, symbol, start, curva, desde, count):
         dias, ruedas = cadena["dias"], cadena["ruedas"]
         while dias[-1] < day:
             siguiente = dia_habil_siguiente(dias[-1])
-            ruedas.append(_continuar(siguiente, symbol, ruedas[-1][0][-1], curva))
+            ruedas.append(continuar(siguiente, symbol, ruedas[-1][0][-1], curva))
             dias.append(siguiente)
         n = dias.index(day)
         prices, volume = ruedas[n]

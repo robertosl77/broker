@@ -204,7 +204,7 @@ type Status = {
   realAgenda:AgendaStep[];
   real:RealState;
   news:NewsState;
-  simulation: {runId: string; virtualEpoch: number; speed?: number; curve?: number; stopped?: boolean; oneDay?: boolean; dayDone?: boolean; replay?: string|null; noMoreDays?: boolean; waitAt?: number|null} | null;
+  simulation: {runId: string; virtualEpoch: number; speed?: number; curve?: number; stopped?: boolean; oneDay?: boolean; dayDone?: boolean; replay?: string|null; noMoreDays?: boolean; randomFrom?: string|null; realResult?: number|null; waitAt?: number|null} | null;
   agenda: AgendaStep[];
   accountContext: string;
   email: string;
@@ -912,15 +912,15 @@ function CutEvidence({ stamp, symbol, cut, close, projection, who }: { stamp: st
     </section>
   );
 }
-// decisión 195: el último mes real de cada empresa
+// decisión 195: los últimos meses reales de cada empresa
 type History = {days: number; expected: number; coverage: number; status: "pendiente" | "ok" | "sin_datos" | "error"; detail: string};
 type PastDay = {day: string; coverage: number; curve: [number, number][]; previous: number | null; last: number; low: number; high: number};
-type PastDaysData = History & {symbol: string; items: PastDay[]};
-const HISTORY_NOTE = "Qué parte del horario de la bolsa de los últimos 30 días tiene precio. Yahoo trae de 11:00 a 17:00, así que un día suyo llega al 80 %. Los que Broker toma de IOL pueden llegar al 100 %";
+type PastOperation = {id: string; stamp: string; side: string; qty: number; price: number};
+type PastDaysData = History & {symbol: string; items: PastDay[]; operations: PastOperation[]};
 const historyText = (h: History) => h.days ? h.days + (h.days === 1 ? " día real" : " días reales") : h.status === "pendiente" ? "Trayendo los días anteriores…" : h.status === "error" ? "Yahoo no respondió" : "Sin días anteriores";
-const Simulate = createContext<{day: (symbol: string, day: string, onward: boolean) => Promise<string>; strategy: string; running: boolean}>({day: async () => "", strategy: "", running: false});
+const operationText = (o: PastOperation) => o.stamp.slice(11, 16) + " " + o.side + " de " + o.qty.toLocaleString("es-AR") + " a " + money(o.price);
 /** La curva de una rueda, de 10:30 a 18:00. Donde no hay precio queda en blanco. */
-function DayCurve({d, big = false}: {d: PastDay; big?: boolean}) {
+function DayCurve({d, done = [], big = false}: {d: PastDay; done?: PastOperation[]; big?: boolean}) {
   const W = big ? 720 : 120, H = big ? 260 : 40, L = big ? 78 : 2, R = big ? 14 : 2, T = big ? 14 : 4, B = big ? 26 : 4;
   const low = Math.min(d.low, big && d.previous ? d.previous : d.low), high = Math.max(d.high, big && d.previous ? d.previous : d.high), room = Math.max(high - low, high * .002);
   const x = (i: number) => L + i / 90 * (W - L - R), y = (p: number) => T + (high - p) / room * (H - T - B);
@@ -932,11 +932,14 @@ function DayCurve({d, big = false}: {d: PastDay; big?: boolean}) {
       {d.previous !== null && <line x1={L} x2={W - R} y1={y(d.previous)} y2={y(d.previous)} className="previous"><title>{"Cierre anterior: " + money(d.previous)}</title></line>}
       {[[6, "11:00"], [30, "13:00"], [54, "15:00"], [78, "17:00"]].map(([i, t]) => <text key={t} x={x(i as number)} y={H - 6} textAnchor="middle">{t}</text>)}</>}
     <path d={path}/>
+    {done.map((o) => <circle key={o.id} className={o.side === "Compra" ? "buy" : "sell"} r={big ? 6 : 3.5} cy={y(Math.min(high, Math.max(low, o.price)))}
+      cx={x(Math.min(90, Math.max(0, (Number(o.stamp.slice(11, 13)) * 60 + Number(o.stamp.slice(14, 16)) - 630) / 5)))}>{big && <title>{operationText(o)}</title>}</circle>)}
   </svg>;
 }
-function PastDays({symbol, name, context, close}: {symbol: string; name: string; context: string; close: () => void}) {
-  const dialog = useRef<HTMLDialogElement>(null), simulate = useContext(Simulate);
-  const [data, setData] = useState<PastDaysData>(), [picked, pick] = useState(""), [note, setNote] = useState(""), [busy, setBusy] = useState<"one" | "onward">();
+// decisión 209: solo para mirar. En Real, con lo que esa cuenta compró y vendió cada día
+function PastDays({symbol, name, context, real, close}: {symbol: string; name: string; context: string; real: boolean; close: () => void}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [data, setData] = useState<PastDaysData>(), [picked, pick] = useState(""), [note, setNote] = useState("");
   const load = (again = false) => api<PastDaysData>("companies/history" + (again ? "" : "?symbol=" + encodeURIComponent(symbol)), again ? {symbol} : undefined, context)
     .then((d) => { setData(d); setNote(""); }).catch((e) => setNote((e as Error).message));
   useEffect(() => { const box = dialog.current; box?.showModal(); void load(); return () => box?.close(); }, []);
@@ -947,13 +950,8 @@ function PastDays({symbol, name, context, close}: {symbol: string; name: string;
   }, [data]);
   const items = data?.items || [], at = Math.max(0, items.findIndex((d) => d.day === picked)), d = items[at];
   const change = (x: PastDay) => x.previous ? 100 * (x.last / x.previous - 1) : null;
-  // decisión 205: desde un día en adelante, hasta el último, con la misma cartera
-  const run = async (onward: boolean) => {
-    setBusy(onward ? "onward" : "one");
-    const problem = await simulate.day(symbol, d.day, onward);
-    if (problem) { setNote(problem); setBusy(undefined); } else close();
-  };
-  const replaces = simulate.running ? " Reemplaza la simulación actual." : "";
+  const done = (x: PastDay) => real ? (data?.operations || []).filter((o) => o.stamp.startsWith(x.day)).reverse() : [];
+  const failed = data?.status === "error" || data?.status === "sin_datos";
   return <dialog ref={dialog} className="past-days" aria-labelledby="past-title" onCancel={(e) => { e.preventDefault(); close(); }} onClick={(e) => { if (e.target === dialog.current) close(); }}>
     <div className="past-box">
       <header><h2 id="past-title">{name === symbol ? symbol : name + " (" + symbol + ")"} · Días anteriores</h2><button type="button" aria-label="Cerrar" onClick={close}>✕</button></header>
@@ -963,18 +961,16 @@ function PastDays({symbol, name, context, close}: {symbol: string; name: string;
           <b>{weekDay(d.day)}</b>
           <button type="button" aria-label="Día siguiente" disabled={!at} onClick={() => pick(items[at - 1].day)}>▶</button>
           <span>{money(d.last)}</span><span className={(change(d) || 0) < 0 ? "neg" : "pos"}>{percent(change(d))}</span>
-          <small className="sub" title={HISTORY_NOTE}>{d.coverage} % del día con precio</small>
         </div>
-        <DayCurve d={d} big/>
+        <DayCurve d={d} done={done(d)} big/>
+        {real && <div className="past-done" aria-label="Tus operaciones de ese día">{done(d).length ? done(d).map((o) => <span key={o.id} className={o.side === "Compra" ? "buy" : "sell"}>{operationText(o)}</span>) : <span>Sin operaciones tuyas ese día</span>}</div>}
         <div className="past-list" role="group" aria-label="Elegir un día">{items.map((x) => <button key={x.day} type="button" aria-pressed={x === d} className={x === d ? "on" : ""} onClick={() => pick(x.day)}>
-          <span>{weekDay(x.day)}</span><DayCurve d={x}/><small className={(change(x) || 0) < 0 ? "neg" : "pos"}>{percent(change(x))}</small></button>)}</div>
+          <span>{weekDay(x.day)}</span><DayCurve d={x} done={done(x)}/><small className={(change(x) || 0) < 0 ? "neg" : "pos"}>{percent(change(x))}</small></button>)}</div>
       </>}
-      <footer>
-        <small className={note && data ? "warn" : "sub"} role="status">{note && data ? note : data ? <span title={HISTORY_NOTE}>{historyText(data)}{data.status === "error" || data.status === "sin_datos" ? ". " + data.detail : ""}</span> : null}</small>
-        <button type="button" disabled={!data || !!busy || data.status === "pendiente"} title="Vuelve a pedir el último mes, por ejemplo si Broker estuvo apagado unos días" onClick={() => void load(true)}>{data?.status === "pendiente" ? "Trayendo…" : "Actualizar"}</button>
-        <button type="button" disabled={!d || !!busy} title={"Simula solo el día elegido y se detiene." + replaces} onClick={() => void run(false)}>{busy === "one" ? <Spinner label="Iniciando…"/> : "Solo este día"}</button>
-        <button type="button" className="btn-primary" disabled={!at || !!busy} title={at ? "Empieza el " + weekDay(d.day) + " y sigue día por día hasta el último cargado. El saldo y las acciones pasan de un día al otro." + replaces : "Es el último día: no hay otro después. Elegí uno anterior."} onClick={() => void run(true)}>{busy === "onward" ? <Spinner label="Iniciando…"/> : "Desde este día con " + quien(simulate.strategy)}</button>
-      </footer>
+      {data && d && (note || failed || data.status === "pendiente") && <footer>
+        <small className={note ? "warn" : "sub"} role="status">{note || (failed ? data.detail : "Trayendo los días anteriores…")}</small>
+        {failed && <button type="button" onClick={() => void load(true)}>Reintentar</button>}
+      </footer>}
     </div>
   </dialog>;
 }
@@ -1057,7 +1053,7 @@ function strangeOf(x: Asset, decisions: Decision[]): Move[] {
   }
   return out;
 }
-function CompanyList({assets, orders, decisions = [], symbol, choose, store, account, context = "", runId = "", day = ""}: {account?: IolState; assets: Asset[]; orders: Order[]; decisions?: Decision[]; symbol?: string; choose: (s: string) => void; store: ReturnType<typeof useCompanies>; context?: string; runId?: string; day?: string}) {
+function CompanyList({assets, orders, decisions = [], symbol, choose, store, account, context, runId = "", day = ""}: {account?: IolState; assets: Asset[]; orders: Order[]; decisions?: Decision[]; symbol?: string; choose: (s: string) => void; store: ReturnType<typeof useCompanies>; context: string; runId?: string; day?: string}) {
   const [q, search] = useState(""), [filter, setFilter] = useState(0), [past, setPast] = useState<{symbol: string; name: string}>();
   const {list, real, busy, note, run} = store, full = !!list && list.items.length >= list.max;
   const text = q.trim().toLowerCase(), typed = q.trim().toUpperCase(), ARCHIVED = 4;
@@ -1174,14 +1170,14 @@ function CompanyList({assets, orders, decisions = [], symbol, choose, store, acc
       {!rows.length && !fresh.length && !archived.length && !addable && <div className="pad sub">{filter === ARCHIVED && !text ? "Ninguna archivada" : "Sin coincidencias"}</div>}
       </div>
       {warned}
-      {past && <PastDays symbol={past.symbol} name={past.name} context={context} close={() => setPast(undefined)}/>}
+      {past && <PastDays symbol={past.symbol} name={past.name} context={context} real={real} close={() => setPast(undefined)}/>}
     </aside></div>
   );
 }
 // antes del primer corte ya se puede armar la lista
 function CompaniesAlone({context, account}: {context: string; account?: IolState}) {
   const store = useCompanies(context, true);
-  return <div className="main alone" style={{marginTop: 12}}><CompanyList assets={[]} orders={[]} store={store} account={account} choose={() => undefined}/></div>;
+  return <div className="main alone" style={{marginTop: 12}}><CompanyList assets={[]} orders={[]} store={store} account={account} context={context} choose={() => undefined}/></div>;
 }
 // decisión 144: la misma jornada según cada estrategia. Solo cambia lo que se mira: opera la de Parámetros
 type Expert = {id: string; stamp: string | null; companies: Record<string, {result: number; buys: number; sells: number}> | null};
@@ -1230,8 +1226,8 @@ function Views({page, go, alerts, real}: {page:number; go:(n:number)=>void; aler
       {label}{n === 2 && alerts > 0 && <span className="pill warn">{alerts}</span>}</button>)}</nav>;
 }
 type View = {symbol: string; strategy: string};
-function Panel({ data, status, loaded, iol, page, go, onView, first }: { first?: string; data: Cut; status: Status; loaded: string; iol: Iol; page: number; go: (n: number) => void; onView: (v: View) => void }) {
-  const [wanted, choose] = useState(first || "EDN"),
+function Panel({ data, status, loaded, iol, page, go, onView }: { data: Cut; status: Status; loaded: string; iol: Iol; page: number; go: (n: number) => void; onView: (v: View) => void }) {
+  const [wanted, choose] = useState("EDN"),
     [orderFilter, of] = useState(0),
     [selection, pick] = useState<Order>(),
     [chosenCut, chooseCut] = useState<string>(),
@@ -1339,7 +1335,7 @@ function Panel({ data, status, loaded, iol, page, go, onView, first }: { first?:
     <>
       {page === 0 && (
         <>
-          {isReal ? <IolStats iol={iol}/> : <SimStats data={data}/>}
+          {isReal ? <IolStats iol={iol}/> : <SimStats data={data} day={loaded.slice(0, 10)} simulation={status.simulation}/>}
           <div className="main">
             <CompanyList assets={followed} orders={orders} decisions={data.dayDecisions} symbol={symbol} store={store} account={iol.data} context={status.accountContext} runId={run} day={day}
               choose={(s) => { choose(s); pick(undefined); }}/>
@@ -1483,6 +1479,18 @@ function PauseDialog({ cancel, confirmPause, busy }: {
     </dialog>
   );
 }
+function RandomDialog({last, cancel, go, busy}: {last: string; cancel: () => void; go: () => void; busy: boolean}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => { const box = dialog.current; box?.showModal(); return () => box?.close(); }, []);
+  return <dialog ref={dialog} className="confirmation" aria-labelledby="random-title" aria-describedby="random-text" onCancel={(e) => { e.preventDefault(); cancel(); }}>
+    <div className="confirmation-heading"><h2 id="random-title">Se terminaron los días reales</h2></div>
+    <p id="random-text">{last ? "El último fue el " + weekDay(last.slice(0, 10)) + ". " : ""}Podés seguir con precios al azar, con el mismo saldo y las mismas acciones. Lo que ganes desde ahí se muestra aparte.</p>
+    <div className="confirmation-actions">
+      <button type="button" autoFocus onClick={cancel}>Cancelar</button>
+      <button type="button" className="btn-primary" disabled={busy} onClick={go}>Seguir al azar</button>
+    </div>
+  </dialog>;
+}
 function SimulationClock({ simulation }: {simulation: Status["simulation"]}) {
   const [epoch, setEpoch] = useState(simulation?.virtualEpoch ?? 0);
   useEffect(() => {
@@ -1497,7 +1505,7 @@ function SimulationClock({ simulation }: {simulation: Status["simulation"]}) {
       const parts = new Intl.DateTimeFormat("es-AR", {timeZone:"America/Argentina/Buenos_Aires",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"}).format(at).split(":").map(Number);
       const now = parts[0]*3600+parts[1]*60+parts[2];
       // decisión 157: si es un solo día, se detiene a las 18:10
-      const soloHoy = simulation.oneDay || !!simulation.replay;  // decisión 173: con días reales, el servidor pasa al siguiente grabado
+      const soloHoy = simulation.oneDay || !!simulation.replay && !simulation.randomFrom;  // decisión 173: con días reales, el servidor pasa al siguiente grabado
       const tope = soloHoy ? 65400 : 66600;
       // decisión 131: a las 18:30 el servidor pasa al día hábil siguiente; en pausa el reloj queda detenido
       // decisión 162: con IA y el reloj acelerado, espera en el corte que se está preparando
@@ -1505,11 +1513,11 @@ function SimulationClock({ simulation }: {simulation: Status["simulation"]}) {
       setEpoch(base + (simulation.stopped ? 0 : Math.min(espera, elapsed, soloHoy ? Math.max(0, tope - now) : (now < tope ? tope - 1 : 86399) - now)));
     }, 250);
     return () => clearInterval(interval);
-  }, [simulation?.runId, simulation?.virtualEpoch, simulation?.speed, simulation?.stopped, simulation?.oneDay, simulation?.replay, simulation?.waitAt]);
+  }, [simulation?.runId, simulation?.virtualEpoch, simulation?.speed, simulation?.stopped, simulation?.oneDay, simulation?.replay, simulation?.randomFrom, simulation?.waitAt]);
   return <span className="sim-clock" aria-label="Hora simulada">{simulation ? weekDay(new Date(epoch * 1000).toLocaleDateString("en-CA", {timeZone:"America/Argentina/Buenos_Aires"})) + " · " + new Date(epoch * 1000).toLocaleTimeString("es-AR", {timeZone:"America/Argentina/Buenos_Aires",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"}) : "—:—:—"}</span>;
 }
 type RecordedDay = {day: string; symbols: string[]; coverage: number};
-// decisión 173: los días reales que se pueden simular. Se piden al abrir «Hora simulada»
+// decisión 173: los días reales que se pueden simular, del más nuevo al más viejo. Se piden al abrir «Hora simulada»
 function useRecordedDays(context: string|undefined, open: boolean) {
   const [days, setDays] = useState<RecordedDay[]>(), [note, setNote] = useState(""), [reading, setReading] = useState(false);
   const load = () => api<RecordedDay[]>("simulation/days", undefined, context).then(setDays);
@@ -1529,25 +1537,23 @@ function useRecordedDays(context: string|undefined, open: boolean) {
   }
   return {days, note, reading, bring, quiet: () => setNote("")};
 }
-function CurveField({recorded, real, setReal, day, setDay, repeat, setRepeat, repeatable, busy}: {recorded: ReturnType<typeof useRecordedDays>; real: boolean; setReal: (x:boolean)=>void; day: string; setDay: (x:string)=>void; repeat: boolean; setRepeat: (x:boolean)=>void; repeatable: boolean; busy: boolean}) {
-  const file = useRef<HTMLInputElement>(null), days = recorded.days, seen = days?.find(d=>d.day===day);
-  const about = recorded.note || (!days ? "" : !days.length ? "Todavía no hay días grabados de tus empresas. Broker trae el último mes de cada empresa al agregarla y graba los siguientes en «Real», con IOL conectado."
-    : !seen ? "" : (seen.symbols.length === 1 ? "Con precios de " : "Con precios de "+seen.symbols.length+" empresas: ")+seen.symbols.join(", ")+(seen.coverage < 99 ? " · "+seen.coverage+" % del día con precio" : ""));
-  return <div className="clock-field curve-field"><span>Curva de precios</span>
+// decisión 209: qué precios recorre la simulación nueva: todos los días reales, los que siguen a una fecha, o ninguno
+type Source = "todos" | "fecha" | "azar";
+function CurveField({recorded, source, setSource, day, setDay, repeat, setRepeat, repeatable, busy}: {recorded: ReturnType<typeof useRecordedDays>; source: Source; setSource: (x:Source)=>void; day: string; setDay: (x:string)=>void; repeat: boolean; setRepeat: (x:boolean)=>void; repeatable: boolean; busy: boolean}) {
+  const file = useRef<HTMLInputElement>(null), days = recorded.days, last = days?.[0]?.day, count = days ? days.findIndex(d=>d.day===day) + 1 : 0;
+  const about = recorded.note || (!days ? "" : !days.length ? "Todavía no hay días reales de tus empresas." : source === "azar" ? "Precios inventados, en todas las empresas."
+    : !last || !count ? "" : count === 1 ? "Solo el "+weekDay(last)+"." : "Del "+shortDay(day)+" al "+shortDay(last)+": "+count+" días de bolsa.");
+  return <div className="clock-field curve-field"><span>Precios</span>
     <div className="curve-line">
-      <button type="button" role="switch" aria-checked={real} aria-label="Usar un día real" className="curve-switch" disabled={busy} onClick={()=>{recorded.quiet();setReal(!real);}}>
-        <span className={real?"":"picked"}>Al azar</span><i aria-hidden="true"/><span className={real?"picked":""}>Día real</span></button>
-      <label className="clock-check" title={real ? "Vuelve a empezar desde el mismo día que la simulación actual." : "Sin tildar, cada simulación nueva trae una curva distinta. Tildalo para repetir la misma, por ejemplo después de cambiar un parámetro."}><input type="checkbox" checked={repeat} onChange={e=>setRepeat(e.target.checked)} disabled={busy || !repeatable}/> Repetir la misma</label>
-      {/* el lugar queda reservado: al cambiar el interruptor nada se mueve */}
-      <div className={"curve-day"+(real?"":" off")} aria-hidden={!real}>
-        <select aria-label="Fecha" value={day} onChange={e=>{recorded.quiet();setDay(e.target.value);}} disabled={busy || !real || repeat || !days?.length}>
-          {!day && <option value="">{days ? "Sin días reales" : "Buscando…"}</option>}
-          {day && !seen && <option value={day}>{weekDay(day)}</option>}
-          {days?.map(d=><option key={d.day} value={d.day}>{weekDay(d.day)+"/"+d.day.slice(0,4)}</option>)}</select>
-        <button type="button" disabled={busy || !real || recorded.reading} title="Para simular un día grabado en otra PC: elegí el archivo que baja «Descargar jornada» en Real" onClick={()=>file.current?.click()}>{recorded.reading?"Leyendo…":"Traer de un archivo"}</button>
-        <input ref={file} type="file" accept=".json,application/json" hidden onChange={e=>{const f=e.target.files?.[0]; e.target.value=""; if(f) void recorded.bring(f).then(d=>{if(d){setRepeat(false);setDay(d);}});}}/>
-        <small role="status">{about}</small>
-      </div>
+      <select aria-label="Precios" value={source} onChange={e=>{recorded.quiet();setSource(e.target.value as Source);}} disabled={busy || !days}>
+        <option value="todos" disabled={!!days && !days.length}>Todos los días reales</option><option value="fecha" disabled={!!days && !days.length}>Días reales desde una fecha</option><option value="azar">Al azar</option></select>
+      {/* el lugar queda reservado: al cambiar la opción nada se mueve */}
+      <div className="curve-extra">{source === "azar"
+        ? <label className="clock-check" title="Sin tildar, cada simulación nueva trae una curva distinta. Tildalo para repetir la misma, por ejemplo después de cambiar un parámetro."><input type="checkbox" checked={repeat} onChange={e=>setRepeat(e.target.checked)} disabled={busy || !repeatable}/> Repetir la misma</label>
+        : source === "fecha" && <select aria-label="Fecha" value={day} onChange={e=>{recorded.quiet();setDay(e.target.value);}} disabled={busy}>{days?.map(d=><option key={d.day} value={d.day}>{weekDay(d.day)+"/"+d.day.slice(0,4)}</option>)}</select>}</div>
+      <small role="status">{about}</small>
+      <button type="button" disabled={busy || recorded.reading} title="Para simular un día grabado en otra PC: elegí el archivo que baja «Descargar jornada» en Real" onClick={()=>file.current?.click()}>{recorded.reading?"Leyendo…":"Traer un día de un archivo"}</button>
+      <input ref={file} type="file" accept=".json,application/json" hidden onChange={e=>{const f=e.target.files?.[0]; e.target.value=""; if(f) void recorded.bring(f).then(d=>{if(d){setSource("fecha");setDay(d);}});}}/>
     </div></div>;
 }
 function PendingCut({status}: {status:Status}) {
@@ -2426,15 +2432,18 @@ function IolStats({iol}: {iol: Iol}) {
   </div>)}</div>;
 }
 // decisión 156: el mismo resumen de Real, con la plata y las acciones de la simulación
-function SimStats({data}: {data: Cut}) {
+function SimStats({data, day, simulation}: {data: Cut; day: string; simulation: Status["simulation"]}) {
   const mine = data.assets.filter((a) => a.lots.length), value = mine.reduce((n, a) => n + (a.prices.at(-1) || 0) * a.lots.reduce((m, l) => m + (l.qty ?? 1), 0), 0);
   // decisión 203: lo reservado para compras pendientes sigue siendo plata propia
   const invested = value - data.openResult, total = data.available + (data.reserved || 0) + value, gain = total - (data.initial ?? 10000000);
+  // decisión 209: lo ganado con días reales no se mezcla con lo ganado al azar
+  const before = simulation?.randomFrom && day >= simulation.randomFrom ? simulation.realResult ?? null : null;
+  const signed = (n: number) => n > 0 ? money(n).replace("$", "$ +").replace(/\+\s+/, "+") : money(n);
   const cells: {title: string; n: string; sub: string; tone?: string; hint?: string}[] = [
     {title: "Saldo simulado", n: money(data.available), sub: "Inicio " + money(data.initial ?? 10000000) + (data.reserved ? " · Reservado " + money(data.reserved) : ""), hint: "Dinero disponible para comprar. El inicial se cambia en Parámetros"},
     {title: "Invertido", n: money(invested), sub: mine.length === 1 ? "1 empresa" : mine.length + " empresas", hint: "Lo que pagaste por las acciones que todavía tenés, con los gastos de comprar"},
     {title: "Si vendieras ahora", n: money(data.openResult), tone: data.openResult ? (data.openResult < 0 ? "neg" : "pos") : "", sub: "Hoy valen " + money(value), hint: "Lo que ganarías o perderías contra lo que pagaste, antes de los gastos de vender"},
-    {title: "Tu plata hoy", n: money(total), sub: gain ? (gain > 0 ? "Ganás " : "Perdés ") + money(Math.abs(gain)) + " desde el inicio" : "Igual que al inicio",
+    {title: "Tu plata hoy", n: money(total), sub: before !== null ? "Días reales " + signed(before) + " · Al azar " + signed(gain - before) : gain ? (gain > 0 ? "Ganás " : "Perdés ") + money(Math.abs(gain)) + " desde el inicio" : "Igual que al inicio",
       hint: "Saldo" + (data.reserved ? ", lo reservado para compras pendientes" : "") + " y acciones al precio actual, antes de los gastos de vender. Ventas ya hechas: " + money(data.realized) + ", descontados los gastos"},
   ];
   return <div className="stats panel" aria-label="La cuenta de la simulación">{cells.map((x) => <div key={x.title} className="stat" title={x.hint}>
@@ -2561,6 +2570,7 @@ function App() {
     [message, msg] = useState(""),
     [busy, lock] = useState(false);
   const [pendingPause, setPendingPause] = useState<{accountContext: string; revision: number}>();
+  const [pendingRandom, setPendingRandom] = useState(false);
   const mode = status?.mode ?? "simulation";
   const [expanded, setExpanded] = useState<"clock"|"agenda"|"news"|"settings"|"calibration"|null>(null);
   const [focusAI, setFocusAI] = useState(false);
@@ -2568,15 +2578,15 @@ function App() {
   const [focusIol, setFocusIol] = useState(false);
   const [startTime, setStartTime] = useState(enHora(HORA_MINIMA));
   const [repeatCurve, setRepeatCurve] = useState(false);  // decisión 126: por defecto, cada rueda nueva trae otra curva
-  const [speed, setSpeed] = useState(1);  // decisión 122: velocidad del reloj de la rueda nueva
+  const [pace, setSpeed] = useState<number>();  // decisión 122: velocidad del reloj de la rueda nueva. Sin tocarla, la de la actual o la rápida
+  const speed = pace ?? ((status?.simulation?.speed || 1) > 1 ? status!.simulation!.speed! : 600);
   const [oneDay, setOneDay] = useState<boolean>();  // decisión 157: sin tocarlo, lo mismo que la rueda actual
-  const [realDay, setRealDay] = useState<boolean>();  // decisión 173: sin tocarlo, lo mismo que la rueda actual
-  const conDiaReal = realDay ?? !!status?.simulation?.replay;
+  const [source, setSource] = useState<Source>("todos");  // decisión 209: de dónde salen los precios de la simulación nueva
   const [day, setDay] = useState("");
   const recorded = useRecordedDays(status?.accountContext, expanded === "clock" && mode === "simulation");
-  // «Repetir la misma» vale para lo que está corriendo: la curva al azar en curso o el día real en curso
-  const repetible = !!status?.simulation && conDiaReal === !!status.simulation.replay, repite = repeatCurve && repetible;
-  const elDia = !conDiaReal ? "" : repite ? status!.simulation!.replay! : recorded.days?.some(d=>d.day===day) ? day : recorded.days?.[0]?.day || "";
+  const sinDias = !!recorded.days && !recorded.days.length, precios: Source = sinDias ? "azar" : source, conDiaReal = precios !== "azar";
+  const repetible = !!status?.simulation && !status.simulation.replay, repite = repeatCurve && repetible && !conDiaReal;
+  const elDia = !conDiaReal ? "" : precios === "todos" ? recorded.days?.at(-1)?.day || "" : recorded.days?.some(d=>d.day===day) ? day : recorded.days?.[0]?.day || "";
   const soloUnDia = oneDay ?? status?.simulation?.oneDay ?? false;
   const latest = useRef("");
   const runContext = useRef("");
@@ -2699,28 +2709,7 @@ function App() {
       msg("No se pudo iniciar la rueda ficticia. Verificá la hora y volvé a intentar.");
     } finally { lock(false); }
   }
-  // decisión 195: desde los días anteriores de una empresa. Empieza en la apertura, con el reloj rápido, y se detiene al terminar ese día
-  // o sigue con los demás hasta el último cargado (decisión 205)
-  const [focus, setFocus] = useState("");
-  async function simulateDay(symbol: string, day: string, onward: boolean): Promise<string> {
-    if (!status || busy) return "Esperá un momento y volvé a intentar.";
-    lock(true);
-    try {
-      const followed = await api<Companies>("companies?mode=simulation", undefined, status.accountContext);
-      if (!followed.items.some((x) => x.symbol === symbol)) await api("companies/add?mode=simulation", {symbol}, status.accountContext);
-      const now = await api<Status>("status");
-      const fast = (now.simulation?.speed || 1) > 1 ? now.simulation!.speed : 600;
-      await api("simulation/start", {clock: enHora(HORA_MINIMA), revision: now.revision, speed: fast, repeatCurve: false, oneDay: !onward, day}, status.accountContext);
-      setOneDay(undefined); setFocus(symbol); setPage(0); setExpanded(null);
-      if (now.paused) await api("control", {paused: false, revision: now.revision + 1}, status.accountContext).catch(() => undefined);  // con noticias por confirmar queda en pausa
-      await refresh();
-      return "";
-    } catch (e) {
-      const text = (e as Error).message;
-      return /^\d+$/.test(text) ? "No se pudo iniciar la simulación. Volvé a intentar." : text;
-    } finally { lock(false); }
-  }
-  async function action(exit = false, confirmedPause = false) {
+  async function action(exit = false, confirmedPause = false, random = false) {
     if (!status || busy) return;
     if (!exit && !status.paused && !confirmedPause) {
       setPendingPause({accountContext: status.accountContext, revision: status.revision});
@@ -2736,12 +2725,13 @@ function App() {
           msg("Faltan las noticias del día anterior. Respondé el aviso en Noticias para reanudar.");
           return;
         }
-        if (status.paused && mode === "simulation" && status.simulation?.noMoreDays) {
-          msg("No hay más días grabados después de este. Para seguir, iniciá una simulación nueva en Hora simulada.");
+        if (status.paused && mode === "simulation" && status.simulation?.noMoreDays && !random) {
+          setPendingRandom(true);  // decisión 209: se avisa antes de pasar a precios inventados
           return;
         }
         await api("control", {
           paused: !status.paused,
+          random,
           revision: status.revision,
         }, status.accountContext);
         await refresh();
@@ -2768,6 +2758,7 @@ function App() {
   return (
     <div id="bkr">
       {pendingPause && status && <PauseDialog cancel={() => setPendingPause(undefined)} confirmPause={confirmPause} busy={busy}/>}
+      {pendingRandom && status?.simulation?.noMoreDays && <RandomDialog last={status.stamps[0] || ""} cancel={() => setPendingRandom(false)} go={() => { setPendingRandom(false); void action(false, false, true); }} busy={busy}/>}
       {message && (
         <div role="alert" className="warn pad">
           {message}
@@ -2783,7 +2774,7 @@ function App() {
               <button type="button" aria-pressed={mode === "simulation"} disabled={busy} onClick={()=>void changeMode("simulation")}>Simulación</button>
               <button type="button" aria-pressed={mode === "real"} disabled={busy} onClick={()=>void changeMode("real")}>Real</button>
             </div>
-            <span className="demo" title={status.email}>{mode === "simulation" ? (status.simulation?.replay ? "Precios reales" : "Datos ficticios") : "Sin envío de órdenes"}</span>
+            <span className="demo" title={status.email}>{mode === "simulation" ? (status.simulation?.replay ? status.simulation.randomFrom ? "Precios al azar" : "Precios reales" : "Datos ficticios") : "Sin envío de órdenes"}</span>
             <span className="user-chip end" title={status.news.canManage ? "Dueño de la aplicación" : "Usuario"}>
               <span className="user-avatar" aria-hidden="true">{(status.email || "?").slice(0,1).toUpperCase()}</span>
               <span className="user-mail">{status.email}</span>
@@ -2820,10 +2811,10 @@ function App() {
                   <button type="button" aria-label="Media hora después" title="Media hora después" disabled={busy || startTime >= enHora(HORA_MAXIMA)} onClick={()=>setStartTime(mediaHora(startTime, 1))}>▶</button></div></div>
                 <label className="clock-field" title="Velocidad del reloj simulado. Con «1 s = 10 min», cada segundo real son diez minutos de rueda; con «1 s = 15 min», un día entero dura unos 30 segundos. Con IA, el reloj espera a que termine cada corte: el día tarda lo que tarden las consultas."><span>Velocidad</span><select value={speed} onChange={e=>setSpeed(Number(e.target.value))} disabled={busy}>{VELOCIDADES.map(([n,t])=><option key={n} value={n}>{t}</option>)}</select></label>
                 <label className="clock-field" title="«Detenerse»: hace el cierre y la calibración del día y queda en pausa con esa jornada a la vista. «Reanudar» sigue con el día siguiente."><span>Al terminar el día</span><select value={soloUnDia?"1":""} onChange={e=>setOneDay(e.target.value==="1")} disabled={busy}><option value="">Seguir con el siguiente</option><option value="1">Detenerse</option></select></label>
-                <CurveField recorded={recorded} real={conDiaReal} setReal={setRealDay} day={elDia} setDay={setDay} repeat={repite} setRepeat={setRepeatCurve} repeatable={repetible} busy={busy}/>
+                <CurveField recorded={recorded} source={precios} setSource={setSource} day={elDia} setDay={setDay} repeat={repite} setRepeat={setRepeatCurve} repeatable={repetible} busy={busy}/>
                 </div>
                 <div className="clock-foot">
-                <small>{busy?"Creando la rueda.":(status.simulation?"Reemplaza la rueda actual y sigue "+(status.paused?"en pausa":"en marcha")+". ":"")+"Reloj: "+velocidad(speed)+(status.simulation&&(status.simulation.speed||1)!==speed?" (la rueda actual: "+velocidad(status.simulation.speed||1)+")":"")+(status.simulation?(status.simulation.replay?" · Día real actual: "+weekDay(status.simulation.replay):" · Curva actual: "+(status.simulation.curve||"la del día")):"")+" · Hora de Argentina"}</small>
+                <small>{busy?"Creando la rueda.":(status.simulation?"Reemplaza la rueda actual y sigue "+(status.paused?"en pausa":"en marcha")+". ":"")+"Reloj: "+velocidad(speed)+(status.simulation&&(status.simulation.speed||1)!==speed?" (la rueda actual: "+velocidad(status.simulation.speed||1)+")":"")+(status.simulation?(status.simulation.replay?" · La actual empezó el "+weekDay(status.simulation.replay):" · Curva actual: "+(status.simulation.curve||"la del día")):"")+" · Hora de Argentina"}</small>
                 <button type="submit" className="btn-primary" disabled={busy || (conDiaReal && !elDia)}>{busy ? <Spinner label="Iniciando…"/> : status.simulation?"Nueva simulación":"Iniciar simulación"}</button>
                 </div>
               </form>}
@@ -2840,11 +2831,11 @@ function App() {
                 ? <button type="button" className="end" disabled={busy} title="La pausa detiene los análisis con precios reales de tu cuenta. Los precios se siguen guardando" onClick={()=>void pauseReal()}>{status.real.paused?"Reanudar":"Pausar"}</button>
                 : <button type="button" className="end btn-primary" onClick={()=>{setFocusAI(false);setFocusIol(true);setExpanded("settings");}}>Conectar mi cuenta</button>}
             </div>}
-            {mode === "real" && status.real.connected && !status.real.stamps.length && <><IolStats iol={iol}/><Simulate.Provider value={{day: simulateDay, strategy: status.real.strategy, running: !!status.simulation}}><CompaniesAlone key={status.accountContext} context={status.accountContext} account={iol.data}/></Simulate.Provider></>}
+            {mode === "real" && status.real.connected && !status.real.stamps.length && <><IolStats iol={iol}/><CompaniesAlone key={status.accountContext} context={status.accountContext} account={iol.data}/></>}
             {(mode === "simulation" || status.real.stamps.length>0) && <>
             {data?.iaAlert && <div role="alert" className={"ia-alert "+data.iaAlert.kind}><b>{data.iaAlert.kind==="cuota"?"Sin cuota de Gemini":"Corte interrumpido"}</b> {data.iaAlert.text}</div>}
             {data && !data.assets.length && <p className="panel pad">Ninguna de las empresas que seguís tiene precios grabados ese día.</p>}
-            {data && !!data.assets.length && <Simulate.Provider value={{day: simulateDay, strategy: status.real.strategy, running: !!status.simulation}}><Proposals.Provider value={mode === "real"}><Panel key={status.accountContext + (vista(status).simulation?.runId || "preview")} data={data} status={vista(status)} loaded={loadedStamp} iol={iol} page={page} go={setPage} onView={setView} first={focus} /></Proposals.Provider></Simulate.Provider>}
+            {data && !!data.assets.length && <Proposals.Provider value={mode === "real"}><Panel key={status.accountContext + (vista(status).simulation?.runId || "preview")} data={data} status={vista(status)} loaded={loadedStamp} iol={iol} page={page} go={setPage} onView={setView} /></Proposals.Provider>}
             {data && mode === "simulation" && status.simulation && <div className="real-tables">
               <Closing key={status.simulation.runId} context={status.accountContext} stamp={loadedStamp} done={false} run={status.simulation.runId} view={view}/>
               <Holdings items={simHoldings(data)} simulated/>

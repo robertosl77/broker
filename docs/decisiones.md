@@ -1235,3 +1235,11 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
     (b) **Un solo pie** al final del detalle, igual en la desplegada y en la recién agregada: a la izquierda los días reales; a la derecha un calendario (ver días anteriores) y una caja (archivar). El nombre de cada acción aparece al pasar el mouse.
     (c) **Se quita el «80 %»** del detalle (titular, mismo día: «confunde […] prefiero pantallas limpias»). Queda «20 días reales».
     (d) Criterio del asistente, a validar por el titular: el nombre y lo que hay en cartera comparten un renglón, y qué dibujo representa cada acción.
+
+209. **Separar mirar y simular** (titular, 26/12/2026: «yo no tendría que poder operar simulaciones de ahí» y «ok a todo» sobre la propuesta). Issues #19 y #37. Reemplaza los botones de la 205 y el interruptor de la 173.
+    (a) **«Días anteriores» es solo para mirar.** En Real muestra además las compras y ventas de esa cuenta en IOL ese día; en Simulación, solo la curva. Sin porcentajes de horario con precio, tampoco en «Hora simulada». Broker conserva las últimas 50 operaciones de IOL: las anteriores no se ven.
+    (b) **Un solo control de precios en «Hora simulada»:** todos los días reales (de entrada), desde una fecha, o al azar. Vale para todas las empresas en seguimiento.
+    (c) **Seguir al azar.** Al terminar los días reales se detiene. «Reanudar» usa primero los días reales que se hayan sumado; si no hay, avisa y sigue con precios inventados en la misma simulación, con su saldo y sus acciones. Los precios parten del último cierre real de cada empresa y el volumen, de la mediana de sus últimas diez ruedas. Una vez que siguió al azar no vuelve a días reales.
+    (d) **Resultados separados.** «Tu plata hoy» muestra lo ganado con días reales y lo ganado al azar. Lo inventado no sirve para elegir estrategia.
+    (e) **Más días reales.** Se piden a Yahoo 60 días de bolsa en lugar de un mes, también para las empresas ya agregadas, una sola vez al actualizar y después en la actualización diaria. Lo que Yahoo deja de dar se conserva.
+    (f) Criterio del asistente: la velocidad de entrada es la de la simulación actual o, si no hay o está en tiempo real, 1 s = 10 min.

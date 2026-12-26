@@ -134,9 +134,12 @@ def _rueda_anterior(datos, corte):
     return max(dias, default=hoy - timedelta(days=1))
 
 
-def precios_inventados(c, mode, run_id):
+def precios_inventados(c, mode, run_id, corte):
     """En la curva inventada ninguna noticia real puede explicar un salto. En un día real grabado, sí."""
-    return mode != "real" and not c.scalar(sa.select(sim_runs.c.replay).where(sim_runs.c.id == run_id))
+    if mode == "real":
+        return False
+    run = c.execute(sa.select(sim_runs.c.replay, sim_runs.c.random_from).where(sim_runs.c.id == run_id)).first()
+    return not (run and run.replay) or bool(run.random_from) and corte[:10] >= run.random_from  # decisión 209
 
 
 def reciente(tendencia, datos, corte):

@@ -161,7 +161,7 @@ def decidir(c, account_id, *, intencion, instrumento, corte, datos, cartera, est
                         intermediario, run_id, day, mode, ident, ver, simbolo, lambda d: cerrar(d, proy))
     if propuesta["accion"] == "COMPRAR" and salidas.parametros(estrategia).get("exigir_noticia"):  # decisión 187: Aziz, regla 7
         propuesta = base["propuesta_original"] = tendencia_noticias.exigir(
-            propuesta, tendencia, datos, corte, tendencia_noticias.precios_inventados(c, mode, run_id))
+            propuesta, tendencia, datos, corte, tendencia_noticias.precios_inventados(c, mode, run_id, corte))
     if propuesta["accion"] == "COMPRAR" and salidas.parametros(estrategia).get("salida_en_stop"):
         propuesta = base["propuesta_original"] = {**propuesta, "stop": _stop(propuesta, solicitud, config)}
     return _controlar_y_enviar(c, account_id, base, propuesta, salida, cartera, estrategia, config, corte, ultimo,

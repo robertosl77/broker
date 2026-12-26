@@ -60,25 +60,28 @@ Pruebas: `python -m pytest -q tests/test_curva.py tests/test_vivo.py`.
 ## Los días anteriores de cada empresa (decisión 195)
 1. En la lista de empresas, tocar una. Debajo de sus datos dice cuántos días reales hay, por ejemplo «20 días reales».
 2. Tocar el ícono del **calendario** («Ver días anteriores»): se ve la curva de cada día, su precio final y cuánto cambió contra el día anterior. Se elige con las flechas o tocando una curva chica.
-3. Elegir cómo simular, siempre con la estrategia elegida y desde las 10:30. Reemplaza la simulación en curso.
-   - **Desde este día con…** (decisión 205): simula ese día y sigue solo con los siguientes, uno por uno, hasta el último cargado. El saldo y las acciones que quedan pasan de un día al otro. En el último día no se puede usar, porque no hay otro después.
-   - **Solo este día**: termina al cierre de ese día.
+3. En «Real» se ven además las compras y ventas que esa cuenta hizo en IOL ese día (decisión 209): verde compra, azul venta. En «Simulación» solo se ve la curva. La ventana es para mirar: las simulaciones se inician en «Hora simulada».
 
-Broker trae el último mes de Yahoo al agregar la empresa. Yahoo cubre de 11:00 a 17:00, por eso el máximo es 80 %. A las 17:00 el día se da por terminado y lo que se vende en el día se vende antes. Lo vuelve a pedir una vez por día, por si Broker estuvo apagado (decisión 196); «Actualizar» lo pide en el momento.
+Broker trae de Yahoo los últimos 59 o 60 días de bolsa al agregar la empresa, que es todo lo que Yahoo da cada 5 minutos. A las que ya estaban se los trae solo, y conserva los que Yahoo deja de dar. Yahoo cubre de 11:00 a 17:00, por eso el máximo es 80 %. A las 17:00 el día se da por terminado y lo que se vende en el día se vende antes. Lo vuelve a pedir una vez por día, por si Broker estuvo apagado (decisión 196); si algo falló, «Reintentar» lo pide en el momento.
 
 Si dice «Yahoo no respondió», Broker prueba solo cada cinco minutos. Yahoo no es un servicio oficial y puede cortarse: lo ya traído queda.
 Código: `backend/historial.py`. Pruebas: `python -m pytest -q tests/test_historial.py`.
 
 ## Un día real en lugar de la curva al azar (decisión 173)
-1. Abrir «Hora simulada» y pasar el interruptor de «Curva de precios» a **Día real**.
-2. Elegir la fecha. Al lado se ve de qué empresas hay precios y qué parte de la rueda se grabó. Solo aparecen los días con alguna empresa que siga tu simulación.
-3. Elegir la velocidad y tocar «Nueva simulación». Para comparar estrategias sobre ese día, cambiar la estrategia en Parámetros y volver a empezar con la misma fecha, o mirar los botones sobre el gráfico.
+1. Abrir «Hora simulada» y elegir en **Precios** (decisión 209):
+   - **Todos los días reales**: desde el más viejo guardado hasta el último.
+   - **Días reales desde una fecha**: desde la que se elija hasta el último.
+   - **Al azar**: precios inventados desde el principio.
+2. Elegir hora y velocidad y tocar «Nueva simulación». Vale para todas las empresas en seguimiento, con un solo saldo; la que no tiene precios de un día no se opera ese día. El saldo y las acciones pasan de un día al otro.
+3. Después del último día real se detiene. **Reanudar** sigue con el día real siguiente, si ya se sumó uno. Si no hay, pregunta si se quiere **seguir al azar**: es la misma simulación, con el mismo saldo y las mismas acciones, y los precios parten del último cierre real. En «Tu plata hoy» se ve por separado lo ganado con días reales y al azar.
+
+Los precios al azar muestran cómo se comporta Broker y cuánto puede variar la cuenta. No dicen cuánto se va a ganar ni qué estrategia es mejor. No conocen feriados. Una empresa sin ningún día real no se opera.
 
 Los días salen de lo que trae de Yahoo (sección anterior) y de lo que Broker graba: uno por cada rueda en la que esté abierto, con IOL conectado. Si hay de los dos, usa el más completo. Las horas en las que estuvo cerrado quedan en blanco. La rueda de hoy aparece cuando termina.
 
 **Para usar en esta PC un día grabado en otra:** en la otra, en «Real», tocar «Descargar jornada» después de las 18:05; en esta, tocar «Traer de un archivo» y elegirlo. Si la simulación no sigue alguna de esas empresas, lo avisa: hay que agregarla en Empresas.
 
-«Repetir la misma» vuelve al día en que empezó la simulación en curso. «Seguir con el siguiente» pasa al próximo día grabado; si no quedan, se detiene.
+«Repetir la misma» aparece solo con «Al azar». Para repetir una simulación con días reales, elegir la misma fecha.
 
 Límite: IOL entrega un año de historia hasta hoy y Broker la renueva cada día. Cuanto más viejo sea el día elegido, menos cierres anteriores tiene. En el archivo de «Descargar jornada» la historia va completa.
 Código: `backend/dia_real.py`. Pruebas: `python -m pytest -q tests/test_dia_real.py`.
