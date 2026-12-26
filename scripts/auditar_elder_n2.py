@@ -1,4 +1,4 @@
-"""Diagnóstico de Elder N2 para e6490d1. Sin IOL, IA remota, BD ni órdenes.
+"""Diagnóstico de Elder N2, línea base e6490d1 y regresión de su corrección. Sin IOL, IA remota, BD ni órdenes.
 Reproduce el comportamiento observado, incluso las brechas; no certifica rentabilidad.
 PYTHONPATH=. python scripts/auditar_elder_n2.py
 """
@@ -81,7 +81,7 @@ def diagnostico():
     matrix = {}
     for direccion in ("SUBE", "BAJA", "PLANA"):
         _, e = caso(d, con(r, "marea", marea=direccion))
-        matrix[direccion] = {"onda": e["activa"], "puerta": puerta(e)}
+        matrix[direccion] = {"onda": e["onda_activa"], "puerta": puerta(e)}
     registrar("A01_MAREA", "Solo SUBE permite nueva entrada", matrix,
               [v["puerta"] for v in matrix.values()] == [True, False, False])
     rm = con(r, "marea", indicador="macd", marea="BAJA", histograma=-50.5)
@@ -125,16 +125,18 @@ def diagnostico():
     s, e = caso(d, sin(r, "marea"))
     registrar("B02_ESTADO_MAREA", "Marea ausente: señal operable inequívocamente falsa",
               {"estado": s["estado"], "activa": e["activa"], "puerta": puerta(e)}, not e["activa"])
-    s, _ = caso(d, sin(r, "canal"))
+    s, sin_canal = caso(d, sin(r, "canal"))
     registrar("B03_CANAL_AUSENTE", "Se conservan pantallas de entrada; rango puede quedar indeterminado",
-              s["estado"], bool(s["escenarios"]))
+              {"estado":s["estado"],"activa":sin_canal["activa"],"objetivo":sin_canal["objetivo_precio"]},
+              s["estado"] == "PARCIAL" and puerta(sin_canal) and sin_canal["objetivo_precio"] is None)
     quieto = deepcopy(d)
     for serie in ("intradiaria", "anual"):
         for b in quieto[serie]["barras"]:
             b["c"] = p
-    s, _ = caso(quieto, r)
+    s, sin_sigma = caso(quieto, r)
     registrar("B04_SIGMA_CERO", "Pantallas válidas no necesitan volatilidad para establecer gatillo",
-              s["estado"], bool(s["escenarios"]))
+              {"estado":s["estado"],"activa":sin_sigma["activa"],"objetivo":sin_sigma["objetivo_precio"]},
+              s["estado"] == "PARCIAL" and puerta(sin_sigma) and sin_sigma["objetivo_precio"] is None)
     _, e = caso(d, r, corte="2026-12-21T17:55:00-03:00")
     hs = [x["hora"] for x in e["recorrido_temporal"]]
     registrar("B05_CRONOLOGIA", "No proyectar mínimo y máximo distintos a la misma hora",
@@ -163,15 +165,21 @@ def diagnostico():
               "invalida_abajo":None,"invalida_arriba":None,"usa":["marea 60min"]}
     generico = express._armar(bruto, ["marea 60min"], ai)["COMPRA"]
     campos = ("marea","activa","gatillo","stop","tomar_ganancia")
-    esc = generico["escenarios"][0]
-    schema = interprete.ESQUEMA["properties"]["escenarios"]["items"]["properties"]
-    registrar("B08_CONTRATO_IA", "Campos específicos Elder presentes en formatos y validados",
-              {"faltan_express":[k for k in campos if k not in esc],
-               "faltan_esquema_json":[k for k in campos if k not in schema],
-               "validador":contrato.validar_salida(generico,ai)}, all(k in esc and k in schema for k in campos))
-    # conversión de precios del prompt: sin llamar ningún modelo.
-    unidades = {"media":10000, "gatillo":10001, "stop":9999, "abajo":9800,"arriba":10200,"histograma":25.5,"k":25.5}
-    convertido = interprete.a_pesos(unidades)
+    salida = elder.integrar_proyeccion_ia(ai, generico, "ollama_express")
+    esc = salida["escenarios"][0]
+    esperado = elder.interpretar(ai)["escenarios"][0]
+    registrar("B08_CONTRATO_IA", "Pantallas determinísticas incorporadas al contrato final; crudo genérico rechazado",
+              {"faltan_final":[k for k in campos if k not in esc],
+               "crudo_rechazado":bool(contrato.validar_salida(generico,ai)),
+               "validador_final":contrato.validar_salida(salida,ai)},
+              all(k in esc and esc[k]==esperado[k] for k in campos) and
+              bool(contrato.validar_salida(generico,ai)) and contrato.validar_salida(salida,ai) is None)
+    # Conversión de precios por técnica; sin llamar ningún modelo.
+    conv = lambda n, r: interprete.resultado_a_pesos(n,r,elder=True)
+    convertido = {**conv("marea",{"media":10000,"histograma":25.5}),
+                  **conv("barra_previa",{"gatillo":10001,"stop":9999}),
+                  **conv("canal",{"abajo":9800,"arriba":10200}),
+                  **conv("estocastico",{"k":25.5})}
     registrar("B09_UNIDADES_IA", "Precios en pesos; osciladores conservan su escala",
               convertido, convertido == {"media":100.0,"gatillo":100.01,"stop":99.99,"abajo":98.0,"arriba":102.0,"histograma":0.255,"k":25.5})
     agrupadas = velas.agrupar([100,101,None],[99,100,None],[101,102,None],2)
@@ -210,10 +218,14 @@ def barrido():
                                 e = s["escenarios"][0]
                                 if puerta(e):
                                     total["puertas_compra"] += 1
-                                if e.get("activa") and e.get("marea") != "SUBE":
+                                if e.get("onda_activa") and e.get("marea") != "SUBE":
                                     total["onda_activa_con_marea_no_alcista"] += 1
+                                if e.get("activa") and e.get("marea") != "SUBE":
+                                    total["puerta_activa_con_marea_no_alcista"] += 1
                                 if s["estado"] == "PARCIAL" and puerta(e):
                                     total["puertas_en_parcial"] += 1
+                                if e["estado_pantallas"] == "PARCIAL" and puerta(e):
+                                    total["puertas_con_pantallas_parciales"] += 1
                                 if o == "estocastico":
                                     alcance = al_alcance(ESTRATEGIA,d,corte,d["ultimo"]["precio"])
                                     if alcance:
@@ -222,7 +234,7 @@ def barrido():
                                             total["piso_canal_mas_lejos"] += 1
                                         if salida_prevista(e) > alcance[1]:
                                             total["techo_canal_mas_lejos"] += 1
-    for k in ("errores_contrato", "puertas_en_parcial"):
+    for k in ("errores_contrato", "puertas_en_parcial", "puerta_activa_con_marea_no_alcista", "puertas_con_pantallas_parciales"):
         total.setdefault(k, 0)
     return dict(total)
 

@@ -96,3 +96,14 @@ Pruebas: `python -m pytest -q tests/test_seguimiento.py`.
 ### Elder: selección de pantallas
 
 En Parámetros, `tecnica.marea.indicador` elige EMA o MACD y `elder.oscilador` selecciona Estocástico, Elder-Ray, Williams %R o Índice de Fuerza. El motor mecánico registra los indicadores alternativos, pero usa exclusivamente el elegido. Sin cobertura, no activa compra. Ver [la base Elder](../estrategias/elder.md).
+
+### Elder 1.2: pantallas y pronóstico independiente
+
+El contrato N2 calcula las pantallas con Python para todos los motores. En
+una compra, `onda_activa` indica el retroceso del oscilador y `activa` exige
+también marea ascendente y gatillo/stop válido. `estado_pantallas` y
+`estado_proyeccion` son independientes: si no hay pronóstico, queda el corte
+sin objetivo estimado, no se inventa un mínimo/máximo. Si las pantallas
+faltan, no habilitan una entrada nueva. Las IA solo complementan el pronóstico,
+con `direccion_proyectada` separada de la marea. Ver
+[corrección N2 fase 1](../estrategias/elder_correccion_n2_fase1.md).

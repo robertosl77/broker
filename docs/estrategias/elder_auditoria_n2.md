@@ -160,3 +160,11 @@ calibrar con datos reales fuera de muestra antes de certificar.
 Las prioridades anteriores son sugeridas, no nuevas decisiones aprobadas.
 Se concentran en #51 y #104; no se abren issues de implementación sin
 el acuerdo del titular.
+
+## Seguimiento de la primera fase
+
+La matriz anterior documenta la línea base de version-1 e6490d1; se conserva
+para comparar resultados. La [corrección N2 fase 1](elder_correccion_n2_fase1.md)
+registra los siete hallazgos resueltos en la rama de trabajo y cuatro pendientes.
+El script reproducible se actualizó para probar el contrato final, incluido
+el ensamblado determinístico de resultados de IA, no el formato crudo.

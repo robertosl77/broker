@@ -21,7 +21,7 @@ CLAVES_ESCENARIO = ("id", "principal", "direccion", "recorrido_temporal", "objet
                     "referencias_evidencia")
 
 
-def validar_salida(salida, solicitud):
+def validar_salida_generica(salida, solicitud):
     """Devuelve None si la salida del intérprete es admisible o el motivo si no lo es."""
     if not isinstance(salida, dict):
         return "La salida no es un objeto JSON."
@@ -57,4 +57,107 @@ def validar_salida(salida, solicitud):
         for p in puntos:
             if not isinstance(p, dict) or (p.get("precio") is None and p.get("rango") is None):
                 return "Cada punto del recorrido necesita un precio o un rango."
+    return None
+
+
+def validar_salida(salida, solicitud):
+    """Contrato común más requisitos propios de Elder, sin afectar otros autores."""
+    error = validar_salida_generica(salida, solicitud)
+    if error:
+        return error
+    from . import elder
+    return _validar_elder(salida, solicitud) if elder.es_elder(solicitud) else None
+
+
+def _validar_elder(salida, solicitud):
+    from . import elder
+    if salida["estado"] == "INDETERMINADO":
+        return "Elder indeterminado no debe entregar escenarios." if salida["escenarios"] else None
+    requeridos = ("marea", "onda_activa", "activa", "gatillo", "stop", "tomar_ganancia", "oscilador_principal",
+                  "pantallas", "estado_pantallas", "faltantes_pantallas", "estado_salida_discrecional", "faltantes_salida",
+                  "origen_pantallas", "canal_referencia",
+                  "estado_proyeccion", "origen_proyeccion", "motivo_proyeccion",
+                  "referencias_proyeccion", "referencias_informativas", "precio_invalidacion")
+    compra = solicitud["intencion"] == "COMPRA"
+
+    for e in salida["escenarios"]:
+        if any(k not in e for k in requeridos):
+            return "Faltan campos específicos del contrato Elder."
+        if e["origen_pantallas"] != "mecanico" or type(e["activa"]) is not bool or type(e["onda_activa"]) is not bool:
+            return "Las pantallas Elder deben ser determinísticas y sus puertas booleanas."
+        if e["marea"] not in (None, "SUBE", "BAJA", "PLANA") or e["oscilador_principal"] not in elder.OSCILADORES:
+            return "Marea u oscilador Elder inválidos."
+        if e["direccion"] != elder.SENTIDO.get(e["marea"], "INDETERMINADA"):
+            return "La dirección operativa no coincide con la marea Elder."
+        pantallas = e["pantallas"]
+        if not isinstance(pantallas, dict) or not all(k in pantallas for k in ("marea", "onda", "alternativas", "entrada")):
+            return "Faltan pantallas Elder."
+        marea, onda, alternativas, previa = (pantallas[k] for k in ("marea", "onda", "alternativas", "entrada"))
+        if marea is not None and not isinstance(marea, dict):
+            return "Lectura de marea inválida."
+        if (marea or {}).get("marea") != e["marea"]:
+            return "Marea incoherente con su lectura."
+        if not isinstance(onda, dict) or "resultado" not in onda or onda.get("tecnica") != e["oscilador_principal"]:
+            return "Onda Elder incoherente con la alternativa elegida."
+        if not isinstance(alternativas, dict) or set(alternativas) != set(elder.OSCILADORES) - {e["oscilador_principal"]}:
+            return "Alternativas de onda Elder incoherentes."
+        if onda["resultado"] is not None and not isinstance(onda["resultado"], dict):
+            return "Lectura del oscilador Elder inválida."
+        try:
+            retroceso, venta, _ = elder._senal(e["oscilador_principal"], onda["resultado"])
+        except (KeyError, TypeError, ValueError, AttributeError):
+            return "Lectura incompleta del oscilador Elder."
+        if e["onda_activa"] != bool(retroceso):
+            return "La onda Elder no coincide con la señal seleccionada."
+        if previa is not None:
+            if not isinstance(previa, dict) or not elder._precio(e["gatillo"]) or not elder._precio(e["stop"]) or e["stop"] >= e["gatillo"]:
+                return "Gatillo o stop Elder inválidos."
+            if previa.get("gatillo") != e["gatillo"] or previa.get("stop") != e["stop"]:
+                return "Gatillo/stop no provienen de la barra previa."
+        elif compra or e["gatillo"] is not None or e["stop"] is not None:
+            return "Sin barra previa válida no se puede entregar un escenario de compra Elder."
+        if e["precio_invalidacion"] != e["stop"]:
+            return "La invalidación de precio Elder debe coincidir con el stop técnico."
+        puerta = bool(compra and e["marea"] == "SUBE" and e["onda_activa"] and previa)
+        if e["activa"] != puerta or (compra and not puerta and not e.get("espera")):
+            return "Puerta operativa Elder incompatible con las tres pantallas."
+        if e["tomar_ganancia"] is not None and (compra or not isinstance(e["tomar_ganancia"], str) or not e["tomar_ganancia"]):
+            return "Señal de salida discrecional Elder inválida."
+        canal = e["canal_referencia"]
+        if canal is not None and (not isinstance(canal, dict) or not elder._precio(canal.get("abajo")) or
+                                  not elder._precio(canal.get("arriba")) or canal["abajo"] > canal["arriba"]):
+            return "Canal de referencia Elder inválido."
+        # Verificar el motivo de salida contra el oscilador y la pared superior, no una propuesta de IA.
+        if not compra:
+            ultimo = ((solicitud.get("datos") or {}).get("ultimo") or solicitud.get("ultimo") or {}).get("precio")
+            esperado = bool(venta or (canal and elder._precio(ultimo) and ultimo >= canal["arriba"]))
+            if bool(e["tomar_ganancia"]) != esperado:
+                return "Salida discrecional Elder no respaldada por el oscilador o el canal."
+        faltan = e["faltantes_pantallas"]
+        if not isinstance(faltan, list) or not all(isinstance(x, str) and x for x in faltan):
+            return "Faltantes Elder inválidos."
+        incompletas = marea is None or onda["resultado"] is None or previa is None
+        if bool(faltan) != incompletas or e["estado_pantallas"] != ("PARCIAL" if incompletas else "COMPLETO"):
+            return "Estado de cobertura de las pantallas Elder incoherente."
+        falta_salida = not compra and not e["tomar_ganancia"] and (canal is None or onda["resultado"] is None)
+        fs = e["faltantes_salida"]
+        if not isinstance(fs, list) or not all(isinstance(x, str) and x for x in fs) or bool(fs) != falta_salida:
+            return "Cobertura de salida discrecional Elder incoherente."
+        if e["estado_salida_discrecional"] != ("NO_APLICA" if compra else "PARCIAL" if falta_salida else "COMPLETO"):
+            return "Estado de salida discrecional Elder incoherente."
+        for clave in ("referencias_evidencia", "referencias_proyeccion", "referencias_informativas"):
+            if not isinstance(e[clave], list) or any(not isinstance(r, dict) or not isinstance(r.get("tecnica"), str)
+                                                   or not isinstance(r.get("marco"), str) for r in e[clave]):
+                return "Referencias Elder inválidas."
+        if any(r["tecnica"] in alternativas for r in e["referencias_evidencia"]):
+            return "Un oscilador alternativo no puede ser evidencia decisiva de Elder."
+        if e["estado_proyeccion"] == "NO_DISPONIBLE":
+            if e["objetivo_precio"] is not None or e["momento_objetivo"] is not None or len(e["recorrido_temporal"]) != 1 or e["origen_proyeccion"] is not None or not e["motivo_proyeccion"]:
+                return "No se permite inventar una trayectoria Elder sin proyección."
+        elif e["estado_proyeccion"] not in ("COMPLETO", "PARCIAL") or not elder._precio(e["objetivo_precio"]) or not e["momento_objetivo"] or len(e["recorrido_temporal"]) < 2 or e["origen_proyeccion"] not in ("mecanico", "ollama", "gemini", "ollama_express"):
+            return "Estado de pronóstico Elder inválido."
+        if e["principal"]:
+            estado_esperado = "COMPLETO" if e["estado_pantallas"] == e["estado_proyeccion"] == "COMPLETO" and not falta_salida else "PARCIAL"
+            if salida["estado"] != estado_esperado:
+                return "Estado general Elder incoherente con pantallas y pronóstico."
     return None

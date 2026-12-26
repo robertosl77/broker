@@ -165,3 +165,7 @@ Regla metodológica del titular: conservar un catálogo N1 reutilizable; una est
 Base auditada `version-1` e6490d1. Once hallazgos, agrupados en #51, #104 y
 #101. Orden de corrección propuesto, pendiente de validación del titular;
 sin implementar cambios operativos ni auditar N3.
+
+**Elder N2 · fase 1 (26/12/2026):** [Corrección de contrato y paridad](estrategias/elder_correccion_n2_fase1.md).
+Se resolvieron B01–B04, B08–B09 y B11 con aprobación del titular para desarrollar.
+Pendientes B05–B07 (#104), B10 y volumen #101; pase de rama no aprobado todavía.
