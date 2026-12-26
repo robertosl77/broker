@@ -431,7 +431,7 @@ def _proyecciones(decisiones, stamp, data, config, estrategia):
             p = seguimiento.proyeccion(a["symbol"], autor, corte, stamp, prever(a, "COMPRA"), prever(a, "VENTA"), referencia=con_ia)
             datos = datos_nivel1(a, stamp)
             ultimo = datos["ultimo"]["precio"]
-            return seguimiento.limitar(p, al_alcance(estrategia, datos, corte, ultimo), corte, ultimo)
+            return seguimiento.limitar(p, al_alcance(estrategia, datos, corte, ultimo, a.get("alcance")), corte, ultimo)
 
     return propias + [una(a) for a in faltan]
 

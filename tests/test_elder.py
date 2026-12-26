@@ -120,11 +120,11 @@ def test_con_precios_reales_salen_de_las_ruedas_guardadas():
                                                     "high_price": precio + i, "low_price": precio} for i in range(barras)])
         guardar("2026-12-17", 1000)
         guardar("2026-12-18", 1100, 50)
-        assert mercado.previas_de(c, "X", "2026-12-17") == {"10min": [], "60min": []}
-        assert len(mercado.previas_de(c, "X", "2026-12-18")["60min"]) == 8
-        assert mercado.previas_de(c, "X", DIA)["60min"][8:] == [1112, 1124, 1136, 1148, 1149]
+        assert velas.previas(mercado.ruedas_de(c, "X", "2026-12-17", velas.RUEDAS)) == {"10min": [], "60min": []}
+        assert len(velas.previas(mercado.ruedas_de(c, "X", "2026-12-18", velas.RUEDAS))["60min"]) == 8
+        assert velas.previas(mercado.ruedas_de(c, "X", DIA, velas.RUEDAS))["60min"][8:] == [1112, 1124, 1136, 1148, 1149]
         c.execute(store.market_ticks.insert().values(symbol="X", day="2026-12-18", second=64800, price=1500, volume=99))
-        assert mercado.previas_de(c, "X", DIA)["60min"][-1] == 1500  # llegó una cotización más: se vuelve a leer
+        assert velas.previas(mercado.ruedas_de(c, "X", DIA, velas.RUEDAS))["60min"][-1] == 1500  # llegó una cotización más: se vuelve a leer
 
 
 # --- las pantallas

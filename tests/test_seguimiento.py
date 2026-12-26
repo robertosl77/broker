@@ -170,3 +170,30 @@ def strategies_ids():
 def test_corte_fuera_de_la_grilla_sigue_en_las_barras():
     t = seguimiento.tramo(RECORRIDO, h("12:59"))
     assert [p["hora"] for p in t][:3] == ["12:59", "13:00", "13:05"] and t[-1]["hora"] == "13:55"
+
+
+def test_el_alcance_sale_de_lo_que_se_movio_en_las_ruedas_anteriores():
+    """Decisión 198: la mediana de lo que bajó y subió desde esa hora, por raíz del tiempo que quedaba."""
+    from math import exp, isclose
+
+    from backend import strategies, velas
+
+    def rueda(baja, sube, hasta=90, desde=0):
+        precios = [None] * desde + [10_000] * (hasta + 1 - desde) + [None] * (90 - hasta)
+        minimos, maximos = list(precios), list(precios)
+        minimos[hasta], maximos[hasta] = round(10_000 * exp(-baja)), round(10_000 * exp(sube))
+        return precios, minimos, maximos
+    ruedas = [rueda(b, s) for b, s in ((.01, .02), (.02, .02), (.03, .02), (.2, .3), (.02, 0))]
+    assert isclose(velas.alcance(ruedas, 26), .02 / 8, rel_tol=.01)  # mediana: un día muy movido no la corre
+    assert velas.alcance(ruedas[1:], 26) is None  # menos de cinco ruedas no alcanzan
+    corta = [*ruedas[:4], rueda(.02, .02, hasta=78, desde=6)]
+    assert velas.alcance(corta, 3) is None and velas.alcance(corta, 42) and velas.alcance(corta, 80) is None  # Yahoo: de 11:00 a 17:00
+    piso, techo = al_alcance_de(strategies.load("murphy"), "13:00", .0025)
+    assert (piso, techo) == (9808, 10196)  # 0,0025 por la raíz de las 60 barras que quedan
+    tarde = al_alcance_de(strategies.load("murphy"), "17:30", .0025)
+    assert piso < tarde[0] and tarde[1] < techo
+
+
+def al_alcance_de(estrategia, hora, habitual):
+    from backend.nivel2.python import al_alcance
+    return al_alcance(estrategia, {}, h(hora), 10_000, habitual)

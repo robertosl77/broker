@@ -4,9 +4,15 @@ Cada empresa trae los precios de 5 minutos de la rueda en curso. Elder mira el g
 alcanzan las barras de hoy: por eso cada empresa lleva además, en `previas`, las barras ya cerradas de las ruedas anteriores. Viajan
 aparte de los demás datos para que ninguna otra estrategia cambie. Precios en centavos; cada barra es [cierre, mínimo, máximo].
 
-Las barras se cuentan desde la apertura. La última hora de la rueda dura 30 minutos."""
+Las barras se cuentan desde la apertura. La última hora de la rueda dura 30 minutos.
+
+`alcance` mira las mismas ruedas para saber cuánto suele moverse el precio desde cada hora hasta el cierre (decisión 198)."""
+
+from math import log, sqrt
+from statistics import median
 
 RUEDAS = 5  # las anteriores que se leen: 40 horas, de sobra para una media de 13
+RUEDAS_ALCANCE, RUEDAS_ALCANCE_MINIMO = 10, 5  # las que se miran para saber cuánto suele moverse, y cuántas hacen falta (ESTIMADO)
 GUARDADAS = 60  # barras de 10 minutos anteriores que se conservan
 SALTO = 0.35  # si entre una rueda y la siguiente el precio cambia más que esto, cambió la escala (un split): lo anterior no sirve
 POR_BARRA = {"10min": 2, "60min": 12}  # barras de 5 minutos que entran en cada una
@@ -42,6 +48,30 @@ def previas(ruedas):
         horas += [b[0] for b in agrupar(precios, minimos, maximos, POR_BARRA["60min"], True)]
         cierre = validos[-1]
     return {"10min": diez[-GUARDADAS:], "60min": horas}
+
+
+def dias_corridos(ruedas):
+    """Cuántos días de calendario hacia atrás se buscan esas ruedas."""
+    return 4 * ruedas
+
+
+def alcance(ruedas, barra):
+    """Cuánto se alejó el precio desde esa hora hasta el cierre en las ruedas anteriores, por raíz de barra (decisión 198). None si no
+    hay al menos `RUEDAS_ALCANCE_MINIMO` con precio a esa hora.
+
+    Es la mediana de lo que bajó y la de lo que subió, promediadas: medidas por separado repiten la tendencia de esos días y aciertan
+    menos. Se divide por la raíz del tiempo porque no todas terminan a la misma hora (los días de Yahoo, a las 17:00)."""
+    bajas, subas = [], []
+    for precios, minimos, maximos in ruedas:
+        ultimo = max((i for i, p in enumerate(precios) if p), default=0)
+        if barra >= ultimo or not precios[barra]:
+            continue
+        resto = [i for i in range(barra + 1, ultimo + 1) if precios[i]]
+        bajo, alto = min(minimos[i] or precios[i] for i in resto), max(maximos[i] or precios[i] for i in resto)
+        raiz = sqrt(ultimo - barra)
+        bajas.append(max(0, log(precios[barra] / bajo)) / raiz)
+        subas.append(max(0, log(alto / precios[barra])) / raiz)
+    return (median(bajas) + median(subas)) / 2 if len(bajas) >= RUEDAS_ALCANCE_MINIMO else None
 
 
 def de_empresa(asset):

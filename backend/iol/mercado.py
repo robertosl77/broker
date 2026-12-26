@@ -7,6 +7,7 @@ cotización (Broker apagado, IOL caído) queda marcada como faltante: las técni
 El calendario sale de IOL: si ninguna cotización es de hoy, no hay rueda. Importes en centavos."""
 
 from datetime import date, datetime, timedelta
+from functools import partial
 from math import sqrt
 from statistics import median
 from weakref import WeakKeyDictionary
@@ -359,22 +360,28 @@ def rueda_terminada(filas, dia):
     return [None if i in faltan else p for i, p in enumerate(precios)], *recorrido_de(filas, cierre)[1:]
 
 
-def previas_de(c, simbolo, dia):
-    """Las barras de las ruedas guardadas antes de ese día (decisión 191), en el formato de `velas.previas`."""
-    t, desde = market_ticks.c, (date.fromisoformat(dia) - timedelta(days=4 * velas.RUEDAS)).isoformat()
+def ruedas_de(c, simbolo, dia, cuantas):
+    """Las últimas `cuantas` ruedas guardadas antes de ese día, de la más vieja a la última, como las da `rueda_terminada`."""
+    t, desde = market_ticks.c, (date.fromisoformat(dia) - timedelta(days=velas.dias_corridos(cuantas))).isoformat()
     claves = c.execute(sa.select(t.symbol, t.day, sa.func.count(), sa.func.max(t.second)).where(t.symbol == simbolo, t.day >= desde, t.day < dia)
-                       .group_by(t.symbol, t.day).order_by(t.day.desc()).limit(velas.RUEDAS)).all()
+                       .group_by(t.symbol, t.day).order_by(t.day.desc()).limit(cuantas)).all()
     i, versiones = imported_days.c, {clave[1]: tuple(clave) for clave in claves}
     for traido in c.execute(sa.select(i.day, i.fetched_at).where(i.symbol == simbolo, i.day >= desde, i.day < dia)):  # decisión 195
         versiones[traido.day] = (*versiones.get(traido.day, (simbolo, traido.day)), "importado", traido.fetched_at)
     leidas, ruedas = _RUEDAS_LEIDAS.setdefault(c.engine, {}), []
-    for clave in (versiones[d] for d in sorted(versiones)[-velas.RUEDAS:]):
+    for clave in (versiones[d] for d in sorted(versiones)[-cuantas:]):
         if clave not in leidas:
             while len(leidas) >= 400:
                 leidas.pop(next(iter(leidas)))
             leidas[clave] = rueda_terminada(guardadas(c, simbolo, clave[1]), clave[1])
         ruedas.append(leidas[clave])
-    return velas.previas(ruedas)
+    return ruedas
+
+
+def anteriores(leer, stamp):
+    """Lo que cada empresa lleva de sus ruedas anteriores: las barras que usa Elder (decisión 191) y cuánto suele moverse desde esta hora
+    hasta el cierre (decisión 198). `leer(cuantas)` da esas ruedas."""
+    return {"previas": velas.previas(leer(velas.RUEDAS)), "alcance": velas.alcance(leer(velas.RUEDAS_ALCANCE), indice_barra(stamp))}
 
 
 def snapshot(c, stamp, account=None, run_id=None):
@@ -386,7 +393,7 @@ def snapshot(c, stamp, account=None, run_id=None):
         vistas.append(filas)
         if filas and diarias:
             archivada = {"archived": True} if (simbolo, nombre, tipo) in archivadas else {}
-            assets.append(archivada | empresa(simbolo, nombre, tipo, filas, diarias, stamp) | {"previas": previas_de(c, simbolo, stamp[:10])})
+            assets.append(archivada | empresa(simbolo, nombre, tipo, filas, diarias, stamp) | anteriores(partial(ruedas_de, c, simbolo, stamp[:10]), stamp))
     alertas = []
     atrasadas = [a["symbol"] for a in assets if a["stale"]]
     if atrasadas:

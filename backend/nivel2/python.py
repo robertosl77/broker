@@ -177,18 +177,23 @@ def _barras_para(distancia_log, sigma, disponibles):
     return max(1, min(disponibles, ceil((abs(distancia_log) / sigma) ** 2)))
 
 
-def al_alcance(estrategia, datos, corte, ultimo):
+def al_alcance(estrategia, datos, corte, ultimo, habitual=None):
     """(piso, techo) de lo que el precio suele recorrer desde el corte hasta el cierre, para limitar el mínimo y el máximo que se
     muestran (decisiones 183 y 197). None si no corresponde: rige con las reglas de este módulo y con Elder; los demás autores con módulo
-    propio traen las suyas, y con `objetivo_por_volatilidad` los niveles ya vienen limitados. No interviene en ninguna decisión."""
+    propio traen las suyas, y con `objetivo_por_volatilidad` los niveles ya vienen limitados. `habitual`: lo que se alejó el
+    precio desde esta hora hasta el cierre en las últimas ruedas (`velas.alcance`, decisión 198). No interviene en ninguna decisión."""
     parametros = (estrategia.get("configuracion") or {}).get("parametros") or {}
     if (estrategia.get("nivel_2") or {}).get("modulo_mecanico") not in (None, "elder") or parametros.get("objetivo_por_volatilidad"):
         return None
     n, _ = barras_restantes(corte)
-    sigma, _ = volatilidad(datos, corte)
-    if n < 1 or sigma is None:
+    if n < 1:
         return None
-    alcance = sigma * sqrt(n) * FACTOR
+    if habitual is None:  # sin ruedas anteriores que mirar a esta hora: precios inventados, o los primeros minutos del día
+        sigma, _ = volatilidad(datos, corte)
+        if sigma is None:
+            return None
+        habitual = sigma * FACTOR
+    alcance = habitual * sqrt(n)
     return round(ultimo * exp(-alcance)), round(ultimo * exp(alcance))
 
 

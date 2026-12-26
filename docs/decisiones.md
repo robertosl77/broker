@@ -1136,3 +1136,32 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
     (e) **Lo que sigue sin saber: si va a subir o bajar.** La dirección de Elder (el gráfico de una hora) acertó cómo terminaba el día en el 50,3 % de los cortes: lo mismo que una moneda. Inclinar el mínimo y el máximo hacia ese lado empeoró el resultado, así que no se hizo.
     (f) **Exigir que la suba prevista pague la comisión no mejora a Elder.** De las 404 compras de la 196, las 303 que esperaban ganar dieron −0,74 %, y las 101 que no, −0,76 %. No se agrega esa regla.
     (g) **El 3 a 1 es de Murphy** (capítulo 16, regla R1 de `murphy.json`). Aziz pide 2 a 1. Elder, Connors y Roberto IA no lo usan.
+
+198. **El mínimo y el máximo previstos usan lo que la acción se movió a esa hora en las últimas diez ruedas** (titular, 26/12/2026: «lo que más me interesa es que la proyección de nivel 2 estime el valor correcto de compra y lo mismo para la venta»). Issues #104 y #51. Cambia la cuenta de la 183 y la 197; los detalles son criterio del asistente, a validar por el titular:
+    (a) **Antes** se calculaba con lo movido que venía el día. Exageraba: el precio llegaba al mínimo o al máximo previstos poco más de una de cada tres veces.
+    (b) **Ahora** Broker mira las últimas diez ruedas guardadas de esa empresa: cuánto bajó y cuánto subió desde esa misma hora hasta el cierre. Toma el valor del medio, para que un día raro no lo corra. Sube y baja se promedian: por separado repetían la tendencia de esos días y acertaban menos. Se ajusta al tiempo que falta, porque los días de Yahoo terminan a las 17:00.
+    (c) **Dónde rige.** En Murphy y Elder, en Real y en días reales. Si hay menos de cinco ruedas con precio a esa hora (por ejemplo, de 10:30 a 11:00 mientras solo haya días de Yahoo) o los precios son inventados, sigue la cuenta anterior. Si el soporte, la resistencia o la línea del canal están más cerca, valen ellos.
+    (d) **No cambia ninguna compra ni venta.**
+    (e) **Medido** en 19 empresas y 16 días reales, usando en cada uno solo los días anteriores (Murphy, los 19 días):
+
+        | | Error del mínimo | Error del máximo |
+        |---|---|---|
+        | Elder, con la 197 | 0,89 % | 1,03 % |
+        | Elder, ahora | 0,78 % | 0,87 % |
+        | Murphy, con la 183 | 1,03 % | 0,99 % |
+        | Murphy, ahora | 0,93 % | 0,89 % |
+        | Suponer que el precio no se mueve | 1,27 % | 1,17 % |
+
+        En Elder mejoró en los 16 días. El precio llega al mínimo previsto en el 52 % de los cortes y al máximo en el 49 %: el valor queda en el medio, ni corto ni exagerado.
+    (f) **Acertar el mínimo no alcanza para ganar en el día.** Con una orden de compra en el mínimo previsto a las 11:30 y la venta en el máximo previsto o al cierre: se compró en el 43 % de los casos y dejó +0,11 % antes de comisiones, −0,62 % después. Pidiendo el doble de baja se compra solo en el 15 % y da −0,21 %. Lo que una acción suele moverse en lo que queda del día no paga la comisión (0,73 %).
+    (g) **Las estrategias, 19 días seguidos** (27/11 al 24/12, $ 1.000.000, con comisiones; lo que quedó sin vender, al último precio):
+
+        | Estrategia | Compras | Vendidas | Ganadoras | Resultado de lo vendido | Sin vender | Total |
+        |---|---|---|---|---|---|---|
+        | Roberto IA | 40 | 36 | 36 | +$ 4.137 | 4 | **+$ 4.220** |
+        | Murphy | 19 | 12 | 12 | +$ 1.293 | 7 | −$ 3.014 |
+        | Aziz, sin exigirle noticia | 27 | 26 | 4 | −$ 1.592 | 1 | −$ 1.752 |
+        | Connors | 0 | 0 | 0 | 0 | 0 | 0 |
+
+        Elder, de la 196: 404 compras, −$ 18.497. Con su regla de noticias, Aziz no habría comprado. Connors casi no compró porque estas acciones estaban debajo de su media larga: puso 15 órdenes y ninguna llegó a su precio.
+    (h) **Cuidado al leerlo.** Es un solo mes y en promedio esas 19 acciones subieron 7,9 %: a Roberto IA, que no vende perdiendo, un mes así la favorece. En una caída larga la plata queda trabada (190 e). Compra de a una acción, por eso los montos son chicos.

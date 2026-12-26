@@ -83,7 +83,7 @@ En cada corte Broker guarda lo que el nivel 2 previó para la hora siguiente de 
 5. El botón «Proyección», debajo del gráfico, la oculta o la muestra (se recuerda por usuario).
 
 ### Con Murphy y con Elder: mínimo y máximo hasta el cierre (decisiones 183 y 197)
-No muestran un recorrido. Dan el precio más bajo y el más alto que esperan hasta el cierre, limitados a lo que la acción suele moverse en el tiempo que falta, sin decir cuál llega primero.
+No muestran un recorrido. Dan el precio más bajo y el más alto que esperan hasta el cierre, limitados a lo que la acción se movió desde esa hora hasta el cierre en las últimas diez ruedas (decisión 198), sin decir cuál llega primero.
 1. Elegir Murphy o Elder arriba del gráfico: del último precio salen dos líneas, una hacia «Mín.» y otra hacia «Máx.».
 2. Mirar varios cortes seguidos: si el soporte (en Elder, la línea de abajo del canal) está lejos, el mínimo acompaña al precio en lugar de quedar fijo. Si está al alcance, puede repetirse.
 3. En la cabecera, «Error del mínimo» y «Error del máximo» dicen cuánto se alejó. El «?» muestra lo mismo **con el cálculo anterior**. Cambian hasta que cierra la rueda.

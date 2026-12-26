@@ -141,7 +141,7 @@ def test_si_el_dia_tambien_esta_en_iol_vale_el_mas_completo(base, yahoo):  # noq
 def test_elder_tiene_su_historial_el_mismo_dia_que_se_agrega(base, yahoo):  # noqa: F811
     historial.traer(base, "GGAL", AHORA)
     with base.connect() as c:
-        previas = mercado.previas_de(c, "GGAL", "2026-12-28")
+        previas = velas.previas(mercado.ruedas_de(c, "GGAL", "2026-12-28", velas.RUEDAS))
     bloque = {"previas": previas, "precios": [107_000], "minimos": [], "maximos": []}
     assert len(velas.barras(bloque, "60min")) >= 14 and len(velas.barras(bloque, "10min")) >= 57
 

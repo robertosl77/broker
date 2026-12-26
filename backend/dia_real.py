@@ -6,6 +6,7 @@ posterior ni un cierre diario de ese día en adelante. Las cuentas con los preci
 
 import re
 from datetime import date, datetime, timedelta
+from functools import partial
 from weakref import WeakKeyDictionary
 
 import sqlalchemy as sa
@@ -67,23 +68,23 @@ def _guardado(c, account, simbolo, dia):
     return filas, mercado.historia(c, simbolo, dia) if filas else [], bool(traidas)
 
 
-def _previas(c, account, simbolo, dia):
-    """Las barras de los días anteriores que se tengan (decisión 191), con la misma preferencia que `_guardado`."""
-    r, desde = replay_days.c, (date.fromisoformat(dia) - timedelta(days=4 * velas.RUEDAS)).isoformat()
+def _ruedas(c, account, simbolo, dia, cuantas):
+    """Las ruedas anteriores que se tengan (decisiones 191 y 198), con la misma preferencia que `_guardado`."""
+    r, desde = replay_days.c, (date.fromisoformat(dia) - timedelta(days=velas.dias_corridos(cuantas))).isoformat()
     traidos = {*c.scalars(sa.select(r.day).where(r.account_id == account, r.symbol == simbolo, r.day >= desde, r.day < dia))}
     if not traidos:
-        return mercado.previas_de(c, simbolo, dia)
+        return mercado.ruedas_de(c, simbolo, dia, cuantas)
     propios = {d for t in (market_ticks.c, imported_days.c) for d in c.scalars(sa.select(t.day).where(t.symbol == simbolo, t.day >= desde, t.day < dia).distinct())}
     leidas = _LEIDAS.setdefault(c.engine, {})
     ruedas = []
-    for d in sorted(traidos | propios)[-velas.RUEDAS:]:
+    for d in sorted(traidos | propios)[-cuantas:]:
         clave = account, simbolo, d
         if clave not in leidas:
             while len(leidas) >= 400:
                 leidas.pop(next(iter(leidas)))
             leidas[clave] = mercado.rueda_terminada(_guardado(c, account, simbolo, d)[0], d)
         ruedas.append(leidas[clave])
-    return velas.previas(ruedas)
+    return ruedas
 
 
 def _sin_precio(simbolo, nombre, tipo, diarias, stamp):
@@ -121,7 +122,7 @@ def snapshot(c, account, stamp, empresas):
         asset = mercado.empresa(simbolo, nombre, tipo, filas, diarias, stamp) if filas else _sin_precio(simbolo, nombre, tipo, diarias, stamp)
         if importada and not filas:  # Yahoo empieza a las 11:00 (decisión 195): no es una falla
             asset["preopen"] = True
-        assets.append(asset | {"previas": _previas(c, account, simbolo, stamp[:10])})
+        assets.append(asset | mercado.anteriores(partial(_ruedas, c, account, simbolo, stamp[:10]), stamp))
     alertas = _terminar(assets, importadas, stamp)
     atrasadas = [a["symbol"] for a in assets if a["stale"] and not a.get("ended") and not a["preopen"]]
     alertas += [f"No hay precio grabado a las {stamp[11:]} de {', '.join(atrasadas)}: en este corte no se decidió sobre eso."] if atrasadas else []
