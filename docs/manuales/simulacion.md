@@ -58,7 +58,9 @@ Pruebas: `python -m pytest -q tests/test_curva.py tests/test_vivo.py`.
 ## Los días anteriores de cada empresa (decisión 195)
 1. En la lista de empresas, tocar una. Debajo de sus datos dice cuántos días reales hay y qué parte de la rueda tienen, por ejemplo «20 días reales · 80 %».
 2. Tocar **Ver días**: se ve la curva de cada día, su precio final y cuánto cambió contra el día anterior. Se elige con las flechas o tocando una curva chica.
-3. Tocar **Simular este día con…**: arranca una simulación de ese día, a las 10:30, con la estrategia elegida. Reemplaza la simulación en curso.
+3. Elegir cómo simular, siempre con la estrategia elegida y desde las 10:30. Reemplaza la simulación en curso.
+   - **Desde este día con…** (decisión 205): simula ese día y sigue solo con los siguientes, uno por uno, hasta el último cargado. El saldo y las acciones que quedan pasan de un día al otro. En el último día no se puede usar, porque no hay otro después.
+   - **Solo este día**: termina al cierre de ese día.
 
 Broker trae el último mes de Yahoo al agregar la empresa. Yahoo cubre de 11:00 a 17:00, por eso el máximo es 80 %. A las 17:00 el día se da por terminado y lo que se vende en el día se vende antes. Lo vuelve a pedir una vez por día, por si Broker estuvo apagado (decisión 196); «Actualizar» lo pide en el momento.
 

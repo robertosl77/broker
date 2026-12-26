@@ -9,7 +9,7 @@ from test_broker import login
 from test_dia_real import AHORA, avanzar, empezar, grabar, marcha, ver  # noqa: F401
 from test_iol import base  # noqa: F401
 
-from backend import dia_real, empresas_sim, historial, listas, velas
+from backend import dia_real, empresas_sim, historial, listas, simulation, velas
 from backend.iol import mercado
 from backend.nivel2.python import barras_restantes
 from backend.simulation_inputs import hasta_el_cierre
@@ -18,6 +18,9 @@ from backend.store import (
     imported_days,
     market_daily,
     sim_cuts,
+    sim_fills,
+    sim_lots,
+    sim_orders,
 )
 
 DIAS = ["2026-12-21", "2026-12-22", "2026-12-23"]
@@ -183,6 +186,28 @@ def test_la_simulacion_recorre_un_dia_importado(base, yahoo, marcha):  # noqa: F
     with base.connect() as c:
         cortes = dict(c.execute(sa.select(sim_cuts.c.stamp, sim_cuts.c.data).where(sim_cuts.c.run_id == run)).all())
     assert cortes[f"{DIAS[2]} 12:00"]["decisions"] and not cortes[f"{DIAS[2]} 17:10"]["decisions"] and f"{DIAS[2]} 18:00" in cortes
+
+
+def test_desde_un_dia_sigue_hasta_el_ultimo_con_la_misma_cartera(base, yahoo, marcha):  # noqa: F811
+    historial.traer(base, "GGAL", AHORA)
+    run = empezar(base, DIAS[0])
+    with base.begin() as c:  # algo comprado el primer día
+        orden = c.execute(sim_orders.insert().values(run_id=run, account_id="acc1", symbol="GGAL", side="COMPRA", kind="INMEDIATA", qty=3, filled_qty=3, reserved=0,
+                                                     state="EJECUTADA", created_stamp=f"{DIAS[0]} 10:30", created_index=0, processed_index=0)).inserted_primary_key[0]
+        c.execute(sim_fills.insert().values(run_id=run, order_id=orden, stamp=f"{DIAS[0]} 10:30", bar=0, side="COMPRA", qty=3, price=200_000, fee=0))
+        c.execute(sim_lots.insert().values(run_id=run, symbol="GGAL", qty=3, qty_remaining=3, cost_remaining=600_000, state="ABIERTO", order_id=orden,
+                                           opened_stamp=f"{DIAS[0]} 10:30"))
+    for s in range(60, 241, 60):
+        avanzar(base, s)
+    with base.connect() as c:
+        cortes = c.execute(sa.select(sim_cuts.c.stamp, sim_cuts.c.data).where(sim_cuts.c.run_id == run).order_by(sim_cuts.c.stamp)).all()
+        r = dict(simulation.active_run(c, "acc1"))
+        assert simulation.dia_terminado(c, r) and simulation.al_reanudar(c, r, AHORA) is None  # se detuvo en el último
+    cierres = {s[:10]: d for s, d in cortes if s.endswith("18:00")}
+    assert sorted(cierres) == DIAS
+    for d in cierres.values():
+        ggal = next(a for a in d["assets"] if a["symbol"] == "GGAL")
+        assert [(x["qty"], x["day"]) for x in ggal["lots"]] == [(3, DIAS[0])] and d["initial"] - d["cash"] == 600_000
 
 
 def test_el_panel_ve_los_dias_y_los_puede_pedir_de_nuevo(api, db, yahoo):

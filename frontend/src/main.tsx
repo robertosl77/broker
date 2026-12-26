@@ -918,7 +918,7 @@ type PastDay = {day: string; coverage: number; curve: [number, number][]; previo
 type PastDaysData = History & {symbol: string; items: PastDay[]};
 const HISTORY_NOTE = "Qué parte del horario de la bolsa de los últimos 30 días tiene precio. Yahoo trae de 11:00 a 17:00, así que un día suyo llega al 80 %. Los que Broker toma de IOL pueden llegar al 100 %";
 const historyText = (h: History) => h.days ? h.days + (h.days === 1 ? " día real" : " días reales") + " · " + h.coverage + " %" : h.status === "pendiente" ? "Trayendo los días anteriores…" : h.status === "error" ? "Yahoo no respondió" : "Sin días anteriores";
-const Simulate = createContext<{day: (symbol: string, day: string) => Promise<string>; strategy: string; running: boolean}>({day: async () => "", strategy: "", running: false});
+const Simulate = createContext<{day: (symbol: string, day: string, onward: boolean) => Promise<string>; strategy: string; running: boolean}>({day: async () => "", strategy: "", running: false});
 /** La curva de una rueda, de 10:30 a 18:00. Donde no hay precio queda en blanco. */
 function DayCurve({d, big = false}: {d: PastDay; big?: boolean}) {
   const W = big ? 720 : 120, H = big ? 260 : 40, L = big ? 78 : 2, R = big ? 14 : 2, T = big ? 14 : 4, B = big ? 26 : 4;
@@ -936,7 +936,7 @@ function DayCurve({d, big = false}: {d: PastDay; big?: boolean}) {
 }
 function PastDays({symbol, name, context, close}: {symbol: string; name: string; context: string; close: () => void}) {
   const dialog = useRef<HTMLDialogElement>(null), simulate = useContext(Simulate);
-  const [data, setData] = useState<PastDaysData>(), [picked, pick] = useState(""), [note, setNote] = useState(""), [busy, setBusy] = useState(false);
+  const [data, setData] = useState<PastDaysData>(), [picked, pick] = useState(""), [note, setNote] = useState(""), [busy, setBusy] = useState<"one" | "onward">();
   const load = (again = false) => api<PastDaysData>("companies/history" + (again ? "" : "?symbol=" + encodeURIComponent(symbol)), again ? {symbol} : undefined, context)
     .then((d) => { setData(d); setNote(""); }).catch((e) => setNote((e as Error).message));
   useEffect(() => { const box = dialog.current; box?.showModal(); void load(); return () => box?.close(); }, []);
@@ -947,11 +947,13 @@ function PastDays({symbol, name, context, close}: {symbol: string; name: string;
   }, [data]);
   const items = data?.items || [], at = Math.max(0, items.findIndex((d) => d.day === picked)), d = items[at];
   const change = (x: PastDay) => x.previous ? 100 * (x.last / x.previous - 1) : null;
-  const run = async () => {
-    setBusy(true);
-    const problem = await simulate.day(symbol, d.day);
-    if (problem) { setNote(problem); setBusy(false); } else close();
+  // decisión 205: desde un día en adelante, hasta el último, con la misma cartera
+  const run = async (onward: boolean) => {
+    setBusy(onward ? "onward" : "one");
+    const problem = await simulate.day(symbol, d.day, onward);
+    if (problem) { setNote(problem); setBusy(undefined); } else close();
   };
+  const replaces = simulate.running ? " Reemplaza la simulación actual." : "";
   return <dialog ref={dialog} className="past-days" aria-labelledby="past-title" onCancel={(e) => { e.preventDefault(); close(); }} onClick={(e) => { if (e.target === dialog.current) close(); }}>
     <div className="past-box">
       <header><h2 id="past-title">{name === symbol ? symbol : name + " (" + symbol + ")"} · Días anteriores</h2><button type="button" aria-label="Cerrar" onClick={close}>✕</button></header>
@@ -969,8 +971,9 @@ function PastDays({symbol, name, context, close}: {symbol: string; name: string;
       </>}
       <footer>
         <small className={note && data ? "warn" : "sub"} role="status">{note && data ? note : data ? <span title={HISTORY_NOTE}>{historyText(data)}{data.status === "error" || data.status === "sin_datos" ? ". " + data.detail : ""}</span> : null}</small>
-        <button type="button" disabled={!data || busy || data.status === "pendiente"} title="Vuelve a pedir el último mes, por ejemplo si Broker estuvo apagado unos días" onClick={() => void load(true)}>{data?.status === "pendiente" ? "Trayendo…" : "Actualizar"}</button>
-        <button type="button" className="btn-primary" disabled={!d || busy} title={simulate.running ? "Reemplaza la simulación actual" : undefined} onClick={() => void run()}>{busy ? <Spinner label="Iniciando…"/> : "Simular este día con " + quien(simulate.strategy)}</button>
+        <button type="button" disabled={!data || !!busy || data.status === "pendiente"} title="Vuelve a pedir el último mes, por ejemplo si Broker estuvo apagado unos días" onClick={() => void load(true)}>{data?.status === "pendiente" ? "Trayendo…" : "Actualizar"}</button>
+        <button type="button" disabled={!d || !!busy} title={"Simula solo el día elegido y se detiene." + replaces} onClick={() => void run(false)}>{busy === "one" ? <Spinner label="Iniciando…"/> : "Solo este día"}</button>
+        <button type="button" className="btn-primary" disabled={!at || !!busy} title={at ? "Empieza el " + weekDay(d.day) + " y sigue día por día hasta el último cargado. El saldo y las acciones pasan de un día al otro." + replaces : "Es el último día: no hay otro después. Elegí uno anterior."} onClick={() => void run(true)}>{busy === "onward" ? <Spinner label="Iniciando…"/> : "Desde este día con " + quien(simulate.strategy)}</button>
       </footer>
     </div>
   </dialog>;
@@ -2689,8 +2692,9 @@ function App() {
     } finally { lock(false); }
   }
   // decisión 195: desde los días anteriores de una empresa. Empieza en la apertura, con el reloj rápido, y se detiene al terminar ese día
+  // o sigue con los demás hasta el último cargado (decisión 205)
   const [focus, setFocus] = useState("");
-  async function simulateDay(symbol: string, day: string): Promise<string> {
+  async function simulateDay(symbol: string, day: string, onward: boolean): Promise<string> {
     if (!status || busy) return "Esperá un momento y volvé a intentar.";
     lock(true);
     try {
@@ -2698,8 +2702,8 @@ function App() {
       if (!followed.items.some((x) => x.symbol === symbol)) await api("companies/add?mode=simulation", {symbol}, status.accountContext);
       const now = await api<Status>("status");
       const fast = (now.simulation?.speed || 1) > 1 ? now.simulation!.speed : 600;
-      await api("simulation/start", {clock: enHora(HORA_MINIMA), revision: now.revision, speed: fast, repeatCurve: false, oneDay: true, day}, status.accountContext);
-      setFocus(symbol); setPage(0); setExpanded(null);
+      await api("simulation/start", {clock: enHora(HORA_MINIMA), revision: now.revision, speed: fast, repeatCurve: false, oneDay: !onward, day}, status.accountContext);
+      setOneDay(undefined); setFocus(symbol); setPage(0); setExpanded(null);
       if (now.paused) await api("control", {paused: false, revision: now.revision + 1}, status.accountContext).catch(() => undefined);  // con noticias por confirmar queda en pausa
       await refresh();
       return "";
