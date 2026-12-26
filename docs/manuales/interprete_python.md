@@ -56,7 +56,7 @@ Además pide 2 a 1, no arriesgar más del 2 % de la cuenta, y no agregar a una p
 
 **Venta**: la mitad en el primer nivel y el resto en el siguiente; vendida la mitad, el stop sube al precio de entrada. Si el precio cae debajo del stop, o desde las 17:40, vende todo aunque pierda. El stop se revisa en cada barra de 5 minutos (decisión 134) y la venta sale al precio de la siguiente, que puede ser más bajo.
 
-La ganancia mínima de «Parámetros» rige para las ventas en un nivel, no para el stop ni para el fin de la rueda.
+La ganancia mínima de «Parámetros» rige para las ventas en un nivel, no para el stop ni para el fin de la rueda. Con «Permitir vender en pérdida» en «No» (decisión 199) rige también para esas: la acción se conserva.
 
 ## Connors: comprar la caída y esperar el rebote
 **BORRADOR** (decisión 130): hecho con un resumen, no con el libro. Código: `backend/nivel2/connors.py` y `backend/nivel3/proponente_connors.py`.
@@ -73,7 +73,7 @@ Decisión 191. Del libro *Trading for a Living*, sección 43. Código: `backend/
 
 - **Compra:** el gráfico de una hora sube (media de 13 barras) y el de 10 minutos cayó (Estocástico debajo de 30). Broker deja una orden que espera a que el precio **suba** un centavo por encima del máximo de la última barra. Mientras siga cayendo, la orden baja.
 - **Stop:** debajo del mínimo de la barra anterior o de la de compra. Solo sube: cuando la suba supera lo que mide una barra en promedio, cuida la mitad de lo ganado.
-- **Venta:** Estocástico en 70 o precio en la línea de arriba del canal, con la ganancia mínima de Parámetros. Vende aunque pierda si toca el stop, si la hora se da vuelta o desde las 17:40.
+- **Venta:** Estocástico en 70 o precio en la línea de arriba del canal, con la ganancia mínima de Parámetros. Vende aunque pierda si toca el stop, si la hora se da vuelta o desde las 17:40, salvo que en Parámetros esté elegido no vender en pérdida (decisión 199).
 - **Riesgo:** 2 % de la cuenta por operación; con 6 % perdido en el mes deja de comprar hasta el siguiente.
 - **Proyección:** las dos líneas del canal, mínimo y máximo.
 - Necesita **dos ruedas anteriores guardadas**. Broker las trae al agregar la empresa (decisión 195). Sin ellas espera y lo dice.

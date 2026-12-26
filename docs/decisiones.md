@@ -1165,3 +1165,19 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
 
         Elder, de la 196: 404 compras, −$ 18.497. Con su regla de noticias, Aziz no habría comprado. Connors casi no compró porque estas acciones estaban debajo de su media larga: puso 15 órdenes y ninguna llegó a su precio.
     (h) **Cuidado al leerlo.** Es un solo mes y en promedio esas 19 acciones subieron 7,9 %: a Roberto IA, que no vende perdiendo, un mes así la favorece. En una caída larga la plata queda trabada (190 e). Compra de a una acción, por eso los montos son chicos.
+
+199. **«Permitir vender en pérdida», sí o no, para cualquier estrategia** (titular, 26/12/2026: «cómo la ves si ponemos acá una tarjeta de permitir vender en pérdida, sí o no», «para cualquier estrategia»). Issue #51. Los detalles son criterio del asistente, a validar por el titular:
+    (a) **Dónde.** Parámetros › Mis operaciones, de cada cuenta. Rige en Simulación y en Real. Viene en «Sí»: sin tocarla, nada cambia.
+    (b) **Con «Sí»** cada estrategia sigue su regla: Aziz y Elder venden perdiendo por el stop o el fin del día (127 y 191); Murphy, Connors y Roberto IA esperan (108, 130 y 190).
+    (c) **Con «No»** ninguna venta sale por debajo de «Ganancia mínima por operación», ya descontadas las comisiones. Tampoco si el precio baja entre la decisión y la venta. La acción queda para las ruedas siguientes, y el corte dice por qué se conserva y a qué precio se vendería.
+    (d) **Se aparta de los libros** de Aziz y Elder, que mandan cortar la pérdida. Por eso no es el valor inicial.
+    (e) **Medido** en los mismos 19 días seguidos y 19 empresas de la 198 (27/11 al 24/12, $ 1.000.000, ganancia mínima de $ 50, con comisiones; lo que quedó sin vender, al último precio):
+
+        | Estrategia | Permitir | Compras | Vendidas | Ganadoras | Resultado de lo vendido | Sin vender | Plata puesta en eso | Total |
+        |---|---|---|---|---|---|---|---|---|
+        | Elder | Sí | 404 | 404 | 68 | −$ 18.497 | 0 | 0 | −$ 18.497 |
+        | Elder | No | 161 | 111 | 111 | +$ 9.801 | 50 | $ 339.461 | −$ 3.286 |
+        | Aziz, sin exigirle noticia | Sí | 27 | 26 | 4 | −$ 1.592 | 1 | $ 10.520 | −$ 1.752 |
+        | Aziz, sin exigirle noticia | No | 17 | 10 | 10 | +$ 1.325 | 7 | $ 83.796 | +$ 28 |
+
+    (f) **Cuidado al leerlo.** Es un solo mes, y esas acciones subieron 7,9 % en promedio: esperar sale mejor cuando el mercado sube. En una caída larga las pérdidas sin vender crecen y la plata queda trabada. Elder terminó con acciones sin vender en las 19 empresas, y mientras tanto no vuelve a comprar en ellas.

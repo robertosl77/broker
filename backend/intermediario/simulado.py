@@ -6,7 +6,8 @@ las ejecuciones pueden ser parciales y llegar en barras distintas; las compras p
 ventas pendientes reservan unidades del lote; al cierre lo pendiente vence. Importes en centavos.
 
 Ejecución sobre la curva de barras de 5 minutos del escenario: una orden enviada en la barra i se evalúa
-desde la barra i+1 (no se ejecuta a precios ya vistos). Inmediata: al precio de la primera barra siguiente.
+desde la barra i+1 (no se ejecuta a precios ya vistos). Inmediata: al precio de la primera barra siguiente
+(con un piso, si el usuario no permite vender en pérdida: decisión 199).
 Programada: cuando una barra cierra en el límite o mejor (compra <= límite, venta >= límite), a ese precio de
 barra. Que una barra toque el límite no garantiza ejecución completa: se ejecuta como máximo una parte del
 volumen de la barra (parámetro). No se rellenan barras faltantes.
@@ -156,7 +157,7 @@ def _pendiente(c, o):
     """Una orden pendiente como la ve el nivel 3. Para revisarla (decisión 106) hace falta también lo que tiene
     reservado: el saldo de una compra y el lote (con su costo) de una venta."""
     restante = o["qty"] - o["filled_qty"]
-    fila = {"id": o["id"], "lado": o["side"], "tipo": o["kind"], "cantidad": restante, "limite": o["limit_price"],
+    fila = {"id": o["id"], "lado": o["side"], "tipo": o["kind"], "cantidad": restante, "limite": None if o["kind"] == "INMEDIATA" else o["limit_price"],
             "reservado": o["reserved"], "enviada": o["created_stamp"], "lote": None}
     if o["kind"] == AL_SUBIR:
         fila["ejecutada"] = o["filled_qty"]
@@ -193,7 +194,7 @@ def enviar(c, account_id, run_id, orden, config):
     idx = indice_barra(orden["stamp"])
     result = c.execute(sim_orders.insert().values(
         run_id=run_id, account_id=account_id, symbol=orden["symbol"], side=orden["side"], kind=orden["kind"],
-        limit_price=orden["limit_price"] if orden["kind"] in ("PROGRAMADA", AL_SUBIR) else None, qty=orden["qty"],
+        limit_price=orden["limit_price"] if orden["kind"] in ("PROGRAMADA", AL_SUBIR) else orden.get("piso"), qty=orden["qty"],
         filled_qty=0, reserved=reservado, state="PENDIENTE", lot_id=orden.get("lot_id"),
         decision_id=orden.get("decision_id"), stop_price=orden.get("stop"),
         target_price=orden.get("meta"), play=orden.get("jugada"), created_stamp=orden["stamp"], created_index=idx, processed_index=idx))
@@ -238,6 +239,8 @@ def procesar(c, account_id, run_id, stamp, assets, config):
                 if ((a.get("highs") or precios)[i] or precio) < order["limit_price"]:
                     continue
                 precio = max(order["limit_price"], (a.get("lows") or precios)[i] or precio)
+            elif order["kind"] == "INMEDIATA" and order["limit_price"] and precio < order["limit_price"]:
+                continue  # decisión 199: el usuario no permite vender en pérdida
             cuota = int((volumenes[i] if i < len(volumenes) and volumenes[i] else 0) * config["simulador.participacion_volumen_pct"] / 100)
             cantidad = min(restante, cuota)
             if order["kind"] == AL_SUBIR and precio > order["limit_price"]:  # lo reservado puede no alcanzar

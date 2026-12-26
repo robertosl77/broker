@@ -24,7 +24,9 @@ DEFINITIONS = [
     ("nivel3.comision_venta_intradia_pct", "Costo de venta en el día", "% del monto", "float", 0.0605,
      "Vender en el día lo comprado ese mismo día: IOL bonifica la comisión. ESTIMADO: se supone que los derechos de mercado se pagan igual (0,05 % + IVA). Con 0 se supone todo bonificado."),
     ("nivel3.ganancia_minima_operacion", "Ganancia mínima por operación", "centavos por acción", "int", 5000,
-     "Lo mínimo que te tiene que quedar por acción en cada compra-venta, ya descontadas las comisiones. Broker no vende por debajo de esto."),
+     "Lo mínimo que te tiene que quedar por acción en cada compra-venta, ya descontadas las comisiones. Broker no vende por debajo de esto, salvo que permitas vender en pérdida."),
+    ("nivel3.permitir_perdida", "Permitir vender en pérdida", "sí / no", "bool", True,
+     "Con «Sí», cada estrategia sigue su libro: Aziz y Elder venden aunque pierdan, para no perder más o porque termina el día; Murphy, Connors y Roberto IA esperan. Con «No», ninguna vende por debajo de tu ganancia mínima: la acción queda para los días siguientes, y esa plata sigue puesta hasta que el precio se recupere."),
     ("simulador.capital_inicial", "Capital inicial de la simulación", "centavos", "int", 10_000_000,
      "Saldo con el que arranca cada rueda simulada."),
     ("nivel4.frecuencia_cortes_min", "Cada cuánto analiza Broker", "minutos", "minutos:5|10|15|20|30|60", 10,
@@ -153,7 +155,7 @@ DEFINITIONS = [
 BY_KEY = {d[0]: d for d in DEFINITIONS}
 # decisión 78: lo que cada usuario decide para su operación. El resto es del sistema: solo el dueño
 # (administrador) lo ve y lo cambia, y rige para todos.
-USUARIO = ("grafico.ocultos", "nivel3.cantidad_maxima_compra", "nivel3.ganancia_minima_operacion", "simulador.capital_inicial", "noticias.si_faltan")
+USUARIO = ("grafico.ocultos", "nivel3.cantidad_maxima_compra", "nivel3.ganancia_minima_operacion", "nivel3.permitir_perdida", "simulador.capital_inicial", "noticias.si_faltan")
 
 
 def scope(key):

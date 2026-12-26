@@ -2,13 +2,33 @@
 
 Ajustan el exceso de cantidad y revalidan; rechazan si el delta o los controles siguen fallando. La ganancia
 mínima de la operación se controla al VENDER (decisión 101): la preferencia del usuario o el delta de la
-estrategia (`delta_por_unidad`, centavos por unidad), el mayor. Sin los costos configurados no se opera."""
+estrategia (`delta_por_unidad`, centavos por unidad), el mayor. Si el usuario no permite vender en pérdida (decisión 199),
+rige también para las ventas obligadas. Sin los costos configurados no se opera."""
+
+from math import ceil
 
 REQUERIDOS = ("nivel3.comision_compra_pct", "nivel3.comision_venta_pct")
 
 
 def _costo(monto, pct):
     return round(monto * pct / 100)
+
+
+def permite_perdida(config):
+    """«Permitir vender en pérdida» (decisión 199). Sin el dato, sí: cada estrategia sigue su libro."""
+    return (config or {}).get("nivel3.permitir_perdida") is not False
+
+
+def precio_minimo(lote, config, dia, delta_unidad=None):
+    """El menor precio de venta que deja la ganancia mínima por acción, ya descontadas las comisiones."""
+    pct = config.get("nivel3.comision_venta_pct") or 0
+    if (lote.get("abierto") or "")[:10] == dia and config.get("nivel3.comision_venta_intradia_pct") is not None:
+        pct = config["nivel3.comision_venta_intradia_pct"]
+    ganancia, cantidad = max(config.get("nivel3.ganancia_minima_operacion") or 0, delta_unidad or 0), lote["cantidad"]
+    precio = ceil((lote["costo"] / cantidad + ganancia) / (1 - pct / 100))
+    while precio * cantidad - _costo(precio * cantidad, pct) - lote["costo"] < ganancia * cantidad:  # por el redondeo
+        precio += 1
+    return precio
 
 
 def controlar(propuesta, contexto, config):
@@ -68,10 +88,15 @@ def controlar(propuesta, contexto, config):
         # dos no hay mínimo (la estrategia puede vender en pérdida).
         minimo = config.get("nivel3.ganancia_minima_operacion")
         delta = delta_unidad if minimo is None else max(delta_unidad or 0, minimo)
+        permite = permite_perdida(config)
+        if not permite:
+            delta = delta or 0
         calculos = {"bruto": bruto, "costo_lote": costo_lote, "costo_venta": costo_salida,
                     "neto_esperado": neto, "delta_minimo": None if delta is None else delta * cantidad}
-        # decisión 127: cortar la pérdida en el stop o cerrar en el día no espera una ganancia mínima
-        if delta is not None and neto < delta * cantidad and not propuesta.get("salida_obligada"):
+        if not permite:  # si el precio baja antes de ejecutarse, tampoco se vende por menos
+            calculos["precio_minimo"] = precio_minimo(lote, config, contexto.get("dia"), delta_unidad)
+        # decisión 127: cortar la pérdida en el stop o cerrar en el día no espera una ganancia mínima, si el usuario lo permite
+        if delta is not None and neto < delta * cantidad and not (permite and propuesta.get("salida_obligada")):
             return _veto("DELTA_INSUFICIENTE", "La venta no deja la ganancia mínima por acción, ya descontadas las comisiones.", cantidad, calculos)
     return {"validacion": "AJUSTADA" if cantidad != propuesta_cant else "APROBADA",
             "cantidad_validada": cantidad, "vetos": [], "calculos": calculos}

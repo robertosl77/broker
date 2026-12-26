@@ -249,6 +249,13 @@ def test_sale_con_solo_tocar_el_stop_aunque_el_precio_se_recupere():
     assert obligada(asset([9800] * 3, bajos=[9800, 9800, 9740]), lote(9800, 9750, barra=2)) is None
 
 
+def test_sin_permitir_perdida_conserva_la_accion_y_dice_por_que():  # decisión 199
+    a, l, no = asset([9800] * 4 + [9700]), lote(9800, 9750), CONFIG | {"nivel3.permitir_perdida": False}
+    datos, c = datos_de(a)
+    assert salidas.obligada(ELDER, [l], 9700, c, datos, no) is None
+    assert "tocó su stop" in salidas.retenida(ELDER, [l], 9700, c, datos, no)
+
+
 def test_sale_si_la_hora_se_da_vuelta_o_termina_la_rueda():
     assert obligada(asset([9800] * 5, horas=BAJA), lote(9800, 9750))["salida_obligada"] == "TENDENCIA"
     assert obligada(asset([9800] * 5), lote(9800, 9750), hora=f"{DIA}T17:40:00-03:00")["salida_obligada"] == "FIN_DE_RUEDA"

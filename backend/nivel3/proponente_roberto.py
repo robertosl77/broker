@@ -10,8 +10,7 @@ proponente_python.py deriva acá cuando la estrategia declara `nivel_3.modulo_me
   comisiones y la ganancia mínima. Perdiendo no se vende.
 Los dos porcentajes son criterio propio, medido con precios reales; se cambian en Parámetros."""
 
-from math import ceil
-
+from . import controles
 from .proponente import _esperar, pesos, principal
 from .proponente_python import _lotes_abiertos, _parametros, revisar
 
@@ -62,16 +61,7 @@ def comprar(entrada):
 
 def precio_minimo(entrada, lote):
     """El menor precio de venta que deja la ganancia mínima por acción, con las mismas cuentas que controles.py."""
-    config = entrada.get("config") or {}
-    pct = config.get("nivel3.comision_venta_pct") or 0
-    if (lote.get("abierto") or "")[:10] == entrada["corte"][:10] and config.get("nivel3.comision_venta_intradia_pct") is not None:
-        pct = config["nivel3.comision_venta_intradia_pct"]
-    ganancia = max(config.get("nivel3.ganancia_minima_operacion") or 0, _parametros(entrada).get("delta_minimo_neto_por_unidad") or 0)
-    cantidad = lote["cantidad"]
-    precio = ceil((lote["costo"] / cantidad + ganancia) / (1 - pct / 100))
-    while precio * cantidad - round(precio * cantidad * pct / 100) - lote["costo"] < ganancia * cantidad:  # por el redondeo
-        precio += 1
-    return precio
+    return controles.precio_minimo(lote, entrada.get("config") or {}, entrada["corte"][:10], _parametros(entrada).get("delta_minimo_neto_por_unidad"))
 
 
 def vender(entrada, escenario):

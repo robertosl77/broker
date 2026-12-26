@@ -2,13 +2,14 @@
 
 Solo existen si la estrategia las declara en `configuracion.parametros` (`salida_en_stop`, `cerrar_en_el_dia`); hoy, Aziz y
 Elder. Las demás siguen la decisión 108: los lotes esperan. Las decide Python antes de consultar a cualquier motor, así valen igual con
-el mecánico y con una IA, y no dependen de que haya proyección. No las frena la ganancia mínima: su fin es cortar la pérdida."""
+el mecánico y con una IA, y no dependen de que haya proyección. No las frena la ganancia mínima: su fin es cortar la pérdida.
+Salvo que el usuario haya elegido no vender en pérdida (decisión 199): entonces el lote espera."""
 
 from ..nivel1.ejecutor import ejecutar
 from ..nivel1.ejecutor import parametros as parametros_tecnica
 from ..nivel2.aziz import zona
 from ..nivel2.python import barras_restantes
-from . import stop_elder
+from . import controles, stop_elder
 from .proponente import pesos
 
 ULTIMAS_BARRAS = 4  # desde el corte de las 17:40: quedan cuatro barras para que la venta se ejecute completa
@@ -80,24 +81,44 @@ def stop_vigente(lote, sosten=None, config=None):
     return lote["stop"]
 
 
-def obligada(estrategia, lotes, ultimo, corte, datos=None, config=None):
-    """La venta que no se discute, o None. Con varios lotes en esa situación, uno por corte: el primero."""
+def _que_salen(estrategia, lotes, ultimo, corte, datos, config):
+    """(lote, motivo, código) de cada lote que la estrategia manda vender ahora."""
     p = parametros(estrategia)
-    if ultimo is None:
-        return None
-    for lote in lotes or []:
+    for lote in lotes or [] if ultimo is not None else []:
         de_elder = _de_elder(estrategia, lote, ultimo, corte, datos, config) if _es_elder(estrategia) and lote.get("stop") is not None else None
         stop = None if _es_elder(estrategia) else stop_vigente(lote, linea(estrategia, lote, corte, datos, config), config)
         if de_elder:
-            motivo, codigo = de_elder
+            yield lote, *de_elder
         elif p.get("salida_en_stop") and stop is not None and ultimo < stop:
-            motivo = f"El precio {pesos(ultimo)} cayó por debajo del stop {pesos(stop)}: se vende para cortar la pérdida."
-            codigo = "STOP"
+            yield lote, f"El precio {pesos(ultimo)} cayó por debajo del stop {pesos(stop)}: se vende para cortar la pérdida.", "STOP"
         elif p.get("cerrar_en_el_dia") and fin_de_rueda(corte):
-            motivo = "Termina la rueda: se vende todo, no se dejan acciones para el día siguiente."
-            codigo = "FIN_DE_RUEDA"
-        else:
-            continue
-        return {"evaluable": True, "accion": "VENDER", "modalidad": "INMEDIATA", "precio": ultimo, "cantidad": lote["cantidad"],
-                "lote": lote["id"], "motivo": motivo, "fundamentos": [], "salida_obligada": codigo}
+            yield lote, "Termina la rueda: se vende todo, no se dejan acciones para el día siguiente.", "FIN_DE_RUEDA"
+
+
+def _minimo(estrategia, lote, corte, config):
+    """El menor precio al que se puede vender el lote, o None si el usuario permite vender en pérdida (decisión 199)."""
+    if controles.permite_perdida(config):
+        return None
+    return controles.precio_minimo(lote, config, corte[:10], parametros(estrategia).get("delta_minimo_neto_por_unidad"))
+
+
+def obligada(estrategia, lotes, ultimo, corte, datos=None, config=None):
+    """La venta que no se discute, o None. Con varios lotes en esa situación, uno por corte: el primero."""
+    for lote, motivo, codigo in _que_salen(estrategia, lotes, ultimo, corte, datos, config):
+        minimo = _minimo(estrategia, lote, corte, config)
+        if minimo is None or ultimo >= minimo:
+            return {"evaluable": True, "accion": "VENDER", "modalidad": "INMEDIATA", "precio": ultimo, "cantidad": lote["cantidad"],
+                    "lote": lote["id"], "motivo": motivo, "fundamentos": [], "salida_obligada": codigo}
+    return None
+
+
+def retenida(estrategia, lotes, ultimo, corte, datos=None, config=None):
+    """Por qué se conserva un lote que la estrategia vendería perdiendo, o None."""
+    if controles.permite_perdida(config):
+        return None
+    for lote, _, codigo in _que_salen(estrategia, lotes, ultimo, corte, datos, config):
+        minimo = _minimo(estrategia, lote, corte, config)
+        if ultimo < minimo:
+            causa = {"STOP": "el precio tocó su stop", "TENDENCIA": "la hora se dio vuelta"}.get(codigo, "termina la rueda")
+            return f"La estrategia vendería porque {causa}, pero elegiste no vender en pérdida: se espera a {pesos(minimo)}."
     return None

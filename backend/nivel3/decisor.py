@@ -145,6 +145,9 @@ def decidir(c, account_id, *, intencion, instrumento, corte, datos, cartera, est
     if not propuesta.get("evaluable"):
         base.update(estado="NO_EVALUABLE", motivo=propuesta["motivo"])
         return cerrar(base, proy)
+    if intencion == "VENTA" and not revision and propuesta["accion"] == "ESPERAR" and (
+            por_que := salidas.retenida(estrategia, cartera["lotes"], ultimo, corte, datos, config)):
+        propuesta = base["propuesta_original"] = {**propuesta, "motivo": por_que}
     escenario = escenario_principal(proy)
     # decisión 85: el objetivo de COMPRA es el mínimo; la ganancia de una compra se mide contra la salida
     # prevista (el mayor precio del recorrido del nivel 2), no contra ese mínimo
@@ -255,7 +258,8 @@ def _enviar_orden(c, account_id, intermediario, run_id, decision, corte, ultimo,
              "kind": original["modalidad"], "limit_price": decision["precio_limite"],
              "qty": decision["cantidad_validada"], "lot_id": original.get("lote"), "reemplaza": reemplaza,
              "decision_id": decision["registro_id"], "stamp": f"{corte[:10]} {corte[11:16]}", "precio_referencia": ultimo,
-             "stop": original.get("stop"), "meta": original.get("meta"), "jugada": original.get("jugada")}
+             "stop": original.get("stop"), "meta": original.get("meta"), "jugada": original.get("jugada"),
+             "piso": decision["calculos"].get("precio_minimo")}
     decision["orden_id"] = intermediario.enviar(c, account_id, run_id, orden, config)
     log.record(c, account_id, day=day, mode=mode, level="3", component="nivel3", kind=log.ORDEN, cut=corte,
                symbol=simbolo, result="ENVIADA", origin_id=decision["registro_id"], strategy=ident,

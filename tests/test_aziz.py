@@ -289,6 +289,43 @@ def test_la_ganancia_minima_no_frena_el_stop_pero_si_una_venta_comun():
     assert controles.controlar({**venta, "salida_obligada": "STOP"}, contexto, CONFIG)["validacion"] == "APROBADA"
 
 
+NO = CONFIG | {"nivel3.permitir_perdida": False}
+
+
+def test_sin_permitir_perdida_el_stop_y_el_fin_de_rueda_esperan_la_ganancia_minima():  # decisión 199
+    doce, tarde = f"{DIA}T12:00:00-03:00", f"{DIA}T17:40:00-03:00"
+    minimo = controles.precio_minimo(lote(), NO, DIA)
+    assert salidas.obligada(AZIZ, [lote()], 9700, doce, config=NO) is None
+    assert "elegiste no vender en pérdida" in salidas.retenida(AZIZ, [lote()], 9700, doce, config=NO)
+    assert salidas.retenida(AZIZ, [lote()], 9700, doce, config=CONFIG) is None
+    assert salidas.obligada(AZIZ, [lote()], minimo - 2, tarde, config=NO) is None
+    assert salidas.obligada(AZIZ, [lote()], minimo, tarde, config=NO)["salida_obligada"] == "FIN_DE_RUEDA"
+    # un lote que pierde no tapa a otro que ya gana
+    assert salidas.obligada(AZIZ, [lote(), lote(2, costo=4000)], 9900, tarde, config=NO)["lote"] == 2
+
+
+@pytest.mark.parametrize("ganancia", [None, 0, 10000])
+def test_sin_permitir_perdida_los_controles_no_dejan_pasar_ninguna_venta_perdiendo(ganancia):
+    config, contexto = NO | {"nivel3.ganancia_minima_operacion": ganancia}, {"lotes": [lote()], "dia": DIA}
+    minimo = controles.precio_minimo(lote(), config, DIA)
+    venta = {"accion": "VENDER", "precio": minimo, "cantidad": 1, "lote": 1, "salida_obligada": "STOP"}
+    r = controles.controlar(venta, contexto, config)
+    assert r["validacion"] == "APROBADA" and r["calculos"]["precio_minimo"] == minimo
+    assert controles.controlar({**venta, "precio": minimo - 2}, contexto, config)["vetos"][0]["codigo"] == "DELTA_INSUFICIENTE"
+
+
+def test_sin_permitir_perdida_una_jornada_no_vende_nada_perdiendo_y_puede_dejar_acciones(monkeypatch):
+    monkeypatch.setattr(settings, "DEFINITIONS", [(*d[:4], False, d[5]) if d[0] == "nivel3.permitir_perdida" else d for d in settings.DEFINITIONS])
+    abiertas = 0
+    for curva in range(1, 7):
+        for e in simular(date.fromisoformat(DIA), "aziz", curva=curva)["empresas"]:
+            compras, ventas = ([f for o in e["ordenes"] if o["lado"] == lado for f in o["ejecuciones"]] for lado in ("Compra", "Venta"))
+            abiertas += sum(f["cantidad"] for f in compras) - sum(f["cantidad"] for f in ventas)
+            if ventas:
+                assert min(f["precio"] for f in ventas) > min(f["precio"] for f in compras)
+    assert abiertas
+
+
 def test_sin_stop_no_compra_si_la_estrategia_lo_exige():
     compra = {"accion": "COMPRAR", "precio": 10000, "cantidad": 1}
     contexto = {"saldo": 10_000_000, "exige_stop": True, "objetivo": 10300}

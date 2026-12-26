@@ -1927,7 +1927,7 @@ function TechniqueCards({items, context, onSaved, active}: {items:SettingItem[];
   return <>{cards(own)}{rest.length>0 && <details className="other-techniques"><summary>Técnicas de otras estrategias ({rest.length})</summary>{cards(rest)}</details>}</>;
 }
 const SETTING_GROUPS: {title:string; hint:string; match:(k:string)=>boolean; personal?:boolean}[] = [
-  {title:"Mis operaciones", hint:"Cuánto compra Broker y con qué ganancia mínima", match:k=>k.startsWith("nivel3.cantidad")||k.startsWith("nivel3.ganancia")},
+  {title:"Mis operaciones", hint:"Cuánto compra Broker, con qué ganancia mínima y si puede vender perdiendo", match:k=>k.startsWith("nivel3.cantidad")||k.startsWith("nivel3.ganancia")||k.startsWith("nivel3.permitir")},
   {title:"Mi simulación", hint:"Con qué saldo arranca cada rueda ficticia", match:k=>k.startsWith("simulador.capital")},
   {title:COMPANIES_TITLE, hint:"Tu lista de empresas: si suma tus favoritos de IOL y cuántas puede tener", match:k=>k==="iol.empresas_maximo", personal:true},
   {title:"Costos de IOL", hint:"Comisiones de compra y de venta", match:k=>k.startsWith("nivel3.comision")},
