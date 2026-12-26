@@ -24,6 +24,7 @@ OFRECIDOS = 400  # los días más recientes que se listan
 FORMATO = "broker-jornada-1"
 _LEIDAS = WeakKeyDictionary()  # ruedas anteriores ya leídas; se olvidan al traer un archivo
 _CADENAS, _CANDADO = WeakKeyDictionary(), RLock()  # días inventados después de los reales
+HISTORIA = mercado.ANIOS * mercado.RUEDAS  # ruedas diarias que lleva un día inventado, las mismas que uno real
 MAXIMO = 10**12  # centavos o acciones: más que eso no es un dato de la bolsa
 
 
@@ -73,7 +74,7 @@ def _ruedas(c, account, simbolo, dia, azar, cuantas):
     """Las ruedas anteriores que se tengan (decisiones 191 y 198), con la misma preferencia que `_guardado`."""
     if azar and dia >= azar[0]:
         cadena = _cadena(c, account, simbolo, dia, azar)
-        inventadas = [_rueda_inventada(simbolo, d, azar[1], *cadena["ruedas"][d]) for d in sorted(cadena["ruedas"]) if d < dia][-cuantas:] if cadena else []
+        inventadas = [_rueda_inventada(simbolo, d, azar[1], *cadena["ruedas"][d]) for d in [d for d in cadena["ruedas"] if d < dia][-cuantas:]] if cadena else []
         faltan = cuantas - len(inventadas)
         return (_ruedas(c, account, simbolo, azar[0], None, faltan) if faltan else []) + inventadas
     r, desde = replay_days.c, (date.fromisoformat(dia) - timedelta(days=velas.dias_corridos(cuantas))).isoformat()
@@ -116,14 +117,15 @@ def _cadena(c, account, simbolo, dia, azar):
             base = [{k: d[k] for k in ("day", "close", "volume")} for d in diarias] + [{"day": ultimo, "close": cierre, "volume": round(filas[-1]["volume"] * unidad)}]
             while len(cadenas) >= 100:
                 cadenas.pop(next(iter(cadenas)))
-            cadena = cadenas[clave] = {"base": base, "cierre": cierre, "operado": operado, "unidad": unidad, "ruedas": {}}
+            cadena = cadenas[clave] = {"base": base, "cierre": cierre, "operado": operado, "unidad": unidad, "ruedas": {}, "diarias": {}}
         ruedas = cadena["ruedas"]
-        d = max(ruedas, default=None)
+        d = next(reversed(ruedas), None)  # se agregan en orden
         while d is None or d < dia:
             d, previo = (scenario.dia_habil_siguiente(d), ruedas[d][0][-1]) if d else (desde, cadena["cierre"])
             precios, volumen = scenario.continuar(d, simbolo, previo, curva)
             # `continuar` da de 100 a 2.400 acciones por barra: se lleva a lo que esa empresa opera de verdad
             ruedas[d] = tuple(precios), tuple(round(v * cadena["operado"] / 1250 / len(volumen)) for v in volumen)
+            cadena["diarias"][d] = {"day": d, "close": precios[-1], "volume": round(sum(ruedas[d][1]) * cadena["unidad"])}
     return cadena
 
 
@@ -147,8 +149,8 @@ def _inventado(c, account, simbolo, dia, azar):
     cadena = _cadena(c, account, simbolo, dia, azar)
     if not cadena:
         return [], []
-    previas = [{"day": d, "close": p[-1], "volume": round(sum(v) * cadena["unidad"])} for d, (p, v) in sorted(cadena["ruedas"].items()) if d < dia]
-    return _ticks_inventados(simbolo, dia, azar[1], *cadena["ruedas"][dia]), cadena["base"] + previas
+    previas = [x for d, x in cadena["diarias"].items() if d < dia]
+    return _ticks_inventados(simbolo, dia, azar[1], *cadena["ruedas"][dia]), (cadena["base"] + previas)[-HISTORIA:]
 
 
 def _sin_precio(simbolo, nombre, tipo, diarias, stamp):

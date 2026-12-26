@@ -177,6 +177,7 @@ class SimulationStart(BaseModel):
     speed: Literal[1, 60, 300, 600, 900] = 1  # decisiones 122 y 157
     repeatCurve: bool = False  # decisión 126: volver a usar la curva de la rueda actual
     oneDay: bool = False  # decisión 157: detenerse al terminar el día
+    thenRandom: bool = False  # decisión 210: después del último día real, seguir al azar sin preguntar
     day: str = Field(default="", max_length=10)  # decisión 173: un día real grabado, en lugar de una curva al azar
 
 
@@ -391,7 +392,7 @@ def create_app(db=None, verifier=verify):
             inWindow=in_window(simulated) if simulated else False,
             simulation={"runId": run["id"], "virtualEpoch": simulated.timestamp(), "speed": run.get("speed") or 1,
                         "curve": run.get("curve") or 0, "stopped": bool(run.get("paused_at")),
-                        "oneDay": bool(run.get("one_day")), "dayDone": day_done,
+                        "oneDay": bool(run.get("one_day")), "thenRandom": bool(run.get("then_random")), "dayDone": day_done,
                         "replay": primer_dia(run) if run.get("replay") else None, "noMoreDays": day_done and sin_mas_dias,
                         "randomFrom": run.get("random_from"), "realResult": run.get("real_result"),
                         "waitAt": limite.timestamp() if limite else None}
@@ -867,7 +868,7 @@ def create_app(db=None, verifier=verify):
             repite = body.repeatCurve and actual and not actual.get("replay")
             curva = (actual.get("curve") or 0) if actual else 0
             run = start(c, account_id, hour, real, speed=body.speed, paused=bool(row["paused"]), one_day=body.oneDay,
-                        **({"day": date.fromisoformat(body.day), "replay": True} if body.day else {"curve": curva if repite else curva_nueva(curva)}))
+                        **({"day": date.fromisoformat(body.day), "replay": True, "then_random": body.thenRandom} if body.day else {"curve": curva if repite else curva_nueva(curva)}))
             news.select_mode(c, account_id, "simulation")
             c.execute(
                 state.update()
