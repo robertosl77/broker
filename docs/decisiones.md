@@ -1229,3 +1229,9 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
     (d) **Vale para todas las estrategias y motores,** en Simulación y en Real. También para Roberto IA, que la decisión 190 definía sin tope por empresa: es lectura del asistente, a validar por el titular.
     (e) **Criterio del asistente, a validar:** la cuenta y lo puesto se miden al costo, así una acción que cae no libera plata para comprar más de ella. En Real cuentan las acciones que hay en IOL. Una venta pendiente no libera lugar hasta que se ejecuta.
     (f) **Medido con Elder:** en 19 días reales en suba, +$ 19.782 sin tope y +$ 15.316 con tope; en la peor curva inventada, −$ 265.035 y −$ 94.142. No hace ganar más: achica la pérdida cuando una empresa cae. Son dos pruebas.
+
+208. **Acciones de cada empresa en íconos** (titular, 26/12/2026: «está superpuesto archivar […] podés poner una serie de íconos que representen cada acción»). Issue #37. Cambia cómo se ven la 163 (b) y la 195 (e):
+    (a) **Error corregido.** En una empresa recién agregada, «Archivar» quedaba escrito encima de «Ver días».
+    (b) **Un solo pie** al final del detalle, igual en la desplegada y en la recién agregada: a la izquierda los días reales; a la derecha un calendario (ver días anteriores) y una caja (archivar). El nombre de cada acción aparece al pasar el mouse.
+    (c) **Se quita el «80 %»** del detalle (titular, mismo día: «confunde […] prefiero pantallas limpias»). Queda «20 días reales».
+    (d) Criterio del asistente, a validar por el titular: el nombre y lo que hay en cartera comparten un renglón, y qué dibujo representa cada acción.

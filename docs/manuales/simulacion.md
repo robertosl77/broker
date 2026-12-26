@@ -58,8 +58,8 @@ Los precios inventados se mueven al azar, sin tendencia (decisión 206). Las sim
 Pruebas: `python -m pytest -q tests/test_curva.py tests/test_vivo.py`.
 
 ## Los días anteriores de cada empresa (decisión 195)
-1. En la lista de empresas, tocar una. Debajo de sus datos dice cuántos días reales hay y qué parte de la rueda tienen, por ejemplo «20 días reales · 80 %».
-2. Tocar **Ver días**: se ve la curva de cada día, su precio final y cuánto cambió contra el día anterior. Se elige con las flechas o tocando una curva chica.
+1. En la lista de empresas, tocar una. Debajo de sus datos dice cuántos días reales hay, por ejemplo «20 días reales».
+2. Tocar el ícono del **calendario** («Ver días anteriores»): se ve la curva de cada día, su precio final y cuánto cambió contra el día anterior. Se elige con las flechas o tocando una curva chica.
 3. Elegir cómo simular, siempre con la estrategia elegida y desde las 10:30. Reemplaza la simulación en curso.
    - **Desde este día con…** (decisión 205): simula ese día y sigue solo con los siguientes, uno por uno, hasta el último cargado. El saldo y las acciones que quedan pasan de un día al otro. En el último día no se puede usar, porque no hay otro después.
    - **Solo este día**: termina al cierre de ese día.
@@ -103,6 +103,6 @@ Pruebas: `python -m pytest -q tests/test_dias_seguidos.py`.
 La pantalla y la operatoria son las de Real. Cambia la fuente: la curva es inventada, no hay conexión con IOL, la plata inicial sale de Parámetros y el reloj se puede acelerar.
 
 - **Estrategias.** Los botones sobre el gráfico muestran la misma jornada según cada una, con su resultado, su proyección y sus decisiones. El punto verde marca la que opera, que es la de Parámetros. Las demás son solo para mirar y usan el motor mecánico (`backend/expertos_sim.py`). Con el reloj acelerado van detrás de la simulación, una hora simulada como máximo.
-- **Empresas.** Escribir el símbolo en el buscador del bloque **Empresas** y tocar **Agregar**; **Archivar**, en el detalle que se despliega al tocarla, la quita y desde **Archivadas** se vuelve a seguir. Entra o sale en el corte siguiente. Es una lista aparte de la de Real (`backend/empresas_sim.py`) y es de tu cuenta: cambiarla no toca la de las demás (decisión 168). No se comprueba en IOL: revisar que el símbolo esté bien escrito. No se puede archivar una que tu simulación en curso tenga comprada o con una orden pendiente; con «Nueva simulación» queda libre. Lo que tengan otras cuentas no frena (decisión 159).
+- **Empresas.** Escribir el símbolo en el buscador del bloque **Empresas** y tocar **Agregar**; **Archivar** (el ícono de la caja, en el detalle que se despliega al tocarla) la quita y desde **Archivadas** se vuelve a seguir. Entra o sale en el corte siguiente. Es una lista aparte de la de Real (`backend/empresas_sim.py`) y es de tu cuenta: cambiarla no toca la de las demás (decisión 168). No se comprueba en IOL: revisar que el símbolo esté bien escrito. No se puede archivar una que tu simulación en curso tenga comprada o con una orden pendiente; con «Nueva simulación» queda libre. Lo que tengan otras cuentas no frena (decisión 159).
 - **Precio de partida de una agregada.** El último cierre que Broker tenga guardado de IOL o, si no hay, uno inventado.
 - **Calibración (la tabla y la de la barra), «Copiar», «Descargar jornada» y «Lo que tenés»** funcionan igual, con los datos de la simulación.

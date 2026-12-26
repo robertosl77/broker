@@ -759,7 +759,16 @@ body {
 #bkr .company-more ul { list-style:none; margin:0; padding:0; display:grid; gap:4px; color:var(--ink); }
 #bkr .company-more li { display:grid; grid-template-columns:36px 1fr; gap:4px; }
 #bkr .company-more li small { display:block; color:var(--mut); font-size:12px; }
-#bkr .company-more .company-act { position:static; justify-self:end; opacity:1; }
+#bkr .company-about { display:flex; flex-wrap:wrap; justify-content:space-between; gap:0 8px; }
+#bkr .company-more .company-rest { padding-left:40px; }
+#bkr .company-foot { display:flex; align-items:center; gap:8px; min-height:30px; color:var(--mut); font-size:12px; }
+#bkr .company-more .company-foot { margin-top:3px; padding-top:4px; border-top:1px solid var(--edge); }
+#bkr .company-row.fresh .company > span:first-child { max-width:100%; }
+#bkr .company-row.fresh .company-foot { padding:0 12px 8px; }
+#bkr .company-tools { display:flex; gap:4px; margin-left:auto; margin-right:-6px; }
+#bkr .company-tools button { display:grid; place-items:center; width:28px; height:28px; min-height:0; padding:0; border:0; border-radius:7px; background:none; color:var(--mut); }
+#bkr .company-tools button:hover:not(:disabled), #bkr .company-tools button:focus-visible { background:var(--paper); color:var(--blue); }
+#bkr .company-row.fresh .company-tools button:hover:not(:disabled) { background:var(--wash); }
 @container (max-width:700px) {
   #bkr .company-col { min-height:0; width:100%; }
   #bkr .company-panel { position:relative; }
@@ -1312,9 +1321,6 @@ body {
 #bkr .past-orders > summary { cursor:pointer; font-size:13px; color:var(--mut); }
 
 /* decisión 195: los días anteriores de una empresa */
-#bkr .company-history { display:flex; justify-content:space-between; gap:8px; align-items:baseline; color:var(--mut); font-size:12px; }
-#bkr .company-row.editable .company-history { padding:0 12px 10px; }
-#bkr .company-history .company-act { position:static; opacity:1; }
 #bkr .past-days { width:min(780px, calc(100vw - 24px)); max-height:calc(100vh - 24px); padding:0; border:1px solid var(--edge); border-radius:12px; background:var(--paper); color:var(--ink); }
 #bkr .past-days::backdrop { background:rgb(10 20 32 / .45); }
 #bkr .past-box { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; padding:16px; }

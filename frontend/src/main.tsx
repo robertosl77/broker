@@ -917,7 +917,7 @@ type History = {days: number; expected: number; coverage: number; status: "pendi
 type PastDay = {day: string; coverage: number; curve: [number, number][]; previous: number | null; last: number; low: number; high: number};
 type PastDaysData = History & {symbol: string; items: PastDay[]};
 const HISTORY_NOTE = "Qué parte del horario de la bolsa de los últimos 30 días tiene precio. Yahoo trae de 11:00 a 17:00, así que un día suyo llega al 80 %. Los que Broker toma de IOL pueden llegar al 100 %";
-const historyText = (h: History) => h.days ? h.days + (h.days === 1 ? " día real" : " días reales") + " · " + h.coverage + " %" : h.status === "pendiente" ? "Trayendo los días anteriores…" : h.status === "error" ? "Yahoo no respondió" : "Sin días anteriores";
+const historyText = (h: History) => h.days ? h.days + (h.days === 1 ? " día real" : " días reales") : h.status === "pendiente" ? "Trayendo los días anteriores…" : h.status === "error" ? "Yahoo no respondió" : "Sin días anteriores";
 const Simulate = createContext<{day: (symbol: string, day: string, onward: boolean) => Promise<string>; strategy: string; running: boolean}>({day: async () => "", strategy: "", running: false});
 /** La curva de una rueda, de 10:30 a 18:00. Donde no hay precio queda en blanco. */
 function DayCurve({d, big = false}: {d: PastDay; big?: boolean}) {
@@ -1114,10 +1114,19 @@ function CompanyList({assets, orders, decisions = [], symbol, choose, store, acc
   const add = async (s: string) => { if (await run("add", s)) { search(""); setFilter(0); } };
   const said = (text: string) => <span className="sub">{text}</span>;
   const warned = note && <button type="button" role="alert" className="company-note" title="Cerrar" onClick={store.dismiss}>{note.text}</button>;
-  const archive = (s: string) => !!list && list.items.length > 1 && list.items.some((x) => x.symbol === s) && <button type="button" className="company-act" disabled={!!busy} aria-label={"Archivar " + s}
-    title="Deja de seguirla. Conserva su historia y se puede volver a seguir" onClick={() => void run("archive", s)}>Archivar</button>;
-  const history = (x: {symbol: string; name: string}) => { const h = list?.history?.[x.symbol]; return h && <div className="company-history" title={h.detail || HISTORY_NOTE}><span>{historyText(h)}</span>
-    <button type="button" className="company-act" aria-label={"Ver los días anteriores de " + x.symbol} onClick={() => setPast(x)}>Ver días</button></div>; };
+  // decisión 208: un solo pie con las acciones en íconos, igual en la desplegada y en la recién agregada
+  const foot = (x: {symbol: string; name: string}) => {
+    const h = list?.history?.[x.symbol], archivable = !!list && list.items.length > 1 && list.items.some((y) => y.symbol === x.symbol);
+    return (h || archivable) && <div className="company-foot">
+      {h && <span title={h.detail || undefined}>{historyText(h)}</span>}
+      <div className="company-tools">
+        {h && <button type="button" aria-label={"Ver los días anteriores de " + x.symbol} title="Ver días anteriores" onClick={() => setPast(x)}>
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2.5 3.5h11v10h-11zM2.5 6.5h11M5.5 2v3M10.5 2v3" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"/></svg></button>}
+        {archivable && <button type="button" disabled={!!busy} aria-label={"Archivar " + x.symbol} title="Archivar: deja de seguirla. Conserva su historia y se puede volver a seguir" onClick={() => void run("archive", x.symbol)}>
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2 3h12v3H2zM3 6v7h10V6M6.5 9h3" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"/></svg></button>}
+      </div>
+    </div>;
+  };
   const follow = (s: string, label: string) => <button type="button" className="company-act on" disabled={!!busy || full} title={full ? "Ya hay " + list!.max + " empresas: archivá una para hacer lugar" : real ? "Se comprueba en IOL" : "Con precios simulados"}
     aria-label={label + " " + s} onClick={() => void add(s)}>{busy === s ? "Buscando…" : label}</button>;
   return (
@@ -1151,16 +1160,15 @@ function CompanyList({assets, orders, decisions = [], symbol, choose, store, acc
             <i className="company-chevron" aria-hidden="true"/>
           </button>
           {unfolded && <div className="company-more">
-            <div>{x.name} · {x.kind}</div>
-            {(qty > 0 || !real || !!account?.syncedAt) && <div>{qty ? "En cartera · " + qty.toLocaleString("es-AR") : "Sin posición"}</div>}
+            <div className="company-about"><span>{x.name} · {x.kind}</span>
+              {(qty > 0 || !real || !!account?.syncedAt) && <span>{qty ? qty.toLocaleString("es-AR") + " en cartera" : "Sin posición"}</span>}</div>
             {done.length ? <ul>{done.slice(0, 3).map((m) => <li key={m.key} className={m.kind} title={m.why}><span>{m.at}</span><span>{m.text}<small>{m.state || (m.why && m.why.length > 110 ? m.why.slice(0, 108) + "…" : m.why)}</small></span></li>)}</ul> : <div>Sin operaciones hoy</div>}
-            {done.length > 3 && <div>y {done.length - 3} más hoy</div>}
-            {history(x)}
-            {archive(x.symbol)}
+            {done.length > 3 && <div className="company-rest">y {done.length - 3} más hoy</div>}
+            {foot(x)}
           </div>}
         </div>;
       })}
-      {fresh.map((x) => <div key={x.symbol} className="company-row editable"><div className="company"><span><b>{x.symbol}</b> <small>{x.kind}</small>{said((owned(x) ? "En cartera · " + owned(x).toLocaleString("es-AR") + ". " : "") + "Aparece en el próximo corte con precio")}</span></div>{archive(x.symbol)}{history(x)}</div>)}
+      {fresh.map((x) => <div key={x.symbol} className="company-row editable fresh"><div className="company"><span><b>{x.symbol}</b> <small>{x.kind}</small>{said((owned(x) ? "En cartera · " + owned(x).toLocaleString("es-AR") + ". " : "") + "Aparece en el próximo corte con precio")}</span></div>{foot(x)}</div>)}
       {archived.map((x) => <div key={x.symbol} className="company-row editable"><div className="company"><span><b>{x.symbol}</b>{said(x.name)}</span></div>{follow(x.symbol, "Seguir")}</div>)}
       {addable && <div className="company-row editable"><div className="company"><span><b>{typed}</b>{said(list!.archived.some((x) => x.symbol === typed) ? "Archivada" : "No está en seguimiento")}</span></div>{follow(typed, "Agregar")}</div>}
       {!rows.length && !fresh.length && !archived.length && !addable && <div className="pad sub">{filter === ARCHIVED && !text ? "Ninguna archivada" : "Sin coincidencias"}</div>}
