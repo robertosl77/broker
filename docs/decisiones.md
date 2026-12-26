@@ -1181,3 +1181,10 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
         | Aziz, sin exigirle noticia | No | 17 | 10 | 10 | +$ 1.325 | 7 | $ 83.796 | +$ 28 |
 
     (f) **Cuidado al leerlo.** Es un solo mes, y esas acciones subieron 7,9 % en promedio: esperar sale mejor cuando el mercado sube. En una caída larga las pérdidas sin vender crecen y la plata queda trabada. Elder terminó con acciones sin vender en las 19 empresas, y mientras tanto no vuelve a comprar en ellas.
+
+
+200. **Completar las técnicas intradiarias de Elder en N1 y N2** (titular, 26/12/2026: «primero podes agregar las tecnicas de nivel 1 que le falten, implementarlas en nivel 2?»). Issue #51, rama `elder-n1-n2` desde `version-1` (fb9ad5a). Alcance aprobado: N1/N2; los parámetros y la selección inicial son propuestas técnicas pendientes de calibración. Amplía la decisión 191, sin modificar la 199 ni el código de N3.
+    (a) Corregir el Estocástico lento con dos líneas; incorporar Elder-Ray, Williams %R, Índice de Fuerza y divergencias; dar a la marea la alternativa del histograma MACD. Mantener EMA y Estocástico como elección inicial.
+    (b) Aplicar un solo oscilador seleccionado en la segunda pantalla, sin votos ni sustitución automática. Si faltan sus datos no se activa la compra. Los marcos de 60/10 minutos son la adaptación intradiaria existente.
+    (c) Índice de Fuerza solo con volumen por barra de procedencia comprobada; el simulador declara volumen sintético y la fuente real sigue pendiente (#101).
+    (d) Fuente exclusiva: libro de Elder en `books/Elder_Trading_for_a_Living.pdf`. Fórmulas, referencias, adaptaciones y pruebas en [base intradiaria de Elder](estrategias/elder.md). Sin aprobar pase, activación ni operación real.

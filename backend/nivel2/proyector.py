@@ -37,11 +37,17 @@ def calcular(solicitud, config, nombre=None):
     funcion, _ = INTERPRETES[nombre or config.get("nivel2.interprete") or INTERPRETE_ACTIVO]
     resultados = ejecutar_estrategia(estrategia, solicitud["corte"], solicitud["instrumento"], solicitud["datos"], config)
     validas = [r for r in resultados if r["estado"] == "VALIDO"]
+    instrucciones = list((estrategia.get("nivel_2") or {}).get("instrucciones_ollama") or [])
+    if (estrategia.get("nivel_2") or {}).get("modulo_mecanico") == "elder":
+        from .elder import oscilador_elegido
+        elegido = oscilador_elegido({"config": config, "parametros": (estrategia.get("configuracion") or {}).get("parametros")})
+        instrucciones.append(f"Oscilador elegido en esta ejecución: {elegido}. Usar solo este para la segunda pantalla; "
+                             "si no hay resultado válido, no sustituirlo por otra técnica ni afirmar que hay señal de compra.")
     try:
         salida = funcion({"intencion": solicitud["intencion"], "horizonte": solicitud["horizonte"],
                           "corte": solicitud["corte"], "instrumento": solicitud["instrumento"],
                           "ultimo": (solicitud["datos"] or {}).get("ultimo"), "tecnicas": validas,
-                          "instrucciones": (estrategia.get("nivel_2") or {}).get("instrucciones_ollama"),
+                          "instrucciones": instrucciones,
                           "reglas": [r.get("descripcion") for r in (estrategia.get("nivel_2") or {}).get("reglas") or []],
                           "parametros": (estrategia.get("configuracion") or {}).get("parametros") or {},
                           "modulo": (estrategia.get("nivel_2") or {}).get("modulo_mecanico"),

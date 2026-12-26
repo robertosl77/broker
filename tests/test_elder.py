@@ -144,10 +144,12 @@ def test_primera_pantalla_la_pendiente_de_la_media_de_la_hora():
 
 
 def test_segunda_pantalla_estocastico_a_mano():
-    diez = [[10, 8, 12], [11, 9, 13], [12, 10, 14], [11, 9, 13], [10, 8, 12], [9, 7, 11], [8, 6, 10], [8, 7, 10]]
+    diez = [[10, 8, 12], [10, 8, 12], [10, 8, 12], [11, 9, 13], [12, 10, 14], [11, 9, 13], [10, 8, 12], [9, 7, 11], [8, 6, 10], [8, 7, 10]]
     # tres últimas: cierres 9, 8, 8; pisos 7, 6, 6; techos 14, 14, 13
     r = tecnica("estocastico", "10min", asset([8], diez=diez))
-    assert r["valor"] == round(100 * (2 + 2 + 2) / (7 + 8 + 7), 1) and r["zona"] == "SOBREVENTA"
+    assert r["k"] == round(100 * 6 / 22, 2)
+    assert r["d"] == round(100 * (7 / 19 + 6 / 21 + 6 / 22) / 3, 2)
+    assert r["valor"] == r["d"] and r["zona"] == "MEDIA"  # las dos líneas deben caer bajo 30
 
 
 def test_tercera_pantalla_un_escalon_sobre_el_maximo_y_el_stop_bajo_el_minimo():
@@ -377,7 +379,10 @@ def test_declara_tecnicas_registradas_y_nada_del_libro_sin_pagina():
     reglas = [*ELDER["principios"], *ELDER["nivel_2"]["reglas"], *ELDER["nivel_3"]["reglas"], *ELDER["nivel_3"]["gestion_posiciones"], *ELDER["riesgo"]["reglas"]]
     assert all(r["referencia"] and "pág" in r["referencia"] for r in reglas if r["origen"] == "AUTOR")
     datos, c = datos_de(asset())
-    assert all(r["estado"] == "VALIDO" for r in ejecutar_estrategia(ELDER, c, {"simbolo": "X"}, datos, CONFIG))
+    resultados = ejecutar_estrategia(ELDER, c, {"simbolo": "X"}, datos, CONFIG)
+    assert all(r["estado"] == "VALIDO" for r in resultados if r["tecnica"] != "indice_fuerza")
+    fuerza = next(r for r in resultados if r["tecnica"] == "indice_fuerza")
+    assert (fuerza["estado"], fuerza["codigo"]) == ("OMITIDO", "VOLUMEN_NO_CONFIABLE")
 
 
 def test_un_dia_anterior_no_entra_en_el_stop_de_hoy():

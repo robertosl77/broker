@@ -92,3 +92,7 @@ No muestran un recorrido. Dan el precio más bajo y el más alto que esperan has
 Si la rueda termina antes de las 18:00, el rango sale más ancho de lo debido.
 
 Pruebas: `python -m pytest -q tests/test_seguimiento.py`.
+
+### Elder: selección de pantallas
+
+En Parámetros, `tecnica.marea.indicador` elige EMA o MACD y `elder.oscilador` selecciona Estocástico, Elder-Ray, Williams %R o Índice de Fuerza. El motor mecánico registra los indicadores alternativos, pero usa exclusivamente el elegido. Sin cobertura, no activa compra. Ver [la base Elder](../estrategias/elder.md).

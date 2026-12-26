@@ -4,7 +4,7 @@
     "id": "elder",
     "nombre": "Triple pantalla",
     "autor": "Alexander Elder",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "estado": "BORRADOR",
     "habilitada": false
   },
@@ -72,7 +72,8 @@
       "riesgo_maximo_cuenta_pct": 2,
       "perdida_maxima_mes_pct": 6,
       "salida_en_stop": true,
-      "cerrar_en_el_dia": true
+      "cerrar_en_el_dia": true,
+      "oscilador_principal": "estocastico"
     },
     "modo": "HIBRIDO"
   },
@@ -115,9 +116,13 @@
           "60min"
         ],
         "parametros": {
-          "media": 13
+          "media": 13,
+          "indicador": "ema",
+          "macd_rapida": 12,
+          "macd_lenta": 26,
+          "macd_senal": 9
         },
-        "referencia": "E:43 (págs. 237-238)",
+        "referencia": "E:26 (págs. 83-93), E:43 (págs. 237-239)",
         "registro_verificado": true
       },
       {
@@ -130,9 +135,53 @@
           "periodo": 5,
           "suavizado": 3,
           "sobreventa": 30,
-          "sobrecompra": 70
+          "sobrecompra": 70,
+          "ventana_divergencia": 2
         },
-        "referencia": "E:30 (págs. 156-160), E:43 (págs. 240 y 243)",
+        "referencia": "E:30 (págs. 156-161), E:43 (págs. 240 y 243)",
+        "registro_verificado": true
+      },
+      {
+        "id": "elder_ray",
+        "modulo_ref": "elder_ray",
+        "marcos": [
+          "10min"
+        ],
+        "parametros": {
+          "media": 13,
+          "ventana_divergencia": 2
+        },
+        "referencia": "E:41 (págs. 221-227), E:43 (págs. 239-240)",
+        "registro_verificado": true
+      },
+      {
+        "id": "williams_r",
+        "modulo_ref": "williams_r",
+        "marcos": [
+          "10min"
+        ],
+        "parametros": {
+          "periodo": 5,
+          "sobreventa": 90,
+          "sobrecompra": 10,
+          "ventana_divergencia": 2
+        },
+        "referencia": "E:29 (págs. 151-156), E:43 (págs. 240-241)",
+        "registro_verificado": true
+      },
+      {
+        "id": "indice_fuerza",
+        "modulo_ref": "indice_fuerza",
+        "marcos": [
+          "10min"
+        ],
+        "parametros": {
+          "corta": 2,
+          "larga": 13,
+          "ventana_extremo": 10,
+          "ventana_divergencia": 2
+        },
+        "referencia": "E:42 (págs. 227-234), E:43 (pág. 239)",
         "registro_verificado": true
       },
       {
@@ -168,6 +217,9 @@
     "secuencia": [
       "marea",
       "estocastico",
+      "elder_ray",
+      "williams_r",
+      "indice_fuerza",
       "barra_previa",
       "canal",
       "interpretacion"
@@ -175,15 +227,15 @@
     "reglas": [
       {
         "id": "T1",
-        "descripcion": "Primera pantalla: la dirección es la pendiente de la media de 13 barras del gráfico de una hora. Si sube, solo se compra o se espera.",
+        "descripcion": "Primera pantalla: la pendiente de EMA13 o del histograma MACD en una hora (alternativas autorizadas por el autor). Si sube, solo se compra o se espera.",
         "origen": "AUTOR",
         "referencia": "E:43 (págs. 237-238)"
       },
       {
         "id": "T2",
-        "descripcion": "Segunda pantalla: esperar una caída en el gráfico de 10 minutos, con el Estocástico debajo de 30.",
+        "descripcion": "Segunda pantalla: esperar un retroceso en 10 minutos con el oscilador elegido: ambas líneas del Estocástico lento debajo de 30; o una divergencia alcista recién confirmada. Las otras alternativas se especifican en T4.",
         "origen": "AUTOR",
-        "referencia": "E:43 (pág. 240), E:30 (pág. 160)"
+        "referencia": "E:30 (págs. 156-161), E:43 (págs. 239-243)"
       },
       {
         "id": "T3",
@@ -211,13 +263,31 @@
       },
       {
         "id": "N3",
-        "descripcion": "Se usa el Estocástico y no el Índice de Fuerza, que Elder prefiere: necesita un volumen confiable y el del día de IOL no lo es.",
+        "descripcion": "El Estocástico sigue siendo la alternativa inicial. Force Index está implementado pero solo se calcula con volumen por barra de procedencia explícita; no se usa el volumen no validado de IOL ni el estimado tras huecos (#101).",
         "origen": "ADAPTACION",
         "referencia": "E:43 (pág. 240)"
+      },
+      {
+        "id": "T4",
+        "descripcion": "Alternativas para la segunda pantalla: Elder-Ray con Bear Power negativo y ascendiendo, Williams %R en sobreventa o divergencia alcista, Force Index EMA2 negativo sin nuevo mínimo relevante. Seleccionar una sola; el resto documenta evidencia, no suma votos. Ninguna reemplaza la marea ni el gatillo.",
+        "origen": "AUTOR",
+        "referencia": "E:29 (págs. 151-156), E:41 (págs. 225-226), E:42 (págs. 229-232), E:43 (págs. 239-241)"
+      },
+      {
+        "id": "T5",
+        "descripcion": "Divergencia alcista: mínimo de precio inferior y oscilador superior que gira hacia arriba; bajista: máximo de precio superior y oscilador inferior que gira hacia abajo. En Elder-Ray la divergencia alcista solo confirma Bear Power negativo y ascendente. La salida discrecional utiliza la señal del oscilador elegido o el canal.",
+        "origen": "AUTOR",
+        "referencia": "E:30 (págs. 158-161), E:41 (págs. 225-226), E:42 (págs. 231-232), E:43 (pág. 243)"
+      },
+      {
+        "id": "N4",
+        "descripcion": "Adaptación para señales reproducibles: extremos locales H/L confirmados con ventana simétrica de 2 barras; divergencia nueva solo al confirmar el segundo pivote; referencia al extremo de Force Index en 10 barras anteriores. Sin datos suficientes para la alternativa elegida no se habilita compra. EMA13 y Estocástico siguen siendo valores iniciales.",
+        "origen": "ADAPTACION",
+        "referencia": "E:29, E:30, E:41, E:42, E:43"
       }
     ],
     "instrucciones_ollama": [
-      "Aplicar las tres pantallas de Elder: dirección del gráfico de una hora, caída en el de 10 minutos y entrada por encima del máximo de la última barra. Si la hora no sube, no se compra. Decir qué pantalla falta. No inventar indicadores ni objetivos. No emitir órdenes."
+      "Respetar las tres pantallas: marea horaria elegida, retroceso o divergencia válida del único oscilador seleccionado y entrada sobre el máximo de la última barra. No sumar votos de alternativas ni inferir volumen faltante. La marea debe subir para comprar. El canal no es una trayectoria garantizada; no emitir órdenes."
     ],
     "salida": [
       "direccion",
@@ -272,9 +342,9 @@
       },
       {
         "id": "D4",
-        "descripcion": "Tomar la ganancia cuando el Estocástico llega a 70 o el precio toca la línea de arriba del canal.",
+        "descripcion": "Tomar la ganancia por la señal discrecional del oscilador elegido de Nivel 2 o cuando el precio toca la línea de arriba del canal; rigen controles globales.",
         "origen": "AUTOR",
-        "referencia": "E:43 (pág. 243), E:45 (pág. 250)",
+        "referencia": "E:30 (págs. 158-161), E:41 (pág. 226), E:42 (págs. 231-232), E:43 (pág. 243), E:45 (pág. 250)",
         "accion": "VENDER",
         "condicion_ref": "sobrecompra"
       },
@@ -386,10 +456,11 @@
   "validacion": {
     "pendientes": [
       "Sin desarrollar: vender en corto. Broker solo compra para después vender",
-      "Sin desarrollar: divergencias entre el precio y los osciladores, que Elder considera sus mejores señales, y el Índice de Fuerza (falta un volumen confiable, #101)",
+      "Divergencias confirmadas implementadas; validar sensibilidad y falsos positivos en datos reales. Force Index implementado pero pendiente validar procedencia/calidad de volumen real (#101).",
       "Un escalón es un centavo; no se usa el escalón de precios de BYMA",
       "La hora se mide con barras cerradas desde las 10:30; la última de la rueda dura 30 minutos",
-      "Medir con historia real: hasta tener varias semanas grabadas solo se midió con precios inventados"
+      "Medir con historia real: hasta tener varias semanas grabadas solo se midió con precios inventados",
+      "Auditar estado de velas H/L previas, stop y riesgo/ejecución N3; comparar cohortes con 1.0.0. No cambia decisión 199 ni configuración activa."
     ],
     "aprobacion_requerida": true
   }

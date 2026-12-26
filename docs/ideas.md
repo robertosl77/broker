@@ -157,3 +157,6 @@ A pedido de Roberto, sustituir configuración por cuenta y exclusividad Gemini p
 ## I-022 / #96 · Auditoría de técnicas y estrategia por autor (22/12/2026)
 
 Regla metodológica del titular: conservar un catálogo N1 reutilizable; una estrategia global por autor selecciona/complementa técnicas según contexto, con grafo declarativo futuro. Registrar las bases antes de implementarlas. [Murphy: documento vivo](estrategias/murphy.md) contiene inventario, evidencias, roles, datos y parámetros pendientes, brechas, pruebas futuras e historial. #96 cubre el grafo interno; #94/#95 el contexto de noticias. Prioridad: auditoría primero, implementación posterior con aprobación expresa. No es una certificación de fidelidad ni cambio del contrato vigente.
+
+
+**Elder (26/12/2026):** [base de auditoría y N1/N2](estrategias/elder.md). Triple Pantalla intradiaria, técnicas alternativas seleccionables y divergencias; aprobación expresa de completar N1/N2. Pendientes: volumen confiable, N3 y calibración. #51.
