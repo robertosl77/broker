@@ -273,6 +273,18 @@ def test_despues_del_ultimo_dia_real_sigue_al_azar_con_la_misma_cartera(base, ya
     assert "2026-12-25 18:00" in cortes  # y no se detiene al terminar ese día
 
 
+def test_sigue_al_azar_sin_preguntar_si_se_pidio(base, yahoo, marcha):  # noqa: F811
+    historial.traer(base, "GGAL", AHORA)
+    run = empezar(base, DIAS[1], then_random=True)
+    for s in range(20, 261, 20):
+        avanzar(base, s)
+    with base.connect() as c:
+        r = dict(simulation.active_run(c, "acc1"))
+        dias = sorted({x[:10] for x in c.scalars(sa.select(sim_cuts.c.stamp).where(sim_cuts.c.run_id == run))})
+        assert not c.scalar(sa.select(state.c.paused).where(state.c.account_id == "acc1"))
+    assert dias[:4] == [DIAS[1], DIAS[2], "2026-12-24", "2026-12-25"] and r["random_from"] == "2026-12-24" and r["real_result"] == 0
+
+
 def test_el_panel_ve_los_dias_y_los_puede_pedir_de_nuevo(api, db, yahoo):
     login(api)
     assert api.get("/api/companies?mode=simulation").json()["history"]["GGAL"]["status"] == "pendiente"

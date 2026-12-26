@@ -8,10 +8,10 @@ El titular aprobó una aplicación con una única pantalla y selector Simulació
 
 1. Actualizar la rama version-1. Detener la aplicación, recompilar con `npm.cmd --prefix frontend run build` y ejecutar `scripts/iniciar.bat`. El arranque crea las tablas nuevas sin borrar las anteriores.
 2. Ingresar con Google y seleccionar **Simulación**. Antes de iniciar una rueda se conserva la vista histórica ficticia anterior; ya no genera cortes con el reloj real.
-3. Abrir **Hora simulada** y elegir **Hora inicial**, por ejemplo 10:00, y pulsar **Iniciar simulación**. Se crea una rueda con fecha local argentina del inicio (se permite fin de semana o feriado ficticio), una referencia de precio por instrumento si aún no hay rueda, y la agenda simulada vencida hasta ese instante. El reloj comienza a avanzar inmediatamente. El motor queda en pausa; pulsar **Reanudar Broker** para activar los cortes.
+3. Abrir **Hora simulada** y elegir **Hora inicial**, por ejemplo 10:00, y pulsar **Iniciar simulación**. Se crea una rueda con fecha local argentina del inicio (se permite fin de semana o feriado ficticio), una referencia de precio por instrumento si aún no hay rueda, y la agenda simulada vencida hasta ese instante. El reloj comienza a avanzar inmediatamente. El motor arranca con ella (decisión 210).
 4. Si la hora real de inicio es 22:04, a las 22:05 el reloj virtual marca 10:01. La fórmula es ancla virtual + tiempo transcurrido desde ancla real, sin aceleración, persistida en el servidor. No depende de la pestaña; continúa aunque se cierre sesión, se cierre el navegador o se reinicie la aplicación. Se usa la zona America/Argentina/Buenos_Aires. La simulación sigue día tras día hasta que se elija Nueva simulación (decisión 131, más abajo).
 5. Durante la ventana de prueba se publica un corte de las empresas en seguimiento cada diez minutos virtuales completos. Las barras de las curvas son de cinco minutos y solo se exponen barras hasta el corte. El worker revisa cada cinco segundos reales y el panel consulta cada cinco segundos. Cuando se visualiza el último corte, el panel avanza automáticamente; si se selecciona un corte anterior se mantiene esa selección. El cambio de cuenta o de rueda invalida la selección y consulta anteriores.
-6. **Nueva simulación** se puede usar en cualquier momento (decisión 76): reemplaza la rueda activa y conserva el estado de Pausa/Reanudar; el botón Nueva simulación crea otro identificador y conserva la ejecución previa en base. En esta versión no hay selector de cortes: el gráfico muestra siempre la jornada completa hasta el último corte, con una línea vertical por cada corte; al tocar una línea se abre debajo la evidencia de ese corte (precio, media de 5 barras, variaciones, volumen y las operaciones decididas desde el corte anterior, con su motivo); el selector de ruedas archivadas queda pendiente. En pausa el reloj se detiene; al reanudar sigue desde ahí (decisión 131).
+6. **Nueva simulación** se puede usar en cualquier momento (decisión 76): reemplaza la rueda activa y arranca enseguida (decisión 210); el botón Nueva simulación crea otro identificador y conserva la ejecución previa en base. En esta versión no hay selector de cortes: el gráfico muestra siempre la jornada completa hasta el último corte, con una línea vertical por cada corte; al tocar una línea se abre debajo la evidencia de ese corte (precio, media de 5 barras, variaciones, volumen y las operaciones decididas desde el corte anterior, con su motivo); el selector de ruedas archivadas queda pendiente. En pausa el reloj se detiene; al reanudar sigue desde ahí (decisión 131).
 
 ## Agenda de ejercicio
 
@@ -68,20 +68,27 @@ Si dice «Yahoo no respondió», Broker prueba solo cada cinco minutos. Yahoo no
 Código: `backend/historial.py`. Pruebas: `python -m pytest -q tests/test_historial.py`.
 
 ## Un día real en lugar de la curva al azar (decisión 173)
-1. Abrir «Hora simulada» y elegir en **Precios** (decisión 209):
+1. Abrir «Hora simulada». Está todo en una línea (decisión 210) y debajo una frase dice qué va a hacer. En **Precios**:
    - **Todos los días reales**: desde el más viejo guardado hasta el último.
-   - **Días reales desde una fecha**: desde la que se elija hasta el último.
+   - **Reales desde una fecha**: aparece «Desde» para elegirla.
    - **Al azar**: precios inventados desde el principio.
-2. Elegir hora y velocidad y tocar «Nueva simulación». Vale para todas las empresas en seguimiento, con un solo saldo; la que no tiene precios de un día no se opera ese día. El saldo y las acciones pasan de un día al otro.
-3. Después del último día real se detiene. **Reanudar** sigue con el día real siguiente, si ya se sumó uno. Si no hay, pregunta si se quiere **seguir al azar**: es la misma simulación, con el mismo saldo y las mismas acciones, y los precios parten del último cierre real. En «Tu plata hoy» se ve por separado lo ganado con días reales y al azar.
+2. En **Al terminar**, con días reales:
+   - **Continuar al azar**: después del último día real sigue sola, sin preguntar, hasta que se la pare.
+   - **Detenerse**: para con el último día real. **Reanudar** sigue con el día real siguiente, si ya se sumó uno; si no, pregunta si se quiere seguir al azar.
+   - **Detenerse cada día**: espera a «Reanudar» en cada cierre.
+3. Elegir hora y velocidad y tocar «Nueva simulación»: arranca enseguida, aunque la anterior estuviera en pausa. Si falta responder el aviso de Noticias, queda en pausa y lo dice.
+
+Vale para todas las empresas en seguimiento, con un solo saldo; la que no tiene precios de un día no se opera ese día. El saldo y las acciones pasan de un día al otro. Al azar es la misma simulación y los precios parten del último cierre real. En «Tu plata hoy» se ve por separado lo ganado con días reales y al azar.
+
+**Para dejarla de noche:** se puede cerrar el navegador y apagar la pantalla. Tienen que quedar abierta la ventana de Broker (`iniciar.bat`) y la PC prendida, sin suspenderse. A la velocidad máxima, un día simulado tarda unos 33 segundos si la PC da abasto.
 
 Los precios al azar muestran cómo se comporta Broker y cuánto puede variar la cuenta. No dicen cuánto se va a ganar ni qué estrategia es mejor. No conocen feriados. Una empresa sin ningún día real no se opera.
 
 Los días salen de lo que trae de Yahoo (sección anterior) y de lo que Broker graba: uno por cada rueda en la que esté abierto, con IOL conectado. Si hay de los dos, usa el más completo. Las horas en las que estuvo cerrado quedan en blanco. La rueda de hoy aparece cuando termina.
 
-**Para usar en esta PC un día grabado en otra:** en la otra, en «Real», tocar «Descargar jornada» después de las 18:05; en esta, tocar «Traer de un archivo» y elegirlo. Si la simulación no sigue alguna de esas empresas, lo avisa: hay que agregarla en Empresas.
+**Para usar en esta PC un día grabado en otra:** en la otra, en «Real», tocar «Descargar jornada» después de las 18:05; en esta, abrir «Hora simulada», tocar el ícono de la flecha hacia abajo («Traer un día de un archivo») y elegirlo. Si la simulación no sigue alguna de esas empresas, lo avisa: hay que agregarla en Empresas.
 
-«Repetir la misma» aparece solo con «Al azar». Para repetir una simulación con días reales, elegir la misma fecha.
+«Al azar, repetir los mismos» aparece cuando la simulación actual es al azar. Para repetir una simulación con días reales, elegir la misma fecha.
 
 Límite: IOL entrega un año de historia hasta hoy y Broker la renueva cada día. Cuanto más viejo sea el día elegido, menos cierres anteriores tiene. En el archivo de «Descargar jornada» la historia va completa.
 Código: `backend/dia_real.py`. Pruebas: `python -m pytest -q tests/test_dia_real.py`.
@@ -93,7 +100,7 @@ También trae una acción en caída: cerró en su precio más bajo de 10 días y
 
 ## Días seguidos (decisión 131)
 1. Elegir la hora inicial y la velocidad, y tocar «Nueva simulación». No hay que hacer nada más.
-2. Con **Al terminar el día** en «Seguir con el siguiente», a las 18:30 simuladas pasa a las 10:00 del día hábil siguiente. Con «Detenerse» (decisión 157) hace el cierre y la calibración, y a las 18:10 queda en pausa como «Día terminado»; «Reanudar» hace el día siguiente y vuelve a detenerse. La barra muestra el día: «mar 22/12 · 11:20:00».
+2. Al azar, con **Al terminar** en «Seguir hasta que la pares», a las 18:30 simuladas pasa a las 10:00 del día hábil siguiente. Con «Detenerse cada día» (decisión 157) hace el cierre y la calibración, y a las 18:10 queda en pausa como «Día terminado»; «Reanudar» hace el día siguiente y vuelve a detenerse. La barra muestra el día: «mar 22/12 · 11:20:00».
 3. Los precios siguen desde el cierre anterior y lo comprado queda en cartera. En la empresa aparece «De días anteriores, sin vender» y, al costado del gráfico, el precio de esa compra («C1 del 22/12»).
 4. «Pausar» detiene también el reloj. Si se cierra Broker, al abrirlo sigue desde el último corte.
 5. El gráfico muestra el último día; los anteriores se ven en «Anual» por su cierre. De los días pasados no se guarda cada corte, solo el del cierre.

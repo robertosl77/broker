@@ -613,8 +613,9 @@ def curva_nueva(anterior=0):
     return choice([n for n in range(SIN_EMPUJE, SIN_EMPUJE + CURVAS) if n != anterior])
 
 
-def start(c, account_id, hour, real_now, day: date | None = None, speed=1, curve=0, paused=False, one_day=False, replay=False):
-    """`replay`: `day` es un día real grabado y los precios son los de ese día (decisión 173)."""
+def start(c, account_id, hour, real_now, day: date | None = None, speed=1, curve=0, paused=False, one_day=False, replay=False, then_random=False):
+    """`replay`: `day` es un día real grabado y los precios son los de ese día (decisión 173). `then_random`: después del último, sigue al azar
+    sin preguntar (decisión 210)."""
     virtual = datetime.combine(day or real_now.astimezone(ZONE).date(), hour, ZONE)
     run = {
         "id": uuid.uuid4().hex,
@@ -628,6 +629,7 @@ def start(c, account_id, hour, real_now, day: date | None = None, speed=1, curve
         "paused_at": int(virtual.timestamp()) if paused else None,
         "one_day": int(one_day),
         "replay": int(replay),
+        "then_random": int(then_random),
     }
     c.execute(sim_runs.insert().values(**run))
     c.execute(sim_active.delete().where(sim_active.c.account_id == account_id))
@@ -670,6 +672,8 @@ def advance(c, run, real_now):
                 siguiente = None if run.get("one_day") else _proximo_dia(c, run, now.date(), real_now)
                 if siguiente:
                     fijar_reloj(c, run, real_now, datetime.combine(siguiente, COMIENZO_DEL_DIA, ZONE))
+                elif run.get("then_random") and not run.get("one_day"):
+                    fijar_reloj(c, run, real_now, seguir_al_azar(c, run, real_now))
                 else:
                     _detener(c, run, real_now, now)
             return created

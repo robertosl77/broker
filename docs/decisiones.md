@@ -1243,3 +1243,9 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
     (d) **Resultados separados.** «Tu plata hoy» muestra lo ganado con días reales y lo ganado al azar. Lo inventado no sirve para elegir estrategia.
     (e) **Más días reales.** Se piden a Yahoo 60 días de bolsa en lugar de un mes, también para las empresas ya agregadas, una sola vez al actualizar y después en la actualización diaria. Lo que Yahoo deja de dar se conserva.
     (f) Criterio del asistente: la velocidad de entrada es la de la simulación actual o, si no hay o está en tiempo real, 1 s = 10 min.
+
+210. **La simulación en una línea y sin depender del titular** (titular, 26/12/2026: «que esté en una única línea», «así no me pide autorización y lo puedo dejar una noche corriendo», «ojo con la separación de cada componente, respeta eso como está ahora» y «cuando le das a nueva simulación que arranque»). Issues #19 y #37.
+    (a) «Hora simulada» queda en una línea, con un casillero por control: Precios, Desde (solo al elegir una fecha), Hora inicial, Velocidad, Al terminar y «Nueva simulación». Traer un día de un archivo pasa a un ícono. Debajo, una sola frase dice qué va a hacer. En pantallas angostas pasa a dos renglones o a una lista.
+    (b) **«Al terminar»** reúne los finales: continuar al azar sin preguntar, detenerse con el último día real, o detenerse cada día. Completa la 209 (c). Sin límite para el tramo al azar: se le preguntó por uno de 6 meses y no contestó.
+    (c) **«Nueva simulación» arranca siempre.** Reemplaza la parte de la decisión 76 que conservaba la pausa. La única excepción es el aviso de noticias sin responder (I-040).
+    (d) Comprobado con el navegador cerrado: terminó los días reales y siguió al azar sola. Lo mueve el motor, no el panel; la PC tiene que quedar prendida y sin suspenderse.
