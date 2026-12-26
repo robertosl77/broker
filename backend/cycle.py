@@ -19,6 +19,7 @@ from .simulation_inputs import (
     ZONA,
     datos_nivel1,
     decide,
+    hasta_el_cierre,
     indice_barra,
     mercado_abierto,
     minutos,
@@ -79,12 +80,14 @@ def _stops_en(c, account_id, stamp, barra, assets, strategy, config, mode, run_i
             continue
         datos = datos_nivel1(a, previo)
         for orden, lote in [(o, o["lote"]) for o in ventas] + [(None, x) for x in cartera["lotes"]]:
-            forzada = salidas.obligada(strategy, [lote], a["prices"][-1], corte, datos, config)
+            with hasta_el_cierre(a):
+                forzada = salidas.obligada(strategy, [lote], a["prices"][-1], corte, datos, config)
             if not forzada or forzada["salida_obligada"] != "STOP":
                 continue
-            decidir(c, account_id, intencion="VENTA", instrumento={"simbolo": a["symbol"], "moneda": "ARS"}, corte=corte, datos=datos,
-                    cartera={**cartera, "lotes": [] if orden else [lote]}, estrategia=strategy, config=config, day=previo[:10],
-                    mode=mode, intermediario=_Simulado, run_id=run_id, revision=orden)
+            with hasta_el_cierre(a):
+                decidir(c, account_id, intencion="VENTA", instrumento={"simbolo": a["symbol"], "moneda": "ARS"}, corte=corte, datos=datos,
+                        cartera={**cartera, "lotes": [] if orden else [lote]}, estrategia=strategy, config=config, day=previo[:10],
+                        mode=mode, intermediario=_Simulado, run_id=run_id, revision=orden)
 
 
 def run_cut(c, account_id, stamp, snapshot, strategy, mode="simulacion", run_id=None):
@@ -118,10 +121,11 @@ def run_cut(c, account_id, stamp, snapshot, strategy, mode="simulacion", run_id=
             cartera = {**cartera, "lotes": [x for x in cartera["lotes"] if x["id"] not in reservados]}
             if not cartera["lotes"]:
                 continue
-        decision = decidir(
-            c, account_id, intencion=intencion, instrumento={"simbolo": asset["symbol"], "moneda": "ARS"},
-            corte=corte, datos=datos[asset["symbol"]], cartera=cartera, estrategia=strategy, config=config,
-            day=day, mode=mode, intermediario=_Simulado if run_id else None, run_id=run_id, revision=orden)
+        with hasta_el_cierre(asset):
+            decision = decidir(
+                c, account_id, intencion=intencion, instrumento={"simbolo": asset["symbol"], "moneda": "ARS"},
+                corte=corte, datos=datos[asset["symbol"]], cartera=cartera, estrategia=strategy, config=config,
+                day=day, mode=mode, intermediario=_Simulado if run_id else None, run_id=run_id, revision=orden)
         decisiones.append(decision)
         if (decision.get("propuesta_original") or {}).get("salida_obligada") and decision.get("orden_id") and not orden:
             pasos.insert(pos + 1, (intencion, asset, None))  # decisión 127: puede haber otro lote que también tenga que salir

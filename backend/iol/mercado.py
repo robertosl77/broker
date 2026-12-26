@@ -13,14 +13,20 @@ from weakref import WeakKeyDictionary
 from zoneinfo import ZoneInfo
 
 import sqlalchemy as sa
-from sqlalchemy.dialects.postgresql import insert as pg_insert
-from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
 from .. import listas, velas
 from ..intermediario import simulado
 from ..scenario import indicators
 from ..simulation_inputs import APERTURA, BARRAS_POR_RUEDA, CIERRE, indice_barra
-from ..store import iol_accounts, market_daily, market_ticks, market_trades, watchlist
+from ..store import (
+    connect_insert,
+    imported_days,
+    iol_accounts,
+    market_daily,
+    market_ticks,
+    market_trades,
+    watchlist,
+)
 from . import cierre
 from .cliente import IolError
 
@@ -72,8 +78,7 @@ def tick(cotizacion, now):
 
 
 def _insertar(c, tabla, filas):
-    insert = sqlite_insert if c.dialect.name == "sqlite" else pg_insert
-    c.execute(insert(tabla).on_conflict_do_nothing(), filas)
+    c.execute(connect_insert(c)(tabla).on_conflict_do_nothing(), filas)
 
 
 def _operado(c, simbolo, dia, segundo_):
@@ -178,6 +183,31 @@ def cotizaciones(c, simbolo, stamp):
     return c.execute(sa.select(market_ticks).where(
         market_ticks.c.symbol == simbolo, market_ticks.c.day == stamp[:10],
         market_ticks.c.second <= hasta_segundo(stamp)).order_by(market_ticks.c.second)).mappings().all()
+
+
+def barra(segundo_):
+    """La barra de 5 minutos en la que cuenta esa cotización, igual que en `barras_de`. Sirve también para una columna."""
+    return (segundo_ - TOLERANCIA - DESDE + 299) // 300
+
+
+CAMPOS = ("second", "price", "volume", "open_price", "high_price", "low_price", "path")  # de una cotización guardada como lista
+
+
+def como_filas(ticks):
+    return [dict(zip(CAMPOS, [*x, None][:len(CAMPOS)])) for x in ticks]
+
+
+def importadas(c, simbolo, dia):
+    """Las cotizaciones de ese día traídas de Yahoo (decisión 195), si son más completas que las de IOL. Si no, None."""
+    t, i = market_ticks.c, imported_days.c
+    fila = c.execute(sa.select(i.bars, i.ticks).where(i.symbol == simbolo, i.day == dia)).first()
+    propias = c.scalar(sa.select(sa.func.count(sa.distinct(barra(t.second)))).where(t.symbol == simbolo, t.day == dia)) if fila else 0
+    return como_filas(fila.ticks) if fila and fila.bars > propias else None
+
+
+def guardadas(c, simbolo, dia):
+    """Las cotizaciones de una rueda pasada: las de IOL o, si ese día Broker no la seguía o estuvo apagado, las importadas."""
+    return importadas(c, simbolo, dia) or cotizaciones(c, simbolo, f"{dia} 23:59")
 
 
 def hasta_segundo(stamp):
@@ -334,12 +364,15 @@ def previas_de(c, simbolo, dia):
     t, desde = market_ticks.c, (date.fromisoformat(dia) - timedelta(days=4 * velas.RUEDAS)).isoformat()
     claves = c.execute(sa.select(t.symbol, t.day, sa.func.count(), sa.func.max(t.second)).where(t.symbol == simbolo, t.day >= desde, t.day < dia)
                        .group_by(t.symbol, t.day).order_by(t.day.desc()).limit(velas.RUEDAS)).all()
+    i, versiones = imported_days.c, {clave[1]: tuple(clave) for clave in claves}
+    for traido in c.execute(sa.select(i.day, i.fetched_at).where(i.symbol == simbolo, i.day >= desde, i.day < dia)):  # decisión 195
+        versiones[traido.day] = (*versiones.get(traido.day, (simbolo, traido.day)), "importado", traido.fetched_at)
     leidas, ruedas = _RUEDAS_LEIDAS.setdefault(c.engine, {}), []
-    for clave in map(tuple, reversed(claves)):
+    for clave in (versiones[d] for d in sorted(versiones)[-velas.RUEDAS:]):
         if clave not in leidas:
             while len(leidas) >= 400:
                 leidas.pop(next(iter(leidas)))
-            leidas[clave] = rueda_terminada(cotizaciones(c, simbolo, f"{clave[1]} 23:59"), clave[1])
+            leidas[clave] = rueda_terminada(guardadas(c, simbolo, clave[1]), clave[1])
         ruedas.append(leidas[clave])
     return velas.previas(ruedas)
 

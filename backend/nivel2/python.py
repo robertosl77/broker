@@ -33,7 +33,7 @@ from math import ceil, exp, log, pi, sqrt
 from statistics import pstdev
 
 from ..nivel1.contrato import Omitida, serie
-from ..simulation_inputs import BARRAS_POR_RUEDA, CIERRE
+from ..simulation_inputs import BARRAS_POR_RUEDA, CIERRE_DEL_DIA
 
 NOMBRE, VERSION = "mecanico", "2"  # «mecánico» en Parámetros (titular, 21/12/2026)
 MIN_BARRAS_INTRADIA = 12  # con menos retornos de 5 minutos la volatilidad del día no es confiable
@@ -167,7 +167,8 @@ def volatilidad(datos, corte):
 
 def barras_restantes(corte):
     t = datetime.fromisoformat(corte)
-    fin = t.replace(hour=CIERRE // 60, minute=CIERRE % 60, second=0, microsecond=0)
+    cierre = CIERRE_DEL_DIA.get()
+    fin = t.replace(hour=cierre // 60, minute=cierre % 60, second=0, microsecond=0)
     return max(0, int((fin - t).total_seconds() // 300)), t
 
 

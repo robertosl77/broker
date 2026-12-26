@@ -26,6 +26,7 @@ from . import (
     dia_real,
     empresas_sim,
     expertos_sim,
+    historial,
     news,
     news_external,
     panel_simulado,
@@ -681,9 +682,8 @@ def create_app(db=None, verifier=verify):
     # la simulación tiene otra, separada (decisión 156)
     def empresas_publico(account_id, mode="real"):
         with db.connect() as c:
-            if mode == "simulation":
-                return empresas_sim.publico(c, account_id, settings.values(c, account_id))
-            return empresas.publico(c, account_id, settings.values(c, account_id))
+            lista = (empresas_sim if mode == "simulation" else empresas).publico(c, account_id, settings.values(c, account_id))
+            return lista | {"history": historial.resumen(c, [x["symbol"] for x in lista["items"]], datetime.now(ZONE))}
 
     def conexion(account_id, falta):
         """Su conexión con IOL, o un aviso si no la tiene."""
@@ -721,6 +721,27 @@ def create_app(db=None, verifier=verify):
         except ValueError as e:
             raise HTTPException(400, str(e)) from None
         return empresas_publico(session[0], mode)
+
+    # el último mes real de cada empresa (decisión 195)
+    def historial_publico(c, simbolo):
+        now = datetime.now(ZONE)
+        return historial.resumen(c, [simbolo], now)[simbolo] | {"symbol": simbolo, "items": historial.dias(c, simbolo, now)}
+
+    @app.get("/api/companies/history")
+    def company_history(symbol: str, session: Annotated[tuple[str, str], Depends(scoped_user)]):
+        if not historial.valido(symbol):
+            raise HTTPException(400, "Ese símbolo no es válido.")
+        with db.connect() as c:
+            return historial_publico(c, symbol)
+
+    @app.post("/api/companies/history")
+    def bring_history(body: Company, session: Annotated[tuple[str, str], Depends(scoped_user)]):
+        """Pide de nuevo el mes de una empresa que esa cuenta sigue. Lo descarga el motor."""
+        with transaction(db) as c:
+            if body.symbol not in {s for s, *_ in [*empresas.seguidas(c, session[0]), *empresas_sim.seguidas(c, session[0])]}:
+                raise HTTPException(400, "Broker no sigue esa empresa.")
+            historial.pedir(c, body.symbol, siempre=True)
+            return historial_publico(c, body.symbol)
 
     @app.post("/api/companies/favorites")
     def follow_favorites(body: Favorites, session: Annotated[tuple[str, str], Depends(scoped_user)]):

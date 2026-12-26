@@ -51,6 +51,7 @@ Con **Real** elegido, en el bloque **Empresas**, a la izquierda del gráfico. Ca
 
 - **Agregar**: escribí en el buscador el símbolo como figura en IOL (por ejemplo, `BMA`) y tocá «Agregar» o Enter. Broker comprueba que sea una acción o un CEDEAR en pesos, baja su último año y la suma en el corte siguiente. Hace falta tener IOL conectado.
 - **Agregada con la rueda en marcha**: lo anterior queda en blanco en el gráfico, porque IOL no entrega ese tramo. La apertura, el mínimo y el máximo del día sí se conocen. Con Aziz, ese día no hay rango de apertura. Para tener el día completo, agregala antes de las 10:30.
+- **Días anteriores**: al agregarla, Broker trae de Yahoo su último mes, para que ninguna estrategia tenga que esperar (decisión 195). Se ven con «Ver días», en el detalle de la empresa (ver [simulación](simulacion.md)). Los precios de hoy salen siempre de IOL.
 - **Seguir mis favoritos de IOL**: casilla opcional en Parámetros › Empresas en seguimiento (decisión 166). Suma las acciones y CEDEARs de tus listas de favoritos y las revisa cada diez minutos. Si no hay lugar, nombra las que quedaron sin seguir. Una archivada no vuelve sola, y quitar un favorito en IOL no la archiva acá.
 - **Filtros**: con el ícono a la derecha de «Empresas» se ven solo las de cartera, sin posición, con compras pendientes o archivadas. El filtro puesto queda escrito al lado del ícono.
 - **Lista**: cada empresa ocupa un renglón y la lista se recorre con la rueda del mouse. El número junto al símbolo es lo que tenés en cartera; los puntos, lo de hoy que todavía no viste: azul, compra; verde, venta; rojo, algo raro (falló el análisis, no se pudo decidir, no llega el precio o IOL rechazó una orden). Si coinciden, se ven juntos (decisión 184). Primero van las que tenés, después las que tuvieron movimiento hoy (decisión 163).
@@ -67,9 +68,12 @@ Con **Real** elegido, en el bloque **Empresas**, a la izquierda del gráfico. Ca
 | No coincide con tus operaciones | IOL tiene menos acciones de las que dan tus operaciones del último año (por ejemplo, una transferencia). Broker no opina sobre esa empresa |
 | IOL no encuentra ese símbolo | Copialo como figura en la web de IOL, en la bolsa de Buenos Aires |
 | IOL no entregó tu saldo | Broker sigue con lo demás. Si se repite, consultá a IOL si tu cuenta lo permite por API |
+| Yahoo no respondió | Faltan los días anteriores de esa empresa. Broker prueba solo cada cinco minutos |
 | IOL pidió esperar | Broker guarda lo que alcanzó a leer, nombra las empresas sin precio y reintenta a los dos minutos. Si se repite, archivá algunas |
 
 ## Cómo funciona
+
+El último mes de cada empresa lo trae `backend/historial.py` (tablas `broker_imported_days` y `broker_history_imports`).
 
 `backend/iol/`: `cliente.py` (consultas permitidas), `cuentas.py` (conexión cifrada por cuenta), `vivo.py` (cada operación, por la transmisión de IOL), `mercado.py` (muestras por minuto, barras de 5 minutos e historia diaria), `conciliacion.py` (lotes), `empresas.py` (empresas en seguimiento; la lista de cada cuenta, en `backend/listas.py`), `cierre.py` (reconoce que la bolsa cerró antes), `enlaces.py` (une tus operaciones con las propuestas), `jornada.py` (cortes) `repaso.py` (cierre) y `comparadas.py` (la jornada según cada estrategia). Tablas: `broker_iol_accounts`, `broker_iol_favorites`, `broker_market_ticks`, `broker_market_trades`, `broker_market_daily`, `broker_account_reviews`, `broker_watchlist` (catálogo y lista de partida), `broker_account_companies`, `broker_sim_strategy_cuts`, `broker_iol_links`. Los registros llevan `mode = real`. El stop de Aziz se revisa cada 5 minutos, pero recién al llegar el corte de 10.
 

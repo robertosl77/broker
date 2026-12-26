@@ -76,7 +76,7 @@ Decisión 191. Del libro *Trading for a Living*, sección 43. Código: `backend/
 - **Venta:** Estocástico en 70 o precio en la línea de arriba del canal, con la ganancia mínima de Parámetros. Vende aunque pierda si toca el stop, si la hora se da vuelta o desde las 17:40.
 - **Riesgo:** 2 % de la cuenta por operación; con 6 % perdido en el mes deja de comprar hasta el siguiente.
 - **Proyección:** las dos líneas del canal, mínimo y máximo.
-- Necesita **dos ruedas anteriores guardadas**. Sin ellas espera y lo dice.
+- Necesita **dos ruedas anteriores guardadas**. Broker las trae al agregar la empresa (decisión 195). Sin ellas espera y lo dice.
 
 Cómo probar: en Simulación, elegir Elder en «Parámetros › Estrategia y plazo» o, con otra elegida, tocarlo en «Resultado estimado por estrategia». Verificar que la compra diga «si sube a» y que cada reemplazo tenga un precio menor.
 

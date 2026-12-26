@@ -8,7 +8,7 @@ import time
 
 import sqlalchemy as sa
 
-from .. import listas, news, ritmo, settings
+from .. import historial, listas, news, ritmo, settings
 from ..store import (
     audit,
     iol_accounts,
@@ -64,6 +64,7 @@ def agregar(db, account, simbolo, cli, now):
         valores, ahora = {"name": nombre, "kind": "CEDEAR" if tipo.startswith("cedear") else "Acción"}, int(time.time())
         if not c.execute(watchlist.update().where(watchlist.c.symbol == simbolo).values(**valores)).rowcount:
             c.execute(watchlist.insert().values(symbol=simbolo, active=False, position=listas.SOLO_CATALOGO, added_at=ahora, **valores))
+        historial.pedir(c, simbolo)  # decisión 195: el último mes, sin demorar la pantalla
         listas.anotar(c, account, "real", simbolo, True, added_at=ahora, position=0)
         audit(c, account, "Empresas", f"Se agrega {simbolo} al seguimiento")
 

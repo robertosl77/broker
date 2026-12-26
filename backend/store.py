@@ -216,6 +216,25 @@ replay_days = sa.Table(
     sa.Column("ticks", sa.JSON().with_variant(JSONB, "postgresql"), nullable=False),  # [[segundo, precio, volumen, apertura, máximo, mínimo]]
     sa.Column("daily", sa.JSON().with_variant(JSONB, "postgresql"), nullable=False),  # [[día, cierre, volumen]] anteriores a ese día
 )
+# El último mes real de cada empresa, traído de Yahoo al empezar a seguirla (decisión 195). Sirve a todas las cuentas y va aparte de lo que
+# Broker toma de IOL: no entra en la jornada real que se guarda ni en su calibración.
+imported_days = sa.Table(
+    "broker_imported_days",
+    meta,
+    sa.Column("symbol", sa.String(16), primary_key=True),
+    sa.Column("day", sa.String(10), primary_key=True),
+    sa.Column("bars", sa.Integer, nullable=False),  # barras de 5 minutos con precio
+    sa.Column("ticks", sa.JSON().with_variant(JSONB, "postgresql"), nullable=False),  # el formato de `replay_days`
+    sa.Column("fetched_at", sa.BigInteger, nullable=False),
+)
+history_imports = sa.Table(
+    "broker_history_imports",
+    meta,
+    sa.Column("symbol", sa.String(16), primary_key=True),
+    sa.Column("status", sa.String(12), nullable=False),  # pendiente, ok, sin_datos o error
+    sa.Column("detail", sa.String(255), nullable=False, default=""),
+    sa.Column("at", sa.BigInteger, nullable=False),  # último intento
+)
 # Comparación de cierre: la jornada real de una cuenta recorrida por cada estrategia (calibración, decisiones 136 y 168)
 account_reviews = sa.Table(
     "broker_account_reviews",
@@ -255,6 +274,11 @@ def audit(c, account_id, source, text):
             account_id=account_id, at=int(time.time()), source=source, text=text
         )
     )
+
+
+def connect_insert(c):
+    """El INSERT que admite «no repetir» en la base de esa conexión."""
+    return sqlite_insert if c.dialect.name == "sqlite" else pg_insert
 
 
 @contextmanager

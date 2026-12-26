@@ -15,6 +15,7 @@ type Asset = {
   missing?: number[];  // barras sin precio de IOL
   stale?: boolean;  // sin precio al momento del corte: no se analiza
   preopen?: boolean;
+  ended?: boolean;  // decisión 195: ese día no hay precios después de esta hora
   volume: number[];
   annual_volume?: (number | null)[];
   average: (number | null)[];
@@ -911,7 +912,70 @@ function CutEvidence({ stamp, symbol, cut, close, projection, who }: { stamp: st
     </section>
   );
 }
-type Companies = {items:{symbol:string;name:string;kind:string}[]; archived:{symbol:string;name:string}[]; max:number; slow:boolean; favorites:boolean; notice:string; engines:string[]; engineSeconds:Record<string,number>};
+// decisión 195: el último mes real de cada empresa
+type History = {days: number; expected: number; coverage: number; status: "pendiente" | "ok" | "sin_datos" | "error"; detail: string};
+type PastDay = {day: string; coverage: number; curve: [number, number][]; previous: number | null; last: number; low: number; high: number};
+type PastDaysData = History & {symbol: string; items: PastDay[]};
+const HISTORY_NOTE = "Qué parte del horario de la bolsa de los últimos 30 días tiene precio. Yahoo trae de 11:00 a 17:00, así que un día suyo llega al 80 %. Los que Broker toma de IOL pueden llegar al 100 %";
+const historyText = (h: History) => h.days ? h.days + (h.days === 1 ? " día real" : " días reales") + " · " + h.coverage + " %" : h.status === "pendiente" ? "Trayendo los días anteriores…" : h.status === "error" ? "Yahoo no respondió" : "Sin días anteriores";
+const Simulate = createContext<{day: (symbol: string, day: string) => Promise<string>; strategy: string; running: boolean}>({day: async () => "", strategy: "", running: false});
+/** La curva de una rueda, de 10:30 a 18:00. Donde no hay precio queda en blanco. */
+function DayCurve({d, big = false}: {d: PastDay; big?: boolean}) {
+  const W = big ? 720 : 120, H = big ? 260 : 40, L = big ? 78 : 2, R = big ? 14 : 2, T = big ? 14 : 4, B = big ? 26 : 4;
+  const low = Math.min(d.low, big && d.previous ? d.previous : d.low), high = Math.max(d.high, big && d.previous ? d.previous : d.high), room = Math.max(high - low, high * .002);
+  const x = (i: number) => L + i / 90 * (W - L - R), y = (p: number) => T + (high - p) / room * (H - T - B);
+  let path = "", before = -9;
+  for (const [i, p] of d.curve) { path += (i - before > 3 ? "M" : "L") + x(i).toFixed(1) + " " + y(p).toFixed(1); before = i; }
+  const up = d.previous === null || d.last >= d.previous;
+  return <svg viewBox={"0 0 " + W + " " + H} className={"day-curve " + (up ? "up" : "down")} role="img" aria-label={"Curva del " + weekDay(d.day) + ": mínimo " + money(d.low) + ", máximo " + money(d.high) + ", último " + money(d.last)}>
+    {big && <>{[d.high, d.low].map((p, k) => <g key={k}><line x1={L} x2={W - R} y1={y(p)} y2={y(p)} className="guide"/><text x={L - 8} y={y(p) + 4} textAnchor="end">{money(p)}</text></g>)}
+      {d.previous !== null && <line x1={L} x2={W - R} y1={y(d.previous)} y2={y(d.previous)} className="previous"><title>{"Cierre anterior: " + money(d.previous)}</title></line>}
+      {[[6, "11:00"], [30, "13:00"], [54, "15:00"], [78, "17:00"]].map(([i, t]) => <text key={t} x={x(i as number)} y={H - 6} textAnchor="middle">{t}</text>)}</>}
+    <path d={path}/>
+  </svg>;
+}
+function PastDays({symbol, name, context, close}: {symbol: string; name: string; context: string; close: () => void}) {
+  const dialog = useRef<HTMLDialogElement>(null), simulate = useContext(Simulate);
+  const [data, setData] = useState<PastDaysData>(), [picked, pick] = useState(""), [note, setNote] = useState(""), [busy, setBusy] = useState(false);
+  const load = (again = false) => api<PastDaysData>("companies/history" + (again ? "" : "?symbol=" + encodeURIComponent(symbol)), again ? {symbol} : undefined, context)
+    .then((d) => { setData(d); setNote(""); }).catch((e) => setNote((e as Error).message));
+  useEffect(() => { const box = dialog.current; box?.showModal(); void load(); return () => box?.close(); }, []);
+  useEffect(() => {  // lo descarga el motor: se vuelve a mirar hasta que termine
+    if (data?.status !== "pendiente") return;
+    const t = setTimeout(() => void load(), 3000);
+    return () => clearTimeout(t);
+  }, [data]);
+  const items = data?.items || [], at = Math.max(0, items.findIndex((d) => d.day === picked)), d = items[at];
+  const change = (x: PastDay) => x.previous ? 100 * (x.last / x.previous - 1) : null;
+  const run = async () => {
+    setBusy(true);
+    const problem = await simulate.day(symbol, d.day);
+    if (problem) { setNote(problem); setBusy(false); } else close();
+  };
+  return <dialog ref={dialog} className="past-days" aria-labelledby="past-title" onCancel={(e) => { e.preventDefault(); close(); }} onClick={(e) => { if (e.target === dialog.current) close(); }}>
+    <div className="past-box">
+      <header><h2 id="past-title">{name === symbol ? symbol : name + " (" + symbol + ")"} · Días anteriores</h2><button type="button" aria-label="Cerrar" onClick={close}>✕</button></header>
+      {!data ? <p className="sub">{note || <Spinner label="Buscando los días…"/>}</p> : !d ? <p className="sub">{data.detail || (data.status === "pendiente" ? "Trayendo los días anteriores…" : "Todavía no hay días guardados de esta empresa.")}</p> : <>
+        <div className="past-line">
+          <button type="button" aria-label="Día anterior" disabled={at >= items.length - 1} onClick={() => pick(items[at + 1].day)}>◀</button>
+          <b>{weekDay(d.day)}</b>
+          <button type="button" aria-label="Día siguiente" disabled={!at} onClick={() => pick(items[at - 1].day)}>▶</button>
+          <span>{money(d.last)}</span><span className={(change(d) || 0) < 0 ? "neg" : "pos"}>{percent(change(d))}</span>
+          <small className="sub" title={HISTORY_NOTE}>{d.coverage} % del día con precio</small>
+        </div>
+        <DayCurve d={d} big/>
+        <div className="past-list" role="group" aria-label="Elegir un día">{items.map((x) => <button key={x.day} type="button" aria-pressed={x === d} className={x === d ? "on" : ""} onClick={() => pick(x.day)}>
+          <span>{weekDay(x.day)}</span><DayCurve d={x}/><small className={(change(x) || 0) < 0 ? "neg" : "pos"}>{percent(change(x))}</small></button>)}</div>
+      </>}
+      <footer>
+        <small className={note && data ? "warn" : "sub"} role="status">{note && data ? note : data ? <span title={HISTORY_NOTE}>{historyText(data)}{data.status === "error" || data.status === "sin_datos" ? ". " + data.detail : ""}</span> : null}</small>
+        <button type="button" disabled={!data || busy || data.status === "pendiente"} title="Vuelve a pedir el último mes, por ejemplo si Broker estuvo apagado unos días" onClick={() => void load(true)}>{data?.status === "pendiente" ? "Trayendo…" : "Actualizar"}</button>
+        <button type="button" className="btn-primary" disabled={!d || busy} title={simulate.running ? "Reemplaza la simulación actual" : undefined} onClick={() => void run()}>{busy ? <Spinner label="Iniciando…"/> : "Simular este día con " + quien(simulate.strategy)}</button>
+      </footer>
+    </div>
+  </dialog>;
+}
+type Companies = {history?: Record<string, History>; items:{symbol:string;name:string;kind:string}[]; archived:{symbol:string;name:string}[]; max:number; slow:boolean; favorites:boolean; notice:string; engines:string[]; engineSeconds:Record<string,number>};
 // decisión 142: empresas en seguimiento. La simulación tiene su propia lista (decisión 156)
 function useCompanies(context: string, real: boolean, loaded = "", period = "") {
   const [list, setList] = useState<Companies>(), [busy, setBusy] = useState(""), [note, setNote] = useState<{symbol: string; text: string}>();
@@ -923,6 +987,13 @@ function useCompanies(context: string, real: boolean, loaded = "", period = "") 
     window.addEventListener("broker:settings", again);
     return () => window.removeEventListener("broker:settings", again);
   }, [context, mode]);
+  // decisión 195: mientras se traen los días de una empresa nueva, se vuelve a mirar
+  useEffect(() => {
+    const waiting = Object.values(list?.history || {}).map((h) => h.status);
+    if (!waiting.includes("pendiente") && !waiting.includes("error")) return;
+    const t = setTimeout(() => void api<Companies>("companies" + mode, undefined, context).then(setList).catch(() => undefined), waiting.includes("pendiente") ? 4000 : 30000);
+    return () => clearTimeout(t);
+  }, [list, context, mode]);
   async function run(path: "add" | "archive", symbol: string) {
     setBusy(symbol); setNote(undefined);
     try { setList(await api<Companies>("companies/" + path + mode, {symbol}, context)); return true; }
@@ -974,7 +1045,7 @@ function strangeOf(x: Asset, decisions: Decision[]): Move[] {
     if (d && !before) out.push({key: "raro:" + x.symbol + at, at, text: FAILED[d.estado], state: "", kind: "raro", why: d.motivo || undefined});
     before = !!d;
   }
-  if (x.stale && !x.preopen) {
+  if (x.stale && !x.preopen && !x.ended) {
     const blank = new Set(x.missing || []);
     let last = x.prices.length - 1;
     while (last >= 0 && blank.has(last)) last--;
@@ -984,7 +1055,7 @@ function strangeOf(x: Asset, decisions: Decision[]): Move[] {
   return out;
 }
 function CompanyList({assets, orders, decisions = [], symbol, choose, store, account, context = "", runId = "", day = ""}: {account?: IolState; assets: Asset[]; orders: Order[]; decisions?: Decision[]; symbol?: string; choose: (s: string) => void; store: ReturnType<typeof useCompanies>; context?: string; runId?: string; day?: string}) {
-  const [q, search] = useState(""), [filter, setFilter] = useState(0);
+  const [q, search] = useState(""), [filter, setFilter] = useState(0), [past, setPast] = useState<{symbol: string; name: string}>();
   const {list, real, busy, note, run} = store, full = !!list && list.items.length >= list.max;
   const text = q.trim().toLowerCase(), typed = q.trim().toUpperCase(), ARCHIVED = 4;
   // decisión 166: los filtros van en un menú que flota, así la lista no se mueve; se cierra al elegir, al tocar afuera o con Escape
@@ -1042,6 +1113,8 @@ function CompanyList({assets, orders, decisions = [], symbol, choose, store, acc
   const warned = note && <button type="button" role="alert" className="company-note" title="Cerrar" onClick={store.dismiss}>{note.text}</button>;
   const archive = (s: string) => !!list && list.items.length > 1 && list.items.some((x) => x.symbol === s) && <button type="button" className="company-act" disabled={!!busy} aria-label={"Archivar " + s}
     title="Deja de seguirla. Conserva su historia y se puede volver a seguir" onClick={() => void run("archive", s)}>Archivar</button>;
+  const history = (x: {symbol: string; name: string}) => { const h = list?.history?.[x.symbol]; return h && <div className="company-history" title={h.detail || HISTORY_NOTE}><span>{historyText(h)}</span>
+    <button type="button" className="company-act" aria-label={"Ver los días anteriores de " + x.symbol} onClick={() => setPast(x)}>Ver días</button></div>; };
   const follow = (s: string, label: string) => <button type="button" className="company-act on" disabled={!!busy || full} title={full ? "Ya hay " + list!.max + " empresas: archivá una para hacer lugar" : real ? "Se comprueba en IOL" : "Con precios simulados"}
     aria-label={label + " " + s} onClick={() => void add(s)}>{busy === s ? "Buscando…" : label}</button>;
   return (
@@ -1065,7 +1138,7 @@ function CompanyList({assets, orders, decisions = [], symbol, choose, store, acc
       </div>
       <div className="company-scroll" ref={scroller} onPointerEnter={(e) => { if (e.pointerType === "mouse") setHover(true); }} onPointerLeave={() => setHover(false)}>
       {rows.map((x) => {
-        const on = symbol === x.symbol, unfolded = on && open, qty = owned(x), list = moves[x.symbol];
+        const on = symbol === x.symbol, unfolded = on && open, qty = owned(x), done = moves[x.symbol];
         return <div key={x.symbol} className="company-row">
           <button className={"company slim " + (on ? "on" : "")} aria-expanded={unfolded} aria-current={on || undefined} title={x.name} onClick={(e) => touch(x.symbol, e.currentTarget)}>
             <b>{x.symbol}</b>
@@ -1077,18 +1150,20 @@ function CompanyList({assets, orders, decisions = [], symbol, choose, store, acc
           {unfolded && <div className="company-more">
             <div>{x.name} · {x.kind}</div>
             {(qty > 0 || !real || !!account?.syncedAt) && <div>{qty ? "En cartera · " + qty.toLocaleString("es-AR") : "Sin posición"}</div>}
-            {list.length ? <ul>{list.slice(0, 3).map((m) => <li key={m.key} className={m.kind} title={m.why}><span>{m.at}</span><span>{m.text}<small>{m.state || (m.why && m.why.length > 110 ? m.why.slice(0, 108) + "…" : m.why)}</small></span></li>)}</ul> : <div>Sin operaciones hoy</div>}
-            {list.length > 3 && <div>y {list.length - 3} más hoy</div>}
+            {done.length ? <ul>{done.slice(0, 3).map((m) => <li key={m.key} className={m.kind} title={m.why}><span>{m.at}</span><span>{m.text}<small>{m.state || (m.why && m.why.length > 110 ? m.why.slice(0, 108) + "…" : m.why)}</small></span></li>)}</ul> : <div>Sin operaciones hoy</div>}
+            {done.length > 3 && <div>y {done.length - 3} más hoy</div>}
+            {history(x)}
             {archive(x.symbol)}
           </div>}
         </div>;
       })}
-      {fresh.map((x) => <div key={x.symbol} className="company-row editable"><div className="company"><span><b>{x.symbol}</b> <small>{x.kind}</small>{said((owned(x) ? "En cartera · " + owned(x).toLocaleString("es-AR") + ". " : "") + "Aparece en el próximo corte con precio")}</span></div>{archive(x.symbol)}</div>)}
+      {fresh.map((x) => <div key={x.symbol} className="company-row editable"><div className="company"><span><b>{x.symbol}</b> <small>{x.kind}</small>{said((owned(x) ? "En cartera · " + owned(x).toLocaleString("es-AR") + ". " : "") + "Aparece en el próximo corte con precio")}</span></div>{archive(x.symbol)}{history(x)}</div>)}
       {archived.map((x) => <div key={x.symbol} className="company-row editable"><div className="company"><span><b>{x.symbol}</b>{said(x.name)}</span></div>{follow(x.symbol, "Seguir")}</div>)}
       {addable && <div className="company-row editable"><div className="company"><span><b>{typed}</b>{said(list!.archived.some((x) => x.symbol === typed) ? "Archivada" : "No está en seguimiento")}</span></div>{follow(typed, "Agregar")}</div>}
       {!rows.length && !fresh.length && !archived.length && !addable && <div className="pad sub">{filter === ARCHIVED && !text ? "Ninguna archivada" : "Sin coincidencias"}</div>}
       </div>
       {warned}
+      {past && <PastDays symbol={past.symbol} name={past.name} context={context} close={() => setPast(undefined)}/>}
     </aside></div>
   );
 }
@@ -1144,8 +1219,8 @@ function Views({page, go, alerts, real}: {page:number; go:(n:number)=>void; aler
       {label}{n === 2 && alerts > 0 && <span className="pill warn">{alerts}</span>}</button>)}</nav>;
 }
 type View = {symbol: string; strategy: string};
-function Panel({ data, status, loaded, iol, page, go, onView }: { data: Cut; status: Status; loaded: string; iol: Iol; page: number; go: (n: number) => void; onView: (v: View) => void }) {
-  const [wanted, choose] = useState("EDN"),
+function Panel({ data, status, loaded, iol, page, go, onView, first }: { first?: string; data: Cut; status: Status; loaded: string; iol: Iol; page: number; go: (n: number) => void; onView: (v: View) => void }) {
+  const [wanted, choose] = useState(first || "EDN"),
     [orderFilter, of] = useState(0),
     [selection, pick] = useState<Order>(),
     [chosenCut, chooseCut] = useState<string>(),
@@ -1445,8 +1520,8 @@ function useRecordedDays(context: string|undefined, open: boolean) {
 }
 function CurveField({recorded, real, setReal, day, setDay, repeat, setRepeat, repeatable, busy}: {recorded: ReturnType<typeof useRecordedDays>; real: boolean; setReal: (x:boolean)=>void; day: string; setDay: (x:string)=>void; repeat: boolean; setRepeat: (x:boolean)=>void; repeatable: boolean; busy: boolean}) {
   const file = useRef<HTMLInputElement>(null), days = recorded.days, seen = days?.find(d=>d.day===day);
-  const about = recorded.note || (!days ? "" : !days.length ? "Todavía no hay días grabados de tus empresas. Broker los graba en «Real», con IOL conectado, o se traen de otra PC con un archivo."
-    : !seen ? "" : (seen.symbols.length === 1 ? "Con precios de " : "Con precios de "+seen.symbols.length+" empresas: ")+seen.symbols.join(", ")+(seen.coverage < 99 ? " · Grabado el "+seen.coverage+" % de la rueda" : ""));
+  const about = recorded.note || (!days ? "" : !days.length ? "Todavía no hay días grabados de tus empresas. Broker trae el último mes de cada empresa al agregarla y graba los siguientes en «Real», con IOL conectado."
+    : !seen ? "" : (seen.symbols.length === 1 ? "Con precios de " : "Con precios de "+seen.symbols.length+" empresas: ")+seen.symbols.join(", ")+(seen.coverage < 99 ? " · "+seen.coverage+" % del día con precio" : ""));
   return <div className="clock-field curve-field"><span>Curva de precios</span>
     <div className="curve-line">
       <button type="button" role="switch" aria-checked={real} aria-label="Usar un día real" className="curve-switch" disabled={busy} onClick={()=>{recorded.quiet();setReal(!real);}}>
@@ -1455,7 +1530,7 @@ function CurveField({recorded, real, setReal, day, setDay, repeat, setRepeat, re
       {/* el lugar queda reservado: al cambiar el interruptor nada se mueve */}
       <div className={"curve-day"+(real?"":" off")} aria-hidden={!real}>
         <select aria-label="Fecha" value={day} onChange={e=>{recorded.quiet();setDay(e.target.value);}} disabled={busy || !real || repeat || !days?.length}>
-          {!day && <option value="">{days ? "Sin días grabados" : "Buscando…"}</option>}
+          {!day && <option value="">{days ? "Sin días reales" : "Buscando…"}</option>}
           {day && !seen && <option value={day}>{weekDay(day)}</option>}
           {days?.map(d=><option key={d.day} value={d.day}>{weekDay(d.day)+"/"+d.day.slice(0,4)}</option>)}</select>
         <button type="button" disabled={busy || !real || recorded.reading} title="Para simular un día grabado en otra PC: elegí el archivo que baja «Descargar jornada» en Real" onClick={()=>file.current?.click()}>{recorded.reading?"Leyendo…":"Traer de un archivo"}</button>
@@ -2604,6 +2679,26 @@ function App() {
       msg("No se pudo iniciar la rueda ficticia. Verificá la hora y volvé a intentar.");
     } finally { lock(false); }
   }
+  // decisión 195: desde los días anteriores de una empresa. Empieza en la apertura, con el reloj rápido, y se detiene al terminar ese día
+  const [focus, setFocus] = useState("");
+  async function simulateDay(symbol: string, day: string): Promise<string> {
+    if (!status || busy) return "Esperá un momento y volvé a intentar.";
+    lock(true);
+    try {
+      const followed = await api<Companies>("companies?mode=simulation", undefined, status.accountContext);
+      if (!followed.items.some((x) => x.symbol === symbol)) await api("companies/add?mode=simulation", {symbol}, status.accountContext);
+      const now = await api<Status>("status");
+      const fast = (now.simulation?.speed || 1) > 1 ? now.simulation!.speed : 600;
+      await api("simulation/start", {clock: enHora(HORA_MINIMA), revision: now.revision, speed: fast, repeatCurve: false, oneDay: true, day}, status.accountContext);
+      setFocus(symbol); setPage(0); setExpanded(null);
+      if (now.paused) await api("control", {paused: false, revision: now.revision + 1}, status.accountContext).catch(() => undefined);  // con noticias por confirmar queda en pausa
+      await refresh();
+      return "";
+    } catch (e) {
+      const text = (e as Error).message;
+      return /^\d+$/.test(text) ? "No se pudo iniciar la simulación. Volvé a intentar." : text;
+    } finally { lock(false); }
+  }
   async function action(exit = false, confirmedPause = false) {
     if (!status || busy) return;
     if (!exit && !status.paused && !confirmedPause) {
@@ -2724,11 +2819,11 @@ function App() {
                 ? <button type="button" className="end" disabled={busy} title="La pausa detiene los análisis con precios reales de tu cuenta. Los precios se siguen guardando" onClick={()=>void pauseReal()}>{status.real.paused?"Reanudar":"Pausar"}</button>
                 : <button type="button" className="end btn-primary" onClick={()=>{setFocusAI(false);setFocusIol(true);setExpanded("settings");}}>Conectar mi cuenta</button>}
             </div>}
-            {mode === "real" && status.real.connected && !status.real.stamps.length && <><IolStats iol={iol}/><CompaniesAlone key={status.accountContext} context={status.accountContext} account={iol.data}/></>}
+            {mode === "real" && status.real.connected && !status.real.stamps.length && <><IolStats iol={iol}/><Simulate.Provider value={{day: simulateDay, strategy: status.real.strategy, running: !!status.simulation}}><CompaniesAlone key={status.accountContext} context={status.accountContext} account={iol.data}/></Simulate.Provider></>}
             {(mode === "simulation" || status.real.stamps.length>0) && <>
             {data?.iaAlert && <div role="alert" className={"ia-alert "+data.iaAlert.kind}><b>{data.iaAlert.kind==="cuota"?"Sin cuota de Gemini":"Corte interrumpido"}</b> {data.iaAlert.text}</div>}
             {data && !data.assets.length && <p className="panel pad">Ninguna de las empresas que seguís tiene precios grabados ese día.</p>}
-            {data && !!data.assets.length && <Proposals.Provider value={mode === "real"}><Panel key={status.accountContext + (vista(status).simulation?.runId || "preview")} data={data} status={vista(status)} loaded={loadedStamp} iol={iol} page={page} go={setPage} onView={setView} /></Proposals.Provider>}
+            {data && !!data.assets.length && <Simulate.Provider value={{day: simulateDay, strategy: status.real.strategy, running: !!status.simulation}}><Proposals.Provider value={mode === "real"}><Panel key={status.accountContext + (vista(status).simulation?.runId || "preview")} data={data} status={vista(status)} loaded={loadedStamp} iol={iol} page={page} go={setPage} onView={setView} first={focus} /></Proposals.Provider></Simulate.Provider>}
             {data && mode === "simulation" && status.simulation && <div className="real-tables">
               <Closing key={status.simulation.runId} context={status.accountContext} stamp={loadedStamp} done={false} run={status.simulation.runId} view={view}/>
               <Holdings items={simHoldings(data)} simulated/>

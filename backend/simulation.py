@@ -404,7 +404,7 @@ def _proyecciones(decisiones, stamp, data, config, estrategia):
     motor falló no se reemplaza su respuesta."""
     from .nivel2 import proyector
     from .nivel2.python import al_alcance
-    from .simulation_inputs import ZONA, datos_nivel1, mercado_abierto
+    from .simulation_inputs import ZONA, datos_nivel1, hasta_el_cierre, mercado_abierto
     autor, con_ia = strategies.label(estrategia)[0], config.get("nivel2.interprete") in MOTORES_IA
     propias = seguimiento.del_corte(decisiones, stamp, autor) if con_ia else []
     hechas = {p["symbol"] for p in propias} | {d["symbol"] for d in decisiones if d["estado"] == "INTERRUMPIDA"}
@@ -427,10 +427,11 @@ def _proyecciones(decisiones, stamp, data, config, estrategia):
         return {"recorrido": e["recorrido_temporal"], "direccion": e["direccion"], "motivos": e["fundamentos"], "falta": salida.get("motivo")}
 
     def una(a):
-        p = seguimiento.proyeccion(a["symbol"], autor, corte, stamp, prever(a, "COMPRA"), prever(a, "VENTA"), referencia=con_ia)
-        datos = datos_nivel1(a, stamp)
-        ultimo = datos["ultimo"]["precio"]
-        return seguimiento.limitar(p, al_alcance(estrategia, datos, corte, ultimo), corte, ultimo)
+        with hasta_el_cierre(a):
+            p = seguimiento.proyeccion(a["symbol"], autor, corte, stamp, prever(a, "COMPRA"), prever(a, "VENTA"), referencia=con_ia)
+            datos = datos_nivel1(a, stamp)
+            ultimo = datos["ultimo"]["precio"]
+            return seguimiento.limitar(p, al_alcance(estrategia, datos, corte, ultimo), corte, ultimo)
 
     return propias + [una(a) for a in faltan]
 
@@ -486,7 +487,7 @@ def precalcular(db, account_id, stamp, run_id=None, data=None, estrategia=None, 
     cartera_iol = cartera_iol or {}
     from .nivel2 import proyector
     from .nivel3 import decisor, noticias
-    from .simulation_inputs import ZONA, datos_nivel1, decide
+    from .simulation_inputs import ZONA, datos_nivel1, decide, hasta_el_cierre
     from .store import sim_lots, sim_orders
     with db.connect() as c:
         config = simulado.con_saldo_real(settings.values(c, account_id), data)
@@ -524,7 +525,8 @@ def precalcular(db, account_id, stamp, run_id=None, data=None, estrategia=None, 
             if decisor.usa_noticias(config):  # mismo subgrafo que usará el corte (decisión 100)
                 with db.connect() as c:
                     solicitud["noticias"], _ = noticias.preparar(c, account_id, asset["symbol"], corte, config)
-            cache[proyector.clave(solicitud)] = proyector.calcular(solicitud, config)
+            with hasta_el_cierre(asset):
+                cache[proyector.clave(solicitud)] = proyector.calcular(solicitud, config)
             if config.get("nivel3.proponente") in MOTORES_IA and run_id:
                 _precalcular_nivel3(db, cache, solicitud, config, estrategia, stamp, run_id)
                 if intencion == "VENTA" and asset["symbol"] in cartera_iol:

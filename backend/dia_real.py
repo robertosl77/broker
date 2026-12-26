@@ -1,7 +1,7 @@
 """Simular con un día real ya grabado, en lugar de una curva inventada (decisión 173).
 
-Los días salen de dos lugares: las cotizaciones que este Broker tomó de IOL y las que la cuenta trajo de otra PC con el archivo de
-«Descargar jornada». Si un día está en los dos, vale el archivo. En cada corte se ve lo que se sabía a esa hora: ni una cotización
+Los días salen de tres lugares: las cotizaciones que este Broker tomó de IOL, el último mes que trae de Yahoo (decisión 195) y lo que la
+cuenta trajo de otra PC con el archivo de «Descargar jornada». Si un día está en varios vale el archivo y, sin él, el más completo. En cada corte se ve lo que se sabía a esa hora: ni una cotización
 posterior ni un cierre diario de ese día en adelante. Las cuentas con los precios son las mismas de Real (`iol/mercado.py`)."""
 
 import re
@@ -10,13 +10,13 @@ from weakref import WeakKeyDictionary
 
 import sqlalchemy as sa
 
-from . import empresas_sim, velas
+from . import empresas_sim, historial, velas
 from .iol import cierre, mercado
 from .scenario import indicators
 from .simulation_inputs import APERTURA, BARRAS_POR_RUEDA, CIERRE, indice_barra, minutos
-from .store import market_ticks, replay_days
+from .store import imported_days, market_ticks, replay_days
 
-CAMPOS = ("second", "price", "volume", "open_price", "high_price", "low_price", "path")
+CAMPOS = mercado.CAMPOS
 OFRECIDOS = 60  # los días más recientes que se listan
 FORMATO = "broker-jornada-1"
 _LEIDAS = WeakKeyDictionary()  # ruedas anteriores ya leídas; se olvidan al traer un archivo
@@ -28,24 +28,17 @@ def _terminada(dia, now=None):
     return dia < now.date().isoformat() or dia == now.date().isoformat() and now.hour * 60 + now.minute > CIERRE + 1
 
 
-def _barra(segundo):
-    """La barra de 5 minutos en la que cuenta esa cotización, igual que en `mercado.barras`. Sirve también para una columna."""
-    return (segundo - mercado.TOLERANCIA - APERTURA * 60 + 299) // 300
-
-
 def disponibles(c, account, now=None):
     """[{day, symbols, coverage}] de los días que se pueden simular, del más nuevo al más viejo. Solo cuentan las empresas que sigue la
     simulación de esa cuenta. `coverage`: qué parte de la rueda tiene precio, en %."""
     siguen = [s for s, *_ in empresas_sim.seguidas(c, account)]
-    t, r = market_ticks.c, replay_days.c
-    recientes = sa.select(t.day).where(t.symbol.in_(siguen)).distinct().order_by(t.day.desc()).limit(OFRECIDOS)
+    r, recientes = replay_days.c, dias(c, account, now)[-OFRECIDOS:]
     barras = {}
-    for dia, simbolo, n in c.execute(sa.select(t.day, t.symbol, sa.func.count(sa.distinct(_barra(t.second)))).where(
-            t.symbol.in_(siguen), t.day.in_(recientes)).group_by(t.day, t.symbol)):
+    for (simbolo, dia), n in historial.barras_por_dia(c, siguen, recientes[0] if recientes else "").items():
         barras.setdefault(dia, {})[simbolo] = n
     for dia, simbolo, ticks in c.execute(sa.select(r.day, r.symbol, r.ticks).where(
             r.account_id == account, r.symbol.in_(siguen)).order_by(r.day.desc())):
-        barras.setdefault(dia, {})[simbolo] = len({_barra(x[0]) for x in ticks})
+        barras.setdefault(dia, {})[simbolo] = len({mercado.barra(x[0]) for x in ticks})
     return [{"day": d, "symbols": [s for s in siguen if s in de], "coverage": min(100, round(100 * sum(de.values()) / len(de) / (BARRAS_POR_RUEDA + 1)))}
             for d, de in sorted(barras.items(), reverse=True)[:OFRECIDOS] if _terminada(d, now)]
 
@@ -53,8 +46,8 @@ def disponibles(c, account, now=None):
 def dias(c, account, now=None, desde=""):
     """Los días que se pueden simular, en orden, a partir de `desde`."""
     siguen = [s for s, *_ in empresas_sim.seguidas(c, account)]
-    t, r = market_ticks.c, replay_days.c
-    todos = {*c.scalars(sa.select(t.day).where(t.symbol.in_(siguen), t.day >= desde).distinct()),
+    r = replay_days.c
+    todos = {*(d for t in (market_ticks.c, imported_days.c) for d in c.scalars(sa.select(t.day).where(t.symbol.in_(siguen), t.day >= desde).distinct())),
              *c.scalars(sa.select(r.day).where(r.account_id == account, r.symbol.in_(siguen), r.day >= desde).distinct())}
     return sorted(d for d in todos if _terminada(d, now))
 
@@ -64,22 +57,23 @@ def proximo(c, account, dia, now=None):
 
 
 def _guardado(c, account, simbolo, dia):
-    """(cotizaciones, historia diaria) de esa empresa ese día, o dos listas vacías."""
+    """(cotizaciones, historia diaria, si se importaron de Yahoo) de esa empresa ese día. Sin datos, dos listas vacías."""
     r = replay_days.c
     traido = c.execute(sa.select(r.ticks, r.daily).where(r.account_id == account, r.day == dia, r.symbol == simbolo)).first()
     if traido:
-        return [dict(zip(CAMPOS, [*x, None][:len(CAMPOS)])) for x in traido.ticks], [dict(zip(("day", "close", "volume"), x)) for x in traido.daily]
-    filas = mercado.cotizaciones(c, simbolo, f"{dia} 18:00")
-    return filas, mercado.historia(c, simbolo, dia) if filas else []
+        return mercado.como_filas(traido.ticks), [dict(zip(("day", "close", "volume"), x)) for x in traido.daily], False
+    traidas = mercado.importadas(c, simbolo, dia)
+    filas = traidas or mercado.cotizaciones(c, simbolo, f"{dia} 18:00")
+    return filas, mercado.historia(c, simbolo, dia) if filas else [], bool(traidas)
 
 
 def _previas(c, account, simbolo, dia):
     """Las barras de los días anteriores que se tengan (decisión 191), con la misma preferencia que `_guardado`."""
-    t, r, desde = market_ticks.c, replay_days.c, (date.fromisoformat(dia) - timedelta(days=4 * velas.RUEDAS)).isoformat()
+    r, desde = replay_days.c, (date.fromisoformat(dia) - timedelta(days=4 * velas.RUEDAS)).isoformat()
     traidos = {*c.scalars(sa.select(r.day).where(r.account_id == account, r.symbol == simbolo, r.day >= desde, r.day < dia))}
     if not traidos:
         return mercado.previas_de(c, simbolo, dia)
-    propios = {*c.scalars(sa.select(t.day).where(t.symbol == simbolo, t.day >= desde, t.day < dia).distinct())}
+    propios = {d for t in (market_ticks.c, imported_days.c) for d in c.scalars(sa.select(t.day).where(t.symbol == simbolo, t.day >= desde, t.day < dia).distinct())}
     leidas = _LEIDAS.setdefault(c.engine, {})
     ruedas = []
     for d in sorted(traidos | propios)[-velas.RUEDAS:]:
@@ -99,19 +93,38 @@ def _sin_precio(simbolo, nombre, tipo, diarias, stamp):
                 missing=list(range(n)) if abierta else [], stale=abierta, preopen=not abierta, **mercado.curva_anual(diarias, cierre), **indicators([cierre] * n))
 
 
+def _terminar(assets, importadas, stamp):
+    """Anota hasta qué hora hay precios de las empresas importadas (`closes_at`) y, pasada esa hora, que su rueda terminó (`ended`)."""
+    if not importadas:
+        return []
+    fin, terminadas = historial.ultimo_precio(importadas.values()), []
+    for a in assets:
+        if a["symbol"] in importadas:
+            a["closes_at"] = fin
+            if minutos(stamp) >= fin:
+                a |= {"ended": True, "stale": True}
+                terminadas.append(a["symbol"])
+    return [f"Ese día hay precios hasta las {fin // 60}:{fin % 60:02d} de {', '.join(terminadas)}."] if terminadas else []
+
+
 def snapshot(c, account, stamp, empresas):
     """Mismo formato que `scenario.snapshot`. Una empresa sin precios de ese día no aparece."""
-    assets, vistas, limite = [], [], mercado.hasta_segundo(stamp) if minutos(stamp) >= APERTURA else 0
+    assets, vistas, importadas, limite = [], [], {}, mercado.hasta_segundo(stamp) if minutos(stamp) >= APERTURA else 0
     for simbolo, nombre, tipo, *_ in empresas:
-        todas, diarias = _guardado(c, account, simbolo, stamp[:10])
+        todas, diarias, importada = _guardado(c, account, simbolo, stamp[:10])
         if not todas or not diarias:
             continue
+        if importada:
+            importadas[simbolo] = todas
         filas = [f for f in todas if f["second"] <= limite]
         vistas.append(filas)
         asset = mercado.empresa(simbolo, nombre, tipo, filas, diarias, stamp) if filas else _sin_precio(simbolo, nombre, tipo, diarias, stamp)
+        if importada and not filas:  # Yahoo empieza a las 11:00 (decisión 195): no es una falla
+            asset["preopen"] = True
         assets.append(asset | {"previas": _previas(c, account, simbolo, stamp[:10])})
-    atrasadas = [a["symbol"] for a in assets if a["stale"]]
-    alertas = [f"No hay precio grabado a las {stamp[11:]} de {', '.join(atrasadas)}: en este corte no se decidió sobre eso."] if atrasadas else []
+    alertas = _terminar(assets, importadas, stamp)
+    atrasadas = [a["symbol"] for a in assets if a["stale"] and not a.get("ended") and not a["preopen"]]
+    alertas += [f"No hay precio grabado a las {stamp[11:]} de {', '.join(atrasadas)}: en este corte no se decidió sobre eso."] if atrasadas else []
     data = {"assets": assets, "orders": [], "cash": 0, "reserved": 0, "available": 0, "realized": 0, "openResult": 0, "fees": 0, "alerts": alertas}
     return cierre.marcar(c, data, vistas, stamp, limite)
 

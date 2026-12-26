@@ -3,6 +3,8 @@
 El nivel 1 recibe exactamente este formato también con datos reales de IOL; no sabe cuál es el origen.
 """
 
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import date, datetime, timedelta
 
 from . import velas
@@ -11,6 +13,20 @@ ZONA = "-03:00"
 APERTURA, CIERRE = 630, 1080  # minutos desde las 00:00: 10:30 y 18:00, el horario de BYMA desde el 2/11/2026 (decisión 137)
 HORA_CIERRE = f"{CIERRE // 60:02d}:{CIERRE % 60:02d}"
 BARRAS_POR_RUEDA = (CIERRE - APERTURA) // 5  # de 5 minutos
+
+
+CIERRE_DEL_DIA = ContextVar("cierre_del_dia", default=CIERRE)
+
+
+@contextmanager
+def hasta_el_cierre(asset):
+    """Mientras se decide sobre esa empresa, la rueda termina cuando terminan sus precios (`closes_at`, en minutos). Solo lo traen los
+    días importados, que llegan hasta las 17:00 (decisión 195): si no, lo que se cierra en el día quedaría sin vender."""
+    ficha = CIERRE_DEL_DIA.set(asset.get("closes_at") or CIERRE)
+    try:
+        yield
+    finally:
+        CIERRE_DEL_DIA.reset(ficha)
 
 
 def minutos(stamp):

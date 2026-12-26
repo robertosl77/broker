@@ -1,0 +1,189 @@
+"""El último mes real de cada empresa, traído de Yahoo (decisión 195). Las pruebas no salen a internet."""
+
+from datetime import datetime, timedelta
+
+import pytest
+import requests
+import sqlalchemy as sa
+from test_broker import login
+from test_dia_real import AHORA, avanzar, empezar, grabar, marcha, ver  # noqa: F401
+from test_iol import base  # noqa: F401
+
+from backend import dia_real, empresas_sim, historial, listas, velas
+from backend.iol import mercado
+from backend.nivel2.python import barras_restantes
+from backend.simulation_inputs import hasta_el_cierre
+from backend.store import (
+    history_imports,
+    imported_days,
+    market_daily,
+    sim_cuts,
+)
+
+DIAS = ["2026-12-21", "2026-12-22", "2026-12-23"]
+
+
+def barra(dia, hora, cierre=1000.0, volumen=100, **k):
+    t = int(datetime.fromisoformat(f"{dia}T{hora}:00-03:00").timestamp())
+    return {"t": t, "open": cierre, "high": cierre, "low": cierre, "close": cierre, "volume": volumen} | k
+
+
+def rueda(dia, precio=lambda i: 1000 + i, desde=0, hasta=72):
+    return [barra(dia, f"{11 + i // 12}:{i % 12 * 5:02d}", precio(i), 100, open=precio(i) - 1, high=precio(i) + 2, low=precio(i) - 3) for i in range(desde, hasta)]
+
+
+@pytest.fixture
+def yahoo(monkeypatch):
+    """Lo que contestaría Yahoo, por intervalo."""
+    respuestas = {"5m": [f for d in DIAS for f in rueda(d)], "1d": [barra(f"2026-{m:02d}-{d:02d}", "11:00", 900 + d) for m in range(6, 12) for d in range(1, 29)]}
+
+    def consultar(simbolo, intervalo, rango):
+        r = respuestas[intervalo]
+        if isinstance(r, Exception):
+            raise r
+        return r
+    monkeypatch.setattr(historial, "consultar", consultar)
+    monkeypatch.setattr(historial, "INTENTOS", (0, 0))
+    return respuestas
+
+
+def test_cada_barra_vale_al_terminar_y_sin_operaciones_sigue_el_ultimo_precio():
+    dia = DIAS[0]
+    ticks = historial.por_dia([barra(dia, "11:10", 100.0, 5, open=99.0, high=103.0, low=98.0), barra(dia, "11:15", None, 0), barra(dia, "11:20", 101.5, 7),
+                               barra(dia, "17:00", 500.0, 9)])[dia]
+    assert ticks[0] == [670 * 60, 9900, 0, None, None, None, None]
+    assert ticks[1][:3] == [675 * 60, 10000, 5] and [p for _, p in ticks[1][6]] == [9800, 10300]
+    assert ticks[2] == [680 * 60, 10000, 5, None, None, None, None]  # no operó: ni precio ni volumen nuevos
+    assert ticks[3][:3] == [685 * 60, 10150, 12] and ticks[-1][:3] == [1020 * 60, 10150, 12]  # hasta las 17:00 y nada después
+
+
+def test_al_agregar_una_empresa_se_pide_su_mes_y_queda_guardado(base, yahoo):  # noqa: F811
+    empresas_sim.agregar(base, "acc1", "BMA")
+    with base.connect() as c:
+        assert historial.pendientes(c, AHORA.timestamp())[0] == "BMA"  # la recién agregada va primero
+        assert historial.resumen(c, ["BMA"], AHORA)["BMA"]["status"] == "pendiente"
+    assert historial.una(base, "BMA", AHORA)
+    with base.connect() as c:
+        assert "BMA" not in historial.pendientes(c, AHORA.timestamp())
+        r = historial.resumen(c, ["BMA"], AHORA)["BMA"]
+        assert (r["days"], r["expected"], r["coverage"], r["status"]) == (3, 3, 80, "ok")
+        assert c.scalar(sa.select(sa.func.count()).select_from(market_daily).where(market_daily.c.symbol == "BMA")) == 168  # sin IOL, también los cierres
+        curvas = historial.dias(c, "BMA", AHORA)
+    assert [d["day"] for d in curvas] == DIAS[::-1] and curvas[0]["low"] == 99700 and curvas[0]["high"] == 107300
+    assert curvas[0]["curve"][0][0] == 6 and curvas[0]["curve"][-1][0] == 78
+
+
+def test_la_rueda_de_hoy_y_un_dia_en_otra_escala_no_se_guardan(base, yahoo):  # noqa: F811
+    with base.begin() as c:
+        c.execute(market_daily.insert(), [{"symbol": "GGAL", "day": DIAS[0], "close": 1_070_000, "volume": 1, "fetched": "2026-12-23"},
+                                          {"symbol": "GGAL", "day": DIAS[1], "close": 107_000, "volume": 1, "fetched": "2026-12-23"}])
+    assert historial.traer(base, "GGAL", datetime.fromisoformat(f"{DIAS[2]}T12:00:00-03:00")) == 1
+    with base.connect() as c:
+        assert c.scalars(sa.select(imported_days.c.day)).all() == [DIAS[1]]
+        assert c.scalar(sa.select(sa.func.count()).select_from(market_daily).where(market_daily.c.symbol == "GGAL")) == 2
+
+
+@pytest.mark.parametrize("falla,estado,insiste", [(historial.SinDatos("Yahoo no tiene BMA."), "sin_datos", False), (requests.ConnectionError(), "error", True)])
+def test_si_yahoo_falla_la_empresa_se_sigue_igual_y_queda_el_aviso(base, yahoo, falla, estado, insiste):  # noqa: F811
+    yahoo["5m"] = falla
+    empresas_sim.agregar(base, "acc1", "BMA")
+    historial.una(base, "BMA", AHORA)
+    with base.connect() as c:
+        r = historial.resumen(c, ["BMA"], AHORA)["BMA"]
+        assert r["status"] == estado and r["detail"] and r["days"] == 0
+        assert "BMA" in [r["symbol"] for r in listas.leer(c, "acc1", "simulation")]
+        assert "BMA" not in historial.pendientes(c, AHORA.timestamp() + 60)
+        assert ("BMA" in historial.pendientes(c, AHORA.timestamp() + 3600)) is insiste
+
+
+def test_una_falla_suelta_no_demora_a_la_empresa(base, yahoo, monkeypatch):  # noqa: F811
+    bien, fallas = historial.consultar, [requests.ConnectionError()]
+    def consultar(*a):
+        if fallas:
+            raise fallas.pop()
+        return bien(*a)
+    monkeypatch.setattr(historial, "consultar", consultar)
+    assert historial.una(base, "BMA", AHORA)
+    with base.connect() as c:
+        assert historial.resumen(c, ["BMA"], AHORA)["BMA"]["status"] == "ok"
+
+
+def test_volver_a_seguirla_enseguida_no_la_pide_otra_vez_y_actualizar_si(base, yahoo):  # noqa: F811
+    with base.begin() as c:
+        historial._anotar(c, "BMA", "ok", "", int(datetime.now(mercado.ZONA).timestamp()))
+        historial.pedir(c, "BMA")
+        assert c.scalar(sa.select(history_imports.c.status)) == "ok"
+        historial.pedir(c, "BMA", siempre=True)
+        assert c.scalar(sa.select(history_imports.c.status)) == "pendiente"
+
+
+def test_si_el_dia_tambien_esta_en_iol_vale_el_mas_completo(base, yahoo):  # noqa: F811
+    grabar(base, DIAS[0])  # la rueda entera
+    grabar(base, DIAS[1], desde=900)  # Broker se abrió a las 15:00
+    for s in ("GGAL", "EDN"):
+        historial.traer(base, s, AHORA)
+    with base.connect() as c:
+        assert mercado.importadas(c, "GGAL", DIAS[0]) is None and mercado.importadas(c, "GGAL", DIAS[1])
+        assert historial.barras_por_dia(c, ["GGAL"]) == {("GGAL", DIAS[0]): 91, ("GGAL", DIAS[1]): 73, ("GGAL", DIAS[2]): 73}
+        assert dia_real.dias(c, "acc1", AHORA) == DIAS
+        assert {d["day"]: d["coverage"] for d in dia_real.disponibles(c, "acc1", AHORA)}[DIAS[2]] == 80
+
+
+def test_elder_tiene_su_historial_el_mismo_dia_que_se_agrega(base, yahoo):  # noqa: F811
+    historial.traer(base, "GGAL", AHORA)
+    with base.connect() as c:
+        previas = mercado.previas_de(c, "GGAL", "2026-12-28")
+    bloque = {"previas": previas, "precios": [107_000], "minimos": [], "maximos": []}
+    assert len(velas.barras(bloque, "60min")) >= 14 and len(velas.barras(bloque, "10min")) >= 57
+
+
+def test_un_dia_importado_se_simula_sin_ver_el_futuro_y_termina_a_las_17(base, yahoo):  # noqa: F811
+    grabar(base, "2026-12-01", simbolos=["EDN"])  # carga también los cierres diarios
+    historial.traer(base, "GGAL", AHORA)
+    dia = DIAS[2]
+    antes = ver(base, f"{dia} 10:50")["GGAL"]
+    assert antes["stale"] and antes["preopen"]  # todavía no hay precio: no es una falla
+    a = ver(base, f"{dia} 11:10")["GGAL"]
+    assert a["prices"][-1] == 100_100 and max(a["prices"]) == 100_100 and not a["stale"] and a["missing"] == [0, 1, 2, 3, 4, 5]
+    assert a["closes_at"] == 1020 and not a.get("ended")
+    assert ver(base, f"{dia} 17:00")["GGAL"]["ended"]
+    with base.connect() as c:
+        data = dia_real.snapshot(c, "acc1", f"{dia} 17:30", empresas_sim.seguidas(c, "acc1"))
+    assert data["alerts"] == ["Ese día hay precios hasta las 17:00 de GGAL."]
+
+
+def test_lo_que_se_cierra_en_el_dia_se_cierra_antes_de_las_17():
+    assert barras_restantes(f"{DIAS[0]}T16:40:00-03:00")[0] == 16
+    with hasta_el_cierre({"closes_at": 1020}):
+        assert barras_restantes(f"{DIAS[0]}T16:40:00-03:00")[0] == 4
+    assert barras_restantes(f"{DIAS[0]}T16:40:00-03:00")[0] == 16
+
+
+def test_en_una_rueda_que_cerro_antes_vale_la_ultima_operacion_de_todas():
+    corta = mercado.como_filas(historial.por_dia(rueda(DIAS[0], hasta=48))[DIAS[0]])
+    quieta = mercado.como_filas(historial.por_dia(rueda(DIAS[0], hasta=10))[DIAS[0]])
+    normal = mercado.como_filas(historial.por_dia(rueda(DIAS[0]))[DIAS[0]])
+    assert historial.ultimo_precio([corta, quieta]) == 15 * 60 and historial.ultimo_precio([quieta, normal]) == 17 * 60
+
+
+def test_la_simulacion_recorre_un_dia_importado(base, yahoo, marcha):  # noqa: F811
+    historial.traer(base, "GGAL", AHORA)
+    run = empezar(base, DIAS[2], one_day=True)
+    for s in range(5, 80, 5):
+        avanzar(base, s)
+    with base.connect() as c:
+        cortes = dict(c.execute(sa.select(sim_cuts.c.stamp, sim_cuts.c.data).where(sim_cuts.c.run_id == run)).all())
+    assert cortes[f"{DIAS[2]} 12:00"]["decisions"] and not cortes[f"{DIAS[2]} 17:10"]["decisions"] and f"{DIAS[2]} 18:00" in cortes
+
+
+def test_el_panel_ve_los_dias_y_los_puede_pedir_de_nuevo(api, db, yahoo):
+    login(api)
+    assert api.get("/api/companies?mode=simulation").json()["history"]["GGAL"]["status"] == "pendiente"
+    historial.una(db, "GGAL", datetime.now(mercado.ZONA))
+    with db.begin() as c:
+        c.execute(imported_days.update().values(day=(datetime.now(mercado.ZONA) - timedelta(days=1)).date().isoformat()).where(imported_days.c.day == DIAS[2]))
+    d = api.get("/api/companies/history?symbol=GGAL").json()
+    assert d["symbol"] == "GGAL" and d["status"] == "ok" and d["items"][0]["coverage"] == 80 and d["items"][0]["curve"]
+    assert api.post("/api/companies/history", json={"symbol": "GGAL"}).json()["status"] == "pendiente"
+    assert api.post("/api/companies/history", json={"symbol": "ZZZ"}).status_code == 400
+    assert api.get("/api/companies/history?symbol=../x").status_code == 400

@@ -1310,3 +1310,27 @@ body {
 #bkr .kept-title { margin:14px 0 4px; }
 #bkr .past-orders { margin-top:10px; border-top:1px solid var(--edge); padding-top:8px; }
 #bkr .past-orders > summary { cursor:pointer; font-size:13px; color:var(--mut); }
+
+/* decisión 195: los días anteriores de una empresa */
+#bkr .company-history { display:flex; justify-content:space-between; gap:8px; align-items:baseline; color:var(--mut); font-size:12px; }
+#bkr .company-row.editable .company-history { padding:0 12px 10px; }
+#bkr .company-history .company-act { position:static; opacity:1; }
+#bkr .past-days { width:min(780px, calc(100vw - 24px)); max-height:calc(100vh - 24px); padding:0; border:1px solid var(--edge); border-radius:12px; background:var(--paper); color:var(--ink); }
+#bkr .past-days::backdrop { background:rgb(10 20 32 / .45); }
+#bkr .past-box { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; padding:16px; }
+#bkr .past-box header, #bkr .past-box footer, #bkr .past-line { display:flex; align-items:center; gap:10px; }
+#bkr .past-box h2 { flex:1; margin:0; font-size:17px; }
+#bkr .past-box footer small { flex:1; }
+#bkr .past-line small { margin-left:auto; }
+#bkr .past-list { display:grid; grid-template-columns:repeat(auto-fill, minmax(104px, 1fr)); grid-auto-rows:max-content; gap:6px; max-height:270px; overflow:auto; }
+#bkr .past-list button { display:block; height:auto; min-height:0; text-align:center; padding:6px; border:1px solid var(--edge); border-radius:8px; background:none; color:var(--ink); font-size:12px; }
+#bkr .past-list button.on { border-color:var(--blue); background:var(--wash); }
+#bkr .past-list span, #bkr .past-list small { display:block; }
+#bkr .day-curve { display:block; width:100%; height:auto; }
+#bkr .past-list .day-curve { height:38px; margin:2px 0; }
+#bkr .day-curve path { fill:none; stroke:var(--teal); stroke-width:1.6; stroke-linejoin:round; }
+#bkr .day-curve.down path { stroke:var(--red); }
+#bkr .day-curve text { fill:var(--mut); font-size:12px; }
+#bkr .day-curve .guide { stroke:var(--edge); }
+#bkr .day-curve .previous { stroke:var(--mut); stroke-dasharray:4 4; }
+@media (max-width:560px) { #bkr .past-box footer { flex-wrap:wrap; } #bkr .past-box footer small { flex-basis:100%; } }

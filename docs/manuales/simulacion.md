@@ -55,12 +55,22 @@ Entre dos barras de 5 minutos la curva tiene un precio por minuto, también inve
 
 Pruebas: `python -m pytest -q tests/test_curva.py tests/test_vivo.py`.
 
+## Los días anteriores de cada empresa (decisión 195)
+1. En la lista de empresas, tocar una. Debajo de sus datos dice cuántos días reales hay y qué parte de la rueda tienen, por ejemplo «20 días reales · 80 %».
+2. Tocar **Ver días**: se ve la curva de cada día, su precio final y cuánto cambió contra el día anterior. Se elige con las flechas o tocando una curva chica.
+3. Tocar **Simular este día con…**: arranca una simulación de ese día, a las 10:30, con la estrategia elegida. Reemplaza la simulación en curso.
+
+Broker trae el último mes de Yahoo al agregar la empresa. Yahoo cubre de 11:00 a 17:00, por eso el máximo es 80 %. A las 17:00 el día se da por terminado y lo que se vende en el día se vende antes. «Actualizar» vuelve a pedir el mes.
+
+Si dice «Yahoo no respondió», Broker prueba solo cada cinco minutos. Yahoo no es un servicio oficial y puede cortarse: lo ya traído queda.
+Código: `backend/historial.py`. Pruebas: `python -m pytest -q tests/test_historial.py`.
+
 ## Un día real en lugar de la curva al azar (decisión 173)
 1. Abrir «Hora simulada» y pasar el interruptor de «Curva de precios» a **Día real**.
 2. Elegir la fecha. Al lado se ve de qué empresas hay precios y qué parte de la rueda se grabó. Solo aparecen los días con alguna empresa que siga tu simulación.
 3. Elegir la velocidad y tocar «Nueva simulación». Para comparar estrategias sobre ese día, cambiar la estrategia en Parámetros y volver a empezar con la misma fecha, o mirar los botones sobre el gráfico.
 
-Broker graba un día por cada rueda en la que esté abierto, con IOL conectado. Las horas en las que estuvo cerrado quedan en blanco. La rueda de hoy aparece cuando termina.
+Los días salen de lo que trae de Yahoo (sección anterior) y de lo que Broker graba: uno por cada rueda en la que esté abierto, con IOL conectado. Si hay de los dos, usa el más completo. Las horas en las que estuvo cerrado quedan en blanco. La rueda de hoy aparece cuando termina.
 
 **Para usar en esta PC un día grabado en otra:** en la otra, en «Real», tocar «Descargar jornada» después de las 18:05; en esta, tocar «Traer de un archivo» y elegirlo. Si la simulación no sigue alguna de esas empresas, lo avisa: hay que agregarla en Empresas.
 
