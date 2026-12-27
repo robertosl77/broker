@@ -102,3 +102,22 @@ def test_avisa_cuando_las_empresas_no_entran_en_el_corte(db, acc):
     assert not ritmo.no_alcanza({**base, "nivel2.interprete": "ollama"}, 3)
     assert ritmo.no_alcanza({**base, "nivel2.interprete": "ollama"}, 5)
     assert ritmo.no_alcanza({**base, "nivel2.interprete": "ollama_express", ritmo.CLAVE: 5}, 24)
+
+
+def test_ritmo_efectivo_respeta_datos_y_capacidad():
+    base = {ritmo.CLAVE: 5, "nivel4.frecuencia_datos_iol": "10", "iol.empresas_maximo": 20,
+            "nivel2.interprete": "mecanico", "nivel3.proponente": "mecanico"}
+    assert ritmo.efectiva(base) == 10
+    assert ritmo.efectiva({**base, "nivel4.frecuencia_datos_iol": "online"}) == 5
+    assert ritmo.efectiva({**base, "nivel2.interprete": "ollama", "nivel4.frecuencia_datos_iol": "online"}) >= 70
+
+
+def test_vigilancia_no_anticipa_corte_ni_repite_barra():
+    from datetime import datetime
+    from backend.iol.jornada import _barra_vigilable
+    now = datetime.fromisoformat("2026-12-18T11:18:00-03:00")
+    anterior = "2026-12-18 11:00"
+    assert _barra_vigilable(now, anterior, None, 10) == "2026-12-18 11:05"
+    assert _barra_vigilable(now, anterior, "2026-12-18 11:05", 10) is None
+    assert _barra_vigilable(now, anterior, "2026-12-18 11:05", 20) == "2026-12-18 11:10"
+    assert _barra_vigilable(now, "2026-12-17 11:00", None, 10) is None

@@ -24,17 +24,19 @@ DEFINITIONS = [
     ("nivel3.comision_venta_intradia_pct", "Costo de venta en el día", "% del monto", "float", 0.0605,
      "Vender en el día lo comprado ese mismo día: IOL bonifica la comisión. ESTIMADO: se supone que los derechos de mercado se pagan igual (0,05 % + IVA). Con 0 se supone todo bonificado."),
     ("nivel3.ganancia_minima_operacion", "Ganancia mínima por operación", "centavos por acción", "int", 5000,
-     "Lo mínimo que te tiene que quedar por acción en cada compra-venta, ya descontadas las comisiones. Broker no vende por debajo de esto, salvo que permitas vender en pérdida."),
-    ("nivel3.permitir_perdida", "Permitir vender en pérdida", "sí / no", "bool", True,
-     "Con «Sí», cada estrategia sigue su libro: Aziz y Elder venden aunque pierdan, para no perder más o porque termina el día; Murphy, Connors y Roberto IA esperan. Con «No», ninguna vende por debajo de tu ganancia mínima: la acción queda para los días siguientes, y esa plata sigue puesta hasta que el precio se recupere."),
+     "Lo mínimo que te tiene que quedar por acción en cada compra-venta, ya descontadas las comisiones. Una venta ordinaria con ganancia debe alcanzarlo; las salidas de riesgo no esperan este delta."),
+    ("nivel3.delta_perdida_diaria_empresa", "Delta de pérdida diaria por empresa", "centavos por empresa y día", "int", 0,
+     "Pérdida neta máxima acumulada de ventas confirmadas por empresa y jornada, con las dos comisiones. Con 0 se puede vender perdiendo si las ganancias de hoy lo cubren. Si supera el límite, el lote espera; no impide comprar si la estrategia lo autoriza. Vacío conserva el régimen sin límite anterior."),
     ("simulador.capital_inicial", "Capital inicial de la simulación", "centavos", "int", 10_000_000,
      "Saldo con el que arranca cada rueda simulada."),
     ("nivel4.frecuencia_datos_iol", "Actualización de datos de IOL", "frecuencia", "choice:online|1|5|10", "online",
-     "Online recibe cada operación por WebSocket y conserva la consulta de respaldo por minuto. Las otras opciones consultan IOL cada 1, 5 o 10 minutos. No cambia cada cuánto se analizan los cortes ni las barras guardadas de simulaciones anteriores. Seleccionar 10 minutos puede dejar barras de 5 minutos sin datos."),
-    ("nivel4.frecuencia_cortes_min", "Cada cuánto analiza Broker", "minutos", "minutos:5|10|15|20|30|60", 10,
-     "En cada corte Broker mira los precios de todas las empresas y decide. Se cuenta desde la apertura y vale para Real y para Simulación. Menos de 5 minutos no suma: los precios se analizan en barras de 5."),
+     "Online recibe cada operación por WebSocket y conserva la consulta de respaldo por minuto. Las otras opciones consultan IOL cada 1, 5 o 10 minutos. No ejecuta otro análisis por cada cotización; sí establece el mínimo del reloj operativo. No modifica las barras guardadas de simulaciones anteriores. Seleccionar 10 minutos puede dejar barras de 5 minutos sin datos."),
+    ("nivel4.frecuencia_cortes_min", "Frecuencia de operaciones bursátiles", "minutos", "minutos:5|10|15|20|30|60|75|90|120|180|240", 10,
+     "Frecuencia solicitada para decidir nuevas operaciones. El reloj efectivo se amplía automáticamente según la recepción de datos y el mínimo recomendable estimado del motor y cantidad máxima de empresas. Por ahora trabaja con barras cerradas de 5 minutos, sin inventar datos de 1 o 2 minutos."),
+    ("nivel4.frecuencia_visual_cortes_min", "Frecuencia visual de cortes", "minutos", "minutos:5|10|15|20|30|60", 10,
+     "Agrupa las marcas de análisis en el gráfico, independientemente del ritmo operativo. Todas las decisiones y órdenes conservan su hora y se pueden consultar dentro del grupo."),
     ("simulador.participacion_volumen_pct", "Parte del volumen de una barra que se puede ejecutar", "% del volumen", "float", 10,
-     "ESTIMADO. Limita cuánto de una orden se ejecuta en cada barra de 5 minutos; con una unidad por orden casi nunca hay ejecución parcial."),
+     "ESTIMADO. Limita cuántas unidades de las solicitadas pueden ejecutarse en cada barra de 5 minutos. No decide cuántas se solicitan. Si hubo 4 unidades y elegís 10 %, se ejecutan 0 al redondear hacia abajo."),
     ("nivel4.espera_apertura_min", "Espera tras la apertura antes de decidir", "minutos", "int", 10,
      "ESTIMADO (decisión 79). Al abrir el mercado no hay historia del día: hasta que pase este tiempo los cortes solo observan. Con 10 minutos, y un corte cada 10, el primer corte con decisiones es el de las 10:40."),
     ("nivel4.cierre_sin_operaciones_min", "Dar la rueda por cerrada si nadie opera durante", "minutos", "range:15:120", 15,
@@ -176,7 +178,7 @@ DEFINITIONS = [
 BY_KEY = {d[0]: d for d in DEFINITIONS}
 # decisión 78: lo que cada usuario decide para su operación. El resto es del sistema: solo el dueño
 # (administrador) lo ve y lo cambia, y rige para todos.
-USUARIO = ("grafico.ocultos", "nivel3.cantidad_maxima_compra", "nivel3.ganancia_minima_operacion", "nivel3.permitir_perdida", "simulador.capital_inicial", "noticias.si_faltan")
+USUARIO = ("grafico.ocultos", "nivel3.cantidad_maxima_compra", "nivel3.ganancia_minima_operacion", "nivel3.delta_perdida_diaria_empresa", "simulador.capital_inicial", "noticias.si_faltan")
 
 
 def scope(key):
@@ -240,9 +242,15 @@ def _coerce(kind, value):
 def values(c, account_id=None):
     """Parámetros vigentes. Con `account_id`, las preferencias de ese usuario reemplazan a las generales."""
     saved = {r.key: r.value for r in c.execute(sa.select(table.c.key, table.c.value))}
+    perdida, legado = "nivel3.delta_perdida_diaria_empresa", "nivel3.permitir_perdida"
+    if perdida not in saved and legado in saved:
+        saved[perdida] = None if saved[legado] is True else 0
     if account_id:
-        saved.update({r.key: r.value for r in c.execute(sa.select(account_settings.c.key, account_settings.c.value).where(
-            account_settings.c.account_id == account_id, account_settings.c.key.in_(USUARIO)))})
+        personales = {r.key: r.value for r in c.execute(sa.select(account_settings.c.key, account_settings.c.value).where(
+            account_settings.c.account_id == account_id, account_settings.c.key.in_((*USUARIO, legado))))}
+        if perdida not in personales and legado in personales:
+            personales[perdida] = None if personales[legado] is True else 0
+        saved.update(personales)
     # una opción guardada que ya no existe (el motor «prueba», decisión 139) vuelve al valor de Broker
     return {key: saved[key] if key in saved and not _retirada(kind, saved[key]) else default for key, _, _, kind, default, _ in DEFINITIONS}
 
@@ -260,13 +268,15 @@ def get(c, key, account_id=None):
 def state(c, account_id=None, admin=False):
     """Lo que ve cada uno: el dueño, todo; un usuario común, solo sus preferencias."""
     current = values(c, account_id)
+    from .ritmo import efectiva
+    efectivo = efectiva(current)
     # decisión 103: un valor guardado desde la pantalla ya es del usuario; deja de mostrarse como estimado
     guardados = set(c.scalars(sa.select(table.c.key)))
     if account_id:
         guardados |= {k for k in c.scalars(sa.select(account_settings.c.key).where(
             account_settings.c.account_id == account_id)) if k in USUARIO}
     return [{"key": k, "label": label, "unit": unit, "type": kind, "value": current[k], "scope": scope(k),
-             "default": default, "help": help_, "confirmed": k in guardados}
+             "default": default, "help": help_ + (f" Ritmo efectivo: {efectivo} minutos." if k == "nivel4.frecuencia_cortes_min" else ""), "confirmed": k in guardados}
             for k, label, unit, kind, default, help_ in DEFINITIONS if admin or scope(k) == "usuario"]
 
 
@@ -275,6 +285,8 @@ def save(db, account, key, value, is_admin):
     if key not in BY_KEY:
         raise KeyError(key)
     value = _coerce(BY_KEY[key][3], value)
+    if key in ("nivel4.frecuencia_cortes_min", "nivel4.frecuencia_visual_cortes_min") and value is None:
+        raise ValueError("Elegí una frecuencia.")
     now = time.time_ns() // 1_000_000
     if scope(key) == "usuario":
         with transaction(db) as c:

@@ -2,6 +2,8 @@
 
 Los cortes se cuentan desde la apertura; el del cierre se hace siempre, aunque no caiga justo."""
 
+from math import ceil
+
 from . import settings
 from .simulation_inputs import APERTURA, CIERRE
 
@@ -11,9 +13,22 @@ CLAVE = "nivel4.frecuencia_cortes_min"
 SEGUNDOS_POR_EMPRESA = {"mecanico": 0.025, "ollama_express": 13, "gemini": 5, "ollama": 153}
 
 
+def efectiva(config):
+    """Cota conservadora con 25 % de holgura, basada en las estimaciones disponibles.
+    Las barras actuales son de 5 min; con sondeos de 10 min el corte debe alinearse a ese reloj.
+    Se usa el máximo configurado de empresas para que añadir una no sature la aplicación.
+    """
+    datos = config.get("nivel4.frecuencia_datos_iol") or "online"
+    unidad = 10 if datos == "10" else 5
+    empresas = config.get("iol.empresas_maximo") or 20
+    segundos = empresas * sum(SEGUNDOS_POR_EMPRESA.get(m, 0) for m in _motores(config))
+    minimo_motor = segundos / (60 * .75)
+    return unidad * ceil(max(unidad, config.get(CLAVE) or 10, minimo_motor) / unidad)
+
+
 def cada(c):
-    """Minutos entre cortes."""
-    return settings.get(c, CLAVE)
+    """Minutos efectivos entre ciclos decisorios; no controla el resumen visual."""
+    return efectiva(settings.values(c))
 
 
 def corte(minuto, frecuencia):

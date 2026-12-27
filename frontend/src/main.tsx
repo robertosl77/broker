@@ -199,6 +199,7 @@ type Status = {
   patterns?: PatternSettings;
   chartHidden?: string[];
   cutMinutes?: number;
+  visualCutMinutes?: number;
   mode:"simulation"|"real";
   realEpoch:number;
   realAgenda:AgendaStep[];
@@ -367,7 +368,7 @@ function neckNow(p: Pattern, i: number): [number, number] {
   return [i, i1 === i0 ? v1 : v0 + (v1 - v0) * (i - i0) / (i1 - i0)];
 }
 const patternState = (p: Pattern) => p.objetivo !== null ? "confirmado" : ({FORMANDO: "formándose", RUPTURA: "sin confirmar", CONFIRMADO: "sin objetivo", SUSPENDIDO: "en duda", FALLIDO: "fallido"} as const)[p.estado] + ": " + p.motivos.join("; ");
-type CutMark = { stamp: string; i: number };
+type CutMark = { stamp: string; i: number; members: string[] };
 const MA_PERIODS = [20, 50];  // valor inicial de Murphy; el vigente llega en el estado (Parámetros › Técnicas, decisión 113)
 const TREND = {ventana: 5, cantidad: 2};
 const PATTERNS = {ruptura_pct: 1, cierres: 2, dias: 20, barras: 20};
@@ -699,15 +700,15 @@ function Chart({
             fill="var(--teal)"
           />
           {!wide && cuts.filter((c) => c.i <= v.length - 1).map((c) => (
-            <g key={c.stamp} className={"cut-line " + (c.stamp === cutStamp ? "chosen" : "")}
-              role="button" tabIndex={0} aria-label={"Corte de las " + c.stamp.slice(11)}
+            <g key={c.stamp} className={"cut-line " + (cutStamp && c.members.includes(cutStamp) ? "chosen" : "")}
+              role="button" tabIndex={0} aria-label={c.members.length + " análisis hasta las " + c.stamp.slice(11)}
               onClick={() => onCut?.(c.stamp)}
               onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onCut?.(c.stamp); } }}>
               <rect x={x(c.i) - 6} y={18} width={12} height={floor - 18} fill="transparent" />
               <line x1={x(c.i)} x2={x(c.i)} y1={18} y2={floor} />
-              {c.stamp === cutStamp && <text x={x(c.i)} y={12} textAnchor="middle">{c.stamp.slice(11)}</text>}
+              {cutStamp && c.members.includes(cutStamp) && <text x={x(c.i)} y={12} textAnchor="middle">{c.stamp.slice(11)}</text>}
               {(() => {
-                const ds = decisions.filter((d) => d.stamp === c.stamp.slice(11));
+                const ds = decisions.filter((d) => c.members.some(t => t.slice(11) === d.stamp));
                 if (!ds.length) return null;
                 const g = cutGlyph(ds), row = twoRows && Math.round(c.i / 2) % 2 ? 16 : 0;
                 return <g className={"decision-glyph " + g.tone}>
@@ -715,7 +716,7 @@ function Chart({
                   {glyphR >= 6 && <text x={x(c.i)} y={33.2 + row} textAnchor="middle">{g.glyph}</text>}
                 </g>;
               })()}
-              <title>{"Corte " + c.stamp.slice(11) + decisions.filter((d) => d.stamp === c.stamp.slice(11)).map((d) => "\n" + d.intencion.toLowerCase() + ": " + decisionLabel(d).text).join("")}</title>
+              <title>{c.members.length + " análisis hasta " + c.stamp.slice(11) + decisions.filter((d) => c.members.some(t => t.slice(11) === d.stamp)).map((d) => "\n" + d.stamp + " · " + d.intencion.toLowerCase() + ": " + decisionLabel(d).text).join("")}</title>
             </g>
           ))}
           {projPaths.length > 0 && (
@@ -1261,7 +1262,17 @@ function Panel({ data, status, loaded, iol, page, go, onView }: { data: Cut; sta
   const projected = [...(expert ? [] : lived), ...redone].filter((p) => p.symbol === symbol).sort((p, q) => p.stamp.localeCompare(q.stamp));
   const a: Asset = expert ? {...market, lots: [], realized: 0, openResult: 0, ...seen?.assets.find((x) => x.symbol === symbol)} : market;
   const stampsOfDay = status.stamps.filter((t) => t.startsWith(day)).slice().reverse();
-  const cuts: CutMark[] = stampsOfDay.map((t) => ({ stamp: t, i: Math.max(0, Math.min(Math.max(0, a.prices.length - 1), (stampMinutes(t) - 630) / 5)) }));
+  const visualEvery = status.visualCutMinutes || 10;
+  const groups = new Map<number, string[]>();
+  for (const t of stampsOfDay) {
+    const n = Math.ceil((stampMinutes(t) - 630) / visualEvery);
+    groups.set(n, [...(groups.get(n) || []), t]);
+  }
+  const cuts: CutMark[] = [...groups.values()].map(members => {
+    const stamp = members[members.length - 1];
+    return {stamp, members, i: Math.max(0, Math.min(Math.max(0, a.prices.length - 1), (stampMinutes(stamp) - 630) / 5))};
+  });
+  const chosenGroup = cuts.find(c => chosenCut && c.members.includes(chosenCut));
   const cutStamp = chosenCut && stampsOfDay.includes(chosenCut) ? chosenCut : stampsOfDay.at(-1);
   useEffect(() => {
     if (!chosenCut || !cutStamp || cache[cutStamp]) return;
@@ -1379,6 +1390,13 @@ function Panel({ data, status, loaded, iol, page, go, onView }: { data: Cut; sta
                 chartHidden={status.chartHidden}
                 context={status.accountContext}
               />
+              {chosenGroup && chosenGroup.members.length > 1 && <div className="sep">
+                <label>Resumen visual · {chosenGroup.members.length} análisis desde {chosenGroup.members[0].slice(11)} hasta {chosenGroup.stamp.slice(11)}
+                  <select value={chosenCut} onChange={e=>chooseCut(e.target.value)}>
+                    {chosenGroup.members.map(t=><option key={t} value={t}>{t.slice(11)} · ver decisión exacta</option>)}
+                  </select>
+                </label>
+              </div>}
               {chosenCut && cutStamp === chosenCut && <CutEvidence key={expert || inUse} who={quien(expert || (cache[cutStamp] ?? (cutStamp === loaded ? data : undefined))?.strategy || inUse)} stamp={cutStamp} symbol={symbol} cut={expert ? seen && (seen.stamp || "") >= cutStamp ? {...data, decisions: seen.decisions.filter((d) => d.stamp === cutStamp.slice(11))} : undefined : cache[cutStamp] ?? (cutStamp === loaded ? data : undefined)} close={() => chooseCut(undefined)}
                 projection={projected.find((p) => p.stamp === cutStamp.slice(11))} />}
               <div className="sep">
@@ -1836,13 +1854,13 @@ function SettingRow({item, admin, context, onSaved, bare=false}: {item:SettingIt
     ? <select id={"set-"+item.key} value={text} disabled={!admin} onChange={e=>setText(e.target.value)}>{item.type.slice(7).split("|").map(o=><option key={o} value={o}>{item.key===DATA_REFRESH_KEY ? DATA_REFRESH_LABELS[o] : ETIQUETA_OPCION[o] ?? o}</option>)}</select>
     : minutes
     ? <select id={"set-"+item.key} value={text} disabled={!admin} onChange={e=>setText(e.target.value)}>{item.type.slice(8).split("|").map(o=><option key={o} value={o}>{o} minutos</option>)}</select>
-    : <input id={"set-"+item.key} type={item.type==="time"?"time":"text"} className={textual||list?"wide":""} value={text} inputMode={textual||list ? "text" : "decimal"} disabled={!admin} placeholder="sin definir" onChange={e=>setText(e.target.value)}/>;
+    : <input id={"set-"+item.key} type={item.type==="time"?"time":"text"} className={textual||list?"wide":""} value={text} inputMode={textual||list ? "text" : "decimal"} disabled={!admin} placeholder={item.key==="nivel3.delta_perdida_diaria_empresa"?"sin límite (legado)":"sin definir"} onChange={e=>setText(e.target.value)}/>;
   const help = item.help.replace(/\s*\bESTIMADO\b[^.]*\.\s*/g, " ").trim();
   const Tag = bare ? "div" : "li";
   return <Tag className={bare ? "setting-line" : "setting-card"}>
     <div className="setting-head">
       <label htmlFor={"set-"+item.key}>{item.label}</label>
-      {item.value===null && <span className="pill bad">Sin definir</span>}
+      {item.value===null && <span className="pill bad">{item.key==="nivel3.delta_perdida_diaria_empresa"?"Sin límite (legado)":"Sin definir"}</span>}
     </div>
     <div className="setting-control">
       <span className="input-group">{control}{item.type!=="bool" && !item.type.startsWith("choice:") && !minutes && <span className="input-unit">{unit}</span>}</span>
@@ -1850,7 +1868,7 @@ function SettingRow({item, admin, context, onSaved, bare=false}: {item:SettingIt
     </div>
     <small className="setting-help">{(h=>h.charAt(0).toUpperCase()+h.slice(1))(help.replace(/^ESTIMADO\s*(\((decisión \d+)\))?[.,:]?\s*/,"").replace(/\s*\(decisi[oó]n(es)? [\d y,]+\)/g,""))}</small>
     {error && <small className="warning">{error}</small>}
-    {item.key===DATA_REFRESH_KEY ? <DataRefreshExample selected={text} saved={String(item.value)}/> : minutes ? <FrequencyExample every={Number(text)} options={item.type.slice(8).split("|").map(Number)} context={context}/> : <SettingExample item={item}/>}
+    {item.key===DATA_REFRESH_KEY ? <DataRefreshExample selected={text} saved={String(item.value)}/> : item.key==="nivel4.frecuencia_visual_cortes_min" ? <VisualFrequencyExample every={Number(text)}/> : minutes ? <FrequencyExample every={Number(text)} options={item.type.slice(8).split("|").map(Number)} context={context}/> : <SettingExample item={item}/>}
   </Tag>;
 }
 // decisión 185: cuánto tarda cada motor en un corte con las empresas de la cuenta, y desde qué frecuencia entra. Sigue al valor
@@ -1893,7 +1911,7 @@ function DataRefreshExample({selected,saved}: {selected:string; saved:string}) {
     {Array.from({length:20/step+1},(_,i)=><span key={i} className={tone} style={{position:"absolute",left:`calc(${i*step/20*100}% - 1px)`,width:3,height:"100%",padding:0}}/>)}
   </div>;
   return <div className="setting-example">
-    <p>Ejemplo de 20 minutos: <b>los datos llegan a su ritmo</b>; los cortes de análisis siguen cada 10 minutos en este dibujo.</p>
+    <p>Ejemplo de 20 minutos: <b>los datos llegan a su ritmo</b>; las operaciones se analizan cada 10 minutos en este dibujo.</p>
     {["online","1","5","10"].map(m=><div key={m} className="example-row">
       <b>{DATA_REFRESH_LABELS[m]}{m===saved && <span className="pill">En uso</span>}{m===selected && m!==saved && <span className="pill">Seleccionado</span>}</b>
       {m==="online" ? <div className="example-bar" aria-hidden="true"><span className="got" style={{width:"100%"}}>operaciones en vivo</span></div> : timeline(Number(m),"got")}
@@ -1903,7 +1921,20 @@ function DataRefreshExample({selected,saved}: {selected:string; saved:string}) {
       <b>Cortes de análisis</b>{timeline(10,"wait")}<span><b>10 minutos</b><small>ejemplo: 11:00, 11:10, 11:20</small></span>
     </div>
     <small className="example-axis">11:00 ————— 11:10 ————— 11:20</small>
-    <p className="example-end">Actualizar cotizaciones <b>no vuelve a ejecutar los niveles 1, 2 ni 3</b>. Los cortes se cambian en la otra tarjeta. Las simulaciones históricas conservan la resolución de sus datos; consultar cada 10 minutos puede dejar huecos en las barras de 5 minutos.</p>
+    <p className="example-end">Actualizar cotizaciones <b>no vuelve a ejecutar los niveles 1, 2 ni 3</b>. La frecuencia de operaciones se define en la otra tarjeta y no puede ser menor a la recepción de datos. Las simulaciones históricas conservan la resolución de sus datos; consultar cada 10 minutos puede dejar huecos en las barras de 5 minutos.</p>
+  </div>;
+}
+
+function VisualFrequencyExample({every}: {every:number}) {
+  const duration = 30, step = Math.max(5, every || 10), marks = (n:number, tone:string) => <div className="example-bar" style={{position:"relative"}}>
+    <span className="none" style={{width:"100%"}}/>
+    {Array.from({length:Math.floor(duration/n)+1},(_,i)=><span key={i} className={tone} style={{position:"absolute",left:`calc(${i*n/duration*100}% - 1px)`,width:3,height:"100%"}}/>)}
+  </div>;
+  return <div className="setting-example">
+    <div className="example-row"><b>Operaciones (ejemplo)</b>{marks(5,"wait")}<span>Cada 5 min</span></div>
+    <div className="example-row"><b>Marcas visibles</b>{marks(step,"got")}<span>Cada {step} min</span></div>
+    <small className="example-axis">11:00 ————— 11:15 ————— 11:30</small>
+    <p className="example-end">Un grupo reúne todos los análisis de ese intervalo. Tocá la marca y elegí la hora exacta. No cambia cuándo se opera.</p>
   </div>;
 }
 
@@ -1988,7 +2019,7 @@ const SETTING_GROUPS: {title:string; hint:string; match:(k:string)=>boolean; per
   {title:"Mi simulación", hint:"Con qué saldo arranca cada rueda ficticia", match:k=>k.startsWith("simulador.capital")},
   {title:COMPANIES_TITLE, hint:"Tu lista de empresas: si suma tus favoritos de IOL y cuántas puede tener", match:k=>k==="iol.empresas_maximo", personal:true},
   {title:"Costos de IOL", hint:"Comisiones de compra y de venta", match:k=>k.startsWith("nivel3.comision")},
-  {title:RHYTHM_TITLE, hint:"Actualización de datos, cortes de análisis, espera tras la apertura y ejecución por barra", match:k=>k.startsWith("nivel4.")||k.startsWith("simulador.participacion")},
+  {title:RHYTHM_TITLE, hint:"Recepción de datos, vigilancia automática, operaciones bursátiles y cortes visuales", match:k=>k.startsWith("nivel4.")||k.startsWith("simulador.participacion")},
   {title:"Noticias", hint:"Noticias del día anterior y búsqueda de novedades", match:k=>k.startsWith("noticias.")},
   {title:"Elder", hint:"Oscilador alternativo para la segunda pantalla", match:k=>k.startsWith("elder.")},
   {title:"Roberto IA", hint:"Cuánto tiene que caer una acción para comprar y volver a comprar", match:k=>k.startsWith("roberto.")},
@@ -2023,7 +2054,7 @@ function FavoritesCard({context}: {context:string}) {
 function SettingGroup({title, hint, items: all, context, onSaved, open, owner=false, connection, techniques}: {title:string; hint:string; items:SettingItem[]; context:string; onSaved:(items:SettingItem[])=>void; open:boolean; owner?:boolean; connection?:()=>Promise<void>; techniques?:string[]}) {
   const ai = title === AI_TITLE ? aiVisible(all) : null;
   const items = ai ? ai.shown : all;
-  const missing = items.filter(i=>i.value===null).length;
+  const missing = items.filter(i=>i.value===null && i.key!=="nivel3.delta_perdida_diaria_empresa").length;
   return <details className={"accordion"+(owner?" owner":"")} open={open}>
     <summary>
       <span className="accordion-title"><b>{title}</b><small>{hint}</small></span>
@@ -2041,6 +2072,12 @@ function SettingGroup({title, hint, items: all, context, onSaved, open, owner=fa
       {connection && <div className="engine-connection"><ConnectionsManager context={context} refresh={connection}/></div>}
     </> : title === TECH_TITLE ? <TechniqueCards items={items} context={context} onSaved={onSaved} active={techniques}/>
     : <ul className={"card-grid"+(title===RHYTHM_TITLE?" wide":"")}>{items.map(i=><SettingRow key={i.key} item={i} admin={true} context={context} onSaved={onSaved}/>)}{title===COMPANIES_TITLE && <FavoritesCard context={context}/>}</ul>}
+    {title===RHYTHM_TITLE && <div className="setting-card"><div className="setting-head"><b>Vigilancia de órdenes pendientes</b><span className="pill">Automática</span></div>
+      <p className="setting-help">Con datos reales, revisa órdenes simuladas y stops entre análisis, sin volver a ejecutar el motor completo. Por ahora utiliza cada barra cerrada disponible de 5 minutos y nunca adelanta el corte pendiente. No envía órdenes a IOL.</p>
+      <div className="setting-example">
+        <div className="example-row"><b>11:00 — 11:10</b><div className="example-bar"><span className="wait" style={{width:"48%"}}>análisis</span><span className="got" style={{width:"52%"}}>vigila 11:05</span></div><span>11:10 · nuevo análisis</span></div>
+        <p className="example-end">Si una orden ya aprobada cumple su condición a las 11:05, se revisa con esa barra, sin esperar al análisis de las 11:10.</p>
+      </div></div>}
     {title===RHYTHM_TITLE && <small className="example-source">Los ejemplos de la ejecución y de la espera se midieron en una simulación, con precios inventados y un corte cada 10 minutos. No cambian con el valor que cargues.</small>}
   </details>;
 }
