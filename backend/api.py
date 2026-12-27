@@ -16,7 +16,7 @@ import sqlalchemy as sa
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
-from google.auth.exceptions import GoogleAuthError
+from google.auth.exceptions import GoogleAuthError, TransportError
 from google.auth.transport.requests import Request as GoogleRequest
 from google.oauth2.id_token import verify_oauth2_token
 from pydantic import BaseModel, Field, SecretStr, StrictBool
@@ -75,8 +75,37 @@ def digest(value):
     return hashlib.sha256(value.encode()).hexdigest()
 
 
+# Decisión 213: diferencia de hora tolerada entre esta PC y Google.
+MARGEN_RELOJ_S = 60
+
+
 def verify(credential, client):
-    return verify_oauth2_token(credential, GoogleRequest(), client)
+    return verify_oauth2_token(
+        credential, GoogleRequest(), client, clock_skew_in_seconds=MARGEN_RELOJ_S
+    )
+
+
+def rechazo_google(error):
+    """Decisión 213: (código, motivo para el usuario) de un ingreso rechazado.
+    Nunca incluye la credencial ni el texto original del error."""
+    if isinstance(error, (TransportError, RequestException)):
+        return 503, (
+            "Broker no pudo conectarse con Google para comprobar tu cuenta. "
+            "Revisá internet, el antivirus o el proxy de esta PC."
+        )
+    reloj_pc = re.match(r"Token (used too early|expired), (\d+) < (\d+)", str(error))
+    if reloj_pc:
+        sentido = "atrasada" if reloj_pc[1] == "used too early" else "adelantada"
+        return 401, (
+            f"La hora de esta PC parece {sentido} y Google rechaza el ingreso. "
+            "En Windows: Configuración, Hora e idioma, Fecha y hora, «Sincronizar ahora»."
+        )
+    if "wrong audience" in str(error):
+        return 401, (
+            "El permiso de Google es de otra aplicación. Recargá la página y revisá "
+            "BROKER_GOOGLE_CLIENT_ID en .env."
+        )
+    return 401, "Google no validó el ingreso. Recargá la página y probá de nuevo."
 
 
 class Login(BaseModel):
@@ -262,9 +291,10 @@ def create_app(db=None, verifier=verify):
             raise HTTPException(503)
         try:
             claims = verifier(body.credential, client)
-        except (ValueError, GoogleAuthError, RequestException):
-            logger.warning("Google: identidad inválida")
-            raise HTTPException(401) from None
+        except (ValueError, GoogleAuthError, RequestException) as error:
+            codigo, motivo = rechazo_google(error)
+            logger.warning("Google: ingreso rechazado (%s). %s", type(error).__name__, motivo)
+            raise HTTPException(codigo, motivo) from None
         subject, email = claims.get("sub"), claims.get("email")
         if (
             not isinstance(subject, str)

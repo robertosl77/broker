@@ -252,6 +252,10 @@ async function api<T>(path: string, body?: object, context?: string): Promise<T>
       const data = await r.json().catch(() => null);
       throw Error(typeof data?.detail === "string" ? data.detail : "No se pudo completar. Volvé a intentar.");
     }
+    if (path === "auth/google" && r.status !== 403) {
+      const data = await r.json().catch(() => null);
+      throw Error(typeof data?.detail === "string" ? data.detail : "No se pudo validar el acceso.");
+    }
     if (path === "news/models" || path === "news/connections") {
       const data = await r.json().catch(() => null);
       if (typeof data?.detail === "string") throw Error(data.detail);
@@ -312,7 +316,7 @@ function Login({ refresh }: { refresh: () => void }) {
             await api("auth/google", {credential:c.credential});
             if (live) refresh();
           } catch(e) {
-            if (live) msg(String(e).includes("403") ? "Esta cuenta no tiene acceso a Broker. Probá con otra." : "No se pudo validar el acceso.");
+            if (live) msg(String(e).includes("403") ? "Esta cuenta no tiene acceso a Broker. Probá con otra." : e instanceof TypeError ? "Sin conexión con el servidor." : e instanceof Error ? e.message : "No se pudo validar el acceso.");
           } finally { busy = false; }
         }
       });

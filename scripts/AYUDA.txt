@@ -128,6 +128,9 @@ ACCESO PRIVADO | CONFIGURACIÓN ADMINISTRATIVA UNA SOLA VEZ
 5. Pulsá Acceder con Google y elegí tu cuenta. El alta y el ingreso
    son automáticos. No hay formulario ni código de alta.
 
+Si no deja ingresar, la pantalla dice el motivo. Lo más común es la hora de la
+PC: Configuración, Hora e idioma, Fecha y hora, "Sincronizar ahora".
+
 Cada usuario tiene su propia cuenta y agenda, historial y pausa.
 La base anterior se conserva; solo migra datos a su titular verificado
 si existía un vínculo persistido. Una cuenta nueva recibe datos ficticios.

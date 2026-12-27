@@ -1261,3 +1261,8 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
     (a) Con días reales: «Parar al final de cada día», «Parar después del último día» y «Seguir al azar después del último día». Al azar: «Parar al final de cada día» y «Seguir hasta que la pares». La frase de abajo aclara cuándo hay que tocar «Reanudar».
     (b) Criterio del asistente: en Simulación, si la estrategia no puede decidir porque le faltan días anteriores, la lista dice «Todavía no opera», sin rojo. En Real sigue como aviso rojo.
     (c) Medido con Elder y precios reales (GGAL, YPFD y PAMP, desde el 28/09): no decide el primer día y empieza el 29/09 a las 12:10. Desde ahí, en los días que se recorrieron, hasta mediados de octubre, no volvió a faltarle evidencia.
+
+213. **Ingreso con Google: margen de hora y motivo a la vista** (titular, 27/12/2026: «revisar por qué no se loguea»). Issue #18.
+    (a) Broker rechazaba el ingreso si la hora de la PC estaba atrasada respecto de Google, aunque fuera un segundo. Ahora tolera 60 segundos de diferencia, para los dos lados. El valor es criterio del asistente, a validar por el titular. La firma, el destinatario y el emisor se siguen comprobando igual.
+    (b) Si se rechaza, la pantalla de ingreso y la consola del servidor dicen el motivo: hora de la PC, sin conexión con Google, permiso de otra aplicación, u otro. Nunca se escribe la credencial.
+    (c) Que la causa en la PC del titular sea la hora es una hipótesis: el aviso anterior no lo decía. Pendiente de confirmar.
