@@ -29,6 +29,8 @@ DEFINITIONS = [
      "Con «Sí», cada estrategia sigue su libro: Aziz y Elder venden aunque pierdan, para no perder más o porque termina el día; Murphy, Connors y Roberto IA esperan. Con «No», ninguna vende por debajo de tu ganancia mínima: la acción queda para los días siguientes, y esa plata sigue puesta hasta que el precio se recupere."),
     ("simulador.capital_inicial", "Capital inicial de la simulación", "centavos", "int", 10_000_000,
      "Saldo con el que arranca cada rueda simulada."),
+    ("nivel4.frecuencia_datos_iol", "Actualización de datos de IOL", "frecuencia", "choice:online|1|5|10", "online",
+     "Online recibe cada operación por WebSocket y conserva la consulta de respaldo por minuto. Las otras opciones consultan IOL cada 1, 5 o 10 minutos. No cambia cada cuánto se analizan los cortes ni las barras guardadas de simulaciones anteriores. Seleccionar 10 minutos puede dejar barras de 5 minutos sin datos."),
     ("nivel4.frecuencia_cortes_min", "Cada cuánto analiza Broker", "minutos", "minutos:5|10|15|20|30|60", 10,
      "En cada corte Broker mira los precios de todas las empresas y decide. Se cuenta desde la apertura y vale para Real y para Simulación. Menos de 5 minutos no suma: los precios se analizan en barras de 5."),
     ("simulador.participacion_volumen_pct", "Parte del volumen de una barra que se puede ejecutar", "% del volumen", "float", 10,

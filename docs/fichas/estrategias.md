@@ -115,3 +115,7 @@ Aprobada por Roberto el 19/12/2026. Fuente normativa: [contrato funcional de est
 ## Auditoría bibliográfica de autores · 22/12/2026
 
 La [base documental de Murphy](../estrategias/murphy.md) registra la auditoría incremental solicitada por el titular, inventario, reglas verificadas, propuestas y brechas de Nivel 1/2/3. Se mantiene separada del [JSON ejecutable](../estrategias/murphy.json). Relacionada con I-022, I-037, I-039, I-040 y [#96](https://github.com/robertosl77/broker/issues/96). La selección interna de técnicas de una estrategia es distinta de combinar estrategias de autores distintos y del grafo de noticias. No cambia el contrato vigente ni habilita implementación. Consultar allí el estado y las fuentes, no duplicar reglas ni parámetros en esta ficha.
+
+## I-076 · Entrada alternativa en Roberto IA
+
+Pedido del titular del 27/12/2026: estudiar una orden al precio observado y una a un gatillo programado de rebote como alternativas de la misma intención. No atribuir a Elder ni modificar sus reglas. El límite total por intención no se duplica; contemplar reservas, cancelación de la alternativa, ejecución parcial o simultánea, costos y tope por empresa. Comparar en simulación. [Issue #114](https://github.com/robertosl77/broker/issues/114). Solo registro, prioridad y desarrollo pendientes.

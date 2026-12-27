@@ -4,8 +4,8 @@ IOL transmite las operaciones por WebSocket (https://developers.iolinversiones.c
 mensaje por operación y hasta 50 empresas por conexión. Broker las guarda todas. Solo lee: por esta conexión manda el acceso, la
 lista de empresas y un aviso de que sigue ahí; no existe forma de enviar una orden.
 
-La cotización por minuto (`jornada.recolectar`) sigue igual. Al guardarla se le agregan el mínimo y el máximo de lo operado desde la
-anterior: son los picos y valles que una consulta por minuto no ve. Si la transmisión se corta, queda la cotización por minuto."""
+En modo Online la cotización por minuto (`jornada.recolectar`) sigue como respaldo. Al guardarla se le agregan el mínimo y el máximo
+de lo operado desde la anterior. En los modos periódicos la conexión de transmisión no se usa; consultan según la frecuencia elegida."""
 
 import json
 import logging
@@ -17,8 +17,9 @@ from datetime import datetime
 import sqlalchemy as sa
 
 from .. import central_log as log
+from .. import settings
 from ..store import market_trades
-from . import cuentas, mercado
+from . import cuentas, mercado, ritmo_datos
 from .cliente import PLAZO, IolError
 
 logger = logging.getLogger(__name__)
@@ -93,6 +94,8 @@ def _que_seguir(db):
     if not mercado.en_horario(datetime.now(mercado.ZONA)):
         return None, ()
     with db.connect() as c:
+        if not ritmo_datos.usa_stream(settings.get(c, ritmo_datos.CLAVE)):
+            return None, ()
         filas, simbolos = cuentas.conectadas(c), mercado.con_precio(c)
     row = next((r for r in filas if r["status"] in ("ok", "sin_probar")), None)
     return (row, tuple(sorted(simbolos))) if row and simbolos else (None, ())
