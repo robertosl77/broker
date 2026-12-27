@@ -33,7 +33,7 @@ from ..simulation_inputs import (
 )
 from ..store import central_log, exclusive, iol_accounts, sim_cuts, sim_runs
 from . import cierre as cierre_antes
-from . import cuentas, empresas, enlaces, mercado, repaso, vivo
+from . import cuentas, empresas, enlaces, mercado, repaso, ritmo_datos, vivo
 from .cliente import IolError
 
 logger = logging.getLogger(__name__)
@@ -274,21 +274,28 @@ def favoritos(db, now):
 
 
 def mirar_mercado(db):
-    """Hilo propio del motor: toma precios cada minuto y, terminada la rueda, compara las estrategias. Si una consulta tarda, no
-    demora los cortes."""
+    """Consultas de precios con cadencia independiente del análisis. Online conserva el respaldo por minuto."""
     def ciclo():
+        ultima = None
         while True:
             espera = 0
             try:
                 now = datetime.now(mercado.ZONA)
                 if mercado.en_horario(now):
-                    espera = recolectar(db, now)
+                    with db.connect() as c:
+                        modo = settings.get(c, ritmo_datos.CLAVE)
+                    actual = ritmo_datos.turno(now, modo)
+                    if actual != ultima:
+                        espera = recolectar(db, now)
+                        ultima = actual
+                else:
+                    ultima = None
                 favoritos(db, now)
                 if not mercado.en_horario(now):  # recorrer diez ruedas demora: nunca mientras hay que tomar precios
                     repaso.pendientes(db, now)
             except Exception as exc:  # noqa: BLE001 - el mercado sigue aunque falle una pasada
                 logger.error("Precios de IOL: pasada interrumpida (%s)", type(exc).__name__)
-            time.sleep(espera or 60 - time.time() % 60 + 5)  # a los :05 de cada minuto: la barra se cierra con precio fresco
+            time.sleep(espera or 60 - time.time() % 60 + 5)  # reconsiderar la cadencia a los :05 de cada minuto
     hilo = threading.Thread(target=ciclo, daemon=True, name="iol")
     hilo.start()
     return hilo
@@ -327,7 +334,9 @@ def _situacion(c, row, cortes, now):
     if cortes and cortes[0][:10] == hoy and (hora := simulation.cerro_antes(c, rueda(c, row["account_id"]), cortes[0])):
         return "warning", cierre_antes.texto(hora)
     if cortes and cortes[0][:10] == hoy:
-        return "running", f"Analizando con precios de IOL, {'operación por operación' if vivo.llegan(c, now) else 'uno por minuto'}. Último corte: {cortes[0][11:]}."
+        modo = settings.get(c, ritmo_datos.CLAVE)
+        datos = ("online" if vivo.llegan(c, now) else "consulta por minuto (respaldo online)") if ritmo_datos.usa_stream(modo) else f"consulta cada {modo} min"
+        return "running", f"Datos de IOL: {datos}. Último corte de análisis: {cortes[0][11:]}."
     return "running", "Recibiendo precios de IOL. El primer corte sale en minutos."
 
 
