@@ -31,7 +31,7 @@ def test_cada_tecnica_en_su_unidad():
         ("estocastico", {"valor": 36.22, "anterior": 54.55, "d": 36.22, "divergencias": divergencia}),
         ("williams_r", {"valor": 55.56, "anterior": 54.55}),
         ("elder_ray", {"media": 2934222, "bull_power": -4222.21, "divergencias": divergencia}),
-        ("vwap", {"valor": 2934222}))])
+        ("vwap", {"valor": 2934222, "ultimo": 1}))])
     assert textos[0] == ("- estocastico 10min: valor 36,22, anterior 54,55, d 36,22, divergencias [direccion alcista, precio primero 1.000, "
                          "precio segundo 990, oscilador primero 20,50, oscilador segundo 31]")
     assert textos[1] == "- williams r 10min: valor 55,56, anterior 54,55"
