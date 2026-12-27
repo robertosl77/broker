@@ -119,3 +119,7 @@ La [base documental de Murphy](../estrategias/murphy.md) registra la auditoría 
 ## I-076 · Entrada alternativa en Roberto IA
 
 Pedido del titular del 27/12/2026: estudiar una orden al precio observado y una a un gatillo programado de rebote como alternativas de la misma intención. No atribuir a Elder ni modificar sus reglas. El límite total por intención no se duplica; contemplar reservas, cancelación de la alternativa, ejecución parcial o simultánea, costos y tope por empresa. Comparar en simulación. [Issue #114](https://github.com/robertosl77/broker/issues/114). Solo registro, prioridad y desarrollo pendientes.
+
+## I-081 · Organización de estrategias y técnicas
+
+27/12/2026 — [Issue #120](https://github.com/robertosl77/broker/issues/120). El titular pidió revisar por separado los parámetros propios de Elder, Roberto IA y futuras estrategias; las técnicas de Nivel 1 son herramientas reutilizables con entradas y salidas definidas, independientes del autor que las invoca. Auditar el catálogo, sus parámetros y dependencias, su uso desde las estrategias y la presentación en Parámetros. Proponer estructura y migración sin duplicar configuraciones ni alterar reglas o resultados. **Standby: no se autoriza todavía la reorganización; solo el registro.**
