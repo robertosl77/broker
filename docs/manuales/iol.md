@@ -80,3 +80,12 @@ Los días anteriores de cada empresa los trae `backend/historial.py` (tablas `br
 Volumen: IOL no documenta si el volumen diario viene en pesos o en acciones. Broker lo deduce para cada empresa, comparándolo con lo operado en el día, y lo pasa a acciones. El motivo de Aziz muestra los dos números que compara. «Descargar jornada» indica qué dedujo (`annual_volume_source`).
 
 Límites: comisiones estimadas en los lotes de IOL (el listado no las trae), solo acciones y CEDEARs en pesos, y opinión solo sobre las empresas en seguimiento.
+
+## Actualización de datos y cortes
+
+En **Parámetros › Sistema › Ritmo y ejecución › Actualización de datos de IOL**, elegir y guardar:
+
+- **Online (tiempo real)**: recepción de operaciones por WebSocket, con consulta de respaldo por minuto. Es el valor inicial y conserva la recepción anterior.
+- **1, 5 o 10 minutos**: consulta periódica, sin suscripción WebSocket; el recolector mira la preferencia cada minuto aproximadamente. La primera consulta al entrar o cambiar de modo puede ser inmediata en la próxima revisión. Los reintentos por límite de IOL conservan su espera.
+
+La tarjeta dibuja, por ejemplo, 20 minutos con lecturas y cortes separados. El control **Cada cuánto analiza Broker** sigue definiendo cuándo se ejecutan los niveles 1 a 3. Cambiar la captura no cambia las barras de los históricos ya guardados ni convierte por sí mismo el intermediario simulado en uno de ejecución por evento. Una cadencia de 10 minutos puede dejar barras de 5 minutos sin muestra; no se rellenan con precios inventados. Online depende de disponibilidad real de la transmisión, y de si el instrumento operó; no garantiza latencia cero. Referencias: I-077, #38, decisión 215.
