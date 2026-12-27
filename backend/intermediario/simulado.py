@@ -22,7 +22,8 @@ reemplazo es una orden nueva por ese remanente, vinculada a la que cancela."""
 import sqlalchemy as sa
 
 from .. import central_log as log
-from ..simulation_inputs import indice_barra
+from ..simulation_inputs import APERTURA, indice_barra
+from ..nivel3 import controles
 from ..store import (
     iol_links,
     sim_fills,
@@ -127,6 +128,35 @@ def resultado_del_mes(c, run_id, dia):
                        .join(sim_orders, sim_orders.c.id == sim_fills.c.order_id).join(sim_lots, sim_lots.c.id == sim_orders.c.lot_id)
                        .where(sim_fills.c.run_id == run_id, sim_fills.c.side == "VENTA", sim_fills.c.stamp >= dia[:7], sim_fills.c.stamp <= f"{dia} 24"))
     return round(sum(p * q - f - compras[o] * q for o, p, q, f in ventas))
+
+
+def resultado_del_dia_empresa(c, run_id, symbol, dia):
+    """Resultado confirmado exacto, incluidos los costos de entrada/salida y parciales.
+    Se reconstruye el costo residual por orden de compra en el orden de ejecución, también para ruedas anteriores
+    y datos legados. Una venta sin costo verificable deja el saldo desconocido, no inventa ganancias."""
+    filas = c.execute(sa.select(sim_fills.c.side, sim_fills.c.order_id, sim_orders.c.lot_id,
+                               sim_fills.c.qty, sim_fills.c.price, sim_fills.c.fee, sim_fills.c.stamp)
+                      .join(sim_orders, sim_orders.c.id == sim_fills.c.order_id)
+                      .where(sim_fills.c.run_id == run_id, sim_orders.c.symbol == symbol,
+                             sim_fills.c.stamp < f"{dia} 24").order_by(sim_fills.c.id)).mappings()
+    compras = {r["id"]: r["order_id"] for r in _filas(c, sa.select(sim_lots.c.id, sim_lots.c.order_id)
+                                                        .where(sim_lots.c.run_id == run_id, sim_lots.c.symbol == symbol))}
+    costos, balance = {}, 0
+    for f in filas:
+        monto, cantidad = f["price"] * f["qty"], f["qty"]
+        if f["side"] == "COMPRA":
+            q, costo = costos.get(f["order_id"], (0, 0))
+            costos[f["order_id"]] = q + cantidad, costo + monto + f["fee"]
+        else:
+            orden_compra = compras.get(f["lot_id"])
+            q, costo = costos.get(orden_compra, (0, 0))
+            if q < cantidad or not q:
+                return None
+            quitar = round(costo * cantidad / q)
+            costos[orden_compra] = q - cantidad, costo - quitar
+            if f["stamp"][:10] == dia:
+                balance += monto - f["fee"] - quitar
+    return balance
 
 
 def pendientes(c, run_id, symbol=None):
@@ -237,17 +267,24 @@ def procesar(c, account_id, run_id, stamp, assets, config):
     Una orden programada se cumple si el precio tocó su límite. Se mira el mínimo o el máximo de la barra
     (`lows`, `highs`, decisiones 139 y 174), con precios de IOL y en la simulación."""
     hasta = indice_barra(stamp)
-    for order in pendientes(c, run_id):
-        if order["symbol"] not in assets:
-            continue  # sin datos de esa empresa en este corte (decisión 135)
-        a = assets[order["symbol"]]
-        precios, volumenes = a["prices"], a["volume"]
-        tocados = a.get("lows" if order["side"] == "COMPRA" else "highs") or precios
-        restante = order["qty"] - order["filled_qty"]
-        for i in range(order["processed_index"] + 1, min(hasta, len(precios) - 1) + 1):
-            if restante <= 0:
-                break
+    ordenes = [o for o in pendientes(c, run_id) if o["symbol"] in assets]
+    if not ordenes:
+        return
+    desde = min(o["processed_index"] for o in ordenes) + 1
+    # Primero la barra, luego la orden: un resultado futuro no financia una pérdida anterior.
+    for i in range(desde, hasta + 1):
+        m = APERTURA + 5 * i
+        hora = f"{stamp[:10]} {m // 60:02d}:{m % 60:02d}"
+        for order in ordenes:
+            a = assets[order["symbol"]]
+            precios, volumenes = a["prices"], a["volume"]
+            restante = order["qty"] - order["filled_qty"]
+            if i <= order["processed_index"] or i >= len(precios) or restante <= 0 or i in (a.get("missing") or ()):
+                continue
             precio = precios[i]
+            if not precio:
+                continue
+            tocados = a.get("lows" if order["side"] == "COMPRA" else "highs") or precios
             if order["kind"] == "PROGRAMADA":
                 tocado = tocados[i] or precio
                 ok = tocado <= order["limit_price"] if order["side"] == "COMPRA" else tocado >= order["limit_price"]
@@ -258,20 +295,41 @@ def procesar(c, account_id, run_id, stamp, assets, config):
                     continue
                 precio = max(order["limit_price"], (a.get("lows") or precios)[i] or precio)
             elif order["kind"] == "INMEDIATA" and order["limit_price"] and precio < order["limit_price"]:
-                continue  # decisión 199: el usuario no permite vender en pérdida
+                continue
             cuota = int((volumenes[i] if i < len(volumenes) and volumenes[i] else 0) * config["simulador.participacion_volumen_pct"] / 100)
             cantidad = min(restante, cuota)
-            if order["kind"] == AL_SUBIR and precio > order["limit_price"]:  # lo reservado puede no alcanzar
+            if order["kind"] == AL_SUBIR and precio > order["limit_price"]:
                 libre = saldo(c, run_id, config)[2] + order["reserved"]
                 cantidad = min(cantidad, int(libre // (precio * (1 + config["nivel3.comision_compra_pct"] / 100))))
             if cantidad <= 0:
                 continue
-            restante -= cantidad
             if order["kind"] == "PROGRAMADA":
-                precio = order["limit_price"]  # la orden esperaba en la punta: se ejecuta a su límite (decisión 105)
-            _ejecutar(c, account_id, run_id, order, stamp, i, cantidad, precio, config)
+                precio = order["limit_price"]
+            if order["side"] == "VENTA" and not _venta_autorizada(c, account_id, run_id, order, hora, i, cantidad, precio, config):
+                continue
+            _ejecutar(c, account_id, run_id, order, hora, i, cantidad, precio, config)
             order["filled_qty"] += cantidad
+    for order in ordenes:
         c.execute(sim_orders.update().where(sim_orders.c.id == order["id"]).values(processed_index=max(order["processed_index"], hasta)))
+
+
+def _venta_autorizada(c, account_id, run_id, order, stamp, bar, cantidad, precio, config):
+    """Revalida al precio/cantidad/fee efectivo, antes de tocar el lote. La rueda está bloqueada por cuenta."""
+    if controles.CLAVE_PERDIDA not in config:
+        return True  # compatibilidad con reproducciones/configuraciones antiguas
+    lot = c.execute(sa.select(sim_lots).where(sim_lots.c.id == order["lot_id"])).mappings().first()
+    if not lot or lot["qty_remaining"] < cantidad:
+        return False
+    costo = round(lot["cost_remaining"] * cantidad / lot["qty_remaining"])
+    neto = precio * cantidad - _costo(precio * cantidad, _pct(c, order, stamp, config)) - costo
+    balance = resultado_del_dia_empresa(c, run_id, order["symbol"], stamp[:10])
+    if controles.perdida_autorizada(balance, neto, config):
+        return True
+    _evento(c, account_id, order, stamp, "ORDEN", "VETADA",
+            "Ejecución retenida por delta de pérdida diaria de la empresa.",
+            {"orden": order["id"], "barra": bar, "balance_empresa_dia": balance, "neto_esperado": neto,
+             "delta_perdida_diaria_empresa": controles.limite_perdida(config)})
+    return False
 
 
 def _pct(c, order, stamp, config):

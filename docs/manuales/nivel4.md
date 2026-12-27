@@ -37,3 +37,12 @@ Con una rueda simulada iniciada, el panel ya no usa el escenario escrito a mano:
 ## Pruebas automáticas
 
 `tests/test_nivel4.py`: resumen en log y panel, cortes omitidos sin reproducción, panel con órdenes, lotes y saldo del simulador (con un nivel 2 falso que da objetivos), neto de una venta y acumulación del historial de decisiones.
+
+## Ritmo y ejecución (I-078 / I-079, #116 / #118)
+
+- Recepción: Online, 1, 5 o 10 minutos, conforme a la fuente.
+- Vigilancia: automática para órdenes simuladas y stops entre los análisis, según barras cerradas de cinco minutos actualmente disponibles. No llama al motor completo ni duplica barras; nunca avanza más allá de un análisis pendiente.
+- Operaciones bursátiles: se selecciona el intervalo solicitado. El efectivo aparece en la tarjeta y se aumenta si lo exige la resolución, el ritmo de datos o el tiempo estimado de los motores con holgura (máximo configurado de empresas).
+- Cortes visuales: por defecto 10 minutos. No modifican el reloj de operación; se puede seleccionar la hora exacta de cada análisis dentro de una marca agrupada. Las órdenes conservan hora propia.
+
+Pendiente: medir el ciclo integral en el ambiente de ejecución y habilitar resolución de uno/dos minutos solo cuando exista una fuente y un modelo de ejecución adecuados. No inventar datos históricos.

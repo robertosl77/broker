@@ -16,7 +16,7 @@ from datetime import datetime, timedelta
 import sqlalchemy as sa
 
 from .. import central_log as log
-from .. import news, ritmo, settings, simulation, strategies
+from .. import cycle, news, ritmo, settings, simulation, strategies
 from ..intermediario import simulado
 from ..nivel2.proyector import PRECALCULADAS
 from ..nivel3 import decisor
@@ -28,6 +28,7 @@ from ..simulation_inputs import (
     ZONA,
     datos_nivel1,
     decide,
+    indice_barra,
     mercado_abierto,
     minutos,
 )
@@ -297,6 +298,76 @@ def mirar_mercado(db):
                 logger.error("Precios de IOL: pasada interrumpida (%s)", type(exc).__name__)
             time.sleep(espera or 60 - time.time() % 60 + 5)  # reconsiderar la cadencia a los :05 de cada minuto
     hilo = threading.Thread(target=ciclo, daemon=True, name="iol")
+    hilo.start()
+    return hilo
+
+
+def _barra_vigilable(now, anterior, vigilada, frecuencia):
+    """Siguiente barra cerrada entre análisis, nunca después del siguiente corte pendiente.
+    No reescribe decisiones ni ejecuta sobre precios aún no recibidos.
+    """
+    cerrada = corte_vigente(now, 5)
+    if not anterior or not cerrada or anterior[:10] != cerrada[:10]:
+        return None
+    desde = max(anterior, vigilada or anterior)
+    if desde[:10] != anterior[:10]:
+        return None
+    siguiente = minutos(desde) + 5
+    limite = ritmo.siguiente(minutos(anterior), frecuencia)
+    if siguiente >= limite or siguiente > minutos(cerrada):
+        return None
+    return f"{anterior[:10]} {siguiente // 60:02d}:{siguiente % 60:02d}"
+
+
+def vigilar(db, account, now):
+    """Procesa solo órdenes simuladas/stop ya definidos, sin solicitar N2/N3 a los motores.
+    La cuenta se serializa con el corte normal; antes de mutar se vuelve a comprobar el reloj.
+    """
+    with db.connect() as c:
+        row, run = cuentas.fila(c, account), rueda(c, account)
+        if not row or not row["secret"] or row["paused"] or not run:
+            return None
+        anterior = _ultimo(c, run)
+        stamp = _barra_vigilable(now, anterior, run["watched_stamp"], ritmo.cada(c))
+        if not stamp or not simulado.en_curso(c, [run["id"]]):
+            return None
+        data = mercado.snapshot(c, stamp, account, run["id"])
+        if data.get("closed_early") or not data["assets"] or all(a["stale"] for a in data["assets"]):
+            return None
+    with exclusive(db, account) as (c, _):
+        actual, rueda_actual = cuentas.fila(c, account), rueda(c, account)
+        if not actual or not actual["secret"] or actual["paused"] or not rueda_actual or rueda_actual["id"] != run["id"]:
+            return None
+        if stamp != _barra_vigilable(now, _ultimo(c, rueda_actual), rueda_actual["watched_stamp"], ritmo.cada(c)):
+            return None
+        config = settings.values(c, account)
+        portfolio = actual.get("portfolio") or {}
+        data["iol_cash"] = portfolio.get("cash") or 0
+        data["iol_waiting"] = enlaces.en_espera(portfolio)
+        data["iol_costs"] = {p["symbol"]: sum(x["costo"] for x in p["lots"]) if p["lots"] else round((p.get("price") or 0) * p["qty"])
+                              for p in portfolio.get("positions") or []}
+        config = simulado.con_saldo_real(config, data)
+        estrategia = strategies.active(c, account)
+        cycle._stops_en(c, account, stamp, indice_barra(stamp), data["assets"], estrategia, config, "real", run["id"])
+        c.execute(sim_runs.update().where(sim_runs.c.id == run["id"]).values(watched_stamp=stamp))
+    return stamp
+
+
+def mirar_pendientes(db):
+    """Reloj de vigilancia separado del motor. Por ahora usa las barras cerradas de 5 minutos."""
+    def pasar():
+        while True:
+            try:
+                with db.connect() as c:
+                    cuentas_activas = [r["account_id"] for r in cuentas.conectadas(c) if not r["paused"]]
+                now = datetime.now(mercado.ZONA)
+                if mercado.en_horario(now):
+                    for account in cuentas_activas:
+                        vigilar(db, account, now)
+            except Exception as exc:  # noqa: BLE001
+                logger.error("Vigilancia de pendientes interrumpida (%s)", type(exc).__name__)
+            time.sleep(5)
+    hilo = threading.Thread(target=pasar, daemon=True, name="iol-pendientes")
     hilo.start()
     return hilo
 

@@ -81,6 +81,7 @@ sim_runs = sa.Table(
     sa.Column("real_result", sa.BigInteger),
     # decisión 135: de dónde salen los precios. «simulado»: curva inventada; «iol»: precios reales con órdenes simuladas
     sa.Column("source", sa.String(12), nullable=False, server_default="simulado"),
+    sa.Column("watched_stamp", sa.String(16), nullable=True),
 )
 sim_active = sa.Table(
     "broker_sim_active",
@@ -329,6 +330,7 @@ def initialize(db):
                 c.execute(sa.text(f"ALTER TABLE {tabla} ADD COLUMN {columna} {tipo}"))
         for columna, tipo in (("first_day", "VARCHAR(10)"), ("started_at", "BIGINT"), ("paused_at", "BIGINT"),  # decisión 131
                               ("random_from", "VARCHAR(10)"), ("real_result", "BIGINT"),  # decisión 209
+                              ("watched_stamp", "VARCHAR(16)"),
                               ("source", "VARCHAR(12) NOT NULL DEFAULT 'simulado'")):  # decisión 135
             if columna not in columnas:
                 c.execute(sa.text(f"ALTER TABLE broker_sim_runs ADD COLUMN {columna} {tipo}"))

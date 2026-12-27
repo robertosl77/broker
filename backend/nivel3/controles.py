@@ -2,8 +2,8 @@
 
 Ajustan el exceso de cantidad y revalidan; rechazan si el delta o los controles siguen fallando. La ganancia
 mínima de la operación se controla al VENDER (decisión 101): la preferencia del usuario o el delta de la
-estrategia (`delta_por_unidad`, centavos por unidad), el mayor. Si el usuario no permite vender en pérdida (decisión 199),
-rige también para las ventas obligadas. Una compra no deja en la empresa más plata que su parte (decisión 207). Sin los costos configurados no se opera."""
+estrategia (`delta_por_unidad`, centavos por unidad), el mayor. Las ventas negativas se controlan contra el saldo
+neto diario confirmado por empresa; las salidas obligadas no esperan la ganancia mínima. Una compra no deja en la empresa más plata que su parte (decisión 207). Sin los costos configurados no se opera."""
 
 from math import ceil
 
@@ -14,9 +14,26 @@ def _costo(monto, pct):
     return round(monto * pct / 100)
 
 
+CLAVE_PERDIDA = "nivel3.delta_perdida_diaria_empresa"
+
+
+def limite_perdida(config):
+    """Centavos netos por instrumento/jornada. None = régimen anterior sin límite."""
+    config = config or {}
+    if CLAVE_PERDIDA in config:
+        return config[CLAVE_PERDIDA]
+    return 0 if config.get("nivel3.permitir_perdida") is False else None
+
+
+def perdida_autorizada(balance, neto, config):
+    """Solo las ventas negativas consumen presupuesto; nunca cuenta una ganancia futura."""
+    limite = limite_perdida(config)
+    return neto >= 0 or limite is None or (balance is not None and balance + neto >= -limite)
+
+
 def permite_perdida(config):
     """«Permitir vender en pérdida» (decisión 199). Sin el dato, sí: cada estrategia sigue su libro."""
-    return (config or {}).get("nivel3.permitir_perdida") is not False
+    return CLAVE_PERDIDA in (config or {}) or (config or {}).get("nivel3.permitir_perdida") is not False
 
 
 def precio_minimo(lote, config, dia, delta_unidad=None):
@@ -114,7 +131,17 @@ def controlar(propuesta, contexto, config):
         if not permite:  # si el precio baja antes de ejecutarse, tampoco se vende por menos
             calculos["precio_minimo"] = precio_minimo(lote, config, contexto.get("dia"), delta_unidad)
         # decisión 127: cortar la pérdida en el stop o cerrar en el día no espera una ganancia mínima, si el usuario lo permite
-        if delta is not None and neto < delta * cantidad and not (permite and propuesta.get("salida_obligada")):
+        if CLAVE_PERDIDA in config:
+            balance, limite = contexto.get("balance_empresa_dia"), limite_perdida(config)
+            calculos.update(balance_empresa_dia=balance, delta_perdida_diaria_empresa=limite,
+                            balance_si_vende=None if balance is None else balance + neto)
+            if not perdida_autorizada(balance, neto, config):
+                return _veto("DELTA_PERDIDA_DIARIA", "La venta excedería el delta de pérdida diaria de esta empresa, o no hay balance confirmado. El lote espera.", cantidad, calculos)
+            if neto >= 0 and delta is not None and neto < delta * cantidad and not propuesta.get("salida_obligada"):
+                return _veto("DELTA_INSUFICIENTE", "La venta no deja la ganancia mínima por acción, ya descontadas las comisiones.", cantidad, calculos)
+            if neto >= 0 and delta is not None and not propuesta.get("salida_obligada"):
+                calculos["precio_minimo"] = precio_minimo(lote, config, contexto.get("dia"), delta_unidad)
+        elif delta is not None and neto < delta * cantidad and not (permite and propuesta.get("salida_obligada")):
             return _veto("DELTA_INSUFICIENTE", "La venta no deja la ganancia mínima por acción, ya descontadas las comisiones.", cantidad, calculos)
     return {"validacion": "AJUSTADA" if cantidad != propuesta_cant else "APROBADA",
             "cantidad_validada": cantidad, "vetos": [], "calculos": calculos}

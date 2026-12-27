@@ -3,7 +3,8 @@
 Solo existen si la estrategia las declara en `configuracion.parametros` (`salida_en_stop`, `cerrar_en_el_dia`); hoy, Aziz y
 Elder. Las demás siguen la decisión 108: los lotes esperan. Las decide Python antes de consultar a cualquier motor, así valen igual con
 el mecánico y con una IA, y no dependen de que haya proyección. No las frena la ganancia mínima: su fin es cortar la pérdida.
-Salvo que el usuario haya elegido no vender en pérdida (decisión 199): entonces el lote espera."""
+El delta de pérdida diaria se aplica en el control común del nivel 3, sin alterar la señal del autor. Las
+configuraciones anteriores sin el nuevo parámetro conservan su comportamiento legado."""
 
 from ..nivel1.ejecutor import ejecutar
 from ..nivel1.ejecutor import parametros as parametros_tecnica

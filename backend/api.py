@@ -386,6 +386,7 @@ def create_app(db=None, verifier=verify):
             patterns = {k: settings.get(c, f"tecnica.{de}.{k}") for de, k in (
                 ("patrones_precio", "ruptura_pct"), ("patrones_precio", "cierres"), ("confirmacion_volumen", "dias"), ("confirmacion_volumen", "barras"))}
             cut_minutes = ritmo.cada(c)
+            visual_cut_minutes = settings.get(c, "nivel4.frecuencia_visual_cortes_min")
             chart_hidden = settings.get(c, "grafico.ocultos", account_id)
             if run:
                 stamps = c.scalars(
@@ -440,6 +441,7 @@ def create_app(db=None, verifier=verify):
             patterns=patterns,
             chartHidden=chart_hidden,
             cutMinutes=cut_minutes,
+            visualCutMinutes=visual_cut_minutes,
             online=bool(
                 current["heartbeat"] and time.time() - current["heartbeat"] < 50
             ),

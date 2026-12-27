@@ -52,3 +52,7 @@ siguen teniendo prioridad, sujetos a la configuración de pérdidas.
 Comisiones, delta y controles de una orden nueva siguen activos.
 El rango informativo N2 nunca se usa como meta. Ver
 [auditoría Aziz](../estrategias/aziz_auditoria_n2_n3.md).
+
+## Delta de pérdida diaria por empresa (I-080, #117)
+
+En Parámetros, reemplaza «Permitir vender en pérdida». El importe se carga en pesos. Se consideran ventas confirmadas del mismo instrumento y rueda, netas de comisiones de compra y venta, asignando el costo residual proporcional a parciales. Con delta $0, una utilidad de $2.000 permite realizar una pérdida de $500 (queda +$1.500); no permite vender perdiendo $1 si el saldo era cero. Con delta $100 el piso es −$100. El presupuesto se revalida al precio y cantidad de ejecución; no incluye ganancias previstas ni otros instrumentos. No veta compras por sí solo. Un stop que excede ese presupuesto queda retenido; el lote sigue expuesto a caída. No es garantía de pérdida máxima de la posición. Preferencias explícitas anteriores: Sí = vacío (sin límite); No = cero. Sin preferencia previa se propone cero. La opinión sobre lotes manuales sin saldo confirmado no autoriza pérdidas presupuestadas.

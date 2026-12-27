@@ -24,7 +24,7 @@ from .simulation_inputs import (
     mercado_abierto,
     minutos,
 )
-from .store import sim_cuts
+from .store import sim_cuts, sim_runs
 from .strategies import label
 
 
@@ -59,7 +59,9 @@ def vigilar_stops(c, account_id, stamp, assets, strategy, config, mode, run_id):
         return
     ultima = indice_barra(stamp)
     anterior = c.scalar(sa.select(sa.func.max(sim_cuts.c.stamp)).where(sim_cuts.c.run_id == run_id, sim_cuts.c.stamp < stamp))
-    vista = indice_barra(anterior) if anterior and anterior[:10] == stamp[:10] else 0
+    vigilada = c.scalar(sa.select(sim_runs.c.watched_stamp).where(sim_runs.c.id == run_id))
+    ultimo_visto = max(anterior or "", vigilada or "")
+    vista = indice_barra(ultimo_visto) if ultimo_visto and ultimo_visto[:10] == stamp[:10] else 0
     for barra in range(max(1, vista + 1, ultima - ritmo.cada(c) // 5 + 1), ultima):
         _stops_en(c, account_id, stamp, barra, assets, strategy, config, mode, run_id)
 
@@ -72,7 +74,7 @@ def _stops_en(c, account_id, stamp, barra, assets, strategy, config, mode, run_i
                **{k: a[k][:barra + 1] for k in ("lows", "highs", "volume_day") if k in a}} for a in assets]
     simulado.procesar(c, account_id, run_id, previo, {a["symbol"]: a for a in assets}, config)
     for a in assets:
-        if barra in (a.get("missing") or ()):
+        if not salidas.parametros(strategy).get("salida_en_stop") or barra >= len(a["prices"]) or barra in (a.get("missing") or ()):
             continue
         cartera = simulado.cartera(c, run_id, a["symbol"], config, mercado_abierto(previo))
         ventas = [o for o in cartera["ordenes_pendientes"] if o["lado"] == "VENTA" and o["tipo"] == "PROGRAMADA" and o["lote"]]

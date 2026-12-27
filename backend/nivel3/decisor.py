@@ -210,9 +210,10 @@ def _stop(propuesta, solicitud, config):
 def _controlar_y_enviar(c, account_id, base, propuesta, salida, cartera, estrategia, config, corte, ultimo,
                         intermediario, run_id, day, mode, ident, ver, simbolo, cerrar):
     """Una operación nueva: controles de Python, registro y, si corresponde, la orden."""
+    balance = simulado.resultado_del_dia_empresa(c, run_id, simbolo, corte[:10]) if run_id and intermediario else cartera.get("balance_empresa_dia")
     veredicto = controles.controlar(
         propuesta, {"objetivo": salida, "saldo": cartera["saldo_disponible"],
-                    "lotes": cartera["lotes"], "delta_por_unidad": _delta_por_unidad(estrategia),
+                    "lotes": cartera["lotes"], "balance_empresa_dia": balance, "delta_por_unidad": _delta_por_unidad(estrategia),
                     "mercado_abierto": cartera.get("mercado_abierto", True),
                     "ordenes_pendientes": cartera.get("ordenes_pendientes", []), "dia": corte[:10], "tope": cartera.get("tope"),
                     "exige_stop": bool(salidas.parametros(estrategia).get("salida_en_stop"))}, config)
@@ -245,6 +246,7 @@ def _revisar(c, account_id, base, propuesta, revision, salida, cartera, estrateg
                     "lotes": cartera["lotes"] if compra else ([revision["lote"]] if revision.get("lote") else []),
                     "mercado_abierto": cartera.get("mercado_abierto", True), "dia": corte[:10], "tope": cartera.get("tope"),
                     "ordenes_pendientes": [o for o in cartera.get("ordenes_pendientes", []) if o.get("id") != revision["id"]]}
+        contexto["balance_empresa_dia"] = simulado.resultado_del_dia_empresa(c, run_id, simbolo, corte[:10]) if run_id and intermediario else cartera.get("balance_empresa_dia")
         veredicto = controles.controlar(nueva, contexto, config)
         if veredicto["validacion"] == "VETADA":
             base.update(accion="MANTENER", validacion="VETADA", vetos=veredicto["vetos"], calculos=veredicto["calculos"],

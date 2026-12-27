@@ -121,6 +121,7 @@ def run():
     comparadas.mirar(db)  # decisión 144: la jornada según cada estrategia, solo para mirarla
     jornada.mirar_mercado(db)  # decisión 135: precios de IOL cada minuto, si alguna cuenta está conectada
     vivo.mirar(db)  # decisión 174: y cada operación, en el momento
+    jornada.mirar_pendientes(db)  # vigilancia separada de órdenes simuladas con datos confirmados
     historial.mirar(db)  # decisión 195: el último mes de cada empresa nueva
     pool = ThreadPoolExecutor(max_workers=4)
     jobs = {}

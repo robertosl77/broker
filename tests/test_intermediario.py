@@ -29,7 +29,7 @@ def hora(i):
 
 def cfg(c, **extra):
     return {**settings.values(c), "nivel3.comision_compra_pct": 1.0, "nivel3.comision_venta_pct": 1.0,
-            "simulador.capital_inicial": 1_000_000, "simulador.participacion_volumen_pct": 50, **extra}
+            "nivel3.delta_perdida_diaria_empresa": None, "simulador.capital_inicial": 1_000_000, "simulador.participacion_volumen_pct": 50, **extra}
 
 
 def orden(side="COMPRA", kind="PROGRAMADA", limite=990, qty=10, i=0, lot_id=None):
@@ -191,3 +191,44 @@ def test_programada_se_ejecuta_a_su_precio_limite_aunque_la_barra_baje_mas(ctx):
         procesar(c, 3, config)  # barras 2 (990) y 3 (980) cumplen
         precios = [r.price for r in c.execute(sim.sim_fills.select())]
         assert precios and set(precios) == {995}
+
+
+def test_delta_neto_empresa_revalida_ordenes_multiples_y_conserva_costos(ctx):
+    """Una ganancia de 79 permite dos pérdidas de 30, no tres, incluso si estaban pendientes."""
+    with ctx.begin() as c:
+        config = cfg(c, **{"nivel3.delta_perdida_diaria_empresa": 0, "nivel3.comision_venta_intradia_pct": 1})
+        activos = {"AAA": {"prices": [1000, 1000, 1100, 990, 990, 1020], "volume": [100] * 6}}
+        sim.enviar(c, "acc1", RUN, orden(kind="INMEDIATA", limite=None, qty=4), config)
+        sim.procesar(c, "acc1", RUN, hora(1), activos, config)
+        lote = sim.resumen(c, RUN, config)["lotes"][0]
+        sim.enviar(c, "acc1", RUN, orden(side="VENTA", kind="INMEDIATA", limite=None, qty=1, i=1, lot_id=lote["id"]), config)
+        sim.procesar(c, "acc1", RUN, hora(2), activos, config)
+        assert sim.resultado_del_dia_empresa(c, RUN, "AAA", "2026-12-18") == 79
+        for _ in range(3):
+            sim.enviar(c, "acc1", RUN, orden(side="VENTA", kind="INMEDIATA", limite=None, qty=1, i=2, lot_id=lote["id"]), config)
+        sim.procesar(c, "acc1", RUN, hora(3), activos, config)
+        assert sim.resultado_del_dia_empresa(c, RUN, "AAA", "2026-12-18") == 19
+        assert sim.resultado_del_dia_empresa(c, RUN, "BBB", "2026-12-18") == 0
+        assert len(sim.pendientes(c, RUN)) == 1
+        assert sim.resumen(c, RUN, config)["lotes"][0]["qty_remaining"] == 1
+        sim.procesar(c, "acc1", RUN, hora(3), activos, config)
+        assert sim.resultado_del_dia_empresa(c, RUN, "AAA", "2026-12-18") == 19
+        sim.procesar(c, "acc1", RUN, hora(5), activos, config)
+        assert not sim.pendientes(c, RUN)
+        assert sim.resultado_del_dia_empresa(c, RUN, "AAA", "2026-12-19") == 0
+        assert sim.resumen(c, RUN, config)["lotes"][0]["qty_remaining"] == 0
+
+
+def test_delta_perdida_aplica_cada_parcial_y_rechaza_exceso(ctx):
+    with ctx.begin() as c:
+        config = cfg(c, **{"nivel3.delta_perdida_diaria_empresa": 30, "nivel3.comision_venta_intradia_pct": 1,
+                            "simulador.participacion_volumen_pct": 100})
+        activos = {"AAA": {"prices": [1000, 1000, 990, 990], "volume": [100, 100, 1, 1]}}
+        sim.enviar(c, "acc1", RUN, orden(kind="INMEDIATA", limite=None, qty=2), config)
+        sim.procesar(c, "acc1", RUN, hora(1), activos, config)
+        lote = sim.resumen(c, RUN, config)["lotes"][0]
+        sim.enviar(c, "acc1", RUN, orden(side="VENTA", kind="INMEDIATA", limite=None, qty=2, i=1, lot_id=lote["id"]), config)
+        sim.procesar(c, "acc1", RUN, hora(3), activos, config)
+        assert sim.resultado_del_dia_empresa(c, RUN, "AAA", "2026-12-18") == -30
+        assert sim.pendientes(c, RUN)[0]["filled_qty"] == 1
+        assert sim.resumen(c, RUN, config)["lotes"][0]["cost_remaining"] == 1010
