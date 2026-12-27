@@ -5,7 +5,7 @@ Leé este archivo al iniciar cada sesión y antes de modificar el proyecto. La e
 ## Cómo retomar el trabajo
 
 1. Revisá las [decisiones](docs/decisiones.md), la [issue](https://github.com/robertosl77/broker/issues) correspondiente y su PR, si existe. Identificá qué se aprobó, qué se probó y qué falta.
-2. Consultá los [procedimientos](docs/procedimientos/README.md) y [manuales](docs/manuales/README.md) relacionados. Si la tarea ya tiene rama, retomá esa rama.
+2. Consultá los [procedimientos](docs/procedimientos/README.md) y [manuales](docs/manuales/README.md) relacionados. Si la tarea ya tiene rama, retomá esa rama salvo durante la etapa activa de trabajo directo en `version-1`.
 3. Registrá por escrito cada instrucción, idea o cambio de método. Si hay dudas, dejalas pendientes de resolución. Una propuesta solo pasa a ser regla cuando se aprueba.
 
 ## Dónde registrar cada cosa
@@ -21,9 +21,11 @@ Leé este archivo al iniciar cada sesión y antes de modificar el proyecto. La e
 
 Aplicá el [procedimiento de ideas](docs/procedimientos/ideas.md) antes de crear tareas. Registrá y agrupá primero, acordá prioridades y derivá objetivos verificables. Solo las tareas concretas aprobadas y priorizadas pasan a issues. El inicio del desarrollo de la aplicación requiere confirmación expresa del titular.
 
-Si cambia la metodología, actualizá este archivo, la decisión y el procedimiento afectado en el mismo PR. Conservá el historial y enlazá los registros relacionados.
+Si cambia la metodología, actualizá este archivo, la decisión y el procedimiento afectado en la misma entrega. Conservá el historial y enlazá los registros relacionados.
 
 ## Ramas y entregas
+
+**Etapa activa (decisión 220, 27/12/2026):** mientras el titular esté desarrollando y probando `version-1`, implementá y documentá las tareas aprobadas directamente en esa rama. No crees ramas de tarea ni PR para pasar cambios a `version-1`, salvo pedido expreso. Leé la punta vigente antes de modificar, conservá todos los cambios ajenos, probá y actualizá por avance rápido sin forzar; si la punta cambia, revisá e integrá sin pisar trabajo. Las ramas `main`, `develop`, `version-1` y las que comiencen con `laboratorio` se preservan. Las reglas siguientes para `develop` y `main` siguen vigentes fuera de esta excepción.
 
 - El titular del repositorio administra exclusivamente `main`. El asistente no debe escribir en ella, fusionar cambios hacia ella ni alterar su protección.
 - Compará `develop` con `main` antes de iniciar cada tarea. Si faltan cambios de producción, coordiná su incorporación mediante PR antes de crear la rama. Conservá el trabajo ya integrado en `develop`.
