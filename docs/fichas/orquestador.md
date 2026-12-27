@@ -148,3 +148,11 @@ El motor conserva su agenda o pausa aunque se cierre o expire la sesión web. In
 ## I-059 · Reloj virtual separado de la operación real
 
 Se incorpora un ambiente de prueba persistente por cuenta con fecha y hora ficticias y ritmo real 1:1, sin depender del calendario efectivo. La selección de horas de la simulación no cambia la agenda de producción. Los eventos horizontales de prueba reflejan fases transversales y cortes de diez minutos; no ejecutan Gemini, proyección, estrategia ni órdenes. Ver [manual](../manuales/simulacion.md). Los horarios de IOL real siguen pendientes de validación.
+
+## I-078 · Gestión entre cortes
+
+27/12/2026. Standby; no implementado. La decisión 215 se integró a version-1 vía PR #115: selección de recepción Online, 1, 5 o 10 min. Esto no acelera por sí solo el intermediario: la ejecución simulada sigue a resolución de barras de 5 min. Propuesta: vigilar en un flujo independiente las órdenes ya autorizadas (gatillo, stops según autor, mercado abierto, reservas, cancelaciones y ejecuciones) con eventos o la cadencia de datos configurada, sin reevaluar los motores completos. No implica enviar órdenes reales a IOL. Preservar reglas, orden temporal, no duplicar ejecuciones, y explicitar ausencia de eventos/datos. Replay solo con la resolución genuina registrada; no inventar precios, volumen ni trayectoria dentro de una barra. Pendiente confirmar diseño y pruebas antes de implementar.
+
+## I-079 · Ritmo operativo y resumen visual
+
+27/12/2026. En debate; no implementar. El titular propuso cortes de 1 o 2 min, pero manteniendo marcas de gráfico agrupadas en 10 min. Separar cuatro relojes: recepción de datos, vigilancia de órdenes, análisis/decisiones y presentación. Conservar todas las decisiones/operaciones con hora real y acceso al detalle; resumir visualmente los cortes y no ocultar ejecuciones. Conservar los marcos de las técnicas (10/60 min de Elder) y sus barras cerradas, sin generar señal por una barra parcial no autorizada. Medir duración completa N1–N3 y gestión en 20 empresas, no extrapolar sin prueba la medición mecánica histórica de 0,5 s (decisión 148). No bajar frecuencia de IA ni asumir que una serie histórica de 5 min soporta simulación de 1 min. Definir configuración y comportamiento si un corte no termina antes del siguiente.
