@@ -1266,3 +1266,7 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
     (a) Broker rechazaba el ingreso si la hora de la PC estaba atrasada respecto de Google, aunque fuera un segundo. Ahora tolera 60 segundos de diferencia, para los dos lados. El valor es criterio del asistente, a validar por el titular. La firma, el destinatario y el emisor se siguen comprobando igual.
     (b) Si se rechaza, la pantalla de ingreso y la consola del servidor dicen el motivo: hora de la PC, sin conexión con Google, permiso de otra aplicación, u otro. Nunca se escribe la credencial.
     (c) Que la causa en la PC del titular sea la hora es una hipótesis: el aviso anterior no lo decía. Pendiente de confirmar.
+
+214. **La copia de la calibración dice por qué se canceló cada orden y muestra cada técnica en su unidad.** Issues #51 y #37. Sale de revisar la calibración del 14/12/2026 que pasó el titular (27/12/2026). Son correcciones de texto: no cambian ningún cálculo ni ninguna decisión.
+    (a) **Órdenes canceladas.** Decían por qué se habían creado. Ahora dicen a qué hora se cancelaron y por qué: la orden que las reemplazó o el motivo del corte. El motivo original queda después de «Cuando se creó».
+    (b) **Técnicas.** El Estocástico y Williams %R salían divididos por cien, y Elder-Ray, el Índice de Fuerza y los precios de las divergencias, en centavos. El Estocástico y Williams van de 0 a 100; lo demás sale en pesos.

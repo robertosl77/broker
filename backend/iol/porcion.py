@@ -75,23 +75,27 @@ def _reglas(estrategia):
 
 
 EN_PESOS = {"valor", "c", "macd", "macd_senal", "histograma", "histograma_anterior", "minimo", "maximo", "limite", "nivel", "cierre_anterior",
-            "media", "media_anterior", "abajo", "arriba", "gatillo", "stop", "recorrido"}  # las últimas, de Elder
+            "media", "media_anterior", "abajo", "arriba", "gatillo", "stop", "recorrido",  # las últimas, de Elder
+            "precio_primero", "precio_segundo"}
+DE_0_A_100 = EN_PESOS - {"valor"}
+FUERZA = EN_PESOS | {"bull_power", "bull_anterior", "bear_power", "bear_anterior", "anterior", "ema_larga", "oscilador_primero", "oscilador_segundo"}
+UNIDADES = {"estocastico": DE_0_A_100, "williams_r": DE_0_A_100, "elder_ray": FUERZA, "indice_fuerza": FUERZA}  # las demás, EN_PESOS
 SOBRAN = {"ultimo", "ultimo_cierre", "hasta", "umbrales", "patrones", "minutos"}
 
 
-def _dato(clave, v):
+def _dato(clave, v, en_pesos=EN_PESOS):
     if isinstance(v, dict):
         if "t" in v and "c" in v:
             return f"{_precio(v['c'])} ({v['t'][11:16] or v['t']})"
         if set(v) == {"valor"}:
             return _precio(v["valor"])
-        return ", ".join(f"{k.replace('_', ' ')} {_dato(k, x)}" for k, x in v.items() if k not in SOBRAN)
+        return ", ".join(f"{k.replace('_', ' ')} {_dato(k, x, en_pesos)}" for k, x in v.items() if k not in SOBRAN)
     if isinstance(v, list):
-        return "[" + "; ".join(_dato(clave, x) for x in v) + "]"
+        return "[" + "; ".join(_dato(clave, x, en_pesos) for x in v) + "]"
     if v is None or isinstance(v, bool):
         return "sí" if v else "no"
     if isinstance(v, (int, float)):
-        return _precio(v) if clave in EN_PESOS else _numero(v)
+        return _precio(v) if clave in en_pesos else _numero(v)
     return v[11:16] if re.match(r"\d{4}-\d\d-\d\dT", v) else v.lower().replace("_", " ") if v.isupper() else v
 
 
@@ -124,7 +128,7 @@ def _todas(resultados):
         if r["marco"] in ("1M", "1W"):  # ya está con los cierres de cada semana y de cada mes
             continue
         x, titulo = r["resultado"], f"- {r['tecnica'].replace('_', ' ')} {r['marco']}: "
-        lineas.append(titulo + (_dato("", x) if x else f"sin resultado. {r['motivo']}"))
+        lineas.append(titulo + (_dato("", x, UNIDADES.get(r["tecnica"], EN_PESOS)) if x else f"sin resultado. {r['motivo']}"))
         for p in (x or {}).get("patrones") or ():
             if p != x.get("activo"):
                 lineas.append(f"  Descartado: {_dato('tipo', p['tipo'])} {p['estado'].lower()}, {', '.join(p['motivos']) or 'no es el vigente'}")
@@ -195,10 +199,24 @@ def _decision(d, previos):
     return lineas
 
 
-def _orden(o):
+def _cancelada(o, suyas, propias):
+    """Por qué se canceló una orden (decisión 214): la que la reemplazó o el motivo del corte que la canceló. None si no se canceló."""
+    if o.get("state") != "CANCELADA":
+        return None
+    otra = next((x for x in suyas if x.get("replaces") == o["at"] and x["side"] == o["side"] and x["at"] > o["at"]), None)
+    if otra:
+        return f"Se canceló a las {otra['at']} para reemplazarla por la de {_precio(otra['target'])}"
+    d = next((d for d in propias if d.get("accion") == "CANCELAR" and d["stamp"] > o["at"] and d["intencion"] == o["side"].upper()), None)
+    return f"Se canceló a las {d['stamp']}: {d['motivo'].rstrip('.')}" if d and d.get("motivo") else None
+
+
+def _orden(o, cancelada=None):
+    motivo = o.get("reason")
+    if cancelada:
+        motivo = f"{cancelada}." + (f" Cuando se creó: {motivo}" if motivo else "")
     hechas = ", ".join(f"{f.get('qty', '')} a {_precio(f['price'])}" for f in o.get("fills") or ())
     return (f"- {o['at']} {o['side']} {o['kind'].lower()} de {o.get('qty') or 1}" + (f" a {_precio(o['target'])}" if o.get("target") else "")
-            + (f": {o['state']}" if o.get("state") else "") + (f" ({hechas})" if hechas else "") + (f". {o['reason']}" if o.get("reason") else ""))
+            + (f": {o['state']}" if o.get("state") else "") + (f" ({hechas})" if hechas else "") + (f". {motivo}" if motivo else ""))
 
 
 def _leer(c, account, run, dia, estrategia):
@@ -282,7 +300,7 @@ def _empresa(j, a, real):
         lineas += ["", "PROPUESTAS DE DÍAS ANTERIORES TODAVÍA ABIERTAS" if real else "COMPRADO EN DÍAS ANTERIORES Y TODAVÍA ABIERTO",
                    *(f"- {x['day']}: {x['qty']} a {_precio(x['price'])}, costo con comisión {_precio(x['cost'])} por acción" for x in viejos)]
     suyas = [o for o in j["ordenes"] if o["symbol"] == simbolo]
-    lineas += ["", "PROPUESTAS DE HOY" if real else "ÓRDENES DE HOY", *(map(_orden, suyas) if suyas else ["Ninguna."])]
+    lineas += ["", "PROPUESTAS DE HOY" if real else "ÓRDENES DE HOY", *([_orden(o, _cancelada(o, suyas, propias)) for o in suyas] or ["Ninguna."])]
     return lineas
 
 
