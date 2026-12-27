@@ -221,6 +221,42 @@
   position: relative;
   margin: 8px 0 0;
 }
+#bkr .chart-content {
+  position: relative;
+  transform-origin: 0 0;
+}
+#bkr .chart.zoomed {
+  overflow: hidden;
+}
+#bkr .chart-zoom-tools {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+  color: var(--mut);
+}
+#bkr .chart-zoom-tools small {
+  font-size: 11px;
+}
+#bkr .chart-zoom-buttons {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+}
+#bkr .chart-zoom-buttons button {
+  padding: 3px 8px;
+  min-width: 28px;
+  font-size: 12px;
+  border: 1px solid var(--edge);
+  border-radius: 5px;
+  font-variant-numeric: tabular-nums;
+}
+#bkr .chart-zoom-buttons button:disabled {
+  opacity: .55;
+  cursor: default;
+}
 #bkr .plot {
   display: block;
   width: 100%;

@@ -46,3 +46,11 @@ Con una rueda simulada iniciada, el panel ya no usa el escenario escrito a mano:
 - Cortes visuales: por defecto 10 minutos. No modifican el reloj de operación; se puede seleccionar la hora exacta de cada análisis dentro de una marca agrupada. Las órdenes conservan hora propia.
 
 Pendiente: medir el ciclo integral en el ambiente de ejecución y habilitar resolución de uno/dos minutos solo cuando exista una fuente y un modelo de ejecución adecuados. No inventar datos históricos.
+
+## Zoom del gráfico
+
+- Colocar el cursor sobre la zona que se quiere examinar y mantener Ctrl mientras se gira la rueda hacia arriba o abajo. Se amplía o reduce alrededor de ese punto, entre 100 % y 600 %, sin modificar las órdenes ni los análisis.
+- Los botones − y + actúan sobre el centro del gráfico; al pulsar el porcentaje se vuelve a 100 %. La rueda sin Ctrl desplaza la página normalmente.
+- Las etiquetas, la curva y los marcadores se amplían juntos; fuera del área visible quedan recortados mientras hay zoom. El cambio de empresa, jornada o plazo restablece la vista. Las actualizaciones dentro de esa vista conservan la escala.
+- Prueba manual: ampliar cerca de una compra y verificar su coincidencia con la curva, reducir, restablecer, cambiar empresa y comprobar que fuera del gráfico Ctrl + rueda conserva el comportamiento del navegador.
+- Prueba automatizada: desde frontend, con Node 22.18 o posterior, ejecutar `node --test tests/chartZoom.test.mjs` y `npm run build`.

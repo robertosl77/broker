@@ -1,6 +1,7 @@
 import { createContext, useContext, useId, useState, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
+import { INITIAL_CHART_ZOOM, MAX_CHART_ZOOM, zoomAt, wheelMultiplier } from "./chartZoom";
 import { pivots, pricePattern, type Pattern, type PatternConfig } from "./patrones";
 
 type Asset = {
@@ -497,6 +498,26 @@ function Chart({
     showOrders = shown("operaciones"), showFills = shown("ejecuciones"), volume = shown("volumen"),
     projOn = shown("proyeccion");
   const ref = useRef<HTMLDivElement>(null);
+  const [zoom, setZoom] = useState(INITIAL_CHART_ZOOM);
+  useLayoutEffect(() => {
+    setZoom(INITIAL_CHART_ZOOM);
+  }, [a.symbol, day, span]);
+  useEffect(() => {
+    const chart = ref.current!;
+    // Listener no pasivo: solo Ctrl + rueda dentro del gráfico reemplaza el zoom del navegador.
+    const onWheel = (event: WheelEvent) => {
+      if (!event.ctrlKey) return;
+      event.preventDefault();
+      const rect = chart.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const x = (event.clientX - rect.left) / rect.width;
+      const y = (event.clientY - rect.top) / rect.height;
+      const factor = wheelMultiplier(event.deltaY, event.deltaMode, rect.height);
+      setZoom(previous => zoomAt(previous, x, y, factor));
+    };
+    chart.addEventListener("wheel", onWheel, {passive: false});
+    return () => chart.removeEventListener("wheel", onWheel);
+  }, []);
   // Medir el ancho antes de pintar: así el gráfico no aparece angosto y después se estira (salto de pantalla).
   useLayoutEffect(() => {
     width(Math.max(200, ref.current!.getBoundingClientRect().width));
@@ -658,7 +679,16 @@ function Chart({
             {proposal ? "Sus ventas habrían dejado" : "Ventas"} <b className={(a.realized ?? 0) < 0 ? "neg" : "pos"}>{money(a.realized ?? 0)}</b></span>}
         </div>
       </div>
-      <div className="chart" ref={ref}>
+      <div className="chart-zoom-tools" role="group" aria-label="Zoom del gráfico">
+        <small>Ctrl + rueda para ampliar</small>
+        <div className="chart-zoom-buttons">
+          <button type="button" aria-label="Reducir gráfico" disabled={zoom.scale === 1} onClick={() => setZoom(z => zoomAt(z, .5, .5, 1 / 1.25))}>−</button>
+          <button type="button" aria-label="Restablecer zoom del gráfico" title="Volver al 100 %" onClick={() => setZoom(INITIAL_CHART_ZOOM)} disabled={zoom.scale === 1}>{Math.round(zoom.scale * 100)} %</button>
+          <button type="button" aria-label="Ampliar gráfico" disabled={zoom.scale === MAX_CHART_ZOOM} onClick={() => setZoom(z => zoomAt(z, .5, .5, 1.25))}>+</button>
+        </div>
+      </div>
+      <div className={"chart" + (zoom.scale > 1 ? " zoomed" : "")} ref={ref}>
+        <div className="chart-content" style={zoom.scale === 1 ? undefined : {transform: `translate(${zoom.x * 100}%, ${zoom.y * 100}%) scale(${zoom.scale})`}}>
         <svg
           className="plot"
           viewBox={"0 0 " + w + " 404"}
@@ -832,6 +862,7 @@ function Chart({
               <Marker o={o} />
             </button>
           ))}
+        </div>
       </div>
       <div className="labels">
         <span className="pos">━ {periods ? month ? "Cierre de cada mes" : "Cierre de cada semana" : "Precio"}</span>
