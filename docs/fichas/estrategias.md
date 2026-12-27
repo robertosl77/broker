@@ -123,3 +123,7 @@ Pedido del titular del 27/12/2026: estudiar una orden al precio observado y una 
 ## I-081 · Organización de estrategias y técnicas
 
 27/12/2026 — [Issue #120](https://github.com/robertosl77/broker/issues/120). El titular pidió revisar por separado los parámetros propios de Elder, Roberto IA y futuras estrategias; las técnicas de Nivel 1 son herramientas reutilizables con entradas y salidas definidas, independientes del autor que las invoca. Auditar el catálogo, sus parámetros y dependencias, su uso desde las estrategias y la presentación en Parámetros. Proponer estructura y migración sin duplicar configuraciones ni alterar reglas o resultados. **Standby: no se autoriza todavía la reorganización; solo el registro.**
+
+## I-083 · Bitácora evolutiva de Roberto IA
+
+27/12/2026 — El titular solicita construir en paralelo nuestra estrategia a partir de sus preferencias mientras compara autores. Consultar y actualizar la [bitácora de Roberto IA](../estrategias/roberto_ia.md), [issue #123](https://github.com/robertosl77/broker/issues/123). Se distinguen criterio propio, evidencia, regla de autor e hipótesis pendiente; no se altera la estrategia de un autor ni se programa una regla nueva sin aprobarla.

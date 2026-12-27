@@ -120,6 +120,8 @@ El REA también necesita datos de cuenta y ejecuciones verificadas. Una recomend
 | I-081 · 2026-12-27 | Revisar la organización de configuración: agrupar parámetros específicos por estrategia y tratar las técnicas N1 como herramientas reutilizables independientes del autor. | [Estrategias](fichas/estrategias.md#i-081--organización-de-estrategias-y-técnicas) | Registrada · standby | [Issue #120](https://github.com/robertosl77/broker/issues/120). Auditar antes de proponer la estructura; no desarrollar todavía. |
 | I-082 · 2026-12-27 | Ampliar el gráfico de precios con Ctrl + rueda, tomando como centro el cursor. | [Panel](manuales/nivel4.md#zoom-del-gráfico) | Implementada en rama zoom-grafico-cursor · pendiente integración | [Issue #122](https://github.com/robertosl77/broker/issues/122). Zoom visual sin alterar análisis ni operaciones. |
 
+| I-083 · 2026-12-27 | Construir en paralelo Roberto IA a partir de los comportamientos aprobados/rechazados por el titular al comparar estrategias. | [Bitácora Roberto IA](estrategias/roberto_ia.md) | Registro continuo · diseño, no programación de reglas nuevas | [Issue #123](https://github.com/robertosl77/broker/issues/123). Vincular I-076, decisiones 190 y 216; evaluar entradas más bajas, ejecución, rentabilidad neta y riesgo sin modificar autores. |
+
 Agregá las ideas nuevas acá aunque todavía no tengan bloque. Conservá su identificador al agruparlas. La prioridad de trabajo se acuerda por separado del horario de los controles.
 
 ## I-035 · 2026-12-19 · Acuerdos D y E y revisión funcional posterior

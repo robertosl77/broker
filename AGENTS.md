@@ -7,6 +7,7 @@ Leé este archivo al iniciar cada sesión y antes de modificar el proyecto. La e
 1. Revisá las [decisiones](docs/decisiones.md), la [issue](https://github.com/robertosl77/broker/issues) correspondiente y su PR, si existe. Identificá qué se aprobó, qué se probó y qué falta.
 2. Consultá los [procedimientos](docs/procedimientos/README.md) y [manuales](docs/manuales/README.md) relacionados. Si la tarea ya tiene rama, retomá esa rama salvo durante la etapa activa de trabajo directo en `version-1`.
 3. Registrá por escrito cada instrucción, idea o cambio de método. Si hay dudas, dejalas pendientes de resolución. Una propuesta solo pasa a ser regla cuando se aprueba.
+4. En auditorías de estrategias y simulaciones, actualizá en paralelo la [bitácora de Roberto IA](docs/estrategias/roberto_ia.md) con las preferencias y observaciones del titular (decisión 221), sin alterar reglas de autores ni activar nuevas reglas personales sin aprobación.
 
 ## Dónde registrar cada cosa
 
