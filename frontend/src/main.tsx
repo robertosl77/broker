@@ -2054,7 +2054,7 @@ function FavoritesCard({context}: {context:string}) {
 function SettingGroup({title, hint, items: all, context, onSaved, open, owner=false, connection, techniques}: {title:string; hint:string; items:SettingItem[]; context:string; onSaved:(items:SettingItem[])=>void; open:boolean; owner?:boolean; connection?:()=>Promise<void>; techniques?:string[]}) {
   const ai = title === AI_TITLE ? aiVisible(all) : null;
   const items = ai ? ai.shown : all;
-  const missing = items.filter(i=>i.value===null).length;
+  const missing = items.filter(i=>i.value===null && i.key!=="nivel3.delta_perdida_diaria_empresa").length;
   return <details className={"accordion"+(owner?" owner":"")} open={open}>
     <summary>
       <span className="accordion-title"><b>{title}</b><small>{hint}</small></span>
@@ -2073,7 +2073,11 @@ function SettingGroup({title, hint, items: all, context, onSaved, open, owner=fa
     </> : title === TECH_TITLE ? <TechniqueCards items={items} context={context} onSaved={onSaved} active={techniques}/>
     : <ul className={"card-grid"+(title===RHYTHM_TITLE?" wide":"")}>{items.map(i=><SettingRow key={i.key} item={i} admin={true} context={context} onSaved={onSaved}/>)}{title===COMPANIES_TITLE && <FavoritesCard context={context}/>}</ul>}
     {title===RHYTHM_TITLE && <div className="setting-card"><div className="setting-head"><b>Vigilancia de órdenes pendientes</b><span className="pill">Automática</span></div>
-      <p className="setting-help">Con datos reales, revisa órdenes simuladas y stops entre análisis, sin volver a ejecutar el motor completo. Por ahora utiliza cada barra cerrada disponible de 5 minutos y nunca adelanta el corte pendiente. No envía órdenes a IOL.</p></div>}
+      <p className="setting-help">Con datos reales, revisa órdenes simuladas y stops entre análisis, sin volver a ejecutar el motor completo. Por ahora utiliza cada barra cerrada disponible de 5 minutos y nunca adelanta el corte pendiente. No envía órdenes a IOL.</p>
+      <div className="setting-example">
+        <div className="example-row"><b>11:00 — 11:10</b><div className="example-bar"><span className="wait" style={{width:"48%"}}>análisis</span><span className="got" style={{width:"52%"}}>vigila 11:05</span></div><span>11:10 · nuevo análisis</span></div>
+        <p className="example-end">Si una orden ya aprobada cumple su condición a las 11:05, se revisa con esa barra, sin esperar al análisis de las 11:10.</p>
+      </div></div>}
     {title===RHYTHM_TITLE && <small className="example-source">Los ejemplos de la ejecución y de la espera se midieron en una simulación, con precios inventados y un corte cada 10 minutos. No cambian con el valor que cargues.</small>}
   </details>;
 }

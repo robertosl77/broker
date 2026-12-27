@@ -93,3 +93,26 @@ def test_el_motor_de_prueba_ya_no_es_una_opcion(setup, monkeypatch):
         c.execute(store.settings.insert().values(key="nivel2.interprete", value="prueba", updated_at=0, updated_by=account))
         assert {settings.get(c, k) for k in DE_FABRICA} == {"mecanico"}
     assert all("prueba" not in d[2] + d[3] + d[5] for d in DE_FABRICA.values())
+
+
+def test_delta_diario_reemplaza_booleano_y_migra_la_preferencia(setup):
+    from backend import settings as st
+    from backend.store import account_settings
+    db, account, provider, api = setup
+    key = "nivel3.delta_perdida_diaria_empresa"
+    items = by_key(api.get("/api/settings").json())
+    assert key in items and items[key]["value"] == 0
+    assert "nivel3.permitir_perdida" not in items
+    assert api.post("/api/settings", json={"key": key, "value": -1}).status_code == 400
+    with db.begin() as c:
+        c.execute(account_settings.insert().values(account_id=account, key="nivel3.permitir_perdida", value=True, updated_at=0))
+    with db.connect() as c:
+        assert st.values(c, account)[key] is None
+    with db.begin() as c:
+        c.execute(account_settings.update().where(account_settings.c.account_id == account,
+                                                  account_settings.c.key == "nivel3.permitir_perdida").values(value=False))
+    with db.connect() as c:
+        assert st.values(c, account)[key] == 0
+    respuesta = api.post("/api/settings", json={"key": key, "value": 10000})
+    assert respuesta.status_code == 200
+    assert by_key(respuesta.json())[key]["value"] == 10000
