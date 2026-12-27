@@ -1833,7 +1833,7 @@ function SettingRow({item, admin, context, onSaved, bare=false}: {item:SettingIt
   const control = item.type==="bool"
     ? <select value={text} disabled={!admin} onChange={e=>setText(e.target.value)}><option value="si">Sí</option><option value="no">No</option></select>
     : item.type.startsWith("choice:")
-    ? <select value={text} disabled={!admin} onChange={e=>setText(e.target.value)}>{item.type.slice(7).split("|").map(o=><option key={o} value={o}>{ETIQUETA_OPCION[o] ?? o}</option>)}</select>
+    ? <select id={"set-"+item.key} value={text} disabled={!admin} onChange={e=>setText(e.target.value)}>{item.type.slice(7).split("|").map(o=><option key={o} value={o}>{item.key===DATA_REFRESH_KEY ? DATA_REFRESH_LABELS[o] : ETIQUETA_OPCION[o] ?? o}</option>)}</select>
     : minutes
     ? <select id={"set-"+item.key} value={text} disabled={!admin} onChange={e=>setText(e.target.value)}>{item.type.slice(8).split("|").map(o=><option key={o} value={o}>{o} minutos</option>)}</select>
     : <input id={"set-"+item.key} type={item.type==="time"?"time":"text"} className={textual||list?"wide":""} value={text} inputMode={textual||list ? "text" : "decimal"} disabled={!admin} placeholder="sin definir" onChange={e=>setText(e.target.value)}/>;
@@ -1850,7 +1850,7 @@ function SettingRow({item, admin, context, onSaved, bare=false}: {item:SettingIt
     </div>
     <small className="setting-help">{(h=>h.charAt(0).toUpperCase()+h.slice(1))(help.replace(/^ESTIMADO\s*(\((decisión \d+)\))?[.,:]?\s*/,"").replace(/\s*\(decisi[oó]n(es)? [\d y,]+\)/g,""))}</small>
     {error && <small className="warning">{error}</small>}
-    {minutes ? <FrequencyExample every={Number(text)} options={item.type.slice(8).split("|").map(Number)} context={context}/> : <SettingExample item={item}/>}
+    {item.key===DATA_REFRESH_KEY ? <DataRefreshExample selected={text} saved={String(item.value)}/> : minutes ? <FrequencyExample every={Number(text)} options={item.type.slice(8).split("|").map(Number)} context={context}/> : <SettingExample item={item}/>}
   </Tag>;
 }
 // decisión 185: cuánto tarda cada motor en un corte con las empresas de la cuenta, y desde qué frecuencia entra. Sigue al valor
@@ -1884,6 +1884,29 @@ function FrequencyExample({every, options, context}: {every:number; options:numb
 // Ejemplo dibujado de los otros dos valores de «Ritmo y ejecución» (decisión 169). Medido con el motor en una simulación del 21/12: es fijo, no
 // se recalcula con el valor cargado. Cada tramo: ancho en %, clase y texto.
 const RHYTHM_TITLE = "Ritmo y ejecución";
+const DATA_REFRESH_KEY = "nivel4.frecuencia_datos_iol";
+const DATA_REFRESH_LABELS: Record<string,string> = {online:"Online (tiempo real)", "1":"1 minuto", "5":"5 minutos", "10":"10 minutos"};
+// Comparación ilustrativa: el reloj de recepción de datos es independiente del corte.
+function DataRefreshExample({selected,saved}: {selected:string; saved:string}) {
+  const timeline = (step:number, tone:string) => <div className="example-bar" style={{position:"relative"}} aria-hidden="true">
+    <span className="none" style={{width:"100%"}}/>
+    {Array.from({length:20/step+1},(_,i)=><span key={i} className={tone} style={{position:"absolute",left:`calc(${i*step/20*100}% - 1px)`,width:3,height:"100%",padding:0}}/>)}
+  </div>;
+  return <div className="setting-example">
+    <p>Ejemplo de 20 minutos: <b>los datos llegan a su ritmo</b>; los cortes de análisis siguen cada 10 minutos en este dibujo.</p>
+    {["online","1","5","10"].map(m=><div key={m} className="example-row">
+      <b>{DATA_REFRESH_LABELS[m]}{m===saved && <span className="pill">En uso</span>}{m===selected && m!==saved && <span className="pill">Seleccionado</span>}</b>
+      {m==="online" ? <div className="example-bar" aria-hidden="true"><span className="got" style={{width:"100%"}}>operaciones en vivo</span></div> : timeline(Number(m),"got")}
+      <span>{m==="online" ? <>Cada operación<small>consulta de respaldo: 1 minuto</small></> : <>Consulta cada {m} min<small>{20/Number(m)+1} lecturas contando el inicio</small></>}</span>
+    </div>)}
+    <div className="example-row">
+      <b>Cortes de análisis</b>{timeline(10,"wait")}<span><b>10 minutos</b><small>ejemplo: 11:00, 11:10, 11:20</small></span>
+    </div>
+    <small className="example-axis">11:00 ————— 11:10 ————— 11:20</small>
+    <p className="example-end">Actualizar cotizaciones <b>no vuelve a ejecutar los niveles 1, 2 ni 3</b>. Los cortes se cambian en la otra tarjeta. Las simulaciones históricas conservan la resolución de sus datos; consultar cada 10 minutos puede dejar huecos en las barras de 5 minutos.</p>
+  </div>;
+}
+
 type Bar = {value:number; name:string; parts:[number,string,string][]; result:ReactNode; detail:string};
 const EXAMPLES: Record<string,{intro:ReactNode; bars:Bar[]; axis?:string; end:ReactNode}> = {
   "nivel4.espera_apertura_min": {
@@ -1902,7 +1925,7 @@ const EXAMPLES: Record<string,{intro:ReactNode; bars:Bar[]; axis?:string; end:Re
       {value:10, name:"10 %", parts:[[58.65,"got","16:25 · 1.173"],[41.35,"later","16:30 · 827"]], result:<>Consigue <b>2.000</b> de 2.000</>, detail:"en 2 partes"},
       {value:50, name:"50 %", parts:[[100,"got","16:25 · 2.000"]], result:<>Consigue <b>2.000</b> de 2.000</>, detail:"de una vez"},
     ],
-    end:<>Con <b>una acción por compra</b> los tres valores dieron <b>el mismo resultado</b>: solo pesa si comprás muchas.</>},
+    end:<>En este ejemplo, con una acción los tres valores dieron el mismo resultado. <b>También afecta una sola acción si el volumen es bajo:</b> si se negociaron 4 acciones, el 10 % permite 0 unidades (se redondea hacia abajo).</>},
 };
 function SettingExample({item}: {item:SettingItem}) {
   const example = EXAMPLES[item.key];
@@ -1965,7 +1988,7 @@ const SETTING_GROUPS: {title:string; hint:string; match:(k:string)=>boolean; per
   {title:"Mi simulación", hint:"Con qué saldo arranca cada rueda ficticia", match:k=>k.startsWith("simulador.capital")},
   {title:COMPANIES_TITLE, hint:"Tu lista de empresas: si suma tus favoritos de IOL y cuántas puede tener", match:k=>k==="iol.empresas_maximo", personal:true},
   {title:"Costos de IOL", hint:"Comisiones de compra y de venta", match:k=>k.startsWith("nivel3.comision")},
-  {title:RHYTHM_TITLE, hint:"Cada cuánto analiza, espera tras la apertura y cuánto se ejecuta por barra", match:k=>k.startsWith("nivel4.")||k.startsWith("simulador.participacion")},
+  {title:RHYTHM_TITLE, hint:"Actualización de datos, cortes de análisis, espera tras la apertura y ejecución por barra", match:k=>k.startsWith("nivel4.")||k.startsWith("simulador.participacion")},
   {title:"Noticias", hint:"Noticias del día anterior y búsqueda de novedades", match:k=>k.startsWith("noticias.")},
   {title:"Elder", hint:"Oscilador alternativo para la segunda pantalla", match:k=>k.startsWith("elder.")},
   {title:"Roberto IA", hint:"Cuánto tiene que caer una acción para comprar y volver a comprar", match:k=>k.startsWith("roberto.")},
