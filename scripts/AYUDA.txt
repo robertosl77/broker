@@ -179,6 +179,10 @@ PROBLEMAS HABITUALES
 
 - "El puerto ... ya está en uso": comprobá si Broker ya está abierto. No inicies
   otro motor. Si es otro programa, ver CAMBIAR EL PUERTO DE BROKER.
+- "Yahoo no respondió (SSLError...)": suele pasar en una red de empresa que revisa
+  las conexiones. Broker usa los certificados de Windows; cerralo y volvé a abrir
+  scripts\iniciar.bat para que instale lo que falte. Si sigue, el texto entre
+  paréntesis dice el motivo. Si la empresa bloquea Yahoo, hay que pedirlo a sistemas.
 - Sin señal del motor: revisá la consola y la conexión a la base de datos.
 - Si el BAT se detiene con un error, leé el mensaje antes de cerrar la ventana.
 

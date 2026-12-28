@@ -1,5 +1,6 @@
 """El último mes real de cada empresa, traído de Yahoo (decisión 195). Las pruebas no salen a internet."""
 
+import ssl
 from datetime import datetime, timedelta
 
 import pytest
@@ -8,6 +9,7 @@ import sqlalchemy as sa
 from test_broker import login
 from test_dia_real import AHORA, avanzar, empezar, grabar, marcha, ver  # noqa: F401
 from test_iol import base  # noqa: F401
+from urllib3.exceptions import MaxRetryError
 
 from backend import dia_real, empresas_sim, historial, listas, simulation, velas
 from backend.iol import mercado
@@ -296,3 +298,13 @@ def test_el_panel_ve_los_dias_y_los_puede_pedir_de_nuevo(api, db, yahoo):
     assert api.post("/api/companies/history", json={"symbol": "GGAL"}).json()["status"] == "pendiente"
     assert api.post("/api/companies/history", json={"symbol": "ZZZ"}).status_code == 400
     assert api.get("/api/companies/history?symbol=../x").status_code == 400
+
+
+def test_la_consola_dice_por_que_fallo_yahoo():
+    """Decisión 231: «SSLError» solo no decía si era un certificado o un bloqueo."""
+    grupo = MaxRetryError(None, "/v8", ssl.SSLCertVerificationError(1, "unable to get local issuer certificate"))
+    assert "unable to get local issuer certificate" in historial._motivo(requests.exceptions.SSLError(grupo))
+    assert historial._motivo(requests.ConnectionError()) == "ConnectionError"
+    respuesta = requests.Response()
+    respuesta.status_code = 429
+    assert historial._motivo(requests.HTTPError("no", response=respuesta)) == 429

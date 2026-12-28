@@ -1323,3 +1323,9 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
     (d) **No cambia ninguna regla.** Rigen las de las decisiones 101, 207, 216, 227 y 229. Es una reorganización: las mismas jornadas tienen que dar las mismas decisiones. Comprobado con cuatro días reales (14 al 17/12) y ocho combinaciones de autor y límites: mismas decisiones, órdenes y ventas. Solo cambia un dato que se muestra: la ganancia mínima figura vacía en una salida obligada cuando no se le exige.
     (e) **Criterio del asistente, a confirmar.** Las reglas de riesgo del libro (2 % por operación, 6 % por mes, 3 a 1) siguen con el autor. El registro guarda las decisiones y órdenes con el nivel 4 y el resumen del corte con el 5; lo anterior se sigue leyendo. Los nombres guardados de los parámetros no cambian, para no perder lo configurado.
     (f) **Control.** `tests/test_capas.py` falla si un nivel vuelve a usar uno de arriba. [Manual](manuales/nivel4.md).
+
+231. **En Windows, Broker confía en los certificados de Windows** (28/12/2026, #84). En la notebook de la empresa Yahoo fallaba con `SSLError`; en la casa del titular, no.
+    (a) **Causa probable, a confirmar en esa notebook.** La red de la empresa revisa las conexiones y las firma con un certificado propio. Windows lo conoce; Python usa su propia lista y lo rechaza.
+    (b) **Arreglo.** Broker usa los certificados de Windows (biblioteca `truststore`) en todas sus conexiones: Yahoo, IOL, Google, Gemini y noticias. Nunca se deja de verificar. Si Windows no reconoce un certificado, se prueba con la lista de Python, como antes.
+    (c) **Límite.** Si la empresa bloquea una página, sigue bloqueada: Broker no lo evita.
+    (d) **Consola.** Cuando Yahoo falla se muestra el motivo completo, no solo el tipo de error.

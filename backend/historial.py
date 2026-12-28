@@ -171,6 +171,15 @@ def pendientes(c, ahora):
     return sorted(toca, key=lambda s: (s not in hechas or hechas[s].status != "pendiente", s))
 
 
+def _motivo(error):
+    """Por qué falló, para la consola: el código de Yahoo o la causa de fondo. El tipo solo («SSLError») no alcanza para saber qué corregir."""
+    if error.response is not None:
+        return error.response.status_code
+    causa = error.args[0] if error.args else ""
+    causa = getattr(causa, "reason", None) or causa
+    return f"{type(error).__name__}: {causa}"[:300] if str(causa) else type(error).__name__
+
+
 def una(db, simbolo, now):
     """Un intento con esa empresa; el resultado queda anotado. Devuelve False si Yahoo no respondió."""
     estado, detalle = "error", NO_RESPONDE
@@ -182,7 +191,7 @@ def una(db, simbolo, now):
         except SinDatos as e:
             estado, detalle = "sin_datos", str(e)
         except requests.RequestException as e:
-            logger.warning("Historial de %s: Yahoo no respondió (%s)", simbolo, getattr(e.response, "status_code", None) or type(e).__name__)
+            logger.warning("Historial de %s: Yahoo no respondió (%s)", simbolo, _motivo(e))
             continue
         break
     with db.begin() as c:
