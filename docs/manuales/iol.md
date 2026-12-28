@@ -70,11 +70,14 @@ Con **Real** elegido, en el bloque **Empresas**, a la izquierda del gráfico. Ca
 | IOL no encuentra ese símbolo | Copialo como figura en la web de IOL, en la bolsa de Buenos Aires |
 | IOL no entregó tu saldo | Broker sigue con lo demás. Si se repite, consultá a IOL si tu cuenta lo permite por API |
 | Yahoo no respondió | Faltan los días anteriores de esa empresa. Broker prueba solo cada cinco minutos y lo avisa en «Alertas», igual que una falla de IOL o de las noticias (decisión 232) |
+| Falta un tramo del gráfico de hoy | Broker estuvo apagado o empezaste el día en otra PC. Con Broker abierto se completa solo con Yahoo, de 11:00 a 17:00 y con unos 25 minutos de demora; si ya cerró la rueda, recargá la página (decisión 237). Si la red bloquea Yahoo, el tramo queda en blanco |
 | IOL pidió esperar | Broker guarda lo que alcanzó a leer, nombra las empresas sin precio y reintenta a los dos minutos. Si se repite, archivá algunas |
 
 ## Cómo funciona
 
 Los días anteriores de cada empresa los trae `backend/historial.py` (tablas `broker_imported_days` y `broker_history_imports`).
+
+Los tramos de la rueda sin precio los completa `backend/huecos.py` (decisión 237). Van aparte, en `broker_imported_days`, y se agregan al mostrar el gráfico: los cortes, las técnicas, «Copiar» y «Descargar jornada» quedan con lo que Broker conocía.
 
 `backend/iol/`: `cliente.py` (consultas permitidas), `cuentas.py` (conexión cifrada por cuenta), `vivo.py` (cada operación, por la transmisión de IOL), `mercado.py` (muestras por minuto, barras de 5 minutos e historia diaria), `conciliacion.py` (lotes), `empresas.py` (empresas en seguimiento; la lista de cada cuenta, en `backend/listas.py`), `cierre.py` (reconoce que la bolsa cerró antes), `enlaces.py` (une tus operaciones con las propuestas), `jornada.py` (cortes) `repaso.py` (cierre) y `comparadas.py` (la jornada según cada estrategia). Tablas: `broker_iol_accounts`, `broker_iol_favorites`, `broker_market_ticks`, `broker_market_trades`, `broker_market_daily`, `broker_account_reviews`, `broker_watchlist` (catálogo y lista de partida), `broker_account_companies`, `broker_sim_strategy_cuts`, `broker_iol_links`. Los registros llevan `mode = real`. El stop de Aziz se revisa cada 5 minutos, pero recién al llegar el corte de 10.
 

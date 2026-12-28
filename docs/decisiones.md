@@ -1360,3 +1360,9 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
     (c) **Orden de Elder que baja.** Se calculaba sin la plata que esa misma orden tenía reservada y, con poco saldo, se cancelaba en vez de bajar. Es lo que la decisión 175 ya había corregido en los otros autores.
     (d) **Día traído de otra PC.** Al usarlo como rueda anterior, la simulación fallaba por un nombre mal escrito en el código. Corregido.
     (e) **Límites.** Si Broker no pudo reconocer el cierre (menos de 5 empresas que operen seguido, o apagado en ese momento), la rueda queda como antes. Tampoco se recorta un día que solo está en un archivo traído de otra PC.
+
+237. **Los tramos de la rueda sin precio se completan con Yahoo en el gráfico** (titular, 28/12/2026, #37 y #84: «¿no se podrá rellenar ese hueco por si faltan datos?»). Pasa al empezar el día en una PC y seguir en otra, porque cada una guarda en su propia base, o al apagar Broker un rato.
+    (a) **Cómo.** Solo. Con IOL conectado y Broker abierto, si a una empresa le faltan barras de hoy se piden a Yahoo. En la rueda, con 25 minutos de demora (ESTIMADO); después de las 17:25 se pide una vez más, ya completo.
+    (b) **Qué respeta.** Lo grabado con IOL no se pisa: Yahoo aparece solo donde falta. Bajo el gráfico se lee qué horario se completó.
+    (c) **Criterio del asistente, a confirmar: es solo el dibujo.** No entra en las técnicas, las decisiones, las órdenes ni la calibración: Broker no conocía esos precios al decidir y los cortes guardados son la evidencia. El volumen tampoco se completa, porque IOL y Yahoo lo cuentan distinto (#101).
+    (d) **Límites.** Yahoo solo tiene de 11:00 a 17:00: antes y después queda en blanco. IOL no da los precios de horas pasadas, así que en una red que bloquea Yahoo el tramo no se completa. Un día sin ningún corte guardado no aparece en el gráfico; sus precios llegan al día siguiente con los días anteriores (decisión 195).

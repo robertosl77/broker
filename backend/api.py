@@ -28,6 +28,7 @@ from . import (
     empresas_sim,
     expertos_sim,
     historial,
+    huecos,
     news,
     news_external,
     panel_simulado,
@@ -668,6 +669,8 @@ def create_app(db=None, verifier=verify):
                 if run:
                     data = panel_simulado.completar_ejecuciones(c, run["id"], stamp, data)
                 data = periodos.agregar(data, stamp, settings.values(c, account_id))
+                if run and run["source"] == "iol":
+                    data = huecos.para_el_dibujo(c, data, stamp)
         if data is None:
             raise HTTPException(404)
         return data
@@ -834,6 +837,8 @@ def create_app(db=None, verifier=verify):
             stamp, data = filas[0]
             # No completar con ejecuciones de hoy: el cierre guardado es la evidencia de ese día.
             data = periodos.agregar(data, stamp, data.get("graphConfig") or settings.values(c, session[0]))
+            if run["source"] == "iol":
+                data = huecos.para_el_dibujo(c, data, stamp)
             return {"day": dia, "stamp": stamp, "data": data,
                     "stamps": jornadas_vista.marcas(filas), "storedStamps": [f.stamp for f in filas]}
 

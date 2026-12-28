@@ -17,6 +17,7 @@ type Asset = {
   prices: number[];
   curve?: [number, number][];  // decisión 139: el precio dentro de cada barra, [posición en barras, precio]; en Simulación, inventado (174)
   missing?: number[];  // barras sin precio de IOL
+  filled?: {bars: number[]; curve: [number, number][]};  // decisión 237: de esas, las que se conocieron después por Yahoo
   stale?: boolean;  // sin precio al momento del corte: no se analiza
   preopen?: boolean;
   ended?: boolean;  // decisión 195: ese día no hay precios después de esta hora
@@ -609,12 +610,15 @@ function Chart({
   const known = v.map((_, i) => i).filter((i) => !blank.has(i));
   if (!known.length) known.push(v.length - 1);
   const curve = (real ? a.curve! : v.map((p, i) => [i, p] as [number, number])).filter(([i]) => !blank.has(barOf(i)));
+  // decisión 237: lo recuperado de Yahoo se dibuja, pero no entra en patrones, niveles ni volumen: Broker no lo conocía al decidir
+  const filled = wide ? undefined : a.filled, gaps = new Set([...blank].filter((i) => !filled?.bars.includes(i)));
+  const drawn = filled ? [...curve, ...filled.curve].sort(([p], [q]) => p - q) : curve;
   const pieces: [number, number][][] = [];
-  curve.forEach((p, k) => {
-    const from = k ? barOf(curve[k - 1][0]) : 0, cut = !k || [...blank].some((b) => b > from && b < barOf(p[0]));
+  drawn.forEach((p, k) => {
+    const from = k ? barOf(drawn[k - 1][0]) : 0, cut = !k || [...gaps].some((b) => b > from && b < barOf(p[0]));
     if (cut) pieces.push([p]); else pieces[pieces.length - 1].push(p);
   });
-  const vals = known.map((i) => v[i]), seen = curve.map(([, p]) => p);
+  const vals = known.map((i) => v[i]), seen = drawn.map(([, p]) => p);
   const lo = Math.min(...vals, ...seen, ...targets),
     hi = Math.max(...vals, ...seen, ...targets);
   const plot = w - 126 - tagWidth, x = (i: number) => 22 + plot * (i > now && last > now ? 1 - share + (share * (i - now)) / (last - now) : (i * (1 - share)) / Math.max(1, now)),
@@ -770,7 +774,7 @@ function Chart({
             points={l.points}
             fill="none"
             stroke="var(--teal)"
-            strokeWidth={curve.length > v.length ? 1.6 : 2.3}
+            strokeWidth={drawn.length > v.length ? 1.6 : 2.3}
             strokeLinejoin="round"
           />)}
           <circle
@@ -948,6 +952,7 @@ function Chart({
         {!wide && graph?.overlays.map((line,k)=><button type="button" key={line.id} aria-pressed={techOn(line.id)} className={techOn(line.id)?"":"off"} onClick={()=>toggleTech(line.id)} style={{color:TECH_COLORS[k%TECH_COLORS.length]}}>━ {line.label} · {line.points.length?money(line.points.at(-1)![1]):<span aria-hidden="true" style={{visibility:"hidden"}}>{money(line.hold||0)}</span>}</button>)}
         {!wide && graph?.oscillators.map(item=><button type="button" key={item.id} className={techOn(item.id)?"":"off"} aria-pressed={techOn(item.id)} onClick={()=>toggleTech(item.id)}>{item.label}</button>)}
       </div>
+      {filled && <small className="sub">Tramos sin precio de IOL completados con Yahoo, solo en el dibujo: {spans(filled.bars)}.</small>}
       {!wide && graph?.oscillators.map(item=>techOn(item.id)&&<OscillatorGraph key={item.id} item={item} x={i=>zoom.x*w+x(i)*zoom.scale} width={w}/>)}
       {graphError ? <small className="sub">{graph?"No se pudieron actualizar las técnicas del autor; se ven las del corte anterior.":"No se pudieron recuperar las técnicas del autor."}</small> : !graph ? <small className="sub">{graphEnabled?"Cargando técnicas del autor…":"Las técnicas se muestran cuando se inicia una jornada."}</small> : <>
         {!graph.savedConfig && <small className="sub">Técnicas reconstruidas con los parámetros actuales; los datos guardados no se modifican.</small>}
@@ -1012,6 +1017,14 @@ function CutEvidence({ stamp, symbol, cut, close, projection, who, audit }: { st
 }
 // decisión 195: los últimos meses reales de cada empresa
 type History = {days: number; expected: number; coverage: number; status: "pendiente" | "ok" | "sin_datos" | "error"; detail: string};
+/** Las barras seguidas, como horarios: «11:00 a 14:20 y 15:05 a 15:10». */
+function spans(bars: number[]) {
+  const at = (i: number) => String(Math.floor((630 + 5 * i) / 60)).padStart(2, "0") + ":" + String((630 + 5 * i) % 60).padStart(2, "0");
+  const out: [number, number][] = [];
+  for (const i of bars) { const last = out[out.length - 1]; if (last && last[1] === i - 1) last[1] = i; else out.push([i, i]); }
+  const text = out.map(([p, q]) => p === q ? at(p) : at(p) + " a " + at(q));
+  return text.length > 1 ? text.slice(0, -1).join(", ") + " y " + text[text.length - 1] : text[0];
+}
 type PastDay = {day: string; coverage: number; curve: [number, number][]; previous: number | null; last: number; low: number; high: number};
 type PastOperation = {id: string; stamp: string; side: string; qty: number; price: number};
 type PastDaysData = History & {symbol: string; items: PastDay[]; operations: PastOperation[]};

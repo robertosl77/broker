@@ -221,11 +221,15 @@ def una(db, simbolo, now):
 
 def mirar(db):
     """Hilo propio del motor: trae de a una las empresas que falten. Si Yahoo no responde, no insiste con las demás."""
+    from . import huecos  # usa este módulo
+
     def ciclo():
         while True:
             try:
                 with db.connect() as c:
                     faltan = pendientes(c, time.time())
+                if not faltan:
+                    huecos.uno(db, datetime.now(mercado.ZONA))  # decisión 237: los tramos de hoy sin precio
                 if faltan and not una(db, faltan[0], datetime.now(mercado.ZONA)):
                     with db.begin() as c:
                         for s in faltan[1:]:
