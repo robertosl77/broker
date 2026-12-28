@@ -59,7 +59,7 @@ Pruebas: `python -m pytest -q tests/test_curva.py tests/test_vivo.py`.
 
 ## Los días anteriores de cada empresa (decisión 195)
 1. En la lista de empresas, tocar una. Debajo de sus datos dice cuántos días reales hay, por ejemplo «20 días reales».
-2. Tocar el ícono del **calendario** («Ver días anteriores»): se ve la curva de cada día, su precio final y cuánto cambió contra el día anterior. Se elige con las flechas o tocando una curva chica.
+2. Tocar el ícono del **calendario** («Ver días anteriores»): se ve la curva de cada día, su precio final y cuánto cambió contra el día anterior. Se elige con las flechas, tocando la fecha para abrir el calendario (decisión 233) o tocando una curva chica.
 3. En «Real» se ven además las compras y ventas que esa cuenta hizo en IOL ese día (decisión 209): verde compra, azul venta. En «Simulación» solo se ve la curva. La ventana es para mirar: las simulaciones se inician en «Hora simulada».
 
 Broker trae de Yahoo los últimos 59 o 60 días de bolsa al agregar la empresa, que es todo lo que Yahoo da cada 5 minutos. A las que ya estaban se los trae solo, y conserva los que Yahoo deja de dar. Yahoo cubre de 11:00 a 17:00, por eso el máximo es 80 %. A las 17:00 el día se da por terminado y lo que se vende en el día se vende antes. Lo vuelve a pedir una vez por día, por si Broker estuvo apagado (decisión 196); si algo falló, «Reintentar» lo pide en el momento.
@@ -70,7 +70,7 @@ Código: `backend/historial.py`. Pruebas: `python -m pytest -q tests/test_histor
 ## Un día real en lugar de la curva al azar (decisión 173)
 1. Abrir «Hora simulada». Está todo en una línea (decisión 210) y debajo una frase dice qué va a hacer. En **Precios**:
    - **Todos los días reales**: desde el más viejo guardado hasta el último.
-   - **Reales desde una fecha**: aparece «Desde» para elegirla.
+   - **Reales desde una fecha**: aparece «Desde». Tocar la fecha abre el calendario, con los días que tienen precios reales habilitados; las flechas pasan al día real anterior o siguiente (decisión 233).
    - **Al azar**: precios inventados desde el principio.
 2. En **Al terminar**, con días reales:
    - **Parar al final de cada día**: en cada cierre espera a «Reanudar» para pasar al siguiente.

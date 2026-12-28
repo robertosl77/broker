@@ -836,7 +836,8 @@ body {
 #bkr .clock-controls { padding:10px 6px 7px; }
 #bkr .clock-fields { display:flex; gap:1px; border:1px solid var(--edge); border-radius:10px; overflow:hidden; background:var(--edge); }
 #bkr .clock-field { flex:1 1 150px; display:grid; align-content:start; gap:6px; min-width:0; padding:10px 12px 12px; background:var(--paper); }
-#bkr .clock-field.wide { flex-basis:190px; } #bkr .clock-field.ending { flex-basis:278px; }
+#bkr .clock-field.wide { flex-basis:190px; } #bkr .clock-field.ending { flex-basis:278px; } #bkr .clock-field.from-day { flex-basis:194px; }
+#bkr .from-day ~ .clock-field:not(.ending, .clock-go) { flex-shrink:.2; } #bkr .from-day { flex-shrink:0; } #bkr .clock-field.wide:has(+ .from-day) { flex-shrink:.2; } #bkr .from-day ~ .clock-field.ending { flex-basis:240px; }
 #bkr .clock-go { flex:0 0 auto; display:flex; align-items:end; gap:8px; }
 #bkr .clock-go button { height:36px; white-space:nowrap; }
 #bkr .clock-file { display:grid; place-items:center; width:36px; padding:0; border:1px solid var(--edge); color:var(--mut); }
@@ -856,9 +857,9 @@ body {
 #bkr .start-hour button { flex:none; width:34px; padding:0; border-radius:0; background:var(--bg); text-align:center; font-size:10px; line-height:1; }
 #bkr .start-hour button:first-child { border-right:1px solid var(--edge); } #bkr .start-hour button:last-child { border-left:1px solid var(--edge); }
 #bkr .start-hour button:focus-visible { outline:2px solid var(--blue); outline-offset:-2px; }
-@container (max-width:1130px) { #bkr .clock-fields { flex-wrap:wrap; } #bkr .clock-field { flex-basis:30%; } #bkr .clock-field.wide, #bkr .clock-field.ending { flex-basis:30%; } #bkr .clock-go { flex:1 1 30%; } #bkr .clock-go .btn-primary { flex:1; text-align:center; justify-content:center; } }
+@container (max-width:1130px) { #bkr .clock-fields { flex-wrap:wrap; } #bkr .clock-field { flex-basis:30%; } #bkr .clock-field.wide, #bkr .clock-field.ending, #bkr .clock-field.from-day, #bkr .from-day ~ .clock-field.ending { flex-basis:30%; } #bkr .clock-go { flex:1 1 30%; } #bkr .clock-go .btn-primary { flex:1; text-align:center; justify-content:center; } }
 @container (max-width:520px) {
-  #bkr .clock-field, #bkr .clock-field.wide, #bkr .clock-field.ending { flex-basis:100%; grid-template-columns:minmax(0,2fr) minmax(0,3fr); align-items:center; padding:7px 10px; }
+  #bkr .clock-field, #bkr .clock-field.wide, #bkr .clock-field.ending, #bkr .clock-field.from-day, #bkr .from-day ~ .clock-field.ending { flex-basis:100%; grid-template-columns:minmax(0,2fr) minmax(0,3fr); align-items:center; padding:7px 10px; }
 }
 #bkr .day-agenda { margin:0; padding:0; }
 #bkr .agenda-step.ok .agenda-dot { background:var(--teal); color:white; }
@@ -1381,43 +1382,52 @@ body {
 .n1-oscillator b { text-transform:capitalize; }
 
 
-/* Calendario de jornadas guardadas: tamaño fijo, aunque crezca el historial. */
-#bkr .journey-calendar { min-width:0; }
-#bkr .journey-calendar-trigger {
+/* El calendario de todas las fechas (decisión 233): tamaño fijo, aunque crezca el historial. */
+#bkr .day-calendar { min-width:0; }
+#bkr .day-calendar-trigger {
   display:flex; align-items:center; gap:8px; max-width:100%;
   border:1px solid var(--edge); background:var(--paper); white-space:nowrap;
 }
-#bkr .journey-calendar-trigger[aria-expanded="true"] { border-color:var(--blue); }
-#bkr .journey-calendar-caret { color:var(--muted); }
-#bkr .journey-calendar-popover {
-  position:absolute; z-index:30; top:calc(100% + 5px); right:12px;
-  width:306px; max-width:calc(100% - 24px); padding:12px;
+#bkr .day-calendar-trigger[aria-expanded="true"] { border-color:var(--blue); }
+#bkr .day-calendar-caret { color:var(--muted); }
+#bkr .day-calendar-popover {
+  position:absolute; inset:auto; margin:0; box-sizing:border-box;
+  width:306px; max-width:calc(100vw - 16px); padding:12px;
   border:1px solid var(--edge); border-radius:12px; background:var(--paper);
   color:var(--ink); box-shadow:0 8px 26px rgb(15 30 50 / .17);
 }
-#bkr .journey-calendar-heading {
+#bkr .day-calendar-heading {
   display:grid; grid-template-columns:32px minmax(0,1fr) 32px;
   align-items:center; text-align:center; margin-bottom:8px;
 }
-#bkr .journey-calendar-heading b { text-transform:capitalize; }
-#bkr .journey-calendar-heading button { text-align:center; font-size:18px; padding:3px; }
-#bkr .journey-calendar-grid {
+#bkr .day-calendar-heading b::first-letter { text-transform:uppercase; }
+#bkr .day-calendar-heading button { text-align:center; font-size:18px; padding:3px; }
+#bkr .day-calendar-grid {
   display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:3px;
 }
-#bkr .journey-calendar-weekday { text-align:center; font-size:11px; color:var(--muted); padding:4px 0; }
-#bkr .journey-calendar-grid button {
+#bkr .day-calendar-weekday { text-align:center; font-size:11px; color:var(--muted); padding:4px 0; }
+#bkr .day-calendar-grid button {
   min-height:32px; padding:3px 0; text-align:center; font-size:13px; font-weight:600;
   color:var(--blue); background:var(--wash);
 }
-#bkr .journey-calendar-grid button:not(:disabled):hover { outline:1px solid var(--blue); }
-#bkr .journey-calendar-grid button[aria-current="date"]:not(:disabled) { border:1px solid var(--blue); }
-#bkr .journey-calendar-grid button[aria-pressed="true"]:not(:disabled) {
+#bkr .day-calendar-grid button:not(:disabled):hover { outline:1px solid var(--blue); }
+#bkr .day-calendar-grid button[aria-current="date"]:not(:disabled) { border:1px solid var(--blue); }
+#bkr .day-calendar-grid button[aria-pressed="true"]:not(:disabled) {
   background:var(--blue); color:var(--paper); font-weight:750;
 }
-#bkr .journey-calendar-grid button:disabled {
+#bkr .day-calendar-grid button:disabled {
   background:transparent; color:var(--muted); opacity:.45; cursor:not-allowed; font-weight:400;
 }
-#bkr .journey-calendar-note { display:block; margin-top:8px; font-size:11px; }
+#bkr .day-calendar-note { display:block; margin-top:8px; font-size:11px; }
+#bkr .day-calendar-clear { width:100%; margin-top:8px; text-align:center; font-size:12px; border:1px solid var(--edge); }
+/* «Desde» de Hora simulada: igual que «Hora inicial», con flechas a los costados */
+#bkr .day-step { display:flex; height:36px; border:1px solid var(--edge); border-radius:7px; }
+#bkr .day-step > button { flex:none; width:24px; padding:0; border-radius:0; background:var(--bg); text-align:center; font-size:10px; line-height:1; }
+#bkr .day-step > button:first-child { border-right:1px solid var(--edge); border-radius:6px 0 0 6px; }
+#bkr .day-step > button:last-child { border-left:1px solid var(--edge); border-radius:0 6px 6px 0; }
+#bkr .day-step > .day-calendar { flex:1; }
+#bkr .day-step .day-calendar-trigger { width:100%; height:34px; justify-content:center; gap:4px; padding:0; border:0; border-radius:0; font-size:13px; }
+#bkr .day-step .day-calendar-caret { display:none; }
 
 /* Evidencia original e informe de la corrida, integrados en corte/calibración. */
 .audit-section { margin-top: 12px; border-top: 1px solid var(--line, #dce2e8); padding-top: 12px; min-width: 0; }
@@ -1433,6 +1443,6 @@ body {
 .audit-fields > div { display: contents; }
 .audit-fields dt, .audit-fields dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 .audit-range { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin: 8px 0; }
-.audit-range label { display: grid; gap: 4px; font-size: .84rem; }
-.audit-range input { max-width: 100%; }
+.audit-range > div { display: grid; gap: 4px; }
+.audit-range label { font-size: .84rem; }
 .audit-day-list { max-height: 240px; overflow-y: auto; }

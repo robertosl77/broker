@@ -1,7 +1,7 @@
 import { createContext, useContext, useId, useState, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
-import { JourneyCalendar } from "./JourneyCalendar";
+import { DayCalendar } from "./DayCalendar";
 import { AuditCut, RunAudit } from "./AuditPanel";
 import { INITIAL_CHART_ZOOM, MAX_CHART_ZOOM, zoomAt, wheelMultiplier } from "./chartZoom";
 import { acceptResult, visibleResult, type TechniqueGraph, type TechniqueResult } from "./graficoTecnicas";
@@ -1056,7 +1056,7 @@ function PastDays({symbol, name, context, real, close}: {symbol: string; name: s
       {!data ? <p className="sub">{note || <Spinner label="Buscando los días…"/>}</p> : !d ? <p className="sub">{data.detail || (data.status === "pendiente" ? "Trayendo los días anteriores…" : "Todavía no hay días guardados de esta empresa.")}</p> : <>
         <div className="past-line">
           <button type="button" aria-label="Día anterior" disabled={at >= items.length - 1} onClick={() => pick(items[at + 1].day)}>◀</button>
-          <b>{weekDay(d.day)}</b>
+          <DayCalendar days={items.map((x) => x.day)} selectedDay={d.day} label={weekDay(d.day)} purpose="Elegir un día" available="con precios guardados" selectDay={pick}/>
           <button type="button" aria-label="Día siguiente" disabled={!at} onClick={() => pick(items[at - 1].day)}>▶</button>
           <span>{money(d.last)}</span><span className={(change(d) || 0) < 0 ? "neg" : "pos"}>{percent(change(d))}</span>
         </div>
@@ -1677,10 +1677,15 @@ type Source = "todos" | "fecha" | "azar";
 type Ending = "fin" | "azar" | "dia";  // decisión 210: parar después del último día, seguir al azar o parar cada día
 function PriceField({recorded, source, setSource, day, setDay, repeat, setRepeat, repeatable, busy}: {recorded: ReturnType<typeof useRecordedDays>; source: Source; setSource: (x:Source)=>void; day: string; setDay: (x:string)=>void; repeat: boolean; setRepeat: (x:boolean)=>void; repeatable: boolean; busy: boolean}) {
   const days = recorded.days, none = !!days && !days.length;
+  const list = days?.map(d=>d.day) || [], at = list.indexOf(day);  // del más nuevo al más viejo
+  const choose = (x: string) => { recorded.quiet(); setDay(x); };
   return <>
     <label className="clock-field wide"><span>Precios</span><select value={source === "azar" && repeat ? "repetir" : source} onChange={e=>{const x=e.target.value; recorded.quiet(); setRepeat(x==="repetir"); setSource(x==="repetir"?"azar":x as Source);}} disabled={busy || !days}>
       <option value="todos" disabled={none}>Todos los días reales</option><option value="fecha" disabled={none}>Reales desde una fecha</option><option value="azar">Al azar</option>{repeatable && <option value="repetir">Al azar, repetir los mismos</option>}</select></label>
-    {source === "fecha" && <label className="clock-field"><span>Desde</span><select value={day} onChange={e=>{recorded.quiet();setDay(e.target.value);}} disabled={busy}>{days?.map(d=><option key={d.day} value={d.day}>{weekDay(d.day)+"/"+d.day.slice(0,4)}</option>)}</select></label>}
+    {source === "fecha" && <div className="clock-field from-day"><label htmlFor="start-day">Desde</label><div className="day-step">
+      <button type="button" aria-label="Día real anterior" title="Día real anterior" disabled={busy || at < 0 || at >= list.length - 1} onClick={()=>choose(list[at + 1])}>◀</button>
+      <DayCalendar id="start-day" days={list} selectedDay={day} label={day ? weekDay(day)+"/"+day.slice(0,4) : "—"} purpose="Elegir desde qué día simular" available="con precios reales" selectDay={choose} disabled={busy}/>
+      <button type="button" aria-label="Día real siguiente" title="Día real siguiente" disabled={busy || at <= 0} onClick={()=>choose(list[at - 1])}>▶</button></div></div>}
   </>;
 }
 function BringDay({recorded, busy, done}: {recorded: ReturnType<typeof useRecordedDays>; busy: boolean; done: (day: string) => void}) {
@@ -2689,7 +2694,7 @@ function saveFile(blob: Blob, name: string) {
 // empresas tarda, y el navegador solo deja copiar enseguida después del clic
 const PASTE_KB = 200;  // desde acá se aconseja el archivo; ESTIMADO, no frena la copia
 type Calibration = {day: string; text: string; companies: number};
-function CalibrationPanel({context, stamp, run, strategy}: {context:string; stamp:string; run?:string; strategy:string}) {
+function CalibrationPanel({context, stamp, run, days, strategy}: {context:string; stamp:string; run?:string; days:string[]; strategy:string}) {
   const [got, setGot] = useState<Calibration & {strategy:string; stamp:string}>(), [error, setError] = useState(""), [copied, setCopied] = useState("");
   const opened = useRef(false);
   useEffect(()=>{
@@ -2714,7 +2719,7 @@ function CalibrationPanel({context, stamp, run, strategy}: {context:string; stam
       </div></div>
     <small className="sub">Del día: precios cada 5 minutos, decisiones y órdenes. De antes: los últimos 60 cierres diarios y los semanales y mensuales guardados. No lleva tu saldo, tus acciones ni tus datos.</small>
     {kb > PASTE_KB && <small className="sub"> <b>Es mucho texto para pegar en un chat: conviene descargarlo y adjuntar el archivo.</b></small>}
-    {run && <RunAudit api={api} money={money} saveFile={saveFile} context={context} run={run}/>}
+    {run && <RunAudit api={api} money={money} saveFile={saveFile} context={context} run={run} days={days}/>}
   </div>;
 }
 function Closing({context, stamp, done, run, view}: {context:string; stamp:string; done:boolean; run?:string; view?:View}) {
@@ -2971,7 +2976,7 @@ function App() {
   const journeyControl = historyEnabled && currentDay && <div className="panel pad journey-selector">
               <label htmlFor="journey-day"><b>Jornada del gráfico</b><small className="sub">{mode==="real"?"Real":"Simulación"} · {pastDay?"Consulta histórica; el reloj sigue su curso":"Última jornada guardada"}</small></label>
               <div className="row"><button type="button" disabled={dayIndex<0||dayIndex>=days.length-1} onClick={()=>selectDay(days[dayIndex+1])} aria-label="Jornada anterior">‹</button>
-              <JourneyCalendar key={scope+":"+mode+":"+historyRun} days={days} selectedDay={selectedDay} currentDay={currentDay} label={weekDay(selectedDay)+" "+selectedDay.slice(0,4)+" · "+(selectedDay===currentDay?"Actual":"Histórica")} selectDay={selectDay}/>
+              <DayCalendar key={scope+":"+mode+":"+historyRun} id="journey-day" purpose="Elegir jornada del gráfico" available="con historia guardada" days={days} selectedDay={selectedDay} currentDay={currentDay} label={weekDay(selectedDay)+" "+selectedDay.slice(0,4)+" · "+(selectedDay===currentDay?"Actual":"Histórica")} selectDay={selectDay}/>
               <button type="button" disabled={dayIndex<=0} onClick={()=>selectDay(days[dayIndex-1])} aria-label="Jornada siguiente">›</button>
               {pastDay&&<button type="button" onClick={()=>selectDay(currentDay)}>Volver a actual</button>}</div>
               {historyError&&<small role="alert" className="neg">{historyError}</small>}
@@ -3053,7 +3058,7 @@ function App() {
               </form>}
               {expanded==="agenda" && <div className="toolbar-content"><Agenda key={mode} steps={mode==="real"?status.realAgenda:status.agenda} real={mode==="real"}/></div>}
               {expanded==="settings" && <div className="toolbar-content"><SettingsPanel key={status.accountContext+(focusAI?":ia":focusIol?":iol":"")} context={status.accountContext} refresh={refresh} focusAI={focusAI} focusIol={focusIol}/></div>}
-              {expanded==="calibration" && calibrable && <div className="toolbar-content"><CalibrationPanel key={status.accountContext+":"+mode+(status.simulation?.runId||"")+":"+selectedDay} context={status.accountContext} stamp={viewStamp} run={mode==="simulation"?status.simulation?.runId:undefined} strategy={view?.strategy||viewStatus?.real.strategy||status.real.strategy}/></div>}
+              {expanded==="calibration" && calibrable && <div className="toolbar-content"><CalibrationPanel key={status.accountContext+":"+mode+(status.simulation?.runId||"")+":"+selectedDay} context={status.accountContext} stamp={viewStamp} run={mode==="simulation"?status.simulation?.runId:undefined} days={days} strategy={view?.strategy||viewStatus?.real.strategy||status.real.strategy}/></div>}
               {expanded==="news" && <div className="toolbar-content"><NewsPanel key={status.accountContext} status={status} refresh={refresh} openSettings={()=>{setFocusIol(false);setFocusAI(true);setExpanded("settings");}}/></div>}
             </div>
             {mode === "real" && <div className="real-status panel" role="status">

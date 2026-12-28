@@ -1334,3 +1334,10 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
     (a) **Qué avisa.** Yahoo (días anteriores), IOL (en Real) y las noticias, cuando la consulta falló. Se suma al número de la pestaña y va en un bloque aparte de las alertas del corte.
     (b) **Sin repetir.** Un solo aviso por fuente, con todas sus empresas. Se va solo cuando la fuente vuelve a contestar.
     (c) **Criterio del asistente, a confirmar.** No cuentan como falla: una empresa que Yahoo no tiene, un feriado, ni las noticias sin configurar. El aviso no frena los cortes ni cambia decisiones. No se guarda en el registro, para no sumar un renglón cada cinco minutos.
+
+233. **Todas las fechas se eligen con el mismo calendario** (titular, 28/12/2026, I-084, #124: «está bien las opciones de desplazarse para adelante o atrás, pero la selección debe ser por calendario»). Extiende la decisión 224.
+    (a) **Dónde.** «Desde» en Hora simulada, que era una lista; «Días anteriores» de cada empresa, donde la fecha era un texto; y «Desde» y «Hasta» del informe de Calibración, que usaban el calendario del navegador. «Jornada del gráfico» ya lo tenía.
+    (b) **Qué se puede elegir.** Solo los días que sirven en cada lugar: con precios reales, con precios guardados o de esa corrida. Los demás se ven atenuados.
+    (c) **Adelante y atrás.** Se conservan. «Desde», que no las tenía, suma flechas al día real anterior y siguiente, como «Hora inicial»: es criterio del asistente.
+    (d) **Informe de Calibración.** Sin fechas elegidas dice «Primera jornada» y «Última jornada» y abarca toda la corrida, como antes.
+    (e) **Sin cambios.** Las curvas chicas de «Días anteriores» quedan, porque muestran cómo fue cada día. No cambia ninguna regla de operación ni qué días se simulan.
