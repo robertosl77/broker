@@ -95,7 +95,7 @@ def decidir(c, account_id, *, intencion, instrumento, corte, datos, cartera, est
         origin = proy.get("registro_id") if proy else None
         decision["registro_id"] = log.record(c, account_id, day=day, mode=mode, level="3", component="nivel3", kind=log.DECISION,
                    cut=corte, symbol=simbolo, result=decision["estado"],
-                   code=decision["vetos"][0]["codigo"] if decision["vetos"] else None,
+                   code=decision["vetos"][0]["codigo"] if decision["vetos"] else "DELTA_PERDIDA_DIARIA" if decision.get("salida_retenida") else None,
                    reason=decision["motivo"], strategy=ident, strategy_version=ver, origin_id=origin,
                    severity=severidad, detail=decision)
         if run_id and not log.EN_SILENCIO.get():
@@ -104,8 +104,11 @@ def decidir(c, account_id, *, intencion, instrumento, corte, datos, cartera, est
 
     ultimo = (datos.get("ultimo") or {}).get("precio")
     if intencion == "VENTA":  # decisión 127: el stop y el fin de la rueda no esperan una proyección
-        forzada = salidas.obligada(estrategia, [revision["lote"]] if revision and revision.get("lote") else
-                                   [] if revision else cartera["lotes"], ultimo, corte, datos, config)
+        a_salir = [revision["lote"]] if revision and revision.get("lote") else [] if revision else cartera["lotes"]
+        balance = _balance(c, run_id, simbolo, corte, intermediario, cartera)
+        forzada = salidas.obligada(estrategia, a_salir, ultimo, corte, datos, config, balance)
+        if not forzada and (retenida := salidas.retenida(estrategia, a_salir, ultimo, corte, datos, config, balance)):
+            base["salida_retenida"] = retenida
         if forzada and revision and revision["tipo"] == "INMEDIATA":
             forzada = {**forzada, "accion": "MANTENER", "motivo": "Se mantiene la venta inmediata: ya está en camino."}
         if forzada:
@@ -146,7 +149,8 @@ def decidir(c, account_id, *, intencion, instrumento, corte, datos, cartera, est
     entrada = entrada_proponente(intencion, instrumento, corte, datos, proy, cartera, estrategia, config, revision)
     venta_aziz_sin_objetivo = _venta_aziz_sin_objetivo(entrada)
     if proy["estado"] == "INDETERMINADO" and not venta_aziz_sin_objetivo:
-        base.update(estado="NO_EVALUABLE", motivo="El nivel 2 no pudo proyectar: " + (proy["motivo"] or "evidencia insuficiente."))
+        base.update(estado="NO_EVALUABLE", motivo=(base.get("salida_retenida") or {}).get("motivo") or
+                    "El nivel 2 no pudo proyectar: " + (proy["motivo"] or "evidencia insuficiente."))
         return cerrar(base, proy)
     rid = revision["id"] if revision else None
     previa = (PRECALCULADAS.get() or {}).get(clave(simbolo, intencion, corte, rid)) if not proponente else None
@@ -169,9 +173,8 @@ def decidir(c, account_id, *, intencion, instrumento, corte, datos, cartera, est
     if not propuesta.get("evaluable"):
         base.update(estado="NO_EVALUABLE", motivo=propuesta["motivo"])
         return cerrar(base, proy)
-    if intencion == "VENTA" and not revision and propuesta["accion"] == "ESPERAR" and (
-            por_que := salidas.retenida(estrategia, cartera["lotes"], ultimo, corte, datos, config)):
-        propuesta = base["propuesta_original"] = {**propuesta, "motivo": por_que}
+    if not revision and propuesta["accion"] == "ESPERAR" and base.get("salida_retenida"):
+        propuesta = base["propuesta_original"] = {**propuesta, "motivo": base["salida_retenida"]["motivo"]}
     escenario = escenario_principal(proy)
     # decisión 85: el objetivo de COMPRA es el mínimo; la ganancia de una compra se mide contra la salida
     # prevista (el mayor precio del recorrido del nivel 2), no contra ese mínimo
@@ -212,10 +215,15 @@ def _stop(propuesta, solicitud, config):
     return None if motivo else (escenario_principal(salida) or {}).get("precio_invalidacion")
 
 
+def _balance(c, run_id, simbolo, corte, intermediario, cartera):
+    """Lo ganado o perdido hoy en la empresa con ventas confirmadas (decisión 216). None: no se conoce."""
+    return simulado.resultado_del_dia_empresa(c, run_id, simbolo, corte[:10]) if run_id and intermediario else cartera.get("balance_empresa_dia")
+
+
 def _controlar_y_enviar(c, account_id, base, propuesta, salida, cartera, estrategia, config, corte, ultimo,
                         intermediario, run_id, day, mode, ident, ver, simbolo, cerrar):
     """Una operación nueva: controles de Python, registro y, si corresponde, la orden."""
-    balance = simulado.resultado_del_dia_empresa(c, run_id, simbolo, corte[:10]) if run_id and intermediario else cartera.get("balance_empresa_dia")
+    balance = _balance(c, run_id, simbolo, corte, intermediario, cartera)
     veredicto = controles.controlar(
         propuesta, {"objetivo": salida, "saldo": cartera["saldo_disponible"],
                     "lotes": cartera["lotes"], "balance_empresa_dia": balance, "delta_por_unidad": _delta_por_unidad(estrategia),
@@ -251,7 +259,7 @@ def _revisar(c, account_id, base, propuesta, revision, salida, cartera, estrateg
                     "lotes": cartera["lotes"] if compra else ([revision["lote"]] if revision.get("lote") else []),
                     "mercado_abierto": cartera.get("mercado_abierto", True), "dia": corte[:10], "tope": cartera.get("tope"),
                     "ordenes_pendientes": [o for o in cartera.get("ordenes_pendientes", []) if o.get("id") != revision["id"]]}
-        contexto["balance_empresa_dia"] = simulado.resultado_del_dia_empresa(c, run_id, simbolo, corte[:10]) if run_id and intermediario else cartera.get("balance_empresa_dia")
+        contexto["balance_empresa_dia"] = _balance(c, run_id, simbolo, corte, intermediario, cartera)
         veredicto = controles.controlar(nueva, contexto, config)
         if veredicto["validacion"] == "VETADA":
             base.update(accion="MANTENER", validacion="VETADA", vetos=veredicto["vetos"], calculos=veredicto["calculos"],

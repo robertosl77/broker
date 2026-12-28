@@ -103,7 +103,7 @@ Al pulsar **Pausar Broker**, se abre un diálogo integrado a la interfaz. Explic
 
 ## Límites de esta entrega
 
-Los precios, volúmenes, órdenes, fundamentos, noticias de ejemplo y horarios son ficticios. Cada día es un escenario independiente. Las variaciones, medias, reservas y saldos sí se calculan. Los cortes nuevos solo registran observaciones sintéticas. No hay inferencia de Ollama, grafo de Gemini, ejecución de estrategias, calibración ni conexión con IOL. No activar Murphy mientras siga como borrador. Quedan pendientes la integración de proveedores, la conciliación de órdenes, el calendario oficial, la persistencia operativa con migraciones, el despliegue desatendido y las pruebas en la VM y con Google real.
+Actualizado el 28/12/2026. Broker lee precios reales de IOL, simula con días reales o al azar, aplica las estrategias de cada autor y registra calibración y auditoría. **No envía órdenes a IOL:** en Real muestra propuestas. Antes de iniciar una simulación, el panel muestra un escenario ficticio de ejemplo. Quedan pendientes el envío real de órdenes y su conciliación, y las pruebas desatendidas en la VM.
 
 ### Verificación de I-057
 

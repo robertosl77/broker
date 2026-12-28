@@ -379,9 +379,7 @@ def test_cada_autor_calcula_su_propia_proyeccion(iol, tmp_path, monkeypatch):
     precios = {i: [(p["minimo"], p["maximo"]) for p in ps] for i, ps in lineas.items()}
     assert precios["murphy"] != precios["aziz"]
     assert set(precios["connors"]) == {(None, None)} and all(not p["linea"] and "no calcula" in p["falta"] for p in lineas["connors"])
-    assert all(p["rango"] and not p["puntos"] and (p["minimo"] and p["maximo"] or p["falta"]) for p in lineas["murphy"])  # decisión 183
-    for p in lineas["aziz"]:  # los dos precios están en la línea; el que falta dice por qué
-        assert all(x in p["linea"] for x in (p["minimo"], p["maximo"]) if x) and (p["minimo"] and p["maximo"] or p["falta"])
+    assert all(p["rango"] and not p["puntos"] and (p["minimo"] and p["maximo"] or p["falta"]) for i in ("murphy", "aziz") for p in lineas[i])  # decisiones 183 y 211
     assert decisiones["murphy"] != decisiones["aziz"] != decisiones["connors"]
 
 
@@ -418,7 +416,8 @@ def test_jornada_completa_sin_enviar_nada_y_repaso(base, iol):
         ordenes = c.execute(sa.select(sim_orders)).mappings().all()
         assert set(c.scalars(sa.select(registro.c.mode).distinct())) == {"real"}
         assert run["source"] == "iol" and all(o["run_id"] == run["id"] for o in ordenes)
-    assert cierre["projectionSummary"] and not [o for o in ordenes if o["state"] in ("PENDIENTE", "PARCIAL")]
+    assert all(p["extremos"]["completa"] for p in cierre["dayProjections"] if p["stamp"] < "18:00" and p["minimo"])  # decisión 211: el rango se mide
+    assert not [o for o in ordenes if o["state"] in ("PENDIENTE", "PARCIAL")]
     # a IOL solo le llegaron el acceso y consultas
     assert {u.rsplit("/", 1)[1] for m, u in iol.pedidos if m == "POST"} == {"token"}
     assert all(any(p.fullmatch(u.removeprefix(cliente.BASE)) for p in cliente.PERMITIDAS) for m, u in iol.pedidos if m == "GET")
@@ -431,20 +430,25 @@ def test_jornada_completa_sin_enviar_nada_y_repaso(base, iol):
     assert {f["estrategia"] for f in r["estrategias"]} == set(cuentas.elegibles()) and r["faltantes"] == {}
     aziz = next(f for f in r["estrategias"] if f["estrategia"] == "aziz")
     assert {k: vivo[k] for k in aziz} == aziz  # misma estrategia, mismo motor y mismos precios: mismo resultado
-    assert aziz["proyecciones"] and aziz["error_sin_cambio_pct"] is not None
+    assert aziz["proyecciones"] and aziz["error_minimo_pct"] is not None
     texto = json.dumps(datos)
     assert not any(x in texto for x in ("holdings", "saldo", "available", "example.test", CLAVE)) and datos["comparacion"] == r
-    # decisión 176: «Copiar», una sola empresa según la estrategia que se mira, en texto
+    # decisión 176: «Copiar», una sola empresa según la estrategia que se mira, en texto. La que solo se compara necesita su recorrido (#124)
+    with base.connect() as c:
+        assert porcion.texto(c, "acc1", run, DIA, "AAPL", "murphy", real=True) is None and porcion.todas(c, "acc1", run, DIA, "murphy", real=True) is None
+    mirador = comparadas.Comparadas(base, "acc1")
+    while mirador.paso():
+        pass
     for estrategia in ("aziz", "murphy"):
         with base.connect() as c:
             copia = porcion.texto(c, "acc1", run, DIA, "AAPL", estrategia, real=True)
         # decisión 182: alcanza para explicar un caso: reglas con su cita y lo que dio cada técnica, también en los cortes anteriores
         assert ("- G1 (M:16): " in copia) == (estrategia == "murphy") and "LO QUE DIO CADA TÉCNICA A LAS 18:00" in copia
-        assert "- soporte resistencia 1D: " in copia and (copia.count("  En 5 minutos: ") > 20) == (estrategia == "aziz")
+        assert "- soporte resistencia 1D: " in copia and copia.count("  En 5 minutos: ") > 20
         assert "CIERRES POR SEMANA" in copia and "CIERRES POR MES" in copia and copia.count("\nTendencia: ") == 2
         assert "(AAPL)" in copia and f"Estrategia: {estrategia}" in copia and "precios reales de IOL" in copia and len(copia) < 60_000
         assert ("Broker opera con aziz" in copia) == (estrategia == "murphy")
-        assert not any(x in copia for x in ("(GGAL)", "(EDN)", "example.test", CLAVE, "Capital inicial")) and (copia.count("Previsto:") > 20) == (estrategia == "aziz")
+        assert not any(x in copia for x in ("(GGAL)", "(EDN)", "example.test", CLAVE, "Capital inicial")) and copia.count("Previsto:") > 20
     with base.connect() as c:
         assert porcion.texto(c, "acc1", run, DIA, "ZZZ", "aziz", real=True) is None
         # decisión 188: todas juntas, con lo de cada una igual que al copiarla sola y lo común una sola vez
@@ -531,7 +535,8 @@ def test_con_ia_todo_se_consulta_antes_de_bloquear_la_base(base, iol, monkeypatc
     monkeypatch.setitem(proyector.INTERPRETES, "ollama", (lambda *a, **k: (llamadas.append(bool(dentro)), python.interpretar(*a, **k))[1], "x"))
     monkeypatch.setitem(proponente.PROPONENTES, "ollama", (lambda e: (llamadas.append(bool(dentro)), proponente_python.proponer(e))[1], "x"))
     previo = settings.values
-    monkeypatch.setattr(settings, "values", lambda c, a=None: {**previo(c, a), "nivel2.interprete": "ollama", "nivel3.proponente": "ollama"})
+    monkeypatch.setattr(settings, "values", lambda c, a=None: {**previo(c, a), "nivel2.interprete": "ollama", "nivel3.proponente": "ollama",
+                                                                        "iol.empresas_maximo": 2})  # con más, Ollama no llega en 10 minutos (decisión 217)
     original = jornada.simulation.store_cut
     monkeypatch.setattr(jornada.simulation, "store_cut", lambda *a, **k: (dentro.append(1), original(*a, **k))[1])
     iol.operaciones, iol.posiciones = [operacion(7, "Compra", 3, 100, "10:20:00")], [posicion(3, 100)]

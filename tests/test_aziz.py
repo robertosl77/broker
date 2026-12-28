@@ -13,11 +13,19 @@ from backend.nivel1.contrato import MARCO_DATOS
 from backend.nivel1.ejecutor import ejecutar, ejecutar_estrategia
 from backend.nivel2 import aziz, contrato
 from backend.nivel2.proyector import calcular
-from backend.nivel3 import controles, proponente_aziz, proponente_python, salidas
+from backend.nivel3 import (
+    controles,
+    decisor,
+    proponente_aziz,
+    proponente_python,
+    salidas,
+)
 from scripts.ver_jornada import simular
 
 AZIZ, MURPHY = strategies.load("aziz"), strategies.load("murphy")
-CONFIG = {d[0]: d[4] for d in settings.DEFINITIONS} | {"nivel2.interprete": "mecanico", "nivel3.proponente": "mecanico"}
+# sin límite de pérdida diaria: las reglas del libro tal cual. El límite, que manda por encima (decisión 216), se prueba con `CERO`
+CONFIG = {d[0]: d[4] for d in settings.DEFINITIONS} | {"nivel2.interprete": "mecanico", "nivel3.proponente": "mecanico", controles.CLAVE_PERDIDA: None}
+CERO = CONFIG | {controles.CLAVE_PERDIDA: 0}
 DIA = "2026-12-21"
 
 
@@ -283,46 +291,79 @@ def test_vendida_la_mitad_el_stop_sube_al_precio_de_entrada():
 
 
 def test_la_ganancia_minima_no_frena_el_stop_pero_si_una_venta_comun():
-    venta = {"accion": "VENDER", "precio": 9700, "cantidad": 1, "lote": 1}
+    venta = {"accion": "VENDER", "precio": 9950, "cantidad": 1, "lote": 1}  # gana, pero menos que el mínimo
     contexto = {"lotes": [lote()], "dia": DIA}
     assert controles.controlar(venta, contexto, CONFIG)["vetos"][0]["codigo"] == "DELTA_INSUFICIENTE"
     assert controles.controlar({**venta, "salida_obligada": "STOP"}, contexto, CONFIG)["validacion"] == "APROBADA"
 
 
-NO = CONFIG | {"nivel3.permitir_perdida": False}
-
-
-def test_sin_permitir_perdida_el_stop_y_el_fin_de_rueda_esperan_la_ganancia_minima():  # decisión 199
+def test_con_limite_cero_el_stop_y_el_fin_de_rueda_solo_pierden_lo_ganado_hoy():  # decisión 216
     doce, tarde = f"{DIA}T12:00:00-03:00", f"{DIA}T17:40:00-03:00"
-    minimo = controles.precio_minimo(lote(), NO, DIA)
-    assert salidas.obligada(AZIZ, [lote()], 9700, doce, config=NO) is None
-    assert "elegiste no vender en pérdida" in salidas.retenida(AZIZ, [lote()], 9700, doce, config=NO)
-    assert salidas.retenida(AZIZ, [lote()], 9700, doce, config=CONFIG) is None
-    assert salidas.obligada(AZIZ, [lote()], minimo - 2, tarde, config=NO) is None
-    assert salidas.obligada(AZIZ, [lote()], minimo, tarde, config=NO)["salida_obligada"] == "FIN_DE_RUEDA"
-    # un lote que pierde no tapa a otro que ya gana
-    assert salidas.obligada(AZIZ, [lote(), lote(2, costo=4000)], 9900, tarde, config=NO)["lote"] == 2
+    pierde = -controles.neto_venta(lote(), 1, 9700, CERO, DIA)[0]
+    assert pierde > 0
+    assert salidas.obligada(AZIZ, [lote()], 9700, doce, config=CERO, balance=pierde - 1) is None
+    r = salidas.retenida(AZIZ, [lote()], 9700, doce, config=CERO, balance=pierde - 1)
+    assert (r["lote"], r["salida"], r["neto"], r["limite"]) == (1, "STOP", -pierde, 0) and "tocó su stop" in r["motivo"]
+    assert salidas.obligada(AZIZ, [lote()], 9700, doce, config=CERO, balance=pierde)["salida_obligada"] == "STOP"
+    assert salidas.retenida(AZIZ, [lote()], 9700, doce, config=CERO, balance=pierde) is None
+    assert salidas.obligada(AZIZ, [lote()], 9700, doce, config=CERO) is None  # sin resultado confirmado no se arriesga
+    con_limite = CONFIG | {controles.CLAVE_PERDIDA: pierde}
+    assert salidas.obligada(AZIZ, [lote()], 9700, tarde, config=con_limite, balance=0) and not salidas.obligada(
+        AZIZ, [lote()], 9700, tarde, config=con_limite, balance=-1)
+    assert salidas.retenida(AZIZ, [lote()], 9700, doce, config=CONFIG) is None  # sin límite, vende como dice el libro
+
+
+@pytest.mark.parametrize("al_reves", [False, True])
+def test_un_lote_que_pierde_no_traba_la_venta_de_otro_que_gana(al_reves):  # decisión 227
+    db = sa.create_engine("sqlite://", poolclass=sa.pool.StaticPool, connect_args={"check_same_thread": False})
+    store.initialize(db)
+    pierde, gana = lote(), lote(2, costo=4000)
+    enviadas = []
+
+    class Intermediario:
+        enviar = staticmethod(lambda c, a, r, orden, config: enviadas.append(orden["lot_id"]) or 1)
+
+    def decidir(c, lotes, balance=0):
+        return decisor.decidir(c, "a", intencion="VENTA", instrumento={"simbolo": "EDN", "moneda": "ARS"}, corte=f"{DIA}T17:40:00-03:00",
+                               datos=datos([10000, 9900]), cartera={"lotes": lotes, "saldo_disponible": 10**7, "ordenes_pendientes": [],
+                                                                   "balance_empresa_dia": balance},
+                               estrategia=AZIZ, config=CERO, day=DIA, mode="simulacion", intermediario=Intermediario)
+    with db.begin() as c:
+        c.execute(store.accounts.insert().values(id="a", google_sub="a", email="a@example.test"))
+        d = decidir(c, [gana, pierde] if al_reves else [pierde, gana])
+        assert d["accion"] == "VENDER" and enviadas == [2]
+        solo = decidir(c, [pierde])  # el que pierde se conserva, y queda escrito qué quería el autor y qué lo frenó
+        assert solo["accion"] != "VENDER" and enviadas == [2] and solo["salida_retenida"]["salida"] == "FIN_DE_RUEDA"
+        assert "límite de pérdida diaria" in solo["motivo"]
+        assert "DELTA_PERDIDA_DIARIA" in c.scalars(sa.select(store.central_log.c.code)).all()
+        assert decidir(c, [pierde], balance=10**6)["accion"] == "VENDER" and enviadas == [2, 1]
 
 
 @pytest.mark.parametrize("ganancia", [None, 0, 10000])
-def test_sin_permitir_perdida_los_controles_no_dejan_pasar_ninguna_venta_perdiendo(ganancia):
-    config, contexto = NO | {"nivel3.ganancia_minima_operacion": ganancia}, {"lotes": [lote()], "dia": DIA}
-    minimo = controles.precio_minimo(lote(), config, DIA)
-    venta = {"accion": "VENDER", "precio": minimo, "cantidad": 1, "lote": 1, "salida_obligada": "STOP"}
-    r = controles.controlar(venta, contexto, config)
-    assert r["validacion"] == "APROBADA" and r["calculos"]["precio_minimo"] == minimo
-    assert controles.controlar({**venta, "precio": minimo - 2}, contexto, config)["vetos"][0]["codigo"] == "DELTA_INSUFICIENTE"
+def test_con_limite_cero_los_controles_no_dejan_pasar_una_venta_que_deja_el_dia_en_rojo(ganancia):
+    config, contexto = CERO | {"nivel3.ganancia_minima_operacion": ganancia}, {"lotes": [lote()], "dia": DIA, "balance_empresa_dia": 0}
+    empate = controles.precio_minimo(lote(), CERO | {"nivel3.ganancia_minima_operacion": 0}, DIA)
+    venta = {"accion": "VENDER", "precio": empate, "cantidad": 1, "lote": 1, "salida_obligada": "STOP"}
+    assert controles.controlar(venta, contexto, config)["validacion"] == "APROBADA"
+    assert controles.controlar({**venta, "precio": empate - 2}, contexto, config)["vetos"][0]["codigo"] == "DELTA_PERDIDA_DIARIA"
 
 
-def test_sin_permitir_perdida_una_jornada_no_vende_nada_perdiendo_y_puede_dejar_acciones(monkeypatch):
-    monkeypatch.setattr(settings, "DEFINITIONS", [(*d[:4], False, d[5]) if d[0] == "nivel3.permitir_perdida" else d for d in settings.DEFINITIONS])
+def con_valores(monkeypatch, **valores):
+    """`simular` arma su propia base con los valores iniciales de Parámetros: se cambian ahí."""
+    cambios = {f"nivel3.{k}": v for k, v in valores.items()}
+    monkeypatch.setattr(settings, "DEFINITIONS", [(*d[:4], cambios.get(d[0], d[4]), d[5]) for d in settings.DEFINITIONS])
+
+
+def test_con_limite_cero_una_jornada_nunca_deja_una_empresa_en_rojo_y_puede_dejar_acciones(monkeypatch):
+    con_valores(monkeypatch, delta_perdida_diaria_empresa=0)
     abiertas = 0
     for curva in range(1, 7):
         for e in simular(date.fromisoformat(DIA), "aziz", curva=curva)["empresas"]:
             compras, ventas = ([f for o in e["ordenes"] if o["lado"] == lado for f in o["ejecuciones"]] for lado in ("Compra", "Venta"))
-            abiertas += sum(f["cantidad"] for f in compras) - sum(f["cantidad"] for f in ventas)
-            if ventas:
-                assert min(f["precio"] for f in ventas) > min(f["precio"] for f in compras)
+            sin_vender = sum(f["cantidad"] for f in compras) - sum(f["cantidad"] for f in ventas)
+            abiertas += sin_vender
+            if ventas and not sin_vender:
+                assert sum(f["precio"] * f["cantidad"] for f in ventas) > sum(f["precio"] * f["cantidad"] for f in compras)
     assert abiertas
 
 
@@ -335,8 +376,7 @@ def test_sin_stop_no_compra_si_la_estrategia_lo_exige():
 
 @pytest.mark.parametrize("cantidad", [1, 7])
 def test_jornadas_completas_compra_corta_perdidas_y_no_deja_nada_abierto(monkeypatch, cantidad):
-    monkeypatch.setattr(settings, "DEFINITIONS", [(*d[:4], cantidad, d[5]) if d[0] == "nivel3.cantidad_maxima_compra" else d
-                                                  for d in settings.DEFINITIONS])
+    con_valores(monkeypatch, cantidad_maxima_compra=cantidad, delta_perdida_diaria_empresa=None)  # el libro tal cual
     compradas = perdidas = 0
     for curva in range(1, 7):
         movidas = scenario.en_juego(DIA, curva)
@@ -414,7 +454,7 @@ def test_el_stop_se_mira_tambien_en_la_barra_entre_dos_cortes(programada):
     with db.begin() as c:
         c.execute(store.accounts.insert().values(id="a", google_sub="a", email="a@example.test"))
         c.execute(store.sim_runs.insert().values(id="r", account_id="a", real_anchor=0, virtual_anchor=0))
-        config = settings.values(c, "a")
+        config = settings.values(c, "a") | {controles.CLAVE_PERDIDA: None}
         orden = {"symbol": "EDN", "side": "COMPRA", "kind": "INMEDIATA", "limit_price": 10000, "qty": 1, "stamp": f"{DIA} 10:40",
                  "precio_referencia": 10000, "stop": 9800, "meta": 10900, "jugada": "E7"}
         simulado.enviar(c, "a", "r", orden, config)

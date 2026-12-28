@@ -80,10 +80,10 @@ def _stops_en(c, account_id, stamp, barra, assets, strategy, config, mode, run_i
         ventas = [o for o in cartera["ordenes_pendientes"] if o["lado"] == "VENTA" and o["tipo"] == "PROGRAMADA" and o["lote"]]
         if not cartera["lotes"] and not ventas:
             continue
-        datos = datos_nivel1(a, previo)
+        datos, balance = datos_nivel1(a, previo), simulado.resultado_del_dia_empresa(c, run_id, a["symbol"], previo[:10])
         for orden, lote in [(o, o["lote"]) for o in ventas] + [(None, x) for x in cartera["lotes"]]:
             with hasta_el_cierre(a):
-                forzada = salidas.obligada(strategy, [lote], a["prices"][-1], corte, datos, config)
+                forzada = salidas.obligada(strategy, [lote], a["prices"][-1], corte, datos, config, balance)
             if not forzada or forzada["salida_obligada"] != "STOP":
                 continue
             with hasta_el_cierre(a):

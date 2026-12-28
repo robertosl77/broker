@@ -454,13 +454,14 @@ function useTechniqueGraph(context:string, run:string, day:string, stamp:string,
   },[key,enabled]);
   return result?.key===key ? result : undefined;
 }
-function OscillatorGraph({item,last}: {item:TechniqueGraph["oscillators"][number];last:number}) {
+// `x` y `width` son los del gráfico de precios: la misma hora cae en la misma vertical, también con zoom
+function OscillatorGraph({item,x,width}: {item:TechniqueGraph["oscillators"][number];x:(i:number)=>number;width:number}) {
   const all=item.series.flatMap(s=>s.points.map(p=>p[1])).concat(item.thresholds);
   const lo=Math.min(...all),hi=Math.max(...all);
-  const x=(i:number)=>12+476*i/Math.max(1,last), y=(n:number)=>72-60*(n-lo)/Math.max(1e-9,hi-lo);
+  const y=(n:number)=>72-60*(n-lo)/Math.max(1e-9,hi-lo);
   return <div className="n1-oscillator"><div className="row"><b>{item.label}</b><small className="sub">Al corte · valor del Nivel 1</small></div>
-    <svg viewBox="0 0 500 86" role="img" aria-label={item.label}>
-      {item.thresholds.map((v,i)=><g key={i}><line x1={12} x2={488} y1={y(v)} y2={y(v)} stroke="currentColor" opacity=".35" strokeDasharray="4 3"/><text x="14" y={Math.max(9,y(v)-3)} fontSize="9" fill="currentColor">{v}</text></g>)}
+    <svg viewBox={"0 0 "+width+" 86"} role="img" aria-label={item.label}>
+      {item.thresholds.map((v,i)=><g key={i}><line x1={10} x2={width-10} y1={y(v)} y2={y(v)} stroke="currentColor" opacity=".35" strokeDasharray="4 3"/><text x="14" y={Math.max(9,y(v)-3)} fontSize="9" fill="currentColor">{v}</text></g>)}
       {item.series.map((line,i)=><g key={line.label}><polyline points={line.points.map(([j,v])=>x(j)+","+y(v)).join(" ")} stroke={TECH_COLORS[i%TECH_COLORS.length]} strokeWidth="1.7" fill="none"/>{line.points.length===1&&<circle cx={x(line.points[0][0])} cy={y(line.points[0][1])} r="3" fill={TECH_COLORS[i%TECH_COLORS.length]}/>}</g>)}
     </svg>
     <div className="labels">{item.series.map((line,i)=><span key={line.label} style={{color:TECH_COLORS[i%TECH_COLORS.length]}}>━ {line.label}: {line.points.at(-1)?.[1].toLocaleString("es-AR",{maximumFractionDigits:2})}</span>)}</div>
@@ -947,7 +948,7 @@ function Chart({
         {!wide && graph?.overlays.map((line,k)=><button type="button" key={line.id} aria-pressed={techOn(line.id)} className={techOn(line.id)?"":"off"} onClick={()=>toggleTech(line.id)} style={{color:TECH_COLORS[k%TECH_COLORS.length]}}>━ {line.label} · {money(line.points.at(-1)?.[1]||0)}</button>)}
         {!wide && graph?.oscillators.map(item=><button type="button" key={item.id} className={techOn(item.id)?"":"off"} aria-pressed={techOn(item.id)} onClick={()=>toggleTech(item.id)}>{item.label}</button>)}
       </div>
-      {!wide && graph?.oscillators.map(item=>techOn(item.id)&&<OscillatorGraph key={item.id} item={item} last={now}/>)}
+      {!wide && graph?.oscillators.map(item=>techOn(item.id)&&<OscillatorGraph key={item.id} item={item} x={i=>zoom.x*w+x(i)*zoom.scale} width={w}/>)}
       {graphError ? <small className="sub">No se pudieron recuperar las técnicas del autor.</small> : !graph ? <small className="sub">{graphEnabled?"Cargando técnicas del autor…":"Las técnicas se muestran cuando se inicia una jornada."}</small> : <>
         {!graph.savedConfig && <small className="sub">Técnicas reconstruidas con los parámetros actuales; los datos guardados no se modifican.</small>}
         {!!graph.missing.length && <details className="sub"><summary>Técnicas sin datos suficientes ({graph.missing.length})</summary>{graph.missing.map(m=><div key={m}>{m}</div>)}</details>}
@@ -1452,7 +1453,7 @@ function Panel({ data, status, loaded, iol, page, go, onView, archived, savedSta
         <>
           {archived ? <p className="panel pad sub">Jornada guardada del {weekDay(day)} · solo lectura · cierre registrado {loaded.slice(11)}</p> : isReal ? <IolStats iol={iol}/> : <SimStats data={data} day={loaded.slice(0, 10)} simulation={status.simulation}/>}
           <div className="main">
-            {archived ? <section className="panel pad"><h3>Empresas de esta jornada</h3>{!followed.some(x=>x.symbol===wanted)&&<small className="sub">{wanted}: sin datos guardados este día</small>}{followed.map(x=><button type="button" className={"event "+(x.symbol===symbol?"on":"")} key={x.symbol} onClick={()=>{choose(x.symbol);pick(undefined);}}>{x.symbol} · {x.name}</button>)}</section> : <CompanyList assets={followed} orders={orders} decisions={data.dayDecisions} symbol={symbol} store={store} account={iol.data} context={status.accountContext} runId={run} day={day}
+            {archived ? <section className="panel pad"><h3>Empresas de esta jornada</h3>{!followed.some(x=>x.symbol===wanted)&&<small className="sub">{wanted}: sin datos guardados este día</small>}{followed.map(x=><button type="button" className={"event saved-company "+(x.symbol===symbol?"on":"")} key={x.symbol} onClick={()=>{choose(x.symbol);pick(undefined);}}>{x.symbol} · {x.name}</button>)}</section> : <CompanyList assets={followed} orders={orders} decisions={data.dayDecisions} symbol={symbol} store={store} account={iol.data} context={status.accountContext} runId={run} day={day}
               choose={(s) => { choose(s); pick(undefined); }}/>}
             <Proposals.Provider value={would}><section className="panel pad">
               {journeyControl}

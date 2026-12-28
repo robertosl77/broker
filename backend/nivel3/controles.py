@@ -31,6 +31,16 @@ def perdida_autorizada(balance, neto, config):
     return neto >= 0 or limite is None or (balance is not None and balance + neto >= -limite)
 
 
+def neto_venta(lote, cantidad, precio, config, dia):
+    """(neto, costo del lote, costo de la venta) de vender esa cantidad a ese precio, ya con las dos comisiones."""
+    pct = config.get("nivel3.comision_venta_pct") or 0
+    # decisión 102: vender en el día lo comprado ese mismo día tiene la comisión bonificada por IOL
+    if (lote.get("abierto") or "")[:10] == dia and config.get("nivel3.comision_venta_intradia_pct") is not None:
+        pct = config["nivel3.comision_venta_intradia_pct"]
+    costo, comision = round(lote["costo"] * cantidad / lote["cantidad"]), _costo(precio * cantidad, pct)
+    return precio * cantidad - costo - comision, costo, comision
+
+
 def permite_perdida(config):
     """«Permitir vender en pérdida» (decisión 199). Sin el dato, sí: cada estrategia sigue su libro."""
     return CLAVE_PERDIDA in (config or {}) or (config or {}).get("nivel3.permitir_perdida") is not False
@@ -110,14 +120,8 @@ def controlar(propuesta, contexto, config):
         if lote is None:
             return _veto("LOTE_INEXISTENTE", "El lote propuesto no existe o no tiene saldo.")
         cantidad = min(propuesta_cant, lote["cantidad"])
-        costo_lote = round(lote["costo"] * cantidad / lote["cantidad"])
         bruto = precio * cantidad
-        # decisión 102: vender en el día lo comprado ese mismo día tiene la comisión bonificada por IOL
-        intradia = config.get("nivel3.comision_venta_intradia_pct")
-        if intradia is not None and (lote.get("abierto") or "")[:10] == contexto.get("dia"):
-            c_venta = intradia
-        costo_salida = _costo(bruto, c_venta)
-        neto = bruto - costo_lote - costo_salida
+        neto, costo_lote, costo_salida = neto_venta(lote, cantidad, precio, config, contexto.get("dia"))
         # decisión 101: ganancia mínima de la operación compra-venta, por acción y ya descontadas las comisiones.
         # Rige el mayor entre la preferencia del usuario y el delta de la estrategia (I-034). Sin ninguno de los
         # dos no hay mínimo (la estrategia puede vender en pérdida).

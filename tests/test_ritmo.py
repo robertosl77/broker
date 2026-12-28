@@ -33,7 +33,7 @@ def horas(db, run):
 def test_empieza_en_10_y_solo_admite_las_opciones(db, acc):
     with db.connect() as c:
         assert ritmo.cada(c) == 10
-    for malo in (0, 7, 1, 90, "15", True):
+    for malo in (0, 7, 1, 45, "15", True):
         with pytest.raises(ValueError):
             poner(db, acc, malo)
     poner(db, acc, 15)
@@ -70,7 +70,7 @@ def test_con_ia_acelerada_el_reloj_espera_el_corte_que_sigue(db, acc):
     settings.save(db, acc, "nivel2.interprete", "ollama", lambda *_: True)
     with db.begin() as c:
         run = simulation.start(c, acc, time(10, 30), datetime(2026, 12, 18, 10, 30, tzinfo=ZONE), day=DIA, speed=600)
-        for hecho, sigue in (("10:30", "11:30"), ("17:30", "18:00")):
+        for hecho, sigue in (("10:30", "11:40"), ("17:30", "18:00")):  # decisión 217: con Ollama y 20 empresas no baja de 70 minutos
             c.execute(store.sim_cuts.delete())
             c.execute(store.sim_cuts.insert().values(run_id=run["id"], stamp=f"2026-12-18 {hecho}", data={}))
             assert simulation.espera_de_ia(c, run).strftime("%H:%M") == sigue
@@ -119,5 +119,5 @@ def test_vigilancia_no_anticipa_corte_ni_repite_barra():
     anterior = "2026-12-18 11:00"
     assert _barra_vigilable(now, anterior, None, 10) == "2026-12-18 11:05"
     assert _barra_vigilable(now, anterior, "2026-12-18 11:05", 10) is None
-    assert _barra_vigilable(now, anterior, "2026-12-18 11:05", 20) == "2026-12-18 11:10"
+    assert _barra_vigilable(now, anterior, "2026-12-18 11:05", 30) == "2026-12-18 11:10"
     assert _barra_vigilable(now, "2026-12-17 11:00", None, 10) is None

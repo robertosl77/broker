@@ -16,7 +16,7 @@ AZIZ = json.loads((Path(__file__).resolve().parents[1] / "docs/estrategias/aziz.
 DIA = "2026-12-30"
 CONFIG = {"nivel3.comision_compra_pct": .6655, "nivel3.comision_venta_pct": .6655,
           "nivel3.comision_venta_intradia_pct": .0605, "nivel3.ganancia_minima_operacion": 5000,
-          "nivel3.permitir_perdida": False, "nivel3.cantidad_maxima_compra": 1000}
+          controles.CLAVE_PERDIDA: 0, "nivel3.cantidad_maxima_compra": 1000}
 
 def hora(t="14:20"):
     return f"{DIA}T{t}:00-03:00"
@@ -227,11 +227,11 @@ class Ventas(unittest.TestCase):
         l = lote()
         for t, px in (("12:00", 117000), ("17:50", 120000)):
             with self.subTest(t=t):
-                config = {**CONFIG, "nivel3.permitir_perdida": True}
+                config = {**CONFIG, controles.CLAVE_PERDIDA: None}
                 p = salidas.obligada(AZIZ, [l], px, hora(t), None, config)
                 self.assertEqual(p["accion"], "VENDER")
                 self.assertIsNone(salidas.obligada(AZIZ, [l], px, hora(t), None, CONFIG))
-                self.assertIn("elegiste no vender", salidas.retenida(AZIZ, [l], px, hora(t), None, CONFIG))
+                self.assertIn("límite de pérdida diaria", salidas.retenida(AZIZ, [l], px, hora(t), None, CONFIG, 0)["motivo"])
 
 try:
     from backend.nivel3 import decisor
@@ -272,7 +272,7 @@ class Decisor(unittest.TestCase):
         self.assertEqual(self.decidir(otro)["estado"], "NO_EVALUABLE")
 
     def test_politica_stop_y_cierre_prevalece_en_decisor(self):
-        e = entrada_n3(px=117000, config={**CONFIG, "nivel3.permitir_perdida": True})
+        e = entrada_n3(px=117000, config={**CONFIG, controles.CLAVE_PERDIDA: None})
         p = self.decidir(e)
         self.assertEqual((p["estado"], p["accion"]), ("DECIDIDA", "VENDER"))
         self.assertEqual(p["propuesta_original"]["salida_obligada"], "STOP")

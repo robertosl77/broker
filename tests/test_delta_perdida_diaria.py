@@ -32,6 +32,10 @@ class DeltaDiario(unittest.TestCase):
         self.assertEqual(self.venta(-100, 1030, obligada=None)["vetos"][0]["codigo"], "DELTA_INSUFICIENTE")
         self.assertEqual(self.venta(-100, 1030)["validacion"], "APROBADA")
 
+    def test_una_venta_comun_tambien_puede_usar_lo_ganado_hoy(self):  # decisión 216: la regla es la misma para toda venta
+        self.assertEqual(self.venta(5000, 990, obligada=None)["validacion"], "APROBADA")
+        self.assertEqual(self.venta(0, 990, obligada=None)["vetos"][0]["codigo"], "DELTA_PERDIDA_DIARIA")
+
     def test_compra_no_depende_del_balance(self):
         r = controles.controlar({"accion": "COMPRAR", "precio": 1000, "cantidad": 1},
                                 {"saldo": 5000, "balance_empresa_dia": -5000, "lotes": []}, self.config(0))

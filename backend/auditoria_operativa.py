@@ -59,7 +59,8 @@ def guardar_decision(c, run_id, d, proy, datos, cartera, estrategia):
     # El escenario completo de la decisión (no el que se prepara para dibujar).
     payload = {k: d.get(k) for k in ("intencion", "estado", "accion", "motivo", "estrategia", "proponente",
                                      "propuesta_original", "cantidad_propuesta", "cantidad_validada", "precio_limite",
-                                     "validacion", "vetos", "calculos", "proyeccion", "revision")}
+                                     "validacion", "vetos", "calculos", "proyeccion", "revision",
+                                     "salida_retenida")}
     payload.update(
         registro_id=d["registro_id"], precio_observado=(datos or {}).get("ultimo"),
         parametros=configuracion(d.get("configuracion")),
@@ -136,7 +137,8 @@ def _enriquecer_vinculado(c, run, d):
     if not anterior:
         return d
     d = {**d, **{k: anterior.get(k) for k in ("estrategia", "proponente", "propuesta_original",
-                    "cantidad_propuesta", "cantidad_validada", "precio_limite", "validacion", "vetos", "calculos", "proyeccion", "revision")},
+                    "cantidad_propuesta", "cantidad_validada", "precio_limite", "validacion", "vetos", "calculos", "proyeccion", "revision",
+                                     "salida_retenida")},
          "registro_id": oid, "parametros": configuracion(anterior.get("configuracion")), "origen": "log_vinculado"}
     pid = (anterior.get("proyeccion") or {}).get("registro_id")
     n2 = evento(pid, "2", "RESULTADO")
@@ -231,6 +233,8 @@ def corte(c, run, day, stamp, symbol, strategy):
 def _motivo(d):
     if d.get("vetos"):
         return d["vetos"][0].get("codigo") or "VETO"
+    if d.get("salida_retenida"):
+        return "DELTA_PERDIDA_DIARIA"
     return d.get("regla") or (d.get("propuesta_original") or {}).get("regla_determinante") or d.get("motivo") or "Sin motivo guardado"
 
 

@@ -125,7 +125,7 @@ def test_resumen_legacy_recupera_solo_log_enlazado_por_orden(db):
         stamp, cut = "2026-12-14 11:00", "2026-12-14T11:00:00-03:00"
         comum = dict(day="2026-12-14",mode="simulacion",cut=cut,symbol="X",strategy="elder",strategy_version="v")
         n2 = central_log.record(c,"a",level="2",component="nivel2",kind="RESULTADO",result="COMPLETO",
-            detail={"escenarios":[{"principal":True,"gatillo":10100,"recorrido_temporal":[{"tipo":"CORTE","precio":10000,"hora":cut}]}]},**comum)
+            detail={"escenarios":[{"principal":True,"direccion":"ALCISTA","objetivo_precio":10300,"fundamentos":[],"gatillo":10100,"recorrido_temporal":[{"tipo":"CORTE","precio":10000,"hora":cut}]}]},**comum)
         oid = central_log.record(c,"a",level="3",component="nivel3",kind="DECISION",result="DECIDIDA",
             detail={"estrategia":{"id":"elder","version":"v"},"precio_limite":10100,"proyeccion":{"registro_id":n2}},**comum)
         order = c.execute(store.sim_orders.insert().values(run_id="r",account_id="a",symbol="X",side="COMPRA",

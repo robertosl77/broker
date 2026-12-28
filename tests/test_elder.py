@@ -22,11 +22,11 @@ from backend.nivel1 import registro
 from backend.nivel1.ejecutor import ejecutar, ejecutar_estrategia
 from backend.nivel2 import contrato
 from backend.nivel2.proyector import calcular
-from backend.nivel3 import decisor, proponente_python, salidas, stop_elder
+from backend.nivel3 import controles, decisor, proponente_python, salidas, stop_elder
 from backend.simulation_inputs import datos_nivel1
 
 ELDER = strategies.load("elder")
-CONFIG = {d[0]: d[4] for d in settings.DEFINITIONS} | {"nivel2.interprete": "mecanico", "nivel3.proponente": "mecanico"}
+CONFIG = {d[0]: d[4] for d in settings.DEFINITIONS} | {"nivel2.interprete": "mecanico", "nivel3.proponente": "mecanico", controles.CLAVE_PERDIDA: None}
 DIA = "2026-12-21"
 SUBE, BAJA = [9000 + 20 * i for i in range(40)], [11000 - 20 * i for i in range(40)]  # cierres de una hora
 
@@ -251,11 +251,12 @@ def test_sale_con_solo_tocar_el_stop_aunque_el_precio_se_recupere():
     assert obligada(asset([9800] * 3, bajos=[9800, 9800, 9740]), lote(9800, 9750, barra=2)) is None
 
 
-def test_sin_permitir_perdida_conserva_la_accion_y_dice_por_que():  # decisión 199
-    a, l, no = asset([9800] * 4 + [9700]), lote(9800, 9750), CONFIG | {"nivel3.permitir_perdida": False}
+def test_con_limite_cero_conserva_la_accion_y_dice_por_que():  # decisión 216
+    a, l, no = asset([9800] * 4 + [9700]), lote(9800, 9750), CONFIG | {controles.CLAVE_PERDIDA: 0}
     datos, c = datos_de(a)
-    assert salidas.obligada(ELDER, [l], 9700, c, datos, no) is None
-    assert "tocó su stop" in salidas.retenida(ELDER, [l], 9700, c, datos, no)
+    assert salidas.obligada(ELDER, [l], 9700, c, datos, no, 0) is None
+    assert salidas.obligada(ELDER, [l], 9700, c, datos, no, 50000)["salida_obligada"] == "STOP"  # lo cubre lo ganado hoy
+    assert "tocó su stop" in salidas.retenida(ELDER, [l], 9700, c, datos, no, 0)["motivo"]
 
 
 def test_sale_si_la_hora_se_da_vuelta_o_termina_la_rueda():
@@ -333,6 +334,7 @@ def jornada():
     with db.begin() as c:
         run = repaso.nueva_rueda(c, "elder", "2026-12-14") | {"curve": 3, "source": "simulado"}
         c.execute(store.sim_runs.update().where(store.sim_runs.c.id == run["id"]).values(curve=3, source="simulado"))
+        settings_sin_limite(c, run["account_id"])
         for m in range(640, 1081, 10):
             simulation.store_cut(c, run, datetime.combine(date(2026, 12, 14), time(m // 60, m % 60), simulation.ZONE), estrategia=ELDER)
         vista = c.scalar(sa.select(store.sim_cuts.c.data).where(store.sim_cuts.c.stamp == "2026-12-14 18:00"))
@@ -340,6 +342,11 @@ def jornada():
         reemplazos = c.execute(sa.select(store.sim_replacements.c.order_id, store.sim_replacements.c.replaces_id)).all()
     central_log.EN_SILENCIO.reset(token)
     return vista, ordenes, reemplazos
+
+
+def settings_sin_limite(c, cuenta):
+    """El libro tal cual: sin el límite de pérdida diaria, que manda por encima (decisión 216)."""
+    c.execute(store.account_settings.insert().values(account_id=cuenta, key=controles.CLAVE_PERDIDA, value=None, updated_at=0))
 
 
 def _vacia():

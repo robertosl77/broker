@@ -1295,6 +1295,7 @@ body {
 #bkr .cut-note > ul > li { display:grid; gap:3px; }
 #bkr .cut-line-head { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
 #bkr .fundamentos { margin:0; padding-left:16px; }
+#bkr .event.saved-company { display:block; text-align:left; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 #bkr .event.in-cut { background:var(--wash); }
 /* Estabilidad: nada de lo que aparece o desaparece solo debe empujar la pantalla */
 #bkr .cut-note.loading > :not(.cut-note-head) { opacity:.45; transition:opacity .15s; }
@@ -1375,7 +1376,7 @@ body {
 .journey-selector .row { flex-wrap:wrap; gap:6px; }
 .journey-selector button { min-height:32px; }
 .n1-oscillator { border-top:1px solid var(--line, #d8dfe7); padding:8px 0 2px; }
-.n1-oscillator svg { width:100%; height:95px; display:block; }
+.n1-oscillator svg { width:100%; height:auto; display:block; }
 .n1-oscillator b { text-transform:capitalize; }
 
 
