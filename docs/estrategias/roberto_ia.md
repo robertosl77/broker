@@ -12,7 +12,7 @@
 
 ## Registro de observaciones · 27/12/2026
 
-Registro cualitativo de simulaciones observadas. Los datos privados y los reportes entregados por el titular no se copian al repositorio.
+Registro cualitativo de simulaciones observadas (27 y 28/12/2026). Los datos privados y los reportes entregados por el titular no se copian al repositorio.
 
 | Referencia | Observación del titular | Evidencia técnica / aprendizaje | Estado para Roberto IA |
 | --- | --- | --- | --- |
@@ -24,6 +24,8 @@ Registro cualitativo de simulaciones observadas. Los datos privados y los report
 | R-06 | Aprueba la entrada programada situada prácticamente en el precio observado, seguida de una salida durante la recuperación; rechaza la entrada cuyo gatillo se aleja del precio observado pese a existir intención de compra. | Ambos casos pueden surgir de la misma tercera pantalla de Elder: el gatillo se calcula con el máximo de la última barra cerrada más un escalón. Si el precio está junto al máximo, la distancia es mínima; si cae dentro de la barra, la distancia puede ser mayor. Distinguir intención de entrada, confirmación y ejecución efectiva. Medir distancia absoluta y relativa, tiempo hasta ejecución, deslizamiento y neto tras ambas comisiones. No confundir una entrada próxima a la cotización con una garantía de ganancia. | Preferencia confirmada para calibrar Roberto IA e I-076/#114. Comparar entradas cercanas al precio observado y al gatillo según la evidencia contemporánea; sin límite de distancia ni nueva regla operativa aprobados. No modificar Elder. |
 
 | R-07 | Para Roberto IA acuerda estudiar dos órdenes alternativas bajo una sola intención: entrada cercana al precio actual y entrada al gatillo de recuperación; una ejecución cancela o ajusta la otra. Cuestiona que la intención confirmada se materialice inicialmente en una orden a precio superior. | En Elder, el gatillo de ruptura pendiente y la intención de entrada son estados distintos. Una orden de compra condicionada al alza puede quedar programada antes de la ruptura y activarse cuando ocurre, sin esperar un nuevo análisis integral; esperar a detectar la ruptura antes de emitir la orden también puede agregar latencia o deslizamiento. Ninguna alternativa garantiza el precio de ejecución. | Acuerdo de diseño documental OCO para I-076/#114; sin autorización de desarrollo. Mantener el libro de Elder y de cada otro autor como marco normativo. |
+
+| R-08 | Rechaza una compra ejecutada cerca de una cresta de la curva y considera que, si ya se quiere comprar, aprovechar un precio observado inferior reduce el costo de entrada. | Caso distinto de R-02: la distancia entre precio observado y gatillo era mínima, pero ya al corte el máximo alcanzable proyectado por N2 quedaba por debajo del equilibrio con comisiones de ida y vuelta intradiarias. N3 permitía comprar conforme a la decisión 101 (neto esperado informativo; delta exigido al vender); la estimación de compra usa el costo de venta ordinario, por lo que corresponde distinguirlo del intradiario. No utilizar la cresta posterior como información disponible al decidir ni afirmar que una cotización más baja garantiza ejecución. | Para Roberto IA, estudiar por separado proximidad al mínimo, costo de confirmar y factibilidad neta del recorrido previsto antes de comprar; comparar con I-076/#114, sin imponer todavía un veto ni cambiar la decisión 101 o las reglas de Elder. |
 
 ## Método de calibración y próximos pasos
 
