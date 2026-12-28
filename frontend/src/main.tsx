@@ -1,6 +1,7 @@
 import { createContext, useContext, useId, useState, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
+import { JourneyCalendar } from "./JourneyCalendar";
 import { INITIAL_CHART_ZOOM, MAX_CHART_ZOOM, zoomAt, wheelMultiplier } from "./chartZoom";
 import { pivots, pricePattern, type Pattern, type PatternConfig } from "./patrones";
 
@@ -2957,7 +2958,7 @@ function App() {
   const journeyControl = historyEnabled && currentDay && <div className="panel pad journey-selector">
               <label htmlFor="journey-day"><b>Jornada del gráfico</b><small className="sub">{mode==="real"?"Real":"Simulación"} · {pastDay?"Consulta histórica; el reloj sigue su curso":"Última jornada guardada"}</small></label>
               <div className="row"><button type="button" disabled={dayIndex<0||dayIndex>=days.length-1} onClick={()=>selectDay(days[dayIndex+1])} aria-label="Jornada anterior">‹</button>
-              <select id="journey-day" value={selectedDay} onChange={e=>selectDay(e.target.value)}>{days.map(d=><option key={d} value={d}>{weekDay(d)} {d.slice(0,4)} · {d===currentDay?"Actual":"Histórica"}</option>)}</select>
+              <JourneyCalendar key={scope+":"+mode+":"+historyRun} days={days} selectedDay={selectedDay} currentDay={currentDay} label={weekDay(selectedDay)+" "+selectedDay.slice(0,4)+" · "+(selectedDay===currentDay?"Actual":"Histórica")} selectDay={selectDay}/>
               <button type="button" disabled={dayIndex<=0} onClick={()=>selectDay(days[dayIndex-1])} aria-label="Jornada siguiente">›</button>
               {pastDay&&<button type="button" onClick={()=>selectDay(currentDay)}>Volver a actual</button>}</div>
               {historyError&&<small role="alert" className="neg">{historyError}</small>}

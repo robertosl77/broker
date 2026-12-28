@@ -58,7 +58,7 @@ Pendiente: medir el ciclo integral en el ambiente de ejecución y habilitar reso
 ## Consultar jornadas anteriores (I-084)
 
 1. En Jornada, abrir **Jornada del gráfico**, junto al gráfico de la empresa.
-2. Elegir por fecha o pasar con ‹ / ›. Cambiar de empresa o de autor mantiene la fecha. **Volver a actual** vuelve al último snapshot; el reloj no se modifica.
+2. Tocar la fecha para abrir el calendario mensual. Solo los días con jornadas guardadas para esa rueda y modo están habilitados; los demás se ven atenuados y no se pueden seleccionar. Las flechas dentro del calendario cambian de mes dentro del rango histórico; las que están junto a la fecha saltan a la jornada guardada anterior o siguiente. Cambiar de empresa o de autor mantiene la fecha. **Volver a actual** vuelve al último snapshot; el reloj no se modifica. Prueba: con `node --test frontend/tests/journeyCalendar.test.mjs`, verificar fechas faltantes, cruce de año, febrero y habilitación al crecer el historial.
 3. **Calibración**, **Copiar empresa**, **Copiar todas** y **Descargar jornada** operan sobre el día y autor visualizados. Verificar sus etiquetas de fuente, autor y fecha.
 4. La vista histórica es de solo lectura. El cierre conserva las marcas de cortes disponibles, decisiones, proyecciones y lotes de entonces. Si un corte completo se compactó, se muestra la decisión conservada en el cierre.
 5. Las comparaciones se conservan desde esta versión; las que ya se borraron figuran sin datos. No se recorren de nuevo para presentarlas como evidencia anterior. Al iniciar una nueva simulación se conserva el comportamiento de seleccionar solo la rueda activa.

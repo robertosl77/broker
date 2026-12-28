@@ -188,7 +188,7 @@ Actualización 26/12/2026: titular aprobó desarrollar A2 y A1, preservando las 
 
 ## I-084 / #124 · Consultar jornadas anteriores desde el gráfico
 
-Aprobado por Roberto el 27/12/2026. Un solo selector de jornada, compartido por empresa, autor y calibraciones, tanto en Real como en Simulación. Consulta sin cambiar el reloj ni las decisiones; conserva el cierre y las comparaciones de cada día de la simulación actual. No reconstruir retrospectivamente comparaciones borradas. Decisión 222 y [manual N4](manuales/nivel4.md). Implementación directa en version-1, pendiente prueba integral local.
+Aprobado por Roberto el 27/12/2026. Un solo selector de jornada, compartido por empresa, autor y calibraciones, tanto en Real como en Simulación. Consulta sin cambiar el reloj ni las decisiones; conserva el cierre y las comparaciones de cada día de la simulación actual. No reconstruir retrospectivamente comparaciones borradas. Decisiones 222 y 224 y [manual N4](manuales/nivel4.md). El selector es un calendario mensual con días sin historia deshabilitados, no una lista acumulativa. Implementación directa en version-1, pendiente prueba integral local.
 
 ## I-085 / #125 · Técnicas visibles según la estrategia que se mira
 
