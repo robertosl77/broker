@@ -4,13 +4,16 @@ proponente_python.py deriva acá cuando la estrategia declara `nivel_3.modulo_me
 - Compra (D1): el mínimo no se conoce hasta que pasó. Se compra cuando el precio cayó `roberto.caida_pct` y ya subió
   `roberto.rebote_pct` desde lo más bajo del día. Sin lotes, la caída se mide desde lo más alto entre el cierre anterior y
   la rueda de hoy; con lotes (G1), desde la compra más barata que siga sin vender: así una caída larga no se lleva todo el saldo.
+- Valle semanal (D4, decisión 235): además, el precio tiene que estar en la parte de abajo del recorrido de los cierres semanales.
 - `acciones_por_compra` = 1, sin tope por empresa: el único límite es el saldo (lo definió el titular).
 - Sin stop, sin 3 a 1 y sin mirar la tendencia: si sigue bajando, el lote se conserva.
 - Venta (D2): cada lote con su propia orden, en el máximo previsto por el nivel 2 y nunca por menos de su costo, las
   comisiones y la ganancia mínima. Perdiendo no se vende.
-Los dos porcentajes son criterio propio, medido con precios reales; se cambian en Parámetros."""
+Los porcentajes y las semanas son criterio propio, medido con precios reales; se cambian en Parámetros."""
 
 from .. import costos
+from ..nivel1 import contrato
+from ..nivel1.tecnicas.tendencia import agrupar
 from .proponente import _esperar, pesos, principal
 from .proponente_python import _lotes_abiertos, _parametros, revisar
 
@@ -31,6 +34,26 @@ def _referencia(entrada):
     return (max(ayer + hoy), "lo más alto entre ayer y hoy") if ayer or hoy else None
 
 
+def _fuera_del_valle(entrada):
+    """Por qué el precio no está en un valle de la semana (decisión 235), o None si se puede comprar. Solo cuentan cierres anteriores
+    al día del corte; la última semana puede estar en curso. Una empresa con menos historia usa la que tenga."""
+    config = entrada.get("config") or {}
+    parte, semanas = config.get("roberto.valle_pct"), config.get("roberto.valle_semanas")
+    if parte == 100:
+        return None
+    if not parte or not semanas:
+        return "Falta definir en Parámetros qué parte de la semana se considera un valle."
+    cierres = [b["c"] for b in agrupar(contrato.serie_larga(entrada["datos"], entrada["corte"]), "1W")][-semanas:]
+    if len(cierres) < 2:
+        return "Todavía no hay cierres semanales para saber si el precio está en un valle."
+    bajo, alto = min(cierres), max(cierres)
+    limite = int(bajo + (alto - bajo) * parte / 100)
+    if entrada["ultimo"] <= limite:
+        return None
+    return (f"El precio está alto para la semana: se compra hasta {pesos(limite)}, el {_pct(parte)} de abajo entre {pesos(bajo)} y {pesos(alto)}, "
+            f"los cierres de las últimas {len(cierres)} semanas.")
+
+
 def comprar(entrada):
     precio, config, cartera = entrada["ultimo"], entrada.get("config") or {}, entrada.get("cartera") or {}
     if any(o.get("lado") == "COMPRA" for o in cartera.get("ordenes_pendientes") or []):
@@ -48,6 +71,8 @@ def comprar(entrada):
     minimo = min([precio, *(b["c"] for b in entrada["datos"]["intradiaria"]["barras"])])
     if precio < minimo * (1 + rebote / 100):
         return _esperar(f"Cayó lo suficiente, pero todavía no rebotó {_pct(rebote)} desde lo más bajo del día ({pesos(minimo)}): puede seguir bajando.")
+    if motivo := _fuera_del_valle(entrada):
+        return _esperar(motivo)
     cantidad = _parametros(entrada).get("acciones_por_compra") or 1
     saldo = cartera.get("saldo_disponible")
     if isinstance(saldo, int):

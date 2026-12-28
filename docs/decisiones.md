@@ -1347,3 +1347,9 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
     (b) **Qué respeta.** Pasa por los mismos controles que la descarga normal. Lo grabado con IOL, las empresas, las simulaciones y los parámetros no se tocan. Los cierres diarios solo se usan si Broker no tiene ninguno de esa empresa.
     (c) **Límite.** No se actualiza solo: los días siguientes necesitan otro archivo, o tener Broker abierto con IOL.
     (d) **El archivo no va al repositorio.** Son precios de Yahoo, para uso propio (decisión 195).
+
+235. **Roberto IA compra solo en los valles de la semana** (titular, 28/12/2026: «se tiene que comprar en los valles, en las partes más inferiores de la curva»; al ofrecerle agregar la regla a Elder: «solo para la estrategia Roberto IA»). Issues #123 y #105.
+    (a) **Regla.** Además de la caída y el rebote de la decisión 190, el precio tiene que estar en la parte baja del recorrido de los cierres semanales. Rige en la primera compra y en las siguientes. El precio del día no cuenta; una empresa con menos semanas usa las que tenga y, con menos de dos, no compra.
+    (b) **Valores, criterio del asistente, a validar por el titular:** el 33 % de abajo de las últimas 13 semanas. Se cambian en Parámetros › Roberto IA; con 100 la regla queda apagada.
+    (c) **Medido** con Roberto IA en 59 ruedas reales (28/09 al 24/12/2026), 32 empresas, ganancia mínima $ 500 y límite de pérdida $ 0, contando lo que quedó sin vender: sin la regla −$ 79.282; 67 %, −$ 83.274; 50 %, −$ 94.413; 33 %, −$ 20.939. La mitad de abajo, que era lo recomendado para Elder, acá no mejora: Roberto IA ya espera una caída. El 33 % se eligió con esos mismos datos y su ventaja viene de pocas empresas: no es garantía.
+    (d) **Los autores no cambian.** Elder, Murphy, Aziz y Connors compran igual que antes.

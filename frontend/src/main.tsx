@@ -2137,7 +2137,7 @@ const SETTING_GROUPS: {title:string; hint:string; match:(k:string)=>boolean; per
   {title:RHYTHM_TITLE, hint:"Recepción de datos, vigilancia automática, operaciones bursátiles y cortes visuales", match:k=>k.startsWith("nivel4.")||k.startsWith("simulador.participacion")},
   {title:"Noticias", hint:"Noticias del día anterior y búsqueda de novedades", match:k=>k.startsWith("noticias.")},
   {title:"Elder", hint:"Oscilador alternativo para la segunda pantalla", match:k=>k.startsWith("elder.")},
-  {title:"Roberto IA", hint:"Cuánto tiene que caer una acción para comprar y volver a comprar", match:k=>k.startsWith("roberto.")},
+  {title:"Roberto IA", hint:"Cuánto tiene que caer una acción para comprar y en qué parte de la semana", match:k=>k.startsWith("roberto.")},
   {title:TECH_TITLE, hint:"Cada técnica de análisis con sus parámetros", match:k=>k.startsWith("tecnica.")},
   {title:AI_TITLE, hint:"Motor de los niveles 2 y 3 y conexión de IA (Gemini) que usan también las noticias", match:k=>k.startsWith("nivel2.")||k.startsWith("nivel3.proponente")||k.startsWith("ollama.")},
 ];

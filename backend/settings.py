@@ -136,6 +136,10 @@ DEFINITIONS = [
      "Criterio propio, no sale de un libro. Cuánto tiene que caer la acción para la primera compra y, después, cuánto por debajo de la compra más barata sin vender para volver a comprar. Con menos compra más seguido y el saldo se agota antes."),
     ("roberto.rebote_pct", "Suba que confirma el mínimo", "%", "float", 0.5,
      "Criterio propio. Cuánto tiene que subir desde lo más bajo del día para creer que dejó de caer. Con 0 compra apenas llega a la caída, aunque siga bajando."),
+    ("roberto.valle_pct", "Parte baja de la semana", "% del recorrido semanal", "range:1:100", 33,
+     "Criterio propio. Solo compra si el precio está en esta parte de abajo, entre el cierre semanal más bajo y el más alto. Con 33, en el tercio de abajo; con 50, en la mitad. Con 100 no mira la semana."),
+    ("roberto.valle_semanas", "Semanas que se miran", "semanas", "range:4:52", 13,
+     "Criterio propio. Cuántas semanas hacia atrás cuentan para saber si el precio está alto o bajo."),
     # Técnicas de Elder (decisión 191)
     ("elder.oscilador", "Oscilador de la segunda pantalla", "alternativa exclusiva", "choice:estocastico|elder_ray|williams_r|indice_fuerza", "estocastico",
      "Se elige una sola alternativa de Elder; las demás aportan contexto. Si faltan datos para la elegida no se abre compra."),

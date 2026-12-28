@@ -8,6 +8,7 @@
 - Objetivo propio: procurar comprar cerca de mínimos alcanzables y capturar subidas vendiendo cerca de máximos alcanzables; no exigir acertar extremos futuros. Venta por lote independiente. Interpretación de «vender al menor precio» en el dictado: buscar mayor precio de salida; dejar constancia de la posible ambigüedad.
 - Decisión 190: si hay un lote comprado y el precio continúa cayendo, Roberto IA puede evaluar nuevas entradas más bajas y gestionar cada lote de forma independiente, según sus señales, saldo, reservas, concentración (207) y demás controles comunes. No supone recuperación garantizada ni compras automáticas o ilimitadas.
 - Decisión 216: delta de pérdida neta realizada por empresa y jornada, con ambas comisiones. Con cero se pueden compensar pérdidas con ganancias realizadas de la misma empresa ese día; no limita pérdidas no realizadas. La ganancia mínima ordinaria se aplica conforme al control común. No convertir un límite de pérdida realizado en garantía de seguridad.
+- Decisión 235 (28/12/2026): comprar solo en los valles, en el tercio de abajo del recorrido de los cierres semanales de 13 semanas. Programada, solo para Roberto IA. El tercio y las semanas son elección del asistente, a validar.
 - I-076/#114: evaluar entrada alternativa al precio observado y al gatillo de confirmación para una sola intención, con exclusión/ajuste, cantidad total no duplicada y validaciones de ejecución; pendiente de diseño y aprobación para programar.
 
 ## Registro de observaciones · 27/12/2026
