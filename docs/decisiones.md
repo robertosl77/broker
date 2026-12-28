@@ -1300,5 +1300,5 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
     (b) **La señal retenida queda escrita.** El corte y la auditoría distinguen lo que pedía el autor de lo que frenó Broker: motivo de la salida, pérdida, resultado de hoy en la empresa y límite. Código `DELTA_PERDIDA_DIARIA`.
     (c) **Límite en $ 0, sin cambios.** Se puede ver una venta en negativo si esa empresa ya ganó ese día lo suficiente para cubrirla. Medido con Elder, 10 días reales y límite $ 0: 30 ventas, 3 en negativo, y ninguna empresa cerró un día en contra (peor resultado, +$ 1,90).
     (d) **Sin límite cargado.** Rige el comportamiento anterior, como pide la decisión 216: solo puede perder la salida que ordena el autor; una venta común necesita la ganancia mínima.
-    (e) **Pendiente del titular.** El resultado diario se cuenta por empresa (decisión 216). Al describirlo el 28/12 habló de «todas las operaciones»: se le pregunta si prefiere un solo resultado para toda la cuenta.
+    (e) **Alcance confirmado** (titular, 28/12/2026). El resultado diario se sigue contando por empresa, no por toda la cuenta.
     (f) **Panel.** El oscilador usa la misma escala de horas que el gráfico de precios, también con zoom. En las jornadas guardadas, cada empresa ocupa un renglón.
