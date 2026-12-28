@@ -291,7 +291,7 @@ def test_vendida_la_mitad_el_stop_sube_al_precio_de_entrada():
 
 
 def test_la_ganancia_minima_no_frena_el_stop_pero_si_una_venta_comun():
-    venta = {"accion": "VENDER", "precio": 9950, "cantidad": 1, "lote": 1}  # gana, pero menos que el mínimo
+    venta = {"accion": "VENDER", "precio": 9700, "cantidad": 1, "lote": 1}
     contexto = {"lotes": [lote()], "dia": DIA}
     assert controles.controlar(venta, contexto, CONFIG)["vetos"][0]["codigo"] == "DELTA_INSUFICIENTE"
     assert controles.controlar({**venta, "salida_obligada": "STOP"}, contexto, CONFIG)["validacion"] == "APROBADA"

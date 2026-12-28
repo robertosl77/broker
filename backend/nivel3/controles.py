@@ -141,9 +141,10 @@ def controlar(propuesta, contexto, config):
                             balance_si_vende=None if balance is None else balance + neto)
             if not perdida_autorizada(balance, neto, config):
                 return _veto("DELTA_PERDIDA_DIARIA", "La venta excedería el delta de pérdida diaria de esta empresa, o no hay balance confirmado. El lote espera.", cantidad, calculos)
-            if neto >= 0 and delta is not None and neto < delta * cantidad and not propuesta.get("salida_obligada"):
-                return _veto("DELTA_INSUFICIENTE", "La venta no deja la ganancia mínima por acción, ya descontadas las comisiones.", cantidad, calculos)
-            if neto >= 0 and delta is not None and not propuesta.get("salida_obligada"):
+            # sin límite cargado rige lo de siempre (decisión 216): solo pierde la salida que ordena el autor
+            if (neto >= 0 or limite_perdida(config) is None) and delta is not None and not propuesta.get("salida_obligada"):
+                if neto < delta * cantidad:
+                    return _veto("DELTA_INSUFICIENTE", "La venta no deja la ganancia mínima por acción, ya descontadas las comisiones.", cantidad, calculos)
                 calculos["precio_minimo"] = precio_minimo(lote, config, contexto.get("dia"), delta_unidad)
         elif delta is not None and neto < delta * cantidad and not (permite and propuesta.get("salida_obligada")):
             return _veto("DELTA_INSUFICIENTE", "La venta no deja la ganancia mínima por acción, ya descontadas las comisiones.", cantidad, calculos)
