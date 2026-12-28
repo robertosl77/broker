@@ -117,8 +117,8 @@ def _resumen(r):
 
 
 def _tecnicas(estrategia, a, stamp, config):
-    n = indice_barra(stamp) + 1
-    hasta = {**a, **{k: a[k][:n] for k in ("prices", "volume", "volume_day") if a.get(k)}, "missing": [i for i in a.get("missing") or () if i < n]}
+    from ..grafico_tecnicas import hasta_barra
+    hasta = hasta_barra(a, min(indice_barra(stamp), len(a["prices"]) - 1))
     return ejecutar_estrategia(estrategia, stamp.replace(" ", "T") + ":00" + ZONA, {"simbolo": a["symbol"]}, datos_nivel1(hasta, stamp), config)
 
 
@@ -226,21 +226,27 @@ def _leer(c, account, run, dia, estrategia):
     ultima = c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp == cortes[-1])) if cortes else None
     if not ultima:
         return None
-    config, en_uso = settings.values(c, account), strategies.label(strategies.active(c, account))[0]
+    config, en_uso = settings.values(c, account), ultima.get("strategy") or strategies.label(strategies.active(c, account))[0]
     opera = estrategia == en_uso
+    graph_config = ultima.get("graphConfig")
     if opera:
         lotes = {x["symbol"]: x.get("lots") or [] for x in ultima["assets"]}
         decisiones, proyecciones, ordenes = ultima.get("dayDecisions") or [], ultima.get("dayProjections") or [], ordenes_sin_iol(ultima["orders"], dia)
         motores = [MOTORES.get(config.get(k), config.get(k)) for k in ("nivel2.interprete", "nivel3.proponente")]
     else:
         visto = comparadas.leer(c, estrategia, dia, run["id"])
+        if not visto["stamp"]:
+            return None
+        fila = comparadas.ultima(c, estrategia, dia, run["id"])
+        graph_config = fila.data.get("graphConfig") if fila else None
         decisiones, proyecciones, ordenes = visto["decisions"], visto["projections"], [o for o in visto["orders"] if o.get("day") == dia]
         lotes = {x["symbol"]: x.get("lots") or [] for x in visto["assets"]}
         motores = [MOTORES["mecanico"]] * 2
+    config = {**config, **(graph_config or {})}
     # lo operado a mano no sale (decisión 150)
     a_mano = {o.get("pair") for o in (ultima["orders"] if opera else ()) if o.get("iol")}
     return {"dia": dia, "corte": cortes[-1], "assets": ultima["assets"], "config": config, "estrategia": estrategia, "en_uso": en_uso, "opera": opera,
-            "ficha": strategies.load(estrategia), "lotes": lotes, "a_mano": a_mano, "decisiones": decisiones, "proyecciones": proyecciones, "ordenes": ordenes, "motores": motores}
+            "graph_config_saved": graph_config is not None, "ficha": strategies.load(estrategia), "lotes": lotes, "a_mano": a_mano, "decisiones": decisiones, "proyecciones": proyecciones, "ordenes": ordenes, "motores": motores}
 
 
 def _general(j, run, real):
@@ -261,7 +267,7 @@ def _general(j, run, real):
               f"Estrategia: {estrategia}" + (", la que usa Broker." if j["opera"] else f", solo para comparar: Broker opera con {j['en_uso']}."),
               f"Motores: nivel 2 {motores[0]}, nivel 3 {motores[1]}.",
               "Broker no envía órdenes a IOL: son propuestas." if real else "Las órdenes son simuladas.",
-              "", "PARÁMETROS", *(f"- {k.split('.')[1].replace('_', ' ') + ', ' if k.startswith('tecnica.') else ''}{etiqueta}: {valor(k, unidad)}" for k, etiqueta, unidad in parametros), *_reglas(ficha)]
+              "", "PARÁMETROS (técnicos guardados al último corte; los demás son actuales)" if j["graph_config_saved"] else "PARÁMETROS (actuales; no se guardaron los técnicos originales)", *(f"- {k.split('.')[1].replace('_', ' ') + ', ' if k.startswith('tecnica.') else ''}{etiqueta}: {valor(k, unidad)}" for k, etiqueta, unidad in parametros), *_reglas(ficha)]
 
 
 def _empresa(j, a, real):

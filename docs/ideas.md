@@ -185,3 +185,11 @@ Pendientes B05–B07 (#104), B10 y volumen #101; pase de rama no aprobado todav�
 **Aziz N2/N3 (26/12/2026):** [auditoría de alcance y evaluación de ventas](estrategias/aziz_auditoria_n2_n3.md). Instrucción del titular: preservar las reglas del autor. Dos propuestas de corrección de adaptaciones de Broker: A1 separar alcance informativo de meta técnica (#104); A2 evaluar una venta/orden previa aunque no haya máximo nuevo. Prioridad técnica sugerida A2 antes de A1, pendiente de validación; no se autoriza todavía programar ni fusionar.
 
 Actualización 26/12/2026: titular aprobó desarrollar A2 y A1, preservando las reglas del autor. Correcciones Aziz 0.5.0 en rama de auditoría sincronizada con la decisión 209: [implementación y pruebas](estrategias/aziz_auditoria_n2_n3.md#implementación). #112 (ventas), #104 (alcance). Pendiente validación integral y aprobación del pase.
+
+## I-084 / #124 · Consultar jornadas anteriores desde el gráfico
+
+Aprobado por Roberto el 27/12/2026. Un solo selector de jornada, compartido por empresa, autor y calibraciones, tanto en Real como en Simulación. Consulta sin cambiar el reloj ni las decisiones; conserva el cierre y las comparaciones de cada día de la simulación actual. No reconstruir retrospectivamente comparaciones borradas. Decisión 222 y [manual N4](manuales/nivel4.md). Implementación directa en version-1, pendiente prueba integral local.
+
+## I-085 / #125 · Técnicas visibles según la estrategia que se mira
+
+Aprobado el 27/12/2026. El Nivel 1 es un catálogo reutilizable; la declaración de la estrategia visualizada determina las técnicas y marcos gráficos. No confundir autor visualizado con estrategia operativa. Elder: marea seleccionada, oscilador exclusivo, canal y niveles de barra previa; Murphy: medias diarias, tendencia, soportes, patrones y restantes técnicas declaradas. Reutilizar adaptadores por módulo, no duplicar técnica por autor. Decisión 223 y [manual N4](manuales/nivel4.md). Implementación directa en version-1, pendiente prueba integral local.

@@ -224,4 +224,5 @@ def vista(c, run_id, config, data, decisiones):
     return {**data, "assets": assets, "orders": filas, "cash": efectivo, "reserved": reservado,
             "available": disponible, "realized": realizado, "openResult": abierto, "fees": gastos,
             "decisions": resumen_decisiones(decisiones), "source": "simulador",
-            "initial": config["simulador.capital_inicial"]}
+            "initial": config["simulador.capital_inicial"],
+            "graphConfig": {k: v for k, v in config.items() if k.startswith("tecnica.") or k == "elder.oscilador"}}

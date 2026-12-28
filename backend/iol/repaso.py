@@ -265,7 +265,7 @@ def ordenes_sin_iol(ordenes, dia):
             for o in ordenes if o.get("day") == dia and not (o.get("iol") and o["side"] == "Venta")]
 
 
-def archivo(c, account, run, dia):
+def archivo(c, account, run, dia, incluye_mercado=True):
     """La jornada para revisarla con una IA. Sin saldo, tenencias, operaciones de IOL ni datos de la cuenta: solo precios del
     mercado y decisiones de Broker con órdenes simuladas."""
     cortes = dict(c.execute(sa.select(sim_cuts.c.stamp, sim_cuts.c.data).where(
@@ -273,17 +273,18 @@ def archivo(c, account, run, dia):
     if not cortes:
         return None
     ultima, config = cortes[max(cortes)], settings.values(c, account)
+    config = {**config, **(ultima.get("graphConfig") or {})}
     # decisión 182: lo de los gráficos Semanal y Mensual, con su tendencia. Se calcula igual que al mostrarlos
     vistas = periodos.agregar(ultima, max(cortes), config)["assets"]
-    return {"formato": "broker-jornada-1", "dia": dia, "motores": {k: config.get(k) for k in ("nivel2.interprete", "nivel3.proponente", "ollama.modelo")},
+    return {"formato": "broker-jornada-1", "dia": dia, "parametros_tecnicos_guardados": ultima.get("graphConfig") is not None, "motores": {k: config.get(k) for k in ("nivel2.interprete", "nivel3.proponente", "ollama.modelo")},
             "parametros": {k: v for k, v in config.items() if k.startswith(("nivel3.", "nivel4.", "tecnica."))},
-            "estrategia_por_corte": {s[11:]: d.get("strategy") for s, d in cortes.items()},
+            "estrategia_por_corte": {**{s[11:]: d.get("strategy") for s, d in cortes.items()}, **{x["stamp"]: x["strategy"] for x in ultima.get("dayCuts") or []}},
             "precios": [{k: a.get(k) for k in ("symbol", "prices", "volume", "missing", "annual", "annual_dates", "annual_volume", "annual_volume_source", "older_closes", "weekly", "monthly", "volume_day", "lows", "highs", "previas")}
                         | {"muestras": [list(x) for x in c.execute(sa.select(*(market_ticks.c[k] for k in MUESTRA)).where(
-                            market_ticks.c.symbol == a["symbol"], market_ticks.c.day == dia).order_by(market_ticks.c.second))],
+                            market_ticks.c.symbol == a["symbol"], market_ticks.c.day == dia).order_by(market_ticks.c.second))] if incluye_mercado else [],
                            # para comprobar que el volumen de la consulta por minuto es el del día (decisión 174)
                            "operado_en_vivo": c.scalar(sa.select(sa.func.max(market_trades.c.volume)).where(
-                               market_trades.c.symbol == a["symbol"], market_trades.c.day == dia))} for a in vistas],
+                               market_trades.c.symbol == a["symbol"], market_trades.c.day == dia)) if incluye_mercado else None} for a in vistas],
             "decisiones": ultima.get("dayDecisions"), "proyecciones": ultima.get("dayProjections"),
             "ordenes_simuladas": ordenes_sin_iol(ultima["orders"], dia),
             "en_vivo": en_vivo(c, run, dia), "comparacion": leer(c, account, dia)}

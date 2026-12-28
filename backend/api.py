@@ -796,45 +796,125 @@ def create_app(db=None, verifier=verify):
         return empresas_publico(session[0])
 
     # la jornada según cada estrategia (decisión 144). Con `runId`, la de la simulación en curso (decisión 156)
-    def jornada_vista(c, account_id, run_id):
+    def jornada_vista(c, account_id, run_id, day=""):
         """(rueda, su último día, id de la simulación o None si es la real)."""
-        if not run_id:
-            run = jornada.rueda(c, account_id)
-            return run, jornada.ultimo_dia(c, run), None
-        run = active_run(c, account_id)
-        if not run or run["id"] != run_id:
-            raise HTTPException(404, "Esa simulación ya no está en curso.")
-        return run, jornada.ultimo_dia(c, run), run_id
+        from . import jornadas_vista
+        run = active_run(c, account_id) if run_id else jornada.rueda(c, account_id)
+        if run_id and (not run or run["id"] != run_id):
+            raise HTTPException(404, "Esa simulación ya no está disponible.")
+        if day:
+            try:
+                existe = c.scalar(sa.select(sim_cuts.c.stamp).where(jornadas_vista.filtro(run["id"], day)).limit(1)) if run else None
+            except ValueError:
+                raise HTTPException(400, "Fecha inválida.") from None
+            if not existe:
+                raise HTTPException(404, "No hay datos guardados para esa jornada.")
+        return run, day or jornada.ultimo_dia(c, run), run_id or None
+
+    @app.get("/api/iol/journeys")
+    def iol_journeys(session: Annotated[tuple[str, str], Depends(scoped_user)], runId: str = ""):
+        from . import jornadas_vista
+        with db.connect() as c:
+            run, _, _ = jornada_vista(c, session[0], runId)
+            return jornadas_vista.dias(c, run["id"]) if run else []
+
+    @app.get("/api/iol/journey")
+    def iol_journey(day: str, session: Annotated[tuple[str, str], Depends(scoped_user)], runId: str = ""):
+        if not day:
+            raise HTTPException(400, "Indicá una jornada.")
+        from . import jornadas_vista
+        with db.connect() as c:
+            run, dia, _ = jornada_vista(c, session[0], runId, day)
+            if not dia:
+                raise HTTPException(404)
+            filas = jornadas_vista.cortes(c, run["id"], dia)
+            stamp, data = filas[0]
+            # No completar con ejecuciones de hoy: el cierre guardado es la evidencia de ese día.
+            data = periodos.agregar(data, stamp, data.get("graphConfig") or settings.values(c, session[0]))
+            return {"day": dia, "stamp": stamp, "data": data,
+                    "stamps": jornadas_vista.marcas(filas), "storedStamps": [f.stamp for f in filas]}
+
+    @app.get("/api/iol/chart-techniques")
+    def chart_techniques(symbol: str, strategy: str, day: str, stamp: str,
+                         session: Annotated[tuple[str, str], Depends(scoped_user)], runId: str = ""):
+        from . import grafico_tecnicas, jornadas_vista
+        if not day:
+            raise HTTPException(400, "Indicá una jornada.")
+        if strategy not in cuentas.elegibles():
+            raise HTTPException(404)
+        with db.connect() as c:
+            run, dia, _ = jornada_vista(c, session[0], runId, day)
+            filas = jornadas_vista.cortes(c, run["id"], dia)
+            if stamp not in jornadas_vista.marcas(filas):
+                raise HTTPException(404, "No hay evidencia de ese corte.")
+            exacta = filas[0].data if filas[0].stamp == stamp else c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp == stamp))
+            data = exacta or filas[0].data
+            asset = next((a for a in data["assets"] if a["symbol"] == symbol), None)
+            if asset is None:
+                raise HTTPException(404, "Sin precios guardados para esa empresa.")
+            config = data.get("graphConfig")
+            if strategy != data.get("strategy"):
+                comparada = comparadas.ultima(c, strategy, dia, run["id"])
+                if comparada:
+                    config = comparada.data.get("graphConfig")
+                else:
+                    config = None
+            guardado = config is not None
+            config = config if guardado else settings.values(c, session[0])
+        return {**grafico_tecnicas.preparar(strategies.load(strategy), config, asset, stamp),
+                "savedConfig": guardado, "stamp": stamp}
 
     @app.get("/api/iol/review")
-    def iol_review(session: Annotated[tuple[str, str], Depends(scoped_user)], runId: str = ""):
+    def iol_review(session: Annotated[tuple[str, str], Depends(scoped_user)], runId: str = "", day: str = ""):
         with db.connect() as c:
-            run, dia, simulada = jornada_vista(c, session[0], runId)
+            run, dia, simulada = jornada_vista(c, session[0], runId, day)
             if not dia:
                 return {"day": dia, "live": None, "comparison": None}
             return {"day": dia, "live": repaso.en_vivo(c, run, dia),
                     "comparison": expertos_sim.comparacion(c, simulada, dia) if simulada else repaso.leer(c, session[0], dia)}
 
     @app.get("/api/iol/strategies")
-    def iol_strategies(session: Annotated[tuple[str, str], Depends(scoped_user)], runId: str = ""):
+    def iol_strategies(session: Annotated[tuple[str, str], Depends(scoped_user)], runId: str = "", day: str = ""):
         with db.connect() as c:
-            run, dia, _ = jornada_vista(c, session[0], runId)
-            return comparadas.resumen(c, run, dia, strategies.label(strategies.active(c, session[0]))[0]) if dia else []
+            run, dia, _ = jornada_vista(c, session[0], runId, day)
+            if not dia:
+                return []
+            from . import jornadas_vista
+            fila = jornadas_vista.ultimo(c, run["id"], dia)
+            en_uso = fila.data.get("strategy") or strategies.label(strategies.active(c, session[0]))[0]
+            return comparadas.resumen(c, run, dia, en_uso)
 
     @app.get("/api/iol/strategy")
-    def iol_strategy(id: str, session: Annotated[tuple[str, str], Depends(scoped_user)], runId: str = ""):
+    def iol_strategy(id: str, session: Annotated[tuple[str, str], Depends(scoped_user)], runId: str = "", day: str = ""):
         """La jornada según otra estrategia, solo para mirarla (decisión 144)."""
         if id not in cuentas.elegibles():
             raise HTTPException(404, "Esa estrategia no está disponible.")
         with db.connect() as c:
-            run, dia, _ = jornada_vista(c, session[0], runId)
+            run, dia, _ = jornada_vista(c, session[0], runId, day)
             return comparadas.leer(c, id, dia or "-", run["id"] if run else "")
 
     @app.get("/api/iol/export")
-    def iol_export(session: Annotated[tuple[str, str], Depends(scoped_user)], runId: str = ""):
+    def iol_export(session: Annotated[tuple[str, str], Depends(scoped_user)], runId: str = "", day: str = "", strategy: str = ""):
         with db.connect() as c:
-            run, dia, simulada = jornada_vista(c, session[0], runId)
-            datos = repaso.archivo(c, session[0], run, dia) if dia else None
+            run, dia, simulada = jornada_vista(c, session[0], runId, day)
+            datos = repaso.archivo(c, session[0], run, dia, incluye_mercado=not simulada) if dia else None
+            if datos and strategy:
+                if strategy not in cuentas.elegibles():
+                    raise HTTPException(404, "Esa estrategia no está disponible.")
+                datos["estrategia_visualizada"] = strategy
+                actual = (datos.get("en_vivo") or {}).get("estrategia")
+                if strategy != actual:
+                    visto = comparadas.leer(c, strategy, dia, run["id"])
+                    if not visto["stamp"]:
+                        raise HTTPException(404, "No hay comparación guardada para ese autor y día.")
+                    fila = comparadas.ultima(c, strategy, dia, run["id"])
+                    config = fila.data.get("graphConfig") if fila else None
+                    datos["parametros_tecnicos_guardados"] = config is not None
+                    datos["parametros"] = {**{k:v for k,v in datos["parametros"].items() if not k.startswith("tecnica.")}, **(config or {k:v for k,v in settings.values(c, session[0]).items() if k.startswith("tecnica.") or k == "elder.oscilador"})}
+                    datos["motores"] = {"nivel2.interprete": "mecanico", "nivel3.proponente": "mecanico"}
+                    datos.update(decisiones=visto["decisions"], proyecciones=visto["projections"],
+                                 ordenes_simuladas=repaso.ordenes_sin_iol(visto["orders"], dia),
+                                 estrategia_realizada=actual, en_vivo=None)
             if datos and simulada:
                 datos |= {"fuente": "simulación", "dia_real": en_dias_reales(run, dia), "curva": run["curve"], "comparacion": expertos_sim.comparacion(c, simulada, dia)}
         if not datos:
@@ -843,24 +923,24 @@ def create_app(db=None, verifier=verify):
         return JSONResponse(datos, headers={"Content-Disposition": f'attachment; filename="broker-{nombre}-{dia}.json"'})
 
     @app.get("/api/iol/excerpt")
-    def iol_excerpt(symbol: str, strategy: str, session: Annotated[tuple[str, str], Depends(scoped_user)], runId: str = ""):
+    def iol_excerpt(symbol: str, strategy: str, session: Annotated[tuple[str, str], Depends(scoped_user)], runId: str = "", day: str = ""):
         """La jornada de una empresa según una estrategia, en texto para copiar (decisión 176)."""
         if strategy not in cuentas.elegibles():
             raise HTTPException(404, "Esa estrategia no está disponible.")
         with db.connect() as c:
-            run, dia, simulada = jornada_vista(c, session[0], runId)
+            run, dia, simulada = jornada_vista(c, session[0], runId, day)
             texto = porcion.texto(c, session[0], run, dia, symbol, strategy, real=not simulada) if dia else None
         if not texto:
             raise HTTPException(404, "Todavía no hay datos de esa empresa para copiar.")
         return {"text": texto}
 
     @app.get("/api/iol/calibration")
-    def iol_calibration(strategy: str, session: Annotated[tuple[str, str], Depends(scoped_user)], runId: str = ""):
+    def iol_calibration(strategy: str, session: Annotated[tuple[str, str], Depends(scoped_user)], runId: str = "", day: str = ""):
         """Lo mismo que «Copiar», de todas las empresas juntas (decisión 188)."""
         if strategy not in cuentas.elegibles():
             raise HTTPException(404, "Esa estrategia no está disponible.")
         with db.connect() as c:
-            run, dia, simulada = jornada_vista(c, session[0], runId)
+            run, dia, simulada = jornada_vista(c, session[0], runId, day)
             hecho = porcion.todas(c, session[0], run, dia, strategy, real=not simulada) if dia else None
         if not hecho:
             raise HTTPException(404, "Todavía no hay una jornada para copiar.")

@@ -54,3 +54,20 @@ Pendiente: medir el ciclo integral en el ambiente de ejecución y habilitar reso
 - Las etiquetas, la curva y los marcadores se amplían juntos; fuera del área visible quedan recortados mientras hay zoom. El cambio de empresa, jornada o plazo restablece la vista. Las actualizaciones dentro de esa vista conservan la escala.
 - Prueba manual: ampliar cerca de una compra y verificar su coincidencia con la curva, reducir, restablecer, cambiar empresa y comprobar que fuera del gráfico Ctrl + rueda conserva el comportamiento del navegador.
 - Prueba automatizada: desde frontend, con Node 22.18 o posterior, ejecutar `node --test tests/chartZoom.test.mjs` y `npm run build`.
+
+## Consultar jornadas anteriores (I-084)
+
+1. En Jornada, abrir **Jornada del gráfico**, junto al gráfico de la empresa.
+2. Elegir por fecha o pasar con ‹ / ›. Cambiar de empresa o de autor mantiene la fecha. **Volver a actual** vuelve al último snapshot; el reloj no se modifica.
+3. **Calibración**, **Copiar empresa**, **Copiar todas** y **Descargar jornada** operan sobre el día y autor visualizados. Verificar sus etiquetas de fuente, autor y fecha.
+4. La vista histórica es de solo lectura. El cierre conserva las marcas de cortes disponibles, decisiones, proyecciones y lotes de entonces. Si un corte completo se compactó, se muestra la decisión conservada en el cierre.
+5. Las comparaciones se conservan desde esta versión; las que ya se borraron figuran sin datos. No se recorren de nuevo para presentarlas como evidencia anterior. Al iniciar una nueva simulación se conserva el comportamiento de seleccionar solo la rueda activa.
+
+## Técnicas del autor visualizado (I-085)
+
+- Seleccionar un autor en el gráfico (no es lo mismo que cambiar la estrategia operativa en Parámetros).
+- Murphy: verificar las medias diarias declaradas y demás técnicas de su marco. Elder: no deben aparecer las MM20/50 de Murphy; deben aparecer la marea, el canal, los niveles de la barra previa y exclusivamente el oscilador configurado, si hay datos.
+- Al cambiar el oscilador de Elder en Parámetros, verificar una jornada nueva con Williams, Elder-Ray o Fuerza; el gráfico no debe mostrar simultáneamente las alternativas. Si no alcanza la historia, se explica el faltante.
+- Las líneas adicionales se pueden ocultar desde sus etiquetas. Los osciladores disponen de panel propio bajo el precio. Las referencias diarias son niveles del marco diario, no precios de ejecución.
+- Los parámetros técnicos se guardan desde esta versión. Si no estaban guardados, las técnicas se reconstruyen con parámetros actuales; las decisiones y órdenes históricas siguen siendo las originales. 
+- Pruebas: `python -m unittest discover -s tests -p test_grafico_tecnicas.py`, `pytest tests/test_jornadas_vista.py`, `npm run build --prefix frontend`. Para la validación manual, recorrer al menos dos días, elegir uno anterior y comprobar que las tres exportaciones indican ese día y autor mientras el reloj continúa.

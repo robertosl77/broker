@@ -1369,3 +1369,12 @@ body {
 #bkr .day-curve .guide { stroke:var(--edge); }
 #bkr .day-curve .previous { stroke:var(--mut); stroke-dasharray:4 4; }
 @media (max-width:560px) { #bkr .past-box footer { flex-wrap:wrap; } #bkr .past-box footer small { flex-basis:100%; } }
+
+.journey-selector { display:flex; align-items:center; flex-wrap:wrap; gap:12px; margin: 10px 0; }
+.journey-selector label { display:flex; flex:1 1 200px; flex-direction:column; gap:3px; }
+.journey-selector .row { flex-wrap:wrap; gap:6px; }
+.journey-selector select { max-width:100%; min-width:170px; }
+.journey-selector button { min-height:32px; }
+.n1-oscillator { border-top:1px solid var(--line, #d8dfe7); padding:8px 0 2px; }
+.n1-oscillator svg { width:100%; height:95px; display:block; }
+.n1-oscillator b { text-transform:capitalize; }
