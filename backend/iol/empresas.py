@@ -8,7 +8,7 @@ import time
 
 import sqlalchemy as sa
 
-from .. import listas, news, settings
+from .. import historial, listas, news, ritmo, settings
 from ..store import (
     audit,
     iol_accounts,
@@ -21,7 +21,6 @@ from .cliente import IolError
 from .mercado import seguidas
 
 MAXIMO = "iol.empresas_maximo"  # en Parámetros › Sistema (decisión 151). IOL no publica cuántas consultas admite
-CON_OLLAMA = 5  # más no entran en un corte de 10 minutos (I-063)
 # lo que IOL cotiza y Broker no sigue, por cómo empieza el nombre del tipo; IOL no publica la lista
 OTROS_TIPOS = ("bon", "letr", "lett", "gov", "titul", "títul", "ons", "oblig", "option",
                "opc", "fci", "fondo", "fund", "cauc", "collat", "fut", "deferred", "cheq")
@@ -46,7 +45,7 @@ def agregar(db, account, simbolo, cli, now):
         _hay_lugar(c, account, simbolo)
     try:
         ficha = cli.empresa(simbolo)
-        cotizacion, barras = cli.cotizacion(simbolo), cli.historia(simbolo, *mercado.desde_historia(now.date()))
+        cotizacion, barras = cli.cotizacion(simbolo), mercado.pedir_historia(cli, simbolo, now.date())
     except IolError as e:
         if e.codigo == "NO_EXISTE":
             raise ValueError(f"IOL no encuentra {simbolo} en la bolsa de Buenos Aires.") from None
@@ -65,6 +64,7 @@ def agregar(db, account, simbolo, cli, now):
         valores, ahora = {"name": nombre, "kind": "CEDEAR" if tipo.startswith("cedear") else "Acción"}, int(time.time())
         if not c.execute(watchlist.update().where(watchlist.c.symbol == simbolo).values(**valores)).rowcount:
             c.execute(watchlist.insert().values(symbol=simbolo, active=False, position=listas.SOLO_CATALOGO, added_at=ahora, **valores))
+        historial.pedir(c, simbolo)  # decisión 195: el último mes, sin demorar la pantalla
         listas.anotar(c, account, "real", simbolo, True, added_at=ahora, position=0)
         audit(c, account, "Empresas", f"Se agrega {simbolo} al seguimiento")
 
@@ -138,10 +138,10 @@ def en_cartera(c, account, simbolo):
 
 def publico(c, account, config):
     items = [{"symbol": s, "name": n, "kind": k} for s, n, k in seguidas(c, account)]
-    con_ollama = "ollama" in (config.get("nivel2.interprete"), config.get("nivel3.proponente"))
     archivadas = [{"symbol": r["symbol"], "name": r["name"]} for r in listas.leer(c, account, "real", False)]
     favoritos = opcion_favoritos(c, account)
-    return {"items": items, "favorites": bool(favoritos and favoritos["active"]), "notice": favoritos["notice"] if favoritos else "", "archived": archivadas, "max": maximo(c), "slow": con_ollama and len(items) > CON_OLLAMA}
+    return {"items": items, "favorites": bool(favoritos and favoritos["active"]), "notice": favoritos["notice"] if favoritos else "", "archived": archivadas, "max": maximo(c), "slow": ritmo.no_alcanza(config, len(items)),
+            **ritmo.publico(config)}
 
 
 def hacer_lugar(c, account):

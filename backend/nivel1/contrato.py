@@ -6,6 +6,9 @@ Solicitud (misma forma con datos simulados o reales; importes en centavos):
    "datos": {"ultimo": {"precio", "hora"},
              "intradiaria": {"marco": "5min", "barras": [{"t", "c", "v", "va"}]},
              "anual": {"marco": "1D", "normalizada": bool, "version", "barras": [{"t", "c"}]},
+             "larga": como "anual", con varios años resumidos por semana y por mes (opcional, decisión 179),
+             "velas": barras de 10 minutos y de una hora, con ruedas anteriores (`velas.py`, opcional, decisión 191),
+             "alcance_historico": escalar de alcance a esta hora de ruedas anteriores (opcional; decisión 198),
              "grafo": {"referencia": ...} | None}}
 Respuesta:
   {"tecnica", "version", "marco", "parametros", "corte", "instrumento",
@@ -48,6 +51,13 @@ def serie(datos, marco, corte):
     if marco == "1D":
         return [b for b in barras if b["t"][:10] < limite.date().isoformat()]
     return [b for b in barras if instante(b["t"]) <= limite]
+
+
+def serie_larga(datos, corte):
+    """Cierres diarios anteriores al corte con toda la historia disponible (`larga`, decisión 179), para agrupar por semana o por mes.
+    Sin ella, los del último año."""
+    larga = (datos or {}).get("larga")
+    return serie({**datos, "anual": larga} if larga else datos, "1D", corte)
 
 
 def cobertura(marco, requeridas, barras):

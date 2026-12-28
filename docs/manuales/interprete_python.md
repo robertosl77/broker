@@ -23,7 +23,7 @@ Con la estrategia Murphy el motor aplica **solo reglas de Murphy** (decisión 12
 | Sin nivel | INDETERMINADO: no se inventa un precio. | PR3 |
 | Stop | 1 % (la tolerancia de soportes y resistencias) del otro lado del nivel. Va en `precio_invalidacion`. | R2, I1; caps. 4 y 16 |
 
-El **horario** no sale de Murphy: es una estimación de Broker para poder dibujar la proyección. No interviene en la decisión y se aclara en cada proyección.
+El **horario** no sale de Murphy: es una estimación de Broker para poder dibujar la proyección. No interviene en la decisión y se aclara en cada proyección. Lo que se muestra como mínimo y máximo del día se limita aparte a lo alcanzable, sin hora ni orden (decisión 183); la compra sigue en el soporte.
 
 Sin precio, sin barras para medir la volatilidad o con la rueda cerrada: INDETERMINADO.
 
@@ -36,6 +36,8 @@ Sin precio, sin barras para medir la volatilidad o con la rueda cerrada: INDETER
 Decisión 127. Código: `backend/nivel2/aziz.py`, `backend/nivel3/proponente_aziz.py` y `backend/nivel3/salidas.py`. La estrategia elige estos módulos con `modulo_mecanico`.
 
 Solo opera **acciones en juego** (decisión 129): las que abrieron con un salto de 2 % o más y operan más volumen que el habitual. En las demás espera y lo dice en el motivo.
+
+Además exige una **noticia propia de la empresa** (decisión 189), buena o mala, de hoy o de la rueda anterior. Si se cumple todo lo demás y falta la noticia, no compra y el motivo lo dice. Con precios inventados no la exige. Se controla en `backend/nivel3/tendencia_noticias.py`, con cualquier motor.
 
 **Compra** (inmediata, solo si se cumple alguna; si se cumplen varias, la de mejor relación entre ganancia y riesgo):
 
@@ -54,7 +56,7 @@ Además pide 2 a 1, no arriesgar más del 2 % de la cuenta, y no agregar a una p
 
 **Venta**: la mitad en el primer nivel y el resto en el siguiente; vendida la mitad, el stop sube al precio de entrada. Si el precio cae debajo del stop, o desde las 17:40, vende todo aunque pierda. El stop se revisa en cada barra de 5 minutos (decisión 134) y la venta sale al precio de la siguiente, que puede ser más bajo.
 
-La ganancia mínima de «Parámetros» rige para las ventas en un nivel, no para el stop ni para el fin de la rueda.
+La ganancia mínima de «Parámetros» rige para las ventas en un nivel, no para el stop ni para el fin de la rueda. Con «Permitir vender en pérdida» en «No» (decisión 199) rige también para esas: la acción se conserva.
 
 ## Connors: comprar la caída y esperar el rebote
 **BORRADOR** (decisión 130): hecho con un resumen, no con el libro. Código: `backend/nivel2/connors.py` y `backend/nivel3/proponente_connors.py`.
@@ -66,17 +68,37 @@ La ganancia mínima de «Parámetros» rige para las ventas en un nivel, no para
 
 Prueba automática: `python -m pytest -q tests/test_connors.py`.
 
-## Los agregados de «Roberto IA»
-Van en `configuracion.parametros` de `docs/estrategias/roberto_ia.json`. Lo demás es igual a Murphy.
+## Elder: triple pantalla
+Decisión 191. Del libro *Trading for a Living*, sección 43. Código: `backend/nivel2/elder.py`, `backend/nivel3/proponente_elder.py`, `backend/nivel3/stop_elder.py` y `backend/velas.py` (barras de 10 minutos y de una hora).
 
-| Parámetro | Qué agrega |
-|---|---|
-| `objetivo_por_volatilidad` | Usa solo los niveles que el precio puede alcanzar antes del cierre según su volatilidad; si no hay ninguno, usa el extremo probable de ese recorrido, con stop al doble. |
-| `senales_netas_minimas` = 2 | La dirección sale de sumar las señales de todas las técnicas. |
-| `compra_en_lateral` | También compra con dirección neutra. |
-| `comisiones_en_beneficio_riesgo` | Descuenta comisiones en la regla 3 a 1 y espera si la suba no las cubre. |
-| `agregado_maximo_del_ultimo_lote` = 0,5 | Lo que se agrega es, como máximo, la mitad del último lote. |
-| `delta_minimo_neto_por_unidad` = 5000 | El delta de $ 50 (I-034). Declarado; el motor todavía no lo lee: rige la ganancia mínima de «Parámetros» al vender. |
+- **Compra:** el gráfico de una hora sube (EMA13 o histograma MACD seleccionado) y el oscilador de 10 minutos elegido confirma el retroceso (por defecto ambas líneas del Estocástico lento debajo de 30 o divergencia alcista nueva). Broker deja una orden que espera a que el precio **suba** un centavo por encima del máximo de la última barra. Mientras siga cayendo, la orden baja.
+- **Stop:** debajo del mínimo de la barra anterior o de la de compra. Solo sube: cuando la suba supera lo que mide una barra en promedio, cuida la mitad de lo ganado.
+- **Venta:** Señal discrecional del oscilador elegido (por defecto ambas líneas del Estocástico en 70 o más, o divergencia bajista nueva) o precio en la línea de arriba del canal, con la ganancia mínima de Parámetros. Vende aunque pierda si toca el stop, si la hora se da vuelta o desde las 17:40, salvo que en Parámetros esté elegido no vender en pérdida (decisión 199).
+- **Riesgo:** 2 % de la cuenta por operación; con 6 % perdido en el mes deja de comprar hasta el siguiente.
+- **Proyección:** las líneas del canal son referencias técnicas. En la variante experimental 1.3, el alcance informativo al cierre se sesga ±20% si marea y media hora reciente coinciden, conservando el recorte del canal. Sin confirmación es simétrico; no implica un orden de extremos ni altera pantallas.
+- Necesita **dos ruedas anteriores guardadas**. Broker las trae al agregar la empresa (decisión 195). Sin ellas espera y lo dice.
+
+Cómo probar: en Simulación, elegir Elder en «Parámetros › Estrategia y plazo» o, con otra elegida, tocarlo en «Resultado estimado por estrategia». Verificar que la compra diga «si sube a» y que cada reemplazo tenga un precio menor.
+
+Alternativas en Parámetros: Elder-Ray, Williams %R, Índice de Fuerza (solo volumen validado). No votan entre ellas. [Base técnica](../estrategias/elder.md).
+
+Prueba automática: `python -m pytest -q tests/test_elder.py tests/test_elder_n1_n2.py`. Prueba aislada del rango: `PYTHONPATH=. python tests/test_elder_alcance_direccional.py`. Para calibrar exportaciones: `python -m scripts.calibrar_alcance_elder informe.txt`. [Base de alcance direccional](../estrategias/elder_alcance_direccional.md).
+
+## Roberto IA: esperar el menor precio
+**BORRADOR** (decisión 190). Código: `backend/nivel3/proponente_roberto.py`. Reglas del titular; los dos porcentajes son criterio propio.
+
+- **Compra:** una acción cuando el precio está 5 % por debajo de lo más alto entre el cierre anterior y la rueda de hoy, y ya subió 0,5 % desde lo más bajo del día.
+- **Si sigue bajando:** vuelve a comprar cuando cae otro 5 % por debajo de la compra más barata sin vender. Sin tope por empresa: el límite es el saldo.
+- **Venta:** cada lote con su propia orden, en el máximo previsto o, si no alcanza, en el menor precio que deja $ 50 netos por acción (o la ganancia mínima de Parámetros, si es mayor). Nunca perdiendo. Se pone una venta nueva por empresa en cada corte, empezando por el lote más barato.
+- **No usa** stop, 3 a 1 ni tendencia. Si la acción no se recupera, el lote queda sin plazo y esa plata, trabada.
+- Se cambian en Parámetros › Roberto IA: «Caída para comprar» y «Suba que confirma el mínimo».
+
+La proyección del nivel 2 sigue con `objetivo_por_volatilidad` (niveles alcanzables antes del cierre) y `senales_netas_minimas` (la dirección suma todas las técnicas).
+
+Prueba automática: `python -m pytest -q tests/test_roberto_ia.py`. Para ver varias semanas con precios al azar: `python -m scripts.ver_semanas --estrategia roberto_ia --semanas 4`.
+
+### Opciones del motor sin uso
+`compra_en_lateral`, `comisiones_en_beneficio_riesgo` y `agregado_maximo_del_ultimo_lote` siguen disponibles en `configuracion.parametros`, pero desde la decisión 190 ninguna estrategia las usa.
 
 ## Cómo medir la calidad
 `python -m scripts.medir_interprete` recorre 20 días del escenario, las 5 empresas y 10 cortes por día, y compara cada proyección con lo que pasó después. Con `--interpretes python,ollama --modelo …` agrega Ollama a la misma corrida (en la PC del titular).

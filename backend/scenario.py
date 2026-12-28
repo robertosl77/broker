@@ -1,11 +1,14 @@
 """Datos de ejemplo sin conexión a cuentas ni precios externos. Importes en centavos."""
 
 from datetime import date, timedelta
+from functools import lru_cache
+from itertools import pairwise
 from math import sin
 from random import Random
 from statistics import mean
 from threading import Lock
 
+from . import velas
 from .simulation_inputs import BARRAS_POR_RUEDA, CIERRE
 
 ASSETS = [
@@ -135,13 +138,22 @@ def en_caida(day, curva, simbolo=None):
     return {rng.choice([a[0] for a in ASSETS if a[0] not in movidas]): -rng.uniform(0.01, 0.018)}
 
 
+SIN_EMPUJE = 10_000  # decisión 206: las curvas desde este número se mueven al azar; las anteriores suben solas cerca de 1 % por rueda
+
+
+def deriva(curva):
+    """Lo que se resta de noche para compensar la suba propia de la curva. Quedó corto desde la rueda hasta las 18:00 (decisión 206)."""
+    return 0 if curva >= SIN_EMPUJE else DERIVA
+
+
 def curve(day, symbol, start, count, curva=0, amplitud=1):
-    rng = Random(semilla(day, symbol, curva))
+    """Los precios de cada barra de 5 minutos. Una simulación empezada antes de la decisión 206 conserva su onda, y con ella sus precios."""
+    rng, onda = Random(semilla(day, symbol, curva)), 0 if curva >= SIN_EMPUJE else 0.001
     points = [start]
     for i in range(1, count + 1):
         points.append(
             round(
-                points[-1] + start * amplitud * (rng.uniform(-0.004, 0.004) + 0.001 * sin(i / 6))
+                points[-1] + start * amplitud * (rng.uniform(-0.004, 0.004) + onda * sin(i / 6))
             )
         )
     if day == "2026-12-18" and not curva:  # precios puestos a mano para el ejemplo del panel
@@ -156,8 +168,27 @@ def curve(day, symbol, start, count, curva=0, amplitud=1):
     return points
 
 
+VAIVEN = 0.0021  # ESTIMADO: desvío por minuto. Con él una barra recorre 0,38 % en promedio, lo medido en 7 empresas del 17 al 22/12/2026
+
+
+def recorrido(day, symbol, prices, curva=0, amplitud=1):
+    """(curva, mínimos, máximos) en el formato de `iol/mercado.recorrido` (decisión 174): un precio por minuto entre dos barras, inventado,
+    que sale de una y llega a la otra. No cambia ningún precio de `prices`, que es lo que miran las técnicas."""
+    rng = Random("minutos" + semilla(day, symbol, curva))
+    puntos, minimos, maximos = [[0, prices[0]]], [prices[0]], [prices[0]]
+    for k, (previo, precio) in enumerate(pairwise(prices)):
+        desvios = [0]
+        for _ in range(5):
+            desvios.append(desvios[-1] + rng.gauss(0, VAIVEN * amplitud))
+        tramo = [max(1, round(previo + (precio - previo) * i / 5 + previo * (desvios[i] - desvios[5] * i / 5))) for i in range(1, 5)]
+        puntos += [[round(k + i / 5, 1), p] for i, p in enumerate(tramo, 1)] + [[k + 1, precio]]
+        minimos.append(min(*tramo, precio))
+        maximos.append(max(*tramo, precio))
+    return puntos, minimos, maximos
+
+
 BARRAS = BARRAS_POR_RUEDA + 1  # precios de una rueda completa, cada 5 minutos
-SALTO_NOCTURNO, DERIVA = 0.01, 0.0007  # ESTIMADO: desvío entre un cierre y la apertura siguiente; `curve` sube 0,07 % por rueda
+SALTO_NOCTURNO, DERIVA = 0.01, 0.0007  # ESTIMADO: desvío entre un cierre y la apertura siguiente; la deriva es de las curvas anteriores a la decisión 206
 _CADENAS, _CANDADO = {}, Lock()
 
 
@@ -186,11 +217,11 @@ def _primer_dia(day, symbol, start, curva, count):
             [rng_dia.randint(100, 2400) * (6 if salto is not None else 1) for _ in prices])
 
 
-def _continuar(day, symbol, previo, curva):
+def continuar(day, symbol, previo, curva):
     """Una rueda que sigue a otra (decisión 131): abre cerca del cierre anterior y se mueve al azar, sin tendencia. También hay una o dos
     acciones en juego por día; la caída que busca Connors no se fuerza: aparece sola o no aparece."""
     salto, base = en_juego(day, curva, symbol).get(symbol), semilla(day, symbol, curva)
-    apertura = salto if salto is not None else Random("salto" + base).gauss(-DERIVA, SALTO_NOCTURNO)
+    apertura = salto if salto is not None else Random("salto" + base).gauss(-deriva(curva), SALTO_NOCTURNO)
     # curva -1: los precios puestos a mano del 18/12 son solo de la curva 0 en su primer día
     prices = curve(day, symbol, round(previo * (1 + apertura)), BARRAS - 1, curva or -1, amplitud=2 if salto is not None else 1)
     rng = Random("volume" + base)
@@ -210,13 +241,39 @@ def _rueda(day, symbol, start, curva, desde, count):
         dias, ruedas = cadena["dias"], cadena["ruedas"]
         while dias[-1] < day:
             siguiente = dia_habil_siguiente(dias[-1])
-            ruedas.append(_continuar(siguiente, symbol, ruedas[-1][0][-1], curva))
+            ruedas.append(continuar(siguiente, symbol, ruedas[-1][0][-1], curva))
             dias.append(siguiente)
         n = dias.index(day)
         prices, volume = ruedas[n]
         previos = ruedas[max(0, n - 249):n]
         return ([*cadena["annual"], *(p[-1] for p, _ in previos)][-249:], [*cadena["volumen"], *(sum(v) for _, v in previos)][-249:],
                 prices[:count + 1], volume[:count + 1])
+
+
+@lru_cache(maxsize=512)
+def _previas(day, symbol, start, curva, desde):
+    """Las barras de las ruedas anteriores (velas.py). Los primeros días de una simulación no tienen: se inventan, con su propio azar para
+    no cambiar ninguna curva, y se escalan para terminar en el cierre de ayer."""
+    dias, cursor = [], date.fromisoformat(day)
+    while len(dias) < velas.RUEDAS:
+        cursor -= timedelta(days=1)
+        if cursor.weekday() < 5:
+            dias.append(cursor.isoformat())
+    dias.reverse()
+    inventados, ruedas = [d for d in dias if d < desde], []
+    if inventados:
+        precios, previo = [], start
+        for d in inventados:
+            rng = Random("previas" + semilla(d, symbol, curva))
+            precios.append(curve(d, "previas" + symbol, round(previo * (1 + rng.gauss(-deriva(curva), SALTO_NOCTURNO))), BARRAS - 1, curva or -1))
+            previo = precios[-1][-1]
+        escala = _primer_dia(desde, symbol, start, curva, 0)[0][-1] / previo
+        ruedas += [(d, [round(p * escala) for p in ps], 1) for d, ps in zip(inventados, precios)]
+    for d in dias[len(inventados):]:
+        movida = 2 if symbol in en_juego(d, curva, symbol) else 3 if d == desde and symbol in en_caida(d, curva, symbol) else 1
+        precios = (_rueda(d, symbol, start, curva, desde, BARRAS - 1) if desde < d else _primer_dia(d, symbol, start, curva, BARRAS - 1))[2]
+        ruedas.append((d, precios, movida))
+    return velas.previas([(ps, *recorrido(d, symbol, ps, curva, movida)[1:]) for d, ps, movida in ruedas])
 
 
 def snapshot(stamp, *, scripted=True, curva=0, desde=None, empresas=None):
@@ -265,6 +322,8 @@ def snapshot(stamp, *, scripted=True, curva=0, desde=None, empresas=None):
         annual, annual_volume, prices, volume = (_rueda(day, symbol, start, curva, desde, count) if desde and desde < day
                                                  else _primer_dia(day, symbol, start, curva, count))
         annual = [*annual, prices[-1]]
+        movida = 2 if symbol in en_juego(day, curva, symbol) else 3 if not (desde and desde < day) and symbol in en_caida(day, curva, symbol) else 1
+        puntos, minimos, maximos = recorrido(day, symbol, prices, curva, movida)
         held = [{"id": k, "cost": cost} for k, (s, cost) in lots.items() if s == symbol]
         opened += sum(prices[-1] - x["cost"] for x in held)
         assets.append(
@@ -276,8 +335,13 @@ def snapshot(stamp, *, scripted=True, curva=0, desde=None, empresas=None):
                 annual=annual,
                 annual_volume=annual_volume,
                 prices=prices,
+                curve=puntos,
+                lows=minimos,
+                highs=maximos,
+                previas=_previas(day, symbol, start, curva, min(desde or day, day)),
                 preopen=clock < "10:30",
                 volume=volume if clock >= "10:30" else [0],
+                volume_source="SIMULADO",
                 **indicators(prices),
             )
         )

@@ -5,6 +5,8 @@
 > **Vigencia I-039:** [contrato de estrategia global](estrategia_global.md). Una estrategia operativa para toda la aplicación; ninguna asignación por empresa o lote. Las referencias históricas incompatibles quedan superadas.
 
 > **Decisión 153 (22/12/2026, reemplaza la 141):** el nivel 2 proyecta con las reglas del autor; cada uno llega a su propio mínimo y máximo. Lo que un autor no calcula queda vacío con el motivo. El acierto se mide por autor.
+>
+> **Decisión 183 (23/12/2026):** con Murphy, el mínimo y el máximo que se muestran se limitan a lo alcanzable hasta el cierre, sin recorrido. La salida del nivel 2 que usa el nivel 3 no cambia.
 
 ## Alcance y fuentes normativas
 Consolidación de la minuta 02, 19/12/2026. Prevalece para Broker sobre resúmenes históricos que limitan la salida a un extremo aislado. Fuentes: [proyección](proyeccion.md), [decisiones I-024/I-026/I-027/I-032](../decisiones.md), [motor](motor_decisiones_detalle.md), [calibración](calibracion.md). La planilla y el Plan Maestro externo corresponden a antecedentes/operación actual y no sustituyen esta especificación. No modifica las minutas 03–05 ni autoriza implementación.

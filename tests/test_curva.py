@@ -1,6 +1,7 @@
 """Cada simulación nueva trae otra curva; la misma se puede repetir (decisión 126)."""
 
 from datetime import date, datetime, time
+from statistics import mean
 
 import sqlalchemy as sa
 from test_news_cycle import setup as news_setup  # noqa: F401
@@ -8,6 +9,8 @@ from test_news_cycle import setup as news_setup  # noqa: F401
 from backend import scenario, simulation, store
 from backend.store import accounts, sim_cuts, sim_runs
 from backend.worker import ZONE
+
+VIEJOS = [140908, 446204, 4324410, 402986, 1055460]
 
 
 def precios(stamp="2026-12-21 18:00", **kw):
@@ -40,6 +43,19 @@ def test_los_precios_puestos_a_mano_son_solo_de_la_curva_propia_del_18():
     assert precios("2026-12-18 18:00", curva=7)["YPFD"][0][24] != 3600000
 
 
+def test_los_precios_inventados_no_suben_solos():
+    """Decisión 206: con la rueda hasta las 18:00, la onda de las curvas viejas las hacía subir cerca de 1 % por día."""
+    def suba(desde):
+        return mean(scenario.curve("2026-12-21", "EDN", 100_000, scenario.BARRAS - 1, curva=desde + n)[-1] / 1000 - 100 for n in range(1000))
+    assert abs(suba(scenario.SIN_EMPUJE)) < 0.25  # el desvío del promedio es 0,07 %
+    assert suba(1) > 0.8
+
+
+def test_una_simulacion_empezada_antes_conserva_sus_precios():
+    """Valores de la versión anterior a la decisión 206: cambiarlos movería los precios de una simulación en curso."""
+    assert [a["prices"][-1] for a in scenario.snapshot("2027-01-05 18:00", scripted=False, curva=4821, desde="2026-12-28")["assets"]] == VIEJOS
+
+
 def test_los_cortes_usan_la_curva_de_su_rueda(db):
     store.initialize(db)
     with db.begin() as c:
@@ -64,7 +80,7 @@ def test_nueva_simulacion_cambia_la_curva_salvo_que_se_repita(news_setup):  # no
         return guardada
 
     primera, segunda = iniciar(), iniciar()
-    assert primera and segunda and primera != segunda
+    assert primera != segunda and min(primera, segunda) >= scenario.SIN_EMPUJE
     assert iniciar(repeatCurve=True) == segunda
     assert iniciar() != segunda
 

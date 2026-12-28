@@ -59,7 +59,7 @@ def test_las_cuentas_coinciden_con_el_motivo_de_la_decision(datos):
             ganaria, arriesgaria = (int(re.sub(r"[.,]", "", x)) for x in m.groups())
             assert (c["cuentas"]["beneficio"], c["cuentas"]["riesgo"]) == (ganaria, arriesgaria)
             vistos += 1
-    assert vistos > 50
+    assert vistos > 50 or "Murphy" not in datos["estrategia"]  # Roberto IA no compara ganancia y riesgo (decisión 190)
 
 
 def test_las_ordenes_dicen_cuando_se_pusieron_y_como_terminaron():

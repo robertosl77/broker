@@ -72,8 +72,16 @@ sim_runs = sa.Table(
     sa.Column("paused_at", sa.BigInteger),
     # decisión 157: 1 = se detiene al terminar el día; 0 = sigue con el siguiente
     sa.Column("one_day", sa.Integer, nullable=False, server_default="0"),
+    # decisión 173: 1 = recorre días reales ya grabados (dia_real.py) en lugar de una curva inventada
+    sa.Column("replay", sa.Integer, nullable=False, server_default="0"),
+    # decisión 209: al terminar los días reales sigue al azar desde ese día, con el número de `curve`; y lo ganado hasta ahí, en centavos
+    sa.Column("random_from", sa.String(10)),
+    # decisión 210: 1 = al terminar los días reales sigue al azar sin preguntar
+    sa.Column("then_random", sa.Integer, nullable=False, server_default="0"),
+    sa.Column("real_result", sa.BigInteger),
     # decisión 135: de dónde salen los precios. «simulado»: curva inventada; «iol»: precios reales con órdenes simuladas
     sa.Column("source", sa.String(12), nullable=False, server_default="simulado"),
+    sa.Column("watched_stamp", sa.String(16), nullable=True),
 )
 sim_active = sa.Table(
     "broker_sim_active",
@@ -87,6 +95,20 @@ sim_cuts = sa.Table(
     sa.Column("run_id", sa.ForeignKey(sim_runs.c.id), primary_key=True),
     sa.Column("stamp", sa.String(16), primary_key=True),
     sa.Column("data", sa.JSON().with_variant(JSONB, "postgresql"), nullable=False),
+)
+# Proyección de auditoría del mismo log: evidencia compacta por corrida,
+# independiente de los snapshots y de la retención del log central.
+sim_audit = sa.Table(
+    "broker_sim_audit",
+    meta,
+    sa.Column("id", sa.Integer, primary_key=True),
+    sa.Column("run_id", sa.ForeignKey(sim_runs.c.id), nullable=False),
+    sa.Column("stamp", sa.String(16), nullable=False),
+    sa.Column("symbol", sa.String(16)),
+    sa.Column("kind", sa.String(12), nullable=False),
+    sa.Column("decision_id", sa.Integer),
+    sa.Column("data", sa.JSON().with_variant(JSONB, "postgresql"), nullable=False),
+    sa.Index("ix_sim_audit_run_stamp", "run_id", "stamp"),
 )
 sim_events = sa.Table(
     "broker_sim_events",
@@ -137,6 +159,18 @@ market_ticks = sa.Table(
     sa.Column("open_price", sa.Integer),
     sa.Column("high_price", sa.Integer),  # máximo y mínimo del día hasta ese momento, según IOL (decisión 139)
     sa.Column("low_price", sa.Integer),
+    sa.Column("path", sa.JSON),  # [[segundo, precio]]: mínimo y máximo de lo operado desde la cotización anterior (decisión 174)
+)
+# Cada operación que transmite IOL (decisión 174). La cantidad acumulada del día la identifica.
+market_trades = sa.Table(
+    "broker_market_trades",
+    meta,
+    sa.Column("symbol", sa.String(16), primary_key=True),
+    sa.Column("day", sa.String(10), primary_key=True),
+    sa.Column("volume", sa.BigInteger, primary_key=True, autoincrement=False),
+    sa.Column("second", sa.Integer, nullable=False),
+    sa.Column("price", sa.Integer, nullable=False),
+    sa.Index("ix_market_trades_day_second", "day", "second"),
 )
 # Catálogo de empresas con precios reales y lista de partida de cada cuenta (decisiones 142 y 168, listas.py).
 watchlist = sa.Table(
@@ -191,6 +225,36 @@ market_daily = sa.Table(
     sa.Column("volume", sa.BigInteger, nullable=False),
     sa.Column("fetched", sa.String(10), nullable=False),  # día en que se pidió a IOL
 )
+# Días reales que una cuenta trajo de otra PC con el archivo de «Descargar jornada», solo para simular (decisión 173). Van aparte de
+# los precios que tomó este Broker: no entran en la jornada real ni en su calibración.
+replay_days = sa.Table(
+    "broker_replay_days",
+    meta,
+    sa.Column("account_id", sa.ForeignKey(accounts.c.id), primary_key=True),
+    sa.Column("day", sa.String(10), primary_key=True),
+    sa.Column("symbol", sa.String(16), primary_key=True),
+    sa.Column("ticks", sa.JSON().with_variant(JSONB, "postgresql"), nullable=False),  # [[segundo, precio, volumen, apertura, máximo, mínimo]]
+    sa.Column("daily", sa.JSON().with_variant(JSONB, "postgresql"), nullable=False),  # [[día, cierre, volumen]] anteriores a ese día
+)
+# El último mes real de cada empresa, traído de Yahoo al empezar a seguirla (decisión 195). Sirve a todas las cuentas y va aparte de lo que
+# Broker toma de IOL: no entra en la jornada real que se guarda ni en su calibración.
+imported_days = sa.Table(
+    "broker_imported_days",
+    meta,
+    sa.Column("symbol", sa.String(16), primary_key=True),
+    sa.Column("day", sa.String(10), primary_key=True),
+    sa.Column("bars", sa.Integer, nullable=False),  # barras de 5 minutos con precio
+    sa.Column("ticks", sa.JSON().with_variant(JSONB, "postgresql"), nullable=False),  # el formato de `replay_days`
+    sa.Column("fetched_at", sa.BigInteger, nullable=False),
+)
+history_imports = sa.Table(
+    "broker_history_imports",
+    meta,
+    sa.Column("symbol", sa.String(16), primary_key=True),
+    sa.Column("status", sa.String(12), nullable=False),  # pendiente, ok, sin_datos o error
+    sa.Column("detail", sa.String(255), nullable=False, default=""),
+    sa.Column("at", sa.BigInteger, nullable=False),  # último intento
+)
 # Comparación de cierre: la jornada real de una cuenta recorrida por cada estrategia (calibración, decisiones 136 y 168)
 account_reviews = sa.Table(
     "broker_account_reviews",
@@ -232,6 +296,11 @@ def audit(c, account_id, source, text):
     )
 
 
+def connect_insert(c):
+    """El INSERT que admite «no repetir» en la base de esa conexión."""
+    return sqlite_insert if c.dialect.name == "sqlite" else pg_insert
+
+
 @contextmanager
 def transaction(db):
     with db.begin() as c:
@@ -260,7 +329,7 @@ def initialize(db):
     with transaction(db) as c:
         # bases creadas antes de las decisiones 122, 126 y 157: se agregan las columnas sin tocar las ruedas guardadas
         columnas = {col["name"] for col in sa.inspect(c).get_columns("broker_sim_runs")}
-        for columna, inicial in (("speed", 1), ("curve", 0), ("one_day", 0)):
+        for columna, inicial in (("speed", 1), ("curve", 0), ("one_day", 0), ("replay", 0), ("then_random", 0)):
             if columna not in columnas:
                 c.execute(sa.text(f"ALTER TABLE broker_sim_runs ADD COLUMN {columna} INTEGER NOT NULL DEFAULT {inicial}"))
         # bases creadas antes de las decisiones 127 y 133: stop, meta y jugada de cada compra, y plazo de cada vigencia
@@ -268,11 +337,14 @@ def initialize(db):
                                      ("broker_sim_orders", "target_price", "INTEGER"), ("broker_sim_lots", "target_price", "INTEGER"),
                                      ("broker_sim_orders", "play", "VARCHAR(8)"), ("broker_sim_lots", "play", "VARCHAR(8)"),
                                      ("broker_market_ticks", "high_price", "INTEGER"), ("broker_market_ticks", "low_price", "INTEGER"),
+                                     ("broker_market_ticks", "path", "JSON"),
                                      ("broker_strategy_terms", "horizon", "VARCHAR(16) NOT NULL DEFAULT 'INTRADIA'"),
                                      ("broker_strategy_terms", "account_id", "VARCHAR(32)")):
             if columna not in {col["name"] for col in sa.inspect(c).get_columns(tabla)}:
                 c.execute(sa.text(f"ALTER TABLE {tabla} ADD COLUMN {columna} {tipo}"))
         for columna, tipo in (("first_day", "VARCHAR(10)"), ("started_at", "BIGINT"), ("paused_at", "BIGINT"),  # decisión 131
+                              ("random_from", "VARCHAR(10)"), ("real_result", "BIGINT"),  # decisión 209
+                              ("watched_stamp", "VARCHAR(16)"),
                               ("source", "VARCHAR(12) NOT NULL DEFAULT 'simulado'")):  # decisión 135
             if columna not in columnas:
                 c.execute(sa.text(f"ALTER TABLE broker_sim_runs ADD COLUMN {columna} {tipo}"))

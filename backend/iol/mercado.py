@@ -7,26 +7,43 @@ cotización (Broker apagado, IOL caído) queda marcada como faltante: las técni
 El calendario sale de IOL: si ninguna cotización es de hoy, no hay rueda. Importes en centavos."""
 
 from datetime import date, datetime, timedelta
+from functools import partial
 from math import sqrt
 from statistics import median
+from weakref import WeakKeyDictionary
 from zoneinfo import ZoneInfo
 
 import sqlalchemy as sa
-from sqlalchemy.dialects.postgresql import insert as pg_insert
-from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
-from .. import listas
+from .. import listas, velas
 from ..intermediario import simulado
 from ..scenario import indicators
 from ..simulation_inputs import APERTURA, BARRAS_POR_RUEDA, CIERRE, indice_barra
-from ..store import iol_accounts, market_daily, market_ticks, watchlist
+from ..store import (
+    connect_insert,
+    imported_days,
+    iol_accounts,
+    market_daily,
+    market_ticks,
+    market_trades,
+    watchlist,
+)
+from . import cierre
 from .cliente import IolError
 
 ZONA = ZoneInfo("America/Argentina/Buenos_Aires")
 TOLERANCIA = 60  # segundos después de la barra en que una cotización todavía cuenta para ella
 DESDE, HASTA = APERTURA * 60, CIERRE * 60
 RUEDAS = 249  # las mismas que el escenario simulado: un año
+ANIOS = 5  # historia diaria que se pide y se guarda; lo anterior al último año solo lo usan la tendencia semanal y la mensual (dec. 179)
+MARGEN_VIVO = 5  # segundos: lo que tarda en guardarse una operación recibida en vivo; las más nuevas entran en la cotización siguiente
 SALTO_DUDOSO = 0.35  # ESTIMADO: un cambio mayor entre dos cierres parece un split sin ajustar, no un movimiento
+SUBA_DUDOSA = 0.8  # ESTIMADO: hacia arriba, un contrasplit es de 2 a 1 o más. El 21/11/2023 hubo subas reales del 40 % (decisión 179)
+# Cambios de cantidad de acciones o de ratio del CEDEAR comprobados con una fuente: (día, papeles nuevos por cada uno viejo). No se deducen
+# de una caída del precio (docs/fichas/noticias.md): se agregan a mano, con su fuente en docs/decisiones.md (decisiones 177 y 179)
+SPLITS = {"YPFD": [("2026-08-03", 10)], "AAPL": [("2024-01-24", 2)], "NVDA": [("2024-06-10", 10)], "AVGO": [("2024-07-15", 10)],
+          "MSFT": [("2022-11-17", 3)], "FCX": [("2022-11-17", 3)], "TSM": [("2022-11-17", 27)]}
+CERCA_DEL_SPLIT = 7  # días: el precio nuevo puede aparecer algún día antes o después del anunciado
 
 
 def _centavos(x):
@@ -62,18 +79,68 @@ def tick(cotizacion, now):
 
 
 def _insertar(c, tabla, filas):
-    insert = sqlite_insert if c.dialect.name == "sqlite" else pg_insert
-    c.execute(insert(tabla).on_conflict_do_nothing(), filas)
+    c.execute(connect_insert(c)(tabla).on_conflict_do_nothing(), filas)
+
+
+def _operado(c, simbolo, dia, segundo_):
+    """Las operaciones recibidas en vivo desde la última cotización guardada hasta esta, en orden (decisión 174)."""
+    t, o = market_ticks.c, market_trades.c
+    previa = c.scalar(sa.select(sa.func.max(t.second)).where(t.symbol == simbolo, t.day == dia, t.second < segundo_)) or 0
+    return c.execute(sa.select(o.second, o.price, o.volume).where(
+        o.symbol == simbolo, o.day == dia, o.second > previa - MARGEN_VIVO, o.second <= segundo_ - MARGEN_VIVO).order_by(o.volume)).all()
+
+
+def _extremos(operado, precio):
+    """[[segundo, precio]] del mínimo y del máximo de esas operaciones, en el orden en que ocurrieron. Un precio que no se parece al de
+    la cotización (otra unidad, un dato roto) no se usa."""
+    validas = [x for x in operado if abs(x.price / precio - 1) <= SALTO_DUDOSO]
+    if not validas:
+        return None
+    puntos = {(x.second, x.volume, x.price) for x in (min(validas, key=lambda x: x.price), max(validas, key=lambda x: x.price))}
+    return [[s, p] for s, _, p in sorted(puntos)]
 
 
 def guardar(c, simbolo, fila):
     if fila:
-        _insertar(c, market_ticks, [{**fila, "symbol": simbolo}])
+        _insertar(c, market_ticks, [{**fila, "path": _extremos(_operado(c, simbolo, fila["day"], fila["second"]), fila["price"]), "symbol": simbolo}])
 
 
-def cierres(barras, hoy):
-    """[(día, cierre, volumen)] de las ruedas anteriores a hoy. Si hay un salto que parece un split sin ajustar, se descarta lo
-    anterior: las bases piden no usar una serie que no se pudo verificar."""
+def guardar_de_lo_operado(c, simbolo, now):
+    """Si la consulta por minuto falló pero la transmisión en vivo sigue, la cotización es la última operación (decisión 174)."""
+    dia, t = now.date().isoformat(), market_ticks.c
+    operado = _operado(c, simbolo, dia, segundo(now))
+    if operado:
+        # el volumen sigue siendo el de la consulta: no está confirmado que los dos servicios midan lo mismo
+        volumen = c.scalar(sa.select(sa.func.max(t.volume)).where(t.symbol == simbolo, t.day == dia))
+        guardar(c, simbolo, {"day": dia, "second": segundo(now), "price": operado[-1].price, "volume": operado[-1].volume if volumen is None else volumen,
+                             "open_price": None, "high_price": None, "low_price": None})
+
+
+def _pasar_a_acciones_de_hoy(serie, splits):
+    """Los cierres anteriores a cada split comprobado, divididos por su factor (docs/fichas/ADI.md). Se aplica donde el precio cae en esa
+    proporción, cerca del día anunciado. Si IOL ya los trae ajustados no hay caída, y no se tocan."""
+    for dia, factor in splits:
+        cerca = [i for i in range(1, len(serie)) if abs((date.fromisoformat(serie[i][0]) - date.fromisoformat(dia)).days) <= CERCA_DEL_SPLIT
+                 and _salto(serie[i - 1][1], serie[i][1]) and abs(serie[i][1] * factor / serie[i - 1][1] - 1) <= SALTO_DUDOSO]
+        if cerca:
+            serie = [(d, round(p / factor), v) for d, p, v in serie[:cerca[0]]] + serie[cerca[0]:]
+    return serie
+
+
+def _salto(antes, despues):
+    cambio = despues / antes - 1
+    return cambio < -SALTO_DUDOSO or cambio > SUBA_DUDOSA
+
+
+def _sin_precios_sueltos(serie):
+    """Sin los días cuyo precio salta y al siguiente vuelve adonde estaba: es un dato roto, no un cambio de cantidad de acciones."""
+    return [x for i, x in enumerate(serie) if not (0 < i < len(serie) - 1 and _salto(serie[i - 1][1], x[1])
+                                                   and abs(serie[i + 1][1] / serie[i - 1][1] - 1) <= SALTO_DUDOSO)]
+
+
+def cierres(barras, hoy, simbolo=None):
+    """[(día, cierre, volumen)] de las ruedas anteriores a hoy, con los splits comprobados ya ajustados. Si queda un salto que parece
+    un split, se descarta lo anterior: las bases piden no usar una serie que no se pudo verificar."""
     por_dia = {}
     for b in barras:
         cierre, sello = _centavos(b.get("close")), b.get("timestamp")
@@ -84,7 +151,8 @@ def cierres(barras, hoy):
         if previa is None or t >= previa[0]:
             por_dia[t.date()] = (t, cierre, int(b.get("volume") or 0))
     serie = [(d.isoformat(), x[1], x[2]) for d, x in sorted(por_dia.items())]
-    corte = max((i for i in range(1, len(serie)) if abs(serie[i][1] / serie[i - 1][1] - 1) > SALTO_DUDOSO), default=0)
+    serie = _pasar_a_acciones_de_hoy(_sin_precios_sueltos(serie), SPLITS.get(simbolo, ()))
+    corte = max((i for i in range(1, len(serie)) if _salto(serie[i - 1][1], serie[i][1])), default=0)
     return serie[corte:], serie[corte][0] if corte else None
 
 
@@ -95,7 +163,7 @@ def falta_historia(c, simbolos, hoy):
 
 def guardar_historia(c, simbolo, barras, hoy):
     """Reemplaza la historia de la empresa. Devuelve el día desde el que vale si hubo que descartar lo anterior."""
-    serie, desde = cierres(barras, hoy)
+    serie, desde = cierres(barras, hoy, simbolo)
     if not serie:
         raise IolError("RESPUESTA", f"IOL no devolvió la historia de {simbolo}.")
     c.execute(market_daily.delete().where(market_daily.c.symbol == simbolo))
@@ -108,10 +176,49 @@ def barras(c, simbolo, stamp):
 
     IOL informa lo operado en el día. Después de un hueco (Broker apagado) la barra siguiente recibiría de golpe el volumen de todo el
     hueco: se le deja solo su parte (decisión 144) y el total del día queda en `acumulados`."""
-    ultima = indice_barra(stamp)
-    filas = c.execute(sa.select(market_ticks).where(
+    return barras_de(cotizaciones(c, simbolo, stamp), stamp)
+
+
+def cotizaciones(c, simbolo, stamp):
+    """Las guardadas de esa empresa en la rueda, hasta el corte."""
+    return c.execute(sa.select(market_ticks).where(
         market_ticks.c.symbol == simbolo, market_ticks.c.day == stamp[:10],
-        market_ticks.c.second <= (APERTURA + 5 * ultima) * 60 + TOLERANCIA).order_by(market_ticks.c.second)).mappings().all()
+        market_ticks.c.second <= hasta_segundo(stamp)).order_by(market_ticks.c.second)).mappings().all()
+
+
+def barra(segundo_):
+    """La barra de 5 minutos en la que cuenta esa cotización, igual que en `barras_de`. Sirve también para una columna."""
+    return (segundo_ - TOLERANCIA - DESDE + 299) // 300
+
+
+CAMPOS = ("second", "price", "volume", "open_price", "high_price", "low_price", "path")  # de una cotización guardada como lista
+
+
+def como_filas(ticks):
+    return [dict(zip(CAMPOS, [*x, None][:len(CAMPOS)])) for x in ticks]
+
+
+def importadas(c, simbolo, dia):
+    """Las cotizaciones de ese día traídas de Yahoo (decisión 195), si son más completas que las de IOL. Si no, None."""
+    t, i = market_ticks.c, imported_days.c
+    fila = c.execute(sa.select(i.bars, i.ticks).where(i.symbol == simbolo, i.day == dia)).first()
+    propias = c.scalar(sa.select(sa.func.count(sa.distinct(barra(t.second)))).where(t.symbol == simbolo, t.day == dia)) if fila else 0
+    return como_filas(fila.ticks) if fila and fila.bars > propias else None
+
+
+def guardadas(c, simbolo, dia):
+    """Las cotizaciones de una rueda pasada: las de IOL o, si ese día Broker no la seguía o estuvo apagado, las importadas."""
+    return importadas(c, simbolo, dia) or cotizaciones(c, simbolo, f"{dia} 23:59")
+
+
+def hasta_segundo(stamp):
+    """El último segundo que se conoce en ese corte."""
+    return (APERTURA + 5 * indice_barra(stamp)) * 60 + TOLERANCIA
+
+
+def barras_de(filas, stamp):
+    """`barras`, con las cotizaciones hasta el corte ya leídas."""
+    ultima = indice_barra(stamp)
     if not filas:
         return [], [], [], [], False
     precios, volumenes, acumulados, faltan, i, acumulado, ultimo = [], [], [], [], 0, 0, None
@@ -142,22 +249,30 @@ def recorrido(c, simbolo, stamp):
     """(curva, mínimos, máximos) hasta el corte (decisión 139). `curva`: [[posición en barras, precio]] con cada cotización guardada
     y con el mínimo o el máximo nuevo que IOL informa entre dos de ellas. Mínimos y máximos, por barra de 5 minutos: el precio que
     de verdad se tocó, que es el que ejecuta una orden programada; una barra sin cotizaciones lleva None."""
+    return recorrido_de(cotizaciones(c, simbolo, stamp), stamp)
+
+
+def recorrido_de(filas, stamp):
+    """`recorrido`, con las cotizaciones hasta el corte ya leídas."""
     ultima = indice_barra(stamp)
-    filas = c.execute(sa.select(market_ticks).where(
-        market_ticks.c.symbol == simbolo, market_ticks.c.day == stamp[:10],
-        market_ticks.c.second <= (APERTURA + 5 * ultima) * 60 + TOLERANCIA).order_by(market_ticks.c.second)).mappings().all()
     curva, minimos, maximos, previa = [], [None] * (ultima + 1), [None] * (ultima + 1), None
     # si empieza a seguirse con la rueda en marcha, lo anterior queda en blanco: no se une la apertura con el primer precio (dec. 142)
     if filas and filas[0]["open_price"] and filas[0]["second"] <= DESDE + 300 + TOLERANCIA:
         curva.append([0, filas[0]["open_price"]])
     for f in filas:
         k = max(0, -(-(f["second"] - TOLERANCIA - DESDE) // 300))  # la barra que la incluye, igual que en `barras`
-        vistos = [f["price"]]
+        # decisión 174: lo operado en vivo desde la cotización anterior. Al dibujo van solo los puntos que se salen de la línea
+        vivos = [p for p in f.get("path") or [] if p[1]]
+        vistos = [f["price"], *(p for _, p in vivos)]
+        extremos = sorted((previa["price"] if previa else f["price"], f["price"]))
+        nuevos = [[_posicion(max(s, previa["second"]) if previa else s, ultima), p] for s, p in vivos if not extremos[0] <= p <= extremos[1]]
         for clave, supera in (("low_price", min), ("high_price", max)):
             if previa and f[clave] and previa[clave] and f[clave] != previa[clave] and supera(f[clave], previa[clave], f["price"]) == f[clave]:
+                visto = supera(f[clave], *vistos) != f[clave] or f[clave] in vistos
                 vistos.append(f[clave])
-                if f[clave] != f["price"]:
-                    curva.append([_posicion((previa["second"] + f["second"]) / 2, ultima), f[clave]])
+                if not visto:
+                    nuevos.append([_posicion((previa["second"] + f["second"]) / 2, ultima), f[clave]])
+        curva += sorted(nuevos, key=lambda x: x[0])
         curva.append([_posicion(f["second"], ultima), f["price"]])
         minimos[k] = min(x for x in (minimos[k], *vistos) if x)
         maximos[k] = max(x for x in (maximos[k], *vistos) if x)
@@ -203,28 +318,88 @@ def con_precio(c, account=None):
     return list(dict.fromkeys(s for a, run_id in conectadas for s, *_ in [*seguidas(c, a), *_archivadas_abiertas(c, a, run_id)]))
 
 
+def _fin_de_semana_y_de_mes(diarias):
+    """[[día, cierre]] del último día de cada semana y de cada mes: lo único que miran esas dos tendencias."""
+    ultimos = {}
+    for d in diarias:
+        ultimos[date.fromisoformat(d["day"]).isocalendar()[:2]] = ultimos[d["day"][:7]] = d
+    return [[k, x] for k, x in sorted({(d["day"], d["close"]) for d in ultimos.values()})]
+
+
+def curva_anual(diarias, precio):
+    """La historia en el formato de `scenario.snapshot`: el último año día por día y, aparte, lo anterior resumido (decisión 179)."""
+    anio = diarias[-RUEDAS:]
+    return {"annual": [*(d["close"] for d in anio), precio], "annual_dates": [d["day"] for d in anio], "annual_version": "iol",
+            "older_closes": _fin_de_semana_y_de_mes(diarias[:-RUEDAS])}
+
+
+def empresa(simbolo, nombre, tipo, filas, diarias, stamp):
+    """Una empresa en el formato de `scenario.snapshot`, con las cotizaciones y la historia que se conocían en ese corte."""
+    precios, volumen, acumulados, faltan, al_dia = barras_de(filas, stamp)
+    curva, minimos, maximos = recorrido_de(filas, stamp)
+    en_pesos = historia_en_pesos(diarias, acumulados[-1], precios[-1], stamp)
+    return dict(curve=curva, lows=minimos, highs=maximos, symbol=simbolo, name=nombre, kind=tipo, lots=[],
+                annual_volume=[round(d["volume"] * 100 / d["close"]) if en_pesos else d["volume"] for d in diarias[-RUEDAS:]],
+                annual_volume_source="pesos" if en_pesos else "acciones",
+                prices=precios, volume=volumen, volume_day=acumulados, missing=faltan, stale=not al_dia, preopen=False, **curva_anual(diarias, precios[-1]), **indicators(precios))
+
+
+def historia(c, simbolo, dia):
+    """Las ruedas anteriores a ese día, hasta `ANIOS` años."""
+    return c.execute(sa.select(market_daily).where(market_daily.c.symbol == simbolo, market_daily.c.day < dia)
+                     .order_by(market_daily.c.day)).mappings().all()
+
+
+_RUEDAS_LEIDAS = WeakKeyDictionary()  # {base: {(símbolo, día, cotizaciones, última): (precios, mínimos, máximos)}}: un día terminado no cambia
+
+
+def rueda_terminada(filas, dia):
+    """(precios, mínimos, máximos) de 5 minutos de una rueda entera; una barra sin dato va en None."""
+    cierre = f"{dia} {CIERRE // 60:02d}:{CIERRE % 60:02d}"
+    precios, _, _, faltan, _ = barras_de(filas, cierre)
+    return [None if i in faltan else p for i, p in enumerate(precios)], *recorrido_de(filas, cierre)[1:]
+
+
+def ruedas_de(c, simbolo, dia, cuantas):
+    """Las últimas `cuantas` ruedas guardadas antes de ese día, de la más vieja a la última, como las da `rueda_terminada`."""
+    t, desde = market_ticks.c, (date.fromisoformat(dia) - timedelta(days=velas.dias_corridos(cuantas))).isoformat()
+    claves = c.execute(sa.select(t.symbol, t.day, sa.func.count(), sa.func.max(t.second)).where(t.symbol == simbolo, t.day >= desde, t.day < dia)
+                       .group_by(t.symbol, t.day).order_by(t.day.desc()).limit(cuantas)).all()
+    i, versiones = imported_days.c, {clave[1]: tuple(clave) for clave in claves}
+    for traido in c.execute(sa.select(i.day, i.fetched_at).where(i.symbol == simbolo, i.day >= desde, i.day < dia)):  # decisión 195
+        versiones[traido.day] = (*versiones.get(traido.day, (simbolo, traido.day)), "importado", traido.fetched_at)
+    leidas, ruedas = _RUEDAS_LEIDAS.setdefault(c.engine, {}), []
+    for clave in (versiones[d] for d in sorted(versiones)[-cuantas:]):
+        if clave not in leidas:
+            while len(leidas) >= 400:
+                leidas.pop(next(iter(leidas)))
+            leidas[clave] = rueda_terminada(guardadas(c, simbolo, clave[1]), clave[1])
+        ruedas.append(leidas[clave])
+    return ruedas
+
+
+def anteriores(leer, stamp):
+    """Lo que cada empresa lleva de sus ruedas anteriores: las barras que usa Elder (decisión 191) y cuánto suele moverse desde esta hora
+    hasta el cierre (decisión 198). `leer(cuantas)` da esas ruedas."""
+    return {"previas": velas.previas(leer(velas.RUEDAS)), "alcance": velas.alcance(leer(velas.RUEDAS_ALCANCE), indice_barra(stamp))}
+
+
 def snapshot(c, stamp, account=None, run_id=None):
     """Mismo formato que `scenario.snapshot`, con precios de IOL. Solo las empresas con precio e historia. Con `run_id`, también las
     archivadas que esa rueda tiene que cerrar, marcadas para que no se compren (decisión 159)."""
-    assets, archivadas = [], _archivadas_abiertas(c, account, run_id)
+    assets, vistas, archivadas = [], [], _archivadas_abiertas(c, account, run_id)
     for simbolo, nombre, tipo in [*seguidas(c, account), *archivadas]:
-        precios, volumen, acumulados, faltan, al_dia = barras(c, simbolo, stamp)
-        diarias = c.execute(sa.select(market_daily).where(market_daily.c.symbol == simbolo, market_daily.c.day < stamp[:10])
-                            .order_by(market_daily.c.day.desc()).limit(RUEDAS)).mappings().all()[::-1]
-        if not precios or not diarias:
-            continue
-        curva, minimos, maximos = recorrido(c, simbolo, stamp)
-        en_pesos = historia_en_pesos(diarias, acumulados[-1], precios[-1], stamp)
-        assets.append(dict(**({"archived": True} if (simbolo, nombre, tipo) in archivadas else {}), curve=curva, lows=minimos, highs=maximos, symbol=simbolo, name=nombre, kind=tipo, lots=[], annual=[*(d["close"] for d in diarias), precios[-1]],
-                           annual_dates=[d["day"] for d in diarias], annual_version="iol",
-                           annual_volume=[round(d["volume"] * 100 / d["close"]) if en_pesos else d["volume"] for d in diarias],
-                           annual_volume_source="pesos" if en_pesos else "acciones",
-                           prices=precios, volume=volumen, volume_day=acumulados, missing=faltan, stale=not al_dia, preopen=False, **indicators(precios)))
+        filas, diarias = cotizaciones(c, simbolo, stamp), historia(c, simbolo, stamp[:10])
+        vistas.append(filas)
+        if filas and diarias:
+            archivada = {"archived": True} if (simbolo, nombre, tipo) in archivadas else {}
+            assets.append(archivada | empresa(simbolo, nombre, tipo, filas, diarias, stamp) | anteriores(partial(ruedas_de, c, simbolo, stamp[:10]), stamp))
     alertas = []
     atrasadas = [a["symbol"] for a in assets if a["stale"]]
     if atrasadas:
         alertas.append(f"IOL no dio precio a las {stamp[11:]} de {', '.join(atrasadas)}: en este corte no se decidió sobre eso.")
-    return {"assets": assets, "orders": [], "cash": 0, "reserved": 0, "available": 0, "realized": 0, "openResult": 0, "fees": 0, "alerts": alertas}
+    data = {"assets": assets, "orders": [], "cash": 0, "reserved": 0, "available": 0, "realized": 0, "openResult": 0, "fees": 0, "alerts": alertas}
+    return cierre.marcar(c, data, vistas, stamp, hasta_segundo(stamp))
 
 
 def primero_las_atrasadas(c, simbolos, dia):
@@ -240,8 +415,20 @@ def dias_guardados(c, hasta=None, cantidad=20):
     return sorted(c.scalars(q.order_by(market_ticks.c.day.desc()).limit(cantidad)))
 
 
-def desde_historia(hoy):
-    return (hoy - timedelta(days=375)).isoformat(), (hoy - timedelta(days=1)).isoformat()
+def pedir_historia(cli, simbolo, hoy):
+    """Las barras diarias de `ANIOS` años. IOL no documenta un máximo: si rechaza el pedido, o lo que devuelve no llega hasta estos
+    días, se pide solo el último año."""
+    ayer = (hoy - timedelta(days=1)).isoformat()
+    try:
+        largas = cli.historia(simbolo, (hoy - timedelta(days=366 * ANIOS)).isoformat(), ayer)
+        serie = cierres(largas, hoy, simbolo)[0]
+    except IolError as e:
+        if e.codigo not in ("NO_EXISTE", "RESPUESTA"):
+            raise
+        serie = []
+    if serie and serie[-1][0] >= (hoy - timedelta(days=15)).isoformat():
+        return largas
+    return cli.historia(simbolo, (hoy - timedelta(days=375)).isoformat(), ayer)
 
 
 def en_horario(now):

@@ -4,7 +4,7 @@
     "id": "roberto_ia",
     "nombre": "Roberto IA",
     "autor": "Roberto, ChatGPT y Claude",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "estado": "BORRADOR",
     "habilitada": false
   },
@@ -44,7 +44,7 @@
       {
         "id": "INTRADIA",
         "ajuste": "RECOMENDADO",
-        "motivo": "Armada para comprar y vender en el día.",
+        "motivo": "Mira los precios del día; lo que no llega a venderse ganando se conserva.",
         "referencia": null
       }
     ],
@@ -62,13 +62,10 @@
       "rsi_periodo": 14,
       "rsi_sobreventa": 30,
       "rsi_sobrecompra": 70,
-      "ratio_beneficio_riesgo_minimo": 3,
       "objetivo_por_volatilidad": true,
       "senales_netas_minimas": 2,
-      "compra_en_lateral": true,
-      "comisiones_en_beneficio_riesgo": true,
-      "agregado_maximo_del_ultimo_lote": 0.5,
-      "delta_minimo_neto_por_unidad": 5000
+      "delta_minimo_neto_por_unidad": 5000,
+      "acciones_por_compra": 1
     },
     "modo": "HIBRIDO"
   },
@@ -262,19 +259,19 @@
     "reglas": [
       {
         "id": "D1",
-        "descripcion": "En tendencia alcista o neutra buscar retrocesos para entrada.",
+        "descripcion": "Esperar el menor precio: comprar cuando la acción cayó el porcentaje configurado y empezó a subir desde lo más bajo del día.",
         "origen": "ADAPTACION",
         "referencia": null,
         "accion": "COMPRAR",
-        "condicion_ref": "entrada_retroceso_confirmado"
+        "condicion_ref": "rebote_tras_caida"
       },
       {
         "id": "D2",
-        "descripcion": "Cerrar posiciones perdedoras según protección definida.",
-        "origen": "AUTOR",
-        "referencia": "M:16",
+        "descripcion": "Vender cada lote por separado, en el máximo previsto, solo si deja la ganancia mínima. Nunca perdiendo.",
+        "origen": "ADAPTACION",
+        "referencia": null,
         "accion": "VENDER",
-        "condicion_ref": "stop_alcanzado"
+        "condicion_ref": "ganancia_minima_del_lote"
       },
       {
         "id": "D3",
@@ -300,35 +297,24 @@
     "gestion_posiciones": [
       {
         "id": "G1",
-        "descripcion": "Agregar únicamente a posiciones ganadoras, como máximo la mitad del último lote.",
+        "descripcion": "Si sigue bajando, volver a comprar una acción cada vez que cae el porcentaje configurado por debajo de la compra más barata sin vender. Sin tope por empresa: el límite es el saldo.",
         "origen": "ADAPTACION",
-        "referencia": "M:16"
+        "referencia": null
       }
-    ]
+    ],
+    "modulo_mecanico": "roberto"
   },
   "riesgo": {
     "reglas": [
       {
-        "id": "R1",
-        "descripcion": "Exigir relación beneficio/riesgo mínima de 3 a 1.",
-        "origen": "AUTOR",
-        "referencia": "M:16"
-      },
-      {
-        "id": "R2",
-        "descripcion": "Definir stop protector antes de operar.",
-        "origen": "AUTOR",
-        "referencia": "M:16"
-      },
-      {
-        "id": "RI3",
-        "descripcion": "Descontar las comisiones al medir beneficio y riesgo, y esperar si la suba prevista no las cubre.",
+        "id": "RI4",
+        "descripcion": "Ganancia neta mínima por acción al vender (delta, I-034).",
         "origen": "ADAPTACION",
         "referencia": null
       },
       {
-        "id": "RI4",
-        "descripcion": "Ganancia neta mínima por acción al vender (delta, I-034).",
+        "id": "RI5",
+        "descripcion": "Sin stop: un lote en pérdida se conserva sin plazo.",
         "origen": "ADAPTACION",
         "referencia": null
       }
@@ -342,7 +328,7 @@
   "invalidacion": [
     {
       "id": "I1",
-      "descripcion": "Reevaluar ante ruptura de la hipótesis técnica o vencimiento del horizonte.",
+      "descripcion": "Reevaluar en cada corte: la compra se descarta si el precio vuelve a subir por encima de la caída buscada.",
       "origen": "ADAPTACION",
       "referencia": null
     }
@@ -367,8 +353,8 @@
   },
   "validacion": {
     "pendientes": [
-      "Borrador: parte de Murphy más los agregados del motor mecánico (decisión 124). Roberto define después qué reglas lleva",
-      "Medir con historia real antes de habilitar"
+      "Probar en Simulación y con días reales antes de darla por buena (decisión 190)",
+      "Ante una mala noticia rige la misma espera; falta medir si las noticias aciertan (#70)"
     ],
     "aprobacion_requerida": true
   }

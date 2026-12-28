@@ -81,4 +81,40 @@ En cada corte Broker guarda lo que el nivel 2 previó para la hora siguiente de 
 3. Tocar un corte anterior: la línea pasa a ser la de ese corte, encima de lo que pasó de verdad. Al pie del recuadro del corte, «Proyección de la hora siguiente» muestra el error medio y si acertó la dirección; al desplegarlo, los motivos.
 4. En la cabecera del gráfico, «Proyecciones de (autor) N · Error medio · Dirección» resume las horas ya cumplidas de la empresa. El signo «?» explica cada número (decisión 158).
 5. El botón «Proyección», debajo del gráfico, la oculta o la muestra (se recuerda por usuario).
+
+### Con Murphy y con Elder: mínimo y máximo hasta el cierre (decisiones 183 y 197)
+No muestran un recorrido. Dan el precio más bajo y el más alto que esperan hasta el cierre, limitados a lo que la acción se movió desde esa hora hasta el cierre en las últimas diez ruedas (decisión 198), sin decir cuál llega primero.
+1. Elegir Murphy o Elder arriba del gráfico: del último precio salen dos líneas, una hacia «Mín.» y otra hacia «Máx.».
+2. Mirar varios cortes seguidos: si el soporte (en Elder, la línea de abajo del canal) está lejos, el mínimo acompaña al precio en lugar de quedar fijo. Si está al alcance, puede repetirse.
+3. En la cabecera, «Error del mínimo» y «Error del máximo» dicen cuánto se alejó. El «?» muestra lo mismo **con el cálculo anterior**. Cambian hasta que cierra la rueda.
+4. En «Calibración», la columna «Error del mínimo / máximo» lo resume para todas las empresas; entre paréntesis, el cálculo anterior. Cuanto más bajo, mejor.
+5. El detalle del corte separa las dos cosas: «Compraría en el soporte» es dónde operaría y «Proyección», lo que estima para el día.
+Si la rueda termina antes de las 18:00, el rango sale más ancho de lo debido.
+
 Pruebas: `python -m pytest -q tests/test_seguimiento.py`.
+
+### Elder: selección de pantallas
+
+En Parámetros, `tecnica.marea.indicador` elige EMA o MACD y `elder.oscilador` selecciona Estocástico, Elder-Ray, Williams %R o Índice de Fuerza. El motor mecánico registra los indicadores alternativos, pero usa exclusivamente el elegido. Sin cobertura, no activa compra. Ver [la base Elder](../estrategias/elder.md).
+
+### Elder 1.2: pantallas y pronóstico independiente
+
+El contrato N2 calcula las pantallas con Python para todos los motores. En
+una compra, `onda_activa` indica el retroceso del oscilador y `activa` exige
+también marea ascendente y gatillo/stop válido. `estado_pantallas` y
+`estado_proyeccion` son independientes: si no hay pronóstico, queda el corte
+sin objetivo estimado, no se inventa un mínimo/máximo. Si las pantallas
+faltan, no habilitan una entrada nueva. Las IA solo complementan el pronóstico,
+con `direccion_proyectada` separada de la marea. Ver
+[corrección N2 fase 1](../estrategias/elder_correccion_n2_fase1.md).
+
+### Aziz 0.5: nivel técnico y rango informativo
+
+El mecánico mantiene sus metas técnicas, jugadas, stops y recorrido legado
+para N3. Publica además `rango_informativo` separado, del corte al cierre
+efectivo; el histórico de la misma hora tiene prioridad sobre volatilidad.
+La calibración usa ese rango sin trayectoria, conserva los extremos
+anteriores y anuncia si un soporte o resistencia está fuera del alcance.
+Si no hay referencia técnica de un lado, ese extremo solo es estadístico
+y no habilita una entrada/salida. Sin datos válidos no estima el rango.
+Ver [auditoría Aziz](../estrategias/aziz_auditoria_n2_n3.md).

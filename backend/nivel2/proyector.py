@@ -37,17 +37,28 @@ def calcular(solicitud, config, nombre=None):
     funcion, _ = INTERPRETES[nombre or config.get("nivel2.interprete") or INTERPRETE_ACTIVO]
     resultados = ejecutar_estrategia(estrategia, solicitud["corte"], solicitud["instrumento"], solicitud["datos"], config)
     validas = [r for r in resultados if r["estado"] == "VALIDO"]
+    instrucciones = list((estrategia.get("nivel_2") or {}).get("instrucciones_ollama") or [])
+    if (estrategia.get("nivel_2") or {}).get("modulo_mecanico") == "elder":
+        from .elder import oscilador_elegido
+        elegido = oscilador_elegido({"config": config, "parametros": (estrategia.get("configuracion") or {}).get("parametros")})
+        instrucciones.append(f"Oscilador elegido en esta ejecución: {elegido}. Usar solo este para la segunda pantalla; "
+                             "si no hay resultado válido, no sustituirlo por otra técnica ni afirmar que hay señal de compra.")
     try:
         salida = funcion({"intencion": solicitud["intencion"], "horizonte": solicitud["horizonte"],
                           "corte": solicitud["corte"], "instrumento": solicitud["instrumento"],
                           "ultimo": (solicitud["datos"] or {}).get("ultimo"), "tecnicas": validas,
-                          "instrucciones": (estrategia.get("nivel_2") or {}).get("instrucciones_ollama"),
+                          "instrucciones": instrucciones,
                           "reglas": [r.get("descripcion") for r in (estrategia.get("nivel_2") or {}).get("reglas") or []],
                           "parametros": (estrategia.get("configuracion") or {}).get("parametros") or {},
                           "modulo": (estrategia.get("nivel_2") or {}).get("modulo_mecanico"),
                           "datos": solicitud["datos"], "config": config,
                           "noticias": solicitud.get("noticias")})
-        return salida, contrato.validar_salida(salida, solicitud), "SALIDA_INVALIDA"
+        motivo = contrato.validar_salida(salida, solicitud)
+        # Con precálculo, conservar precisamente los resultados entregados al intérprete,
+        # no los que se puedan recalcular más tarde. No cambia su respuesta pública.
+        if not motivo and isinstance(salida, dict) and not log.EN_SILENCIO.get():
+            salida = {**salida, "_evidencia_original": resultados}
+        return salida, motivo, "SALIDA_INVALIDA"
     except Exception as e:  # el intérprete falló: es crítico, no se reutiliza una proyección anterior
         return None, f"{type(e).__name__}: {e}", "INTERPRETE_FALLO"
 
@@ -72,6 +83,16 @@ def proyectar(c, account_id, solicitud, *, day, mode, interprete=None):
     salida, motivo, codigo = previa if previa else calcular(solicitud, config, nombre)
     if solicitud.get("noticias_ref"):
         base["noticias"] = solicitud["noticias_ref"]
+    if not motivo and (estrategia.get("nivel_2") or {}).get("modulo_mecanico") == "elder":
+        principal = next((e for e in salida["escenarios"] if e.get("principal")), None)
+        # Solo lo evaluado en pantallas para decidir se registra como usado;
+        # el pronóstico y alternativas quedan diferenciados. Si no hay escenario
+        # no se atribuyen decisiones a resultados disponibles.
+        insumos["usados"] = (principal or {}).get("referencias_evidencia", [])
+        insumos["proyeccion"] = (principal or {}).get("referencias_proyeccion", [])
+        claves = {(t["tecnica"], t["marco"]) for t in insumos["usados"] + insumos["proyeccion"]}
+        insumos["informativos"] = [{"tecnica": r["tecnica"], "marco": r["marco"]} for r in validas
+                                   if (r["tecnica"], r["marco"]) not in claves]
     if motivo:
         respuesta = {**base, "estado": "ERROR", "motivo": motivo, "insumos": insumos, "escenarios": []}
     else:
@@ -79,14 +100,20 @@ def proyectar(c, account_id, solicitud, *, day, mode, interprete=None):
                      "insumos": insumos, "escenarios": salida["escenarios"]}
         if salida.get("ollama"):
             respuesta["ollama"] = salida["ollama"]
+        if nombre == "mecanico" and (estrategia.get("nivel_2") or {}).get("modulo_mecanico") == "aziz" and "rango_informativo" in salida:
+            respuesta["rango_informativo"] = salida["rango_informativo"]
     common = dict(day=day, mode=mode, level="2", component="nivel2", symbol=base["instrumento"],
                   cut=solicitud["corte"], strategy=ident, strategy_version=ver)
     rid = log.record(c, account_id, kind=log.RESULTADO, result=respuesta["estado"], reason=respuesta["motivo"],
                      detail={"intencion": base["intencion"], "horizonte": base["horizonte"],
                              "interprete": base["interprete"], "insumos": insumos,
                              "escenarios": respuesta["escenarios"], "ollama": respuesta.get("ollama"),
-                             "noticias": base.get("noticias")}, **common)
+                             "noticias": base.get("noticias"),
+                             **({"rango_informativo": respuesta["rango_informativo"]}
+                                if "rango_informativo" in respuesta else {})}, **common)
     respuesta["registro_id"] = rid
+    if not motivo and isinstance(salida, dict):
+        respuesta["_evidencia_original"] = salida.get("_evidencia_original")
     if motivo:
         incidencia = log.record(c, account_id, kind=log.INCIDENCIA, result="ERROR", code=codigo, reason=motivo,
                                 severity="CRITICA", origin_id=rid, detail={"intencion": base["intencion"]}, **common)

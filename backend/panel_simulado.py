@@ -20,7 +20,7 @@ from .store import (
 )
 
 LADO = {"COMPRA": "Compra", "VENTA": "Venta"}
-MODALIDAD = {"INMEDIATA": "Inmediata", "PROGRAMADA": "Programada"}
+MODALIDAD = {"INMEDIATA": "Inmediata", "PROGRAMADA": "Programada", simulado.AL_SUBIR: "Programada"}
 
 
 def _hora_barra(bar):
@@ -51,6 +51,14 @@ def _noticias(proyeccion):
                                "version": n.get("version_grafo")}
 
 
+def _tendencia(t):
+    """Decisión 187: hacia dónde van las noticias de la empresa y cuál es la última."""
+    if not t:
+        return None
+    u = t.get("ultima") or {}
+    return {"estado": t["estado"], "titulo": u.get("titulo"), "fecha": u.get("fecha"), "sin_comprobar": bool(u.get("sin_comprobar"))}
+
+
 def resumen_decisiones(decisiones):
     """Lo mínimo de cada decisión del nivel 3 para verla en el gráfico y en la evidencia del corte."""
     return [{"symbol": d["instrumento"], "intencion": d["intencion"], "estado": d["estado"], "accion": d["accion"],
@@ -60,11 +68,14 @@ def resumen_decisiones(decisiones):
              **{k: (d.get("proyeccion") or {}).get(k) for k in ("direccion", "momento", "incertidumbre")},
              "fundamentos": _con_titulos(d.get("proyeccion") or {}),
              "noticias": _noticias(d.get("proyeccion") or {}),
+             "tendencia": _tendencia(d.get("tendencia_noticias")),
              # decisión 92: qué propuso el nivel 3 y con qué números lo frenó Python, para verlo en el corte
              "salida": (d.get("proyeccion") or {}).get("salida_prevista"),
-             "corte": d.get("corte"), "recorrido": (d.get("proyeccion") or {}).get("recorrido"),
+             "registro_id": d.get("registro_id"), "corte": d.get("corte"), "recorrido": (d.get("proyeccion") or {}).get("recorrido"),
              "interprete": (d.get("proyeccion") or {}).get("interprete_nombre"),
              "motivos": (d.get("proyeccion") or {}).get("motivos"),
+             **({"rango_informativo": d["proyeccion"]["rango_informativo"]}
+                if "rango_informativo" in (d.get("proyeccion") or {}) else {}),
              "propuesta": _propuesta(d.get("propuesta_original")),
              "calculos": {k: (d.get("calculos") or {}).get(k) for k in
                           ("neto_esperado", "costo_compra", "costo_venta_previsto", "costo_venta", "delta_minimo")}}
@@ -182,9 +193,10 @@ def vista(c, run_id, config, data, decisiones):
     for o in ordenes:
         ejec = por_orden.get(o["id"], [])
         filas.append({
-            "symbol": o["symbol"], "day": o["created_stamp"][:10], "at": o["created_stamp"][11:16], "side": LADO[o["side"]],
+            "orderId": o["id"], "symbol": o["symbol"], "day": o["created_stamp"][:10], "at": o["created_stamp"][11:16], "side": LADO[o["side"]],
             "kind": MODALIDAD.get(o["kind"], o["kind"]),
-            "target": o["limit_price"] if o["limit_price"] is not None else (ejec[0]["price"] if ejec else None),
+            "target": o["limit_price"] if o["limit_price"] is not None and o["kind"] != "INMEDIATA" else (ejec[0]["price"] if ejec else None),
+            **({"rising": True} if o["kind"] == simulado.AL_SUBIR else {}),  # decisión 191: espera a que el precio suba hasta ahí
             "lot": f"L{o['lot_id']}" if o["lot_id"] else "—",  # id interno; el panel muestra el número del par
             "fill": _hora_barra(ejec[-1]["bar"]) if o["state"] == "EJECUTADA" and ejec else None,
             # decisión 104: dónde se ejecutó, para unir en el gráfico el envío con la ejecución
@@ -212,4 +224,5 @@ def vista(c, run_id, config, data, decisiones):
     return {**data, "assets": assets, "orders": filas, "cash": efectivo, "reserved": reservado,
             "available": disponible, "realized": realizado, "openResult": abierto, "fees": gastos,
             "decisions": resumen_decisiones(decisiones), "source": "simulador",
-            "initial": config["simulador.capital_inicial"]}
+            "initial": config["simulador.capital_inicial"],
+            "graphConfig": {k: v for k, v in config.items() if k.startswith("tecnica.") or k == "elder.oscilador"}}

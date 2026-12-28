@@ -493,3 +493,8 @@ La documentación se irá actualizando en este archivo antes de programar. La ú
 - 0.2.0 · 22/12/2026: revisión de pasajes primarios ADX/DMI, filtros multitemporales, fase y osciladores; contraste inicial con catálogo y contrato de datos, cinco brechas estáticas y pruebas candidatas. Sin ejecución ni porcentaje de fidelidad.
 
 - 0.1.0 · 22/12/2026: inventario inicial, objetivos de auditoría, bases conceptuales de selección por grafo técnico, distinción respecto de noticias, referencias y plan incremental. Sin certificación de fidelidad.
+
+
+## Pendiente de auditoría N2/N3 · 28/12/2026 (#104)
+
+Pedido del titular: registrar para retomar más adelante; prioridad actual Elder. En varios cortes de la comparación simulada, N2 utilizó una resistencia semanal para justificar una compra intradiaria mientras el rango informado para el resto de la rueda era mucho menor. En un caso la compra se ejecutó cerca del máximo observado y la relación beneficio/riesgo con la resistencia técnica superaba 3:1, pero con el máximo intradiario proyectado era inferior a 1:1 antes de comisiones; neto proyectado negativo. También se observaron soportes diarios muy alejados del mínimo intradiario previsto y órdenes canceladas. `nivel2.python` selecciona referencias sin límite cuando `objetivo_por_volatilidad` está desactivado; `nivel3.proponente_python` calcula R1 usando `salida_prevista`, no el alcance mostrado. Evaluar contrato y alcance en la autorización de la propia regla R1 del autor, sin cambiar el criterio de Murphy, imponer un filtro transversal ni afirmar que el rango estadístico sea un límite seguro. No autorizado desarrollo.

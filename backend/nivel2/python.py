@@ -33,7 +33,7 @@ from math import ceil, exp, log, pi, sqrt
 from statistics import pstdev
 
 from ..nivel1.contrato import Omitida, serie
-from ..simulation_inputs import BARRAS_POR_RUEDA, CIERRE
+from ..simulation_inputs import BARRAS_POR_RUEDA, CIERRE_DEL_DIA
 
 NOMBRE, VERSION = "mecanico", "2"  # «mecánico» en Parámetros (titular, 21/12/2026)
 MIN_BARRAS_INTRADIA = 12  # con menos retornos de 5 minutos la volatilidad del día no es confiable
@@ -167,13 +167,34 @@ def volatilidad(datos, corte):
 
 def barras_restantes(corte):
     t = datetime.fromisoformat(corte)
-    fin = t.replace(hour=CIERRE // 60, minute=CIERRE % 60, second=0, microsecond=0)
+    cierre = CIERRE_DEL_DIA.get()
+    fin = t.replace(hour=cierre // 60, minute=cierre % 60, second=0, microsecond=0)
     return max(0, int((fin - t).total_seconds() // 300)), t
 
 
 def _barras_para(distancia_log, sigma, disponibles):
     """Barras esperadas para recorrer una distancia (camino al azar), entre 1 y las disponibles."""
     return max(1, min(disponibles, ceil((abs(distancia_log) / sigma) ** 2)))
+
+
+def al_alcance(estrategia, datos, corte, ultimo, habitual=None):
+    """(piso, techo) de lo que el precio suele recorrer desde el corte hasta el cierre, para limitar el mínimo y el máximo que se
+    muestran (decisiones 183 y 197). None si no corresponde: rige con las reglas de este módulo y con Elder; los demás autores con módulo
+    propio traen las suyas, y con `objetivo_por_volatilidad` los niveles ya vienen limitados. `habitual`: lo que se alejó el
+    precio desde esta hora hasta el cierre en las últimas ruedas (`velas.alcance`, decisión 198). No interviene en ninguna decisión."""
+    parametros = (estrategia.get("configuracion") or {}).get("parametros") or {}
+    if (estrategia.get("nivel_2") or {}).get("modulo_mecanico") not in (None, "elder") or parametros.get("objetivo_por_volatilidad"):
+        return None
+    n, _ = barras_restantes(corte)
+    if n < 1:
+        return None
+    if habitual is None:  # sin ruedas anteriores que mirar a esta hora: precios inventados, o los primeros minutos del día
+        sigma, _ = volatilidad(datos, corte)
+        if sigma is None:
+            return None
+        habitual = sigma * FACTOR
+    alcance = habitual * sqrt(n)
+    return round(ultimo * exp(-alcance)), round(ultimo * exp(alcance))
 
 
 # ---------------------------------------------------------------------------------------------------------
@@ -234,8 +255,8 @@ def interpretar(entrada):
     `modulo` es `nivel_2.modulo_mecanico` de la estrategia: un autor con otra forma de operar trae sus propias reglas
     (decisión 127). Sin él rigen las de acá."""
     if entrada.get("modulo"):
-        from . import aziz, connors
-        autor = {"aziz": aziz, "connors": connors}.get(entrada["modulo"])
+        from . import aziz, connors, elder
+        autor = {"aziz": aziz, "connors": connors, "elder": elder}.get(entrada["modulo"])
         if autor is None:
             raise ValueError(f"El motor mecánico no conoce las reglas «{entrada['modulo']}».")
         return autor.interpretar(entrada)

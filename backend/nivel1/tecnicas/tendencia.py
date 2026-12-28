@@ -5,7 +5,7 @@ Lateral: cualquier otro caso. La línea de tendencia une los mínimos en una alc
 bajista (en lateral se informan los dos bordes). Parámetros (sin valores por defecto):
   ventana: un cierre es máximo (mínimo) si es el más alto (bajo) de las `ventana` barras de cada lado.
   cantidad: cuántos máximos y cuántos mínimos confirmados se comparan.
-1D usa días cerrados; 1W y 1M agrupan esos mismos días por semana y por mes (cierre del último día);
+1D usa días cerrados; 1W y 1M agrupan esos mismos días por semana y por mes (cierre del último día), con varios años si los hay;
 5min usa las barras hasta el corte. Un punto solo cuenta si ya tiene `ventana` barras después: nada se
 confirma con información posterior al corte.
 Tendencia rota (`rota`): el último cierre perdió el último mínimo de una alcista (o superó el último máximo de una bajista), o
@@ -17,7 +17,7 @@ mínimo nuevo recién se confirma `ventana` barras después.
 from datetime import date
 from itertools import pairwise
 
-from ..contrato import Omitida, cobertura, serie
+from ..contrato import Omitida, cobertura, serie, serie_larga
 
 NOMBRE, VERSION, MARCOS = "tendencia", "1", ("1D", "1W", "1M", "5min")
 COMPARTIDOS = {"tolerancia_pct": ("soporte_resistencia", "tolerancia_pct")}
@@ -78,7 +78,7 @@ def calcular(parametros, datos, corte, marco):
     ventana, cantidad = parametros.get("ventana"), parametros.get("cantidad")
     if not all(isinstance(x, int) and not isinstance(x, bool) for x in (ventana, cantidad)) or ventana < 1 or cantidad < 2:
         raise Omitida("Faltan 'ventana' (entero ≥ 1) o 'cantidad' (entero ≥ 2).", codigo="PARAMETRO_AUSENTE")
-    base = serie(datos, "5min" if marco == "5min" else "1D", corte)
+    base = serie_larga(datos, corte) if marco in ("1W", "1M") else serie(datos, marco, corte)
     barras = agrupar(base, marco)
     minimo = 2 * ventana + 1 + 2 * (cantidad - 1)
     cob = cobertura(marco, minimo, barras)

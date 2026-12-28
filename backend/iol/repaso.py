@@ -16,15 +16,24 @@ from time import time
 import sqlalchemy as sa
 
 from .. import central_log as log
-from .. import settings, simulation, store, strategies
+from .. import periodos, ritmo, seguimiento, settings, simulation, store, strategies
+from ..nivel3.tendencia_noticias import leer_de
 from ..simulation_inputs import APERTURA, CIERRE, HORA_CIERRE
-from ..store import account_reviews, market_daily, market_ticks, sim_cuts, sim_runs
+from ..store import (
+    account_reviews,
+    market_daily,
+    market_ticks,
+    market_trades,
+    sim_cuts,
+    sim_runs,
+)
 from . import cuentas, mercado
 from .cuentas import elegibles
 
 RUEDAS = 10  # las que se recorren seguidas, con los lotes pasando de un día al otro
 DESDE = CIERRE + 5  # minutos: ya cerró la última barra
 CUENTA = "repaso"
+MUESTRA = ("second", "price", "volume", "open_price", "high_price", "low_price", "path")  # cada cotización, para simular ese día en otra PC (decisión 173)
 
 
 def _promedio(xs):
@@ -63,10 +72,24 @@ def medir(vista, dia, previa=None):
     # solo las del autor en uso; las que completan un corte en que la IA no dejó recorrido no cuentan para medirla (decisión 153)
     proyecciones = [p for p in vista.get("dayProjections") or [] if p.get("autor") == vista.get("strategy") and not p.get("referencia")]
     hechas = [p["evaluacion"] for p in proyecciones if (p.get("evaluacion") or {}).get("completa")]
+    # decisión 183: el mínimo y el máximo contra los de lo que quedaba de la rueda, y los del cálculo anterior si los hay
+    extremos = seguimiento.medidas(proyecciones)
+    antes = [e["anterior"] for e in extremos if e.get("anterior")]
+    pares_sim = [e for e in extremos if e.get("simetrico")]
+
+    def error(xs, k):
+        return _promedio([x[k] for x in xs if x.get(k) is not None])
     total = vista["realized"] + vista["openResult"]
     return {"compras": compras, "ventas": ventas, "realizado": vista["realized"], "abierto": vista["openResult"], "total": total,
             "del_dia": total - ((previa["realized"] + previa["openResult"]) if previa else 0), "comisiones": vista["fees"],
-            "proyecciones": len(hechas), "error_pct": _promedio([e["error_medio_pct"] for e in hechas]),
+            "proyecciones": len(hechas) or len(extremos),
+            "error_minimo_pct": error(extremos, "minimo_pct"), "error_maximo_pct": error(extremos, "maximo_pct"),
+            "anterior_minimo_pct": error(antes, "minimo_pct"), "anterior_maximo_pct": error(antes, "maximo_pct"), "error_pct": _promedio([e["error_medio_pct"] for e in hechas]),
+            **({"cortes_alcance_direccional": len(pares_sim),
+                "simetrico_minimo_pct": error([e["simetrico"] for e in pares_sim], "minimo_pct"),
+                "simetrico_maximo_pct": error([e["simetrico"] for e in pares_sim], "maximo_pct"),
+                "direccional_minimo_pct": error(pares_sim, "minimo_pct"),
+                "direccional_maximo_pct": error(pares_sim, "maximo_pct")} if pares_sim else {}),
             "error_sin_cambio_pct": sin_cambio(proyecciones, completos),
             "direccion_pct": round(100 * sum(bool(e["direccion_acertada"]) for e in hechas) / len(hechas)) if hechas else None,
             "calidad_compra": _promedio(entradas), "calidad_venta": _promedio(salidas)}
@@ -124,9 +147,9 @@ def recorrer(db, estrategia_id, dias, saldos=()):
     """Las ruedas de `dias` con esa estrategia. `db`: una base aparte que ya tiene los precios. Devuelve {día: último corte}."""
     estrategia, cierres = strategies.load(estrategia_id), {}
     with db.begin() as c:
-        run = nueva_rueda(c, estrategia_id, dias[0])
+        run, cada = nueva_rueda(c, estrategia_id, dias[0]), ritmo.cada(c)
     for dia in dias:
-        for m in range(APERTURA, CIERRE + 1, 10):
+        for m in (*ritmo.cortes(cada), CIERRE):
             with db.begin() as c:
                 stamp = f"{dia} {m // 60:02d}:{m % 60:02d}"
                 un_corte(c, run, stamp, estrategia, saldo_en(saldos, stamp))
@@ -174,7 +197,8 @@ def comparar(db, account, dia):
     token, filas = log.EN_SILENCIO.set(True), []
     try:
         for ident in elegibles():
-            cierres = recorrer(memoria, ident, dias, saldos)
+            with leer_de(db, account):
+                cierres = recorrer(memoria, ident, dias, saldos)
             if dia in cierres:
                 previos = [d for d in cierres if d < dia]
                 filas.append({"estrategia": ident, **medir(cierres[dia], dia, cierres[max(previos)] if previos else None)})
@@ -233,7 +257,15 @@ def en_vivo_por_empresa(c, run, dia):
     return por_empresa(vistas[1], dia, vistas[2]) if vistas else None
 
 
-def archivo(c, account, run, dia):
+def ordenes_sin_iol(ordenes, dia):
+    """Las del día, para compartir. Lo que el titular hizo a mano no sale de su PC: ni la marca, ni la hora, ni el precio de su
+    operación (decisión 150)."""
+    return [{k: v for k, v in o.items() if not o.get("iol") or k not in ("iol", "fill", "fills", "net", "state", "filled")
+             and not (k == "reason" and "a mano" in v)}
+            for o in ordenes if o.get("day") == dia and not (o.get("iol") and o["side"] == "Venta")]
+
+
+def archivo(c, account, run, dia, incluye_mercado=True):
     """La jornada para revisarla con una IA. Sin saldo, tenencias, operaciones de IOL ni datos de la cuenta: solo precios del
     mercado y decisiones de Broker con órdenes simuladas."""
     cortes = dict(c.execute(sa.select(sim_cuts.c.stamp, sim_cuts.c.data).where(
@@ -241,12 +273,18 @@ def archivo(c, account, run, dia):
     if not cortes:
         return None
     ultima, config = cortes[max(cortes)], settings.values(c, account)
-    return {"formato": "broker-jornada-1", "dia": dia, "motores": {k: config.get(k) for k in ("nivel2.interprete", "nivel3.proponente", "ollama.modelo")},
+    config = {**config, **(ultima.get("graphConfig") or {})}
+    # decisión 182: lo de los gráficos Semanal y Mensual, con su tendencia. Se calcula igual que al mostrarlos
+    vistas = periodos.agregar(ultima, max(cortes), config)["assets"]
+    return {"formato": "broker-jornada-1", "dia": dia, "parametros_tecnicos_guardados": ultima.get("graphConfig") is not None, "motores": {k: config.get(k) for k in ("nivel2.interprete", "nivel3.proponente", "ollama.modelo")},
             "parametros": {k: v for k, v in config.items() if k.startswith(("nivel3.", "nivel4.", "tecnica."))},
-            "estrategia_por_corte": {s[11:]: d.get("strategy") for s, d in cortes.items()},
-            "precios": [{k: a.get(k) for k in ("symbol", "prices", "volume", "missing", "annual", "annual_dates", "annual_volume", "annual_volume_source", "volume_day")} for a in ultima["assets"]],
+            "estrategia_por_corte": {**{s[11:]: d.get("strategy") for s, d in cortes.items()}, **{x["stamp"]: x["strategy"] for x in ultima.get("dayCuts") or []}},
+            "precios": [{k: a.get(k) for k in ("symbol", "prices", "volume", "missing", "annual", "annual_dates", "annual_volume", "annual_volume_source", "older_closes", "weekly", "monthly", "volume_day", "lows", "highs", "previas")}
+                        | {"muestras": [list(x) for x in c.execute(sa.select(*(market_ticks.c[k] for k in MUESTRA)).where(
+                            market_ticks.c.symbol == a["symbol"], market_ticks.c.day == dia).order_by(market_ticks.c.second))] if incluye_mercado else [],
+                           # para comprobar que el volumen de la consulta por minuto es el del día (decisión 174)
+                           "operado_en_vivo": c.scalar(sa.select(sa.func.max(market_trades.c.volume)).where(
+                               market_trades.c.symbol == a["symbol"], market_trades.c.day == dia)) if incluye_mercado else None} for a in vistas],
             "decisiones": ultima.get("dayDecisions"), "proyecciones": ultima.get("dayProjections"),
-            # lo que el titular hizo a mano no sale de su PC: ni la marca, ni la hora, ni el precio de su operación (decisión 150)
-            "ordenes_simuladas": [{k: v for k, v in o.items() if not o.get("iol") or k not in ("iol", "fill", "fills", "net", "state", "filled")}
-                                  for o in ultima["orders"] if o.get("day") == dia and not (o.get("iol") and o["side"] == "Venta")],
+            "ordenes_simuladas": ordenes_sin_iol(ultima["orders"], dia),
             "en_vivo": en_vivo(c, run, dia), "comparacion": leer(c, account, dia)}

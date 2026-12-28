@@ -1,6 +1,7 @@
 """Intérprete Python del nivel 2 y proponente Python del nivel 3 (decisiones 120 y 124).
 
-Murphy lleva solo reglas de Murphy; los agregados del motor se prueban con los parámetros de «Roberto IA»."""
+Murphy lleva solo reglas de Murphy; los agregados se prueban acá con sus parámetros. Las reglas de «Roberto IA» están en
+test_roberto_ia.py."""
 
 import json
 from pathlib import Path
@@ -18,8 +19,8 @@ from backend.simulation_inputs import ZONA, datos_nivel1
 CARPETA = Path(__file__).resolve().parent.parent / "docs/estrategias"
 ESTRATEGIA, ROBERTO_IA = (json.loads((CARPETA / f"{n}.json").read_text(encoding="utf-8")) for n in ("murphy", "roberto_ia"))
 MURPHY, RIA = (e["configuracion"]["parametros"] for e in (ESTRATEGIA, ROBERTO_IA))
-AGREGADOS = {"objetivo_por_volatilidad", "senales_netas_minimas", "compra_en_lateral", "comisiones_en_beneficio_riesgo",
-             "agregado_maximo_del_ultimo_lote", "delta_minimo_neto_por_unidad"}
+OPCIONALES = {**MURPHY, "compra_en_lateral": True, "comisiones_en_beneficio_riesgo": True, "agregado_maximo_del_ultimo_lote": 0.5}
+AGREGADOS = {*OPCIONALES, *RIA} - set(MURPHY)
 CONFIG = {d[0]: d[4] for d in settings.DEFINITIONS}
 CORTE = "2026-12-18T13:00:00" + ZONA
 
@@ -54,8 +55,7 @@ def tendencia(valor, marco="1D"):
 
 
 def test_murphy_no_lleva_agregados_y_roberto_ia_es_un_borrador():
-    assert not AGREGADOS & set(MURPHY) and AGREGADOS <= set(RIA)
-    assert {k: RIA[k] for k in MURPHY} == MURPHY  # parte de Murphy: solo suma
+    assert {"objetivo_por_volatilidad", "acciones_por_compra", "compra_en_lateral"} <= AGREGADOS and not AGREGADOS & set(MURPHY)
     assert ROBERTO_IA["identificacion"]["estado"] == "BORRADOR" and not ROBERTO_IA["identificacion"]["habilitada"]
 
 
@@ -187,13 +187,13 @@ def test_compra_espera_por_las_reglas(proy, texto):
     assert p["accion"] == "ESPERAR" and texto in p["motivo"]
 
 
-def test_murphy_no_descuenta_comisiones_en_r1_y_roberto_ia_si():
+def test_murphy_no_descuenta_comisiones_en_r1_salvo_que_la_estrategia_lo_pida():
     justo = proyeccion(99000, salida=99600, stop=98800)  # gana 600 y arriesga 200: 3 a 1 en precios
     assert proponer("COMPRA", justo)["accion"] == "COMPRAR"
-    con = proponer("COMPRA", justo, parametros=RIA)
+    con = proponer("COMPRA", justo, parametros=OPCIONALES)
     assert con["accion"] == "ESPERAR" and "comisiones" in con["motivo"]
     neutra = proyeccion(99000, "NEUTRA", salida=104000, stop=98800)
-    assert proponer("COMPRA", neutra, parametros=RIA)["accion"] == "COMPRAR"
+    assert proponer("COMPRA", neutra, parametros=OPCIONALES)["accion"] == "COMPRAR"
 
 
 def test_g1_no_agrega_a_perdedoras_y_reduce_el_tamano():
@@ -203,7 +203,7 @@ def test_g1_no_agrega_a_perdedoras_y_reduce_el_tamano():
     ganador = [{"id": 1, "cantidad": 4, "costo": 4 * 95000}]
     config = {**CONFIG, "nivel3.cantidad_maxima_compra": 10}
     assert proponer("COMPRA", proy, ganador, config=config)["cantidad"] == 3  # menos que el último lote
-    assert proponer("COMPRA", proy, ganador, config=config, parametros=RIA)["cantidad"] == 2  # la mitad
+    assert proponer("COMPRA", proy, ganador, config=config, parametros=OPCIONALES)["cantidad"] == 2  # la mitad
 
 
 def test_g1_cuenta_el_lote_que_ya_tiene_la_venta_programada():

@@ -11,8 +11,9 @@ import time
 import sqlalchemy as sa
 
 from .. import central_log as log
-from .. import store, strategies
-from ..simulation_inputs import APERTURA, CIERRE
+from .. import ritmo, store, strategies
+from ..nivel3.tendencia_noticias import leer_de
+from ..simulation_inputs import HORA_CIERRE
 from ..store import (
     market_daily,
     market_ticks,
@@ -48,12 +49,13 @@ class Comparadas:
         if self.memoria is not None:
             self.memoria.dispose()
         with self.db.connect() as c:
+            self.cada = ritmo.cada(c)
             dias, self.saldos = mercado.dias_guardados(c, dia, repaso.RUEDAS), repaso.saldos_de_iol(c, self.account)
         self.memoria = repaso.base_aparte(self.db, dias, self.account)
         with self.memoria.begin() as c:
             self.ruedas = {i: (strategies.load(i), repaso.nueva_rueda(c, i, dias[0])) for i in elegibles()}
         self.cierres = {}
-        self.cola = iter([(i, s) for d in dias for s in cortes(d) if s <= hasta for i in self.ruedas])
+        self.cola = iter([(i, s) for d in dias for s in cortes(d, self.cada) if s <= hasta for i in self.ruedas])
         self.hasta = hasta
 
     def paso(self):
@@ -65,7 +67,7 @@ class Comparadas:
             if self.memoria is None:  # al abrir Broker: si ya está todo guardado, no se recorre de nuevo
                 hechos = {i: leer(c, i, objetivo[:10], self.run_id) for i in elegibles()}
                 # lo guardado antes de la decisión 153 no tiene la proyección de cada autor: se rehace; ídem el resultado por empresa (158)
-                if all((h["stamp"] or "") >= _ultimo_corte(objetivo) and h["projections"] and h["companies"] is not None for h in hechos.values()):
+                if all((h["stamp"] or "") >= _ultimo_corte(objetivo, ritmo.cada(c)) and h["projections"] and h["companies"] is not None for h in hechos.values()):
                     return False
             firma = self._firma(c, objetivo[:10])
         if firma != self.firma:
@@ -74,14 +76,14 @@ class Comparadas:
         siguiente = next(self.cola, None)
         if siguiente is None and objetivo > self.hasta:
             self._traer_precios(objetivo[:10])
-            self.cola = iter([(i, s) for s in cortes(objetivo[:10]) if self.hasta < s <= objetivo for i in self.ruedas])
+            self.cola = iter([(i, s) for s in cortes(objetivo[:10], self.cada) if self.hasta < s <= objetivo for i in self.ruedas])
             self.hasta = objetivo
             siguiente = next(self.cola, None)
         if siguiente is None:
             return False
         ident, stamp = siguiente
         estrategia, run = self.ruedas[ident]
-        with self.memoria.begin() as c:
+        with leer_de(self.db, self.account), self.memoria.begin() as c:
             if not repaso.un_corte(c, run, stamp, estrategia, repaso.saldo_en(self.saldos, stamp)):
                 return True
             vista = c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp == stamp))
@@ -116,17 +118,37 @@ def parametros_de(c, account):
 
 
 def guardar(c, ident, stamp, vista, medida, run_id, **mas):
-    """Cada rueda, real o simulada, guarda lo suyo (decisiones 156 y 168), y solo el último día."""
+    """Cada rueda, real o simulada, guarda lo suyo (decisiones 156 y 168), y compacta las jornadas anteriores sin borrarlas."""
     t, propias = sim_strategy_cuts, sim_strategy_cuts.c.run_id == run_id
     datos = {"result": medida["del_dia"], "buys": medida["compras"], "sells": medida["ventas"], "decisions": vista["decisions"], "orders": vista["orders"],
-             "projections": vista["dayProjections"], "measure": medida, **mas,
+             "projections": vista["dayProjections"], "measure": medida, "graphConfig": vista.get("graphConfig"), **mas,
              "assets": [{k: a.get(k) for k in DE_LA_EMPRESA} for a in vista["assets"]]}
-    c.execute(t.delete().where(propias, t.c.strategy_id == ident, sa.or_(
-        sa.func.substr(t.c.stamp, 1, 10) != stamp[:10], t.c.stamp == stamp)))
-    # las proyecciones de todo el día van solo en el último corte
-    previa = c.execute(sa.select(t).where(propias, t.c.strategy_id == ident).order_by(t.c.stamp.desc()).limit(1)).first()
+    propias = sa.and_(propias, t.c.strategy_id == ident)
+    ultima_fecha = c.scalar(sa.select(sa.func.max(t.c.stamp)).where(propias))
+    # Un reinicio puede recorrer días anteriores para recuperar inventario: no reemplaza su evidencia.
+    if ultima_fecha and ultima_fecha[:10] > stamp[:10]:
+        return
+    dia_col = sa.func.substr(t.c.stamp, 1, 10)
+    por_compactar = sa.select(dia_col).where(propias, t.c.stamp < stamp[:10]).group_by(dia_col).having(sa.func.count() > 1)
+    anteriores = c.execute(sa.select(t.c.stamp, t.c.data).where(propias, dia_col.in_(por_compactar)).order_by(t.c.stamp)).all()
+    por_dia = {}
+    for fila in anteriores:
+        por_dia.setdefault(fila.stamp[:10], []).append(fila)
+    for filas in por_dia.values():
+        if len(filas) <= 1:
+            continue
+        cierre = filas[-1]
+        decisiones = [d for f in filas for d in (f.data.get("dayDecisions") or
+                       [{**d, "stamp": f.stamp[11:]} for d in f.data["decisions"]])]
+        c.execute(t.update().where(propias, t.c.stamp == cierre.stamp).values(
+            data={**cierre.data, "dayDecisions": decisiones}))
+        c.execute(t.delete().where(propias, t.c.stamp.in_([f.stamp for f in filas[:-1]])))
+    c.execute(t.delete().where(propias, t.c.stamp == stamp))
+    # Las proyecciones acumuladas quedan en el último corte DE CADA DÍA.
+    previa = c.execute(sa.select(t).where(propias, t.c.stamp.startswith(stamp[:10]))
+                      .order_by(t.c.stamp.desc()).limit(1)).first()
     if previa and previa.data.get("projections") and previa.stamp < stamp:
-        c.execute(t.update().where(propias, t.c.strategy_id == ident, t.c.stamp == previa.stamp).values(
+        c.execute(t.update().where(propias, t.c.stamp == previa.stamp).values(
             data={k: v for k, v in previa.data.items() if k != "projections"}))
     c.execute(t.insert().values(run_id=run_id, strategy_id=ident, stamp=stamp, data=datos, made_at=int(time.time())))
 
@@ -137,12 +159,12 @@ def ultima(c, ident, dia, run_id):
                      .order_by(t.c.stamp.desc()).limit(1)).first()
 
 
-def cortes(dia):
-    return [f"{dia} {m // 60:02d}:{m % 60:02d}" for m in range(APERTURA, CIERRE + 1, 10)]
+def cortes(dia, frecuencia):
+    return [f"{dia} {m // 60:02d}:{m % 60:02d}" for m in ritmo.cortes(frecuencia)] + [f"{dia} {HORA_CIERRE}"]
 
 
-def _ultimo_corte(objetivo):
-    return max((s for s in cortes(objetivo[:10]) if s <= objetivo), default="")
+def _ultimo_corte(objetivo, frecuencia):
+    return max((s for s in cortes(objetivo[:10], frecuencia) if s <= objetivo), default="")
 
 
 def leer(c, ident, dia, run_id):
@@ -154,7 +176,7 @@ def leer(c, ident, dia, run_id):
     ultima = filas[-1].data
     return {"stamp": filas[-1].stamp, **{k: ultima[k] for k in ("result", "buys", "sells")}, "orders": ultima["orders"], "assets": ultima["assets"],
             "projections": ultima.get("projections") or [], "companies": ultima.get("companies"),
-            "decisions": [{**d, "stamp": f.stamp[11:]} for f in filas for d in f.data["decisions"]]}
+            "decisions": [d for f in filas for d in (f.data.get("dayDecisions") or [{**d, "stamp": f.stamp[11:]} for d in f.data["decisions"]])]}
 
 
 def resumen(c, run, dia, en_uso):

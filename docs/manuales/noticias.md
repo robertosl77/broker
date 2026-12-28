@@ -68,6 +68,26 @@ La actualización muestra tres etapas comprobables por el backend: consulta de f
 
 La fecha de actualización real y el modelo quedan visibles, sin referencias a simulación en el visor. El mismo grafo actual de la cuenta se muestra en ambos modos; eso no autoriza usar información futura como evidencia en una calibración de instantes anteriores. Los colores representan categorías y no recomendaciones: azul empresa, verde noticia/hecho, marrón sector y violeta contexto/otros. Al seleccionar un nodo se destacan únicamente las relaciones directas entrantes y salientes y sus vecinos, sin alterar los colores de categoría. El panel lateral muestra detalle, fuentes y vínculos directos navegables; se elimina la lista duplicada y su área de desplazamiento. La lista global de relaciones y fuentes permanece plegable. No se incorporan reglas de decisión ni se modifican credenciales, estrategias u operaciones.
 
+## Cargar noticias con otra IA (decisión 186)
+
+Sirve cuando las claves de Broker se quedaron sin cuota, o sin tener ninguna configurada. Issue [#20](https://github.com/robertosl77/broker/issues/20).
+
+1. En **Noticias**, pulsar **Cargar con otra IA**. Elegir el período (3, 7 o 30 días) y las empresas, y pulsar **Copiar pedido**.
+2. Pegarlo en cualquier IA **con búsqueda web activada** (ChatGPT, Claude, Gemini u otra).
+3. Copiar la respuesta completa, pegarla en Broker (o **Elegir archivo**) y pulsar **Revisar**. Broker abre cada enlace; todavía no guarda nada.
+4. Leer el resumen: noticias por empresa, enlaces comprobados y descartes con su motivo. En **Ver las noticias** está el enlace de cada una.
+5. Pulsar **Cargar en Broker**. Si algo falló, **Copiar corrección para la IA** da el texto para pedirle que lo arregle.
+
+**Qué exige Broker.** Que la IA declare que buscó en internet; por cada noticia, una fuente con enlace a la nota y fecha de publicación que no sea futura; que esté unida a una empresa o a un sector. Se descarta lo que no cumple. Si más de la mitad de los enlaces no existen, se rechaza todo.
+
+**Enlace sin comprobar.** Muchos diarios no dejan entrar a programas, o la página no muestra el título ni la frase citada. Esas noticias se pueden cargar, pero quedan marcadas. Un enlace comprobado prueba que la nota existe, no que lo que la IA contó de ella sea exacto.
+
+**Qué queda registrado.** En Registro, la IA usada, cuántas noticias nuevas, cuántas fuentes y la versión del grafo. En el grafo, cada fuente dice que se cargó a mano, con qué IA y si se comprobó.
+
+**Qué no hace.** No da por cubierto el período: el aviso «Faltan las noticias del día anterior» sigue pidiendo respuesta. No borra ni reemplaza lo anterior: suma. No hay botón para deshacer una carga. El pedido lleva los símbolos de las empresas seguidas y los títulos de noticias ya cargadas; no lleva saldo, tenencias ni datos de la cuenta.
+
+**Para desarrollo.** `backend/news_external.py`; `GET` y `POST /api/news/external`. Mismo formato de grafo; las fuentes suman `origin: "externa"`, `ai` y `linkCheck` (`ok` o `sin_comprobar`), y `provider` es `EXTERNA`. En estas cargas `intensity` es alta, media, baja o null y `duration`, dia, semanas, meses, permanente o null. Pruebas: `tests/test_news_external.py`.
+
 ## I-011 · Investigación histórica e incremental, cobertura y confirmación de inicio
 
 Tareas [#22](https://github.com/robertosl77/broker/issues/22) a [#33](https://github.com/robertosl77/broker/issues/33). Todo funciona sin navegador, con proveedores simulados en las pruebas y sin emitir órdenes. Una cuenta solo ve y modifica su propio grafo y su propia cola.
@@ -83,7 +103,7 @@ Tareas [#22](https://github.com/robertosl77/broker/issues/22) a [#33](https://gi
 
 ### Confirmación de inicio (I-040)
 
-Al iniciar la jornada se verifica que el **día anterior completo** tenga cobertura de noticias para cada instrumento. Si falta, el panel de **Grafo de noticias** muestra el faltante y pregunta si se continúa con la información disponible.
+Al iniciar la jornada se verifica que el **día anterior completo** tenga cobertura de noticias para cada instrumento. Si falta, el panel **Noticias** muestra el faltante y pregunta si se continúa con la información disponible.
 
 - **Operar con las noticias disponibles** (antes «Continuar») vale solo para esa jornada y ese faltante. Si el faltante cambia o llega otra jornada, se vuelve a preguntar.
 - **Esperar a que termine** (o **No operar por ahora** si no hay carga en marcha; antes «No continuar»), o no responder, no habilita nada.
@@ -117,15 +137,15 @@ Los splits y contrasplits anunciados en las noticias entran a un registro versio
 1. Detener Broker (cerrar la consola) y ejecutar `git pull origin version-1`.
 2. Iniciar con `scripts\iniciar.bat`, que instala dependencias y compila el panel, e ingresar con la cuenta administradora (`BROKER_AI_ADMIN_EMAILS`).
 3. En **Parámetros › Motor de interpretación**, guardar proveedor, clave y modelo si todavía no están.
-4. Abrir **Grafo de noticias**. Con una cuenta sin cobertura aparece «Faltan las noticias del día anterior» con los cinco instrumentos.
+4. Abrir **Noticias**. Con una cuenta sin cobertura aparece «Faltan las noticias del día anterior» con los cinco instrumentos.
 5. Esperar unos minutos con Broker en ejecución. Dentro del cuadro del aviso, **Carga histórica** muestra la barra y el contador, que sube («n de 65 tareas») y cada instrumento muestra hasta dónde está cubierto.
 6. En una simulación pausada, intentar **Reanudar** con el aviso sin responder: no reanuda y explica el motivo. Pulsar **Operar con las noticias disponibles** en el aviso: cambia a «se opera con noticias incompletas», la pausa manual no cambia y ahora sí se puede reanudar.
 7. Repetir con otra jornada o cuenta usando **Esperar a que termine** (o **No operar por ahora** si no hay carga en marcha): el aviso permanece y no se habilita nada.
-8. En **Grafo de noticias** buscar un nodo por nombre o seleccionarlo en su zona (Empresa, Noticia o hecho, Sector, Contexto). El detalle muestra «Qué es», «Datos», «Fuentes» y las relaciones salientes y entrantes. Verificar además Verificar fecha del hecho, vigencia, confirmación, fuentes y la publicación declarada o «Desconocida».
+8. En **Noticias** buscar un nodo por nombre o seleccionarlo en su zona (Empresa, Noticia o hecho, Sector, Contexto). El detalle muestra «Qué es», «Datos», «Fuentes» y las relaciones salientes y entrantes. Verificar además Verificar fecha del hecho, vigencia, confirmación, fuentes y la publicación declarada o «Desconocida».
 9. Forzar una falla (clave inválida o sin conexión): la agenda muestra «ventanas fallidas» y no «OK».
 10. Como administrador, en **Parámetros › Noticias**, cambiar la frecuencia (por ejemplo a 30), Desde y Hasta, y guardar cada valor. El detalle del grafo muestra el horario diario, todos los días, y una única próxima actualización cuando el histórico está completo. El fin es exclusivo; si las horas coinciden se habilitan las 24 h y si Hasta es anterior a Desde el rango cruza medianoche. Una cuenta común no puede editar estos parámetros globales. Verificar sábado y domingo dentro de horario, luego fuera de horario: no se agrega ninguna ronda hasta reabrir la ventana. Si hay un lote anterior sin terminar no se acumula otro.
-11. En **Grafo de noticias** pulsar **Descargar grafo (JSON)**: baja `grafo-noticias-AAAAMMDDHHMM.json` con el grafo, el avance de la investigación y un resumen de completitud (fechas, vigencia, confirmación, impactos y posibles duplicados). No contiene claves.
-12. Mirar el punto de color junto a «Grafo de noticias»: ámbar si existe una incidencia o actualización pendiente dentro de horario, azul parpadeante únicamente si hay una consulta efectiva (histórica o incremental, según corresponda), gris si está inactivo, sin configurar o espera el horario con pendientes, verde si las tareas están completas sin incidencias. Con histórico 65/65 e incremental 0/35 nunca debe indicar carga histórica. Pasar el mouse muestra el motivo.
+11. En **Noticias** pulsar **Descargar grafo (JSON)**: baja `grafo-noticias-AAAAMMDDHHMM.json` con el grafo, el avance de la investigación y un resumen de completitud (fechas, vigencia, confirmación, impactos y posibles duplicados). No contiene claves.
+12. Mirar el punto de color junto a «Noticias», en la barra: ámbar si existe una incidencia o actualización pendiente dentro de horario, azul parpadeante únicamente si hay una consulta efectiva (histórica o incremental, según corresponda), gris si está inactivo, sin configurar o espera el horario con pendientes, verde si las tareas están completas sin incidencias. Con histórico 65/65 e incremental 0/35 nunca debe indicar carga histórica. Pasar el mouse muestra el motivo.
 13. Ejecutar `python -m pytest -q`; los casos de aceptación están en `tests/test_news_cycle.py`, `test_news_startup.py`, `test_news_context.py` y `test_corporate_registry.py`.
 
 ### Límites conocidos
@@ -140,3 +160,12 @@ Los splits y contrasplits anunciados en las noticias entran a un registro versio
 2. Al entrar al rango debe retomar los pendientes; contrastar que el campo «Noticias reales · actualizado» y los períodos de investigación permanezcan en hora real.
 3. Reiniciar la simulación después de Hasta aunque el reloj real esté dentro del rango: no iniciar una consulta incremental nueva. Seleccionar Real: la agenda vuelve a seguir el reloj ART efectivo, sin perder el grafo ni cambiar la rueda.
 4. Si no hay otra ventana alcanzable en la jornada simulada, el detalle lo informa; iniciar otra simulación o seleccionar Real. La frecuencia no se reinicia artificialmente al cambiar de hora.
+
+## Tendencia de noticias en cada corte (decisión 189)
+Al tocar un corte en el gráfico, debajo del motivo se lee si las noticias van a favor o en contra de la empresa, con el título y la fecha de la última. No cambia la decisión, salvo con Aziz, que no compra si falta la noticia.
+
+**Cómo probar**
+1. Cargar una noticia de una empresa con «Cargar con otra IA» o esperar la próxima búsqueda.
+2. Esperar el corte siguiente y tocarlo en el gráfico de esa empresa: aparece «Noticias: a favor de la empresa» o la que corresponda.
+3. En una empresa sin noticias dice que Broker no tiene ninguna.
+4. Prueba automática: `python -m pytest -q tests/test_tendencia_noticias.py`.

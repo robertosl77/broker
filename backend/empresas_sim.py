@@ -10,9 +10,9 @@ from random import Random
 
 import sqlalchemy as sa
 
-from . import listas
+from . import historial, listas, ritmo
 from .intermediario import simulado
-from .iol.empresas import CON_OLLAMA, hacer_lugar, maximo
+from .iol.empresas import hacer_lugar, maximo
 from .store import (
     audit,
     market_daily,
@@ -73,6 +73,7 @@ def agregar(db, account, simbolo):
             cierre = c.scalar(sa.select(market_daily.c.close).where(market_daily.c.symbol == simbolo).order_by(market_daily.c.day.desc()).limit(1))
             c.execute(sim_companies.insert().values(symbol=simbolo, name=nombre, kind=tipo, active=False, added_at=ahora, position=listas.SOLO_CATALOGO,
                                                     start=cierre or Random("precio" + simbolo).randint(1_000, 30_000) * 100))
+        historial.pedir(c, simbolo)  # decisión 195: el último mes, sin demorar la pantalla
         listas.anotar(c, account, "simulation", simbolo, True, added_at=ahora)
         audit(c, account, "Empresas", f"Se agrega {simbolo} a la simulación")
 
@@ -107,7 +108,6 @@ def del_corte(c, run_id):
 def publico(c, account, config):
     """El mismo formato que la lista de Real."""
     items = [{"symbol": s, "name": n, "kind": k} for s, n, k, _ in seguidas(c, account)]
-    con_ollama = "ollama" in (config.get("nivel2.interprete"), config.get("nivel3.proponente"))
     archivadas = [{"symbol": r["symbol"], "name": r["name"]} for r in listas.leer(c, account, "simulation", False)]
     return {"items": items, "favorites": False, "notice": "", "archived": archivadas, "max": maximo(c),
-            "slow": con_ollama and len(items) > CON_OLLAMA}
+            "slow": ritmo.no_alcanza(config, len(items)), **ritmo.publico(config)}
