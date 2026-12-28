@@ -172,9 +172,13 @@ def pendientes(c, ahora):
 
 
 def _motivo(error):
-    """Por qué falló, para la consola: el código de Yahoo o la causa de fondo. El tipo solo («SSLError») no alcanza para saber qué corregir."""
+    """Por qué falló, para la consola: el código recibido y quién contestó, o la causa de fondo. El tipo solo («SSLError») no alcanza para saber qué corregir."""
     if error.response is not None:
-        return error.response.status_code
+        r = error.response
+        # en una red de empresa puede contestar el filtro y no Yahoo: el servidor y el título de la página dicen quién fue
+        titulo = re.search(r"<title[^>]*>(.*?)</title>", r.text[:5000], re.IGNORECASE | re.DOTALL)
+        datos = [str(r.status_code), f"servidor {r.headers.get('Server') or 'sin nombre'}"]
+        return ", ".join(datos + ([f"página «{' '.join(titulo[1].split())[:100]}»"] if titulo else []))
     causa = error.args[0] if error.args else ""
     causa = getattr(causa, "reason", None) or causa
     return f"{type(error).__name__}: {causa}"[:300] if str(causa) else type(error).__name__

@@ -1328,4 +1328,4 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
     (a) **Causa probable, a confirmar en esa notebook.** La red de la empresa revisa las conexiones y las firma con un certificado propio. Windows lo conoce; Python usa su propia lista y lo rechaza.
     (b) **Arreglo.** Broker usa los certificados de Windows (biblioteca `truststore`) en todas sus conexiones: Yahoo, IOL, Google, Gemini y noticias. Nunca se deja de verificar. Si Windows no reconoce un certificado, se prueba con la lista de Python, como antes.
     (c) **Límite.** Si la empresa bloquea una página, sigue bloqueada: Broker no lo evita.
-    (d) **Consola.** Cuando Yahoo falla se muestra el motivo completo, no solo el tipo de error.
+    (d) **Consola.** Cuando Yahoo falla se muestra el motivo completo, no solo el tipo de error. Si llega un código, también el servidor y el título de la página: en una red de empresa puede contestar el filtro y no Yahoo. El 28/12 el `SSLError` dejó de aparecer en la notebook, pero la respuesta fue 503; falta saber de quién.

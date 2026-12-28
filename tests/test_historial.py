@@ -306,5 +306,9 @@ def test_la_consola_dice_por_que_fallo_yahoo():
     assert "unable to get local issuer certificate" in historial._motivo(requests.exceptions.SSLError(grupo))
     assert historial._motivo(requests.ConnectionError()) == "ConnectionError"
     respuesta = requests.Response()
-    respuesta.status_code = 429
-    assert historial._motivo(requests.HTTPError("no", response=respuesta)) == 429
+    respuesta.status_code, respuesta._content = 429, b"Too Many Requests"
+    respuesta.headers["Server"] = "ATS"
+    assert historial._motivo(requests.HTTPError("no", response=respuesta)) == "429, servidor ATS"
+    filtro = requests.Response()
+    filtro.status_code, filtro._content = 503, b"<html><TITLE>\n Acceso  bloqueado </TITLE></html>"
+    assert historial._motivo(requests.HTTPError("no", response=filtro)) == "503, servidor sin nombre, página «Acceso bloqueado»"
