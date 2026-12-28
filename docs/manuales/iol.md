@@ -68,7 +68,7 @@ Con **Real** elegido, en el bloque **Empresas**, a la izquierda del gráfico. Ca
 | No coincide con tus operaciones | IOL tiene menos acciones de las que dan tus operaciones del último año (por ejemplo, una transferencia). Broker no opina sobre esa empresa |
 | IOL no encuentra ese símbolo | Copialo como figura en la web de IOL, en la bolsa de Buenos Aires |
 | IOL no entregó tu saldo | Broker sigue con lo demás. Si se repite, consultá a IOL si tu cuenta lo permite por API |
-| Yahoo no respondió | Faltan los días anteriores de esa empresa. Broker prueba solo cada cinco minutos |
+| Yahoo no respondió | Faltan los días anteriores de esa empresa. Broker prueba solo cada cinco minutos y lo avisa en «Alertas», igual que una falla de IOL o de las noticias (decisión 232) |
 | IOL pidió esperar | Broker guarda lo que alcanzó a leer, nombra las empresas sin precio y reintenta a los dos minutos. Si se repite, archivá algunas |
 
 ## Cómo funciona

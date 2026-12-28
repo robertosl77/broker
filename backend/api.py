@@ -23,6 +23,7 @@ from pydantic import BaseModel, Field, SecretStr, StrictBool
 from requests.exceptions import RequestException
 
 from . import (
+    alertas_datos,
     dia_real,
     empresas_sim,
     expertos_sim,
@@ -380,6 +381,7 @@ def create_app(db=None, verifier=verify):
             schedule[0] = news.news_step(c, account_id, now, view=news_state)
             real_schedule = jornada.agenda(c, account_id, now, news.news_step(c, account_id, now, view=news_state))
             real = jornada.estado(c, account_id, now)
+            avisos = alertas_datos.vigentes(c, account_id, mode, real, news_state)
             ma_periods = settings.get(c, "tecnica.medias_moviles.periodos")
             trend = {k: settings.get(c, f"tecnica.tendencia.{k}") for k in ("ventana", "cantidad")}
             levels = {k: settings.get(c, f"tecnica.soporte_resistencia.{k}") for k in ("tolerancia_pct", "toques")}
@@ -433,6 +435,7 @@ def create_app(db=None, verifier=verify):
             realAgenda=real_schedule,
             realEpoch=now.timestamp(),
             real=real,
+            dataAlerts=avisos,
             mode=mode,
             news=news_state,
             maPeriods=ma_periods,

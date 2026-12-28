@@ -197,6 +197,7 @@ type StartupGap = {scopeKind:string; scopeKey:string; start:number; end:number};
 type NewsStartup = {status:string; sessionDay:string; authorized:boolean; requiresConfirmation:boolean; decision:string|null; manualPaused:boolean; newsGateOpen:boolean; missing:StartupGap[]; policy?:"preguntar"|"esperar"|"operar"};
 type NewsSchedule = {clock:"simulation"|"real";clockAt:number;incrementalMinutes:number; minMinutes:number; maxMinutes:number; agenda:boolean; agendaWindow:string; nextExecution:number|null; reason:string|null};
 type NewsState = {activity?:{status:string;detail:string};schedule?:NewsSchedule; startup?:NewsStartup; research?:{flows:Record<string,ResearchFlow>; scopes?:ResearchScope[]};progress?:NewsProgress|null; canManage:boolean;configured:boolean; graph:NewsGraph|null; status:string; detail:string};
+type DataAlert = {source:string; text:string};
 type Status = {
   maPeriods?: number[];
   trend?: {ventana: number; cantidad: number};
@@ -209,6 +210,7 @@ type Status = {
   realEpoch:number;
   realAgenda:AgendaStep[];
   real:RealState;
+  dataAlerts?: DataAlert[];
   news:NewsState;
   simulation: {runId: string; virtualEpoch: number; speed?: number; curve?: number; stopped?: boolean; oneDay?: boolean; thenRandom?: boolean; dayDone?: boolean; replay?: string|null; noMoreDays?: boolean; randomFrom?: string|null; realResult?: number|null; waitAt?: number|null} | null;
   agenda: AgendaStep[];
@@ -1325,6 +1327,11 @@ function Views({page, go, alerts, real}: {page:number; go:(n:number)=>void; aler
     <button key={n} type="button" aria-pressed={page === n} className={page === n ? "on" : ""} title={n === PROPOSALS ? "Lo que Broker habría hecho. No se envía a IOL" : undefined} onClick={() => go(n)}>
       {label}{n === 2 && alerts > 0 && <span className="pill warn">{alerts}</span>}</button>)}</nav>;
 }
+// decisión 232: lo que falla ahora al traer datos, aparte de lo que pasó en un corte
+function DataAlerts({items}: {items: DataAlert[]}) {
+  return <div className="panel pad sep data-alerts" role="status"><h3>Problemas para obtener datos</h3>
+    {items.map(({source, text}) => <p key={source} className="warn"><b>{source}.</b> {text}</p>)}</div>;
+}
 type View = {symbol: string; strategy: string; available?:boolean};
 type SavedJourney = {day:string;stamp:string;data:Cut;stamps:string[];storedStamps:string[]};
 type JourneyDay = {day:string;stamp:string};
@@ -1538,6 +1545,7 @@ function Panel({ data, status, loaded, iol, page, go, onView, archived, savedSta
           )}
         </div>
       )}
+      {page === 2 && !archived && !!status.dataAlerts?.length && <DataAlerts items={status.dataAlerts}/>}
       {page === 2 && (
         <div className="panel pad sep">
           <h3>Alertas del corte</h3>
@@ -3014,7 +3022,7 @@ function App() {
           <div className="wrap">
             <div className="session-toolbar panel">
               <div className="toolbar-line">
-                {data && (mode === "simulation" || status.real.stamps.length>0) && <Views page={page} go={(n)=>{setExpanded(null);setPage(n);}} alerts={data.alerts.length} real={mode==="real"}/>}
+                {data && (mode === "simulation" || status.real.stamps.length>0) && <Views page={page} go={(n)=>{setExpanded(null);setPage(n);}} alerts={data.alerts.length+(status.dataAlerts?.length||0)} real={mode==="real"}/>}
                 {mode === "simulation" ? <button aria-expanded={expanded==="clock"} onClick={()=>setExpanded(expanded==="clock"?null:"clock")}><span>Hora simulada</span> <SimulationClock simulation={status.simulation}/> <span>⌄</span></button> : <RealClock epoch={status.realEpoch}/>}
                 {mode === "simulation" && <button type="button" disabled={busy} className="status broker-control" data-state={status.paused?"paused":status.online?"enabled":"offline"}
                   aria-label={status.paused?"Reanudar Broker":"Pausar Broker"} aria-describedby="broker-control-state" onClick={()=>{setExpanded(null);action();}}>
@@ -3056,7 +3064,7 @@ function App() {
                 ? <button type="button" className="end" disabled={busy} title="La pausa detiene los análisis con precios reales de tu cuenta. Los precios se siguen guardando" onClick={()=>void pauseReal()}>{status.real.paused?"Reanudar":"Pausar"}</button>
                 : <button type="button" className="end btn-primary" onClick={()=>{setFocusAI(false);setFocusIol(true);setExpanded("settings");}}>Conectar mi cuenta</button>}
             </div>}
-            {mode === "real" && status.real.connected && !status.real.stamps.length && <><IolStats iol={iol}/><CompaniesAlone key={status.accountContext} context={status.accountContext} account={iol.data}/></>}
+            {mode === "real" && status.real.connected && !status.real.stamps.length && <>{!!status.dataAlerts?.length && <DataAlerts items={status.dataAlerts}/>}<IolStats iol={iol}/><CompaniesAlone key={status.accountContext} context={status.accountContext} account={iol.data}/></>}
             {(mode === "simulation" || status.real.stamps.length>0) && <>
             {(!viewData?.assets.length || page!==0) && journeyControl}
             {pastDay && !historical && !historyError && <div className="panel pad"><Spinner label="Recuperando jornada guardada…"/></div>}

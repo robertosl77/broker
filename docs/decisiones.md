@@ -1329,3 +1329,8 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
     (b) **Arreglo.** Broker usa los certificados de Windows (biblioteca `truststore`) en todas sus conexiones: Yahoo, IOL, Google, Gemini y noticias. Nunca se deja de verificar. Si Windows no reconoce un certificado, se prueba con la lista de Python, como antes.
     (c) **Límite.** Si la empresa bloquea una página, sigue bloqueada: Broker no lo evita.
     (d) **Consola.** Cuando Yahoo falla se muestra el motivo completo, no solo el tipo de error. Si llega un código, también el servidor y el título de la página: en una red de empresa puede contestar el filtro y no Yahoo. El 28/12 el `SSLError` dejó de aparecer en la notebook, pero la respuesta fue 503. Comprobado en el navegador: la red de la empresa bloquea Yahoo por su categoría. Broker no lo evita; ahí faltan los días anteriores.
+
+232. **Los problemas para obtener datos se ven en «Alertas»** (titular, 28/12/2026, #50: «habría que transportar esto en alertas para dar cuenta al usuario de que hay un problema de obtención de datos»). Hasta ahora la falla de Yahoo solo se leía en la consola o en el calendario de cada empresa.
+    (a) **Qué avisa.** Yahoo (días anteriores), IOL (en Real) y las noticias, cuando la consulta falló. Se suma al número de la pestaña y va en un bloque aparte de las alertas del corte.
+    (b) **Sin repetir.** Un solo aviso por fuente, con todas sus empresas. Se va solo cuando la fuente vuelve a contestar.
+    (c) **Criterio del asistente, a confirmar.** No cuentan como falla: una empresa que Yahoo no tiene, un feriado, ni las noticias sin configurar. El aviso no frena los cortes ni cambia decisiones. No se guarda en el registro, para no sumar un renglón cada cinco minutos.
