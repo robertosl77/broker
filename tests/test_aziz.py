@@ -297,17 +297,19 @@ def test_la_ganancia_minima_no_frena_el_stop_pero_si_una_venta_comun():
     assert controles.controlar({**venta, "salida_obligada": "STOP"}, contexto, CONFIG)["validacion"] == "APROBADA"
 
 
-def test_con_limite_cero_el_stop_y_el_fin_de_rueda_solo_pierden_lo_ganado_hoy():  # decisión 216
+def test_con_limite_cero_ni_el_stop_ni_el_fin_de_rueda_venden_perdiendo():  # decisiones 216 y 229
     doce, tarde = f"{DIA}T12:00:00-03:00", f"{DIA}T17:40:00-03:00"
     pierde = -controles.neto_venta(lote(), 1, 9700, CERO, DIA)[0]
     assert pierde > 0
-    assert salidas.obligada(AZIZ, [lote()], 9700, doce, config=CERO, balance=pierde - 1) is None
-    r = salidas.retenida(AZIZ, [lote()], 9700, doce, config=CERO, balance=pierde - 1)
+    for corte in (doce, tarde):
+        for balance in (None, 0, pierde, 100 * pierde):
+            assert salidas.obligada(AZIZ, [lote()], 9700, corte, config=CERO, balance=balance) is None
+    r = salidas.retenida(AZIZ, [lote()], 9700, doce, config=CERO, balance=100 * pierde)
     assert (r["lote"], r["salida"], r["neto"], r["limite"]) == (1, "STOP", -pierde, 0) and "tocó su stop" in r["motivo"]
-    assert salidas.obligada(AZIZ, [lote()], 9700, doce, config=CERO, balance=pierde)["salida_obligada"] == "STOP"
-    assert salidas.retenida(AZIZ, [lote()], 9700, doce, config=CERO, balance=pierde) is None
-    assert salidas.obligada(AZIZ, [lote()], 9700, doce, config=CERO) is None  # sin resultado confirmado no se arriesga
     con_limite = CONFIG | {controles.CLAVE_PERDIDA: pierde}
+    assert salidas.obligada(AZIZ, [lote()], 9700, doce, config=con_limite) is None  # sin resultado confirmado no se arriesga
+    assert salidas.obligada(AZIZ, [lote()], 9700, doce, config=con_limite, balance=0)["salida_obligada"] == "STOP"
+    assert salidas.retenida(AZIZ, [lote()], 9700, doce, config=con_limite, balance=0) is None
     assert salidas.obligada(AZIZ, [lote()], 9700, tarde, config=con_limite, balance=0) and not salidas.obligada(
         AZIZ, [lote()], 9700, tarde, config=con_limite, balance=-1)
     assert salidas.retenida(AZIZ, [lote()], 9700, doce, config=CONFIG) is None  # sin límite, vende como dice el libro
@@ -336,15 +338,18 @@ def test_un_lote_que_pierde_no_traba_la_venta_de_otro_que_gana(al_reves):  # dec
         assert solo["accion"] != "VENDER" and enviadas == [2] and solo["salida_retenida"]["salida"] == "FIN_DE_RUEDA"
         assert "límite de pérdida diaria" in solo["motivo"]
         assert "DELTA_PERDIDA_DIARIA" in c.scalars(sa.select(store.central_log.c.code)).all()
-        assert decidir(c, [pierde], balance=10**6)["accion"] == "VENDER" and enviadas == [2, 1]
+        assert decidir(c, [pierde], balance=10**6)["accion"] != "VENDER" and enviadas == [2]  # decisión 229
 
 
 @pytest.mark.parametrize("ganancia", [None, 0, 10000])
 def test_con_limite_cero_los_controles_no_dejan_pasar_una_venta_que_deja_el_dia_en_rojo(ganancia):
     config, contexto = CERO | {"nivel3.ganancia_minima_operacion": ganancia}, {"lotes": [lote()], "dia": DIA, "balance_empresa_dia": 0}
     empate = controles.precio_minimo(lote(), CERO | {"nivel3.ganancia_minima_operacion": 0}, DIA)
-    venta = {"accion": "VENDER", "precio": empate, "cantidad": 1, "lote": 1, "salida_obligada": "STOP"}
+    justo = controles.precio_minimo(lote(), config, DIA)
+    venta = {"accion": "VENDER", "precio": justo, "cantidad": 1, "lote": 1, "salida_obligada": "STOP"}
     assert controles.controlar(venta, contexto, config)["validacion"] == "APROBADA"
+    if ganancia:  # decisión 229: con límite 0 el stop también espera la ganancia mínima
+        assert controles.controlar({**venta, "precio": empate}, contexto, config)["vetos"][0]["codigo"] == "DELTA_INSUFICIENTE"
     assert controles.controlar({**venta, "precio": empate - 2}, contexto, config)["vetos"][0]["codigo"] == "DELTA_PERDIDA_DIARIA"
 
 

@@ -95,7 +95,7 @@ def decidir(c, account_id, *, intencion, instrumento, corte, datos, cartera, est
         origin = proy.get("registro_id") if proy else None
         decision["registro_id"] = log.record(c, account_id, day=day, mode=mode, level="3", component="nivel3", kind=log.DECISION,
                    cut=corte, symbol=simbolo, result=decision["estado"],
-                   code=decision["vetos"][0]["codigo"] if decision["vetos"] else "DELTA_PERDIDA_DIARIA" if decision.get("salida_retenida") else None,
+                   code=decision["vetos"][0]["codigo"] if decision["vetos"] else decision["salida_retenida"].get("codigo", "DELTA_PERDIDA_DIARIA") if decision.get("salida_retenida") else None,
                    reason=decision["motivo"], strategy=ident, strategy_version=ver, origin_id=origin,
                    severity=severidad, detail=decision)
         if run_id and not log.EN_SILENCIO.get():

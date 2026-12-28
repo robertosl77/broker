@@ -255,7 +255,9 @@ def test_con_limite_cero_conserva_la_accion_y_dice_por_que():  # decisión 216
     a, l, no = asset([9800] * 4 + [9700]), lote(9800, 9750), CONFIG | {controles.CLAVE_PERDIDA: 0}
     datos, c = datos_de(a)
     assert salidas.obligada(ELDER, [l], 9700, c, datos, no, 0) is None
-    assert salidas.obligada(ELDER, [l], 9700, c, datos, no, 50000)["salida_obligada"] == "STOP"  # lo cubre lo ganado hoy
+    assert salidas.obligada(ELDER, [l], 9700, c, datos, no, 50000) is None  # decisión 229: ni con lo ganado hoy
+    margen = CONFIG | {controles.CLAVE_PERDIDA: 100}
+    assert salidas.obligada(ELDER, [l], 9700, c, datos, margen, 50000)["salida_obligada"] == "STOP"
     assert "tocó su stop" in salidas.retenida(ELDER, [l], 9700, c, datos, no, 0)["motivo"]
 
 

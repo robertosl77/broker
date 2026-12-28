@@ -194,9 +194,9 @@ def test_programada_se_ejecuta_a_su_precio_limite_aunque_la_barra_baje_mas(ctx):
 
 
 def test_delta_neto_empresa_revalida_ordenes_multiples_y_conserva_costos(ctx):
-    """Una ganancia de 79 permite dos pérdidas de 30, no tres, incluso si estaban pendientes."""
+    """Con un margen de 10, una ganancia de 79 permite dos pérdidas de 30, no tres, incluso si estaban pendientes."""
     with ctx.begin() as c:
-        config = cfg(c, **{"nivel3.delta_perdida_diaria_empresa": 0, "nivel3.comision_venta_intradia_pct": 1})
+        config = cfg(c, **{"nivel3.delta_perdida_diaria_empresa": 10, "nivel3.comision_venta_intradia_pct": 1})
         activos = {"AAA": {"prices": [1000, 1000, 1100, 990, 990, 1020], "volume": [100] * 6}}
         sim.enviar(c, "acc1", RUN, orden(kind="INMEDIATA", limite=None, qty=4), config)
         sim.procesar(c, "acc1", RUN, hora(1), activos, config)
@@ -217,6 +217,23 @@ def test_delta_neto_empresa_revalida_ordenes_multiples_y_conserva_costos(ctx):
         assert not sim.pendientes(c, RUN)
         assert sim.resultado_del_dia_empresa(c, RUN, "AAA", "2026-12-19") == 0
         assert sim.resumen(c, RUN, config)["lotes"][0]["qty_remaining"] == 0
+
+
+def test_con_limite_cero_no_se_ejecuta_perdiendo_si_el_precio_baja_antes(ctx):
+    """Decisión 229: aunque la orden ya esté enviada y lo ganado hoy cubra la pérdida, espera a un precio que no pierda."""
+    with ctx.begin() as c:
+        config = cfg(c, **{"nivel3.delta_perdida_diaria_empresa": 0, "nivel3.comision_venta_intradia_pct": 1})
+        activos = {"AAA": {"prices": [1000, 1000, 1100, 990, 990, 1100], "volume": [100] * 6}}
+        sim.enviar(c, "acc1", RUN, orden(kind="INMEDIATA", limite=None, qty=2), config)
+        sim.procesar(c, "acc1", RUN, hora(1), activos, config)
+        lote = sim.resumen(c, RUN, config)["lotes"][0]
+        for i in (1, 2):
+            sim.enviar(c, "acc1", RUN, orden(side="VENTA", kind="INMEDIATA", limite=None, qty=1, i=i, lot_id=lote["id"]), config)
+            sim.procesar(c, "acc1", RUN, hora(i + 1), activos, config)
+        sim.procesar(c, "acc1", RUN, hora(4), activos, config)
+        assert sim.resultado_del_dia_empresa(c, RUN, "AAA", "2026-12-18") == 79 and len(sim.pendientes(c, RUN)) == 1
+        sim.procesar(c, "acc1", RUN, hora(5), activos, config)
+        assert sim.resultado_del_dia_empresa(c, RUN, "AAA", "2026-12-18") == 158 and not sim.pendientes(c, RUN)
 
 
 def test_delta_perdida_aplica_cada_parcial_y_rechaza_exceso(ctx):

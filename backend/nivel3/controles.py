@@ -3,7 +3,8 @@
 Ajustan el exceso de cantidad y revalidan; rechazan si el delta o los controles siguen fallando. La ganancia
 mínima de la operación se controla al VENDER (decisión 101): la preferencia del usuario o el delta de la
 estrategia (`delta_por_unidad`, centavos por unidad), el mayor. Las ventas negativas se controlan contra el saldo
-neto diario confirmado por empresa; las salidas obligadas no esperan la ganancia mínima. Una compra no deja en la empresa más plata que su parte (decisión 207). Sin los costos configurados no se opera."""
+neto diario confirmado por empresa y con límite 0 no se permiten; las salidas obligadas
+esperan la ganancia mínima solo con ese límite en 0 (decisión 229). Una compra no deja en la empresa más plata que su parte (decisión 207). Sin los costos configurados no se opera."""
 
 from math import ceil
 
@@ -26,9 +27,15 @@ def limite_perdida(config):
 
 
 def perdida_autorizada(balance, neto, config):
-    """Solo las ventas negativas consumen presupuesto; nunca cuenta una ganancia futura."""
+    """Solo las ventas negativas consumen presupuesto; nunca cuenta una ganancia futura. Con límite 0 ninguna venta puede perder,
+    tampoco si lo ganado hoy en la empresa la cubre (decisión 229)."""
     limite = limite_perdida(config)
-    return neto >= 0 or limite is None or (balance is not None and balance + neto >= -limite)
+    return neto >= 0 or limite is None or (limite > 0 and balance is not None and balance + neto >= -limite)
+
+
+def minimo_por_accion(config, delta_unidad=None):
+    """Centavos netos que tiene que dejar cada acción: el mayor entre la preferencia del usuario y el delta de la estrategia."""
+    return max((config or {}).get("nivel3.ganancia_minima_operacion") or 0, delta_unidad or 0)
 
 
 def neto_venta(lote, cantidad, precio, config, dia):
@@ -51,7 +58,7 @@ def precio_minimo(lote, config, dia, delta_unidad=None):
     pct = config.get("nivel3.comision_venta_pct") or 0
     if (lote.get("abierto") or "")[:10] == dia and config.get("nivel3.comision_venta_intradia_pct") is not None:
         pct = config["nivel3.comision_venta_intradia_pct"]
-    ganancia, cantidad = max(config.get("nivel3.ganancia_minima_operacion") or 0, delta_unidad or 0), lote["cantidad"]
+    ganancia, cantidad = minimo_por_accion(config, delta_unidad), lote["cantidad"]
     precio = ceil((lote["costo"] / cantidad + ganancia) / (1 - pct / 100))
     while precio * cantidad - _costo(precio * cantidad, pct) - lote["costo"] < ganancia * cantidad:  # por el redondeo
         precio += 1
@@ -140,9 +147,14 @@ def controlar(propuesta, contexto, config):
             calculos.update(balance_empresa_dia=balance, delta_perdida_diaria_empresa=limite,
                             balance_si_vende=None if balance is None else balance + neto)
             if not perdida_autorizada(balance, neto, config):
-                return _veto("DELTA_PERDIDA_DIARIA", "La venta excedería el delta de pérdida diaria de esta empresa, o no hay balance confirmado. El lote espera.", cantidad, calculos)
-            # sin límite cargado rige lo de siempre (decisión 216): solo pierde la salida que ordena el autor
-            if (neto >= 0 or limite_perdida(config) is None) and delta is not None and not propuesta.get("salida_obligada"):
+                motivo = ("La venta excedería el delta de pérdida diaria de esta empresa, o no hay balance confirmado. El lote espera." if limite else
+                          "La venta dejaría pérdida después de las comisiones y tu límite de pérdida es $ 0. El lote espera.")
+                return _veto("DELTA_PERDIDA_DIARIA", motivo, cantidad, calculos)
+            # decisión 229: con límite 0 toda venta espera la ganancia mínima, también el stop, el cambio de tendencia y el fin de la
+            # rueda. Con un límite mayor, esas tres salidas pueden dejar menos; una venta común, nunca
+            if limite is not None:
+                delta = delta or 0
+            if delta is not None and (limite == 0 or not propuesta.get("salida_obligada")):
                 if neto < delta * cantidad:
                     return _veto("DELTA_INSUFICIENTE", "La venta no deja la ganancia mínima por acción, ya descontadas las comisiones.", cantidad, calculos)
                 calculos["precio_minimo"] = precio_minimo(lote, config, contexto.get("dia"), delta_unidad)

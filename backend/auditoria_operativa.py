@@ -234,7 +234,7 @@ def _motivo(d):
     if d.get("vetos"):
         return d["vetos"][0].get("codigo") or "VETO"
     if d.get("salida_retenida"):
-        return "DELTA_PERDIDA_DIARIA"
+        return d["salida_retenida"].get("codigo", "DELTA_PERDIDA_DIARIA")
     return d.get("regla") or (d.get("propuesta_original") or {}).get("regla_determinante") or d.get("motivo") or "Sin motivo guardado"
 
 
