@@ -9,7 +9,7 @@ el log central. Si una dependencia crítica falla (nivel 2 o proponente) el cort
 import sqlalchemy as sa
 
 from . import central_log as log
-from . import ritmo, settings
+from . import auditoria_operativa, ritmo, settings
 from .intermediario import simulado
 from .nivel3 import salidas
 from .nivel3.decisor import decidir
@@ -168,6 +168,8 @@ def _registrar_resumen(c, account_id, day, corte, mode, strategy, decisiones, pr
         r["saldo"] = {"efectivo": efectivo, "reservado": reservado, "disponible": disponible}
         r["pendientes"] = len(simulado.pendientes(c, run_id))
     name, version = label(strategy)
+    if run_id and not log.EN_SILENCIO.get():
+        auditoria_operativa.guardar_corte(c, run_id, corte, name, version, r)
     tipos = ", ".join(f"{k} {v}" for k, v in sorted(r["por_tipo"].items())) or "sin decisiones"
     log.record(c, account_id, day=day, mode=mode, level="4", component="nivel4", cut=corte, kind=log.RESULTADO,
                result=r["resultado"], strategy=name, strategy_version=version, detail=r,

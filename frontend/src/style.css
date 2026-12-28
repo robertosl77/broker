@@ -1416,3 +1416,21 @@ body {
   background:transparent; color:var(--muted); opacity:.45; cursor:not-allowed; font-weight:400;
 }
 #bkr .journey-calendar-note { display:block; margin-top:8px; font-size:11px; }
+
+/* Evidencia original e informe de la corrida, integrados en corte/calibración. */
+.audit-section { margin-top: 12px; border-top: 1px solid var(--line, #dce2e8); padding-top: 12px; min-width: 0; }
+.audit-section summary { cursor: pointer; }
+.audit-trace { margin: 8px 0; border: 1px solid var(--line, #dce2e8); border-radius: 8px; padding: 10px; min-width: 0; }
+.audit-trace p, .audit-section p { margin: 6px 0; }
+.audit-checks { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 230px),1fr)); gap: 5px 12px; margin: 9px 0; }
+.audit-checks > div { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; border-bottom: 1px solid var(--line, #dce2e8); padding: 5px 0; overflow-wrap: anywhere; font-size: .86rem; }
+.audit-checks > div b { text-align: right; }
+.audit-details { margin: 8px 0; padding: 6px 0; }
+.audit-rule { border-bottom: 1px solid var(--line, #dce2e8); padding: 6px 0; overflow-wrap: anywhere; }
+.audit-fields { display: grid; grid-template-columns: minmax(110px, 1fr) minmax(0,2fr); gap: 4px 8px; margin: 7px 0; font-size: .78rem; }
+.audit-fields > div { display: contents; }
+.audit-fields dt, .audit-fields dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.audit-range { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin: 8px 0; }
+.audit-range label { display: grid; gap: 4px; font-size: .84rem; }
+.audit-range input { max-width: 100%; }
+.audit-day-list { max-height: 240px; overflow-y: auto; }

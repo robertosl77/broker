@@ -2,6 +2,7 @@ import { createContext, useContext, useId, useState, useEffect, useLayoutEffect,
 import { createRoot } from "react-dom/client";
 import "./style.css";
 import { JourneyCalendar } from "./JourneyCalendar";
+import { AuditCut, RunAudit } from "./AuditPanel";
 import { INITIAL_CHART_ZOOM, MAX_CHART_ZOOM, zoomAt, wheelMultiplier } from "./chartZoom";
 import { pivots, pricePattern, type Pattern, type PatternConfig } from "./patrones";
 
@@ -70,6 +71,7 @@ type Decision = {
   noticias?: {hechos: number; cobertura: string; version: number | null} | null;  // decisión 100
   tendencia?: {estado: string; titulo: string | null; fecha: string | null; sin_comprobar: boolean} | null;  // decisión 187
   stamp?: string;
+  autor?: string;
 };
 type CutSummary = { resultado: string; evaluadas: number; por_tipo: Record<string, number>; ordenes_enviadas: number; omitidos?: string[] };
 // Decisión 121: recorrido que previó el nivel 2 para la hora siguiente, y cómo le fue contra la realidad
@@ -251,7 +253,7 @@ async function api<T>(path: string, body?: object, context?: string): Promise<T>
   });
   if (!r.ok) {
     // Solo estas rutas devuelven mensajes de diagnóstico controlados del servidor.
-    if (path.startsWith("iol/") || path.startsWith("companies") || path === "simulation/days") {
+    if (path.startsWith("iol/") || path.startsWith("companies") || path === "simulation/days" || path.startsWith("simulation/audit?")) {
       const data = await r.json().catch(() => null);
       throw Error(typeof data?.detail === "string" ? data.detail : "No se pudo completar. Volvé a intentar.");
     }
@@ -962,7 +964,7 @@ function NewsTrend({trend}: {trend: NonNullable<Decision["tendencia"]>}) {
     {trend.titulo && trend.fecha ? " · «" + trend.titulo + "» (" + trend.fecha.slice(8) + "/" + trend.fecha.slice(5, 7) + ")" : ""}{trend.sin_comprobar ? " · enlace sin comprobar" : ""}</div>;
 }
 const levelText = (f: string) => f.replace(/^Mínimo previsto/, "Soporte para comprar").replace(/^Máximo previsto/, "Resistencia para vender").replace(/^Después del mínimo, suba prevista hasta/, "Resistencia para vender");
-function CutEvidence({ stamp, symbol, cut, close, projection, who }: { stamp: string; symbol: string; cut?: Cut; close: () => void; projection?: Projection; who: string }) {
+function CutEvidence({ stamp, symbol, cut, close, projection, who, audit }: { stamp: string; symbol: string; cut?: Cut; close: () => void; projection?: Projection; who: string; audit?: ReactNode }) {
   // Solo lo que decidió el nivel 3 en ese corte; las órdenes ya están en la lista de abajo.
   // Mientras carga otro corte se deja visible el anterior (atenuado) para que la caja no se achique y crezca.
   const last = useRef<Cut | undefined>(undefined);
@@ -1003,6 +1005,7 @@ function CutEvidence({ stamp, symbol, cut, close, projection, who }: { stamp: st
         {projection.falta && <div>{projection.falta}</div>}
         {projection.motivos.length ? <ul className="fundamentos">{projection.motivos.map((f, i) => <li key={i}>{f}</li>)}</ul> : null}
       </details> : <p className="sub">{projection.falta || "Sin proyección en este corte."}</p>)}
+      {audit}
     </section>
   );
 }
@@ -1493,7 +1496,9 @@ function Panel({ data, status, loaded, iol, page, go, onView, archived, savedSta
                 </label>
               </div>}
               {chosenCut && cutStamp === chosenCut && <CutEvidence key={expert || inUse} who={quien(expert || (cache[cutStamp] ?? (cutStamp === loaded ? data : undefined))?.strategy || inUse)} stamp={cutStamp} symbol={symbol} cut={expert ? seen && (seen.stamp || "") >= cutStamp ? {...data, decisions: seen.decisions.filter((d) => d.stamp === cutStamp.slice(11))} : undefined : cache[cutStamp] ?? (cutStamp === loaded ? data : archived ? {...data,decisions:(data.dayDecisions||[]).filter(d=>d.stamp===cutStamp.slice(11))} : undefined)} close={() => chooseCut(undefined)}
-                projection={projected.find((p) => p.stamp === cutStamp.slice(11))} />}
+                projection={projected.find((p) => p.stamp === cutStamp.slice(11))}
+                audit={(isReal || run) && <AuditCut api={api} money={money} context={status.accountContext} run={run} symbol={symbol} stamp={cutStamp}
+                  strategy={expert || (data.dayDecisions || []).find(d => d.stamp === cutStamp.slice(11) && d.symbol === symbol)?.autor || (cache[cutStamp] ?? data).strategy || inUse}/>} />}
               <div className="sep">
                 <h3>{(would ? "Qué haría Broker según " : "Qué hizo Broker según ") + quien(expert || inUse)}</h3>
                 <div className="sub">
@@ -2702,6 +2707,7 @@ function CalibrationPanel({context, stamp, run, strategy}: {context:string; stam
       </div></div>
     <small className="sub">Del día: precios cada 5 minutos, decisiones y órdenes. De antes: los últimos 60 cierres diarios y los semanales y mensuales guardados. No lleva tu saldo, tus acciones ni tus datos.</small>
     {kb > PASTE_KB && <small className="sub"> <b>Es mucho texto para pegar en un chat: conviene descargarlo y adjuntar el archivo.</b></small>}
+    {run && <RunAudit api={api} money={money} saveFile={saveFile} context={context} run={run}/>}
   </div>;
 }
 function Closing({context, stamp, done, run, view}: {context:string; stamp:string; done:boolean; run?:string; view?:View}) {

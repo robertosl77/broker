@@ -9,6 +9,7 @@ Con intermediario (el simulado) envía la orden aprobada. Con `revision` revisa 
 decisión 106): MANTENER, MODIFICAR (cancelación + orden nueva por el remanente, prevalidada por los controles
 antes de cancelar) o CANCELAR."""
 
+from .. import auditoria_operativa
 from .. import central_log as log
 from ..intermediario import simulado
 from ..nivel2.proyector import PRECALCULADAS, calcular, proyectar
@@ -97,6 +98,8 @@ def decidir(c, account_id, *, intencion, instrumento, corte, datos, cartera, est
                    code=decision["vetos"][0]["codigo"] if decision["vetos"] else None,
                    reason=decision["motivo"], strategy=ident, strategy_version=ver, origin_id=origin,
                    severity=severidad, detail=decision)
+        if run_id and not log.EN_SILENCIO.get():
+            auditoria_operativa.guardar_decision(c, run_id, decision, proy, datos, cartera, estrategia)
         return decision
 
     ultimo = (datos.get("ultimo") or {}).get("precio")
@@ -152,6 +155,7 @@ def decidir(c, account_id, *, intencion, instrumento, corte, datos, cartera, est
         base["proponente"]["resolucion"] = "aziz_meta_guardada_sin_objetivo_nuevo"
     elif previa and previa[0] == firma(cartera, revision):
         propuesta, error = previa[1], previa[2]
+        base["proponente"]["precalculada"] = True
     else:  # sin precálculo, o la cartera cambió durante el corte: se propone en el momento
         propuesta, error = proponer(nombre, entrada)
     if error:  # el proponente falló o devolvió algo inadmisible: crítico, igual que el nivel 2 (I-040)
@@ -196,6 +200,7 @@ def _mes_perdido(c, run_id, dia, limite, config, propuesta):
     if perdida <= 0 or perdida < limite / 100 * (simulado.patrimonio(c, run_id, config) + perdida):
         return None
     return {**propuesta, "accion": "ESPERAR" if propuesta["accion"] == "COMPRAR" else "CANCELAR", "cantidad": 0,
+            "regla_determinante": "R2",
             "motivo": f"Este mes ya perdió el {limite:g} % de la cuenta: Elder no compra más hasta el mes que viene (R2)."}
 
 

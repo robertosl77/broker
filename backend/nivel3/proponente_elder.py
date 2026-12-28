@@ -16,34 +16,52 @@ from .salidas import barras_del_recorrido, fin_de_rueda
 SIN_TIEMPO = 6  # barras de 5 minutos: desde las 17:30 no se compra; a las 17:40 ya se vende todo
 
 
-def _cantidad(entrada, precio, stop):
+def _cantidad(entrada, precio, stop, traza=None):
     """La máxima por compra, sin pasar del saldo (con la comisión) ni del riesgo por operación (R1)."""
     config = entrada.get("config") or {}
     cantidad, saldo = config.get("nivel3.cantidad_maxima_compra") or 1, (entrada.get("cartera") or {}).get("saldo_disponible")
+    if traza is not None:
+        traza["cantidad_maxima"] = cantidad
     if isinstance(saldo, int):
         compra, venta = comisiones(config)
-        cantidad = min(cantidad, int(saldo // (precio * (1 + compra))))
+        por_saldo = int(saldo // (precio * (1 + compra)))
+        cantidad = min(cantidad, por_saldo)
+        if traza is not None:
+            traza["saldo"] = {"valor": saldo, "precio_con_comision": precio * (1 + compra),
+                              "cantidad_maxima": por_saldo, "estado": "CUMPLE" if por_saldo >= 1 else "NO_CUMPLE"}
         riesgo = _parametros(entrada).get("riesgo_maximo_cuenta_pct")
         if riesgo:
             cuenta = saldo + sum(x["costo"] for x in _lotes_abiertos(entrada))
-            cantidad = min(cantidad, int(cuenta * riesgo / 100 // (precio * (1 + compra) - stop * (1 - venta))))
+            perdida = precio * (1 + compra) - stop * (1 - venta)
+            por_riesgo = int(cuenta * riesgo / 100 // perdida)
+            cantidad = min(cantidad, por_riesgo)
+            if traza is not None:
+                traza["R1"] = {"cuenta_usada": cuenta, "riesgo_pct": riesgo, "perdida_por_unidad": perdida,
+                               "cantidad_maxima": por_riesgo, "estado": "CUMPLE" if por_riesgo >= 1 else "NO_CUMPLE"}
     return cantidad
 
 
-def _en_riesgo(entrada):
+def _en_riesgo(entrada, comprobaciones=None):
     """Si algún lote abierto todavía puede terminar perdiendo: su stop está debajo de lo que costó."""
     barras = barras_del_recorrido(entrada.get("estrategia"), entrada.get("config"))
     pendientes = (entrada.get("cartera") or {}).get("ordenes_pendientes") or []
     for lote in [*(entrada.get("lotes") or []), *(o["lote"] for o in pendientes if o.get("lado") == "VENTA" and o.get("lote"))]:
         stop = stop_elder.vigente(lote, entrada.get("datos"), entrada["corte"], barras)
-        if stop is None or stop < (lote.get("entrada") or lote["costo"] / lote["cantidad"]):
+        # El mismo umbral de G1 que se usa para decidir (no es el equilibrio neto).
+        umbral = lote.get("entrada") or lote["costo"] / lote["cantidad"] if stop is not None else None
+        riesgo = stop is None or stop < umbral
+        if comprobaciones is not None:
+            comprobaciones.append({"lote": lote.get("id"), "stop_vigente": stop, "umbral_usado": umbral,
+                                   "costo_total": lote.get("costo"), "cantidad": lote.get("cantidad"),
+                                   "estado": "NO_CUMPLE" if riesgo else "CUMPLE"})
+        if riesgo:
             return True
     return False
 
 
-def _orden(entrada, escenario, motivo):
+def _orden(entrada, escenario, motivo, traza=None):
     precio, stop = escenario["gatillo"], escenario["stop"]
-    cantidad = _cantidad(entrada, precio, stop)
+    cantidad = _cantidad(entrada, precio, stop, traza)
     if cantidad < 1:
         return _esperar("No alcanza el saldo, o se arriesgaría más de lo permitido en una operación (R1).")
     return {"evaluable": True, "accion": "COMPRAR", "modalidad": "AL_SUBIR", "precio": precio, "cantidad": cantidad, "lote": None, "stop": stop,
@@ -51,16 +69,39 @@ def _orden(entrada, escenario, motivo):
 
 
 def comprar(entrada, escenario):
-    if any(o.get("lado") == "COMPRA" for o in (entrada.get("cartera") or {}).get("ordenes_pendientes") or []):
-        return _esperar("Ya hay una compra pendiente de esta empresa.")
-    if escenario.get("marea") != "SUBE" or not escenario.get("activa") or not escenario.get("gatillo"):
-        return _esperar(escenario.get("espera") or "No se cumplen las tres pantallas de Elder.")
-    if _parametros(entrada).get("cerrar_en_el_dia") and fin_de_rueda(entrada["corte"], SIN_TIEMPO):
-        return _esperar("Queda muy poca rueda: no alcanza el tiempo para comprar y vender en el día.")
-    if _en_riesgo(entrada):
-        return _esperar("Ya hay acciones de esta empresa que todavía pueden perder: Elder agrega recién cuando su stop llegó al precio de compra (G1).")
-    return _orden(entrada, escenario, f"Cayó y la hora sigue subiendo: compra si el precio sube hasta {pesos(escenario['gatillo'])} (ahora "
-                                      f"{pesos(entrada['ultimo'])}), con stop en {pesos(escenario['stop'])}.")
+    # Instrumentación: solo se registran las ramas que efectivamente se recorren.
+    traza = {k: {"estado": "NO_EVALUADO"} for k in ("pendiente", "D1", "horario", "G1", "saldo", "R1")}
+
+    def guardar(propuesta, determinante):
+        return {**propuesta, "auditoria_reglas": traza, "regla_determinante": determinante}
+
+    pendiente = any(o.get("lado") == "COMPRA" for o in (entrada.get("cartera") or {}).get("ordenes_pendientes") or [])
+    traza["pendiente"] = {"estado": "NO_CUMPLE" if pendiente else "CUMPLE", "hay_compra_pendiente": pendiente}
+    if pendiente:
+        return guardar(_esperar("Ya hay una compra pendiente de esta empresa."), "pendiente")
+    senal = escenario.get("marea") == "SUBE" and escenario.get("activa") and escenario.get("gatillo")
+    traza["D1"] = {"estado": "CUMPLE" if senal else "NO_CUMPLE", "marea": escenario.get("marea"),
+                   "onda_activa": escenario.get("onda_activa"), "activa": escenario.get("activa"),
+                   "gatillo": escenario.get("gatillo"), "precio_observado": entrada.get("ultimo")}
+    if not senal:
+        motivo = "marea" if escenario.get("marea") != "SUBE" else "onda" if escenario.get("onda_activa") is False else "D1"
+        return guardar(_esperar(escenario.get("espera") or "No se cumplen las tres pantallas de Elder."), motivo)
+    cerrar = _parametros(entrada).get("cerrar_en_el_dia")
+    tarde = cerrar and fin_de_rueda(entrada["corte"], SIN_TIEMPO)
+    traza["horario"] = {"estado": "NO_CUMPLE" if tarde else "CUMPLE" if cerrar else "NO_APLICA",
+                        "cerrar_en_el_dia": cerrar, "barras_5min": SIN_TIEMPO}
+    if tarde:
+        return guardar(_esperar("Queda muy poca rueda: no alcanza el tiempo para comprar y vender en el día."), "horario")
+    lotes = []
+    riesgo = _en_riesgo(entrada, lotes)
+    traza["G1"] = {"estado": "NO_CUMPLE" if riesgo else "CUMPLE", "lotes_evaluados": lotes}
+    if riesgo:
+        return guardar(_esperar("Ya hay acciones de esta empresa que todavía pueden perder: Elder agrega recién cuando su stop llegó al precio de compra (G1)."), "G1")
+    propuesta = _orden(entrada, escenario, f"Cayó y la hora sigue subiendo: compra si el precio sube hasta {pesos(escenario['gatillo'])} (ahora "
+                       f"{pesos(entrada['ultimo'])}), con stop en {pesos(escenario['stop'])}.", traza)
+    determinante = ("saldo" if traza["saldo"]["estado"] == "NO_CUMPLE" else "R1"
+                    if traza["R1"]["estado"] == "NO_CUMPLE" else "cantidad") if propuesta["accion"] == "ESPERAR" else "D1"
+    return guardar(propuesta, determinante)
 
 
 def vender(entrada, escenario):

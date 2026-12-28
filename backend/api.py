@@ -864,6 +864,38 @@ def create_app(db=None, verifier=verify):
         return {**grafico_tecnicas.preparar(strategies.load(strategy), config, asset, stamp),
                 "savedConfig": guardado, "stamp": stamp}
 
+    @app.get("/api/iol/decision-audit")
+    def decision_audit(day: str, stamp: str, symbol: str, strategy: str,
+                       session: Annotated[tuple[str, str], Depends(scoped_user)], runId: str = ""):
+        """Evidencia original asociada exclusivamente a la rueda y cuenta solicitadas."""
+        from . import auditoria_operativa
+        if strategy not in cuentas.elegibles():
+            raise HTTPException(404, "Estrategia no disponible.")
+        with db.connect() as c:
+            run, dia, _ = jornada_vista(c, session[0], runId, day)
+            if not run or not dia:
+                raise HTTPException(404, "No hay una jornada guardada.")
+            try:
+                return auditoria_operativa.corte(c, run, dia, stamp, symbol, strategy)
+            except ValueError as e:
+                raise HTTPException(400, str(e)) from None
+
+    @app.get("/api/simulation/audit")
+    def simulation_audit(runId: str, session: Annotated[tuple[str, str], Depends(scoped_user)],
+                         desde: str = "", hasta: str = ""):
+        """Auditoría de la simulación seleccionada; nunca acepta la rueda real.
+        La respuesta contiene importes simulados y se descarga a pedido.
+        """
+        from . import auditoria_operativa
+        if not runId:
+            raise HTTPException(400, "Indicá una simulación.")
+        with db.connect() as c:
+            run, _, _ = jornada_vista(c, session[0], runId)
+            try:
+                return auditoria_operativa.informe(c, run, desde, hasta)
+            except ValueError as e:
+                raise HTTPException(400, str(e)) from None
+
     @app.get("/api/iol/review")
     def iol_review(session: Annotated[tuple[str, str], Depends(scoped_user)], runId: str = "", day: str = ""):
         with db.connect() as c:

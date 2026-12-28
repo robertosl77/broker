@@ -53,7 +53,12 @@ def calcular(solicitud, config, nombre=None):
                           "modulo": (estrategia.get("nivel_2") or {}).get("modulo_mecanico"),
                           "datos": solicitud["datos"], "config": config,
                           "noticias": solicitud.get("noticias")})
-        return salida, contrato.validar_salida(salida, solicitud), "SALIDA_INVALIDA"
+        motivo = contrato.validar_salida(salida, solicitud)
+        # Con precálculo, conservar precisamente los resultados entregados al intérprete,
+        # no los que se puedan recalcular más tarde. No cambia su respuesta pública.
+        if not motivo and isinstance(salida, dict) and not log.EN_SILENCIO.get():
+            salida = {**salida, "_evidencia_original": resultados}
+        return salida, motivo, "SALIDA_INVALIDA"
     except Exception as e:  # el intérprete falló: es crítico, no se reutiliza una proyección anterior
         return None, f"{type(e).__name__}: {e}", "INTERPRETE_FALLO"
 
@@ -107,6 +112,8 @@ def proyectar(c, account_id, solicitud, *, day, mode, interprete=None):
                              **({"rango_informativo": respuesta["rango_informativo"]}
                                 if "rango_informativo" in respuesta else {})}, **common)
     respuesta["registro_id"] = rid
+    if not motivo and isinstance(salida, dict):
+        respuesta["_evidencia_original"] = salida.get("_evidencia_original")
     if motivo:
         incidencia = log.record(c, account_id, kind=log.INCIDENCIA, result="ERROR", code=codigo, reason=motivo,
                                 severity="CRITICA", origin_id=rid, detail={"intencion": base["intencion"]}, **common)

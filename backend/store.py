@@ -96,6 +96,20 @@ sim_cuts = sa.Table(
     sa.Column("stamp", sa.String(16), primary_key=True),
     sa.Column("data", sa.JSON().with_variant(JSONB, "postgresql"), nullable=False),
 )
+# Proyección de auditoría del mismo log: evidencia compacta por corrida,
+# independiente de los snapshots y de la retención del log central.
+sim_audit = sa.Table(
+    "broker_sim_audit",
+    meta,
+    sa.Column("id", sa.Integer, primary_key=True),
+    sa.Column("run_id", sa.ForeignKey(sim_runs.c.id), nullable=False),
+    sa.Column("stamp", sa.String(16), nullable=False),
+    sa.Column("symbol", sa.String(16)),
+    sa.Column("kind", sa.String(12), nullable=False),
+    sa.Column("decision_id", sa.Integer),
+    sa.Column("data", sa.JSON().with_variant(JSONB, "postgresql"), nullable=False),
+    sa.Index("ix_sim_audit_run_stamp", "run_id", "stamp"),
+)
 sim_events = sa.Table(
     "broker_sim_events",
     meta,

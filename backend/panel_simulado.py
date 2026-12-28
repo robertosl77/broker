@@ -71,7 +71,7 @@ def resumen_decisiones(decisiones):
              "tendencia": _tendencia(d.get("tendencia_noticias")),
              # decisión 92: qué propuso el nivel 3 y con qué números lo frenó Python, para verlo en el corte
              "salida": (d.get("proyeccion") or {}).get("salida_prevista"),
-             "corte": d.get("corte"), "recorrido": (d.get("proyeccion") or {}).get("recorrido"),
+             "registro_id": d.get("registro_id"), "corte": d.get("corte"), "recorrido": (d.get("proyeccion") or {}).get("recorrido"),
              "interprete": (d.get("proyeccion") or {}).get("interprete_nombre"),
              "motivos": (d.get("proyeccion") or {}).get("motivos"),
              **({"rango_informativo": d["proyeccion"]["rango_informativo"]}
@@ -193,7 +193,7 @@ def vista(c, run_id, config, data, decisiones):
     for o in ordenes:
         ejec = por_orden.get(o["id"], [])
         filas.append({
-            "symbol": o["symbol"], "day": o["created_stamp"][:10], "at": o["created_stamp"][11:16], "side": LADO[o["side"]],
+            "orderId": o["id"], "symbol": o["symbol"], "day": o["created_stamp"][:10], "at": o["created_stamp"][11:16], "side": LADO[o["side"]],
             "kind": MODALIDAD.get(o["kind"], o["kind"]),
             "target": o["limit_price"] if o["limit_price"] is not None and o["kind"] != "INMEDIATA" else (ejec[0]["price"] if ejec else None),
             **({"rising": True} if o["kind"] == simulado.AL_SUBIR else {}),  # decisión 191: espera a que el precio suba hasta ahí
