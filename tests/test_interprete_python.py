@@ -261,7 +261,7 @@ def test_rueda_simulada_con_python_en_ambos_niveles(db, monkeypatch):
         c.execute(state.insert().values(account_id="acc1", paused=False, revision=0))
     tick(db, real, "acc1")
     with db.begin() as c:
-        decisiones = log.query(c, "acc1", level="3", kind="DECISION")
+        decisiones = log.query(c, "acc1", level="4", kind="DECISION")
         proyecciones = log.query(c, "acc1", level="2", kind=log.RESULTADO)
     assert decisiones and all(d["result"] != "INTERRUMPIDA" for d in decisiones)
     assert all(p["detail"]["interprete"]["nombre"] == "mecanico" for p in proyecciones)

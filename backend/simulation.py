@@ -389,7 +389,7 @@ def store_cut(c, run, now, data=None, estrategia=None, empresas=None):
     omitidos = [] if previo and cerro_antes(c, run, previo) else cortes_omitidos(previo, stamp, ritmo.cada(c))
     if omitidos:
         # orquestador §1: si el barrido se demoró o el motor estuvo pausado, no se reproducen cortes atrasados
-        log.record(c, run["account_id"], day=stamp[:10], mode=mode, level="4", component="nivel4",
+        log.record(c, run["account_id"], day=stamp[:10], mode=mode, level="5", component="nivel5",
                    cut=f"{stamp[:10]}T{stamp[11:]}:00-03:00", kind=log.INCIDENCIA, result="OMITIDO",
                    code="CORTES_OMITIDOS", severity="ADVERTENCIA",
                    reason=f"Se omitieron {len(omitidos)} cortes sin reproducirlos; se retoma con datos vigentes.",

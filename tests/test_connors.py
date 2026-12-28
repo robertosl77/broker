@@ -12,7 +12,8 @@ from backend.nivel1.ejecutor import ejecutar
 from backend.nivel1.registro import TECNICAS
 from backend.nivel2 import contrato
 from backend.nivel2.proyector import calcular
-from backend.nivel3 import controles, proponente_python, salidas
+from backend.nivel3 import proponente_python
+from backend.nivel4 import autorizador, controles
 from scripts import ver_semanas
 from scripts.ver_jornada import simular as jornada
 
@@ -126,7 +127,7 @@ def test_nunca_vende_perdiendo_aunque_no_haya_ganancia_minima():
 
 
 def test_no_hay_ventas_obligadas_por_mucho_que_baje():
-    assert salidas.obligada(CONNORS, [lote(20000, stop=9000)], 5000, f"{DIA}T17:50:00-03:00") is None
+    assert autorizador.salida_del_autor(CONNORS, [lote(20000, stop=9000)], 5000, f"{DIA}T17:50:00-03:00")[0] is None
 
 
 def test_revision_de_ordenes_pendientes():

@@ -6,7 +6,8 @@ proponente_python.py deriva acá cuando la estrategia declara `nivel_3.modulo_me
 - Riesgo (R1): si cae al stop no puede perder más del 2 % de la cuenta, con las comisiones adentro.
 - Agrega solo si lo que ya tiene no puede perder: el stop de cada lote llegó a su precio de compra (G1).
 - Venta (D4): con el Estocástico en 70 o en la línea de arriba del canal. La frena la ganancia mínima de Parámetros, como a todas.
-El stop, la hora dada vuelta y el fin de la rueda son ventas obligadas (salidas.py). El límite de pérdida del mes (R2), en decisor.py."""
+El stop, la hora dada vuelta y el fin de la rueda son ventas obligadas (salidas.py). El límite de pérdida del mes (R2), en decisor.py. Los límites
+de dinero de Broker, en el nivel 4."""
 
 from . import stop_elder
 from .proponente import _esperar, _revision, pesos, principal

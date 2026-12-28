@@ -1,4 +1,6 @@
-# Nivel 4 · Orquestador de la jornada
+# Nivel 5 · Orquestador de la jornada
+
+> **Decisión 230 (28/12/2026):** el barrido, que era el nivel 4, pasa a ser el 5. El 4 es ahora el [cuidado del dinero](capa_cuidado_dinero.md): recibe lo que pide el nivel 3, lo aprueba o lo retiene y envía la orden. Donde esta ficha dice que el nivel 3 opera con el intermediario, corresponde al 4. El diagrama conserva el nombre anterior.
 
 **I-041.** Vincular cada corte y su resultado con el [log central y las alertas de la última revisión](log_central.md).
 
@@ -12,7 +14,7 @@
 
 I-031 actualizada por I-032 · 2026-12-19 · Diseño funcional V1. [Mapa](../ideas.md) · [Controles](controles.md) · [Contrato I-030](motor_decisiones_detalle.md) · [Draw.io editable, dos páginas](../diagramas/nivel_4.drawio)
 
-El programa principal inicia la agenda. El nivel 4 recorre empresas, controla los tiempos y coordina el trabajo. El nivel 3 decide por lote y concentra la interacción operativa con IOL. El grafo y el normalizador son servicios compartidos. En V1 un solo proceso atiende las tareas en secuencia. La concurrencia entre empresas se reserva para V2.
+El programa principal inicia la agenda. El nivel 5 recorre empresas, controla los tiempos y coordina el trabajo. El nivel 3 decide por lote y concentra la interacción operativa con IOL. El grafo y el normalizador son servicios compartidos. En V1 un solo proceso atiende las tareas en secuencia. La concurrencia entre empresas se reserva para V2.
 
 ## I-050 · Autonomía y pausa global
 
@@ -97,7 +99,7 @@ El seguimiento de órdenes se mantiene incluso sin saldo para compras. El alta p
 
 ## 3. ADI por empresa
 
-El ADI se invoca desde el nivel 4 o por pedido individual. La llamada baja de 3 a 2 a 1 y el resultado sube de 1 a 2 a 3. El nivel 3 solicita la proyección al 2, que coordina las técnicas del 1. Se reutilizan datos y resultados compatibles. Para un ADI individual se omite el recorrido del resto de la cartera. El REA consolida los ADI del corte. Ver [contrato de consulta](motor_decisiones_detalle.md#consulta-individual-i-032).
+El ADI se invoca desde el nivel 5 o por pedido individual. La llamada baja de 3 a 2 a 1 y el resultado sube de 1 a 2 a 3. El nivel 3 solicita la proyección al 2, que coordina las técnicas del 1. Se reutilizan datos y resultados compatibles. Para un ADI individual se omite el recorrido del resto de la cartera. El REA consolida los ADI del corte. Ver [contrato de consulta](motor_decisiones_detalle.md#consulta-individual-i-032).
 
 El análisis es común a ambas intenciones. Separamos las decisiones y los controles propios de cada fase.
 
@@ -126,7 +128,7 @@ Probar con datos ficticios dos ventanas desfasadas, feriado, sesión abreviada, 
 
 ## I-037 · Minuta 02 — normalización de proyección temporal
 
-La definición funcional ya existente queda consolidada en [contrato vigente del nivel 2](contrato_nivel_2.md). Por intención y horizonte devolver escenario principal y alternativas sustentadas con recorrido cronológico, precios/rangos y tiempos estimados, objetivo destacado (mínimo COMPRA, máximo VENTA), incertidumbre, fundamentos, invalidación y estado. No reducir salida a un extremo aislado ni suprimir puntos relevantes del recorrido. No inventar alternativas ni tiempos; no confundir escenarios con estrategias ni combinar extremos incompatibles. Nivel 3 decide, nivel 1 aporta técnicas, nivel 4 coordina. V1 intradiaria; multihorizonte opcional condicionado. Persistir y calibrar por escenario y corte. Minuta 02 resuelta funcionalmente; contrato técnico definitivo y pruebas pendientes. Prevalece sobre formulaciones históricas incompatibles. No cambia operación actual ni minutas 03–05.
+La definición funcional ya existente queda consolidada en [contrato vigente del nivel 2](contrato_nivel_2.md). Por intención y horizonte devolver escenario principal y alternativas sustentadas con recorrido cronológico, precios/rangos y tiempos estimados, objetivo destacado (mínimo COMPRA, máximo VENTA), incertidumbre, fundamentos, invalidación y estado. No reducir salida a un extremo aislado ni suprimir puntos relevantes del recorrido. No inventar alternativas ni tiempos; no confundir escenarios con estrategias ni combinar extremos incompatibles. Nivel 3 decide, nivel 1 aporta técnicas, nivel 5 coordina. V1 intradiaria; multihorizonte opcional condicionado. Persistir y calibrar por escenario y corte. Minuta 02 resuelta funcionalmente; contrato técnico definitivo y pruebas pendientes. Prevalece sobre formulaciones históricas incompatibles. No cambia operación actual ni minutas 03–05.
 
 ## I-038 · Minuta 03 cerrada — coexistencia de compras y ventas
 

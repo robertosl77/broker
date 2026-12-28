@@ -56,14 +56,14 @@ def _line(r):
         esc = next((e for e in detail.get("escenarios", []) if e.get("principal")), None)
         extra = (f"{detail.get('intencion')} {esc['direccion']} objetivo={esc['objetivo_precio']} "
                  + " ".join(esc["fundamentos"])) if esc else str(detail.get("intencion"))
-    elif r["level"] == "3" and r["kind"] == "DECISION":
+    elif r["level"] in ("3", "4") and r["kind"] == "DECISION":
         vetos = ",".join(v["codigo"] for v in detail.get("vetos", []))
         extra = (f"{detail.get('intencion')} accion={detail.get('accion')} validacion={detail.get('validacion')} "
                  f"cantidad {detail.get('cantidad_propuesta')}->{detail.get('cantidad_validada')} "
                  f"precio={detail.get('precio_limite')}" + (f" vetos={vetos}" if vetos else ""))
     elif r["kind"] in ("ORDEN", "EJECUCION") and detail:
         extra = json.dumps(detail, ensure_ascii=False, separators=(",", ":"))
-    elif r["level"] in ("3", "4") and detail:
+    elif r["level"] in ("3", "4", "5") and detail:
         extra = json.dumps(detail, ensure_ascii=False, separators=(",", ":"))
     text = f"[{r['mode']}] corte {cut} {who} {what}"
     if r["reason"]:

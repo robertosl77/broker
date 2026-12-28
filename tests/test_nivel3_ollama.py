@@ -13,6 +13,7 @@ from backend import ollama_cliente, settings, store, strategies
 from backend.nivel2.proyector import PRECALCULADAS
 from backend.nivel3 import decisor
 from backend.nivel3 import proponente as prop
+from backend.nivel4 import autorizador
 from backend.store import accounts
 
 CONFIG_OLLAMA = {**CONFIG, "nivel3.proponente": "ollama", "ollama.modelo": "modelo-prueba"}
@@ -39,7 +40,7 @@ def modelo(monkeypatch, respuesta):
 
 def decidir(db, acc, intencion="COMPRA", cartera=None, config=None):
     with db.begin() as c:
-        return decisor.decidir(c, acc, intencion=intencion, instrumento=INSTRUMENTO, corte=CORTE,
+        return autorizador.autorizar(c, acc, intencion=intencion, instrumento=INSTRUMENTO, corte=CORTE,
                                datos=datos([100 + i for i in range(60)], ultimo=1000), cartera=cartera or CARTERA,
                                estrategia=strategies.load("murphy"), config=config or CONFIG_OLLAMA,
                                day="2026-12-18", mode="simulacion")
@@ -161,7 +162,7 @@ def test_precalculo_del_motor_incluye_el_nivel_3(db, acc, monkeypatch):
         PRECALCULADAS.reset(token)
     assert len(llamadas) == 10  # el corte usó lo precalculado de ambos niveles
     with db.begin() as c:
-        compras = [d for d in log.query(c, acc, level="3", kind="DECISION") if d["detail"]["accion"] == "COMPRAR"]
+        compras = [d for d in log.query(c, acc, level="4", kind="DECISION") if d["detail"]["accion"] == "COMPRAR"]
     assert len(compras) == 5
 
 

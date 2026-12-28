@@ -1,6 +1,6 @@
 """Proponente Python del nivel 3 (decisión 120): decide sin IA con las reglas de la estrategia vigente.
 
-Misma entrada y misma salida que los demás proponentes; los controles de Python (controles.py) siguen después y
+Misma entrada y misma salida que los demás proponentes; los controles de Python (nivel 4) siguen después y
 pueden ajustar o vetar. Por defecto aplica SOLO reglas de la estrategia de Murphy (decisión 124):
 - P1 / D1 / D3: se compra en tendencia alcista, en el retroceso, es decir en el soporte previsto por el nivel 2
   (inmediata si el precio ya está ahí, programada si no). En tendencia bajista o lateral se espera (cap. 4: con el
@@ -20,6 +20,7 @@ sus propias reglas en proponente_roberto.py, decisión 190):
 - `compra_en_lateral`: también compra con dirección neutra.
 - `agregado_maximo_del_ultimo_lote`: tope de lo que se agrega, como fracción del último lote (0,5 = la mitad)."""
 
+from .. import costos
 from .proponente import _esperar, _revision, entrada_revision, pesos, principal
 
 NOMBRE, VERSION = "mecanico", "2"
@@ -51,8 +52,7 @@ def _cantidad_compra(entrada, precio):
         cantidad = min(cantidad, ultimo - 1 if fraccion is None else int(ultimo * fraccion))
     saldo = (entrada.get("cartera") or {}).get("saldo_disponible")
     if isinstance(saldo, int):
-        unitario = precio * (1 + (config.get("nivel3.comision_compra_pct") or 0) / 100)
-        cantidad = min(cantidad, int(saldo // unitario))
+        cantidad = min(cantidad, costos.alcanzan(saldo, precio, config))
     return cantidad
 
 

@@ -1,9 +1,9 @@
-# Nivel 3 · Motor de decisiones
+# Nivel 3 · La decisión del autor
 
-Estado: proponente mecánico, Ollama, Ollama express o Gemini, a elección del dueño en «Parámetros» (decisiones 66, 67 y 85; issues #53 y #55). En simulación envía órdenes al intermediario simulado.
+Estado: proponente mecánico, Ollama, Ollama express o Gemini, a elección del dueño en «Parámetros» (decisiones 66, 67 y 85; issues #53 y #55). Las órdenes las envía el nivel 4.
 
 ## Qué hace
-Para un instrumento y una intención (VENTA o COMPRA) en un corte: pide la proyección al nivel 2, recibe una propuesta, aplica los controles de Python y registra la decisión. Quien propone no puede saltar los controles: Python ajusta, veta o aprueba.
+Para un instrumento y una intención (VENTA o COMPRA) en un corte: pide la proyección al nivel 2 y devuelve lo que haría el autor según su libro, con precio, cantidad y motivo. No aprueba ni envía nada: el pedido pasa al [nivel 4](nivel4.md), que cuida el dinero (decisión 230).
 
 ## Proponentes
 | Proponente | Qué hace |
@@ -23,16 +23,8 @@ El objetivo del nivel 2 es el mínimo defendible para COMPRA y el máximo para V
 
 Validación de una propuesta: APROBADA, AJUSTADA (se redujo la cantidad al máximo y se revalidó) o VETADA (la acción final pasa a ESPERAR y se conserva la propuesta original).
 
-## Controles de Python
-1. Parámetros definidos en la pantalla «Parámetros» (ganancia neta mínima y costos). Sin ellos no se opera.
-2. Cantidad máxima por compra.
-3. Saldo disponible para la compra y sus costos.
-4. Ganancia de la operación (decisión 101). La compra no se frena por ganancia: busca el precio más bajo que prevé el nivel 2; el neto esperado contra la salida prevista queda solo como dato. Al vender: precio menos el costo del lote, menos los costos de venta, tiene que llegar a «Ganancia mínima por operación» (preferencia del usuario, en pesos por acción) por cada acción, o al delta de la estrategia si es mayor; si no, se espera.
-5. Lote existente para vender.
-6. Revisión de una orden pendiente (decisión 106): un cambio se prevalida con estos mismos controles antes de cancelar la orden; si no pasa, la orden sigue como estaba. La orden nueva es solo por lo que quedaba sin ejecutar. Al revisar una compra, la plata que esa misma orden tiene reservada cuenta como disponible (decisión 175).
-7. Con una estrategia que corta pérdidas (Aziz y Elder, decisiones 127 y 191): la compra lleva stop obligatorio, y las ventas por stop, cambio de tendencia o fin de la rueda no pasan por la ganancia mínima del control 4, salvo con el límite de pérdida en $ 0 (decisión 229).
-8. Límite de pérdida diaria por empresa (decisiones 216, 227 y 229; reemplaza «Permitir vender en pérdida»). Con $ 0 ninguna venta pierde ni deja menos que la ganancia mínima. Con un valor mayor, solo pueden perder las salidas que ordena el autor (stop, cambio de tendencia, fin de la rueda); las demás esperan la ganancia mínima. Si el autor manda vender varios lotes y el límite retiene uno, se vende el siguiente permitido. Ver «Delta de pérdida diaria por empresa».
-9. Máximo de plata por empresa (decisión 207): la cuenta dividida por la cantidad de empresas que se siguen, todo medido al costo. La compra se achica a lo que entra; si no entra ninguna acción, espera. Si todavía no hay nada puesto en esa empresa, se permite una acción aunque cueste más. Prueba: `python -m pytest -q tests/test_tope_empresa.py`.
+## Ventas obligadas del autor
+Aziz y Elder venden sin esperar una proyección cuando el precio toca el stop, cambia la tendencia o termina la rueda (`salidas.py`, decisiones 127 y 191). El nivel 3 solo dice qué lotes manda vender el autor. Si tus límites lo permiten lo resuelve el [nivel 4](nivel4.md#controles).
 
 ## Cómo probar
 1. Ejecutar `python3 -m pytest -q tests/test_nivel3.py tests/test_nivel3_ollama.py tests/test_ollama_express.py tests/test_revision.py tests/test_settings.py`.

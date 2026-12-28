@@ -9,7 +9,7 @@ from test_nivel3 import nivel2
 from backend import cycle, ollama_cliente, panel_simulado, settings, store, strategies
 from backend.intermediario import simulado as sim
 from backend.nivel2.interprete import INTERPRETES
-from backend.nivel3 import decisor
+from backend.nivel4 import autorizador
 from backend.store import accounts, sim_replacements, sim_runs
 
 RUN = "run1"
@@ -50,7 +50,7 @@ def revisar(c, config, intencion="COMPRA"):
     cartera = sim.cartera(c, RUN, "EDN", config, True)
     lado = "COMPRA" if intencion == "COMPRA" else "VENTA"
     (orden,) = [o for o in cartera["ordenes_pendientes"] if o["lado"] == lado]
-    return decisor.decidir(c, "acc1", intencion=intencion, instrumento=INSTRUMENTO, corte=CORTE,
+    return autorizador.autorizar(c, "acc1", intencion=intencion, instrumento=INSTRUMENTO, corte=CORTE,
                            datos=datos([100 + i for i in range(60)], ultimo=1000), cartera=cartera,
                            estrategia=strategies.load("murphy"), config=config, day="2026-12-18", mode="simulacion",
                            intermediario=cycle._Simulado, run_id=RUN, revision=orden)

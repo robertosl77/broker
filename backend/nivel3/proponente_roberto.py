@@ -10,7 +10,7 @@ proponente_python.py deriva acá cuando la estrategia declara `nivel_3.modulo_me
   comisiones y la ganancia mínima. Perdiendo no se vende.
 Los dos porcentajes son criterio propio, medido con precios reales; se cambian en Parámetros."""
 
-from . import controles
+from .. import costos
 from .proponente import _esperar, pesos, principal
 from .proponente_python import _lotes_abiertos, _parametros, revisar
 
@@ -51,7 +51,7 @@ def comprar(entrada):
     cantidad = _parametros(entrada).get("acciones_por_compra") or 1
     saldo = cartera.get("saldo_disponible")
     if isinstance(saldo, int):
-        cantidad = min(cantidad, int(saldo // (precio * (1 + (config.get("nivel3.comision_compra_pct") or 0) / 100))))
+        cantidad = min(cantidad, costos.alcanzan(saldo, precio, config))
     if cantidad < 1:
         return _esperar("Es momento de comprar, pero no alcanza el saldo.")
     return {"evaluable": True, "accion": "COMPRAR", "modalidad": "INMEDIATA", "precio": precio, "cantidad": cantidad, "lote": None,
@@ -60,8 +60,10 @@ def comprar(entrada):
 
 
 def precio_minimo(entrada, lote):
-    """El menor precio de venta que deja la ganancia mínima por acción, con las mismas cuentas que controles.py."""
-    return controles.precio_minimo(lote, entrada.get("config") or {}, entrada["corte"][:10], _parametros(entrada).get("delta_minimo_neto_por_unidad"))
+    """El menor precio de venta que deja la ganancia mínima por acción, con la misma cuenta que el nivel 4."""
+    config = entrada.get("config") or {}
+    ganancia = costos.ganancia_minima(config, _parametros(entrada).get("delta_minimo_neto_por_unidad"))
+    return costos.precio_minimo(lote, config, entrada["corte"][:10], ganancia)
 
 
 def vender(entrada, escenario):

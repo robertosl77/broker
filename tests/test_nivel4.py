@@ -46,7 +46,7 @@ def datos(c, run, stamp):
 def test_cada_corte_deja_su_resumen_en_el_log_y_en_el_panel(db, acc):
     with db.begin() as c:
         run = simulation.start(c, acc, time(10, 30), datetime(2026, 12, 18, 13, 0, tzinfo=ZONE), day=DIA)
-        resumenes = log.query(c, acc, level="4", kind="RESULTADO")
+        resumenes = log.query(c, acc, level="5", kind="RESULTADO")
         data = datos(c, run, "2026-12-18 10:30")
     assert len(resumenes) == 1 and resumenes[0]["result"] == "COMPLETO"
     # con el intérprete de prueba no hay objetivo: las compras quedan «no evaluables», sin órdenes

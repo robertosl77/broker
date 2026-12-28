@@ -20,6 +20,7 @@ from .. import cycle, news, ritmo, settings, simulation, strategies
 from ..intermediario import simulado
 from ..nivel2.proyector import PRECALCULADAS
 from ..nivel3 import decisor
+from ..nivel4.autorizador import autorizar
 from ..panel_simulado import resumen_decisiones
 from ..simulation_inputs import (
     APERTURA,
@@ -187,9 +188,9 @@ def _opinar(c, account, stamp, data, row, carteras, estrategia, config, cache):
         for p in (row["portfolio"] or {}).get("positions") or []:
             a, opinion = precios.get(p["symbol"]), None
             if a and not a["stale"] and p["symbol"] in carteras and decide(stamp, config) and not data.get("closed_early"):
-                d = decisor.decidir(c, account, intencion="VENTA", instrumento={"simbolo": p["symbol"], "moneda": "ARS"},
-                                    corte=f"{stamp[:10]}T{stamp[11:]}:00{ZONA}", datos=datos_nivel1(a, stamp), cartera=carteras[p["symbol"]],
-                                    estrategia=estrategia, config=config, day=stamp[:10], mode="real", intermediario=None)
+                d = autorizar(c, account, intencion="VENTA", instrumento={"simbolo": p["symbol"], "moneda": "ARS"},
+                              corte=f"{stamp[:10]}T{stamp[11:]}:00{ZONA}", datos=datos_nivel1(a, stamp), cartera=carteras[p["symbol"]],
+                              estrategia=estrategia, config=config, day=stamp[:10], mode="real", intermediario=None)
                 r = resumen_decisiones([d])[0]
                 opinion = {k: r[k] for k in ("estado", "accion", "motivo", "limite", "cantidad")}
             costo = sum(x["costo"] for x in p["lots"])

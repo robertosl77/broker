@@ -51,7 +51,7 @@ def _equilibrio(d):
 
 
 def guardar_decision(c, run_id, d, proy, datos, cartera, estrategia):
-    """Llamado en la transacción del log N3, antes de enviar la orden.
+    """Llamado en la transacción del log N4, antes de enviar la orden.
     El id de decisión enlaza las órdenes y fills realmente registrados.
     """
     proy = proy or {}
@@ -131,9 +131,9 @@ def _enriquecer_vinculado(c, run, d):
         return c.execute(sa.select(central_log.c.detail).where(
             central_log.c.id == ident, central_log.c.account_id == run["account_id"],
             central_log.c.symbol == d["symbol"], central_log.c.cut.startswith(d["stamp"].replace(" ", "T")),
-            central_log.c.level == nivel, central_log.c.kind == tipo,
+            central_log.c.level.in_(nivel), central_log.c.kind == tipo,
             central_log.c.strategy == (d.get("estrategia") or {}).get("id"))).scalar()
-    anterior = evento(oid, "3", "DECISION")
+    anterior = evento(oid, ("3", "4"), "DECISION")  # hasta la decisión 230 se guardaban con el nivel 3
     if not anterior:
         return d
     d = {**d, **{k: anterior.get(k) for k in ("estrategia", "proponente", "propuesta_original",
@@ -141,7 +141,7 @@ def _enriquecer_vinculado(c, run, d):
                                      "salida_retenida")},
          "registro_id": oid, "parametros": configuracion(anterior.get("configuracion")), "origen": "log_vinculado"}
     pid = (anterior.get("proyeccion") or {}).get("registro_id")
-    n2 = evento(pid, "2", "RESULTADO")
+    n2 = evento(pid, ("2",), "RESULTADO")
     if n2:
         escenario = next((e for e in n2.get("escenarios") or [] if e.get("principal")), None)
         d["nivel2"] = {"registro_id": pid, "interprete": n2.get("interprete"), "estado": "Registrado",

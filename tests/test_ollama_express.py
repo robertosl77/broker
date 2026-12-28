@@ -12,6 +12,7 @@ from backend.nivel2 import express as n2
 from backend.nivel2.proyector import calcular
 from backend.nivel3 import decisor
 from backend.nivel3 import express as n3
+from backend.nivel4 import autorizador
 from backend.simulation_inputs import HORA_CIERRE
 from backend.store import accounts
 
@@ -102,7 +103,7 @@ def test_indeterminado_no_inventa_precios(monkeypatch):
 
 def decidir(db, acc, intencion="COMPRA", cartera=None):
     with db.begin() as c:
-        return decisor.decidir(c, acc, intencion=intencion, instrumento=INSTRUMENTO, corte=CORTE,
+        return autorizador.autorizar(c, acc, intencion=intencion, instrumento=INSTRUMENTO, corte=CORTE,
                                datos=datos([100 + i for i in range(60)], ultimo=1000), cartera=cartera or CARTERA,
                                estrategia=strategies.load("murphy"), config={**CONFIG, **AJUSTES}, day="2026-12-18", mode="simulacion")
 

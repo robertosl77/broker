@@ -5,7 +5,8 @@ from datetime import date
 import pytest
 
 from backend import settings, strategies
-from backend.nivel3 import controles, proponente_python
+from backend.nivel3 import proponente_python
+from backend.nivel4 import controles
 from scripts import ver_semanas
 
 RIA = strategies.load("roberto_ia")

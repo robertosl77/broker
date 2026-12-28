@@ -1,9 +1,9 @@
-"""Ciclo de un corte (nivel 4 del recorrido de punta a punta, decisión 59).
+"""Ciclo de un corte (nivel 5 del recorrido de punta a punta, decisiones 59 y 230).
 
 Orden de cada corte: 1) el intermediario ejecuta lo que el mercado permitió desde el corte anterior (y,
 si la estrategia corta pérdidas, se mira el stop en la barra de 5 minutos que quedó entre los dos cortes, decisión 134); 2) ventas
-primero y compras después: por cada instrumento e intención el nivel 3 decide (pide la proyección al nivel 2 y
-este las técnicas al nivel 1) y, si corresponde, envía una orden; 3) al cierre lo pendiente vence. Todo queda en
+primero y compras después: por cada instrumento e intención el nivel 4 pide la decisión del autor al nivel 3 (que
+pide la proyección al nivel 2, y este las técnicas al nivel 1), le aplica los límites de dinero y, si corresponde, envía una orden; 3) al cierre lo pendiente vence. Todo queda en
 el log central. Si una dependencia crítica falla (nivel 2 o proponente) el corte se interrumpe (I-040)."""
 
 import sqlalchemy as sa
@@ -12,7 +12,7 @@ from . import central_log as log
 from . import auditoria_operativa, ritmo, settings
 from .intermediario import simulado
 from .nivel3 import salidas
-from .nivel3.decisor import decidir
+from .nivel4.autorizador import autorizar, salida_del_autor
 from .simulation_inputs import (
     APERTURA,
     CIERRE,
@@ -83,13 +83,13 @@ def _stops_en(c, account_id, stamp, barra, assets, strategy, config, mode, run_i
         datos, balance = datos_nivel1(a, previo), simulado.resultado_del_dia_empresa(c, run_id, a["symbol"], previo[:10])
         for orden, lote in [(o, o["lote"]) for o in ventas] + [(None, x) for x in cartera["lotes"]]:
             with hasta_el_cierre(a):
-                forzada = salidas.obligada(strategy, [lote], a["prices"][-1], corte, datos, config, balance)
+                forzada, _ = salida_del_autor(strategy, [lote], a["prices"][-1], corte, datos, config, balance)
             if not forzada or forzada["salida_obligada"] != "STOP":
                 continue
             with hasta_el_cierre(a):
-                decidir(c, account_id, intencion="VENTA", instrumento={"simbolo": a["symbol"], "moneda": "ARS"}, corte=corte, datos=datos,
-                        cartera={**cartera, "lotes": [] if orden else [lote]}, estrategia=strategy, config=config, day=previo[:10],
-                        mode=mode, intermediario=_Simulado, run_id=run_id, revision=orden)
+                autorizar(c, account_id, intencion="VENTA", instrumento={"simbolo": a["symbol"], "moneda": "ARS"}, corte=corte, datos=datos,
+                          cartera={**cartera, "lotes": [] if orden else [lote]}, estrategia=strategy, config=config, day=previo[:10],
+                          mode=mode, intermediario=_Simulado, run_id=run_id, revision=orden)
 
 
 def run_cut(c, account_id, stamp, snapshot, strategy, mode="simulacion", run_id=None):
@@ -127,7 +127,7 @@ def run_cut(c, account_id, stamp, snapshot, strategy, mode="simulacion", run_id=
         if intencion == "COMPRA" and run_id:  # se vuelve a calcular en cada compra, como el saldo
             cartera["tope"] = simulado.tope_por_empresa(c, run_id, asset["symbol"], config, empresas)
         with hasta_el_cierre(asset):
-            decision = decidir(
+            decision = autorizar(
                 c, account_id, intencion=intencion, instrumento={"simbolo": asset["symbol"], "moneda": "ARS"},
                 corte=corte, datos=datos[asset["symbol"]], cartera=cartera, estrategia=strategy, config=config,
                 day=day, mode=mode, intermediario=_Simulado if run_id else None, run_id=run_id, revision=orden)
@@ -136,7 +136,7 @@ def run_cut(c, account_id, stamp, snapshot, strategy, mode="simulacion", run_id=
             pasos.insert(pos + 1, (intencion, asset, None))  # decisión 127: puede haber otro lote que también tenga que salir
         if decision["estado"] == "INTERRUMPIDA":
             name, version = label(strategy)
-            log.record(c, account_id, day=day, mode=mode, level="4", component="nivel4", cut=corte,
+            log.record(c, account_id, day=day, mode=mode, level="5", component="nivel5", cut=corte,
                        kind=log.INCIDENCIA, result="INTERRUMPIDO", code="CICLO_INTERRUMPIDO",
                        severity="CRITICA", origin_id=decision.get("incidencia_id"), symbol=asset["symbol"],
                        reason=f"Se interrumpió el corte: falló una dependencia crítica en {intencion} de {asset['symbol']}.",
@@ -171,7 +171,7 @@ def _registrar_resumen(c, account_id, day, corte, mode, strategy, decisiones, pr
     if run_id and not log.EN_SILENCIO.get():
         auditoria_operativa.guardar_corte(c, run_id, corte, name, version, r)
     tipos = ", ".join(f"{k} {v}" for k, v in sorted(r["por_tipo"].items())) or "sin decisiones"
-    log.record(c, account_id, day=day, mode=mode, level="4", component="nivel4", cut=corte, kind=log.RESULTADO,
+    log.record(c, account_id, day=day, mode=mode, level="5", component="nivel5", cut=corte, kind=log.RESULTADO,
                result=r["resultado"], strategy=name, strategy_version=version, detail=r,
                reason=f"Corte {r['resultado'].lower()}: {r['evaluadas']} de {previstos} evaluaciones ({tipos}); "
                       f"{r['ordenes_enviadas']} órdenes enviadas.")

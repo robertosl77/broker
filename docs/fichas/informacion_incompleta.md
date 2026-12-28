@@ -50,7 +50,7 @@ Recuperar las tareas pendientes respetando la cuota, eliminar duplicados y conse
 
 ## Responsabilidades y contrato de información
 
-El nivel 1 calcula las técnicas Python individualmente. El [nivel 2](contrato_nivel_2.md) interpreta los resultados válidos y proyecta por intención y horizonte. El [nivel 3](motor_decisiones_detalle.md) evalúa objetivos, cartera y condiciones de la operación. El nivel 4 coordina el ciclo, propaga las interrupciones y publica el resultado.
+El nivel 1 calcula las técnicas Python individualmente. El [nivel 2](contrato_nivel_2.md) interpreta los resultados válidos y proyecta por intención y horizonte. El [nivel 3](motor_decisiones_detalle.md) evalúa objetivos, cartera y condiciones de la operación. El nivel 5 coordina el ciclo, propaga las interrupciones y publica el resultado.
 
 Cada componente debe permitir identificar el origen, instante efectivo, corte, versión, cobertura, validez, motivo de ausencia y referencia a la evidencia. Distinguir valor cero, dato ausente, dato vencido y cálculo fallido. Propagar esas diferencias hasta la decisión final.
 

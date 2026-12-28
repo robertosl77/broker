@@ -8,7 +8,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 from backend.nivel2 import aziz, contrato
-from backend.nivel3 import controles, proponente_aziz, salidas
+from backend.nivel3 import proponente_aziz
+from backend.nivel4 import autorizador, controles, limites
 from backend import seguimiento
 from backend.simulation_inputs import hasta_el_cierre
 
@@ -16,7 +17,7 @@ AZIZ = json.loads((Path(__file__).resolve().parents[1] / "docs/estrategias/aziz.
 DIA = "2026-12-30"
 CONFIG = {"nivel3.comision_compra_pct": .6655, "nivel3.comision_venta_pct": .6655,
           "nivel3.comision_venta_intradia_pct": .0605, "nivel3.ganancia_minima_operacion": 5000,
-          controles.CLAVE_PERDIDA: 0, "nivel3.cantidad_maxima_compra": 1000}
+          limites.CLAVE_PERDIDA: 0, "nivel3.cantidad_maxima_compra": 1000}
 
 def hora(t="14:20"):
     return f"{DIA}T{t}:00-03:00"
@@ -227,11 +228,11 @@ class Ventas(unittest.TestCase):
         l = lote()
         for t, px in (("12:00", 117000), ("17:50", 120000)):
             with self.subTest(t=t):
-                config = {**CONFIG, controles.CLAVE_PERDIDA: None}
-                p = salidas.obligada(AZIZ, [l], px, hora(t), None, config)
+                config = {**CONFIG, limites.CLAVE_PERDIDA: None}
+                p = autorizador.salida_del_autor(AZIZ, [l], px, hora(t), None, config)[0]
                 self.assertEqual(p["accion"], "VENDER")
-                self.assertIsNone(salidas.obligada(AZIZ, [l], px, hora(t), None, CONFIG))
-                self.assertIn("límite de pérdida diaria", salidas.retenida(AZIZ, [l], px, hora(t), None, CONFIG, 0)["motivo"])
+                self.assertIsNone(autorizador.salida_del_autor(AZIZ, [l], px, hora(t), None, CONFIG)[0])
+                self.assertIn("límite de pérdida diaria", autorizador.salida_del_autor(AZIZ, [l], px, hora(t), None, CONFIG, 0)[1]["motivo"])
 
 try:
     from backend.nivel3 import decisor
@@ -246,7 +247,7 @@ class Decisor(unittest.TestCase):
         with patch.object(decisor.tendencia_noticias, "vigente", return_value={}), \
              patch.object(decisor.log, "record", return_value=10), \
              patch.object(decisor, "proyectar", return_value=proy):
-            return decisor.decidir(None, "test", intencion=e["intencion"], instrumento={"simbolo": "FICT"},
+            return autorizador.autorizar(None, "test", intencion=e["intencion"], instrumento={"simbolo": "FICT"},
                                    corte=e["corte"], datos=e["datos"], cartera=e["cartera"], estrategia=e["estrategia"],
                                    config=e["config"], day=DIA, mode="SIMULACION", proponente=nombre, revision=e["revision"])
 
@@ -272,7 +273,7 @@ class Decisor(unittest.TestCase):
         self.assertEqual(self.decidir(otro)["estado"], "NO_EVALUABLE")
 
     def test_politica_stop_y_cierre_prevalece_en_decisor(self):
-        e = entrada_n3(px=117000, config={**CONFIG, controles.CLAVE_PERDIDA: None})
+        e = entrada_n3(px=117000, config={**CONFIG, limites.CLAVE_PERDIDA: None})
         p = self.decidir(e)
         self.assertEqual((p["estado"], p["accion"]), ("DECIDIDA", "VENDER"))
         self.assertEqual(p["propuesta_original"]["salida_obligada"], "STOP")

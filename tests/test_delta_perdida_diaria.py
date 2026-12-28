@@ -1,14 +1,14 @@
 """Control común del resultado diario por empresa; cifras ficticias, en centavos."""
 import unittest
 
-from backend.nivel3 import controles
+from backend.nivel4 import controles, limites
 
 
 class DeltaDiario(unittest.TestCase):
     def config(self, limite):
         return {"nivel3.comision_compra_pct": 1, "nivel3.comision_venta_pct": 1,
                 "nivel3.comision_venta_intradia_pct": 1,
-                "nivel3.ganancia_minima_operacion": 50, "nivel3.cantidad_maxima_compra": 1, controles.CLAVE_PERDIDA: limite}
+                "nivel3.ganancia_minima_operacion": 50, "nivel3.cantidad_maxima_compra": 1, limites.CLAVE_PERDIDA: limite}
 
     def venta(self, balance, precio, limite=0, obligada="STOP"):
         return controles.controlar(
@@ -76,8 +76,8 @@ class DeltaDiario(unittest.TestCase):
         self.assertEqual(r["validacion"], "APROBADA")
 
     def test_legado_y_ilimitado(self):
-        self.assertEqual(controles.limite_perdida({"nivel3.permitir_perdida": False}), 0)
-        self.assertIsNone(controles.limite_perdida({"nivel3.permitir_perdida": True}))
+        self.assertEqual(limites.limite_perdida({"nivel3.permitir_perdida": False}), 0)
+        self.assertIsNone(limites.limite_perdida({"nivel3.permitir_perdida": True}))
         self.assertEqual(self.venta(None, 990, None)["validacion"], "APROBADA")
 
 

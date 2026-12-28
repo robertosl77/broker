@@ -22,8 +22,9 @@ reemplazo es una orden nueva por ese remanente, vinculada a la que cancela."""
 import sqlalchemy as sa
 
 from .. import central_log as log
+from .. import costos
 from ..simulation_inputs import APERTURA, indice_barra
-from ..nivel3 import controles
+from ..nivel4 import limites
 from ..store import (
     iol_links,
     sim_fills,
@@ -36,10 +37,6 @@ from ..store import (
 PENDIENTES = ("PENDIENTE", "PARCIAL")
 AL_SUBIR = "AL_SUBIR"  # compra que se activa si el precio sube hasta ahí
 SALDO_REAL, EN_ESPERA, COSTOS_REALES = "iol.saldo", "iol.en_espera", "iol.costos"  # solo en memoria, durante el corte: no son parámetros
-
-
-def _costo(monto, pct):
-    return round(monto * pct / 100)
 
 
 def _filas(c, query):
@@ -234,11 +231,11 @@ def cancelar(c, account_id, run_id, order_id, stamp, motivo):
 
 def enviar(c, account_id, run_id, orden, config):
     """orden: {symbol, side COMPRA|VENTA, kind INMEDIATA|PROGRAMADA, limit_price, qty, lot_id, decision_id,
-    stamp, precio_referencia}. Reserva saldo (compra) y devuelve el id. Los controles previos son del nivel 3."""
+    stamp, precio_referencia}. Reserva saldo (compra) y devuelve el id. Los controles previos son del nivel 4."""
     reservado = 0
     if orden["side"] == "COMPRA":
         precio = orden["limit_price"] if orden["limit_price"] is not None else orden["precio_referencia"]
-        reservado = precio * orden["qty"] + _costo(precio * orden["qty"], config["nivel3.comision_compra_pct"])
+        reservado = precio * orden["qty"] + costos.costo(precio * orden["qty"], config["nivel3.comision_compra_pct"])
     idx = indice_barra(orden["stamp"])
     result = c.execute(sim_orders.insert().values(
         run_id=run_id, account_id=account_id, symbol=orden["symbol"], side=orden["side"], kind=orden["kind"],
@@ -315,20 +312,20 @@ def procesar(c, account_id, run_id, stamp, assets, config):
 
 def _venta_autorizada(c, account_id, run_id, order, stamp, bar, cantidad, precio, config):
     """Revalida al precio/cantidad/fee efectivo, antes de tocar el lote. La rueda está bloqueada por cuenta."""
-    if controles.CLAVE_PERDIDA not in config:
+    if limites.CLAVE_PERDIDA not in config:
         return True  # compatibilidad con reproducciones/configuraciones antiguas
     lot = c.execute(sa.select(sim_lots).where(sim_lots.c.id == order["lot_id"])).mappings().first()
     if not lot or lot["qty_remaining"] < cantidad:
         return False
     costo = round(lot["cost_remaining"] * cantidad / lot["qty_remaining"])
-    neto = precio * cantidad - _costo(precio * cantidad, _pct(c, order, stamp, config)) - costo
+    neto = precio * cantidad - costos.costo(precio * cantidad, _pct(c, order, stamp, config)) - costo
     balance = resultado_del_dia_empresa(c, run_id, order["symbol"], stamp[:10])
-    if controles.perdida_autorizada(balance, neto, config):
+    if limites.perdida_autorizada(balance, neto, config):
         return True
     _evento(c, account_id, order, stamp, "ORDEN", "VETADA",
             "Ejecución retenida por delta de pérdida diaria de la empresa.",
             {"orden": order["id"], "barra": bar, "balance_empresa_dia": balance, "neto_esperado": neto,
-             "delta_perdida_diaria_empresa": controles.limite_perdida(config)})
+             "delta_perdida_diaria_empresa": limites.limite_perdida(config)})
     return False
 
 
@@ -348,7 +345,7 @@ def _pct(c, order, stamp, config):
 
 def _ejecutar(c, account_id, run_id, order, stamp, bar, cantidad, precio, config):
     monto = precio * cantidad
-    fee = _costo(monto, _pct(c, order, stamp, config))
+    fee = costos.costo(monto, _pct(c, order, stamp, config))
     c.execute(sim_fills.insert().values(run_id=run_id, order_id=order["id"], stamp=stamp, bar=bar,
                                         side=order["side"], qty=cantidad, price=precio, fee=fee))
     llena = order["filled_qty"] + cantidad >= order["qty"]

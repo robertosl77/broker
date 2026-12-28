@@ -1,0 +1,155 @@
+"""El recorrido del nivel 4: le pide al nivel 3 qué haría el autor, aplica los controles de dinero, registra la decisión en el log
+central (incluida la espera) y manda la orden aprobada. Nunca lanza.
+
+En la decisión quedan por separado lo que pidió el autor (`propuesta_original`, o `salida_retenida` si era una venta obligada) y lo
+que resolvió este nivel (`validacion`, `vetos`, `calculos`, `cantidad_validada`).
+
+Estado: DECIDIDA (COMPRAR, VENDER o ESPERAR; al revisar una orden, MANTENER, MODIFICAR o CANCELAR), NO_EVALUABLE o INTERRUMPIDA."""
+
+from .. import auditoria_operativa, costos
+from .. import central_log as log
+from ..costos import pesos
+from ..intermediario import simulado
+from ..nivel3 import decisor as autor
+from ..nivel3 import salidas
+from . import controles, limites, ordenes
+
+CAUSA = {"STOP": "el precio tocó su stop", "TENDENCIA": "la hora se dio vuelta", "FIN_DE_RUEDA": "termina la rueda"}
+
+
+def autorizar(c, account_id, *, intencion, instrumento, corte, datos, cartera, estrategia, config, day, mode, proponente=None,
+              intermediario=None, run_id=None, revision=None):
+    """Una intención de una empresa en un corte. Sin `intermediario` es solo una opinión: no hay orden posible."""
+    base, tendencia = autor.abrir(c, account_id, intencion=intencion, instrumento=instrumento, corte=corte, estrategia=estrategia,
+                                  config=config, proponente=proponente, revision=revision)
+    ultimo = (datos.get("ultimo") or {}).get("precio")
+
+    def balance():
+        """Lo ganado o perdido hoy en la empresa con ventas confirmadas (decisión 216). None: no se conoce."""
+        if run_id and intermediario:
+            return simulado.resultado_del_dia_empresa(c, run_id, base["instrumento"], corte[:10])
+        return cartera.get("balance_empresa_dia")
+
+    def cerrar(proy=None):
+        frenos = [v["codigo"] for v in base["vetos"]] or [r["codigo"] for r in [base.get("salida_retenida")] if r]
+        base["registro_id"] = log.record(
+            c, account_id, day=day, mode=mode, level="4", component="nivel4", kind=log.DECISION, cut=corte, symbol=base["instrumento"],
+            result=base["estado"], code=frenos[0] if frenos else None, reason=base["motivo"], strategy=base["estrategia"]["id"],
+            strategy_version=base["estrategia"]["version"], origin_id=proy.get("registro_id") if proy else None, detail=base)
+        if run_id and not log.EN_SILENCIO.get():
+            auditoria_operativa.guardar_decision(c, run_id, base, proy, datos, cartera, estrategia)
+
+    def resolver(pedido, proy=None, prevista=None):
+        contexto = _contexto(cartera, estrategia, prevista, balance(), corte, revision)
+        (_revisar if revision else _aprobar)(base, pedido, contexto, config, revision)
+        cerrar(proy)
+        if intermediario and base["accion"] in ("COMPRAR", "VENDER") and base["cantidad_validada"]:
+            ordenes.enviar(c, account_id, intermediario, run_id, base, ultimo, config, day, mode)
+        elif intermediario and base["accion"] in ("MODIFICAR", "CANCELAR"):
+            restante = ordenes.cancelar(c, account_id, intermediario, run_id, base, revision, day, mode)
+            cantidad = min(base["cantidad_validada"], restante)
+            if base["accion"] == "MODIFICAR" and cantidad > 0:
+                base["cantidad_validada"] = cantidad
+                ordenes.enviar(c, account_id, intermediario, run_id, base, ultimo, config, day, mode, reemplaza=revision["id"], lado=revision["lado"])
+        return base
+
+    retenida = None
+    if intencion == "VENTA":  # decisión 127: el stop y el fin de la rueda no esperan una proyección
+        lotes = cartera["lotes"] if not revision else [revision["lote"]] if revision.get("lote") else []
+        obligada, retenida = salida_del_autor(estrategia, lotes, ultimo, corte, datos, config, balance())
+        if obligada:
+            if revision:
+                en_camino = revision["tipo"] == "INMEDIATA"
+                obligada = {**obligada, **({"accion": "MANTENER", "motivo": "Se mantiene la venta inmediata: ya está en camino."}
+                                           if en_camino else {"accion": "MODIFICAR"})}
+            base["propuesta_original"] = obligada
+            return resolver(obligada)
+        if retenida:
+            base["salida_retenida"] = retenida
+    proy, prevista = autor.pedir(c, account_id, base, tendencia, instrumento=instrumento, datos=datos, cartera=cartera, estrategia=estrategia,
+                                 config=config, day=day, mode=mode, proponente=proponente, run_id=run_id, revision=revision)
+    pedido = base["propuesta_original"]
+    if base["estado"]:
+        if retenida and base["estado"] == "NO_EVALUABLE" and pedido is None:  # sin proyección, lo que se sabe es que se retuvo la salida
+            base["motivo"] = retenida["motivo"]
+        cerrar(proy)
+        return base
+    if retenida and not revision and pedido["accion"] == "ESPERAR":
+        pedido = base["propuesta_original"] = {**pedido, "motivo": retenida["motivo"]}
+    return resolver(pedido, proy, prevista)
+
+
+def salida_del_autor(estrategia, lotes, ultimo, corte, datos=None, config=None, balance=None):
+    """(la venta obligada que se puede hacer ahora, la primera que un límite retiene). Con varios lotes sale uno por corte, y uno
+    retenido no tapa a los demás (decisión 227)."""
+    retenida, delta = None, _delta_por_unidad(estrategia)
+    por_id = {x["id"]: x for x in lotes or []}
+    for pedido in salidas.pedidas(estrategia, lotes, ultimo, corte, datos, config):
+        neto = costos.neto_venta(por_id[pedido["lote"]], pedido["cantidad"], ultimo, config or {}, corte[:10])[0]
+        freno = limites.freno(neto, pedido["cantidad"], config, balance, delta, obligada=True)
+        if not freno:
+            return pedido, None
+        retenida = retenida or {"lote": pedido["lote"], "salida": pedido["salida_obligada"], "neto": neto, "balance": balance,
+                                "limite": limites.limite_perdida(config), "codigo": freno,
+                                "motivo": _por_que_se_retiene(pedido, neto, freno, config, balance, delta)}
+    return None, retenida
+
+
+def _por_que_se_retiene(pedido, neto, freno, config, balance, delta):
+    """El motivo dice las dos cosas: qué quería el autor y qué límite lo frenó."""
+    autor_dice, limite = f"La estrategia vendería porque {CAUSA[pedido['salida_obligada']]}, pero ", limites.limite_perdida(config)
+    if freno == limites.GANA_POCO:
+        minimo = costos.ganancia_minima(config, delta) * pedido["cantidad"]
+        return (f"{autor_dice}quedarían {pesos(neto)} con las comisiones y tu ganancia mínima pide {pesos(minimo)} por "
+                f"{pedido['cantidad']} acciones. Se conserva.")
+    if limite == 0:
+        return f"{autor_dice}perdería {pesos(-neto)} con las comisiones y tu límite de pérdida diaria es $ 0: no se vende perdiendo. Se conserva."
+    hoy = "no se conoce el resultado de hoy en esta empresa" if balance is None else (
+        f"hoy esta empresa lleva {'ganados' if balance >= 0 else 'perdidos'} {pesos(abs(balance))}")
+    return f"{autor_dice}perdería {pesos(-neto)} y {hoy}: pasaría tu límite de pérdida diaria ({pesos(limite)}). Se conserva."
+
+
+def _delta_por_unidad(estrategia):
+    """La ganancia mínima que pide la propia estrategia (I-034): `configuracion.parametros.delta_minimo_neto_por_unidad`, centavos."""
+    return salidas.parametros(estrategia).get("delta_minimo_neto_por_unidad")
+
+
+def _contexto(cartera, estrategia, prevista, balance, corte, revision):
+    """Lo que miran los controles. Al revisar una orden, como si no existiera: su saldo reservado vuelve a estar disponible y una venta
+    solo puede usar su lote (decisión 106)."""
+    saldo, lotes, pendientes = cartera["saldo_disponible"], cartera["lotes"], cartera.get("ordenes_pendientes", [])
+    if revision:
+        pendientes = [o for o in pendientes if o.get("id") != revision["id"]]
+        if revision["lado"] == "COMPRA":
+            saldo += revision.get("reservado") or 0
+        else:
+            lotes = [revision["lote"]] if revision.get("lote") else []
+    return {"objetivo": prevista, "saldo": saldo, "lotes": lotes, "ordenes_pendientes": pendientes, "balance_empresa_dia": balance,
+            "delta_por_unidad": _delta_por_unidad(estrategia), "mercado_abierto": cartera.get("mercado_abierto", True),
+            "dia": corte[:10], "tope": cartera.get("tope"),
+            "exige_stop": not revision and bool(salidas.parametros(estrategia).get("salida_en_stop"))}
+
+
+def _aprobar(base, pedido, contexto, config, _):
+    """Una operación nueva."""
+    veredicto = controles.controlar(pedido, contexto, config)
+    vetada = veredicto["validacion"] == "VETADA"
+    base.update(estado="DECIDIDA", accion="ESPERAR" if vetada else pedido["accion"],
+                motivo=(veredicto["vetos"][0]["motivo"] if vetada else " ".join(filter(None, (pedido["motivo"], veredicto["calculos"].get("ajuste"))))),
+                cantidad_propuesta=pedido["cantidad"], precio_limite=pedido["precio"], **veredicto)
+
+
+def _revisar(base, pedido, contexto, config, revision):
+    """Decisión 106. MODIFICAR se prevalida con los controles de siempre. Si no pasa, la orden queda como está: no se cancela una orden
+    válida para no poder reemplazarla. Si pasa, la orden nueva es por lo que quedaba como máximo (nunca se aumenta la cantidad)."""
+    base.update(estado="DECIDIDA", accion=pedido["accion"], motivo=pedido["motivo"], validacion="APROBADA",
+                cantidad_propuesta=pedido.get("cantidad") or 0, cantidad_validada=0)
+    if pedido["accion"] != "MODIFICAR":
+        return
+    veredicto = controles.controlar({**pedido, "accion": "COMPRAR" if revision["lado"] == "COMPRA" else "VENDER"}, contexto, config)
+    if veredicto["validacion"] == "VETADA":
+        base.update(accion="MANTENER", validacion="VETADA", vetos=veredicto["vetos"], calculos=veredicto["calculos"],
+                    motivo="Se mantiene la orden: el cambio propuesto no pasa los controles. " + veredicto["vetos"][0]["motivo"])
+    else:
+        base.update(cantidad_validada=min(veredicto["cantidad_validada"], revision["cantidad"]),
+                    precio_limite=pedido["precio"], validacion=veredicto["validacion"], calculos=veredicto["calculos"])
