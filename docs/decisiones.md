@@ -1353,3 +1353,10 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
     (b) **Valores, criterio del asistente, a validar por el titular:** el 33 % de abajo de las últimas 13 semanas. Se cambian en Parámetros › Roberto IA; con 100 la regla queda apagada.
     (c) **Medido** con Roberto IA en 59 ruedas reales (28/09 al 24/12/2026), 32 empresas, ganancia mínima $ 500 y límite de pérdida $ 0, contando lo que quedó sin vender: sin la regla −$ 79.282; 67 %, −$ 83.274; 50 %, −$ 94.413; 33 %, −$ 20.939. La mitad de abajo, que era lo recomendado para Elder, acá no mejora: Roberto IA ya espera una caída. El 33 % se eligió con esos mismos datos y su ventaja viene de pocas empresas: no es garantía.
     (d) **Los autores no cambian.** Elder, Murphy, Aziz y Connors compran igual que antes.
+
+236. **Una rueda corta termina en su última operación, y al bajar una orden cuenta su propia reserva** (28/12/2026, #106 y #105). Son dos correcciones halladas al auditar la jornada real de Elder; las reglas de la estrategia no cambian.
+    (a) **Rueda corta.** El 24/12 la bolsa cerró a las 15:00, pero como rueda anterior quedaba hasta las 18:00 con el último precio repetido. Eso alteraba el Estocástico, el canal y la tendencia de una hora de los días siguientes. Ahora, si el reconocimiento de la decisión 194 dice que ese día cerró antes, lo posterior a la última operación no cuenta como barra. Una rueda completa queda igual.
+    (b) **Los precios grabados no se borran ni se cambian:** solo se dejan de leer como barras. Vale también para las ruedas ya guardadas.
+    (c) **Orden de Elder que baja.** Se calculaba sin la plata que esa misma orden tenía reservada y, con poco saldo, se cancelaba en vez de bajar. Es lo que la decisión 175 ya había corregido en los otros autores.
+    (d) **Día traído de otra PC.** Al usarlo como rueda anterior, la simulación fallaba por un nombre mal escrito en el código. Corregido.
+    (e) **Límites.** Si Broker no pudo reconocer el cierre (menos de 5 empresas que operen seguido, o apagado en ese momento), la rueda queda como antes. Tampoco se recorta un día que solo está en un archivo traído de otra PC.

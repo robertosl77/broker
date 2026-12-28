@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo
 
 import sqlalchemy as sa
 
-from .. import listas, velas
+from .. import listas, settings, velas
 from ..intermediario import simulado
 from ..scenario import indicators
 from ..simulation_inputs import APERTURA, BARRAS_POR_RUEDA, CIERRE, indice_barra
@@ -353,11 +353,32 @@ def historia(c, simbolo, dia):
 _RUEDAS_LEIDAS = WeakKeyDictionary()  # {base: {(símbolo, día, cotizaciones, última): (precios, mínimos, máximos)}}: un día terminado no cambia
 
 
-def rueda_terminada(filas, dia):
-    """(precios, mínimos, máximos) de 5 minutos de una rueda entera; una barra sin dato va en None."""
-    cierre = f"{dia} {CIERRE // 60:02d}:{CIERRE % 60:02d}"
-    precios, _, _, faltan, _ = barras_de(filas, cierre)
-    return [None if i in faltan else p for i, p in enumerate(precios)], *recorrido_de(filas, cierre)[1:]
+_CIERRES_ANTICIPADOS = WeakKeyDictionary()  # {base: {(día, espera): segundo de la última operación o None}}: un día terminado no cambia
+
+
+def cierre_anticipado(c, dia):
+    """El segundo de la última operación si ese día, ya terminado, la bolsa cerró antes (decisión 236). None en una rueda completa.
+    Usa el mismo reconocimiento que en vivo (decisión 194), con todas las empresas grabadas ese día."""
+    t, espera = market_ticks.c, settings.get(c, cierre.CLAVE) * 60
+    vistos = _CIERRES_ANTICIPADOS.setdefault(c.engine, {})
+    if (dia, espera) not in vistos:
+        empresas = {}
+        for f in c.execute(sa.select(t.symbol, t.second, t.volume, t.path).where(t.day == dia).order_by(t.symbol, t.second)).mappings():
+            empresas.setdefault(f["symbol"], []).append(f)
+        vistos[dia, espera] = cierre.sin_operaciones_desde(list(empresas.values()), CIERRE * 60 + TOLERANCIA, espera)
+    return vistos[dia, espera]
+
+
+def rueda_terminada(filas, dia, ultima=None):
+    """(precios, mínimos, máximos) de 5 minutos de una rueda entera; una barra sin dato va en None. `ultima`: el segundo de la última
+    operación si la bolsa cerró antes. Lo que IOL siguió informando después repite el último precio: no son barras de la rueda."""
+    hora = f"{dia} {CIERRE // 60:02d}:{CIERRE % 60:02d}"
+    precios, _, _, faltan, _ = barras_de(filas, hora)
+    series = [None if i in faltan else p for i, p in enumerate(precios)], *recorrido_de(filas, hora)[1:]
+    if ultima is None:
+        return series
+    abiertas = max(0, barra(ultima)) + 1
+    return tuple([x if i < abiertas else None for i, x in enumerate(serie)] for serie in series)
 
 
 def ruedas_de(c, simbolo, dia, cuantas):
@@ -369,11 +390,13 @@ def ruedas_de(c, simbolo, dia, cuantas):
     for traido in c.execute(sa.select(i.day, i.fetched_at).where(i.symbol == simbolo, i.day >= desde, i.day < dia)):  # decisión 195
         versiones[traido.day] = (*versiones.get(traido.day, (simbolo, traido.day)), "importado", traido.fetched_at)
     leidas, ruedas = _RUEDAS_LEIDAS.setdefault(c.engine, {}), []
-    for clave in (versiones[d] for d in sorted(versiones)[-cuantas:]):
+    for version in (versiones[d] for d in sorted(versiones)[-cuantas:]):
+        ultima = cierre_anticipado(c, version[1])
+        clave = *version, ultima
         if clave not in leidas:
             while len(leidas) >= 400:
                 leidas.pop(next(iter(leidas)))
-            leidas[clave] = rueda_terminada(guardadas(c, simbolo, clave[1]), clave[1])
+            leidas[clave] = rueda_terminada(guardadas(c, simbolo, clave[1]), clave[1], ultima)
         ruedas.append(leidas[clave])
     return ruedas
 

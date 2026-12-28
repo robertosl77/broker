@@ -43,6 +43,7 @@ IOL no avisa el horario del día. Si durante 15 minutos ninguna de tus empresas 
 - **Ejemplo**: el 24/12/2026 la bolsa cerró a las 15:00, con algunas operaciones hasta las 15:15. Broker habría dejado de analizar en el corte de las 15:30.
 - **Cuándo no lo reconoce** y sigue hasta las 18:00, como antes: con menos de 5 empresas que operen seguido, si faltaron precios en esos 15 minutos (internet, IOL o la PC), o si abriste Broker menos de media hora antes del cierre.
 - **Qué no hace**: saber desde la mañana que ese día cierra antes. La proyección, y las estrategias que venden todo antes del cierre, siguen contando con las 18:00.
+- **Los días siguientes**: esa rueda termina en su última operación. Lo que quedó grabado después no se borra, pero no cuenta para la tendencia de una hora ni para las demás técnicas de Elder (decisión 236).
 - El plazo se cambia en Parámetros › Ritmo y ejecución (dueño), de 15 a 120 minutos.
 
 ## Agregar o archivar empresas

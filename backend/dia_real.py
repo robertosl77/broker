@@ -89,7 +89,7 @@ def _ruedas(c, account, simbolo, dia, azar, cuantas):
         if clave not in leidas:
             while len(leidas) >= 400:
                 leidas.pop(next(iter(leidas)))
-            leidas[clave] = mercado.ruedahistorial.terminada(_guardado(c, account, simbolo, d)[0], d)
+            leidas[clave] = mercado.rueda_terminada(_guardado(c, account, simbolo, d)[0], d, mercado.cierre_anticipado(c, d))
         ruedas.append(leidas[clave])
     return ruedas
 

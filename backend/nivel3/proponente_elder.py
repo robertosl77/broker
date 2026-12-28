@@ -10,7 +10,7 @@ El stop, la hora dada vuelta y el fin de la rueda son ventas obligadas (salidas.
 de dinero de Broker, en el nivel 4."""
 
 from . import stop_elder
-from .proponente import _esperar, _revision, pesos, principal
+from .proponente import _esperar, _revision, entrada_revision, pesos, principal
 from .proponente_python import _lotes_abiertos, _parametros, comisiones
 from .salidas import barras_del_recorrido, fin_de_rueda
 
@@ -131,7 +131,8 @@ def revisar(entrada, escenario):
         return {**_revision("CANCELAR"), "motivo": "Ya no conviene: queda muy poca rueda para comprar y vender en el día."}
     if escenario["gatillo"] >= orden["limite"]:
         return {**_revision("MANTENER"), "motivo": f"Se mantiene la orden: compra si el precio sube hasta {pesos(orden['limite'])}."}
-    nueva = _orden(entrada, escenario, f"Siguió cayendo: la orden baja de {pesos(orden['limite'])} a {pesos(escenario['gatillo'])}, con stop en "
+    # con la plata que esta misma orden tiene reservada (decisión 175): si no, se cancelaría por falta de saldo
+    nueva = _orden(entrada_revision(entrada), escenario, f"Siguió cayendo: la orden baja de {pesos(orden['limite'])} a {pesos(escenario['gatillo'])}, con stop en "
                                        f"{pesos(escenario['stop'])}.")
     if nueva["accion"] == "ESPERAR":
         return {**_revision("CANCELAR"), "motivo": "Ya no conviene: " + nueva["motivo"]}

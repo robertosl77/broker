@@ -210,6 +210,13 @@ def test_la_orden_baja_con_el_precio_nunca_sube_y_se_cancela_si_la_hora_se_da_vu
     assert decidir(asset(), revision=orden, hora=f"{DIA}T17:30:00-03:00")["accion"] == "CANCELAR"
 
 
+def test_al_bajar_la_orden_cuenta_la_plata_que_ya_tenia_reservada():
+    orden = {"id": 7, "lado": "COMPRA", "tipo": "AL_SUBIR", "cantidad": 1, "limite": 9861, "reservado": 9927, "lote": None, "ejecutada": 0}
+    baja = decidir(asset(), saldo=100, revision=orden)
+    assert (baja["accion"], baja["precio"], baja["cantidad"]) == ("MODIFICAR", 9801, 1)
+    assert decidir(asset(), saldo=100, revision={**orden, "reservado": 5000})["accion"] == "CANCELAR"  # ni con lo reservado alcanza
+
+
 def test_agrega_solo_si_lo_que_tiene_ya_no_puede_perder():
     a = asset()
     assert "todavía pueden perder" in decidir(a, lotes=[lote(9800, 9700)])["motivo"]
