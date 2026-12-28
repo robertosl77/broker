@@ -1302,3 +1302,9 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
     (d) **Sin límite cargado.** Rige el comportamiento anterior, como pide la decisión 216: solo puede perder la salida que ordena el autor; una venta común necesita la ganancia mínima.
     (e) **Alcance confirmado** (titular, 28/12/2026). El resultado diario se sigue contando por empresa, no por toda la cuenta.
     (f) **Panel.** El oscilador usa la misma escala de horas que el gráfico de precios, también con zoom. En las jornadas guardadas, cada empresa ocupa un renglón.
+
+228. **El gráfico no se vacía al llegar un corte nuevo** (titular, 28/12/2026, #125; aplica la decisión 84 a la 223).
+    (a) **Causa.** Las técnicas del autor se piden aparte de los precios. En cada corte se borraban hasta recibir las nuevas: desaparecían las líneas y el oscilador, cambiaba la escala de precios y la página se achicaba y volvía a crecer.
+    (b) **Regla.** Mientras se calculan las del corte nuevo, siguen a la vista las del anterior de la misma cuenta, rueda, día, empresa y autor. Si la actualización falla, se conservan y se avisa que son del corte anterior. Una respuesta atrasada nunca reemplaza a una más nueva.
+    (c) **Otra empresa u otro día.** Se reserva el lugar de cada técnica, sin dibujar curvas ajenas. Otro autor tiene otras técnicas y empieza vacío.
+    (d) **Color.** «Stop barra previa» deja de ser verde, que es el color del precio: es oscuro y punteado (claro en modo oscuro). El color lo eligió Claude; a confirmar por el titular.

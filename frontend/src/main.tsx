@@ -4,6 +4,7 @@ import "./style.css";
 import { JourneyCalendar } from "./JourneyCalendar";
 import { AuditCut, RunAudit } from "./AuditPanel";
 import { INITIAL_CHART_ZOOM, MAX_CHART_ZOOM, zoomAt, wheelMultiplier } from "./chartZoom";
+import { acceptResult, visibleResult, type TechniqueGraph, type TechniqueResult } from "./graficoTecnicas";
 import { pivots, pricePattern, type Pattern, type PatternConfig } from "./patrones";
 
 type Asset = {
@@ -431,28 +432,25 @@ function Help({about, children}: {about: string; children: ReactNode}) {
     <span className="help-text" role="tooltip" id={id}>{children}</span></span>;
 }
 const DAY_SHARE = 0.65;  // decisión 174: parte del alto que ocupa, como mínimo, lo que se movió el día
-type TechniqueGraph = {
-  techniques: {id:string;module:string;frames:string[];params:Record<string,unknown>}[];
-  overlays: {id:string;label:string;points:[number,number][]}[];
-  oscillators: {id:string;label:string;series:{label:string;points:[number,number][]}[];thresholds:number[]}[];
-  missing:string[]; savedConfig:boolean; stamp:string;
-};
-const TECH_COLORS = ["#8963d2", "#d97706", "#16847a", "#bc5379", "#476ec5", "#94751c"];
+// el tercero (el stop de Elder) no puede ser verde: ese es el color del precio
+const TECH_COLORS = ["#8963d2", "#d97706", "var(--tech-3)", "#bc5379", "#476ec5", "#94751c"];
 function useTechniqueGraph(context:string, run:string, day:string, stamp:string, symbol:string, strategy:string, enabled:boolean) {
-  const key = [context,run,day,stamp,symbol,strategy].join("|");
-  const [result,setResult] = useState<{key:string;data?:TechniqueGraph;error?:boolean}>();
+  const scope = [context,run,day,symbol,strategy].join("|");
+  const [result,setResult] = useState<TechniqueResult>();
+  const seq = useRef(0), current = useRef(scope);
+  current.current = scope;
   useEffect(()=>{
     if(!enabled || !day || !stamp) return;
-    let live=true;
     const timer=setTimeout(()=>{
+      const own={scope,strategy,seq:++seq.current};
+      // con la simulación rápida llega otro corte antes que la respuesta: sirve igual mientras sea del mismo gráfico
+      const save=(rest:Pick<TechniqueResult,"data"|"error">)=>{if(current.current===scope)setResult(old=>acceptResult(old,{...own,...rest}));};
       const q=new URLSearchParams({day,stamp,symbol,strategy,...(run?{runId:run}:{})});
-      api<TechniqueGraph>("iol/chart-techniques?"+q,undefined,context).then(data=>{
-        if(live)setResult({key,data});
-      },()=>{if(live)setResult({key,error:true});});
+      api<TechniqueGraph>("iol/chart-techniques?"+q,undefined,context).then(data=>save({data}),()=>save({error:true}));
     },150);
-    return ()=>{live=false;clearTimeout(timer);};
-  },[key,enabled]);
-  return result?.key===key ? result : undefined;
+    return ()=>clearTimeout(timer);
+  },[scope,stamp,enabled]);
+  return enabled ? visibleResult(result,scope,strategy) : undefined;
 }
 // `x` y `width` son los del gráfico de precios: la misma hora cae en la misma vertical, también con zoom
 function OscillatorGraph({item,x,width}: {item:TechniqueGraph["oscillators"][number];x:(i:number)=>number;width:number}) {
@@ -464,7 +462,7 @@ function OscillatorGraph({item,x,width}: {item:TechniqueGraph["oscillators"][num
       {item.thresholds.map((v,i)=><g key={i}><line x1={10} x2={width-10} y1={y(v)} y2={y(v)} stroke="currentColor" opacity=".35" strokeDasharray="4 3"/><text x="14" y={Math.max(9,y(v)-3)} fontSize="9" fill="currentColor">{v}</text></g>)}
       {item.series.map((line,i)=><g key={line.label}><polyline points={line.points.map(([j,v])=>x(j)+","+y(v)).join(" ")} stroke={TECH_COLORS[i%TECH_COLORS.length]} strokeWidth="1.7" fill="none"/>{line.points.length===1&&<circle cx={x(line.points[0][0])} cy={y(line.points[0][1])} r="3" fill={TECH_COLORS[i%TECH_COLORS.length]}/>}</g>)}
     </svg>
-    <div className="labels">{item.series.map((line,i)=><span key={line.label} style={{color:TECH_COLORS[i%TECH_COLORS.length]}}>━ {line.label}: {line.points.at(-1)?.[1].toLocaleString("es-AR",{maximumFractionDigits:2})}</span>)}</div>
+    <div className="labels">{item.series.map((line,i)=><span key={line.label} style={{color:TECH_COLORS[i%TECH_COLORS.length]}}>━ {line.label}: {line.points.at(-1)?.[1].toLocaleString("es-AR",{maximumFractionDigits:2}) ?? "…"}</span>)}</div>
   </div>;
 }
 function Chart({
@@ -834,7 +832,7 @@ function Chart({
             <circle key={name + i} className="trend-pivot" cx={x(i)} cy={y(v[i])} r={4}><title>{name + (month ? " de " + monthYear(periods.days[i]) : " de la semana del " + longDay(periods.days[i])) + ": " + money(v[i])}</title></circle>
           )))}
           {!wide && graph?.overlays.map((line,k)=>techOn(line.id)&&<g key={line.id} clipPath="url(#price-area)">
-            <polyline points={line.points.map(([i,p])=>x(i)+","+y(p)).join(" ")} fill="none" stroke={TECH_COLORS[k%TECH_COLORS.length]} strokeWidth="1.5" strokeDasharray={k%2?"5 3":undefined}><title>{line.label}</title></polyline>
+            <polyline points={line.points.map(([i,p])=>x(i)+","+y(p)).join(" ")} fill="none" stroke={TECH_COLORS[k%TECH_COLORS.length]} strokeWidth="1.5" strokeDasharray={k%2?"5 3":k===2?"2 3":undefined}><title>{line.label}</title></polyline>
             {line.points.length===1&&<circle cx={x(line.points[0][0])} cy={y(line.points[0][1])} r="3" fill={TECH_COLORS[k%TECH_COLORS.length]}><title>{line.label}</title></circle>}
           </g>)}
           {averages && movingAverages.map((m, k) => year
@@ -945,11 +943,11 @@ function Chart({
               title="Recorrido que previó el nivel 2 en el corte elegido (o en el último), con el mínimo y el máximo según el autor que estás mirando">┈ Proyección</button>
           </>
         )}
-        {!wide && graph?.overlays.map((line,k)=><button type="button" key={line.id} aria-pressed={techOn(line.id)} className={techOn(line.id)?"":"off"} onClick={()=>toggleTech(line.id)} style={{color:TECH_COLORS[k%TECH_COLORS.length]}}>━ {line.label} · {money(line.points.at(-1)?.[1]||0)}</button>)}
+        {!wide && graph?.overlays.map((line,k)=><button type="button" key={line.id} aria-pressed={techOn(line.id)} className={techOn(line.id)?"":"off"} onClick={()=>toggleTech(line.id)} style={{color:TECH_COLORS[k%TECH_COLORS.length]}}>━ {line.label} · {line.points.length?money(line.points.at(-1)![1]):<span aria-hidden="true" style={{visibility:"hidden"}}>{money(line.hold||0)}</span>}</button>)}
         {!wide && graph?.oscillators.map(item=><button type="button" key={item.id} className={techOn(item.id)?"":"off"} aria-pressed={techOn(item.id)} onClick={()=>toggleTech(item.id)}>{item.label}</button>)}
       </div>
       {!wide && graph?.oscillators.map(item=>techOn(item.id)&&<OscillatorGraph key={item.id} item={item} x={i=>zoom.x*w+x(i)*zoom.scale} width={w}/>)}
-      {graphError ? <small className="sub">No se pudieron recuperar las técnicas del autor.</small> : !graph ? <small className="sub">{graphEnabled?"Cargando técnicas del autor…":"Las técnicas se muestran cuando se inicia una jornada."}</small> : <>
+      {graphError ? <small className="sub">{graph?"No se pudieron actualizar las técnicas del autor; se ven las del corte anterior.":"No se pudieron recuperar las técnicas del autor."}</small> : !graph ? <small className="sub">{graphEnabled?"Cargando técnicas del autor…":"Las técnicas se muestran cuando se inicia una jornada."}</small> : <>
         {!graph.savedConfig && <small className="sub">Técnicas reconstruidas con los parámetros actuales; los datos guardados no se modifican.</small>}
         {!!graph.missing.length && <details className="sub"><summary>Técnicas sin datos suficientes ({graph.missing.length})</summary>{graph.missing.map(m=><div key={m}>{m}</div>)}</details>}
       </>}
