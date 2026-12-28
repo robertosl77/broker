@@ -104,12 +104,23 @@ def _barras(ticks):
 
 def traer(db, simbolo, now):
     """Descarga y guarda los días de esa empresa. Devuelve cuántos días quedaron. Los que Yahoo ya no da se conservan."""
-    dias = {d: t for d, t in por_dia(consultar(simbolo, "5m", RANGO)).items() if d < now.date().isoformat()}
+    return guardar(db, simbolo, consultar(simbolo, "5m", RANGO), lambda: _diarias(simbolo, consultar(simbolo, "1d", f"{mercado.ANIOS}y"), now), now)
+
+
+def guardar(db, simbolo, filas, pedir_diarias, now):
+    """Guarda las barras de 5 minutos, vengan de Yahoo o de un archivo (decisión 234). Lo grabado con IOL está aparte y no se toca.
+    `pedir_diarias` solo se usa si Broker no tiene ningún cierre de esa empresa."""
+    dias = {d: t for d, t in por_dia(filas).items() if d < now.date().isoformat()}
     if not dias:
         raise SinDatos(f"Yahoo no tiene precios de {simbolo} de los últimos meses.")
     with db.connect() as c:
         cierres = dict(c.execute(sa.select(market_daily.c.day, market_daily.c.close).where(market_daily.c.symbol == simbolo)).all())
-    diarias = [] if cierres else _diarias(simbolo, now)
+    diarias = []
+    if not cierres:
+        try:
+            diarias = pedir_diarias()
+        except SinDatos:
+            pass
     # un precio que no se parece al cierre de ese día está en otra escala (un cambio de cantidad de acciones): ese día no sirve
     dias = {d: t for d, t in dias.items() if d not in cierres or abs(t[-1][1] / cierres[d] - 1) <= mercado.SALTO_DUDOSO}
     if not dias:
@@ -123,16 +134,13 @@ def traer(db, simbolo, now):
     return len(dias)
 
 
-def _diarias(simbolo, now):
+def _diarias(simbolo, barras, now):
     """Los cierres diarios de Yahoo, para una empresa de la simulación que Broker nunca consultó en IOL."""
     hoy, filas = now.date().isoformat(), {}
-    try:
-        for f in consultar(simbolo, "1d", f"{mercado.ANIOS}y"):
-            dia = datetime.fromtimestamp(f["t"], mercado.ZONA).date().isoformat()
-            if f["close"] and f["close"] > 0 and dia < hoy:
-                filas[dia] = {"symbol": simbolo, "day": dia, "close": mercado._centavos(f["close"]), "volume": int(f["volume"] or 0), "fetched": "yahoo"}
-    except SinDatos:
-        return []
+    for f in barras:
+        dia = datetime.fromtimestamp(f["t"], mercado.ZONA).date().isoformat()
+        if f["close"] and f["close"] > 0 and dia < hoy:
+            filas[dia] = {"symbol": simbolo, "day": dia, "close": mercado._centavos(f["close"]), "volume": int(f["volume"] or 0), "fetched": "yahoo"}
     return list(filas.values())
 
 
@@ -150,6 +158,14 @@ def _anotar(c, simbolo, estado, detalle, cuando):
     valores = {"status": estado, "detail": detalle[:255], "at": cuando}
     if not c.execute(history_imports.update().where(history_imports.c.symbol == simbolo).values(**valores)).rowcount:
         c.execute(history_imports.insert().values(symbol=simbolo, **valores))
+
+
+def anotar_carga(c, simbolo, bajado):
+    """Los días llegaron por archivo. Vale como un pedido hecho cuando se bajó el archivo, salvo que ya haya uno más nuevo."""
+    t = history_imports.c
+    previo = c.execute(sa.select(t.status, t.at).where(t.symbol == simbolo)).first()
+    if not previo or previo.status != "ok" or previo.at < bajado:
+        _anotar(c, simbolo, "ok", "", bajado)
 
 
 def pendientes(c, ahora):

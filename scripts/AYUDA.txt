@@ -77,6 +77,15 @@ La clave queda cifrada en la base; la llave es el archivo .broker-secrets.key
 (o la variable BROKER_SECRETS_KEY): no lo copies ni lo compartas.
 Guía: docs\manuales\iol.md
 
+LLEVAR LOS DÍAS ANTERIORES EN UN ARCHIVO (decisión 234)
+Para una PC que no llega a Yahoo. Cerrá Broker y arrastrá el archivo
+dias-anteriores-....json.gz sobre scripts\dias_anteriores.bat. O a mano:
+    scripts\dias_anteriores.bat C:\ruta\al\archivo.json.gz
+No usa internet, no toca lo grabado con IOL ni tus simulaciones y se puede
+repetir. Para armar un archivo nuevo, en una PC que sí llega a Yahoo:
+    .venv\Scripts\python.exe -m scripts.dias_anteriores bajar dias.json.gz AAPL NVDA GGAL
+El archivo es para uso propio: no lo subas al repositorio.
+
 VER UNA JORNADA CORTE POR CORTE (decisión 123)
 Simula la jornada completa con el motor mecánico y abre un reporte con la
 curva, la proyección, la decisión y las cuentas de cada corte. La misma fecha

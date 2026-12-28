@@ -65,6 +65,8 @@ Pruebas: `python -m pytest -q tests/test_curva.py tests/test_vivo.py`.
 Broker trae de Yahoo los últimos 59 o 60 días de bolsa al agregar la empresa, que es todo lo que Yahoo da cada 5 minutos. A las que ya estaban se los trae solo, y conserva los que Yahoo deja de dar. Yahoo cubre de 11:00 a 17:00, por eso el máximo es 80 %. A las 17:00 el día se da por terminado y lo que se vende en el día se vende antes. Lo vuelve a pedir una vez por día, por si Broker estuvo apagado (decisión 196); si algo falló, «Reintentar» lo pide en el momento.
 
 Si dice «Yahoo no respondió», Broker prueba solo cada cinco minutos. Yahoo no es un servicio oficial y puede cortarse: lo ya traído queda. Mientras falle, la pestaña «Alertas» lo avisa (decisión 232). La consola dice el motivo; si es `SSLError`, ver «Problemas habituales» en `scripts/AYUDA.txt` (decisión 231).
+Si la red de esa PC no permite entrar a Yahoo, los días se pueden cargar desde un archivo con `scripts/dias_anteriores.bat` (decisión 234; pasos en `scripts/AYUDA.txt`).
+
 Código: `backend/historial.py`. Pruebas: `python -m pytest -q tests/test_historial.py`.
 
 ## Un día real en lugar de la curva al azar (decisión 173)

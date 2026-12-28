@@ -1341,3 +1341,9 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
     (c) **Adelante y atrás.** Se conservan. «Desde», que no las tenía, suma flechas al día real anterior y siguiente, como «Hora inicial»: es criterio del asistente.
     (d) **Informe de Calibración.** Sin fechas elegidas dice «Primera jornada» y «Última jornada» y abarca toda la corrida, como antes.
     (e) **Sin cambios.** Las curvas chicas de «Días anteriores» quedan, porque muestran cómo fue cada día. No cambia ninguna regla de operación ni qué días se simulan.
+
+234. **Los días anteriores se pueden cargar desde un archivo** (titular, 28/12/2026, #84: «¿no hay una forma que vos me bajes esa info por lo menos todo diciembre y a través de un script incorporarlo?»). Es para la notebook donde la red bloquea Yahoo (decisión 231).
+    (a) **Cómo.** Se baja en una PC que llega a Yahoo y se carga con `scripts/dias_anteriores.bat`, sin internet. Trae los últimos 60 días de bolsa y los cierres diarios de cinco años.
+    (b) **Qué respeta.** Pasa por los mismos controles que la descarga normal. Lo grabado con IOL, las empresas, las simulaciones y los parámetros no se tocan. Los cierres diarios solo se usan si Broker no tiene ninguno de esa empresa.
+    (c) **Límite.** No se actualiza solo: los días siguientes necesitan otro archivo, o tener Broker abierto con IOL.
+    (d) **El archivo no va al repositorio.** Son precios de Yahoo, para uso propio (decisión 195).
