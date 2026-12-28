@@ -1,5 +1,5 @@
 import {useEffect, useId, useRef, useState} from "react";
-import {calendarDays, monthBounds, monthOf, shiftMonth} from "./journeyCalendar";
+import {calendarDays, monthBounds, monthOf, shiftMonth} from "./calendarioJornadas";
 
 const monthFormatter = new Intl.DateTimeFormat("es-AR", {month: "long", year: "numeric", timeZone: "UTC"});
 const dateFormatter = new Intl.DateTimeFormat("es-AR", {weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC"});

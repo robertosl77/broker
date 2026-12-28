@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {calendarDays, monthBounds, shiftMonth} from "../src/journeyCalendar.ts";
+import {calendarDays, monthBounds, shiftMonth} from "../src/calendarioJornadas.ts";
 
 test("el calendario tiene un tamaño fijo y solo habilita fechas guardadas", () => {
   const days = calendarDays("2026-09", ["2026-09-28","2026-09-30","2026-10-01"]);
