@@ -324,6 +324,23 @@ def set_account_state(c, account, **values):
         c.execute(news_account_state.insert().values(account_id=account, **values))
 
 
+class NewsBusy(LookupError):
+    """Hay una búsqueda de noticias en curso: la conexión no se puede cambiar hasta que termine."""
+
+
+def key_name(name):
+    """Nombre que le puso el dueño. Antes de la decisión 251 se guardaba el del proveedor: cuenta como sin nombre."""
+    return "" if name in {p["label"] for p in PROVIDERS.values()} else name
+
+
+def key_ending(secret):
+    """Últimos cuatro caracteres, como los muestra Google, para reconocer una clave ya cargada (decisión 251)."""
+    try:
+        return cipher().decrypt(secret.encode()).decode()[-4:]
+    except (InvalidToken, OSError, ValueError):
+        return ""
+
+
 def list_connections(c):
     rows = c.execute(
         news_connections.select().order_by(
@@ -333,7 +350,8 @@ def list_connections(c):
     now_s = int(time.time())
     out = []
     for row in rows:
-        item = {k: v for k, v in row.items() if k not in {"secret", "name", "priority", "active"}}
+        item = {k: v for k, v in row.items() if k not in {"secret", "priority", "active"}}
+        item.update(name=key_name(row["name"]), ending=key_ending(row["secret"]))
         memoria = ENFRIAMIENTO.get(row["id"])
         if memoria and memoria[0] > max(now_s, row["retry_at"]):
             item.update(retry_at=memoria[0], status=memoria[1], detail=memoria[2])
@@ -365,13 +383,9 @@ def save_connection(db, account, data, key):
         current = platform(c, lock=True)
         if not is_admin(c, account):
             raise PermissionError()
-        if (
-            current["status"] == "running"
-            and time.time_ns() // 1_000_000 - current["at"] < LEASE_MS
-        ):
-            raise LookupError()
         identifier = data.pop("id")
         revision = data.pop("revision")
+        name = data.pop("name", None)
         old = (
             c.execute(
                 news_connections.select().where(news_connections.c.id == identifier)
@@ -383,6 +397,18 @@ def save_connection(db, account, data, key):
         )
         if identifier and (not old or old["revision"] != revision):
             raise LookupError()
+        name = " ".join(name.split()) if name is not None else key_name(old["name"]) if old else ""
+        same_model = old and (old["provider"], old["model"]) == (data["provider"], data["model"])
+        if same_model and not key and old["active"]:
+            # Solo cambia el nombre: la clave, su espera por cuota y una búsqueda en curso siguen igual (decisión 251).
+            c.execute(news_connections.update().where(news_connections.c.id == identifier).values(name=name))
+            audit(c, account, "Noticias", "Nombre de clave actualizado")
+            return
+        if (
+            current["status"] == "running"
+            and time.time_ns() // 1_000_000 - current["at"] < LEASE_MS
+        ):
+            raise NewsBusy()
         if not old and not key:
             raise ValueError()
         if old and old["provider"] != data["provider"] and not key:
@@ -396,7 +422,7 @@ def save_connection(db, account, data, key):
             secret = old["secret"]
         values = dict(
             data,
-            name=PROVIDERS[data["provider"]]["label"],
+            name=name,
             # orden de uso: la nueva va al final (decisión 107)
             priority=old["priority"] if old else (c.scalar(sa.select(sa.func.max(news_connections.c.priority))) or 0) + 1,
             active=True,
@@ -416,9 +442,9 @@ def save_connection(db, account, data, key):
             c.execute(news_connections.insert().values(id=uuid.uuid4().hex, **values))
         if old:
             ENFRIAMIENTO.pop(identifier, None)
-        if key:
-            # Clave nueva (por ejemplo de otro proyecto con cuota propia): las ventanas que
-            # fallaron con la anterior se reintentan ya, sin esperar su hora (decisión 99).
+        if key or not same_model:
+            # Clave o modelo nuevos (cada uno con su cuota): las ventanas que fallaron con
+            # lo anterior se reintentan ya, sin esperar su hora (decisiones 99 y 251).
             c.execute(news_research_tasks.update().where(
                 news_research_tasks.c.status == "failed",
             ).values(retry_at=time.time_ns() // 1_000_000))
@@ -802,7 +828,7 @@ def refresh(db, account, now, slot=None):
             )
         except NewsError as exc:
             code, detail = exc.code, str(exc)
-            retry = 3600 if code in ("quota", "credentials") else 300
+            retry = 3600 if code in ("quota", "credentials", "model") else 300
         except Exception:  # noqa: BLE001 - nunca divulgar excepciones crudas
             code, detail, retry = "error", "Respuesta de noticias inesperada.", 300
         label = PROVIDERS[row["provider"]]["label"]
@@ -904,8 +930,9 @@ def execute_research(db, account, now, flow, active_scopes=None, priority=()):
             key = cipher().decrypt(row["secret"].encode()).decode()
             result = fetch_graph(key, now, row["provider"], row["model"], task=task)
     except NewsError as exc:
-        error = "Investigación no completada: " + str(exc.code)
-        retry = 3600 if exc.code in ("quota", "credentials") else 300
+        error = (f"Esta clave no tiene acceso a {row['model']}: elegí otro modelo." if exc.code == "model"
+                 else "Investigación no completada: " + str(exc.code))
+        retry = 3600 if exc.code in ("quota", "credentials", "model") else 300
     except (InvalidToken, OSError):
         error, retry = "Credencial no disponible", 3600
     except Exception:

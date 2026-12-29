@@ -155,6 +155,7 @@ class NewsConnection(BaseModel):
     provider: str = Field(pattern=r"^(GEMINI|OPENAI|ANTHROPIC)$")
     model: str = Field(pattern=r"^[A-Za-z0-9_.-]{1,100}$")
     key: SecretStr | None = None
+    name: str | None = Field(default=None, max_length=60)  # sin enviar: se conserva el que tenía
 
 
 class NewsSettings(BaseModel):
@@ -485,6 +486,10 @@ def create_app(db=None, verifier=verify):
             news.save_connection(db, session[0], body.model_dump(exclude={"key"}), key)
         except PermissionError:
             raise HTTPException(403) from None
+        except news.NewsBusy:
+            raise HTTPException(
+                409, "Broker está buscando noticias en este momento. Probá de nuevo en un minuto."
+            ) from None
         except LookupError:
             raise HTTPException(409, "La conexión cambió") from None
         except (OSError, ValueError):
