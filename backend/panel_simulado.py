@@ -8,6 +8,7 @@ import re
 
 import sqlalchemy as sa
 
+from . import costos
 from .intermediario import simulado
 from .simulation_inputs import APERTURA
 from .store import (
@@ -187,6 +188,18 @@ def vista(c, run_id, config, data, decisiones):
                 continue
             por_simbolo[o["symbol"]] = por_simbolo.get(o["symbol"], 0) + 1
             numero[o["id"]] = por_simbolo[o["symbol"]]
+    ultimo = {a["symbol"]: a["prices"][-1] for a in data["assets"] if a["prices"]}
+    por_id = {lot["id"]: lot for lot in lotes}
+
+    def previsto(o):
+        """Decisión 245: lo que dejaría una venta que espera, con lo que ya vendió. Una inmediata no tiene precio propio: se usa el último."""
+        lot, faltan = por_id.get(o["lot_id"]), o["qty"] - o["filled_qty"]
+        precio = o["limit_price"] if o["kind"] != "INMEDIATA" else max(ultimo.get(o["symbol"]) or 0, o["limit_price"] or 0)
+        if o["side"] != "VENTA" or o["state"] not in simulado.PENDIENTES or not lot or not precio or not 0 < faltan <= lot["qty_remaining"]:
+            return None
+        propio = {"costo": lot["cost_remaining"], "cantidad": lot["qty_remaining"], "abierto": lot["opened_stamp"]}
+        return neto_orden.get(o["id"], 0) + costos.neto_venta(propio, faltan, precio, config, o["created_stamp"][:10])[0]
+
     hora_orden = {o["id"]: o["created_stamp"][11:16] for o in ordenes}
     orden_de_lote = {lot["id"]: lot["order_id"] for lot in lotes}
     filas = []
@@ -205,11 +218,11 @@ def vista(c, run_id, config, data, decisiones):
             "reason": motivos.get(o["decision_id"]) or ("La vendiste a mano en IOL." if a_mano(o) else "Sin motivo registrado."),
             **({"iol": a_mano(o)} if a_mano(o) else {}),
             "net": neto_orden.get(o["id"]),
+            "expectedNet": previsto(o),
             "state": o["state"], "qty": o["qty"], "filled": o["filled_qty"],
             "replaces": hora_orden.get(reemplaza.get(o["id"])),  # hora de envío de la orden que reemplaza
             "pair": numero.get(o["id"]) if o["side"] == "COMPRA" else numero.get(orden_de_lote.get(o["lot_id"])),
         })
-    ultimo = {a["symbol"]: a["prices"][-1] for a in data["assets"] if a["prices"]}
     abierto = 0
     assets = []
     for a in data["assets"]:

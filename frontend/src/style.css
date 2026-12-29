@@ -1325,6 +1325,10 @@ body {
 #bkr .fill-link circle { stroke:var(--paper); stroke-width:1.5; }
 #bkr .fill-link.buy line, #bkr .fill-link.buy polyline { stroke:var(--teal); } #bkr .fill-link.buy circle { fill:var(--teal); }
 #bkr .fill-link.sell line, #bkr .fill-link.sell polyline { stroke:var(--blue); } #bkr .fill-link.sell circle { fill:var(--blue); }
+/* decisión 245: la ganancia de cada venta */
+#bkr .plot text.sale-net { font-size:12px; font-weight:700; paint-order:stroke; stroke:var(--paper); stroke-width:4px; stroke-linejoin:round; }
+#bkr .plot text.sale-net.gain { fill:var(--blue); } #bkr .plot text.sale-net.loss { fill:var(--red); }
+#bkr .plot text.sale-net.waiting { font-weight:500; font-style:italic; }
 #bkr .icon-legend { display:inline-block; position:relative; margin-left:8px; }
 #bkr .icon-legend summary { cursor:pointer; list-style:none; color:var(--blue); }
 #bkr .icon-legend summary::-webkit-details-marker { display:none; }

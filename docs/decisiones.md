@@ -1415,3 +1415,11 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
     (b) **Ahora.** Al costado del gráfico intradiario figura «Compra 28/12 $ …» por cada compra sin vender en IOL, igual con cualquier estrategia. Es el precio pagado, sin comisiones. Las compras del mismo día y precio van juntas. De una tenencia anterior a las operaciones que lee Broker se muestra el precio promedio que informa IOL, sin fecha.
     (c) **Lo que supone Broker** sigue aparte, como «C1 del 28/12», y aclara que es una propuesta. Si la compra cumplió esa propuesta, se ve una sola vez.
     (d) **Límites.** Se apaga con «Mis compras», al pie del gráfico. No aparece si las operaciones no coinciden con la tenencia, ni en jornadas anteriores, porque se conoce solo lo que hay hoy. No cambia ninguna decisión.
+
+245. **El gráfico muestra cuánto deja cada venta** (titular, 29/12/2026, #37: «en cada punto de venta confirmada o programada, activa o realizada, poner el valor de lo que se gana con esa venta, descontando comisiones»).
+    (a) **Qué se ve.** Junto a cada venta, su lote y el resultado: «V1 +$ 1.235», o en rojo «V2 −$ 456» si perdió. Es el total de la venta en pesos, no por acción, con las comisiones de comprar y de vender descontadas. Se redondea al peso; el detalle conserva los centavos.
+    (b) **Ventas que esperan.** Llevan «≈» y letra inclinada: es lo que dejarían a su precio programado. Una inmediata sin ejecutar se calcula al último precio. Si ya vendió una parte, suma lo vendido y lo que falta.
+    (c) **Sin resultado.** Una venta vencida o cancelada sin ejecutar no muestra importe. Si vendió una parte, muestra lo de esa parte.
+    (d) **Dónde.** Arriba de la marca o, si se ejecutó más tarde, del punto donde se ejecutó. Si no hay lugar, sube un renglón. Se oculta con el botón de operaciones.
+    (e) **Color** (criterio del asistente, a confirmar): azul, como las ventas, porque el verde del gráfico es del precio (decisión 228).
+    (f) **Alcance.** Usa las mismas cuentas del nivel 4 y no cambia ninguna decisión. En Real son las propuestas de Broker, más las ventas hechas a mano en IOL que correspondan a una propuesta. Los cortes guardados antes de este cambio no tienen el importe de las ventas que esperaban.

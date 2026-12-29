@@ -46,6 +46,7 @@ type Order = {
   target: number | null;  // null: compra inmediata todavía sin ejecutar (no tiene precio objetivo)
   reason: string;
   net: number | null;
+  expectedNet?: number | null;  // decisión 245: lo que dejaría una venta que todavía espera, ya con las comisiones
   state?: string;
   qty?: number;
   filled?: number;
@@ -152,6 +153,11 @@ const orderState = (o: Order, proposal = false) =>
   : o.state === "VENCIDA" ? "Vencida"
   : o.state === "CANCELADA" ? "Cancelada" + (o.filled ? " (" + o.filled + " de " + o.qty + ")" : "")
   : o.fill ? "Ejecutada" : "Pendiente";
+// decisión 245: lo que deja una venta con las comisiones de comprar y de vender descontadas; `sure` si ya se hizo entera
+const saleResult = (o: Order) => {
+  const n = o.side !== "Venta" ? null : isPending(o) ? o.expectedNet : o.net;
+  return n == null ? null : {net: n, sure: !isPending(o), text: (isPending(o) ? "≈ " : "") + (n < 0 ? "−" : "+") + money(Math.round(Math.abs(n) / 100) * 100)};
+};
 const orderKey = (o: Order) => (o.day || "") + o.at + o.side + o.lot + o.symbol;
 // Una decisión del nivel 3 en palabras, con su símbolo y color para el gráfico.
 // decisión 122: velocidades del reloj simulado (factor y cómo se lee)
@@ -353,6 +359,7 @@ function IconLegend({proposals = false}: {proposals?: boolean}) {
       <div><Marker o={ej("Compra","Programada","PENDIENTE",null)}/> {proposals ? "Propuesta que espera el precio (borde); si el precio llega, se rellena" : "Enviada, todavía sin ejecutar (borde); al ejecutarse se rellena"}</div>
       <div><Marker o={ej("Compra","Programada","VENCIDA",null)}/> {proposals ? "Propuesta que no se dio (tachada)" : "Vencida o cancelada sin ejecutar (tachada)"}</div>
       <div><svg width="34" height="16" className="fill-link buy"><polyline fill="none" points="4,1 4,12 26,12"/><circle cx="28" cy="12" r="3.5"/></svg> Línea en ángulo: de la marca (corte en que se envió) al punto donde se ejecutó, a su precio y su hora; si IOL la ejecutó en partes, un punto por parte</div>
+      <div><b style={{color:"var(--blue)"}}>+$</b> Lo que deja cada venta, con las comisiones de comprar y de vender ya descontadas (rojo si pierde). Con «≈», todavía no se vendió: es lo que dejaría</div>
       <div><span className="legend-glyph">C V E ? !</span> Arriba de cada corte: compra, venta, esperar, no evaluable, interrumpido</div>
     </div>
   </details>;
@@ -675,6 +682,23 @@ function Chart({
   const cutGap = (Math.min(1, now / 2) * (x(2) - x(0)) || 0) * 0.42, twoRows = cutGap < 6 && cutGap * 2 >= 6;
   const glyphR = Math.min(7.5, Math.max(2.5, twoRows ? cutGap * 2 : cutGap));
   const end = x(v.length - 1), tagX = w - 84 - tagWidth;
+  // decisión 245: la ganancia de cada venta va arriba de su marca, o del punto donde se ejecutó si está dibujado. Si no hay lugar, sube
+  // otro renglón (o baja, si llegó arriba)
+  const ownFills = (o: Order) => showFills && o.kind === "Programada" ? (o.fills || []).filter((f) => f.bar < v.length && f.bar !== at(o)) : [];
+  const marks = wide || !showOrders ? [] : orders.map((o) => ({x: x(at(o)), y: y(v[at(o)]) + lift(o)}));
+  const sales: {o: Order; r: NonNullable<ReturnType<typeof saleResult>>; x: number; y: number; half: number; label: string}[] = [];
+  if (!wide && showOrders) orders.forEach((o) => {
+    const r = saleResult(o);
+    if (!r) return;
+    const f = ownFills(o).at(-1), px = f ? x(f.bar) : x(at(o)), py = f ? y(v[f.bar]) : y(v[at(o)]) + lift(o);
+    const label = "V" + (o.pair ?? "") + " " + r.text, half = label.length * 3.3 + 3, cx = Math.min(Math.max(px, half + 2), tagX - 8 - half);
+    const free = (ty: number) => ty > top + 4 && ty < floor - 4
+      && !sales.some((s) => Math.abs(s.x - cx) < s.half + half && Math.abs(s.y - ty) < 14)
+      && !marks.some((m) => Math.abs(m.x - cx) < half + 11 && Math.abs(m.y - ty + 4) < 16);
+    const rows = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+    const ty = [...rows.map((k) => py - 17 - 14 * k), ...rows.map((k) => py + 25 + 14 * k)].find(free) ?? py - 17;
+    sales.push({o, r, x: cx, y: ty, half, label});
+  });
   const tags: Tag[] = [];
   if (levelsOn && sr.resistance) tags.push({key: "resistencia", text: "Resistencia", short: "Resist.", price: sr.resistance.value, from: end});
   if (levelsOn && sr.support) tags.push({key: "soporte", text: "Soporte", short: "Soporte", price: sr.support.value, from: end});
@@ -917,6 +941,12 @@ function Chart({
               <title>{(up ? "Máximo" : "Mínimo") + " previsto: " + money(p.precio) + (proj?.rango ? " hasta el cierre. No se sabe a qué hora ni cuál llega primero" : ". La hora (" + p.hora + ") es estimada, solo para dibujar")}</title>
             </g>;
           })}
+          {sales.map(({o, r, label, ...p}) => (
+            <text key={"sale-" + orderKey(o)} className={"sale-net " + (r.net < 0 ? "loss" : "gain") + (r.sure ? "" : " waiting")} x={p.x} y={p.y} textAnchor="middle">{label}
+              <title>{"Venta" + (o.pair ? " del lote " + o.pair : "") + ": " + (r.sure && !proposal ? (r.net < 0 ? "perdió " : "ganó ") : r.sure ? (r.net < 0 ? "habría perdido " : "habría ganado ") : r.net < 0 ? "perdería " : "ganaría ")
+                + money(Math.abs(r.net)) + (r.sure ? "" : o.kind === "Programada" && o.target ? " si se vende a " + money(o.target) : " al último precio") + ", ya descontadas las comisiones de comprar y de vender"}</title>
+            </text>
+          ))}
           {ticks.map((i, j) => (
             <text key={i} x={x(i)} y={394} textAnchor="middle">
               {periods ? (i === now ? shortDay(periods.days[i]) : monthYear(periods.days[i])) : year
@@ -1473,7 +1503,7 @@ function Panel({ data, status, loaded, iol, page, go, onView, archived, savedSta
               <small>
                 Lote {o.pair ?? o.lot}{(() => { const l = a.lots.find((x) => x.id === o.lot); return l ? " · costo " + money(l.cost) : ""; })()} · {o.qty ?? 1} {(o.qty ?? 1) === 1 ? "unidad" : "unidades"} ·{" "}
                 {o.iol ? (o.iol.price ? "En IOL: " + o.iol.qty + " a " + money(o.iol.price) + " a las " + o.iol.at : "En IOL") : (o.fills || []).length > 1 ? (o.fill ? (would ? "Se habría hecho en partes: " : "Ejecutada en partes: ") : orderState(o, would) + ": ") + o.fills!.map((f) => f.at + " " + f.qty + " a " + money(f.price)).join(" · ") : o.fill ? (would ? "Se habría hecho " : "Ejecución simulada ") + o.fill + (o.fills?.[0] ? " a " + money(o.fills[0].price) : "") : o.filled ? orderState(o, would) : isReal ? "No se envía a IOL" : "Sin ejecución"}{" "}
-                {o.net !== null ? (would ? "· Habría dejado " : "· Neto ") + money(o.net) : ""}
+                {isPending(o) && o.expectedNet != null ? "· Dejaría " + money(o.expectedNet) : o.net !== null ? (would ? "· Habría dejado " : "· Neto ") + money(o.net) : ""}
               </small>
             </span>
           )}

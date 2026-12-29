@@ -125,6 +125,34 @@ def test_resultado_neto_de_una_venta(db, acc):
     assert v["assets"][0]["realized"] == 356 and v["assets"][0]["openResult"] == 0  # resultado de la empresa
 
 
+def test_ganancia_prevista_de_una_venta_que_espera(db, acc):
+    """Decisión 245: lo que dejaría la venta, con las comisiones; si vendió una parte, las dos partes juntas."""
+    from backend.store import sim_runs
+    with db.begin() as c:
+        c.execute(sim_runs.insert().values(id="r", account_id=acc, real_anchor=0, virtual_anchor=0))
+        config = {**settings.values(c), "nivel3.comision_compra_pct": 1.0, "nivel3.comision_venta_pct": 2.0,
+                  "nivel3.comision_venta_intradia_pct": 1.0, "simulador.participacion_volumen_pct": 100}
+        precios, base = [1000, 1000, 1000, 1200, 1200], {"symbol": "AAA", "qty": 4, "decision_id": None, "precio_referencia": 1000}
+        aaa = {"prices": precios, "volume": [10, 10, 10, 1, 10]}
+
+        def venta(hora):
+            sim.procesar(c, acc, "r", "2026-12-18 " + hora, {"AAA": aaa}, config)
+            v = panel_simulado.vista(c, "r", config, {"assets": [{"symbol": "AAA", "prices": precios[:3], "lots": []}]}, [])
+            assert all(o["expectedNet"] is None for o in v["orders"] if o["side"] == "Compra")
+            return next((o for o in v["orders"] if o["side"] == "Venta"), None)
+        sim.enviar(c, acc, "r", {**base, "side": "COMPRA", "kind": "INMEDIATA", "limit_price": None, "lot_id": None, "stamp": "2026-12-18 10:30"}, config)
+        venta("10:35")
+        lote = sim.resumen(c, "r", config)["lotes"][0]["id"]
+        sim.enviar(c, acc, "r", {**base, "side": "VENTA", "kind": "PROGRAMADA", "limit_price": 1200, "lot_id": lote, "stamp": "2026-12-18 10:35"}, config)
+        # compra 4 × 1000 + 40; venta en el día 4 × 1200 − 48 → 712
+        espera = venta("10:40")
+        assert (espera["state"], espera["net"], espera["expectedNet"]) == ("PENDIENTE", None, 712)
+        parcial = venta("10:45")
+        assert (parcial["state"], parcial["net"], parcial["expectedNet"]) == ("PARCIAL", 178, 712)
+        hecha = venta("10:50")
+        assert (hecha["state"], hecha["net"], hecha["expectedNet"]) == ("EJECUTADA", 712, None)
+
+
 def test_el_historial_de_decisiones_se_acumula_por_corte(db, acc):
     real = datetime(2026, 12, 18, 13, 0, tzinfo=ZONE)
     with db.begin() as c:
