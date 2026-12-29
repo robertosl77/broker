@@ -596,7 +596,7 @@ function Chart({
   // decisión 154: lo que falta de la rueda ocupa siempre la misma franja, a la derecha, y la proyección se acomoda ahí hasta donde
   // termina. Así la curva usa el resto del ancho y no se mueve al cambiar de corte o de autor. Cerca del cierre la franja se achica.
   const waiting = !wide && !!a.waiting;  // decisión 241: el día preparado, con sus horas y sin precios
-  const now = v.length - 1, ahead = !wide && projOn && !a.preopen ? Math.max(0, 90 - now) : 0, share = Math.min(0.22, ahead / 90);
+  const now = v.length - 1, ahead = !wide && projOn && !a.preopen ? Math.max(0, 90 - now) : 0, share = Math.min(w < 560 ? 0.22 : 0.11, ahead / 90);
   const proj = !wide && projOn ? (cutStamp ? projections.find((p) => p.stamp === cutStamp.slice(11)) : projections.at(-1)) : undefined;
   const projAt = (p: ProjectionPoint) => ({i: (Number(p.hora.slice(0, 2)) * 60 + Number(p.hora.slice(3, 5)) - 630) / 5, precio: p.precio});
   const projEnds = ([["Mín.", proj?.minimo], ["Máx.", proj?.maximo]] as const).flatMap(([name, p]) => p ? [{name, hora: p.hora, ...projAt(p)}] : []);
@@ -825,7 +825,7 @@ function Chart({
             : [0, 1, 2, 3, 4].map((i) => lo + ((hi - lo) * i) / 4)
           ).map((n) => (
             <g key={n}>
-              <path stroke="var(--edge)" d={"M10 " + y(n) + " H" + (tagX - 6)} />
+              <path stroke="var(--edge)" d={"M10 " + y(n) + " H" + (w - 80)} />
               <text textAnchor="end" x={w - 2} y={y(n) + 4}>
                 {money(n)}
               </text>
@@ -902,6 +902,8 @@ function Chart({
           {trend && periods?.trend && ([["Máximo", periods.trend.highs], ["Mínimo", periods.trend.lows]] as const).flatMap(([name, idx]) => idx.map((i) => (
             <circle key={name + i} className="trend-pivot" cx={x(i)} cy={y(v[i])} r={4}><title>{name + (month ? " de " + monthYear(periods.days[i]) : " de la semana del " + longDay(periods.days[i])) + ": " + money(v[i])}</title></circle>
           )))}
+          {/* el último valor de cada técnica, llevado con puntos hasta la columna de precios: no es un pronóstico */}
+          {!wide && graph?.overlays.map((line,k)=>{ const p=line.points.at(-1); return techOn(line.id)&&p&&p[1]>=lo&&p[1]<=hi&&<line key={"ext"+line.id} className="tech-ext" x1={x(p[0])} x2={w-80} y1={y(p[1])} y2={y(p[1])} stroke={TECH_COLORS[k%TECH_COLORS.length]}/>; })}
           {!wide && graph?.overlays.map((line,k)=>techOn(line.id)&&<g key={line.id} clipPath="url(#price-area)">
             <polyline points={line.points.map(([i,p])=>x(i)+","+y(p)).join(" ")} fill="none" stroke={TECH_COLORS[k%TECH_COLORS.length]} strokeWidth="1.5" strokeDasharray={k%2?"5 3":k===2?"2 3":undefined}><title>{line.label}</title></polyline>
             {line.points.length===1&&<circle cx={x(line.points[0][0])} cy={y(line.points[0][1])} r="3" fill={TECH_COLORS[k%TECH_COLORS.length]}><title>{line.label}</title></circle>}

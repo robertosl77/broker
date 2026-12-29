@@ -1462,3 +1462,5 @@ body {
 .audit-range > div { display: grid; gap: 4px; }
 .audit-range label { font-size: .84rem; }
 .audit-day-list { max-height: 240px; overflow-y: auto; }
+#bkr .tech-ext { stroke-width:1.5; stroke-dasharray:1.5 3.5; }
+#bkr .line-tag text { paint-order:stroke; stroke:var(--paper); stroke-width:6px; stroke-linejoin:round; }

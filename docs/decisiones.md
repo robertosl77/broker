@@ -1471,3 +1471,8 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
     (c) **A la vista aunque esté lejos.** Si ese precio queda por encima de lo que se ve, la etiqueta del costado lo dice con «↑» y el pie del gráfico también. Cada franja se apaga por separado.
     (d) **Qué significa.** Llegar a la segunda franja no quiere decir que Broker vaya a vender: la estrategia también tiene que pedirlo. Con varias compras la franja es la del conjunto, y Broker mira cada compra por separado; el detalle da el precio de cada una.
     (e) **No cambia** ninguna decisión. Si una estrategia pidiera una ganancia mayor que la de Parámetros, la franja no la tendría en cuenta; hoy ninguna lo hace.
+
+253. **Las líneas llegan hasta los precios y la proyección ocupa menos ancho** (titular, 29/12/2026, #37: «continuaría las líneas de todas las técnicas hasta […] la columna de valores. Y si se puede, acortaría un poco el ancho de esa proyección»; sobre la muestra: «la muestra está muy bien»).
+    (a) **Líneas.** Las técnicas dibujadas siguen con puntos, en su mismo color, desde el último corte hasta la columna de precios. Ese tramo repite el último valor: no es un pronóstico. Las líneas grises de cada precio también llegan hasta ahí. Los soportes, resistencias, medias y compras siguen llegando hasta su nombre, que ya lleva el precio.
+    (b) **Proyección.** Su franja pasa del 22 % al 11 % del ancho (ajusta la 154 a). Más corta no entrarían escritos el mínimo y el máximo. En el celular queda en 22 % por ese motivo.
+    (c) **Descartado por ahora por el titular:** los precios a la izquierda («dejarlo en stand-by») y continuar también la proyección hasta los precios («así está bien»).
