@@ -2287,7 +2287,7 @@ function FreeNewsKey({context}: {context:string}) {
   }
   const ending = saved?.ending ? " · termina en …"+saved.ending : "", keeps = !!saved && !newKey;
   return <section aria-label="Fuentes gratuitas de noticias">
-    <div className="engine-box"><b>Fuentes gratuitas de noticias</b><span>GNews a las 9:00, Ámbito a las 9:30 y Yahoo a las 10:00. Ámbito y Yahoo buscan lo nuevo cada hora, de 11:30 a 16:30, y no llevan clave. Se ven en el grafo y todavía no influyen en las compras ni en las ventas.</span></div>
+    <div className="engine-box"><b>Fuentes gratuitas de noticias</b><span>GNews a las 8:00, Ámbito a las 8:15 y Yahoo a las 8:30. Ámbito y Yahoo buscan lo nuevo a las 10:15 y cada hora, de 11:30 a 16:30, y no llevan clave. Se ven en el grafo y todavía no influyen en las compras ni en las ventas.</span></div>
     <div className="engine-connection"><section className="ai-manager" aria-label="Clave de GNews">
       {!form && message && <p role="alert" className="warn">{message}</p>}
       {saved===undefined && !message && <Spinner label="Cargando configuración…"/>}
@@ -2868,7 +2868,7 @@ function CalibrationPanel({context, stamp, run, days, strategy}: {context:string
         <button type="button" className="btn-primary copy" disabled={!ready} aria-live="polite" onClick={()=>void toClipboard(ready!.text).then(()=>setCopied("Copiado"),()=>setCopied("No se pudo"))}>{copied||"Copiar todas"}</button>
         <button type="button" disabled={!ready} title="El mismo texto, en un archivo para adjuntar en el chat" onClick={()=>saveFile(new Blob([ready!.text],{type:"text/plain;charset=utf-8"}), "broker-calibracion-"+(run?"simulacion-":"")+ready!.day+".txt")}>Descargar</button>
       </div></div>
-    <small className="sub">Del día: precios cada 5 minutos, decisiones y órdenes. De antes: los últimos 60 cierres diarios y los semanales y mensuales guardados. No lleva tu saldo, tus acciones ni tus datos.</small>
+    <small className="sub">Del día: precios cada 5 minutos, decisiones y órdenes. {!run && "Las noticias gratuitas con su tema, las que quedaron sin clasificar y las búsquedas que fallaron. "}De antes: los últimos 60 cierres diarios y los semanales y mensuales guardados. No lleva tu saldo, tus acciones ni tus datos.</small>
     {kb > PASTE_KB && <small className="sub"> <b>Es mucho texto para pegar en un chat: conviene descargarlo y adjuntar el archivo.</b></small>}
     {run && <RunAudit api={api} money={money} saveFile={saveFile} context={context} run={run} days={days}/>}
   </div>;

@@ -11,7 +11,12 @@ from test_iol import base  # noqa: F401
 from backend import listas, news, news_feeds, news_free
 from backend.nivel3 import tendencia_noticias
 from backend.simulation import ZONE
-from backend.store import free_news_keys, free_news_notes, news_graph_versions
+from backend.store import (
+    free_news_keys,
+    free_news_notes,
+    news_account_state,
+    news_graph_versions,
+)
 
 CLAVE = "secreta-" + "x" * 24
 
@@ -83,17 +88,17 @@ def paso(base, fuente, hora, dia=29):  # noqa: F811
 
 def test_cada_fuente_en_su_horario_y_despues_lo_nuevo_cada_hora(base, clave):  # noqa: F811
     hechas = {f: [] for f in news_free.FUENTES}
-    t = a_las("08:00")
+    t = a_las("07:00")
     while t < a_las("20:00"):
         for f, horas in hechas.items():
             if news_free.correr(base, f, t, dormir=lambda _: None):
                 horas.append(f"{t:%H:%M}")
         t += timedelta(minutes=5)
-    cada_hora = ["11:30", "12:30", "13:30", "14:30", "15:30", "16:30"]
-    assert hechas == {"gnews": ["09:00"], "ambito": ["09:30", *cada_hora], "yahoo": ["10:00", *cada_hora]}
+    cada_hora = ["10:15", "11:30", "12:30", "13:30", "14:30", "15:30", "16:30"]
+    assert hechas == {"gnews": ["08:00"], "ambito": ["08:15", *cada_hora], "yahoo": ["08:30", *cada_hora]}
     with base.connect() as c:
         assert c.scalar(sa.select(sa.func.count()).select_from(free_news_notes)) == 3  # lo repetido no se suma otra vez
-    assert paso(base, "ambito", "20:00")["detail"].startswith("Conectó bien: ninguna nueva. Hoy: 09:30, 1 nueva; 11:30, ninguna nueva; 12:30,")
+    assert paso(base, "ambito", "20:00")["detail"].startswith("Conectó bien: ninguna nueva. Hoy: 08:15, 1 nueva; 10:15, ninguna nueva; 11:30,")
 
 
 def test_abierto_tarde_hace_la_que_falto_y_nada_despues_de_las_17_ni_el_fin_de_semana(base, clave):  # noqa: F811
@@ -105,17 +110,17 @@ def test_abierto_tarde_hace_la_que_falto_y_nada_despues_de_las_17_ni_el_fin_de_s
 
 def test_si_falla_reintenta_en_ambar_y_termina_en_rojo(base, red):  # noqa: F811
     red.cae["ambito"] = requests.ConnectionError("https://x?apikey=" + CLAVE)
-    assert correr(base, "ambito", "09:30") == "error" and correr(base, "ambito", "09:35") is None
-    p = paso(base, "ambito", "09:35")
-    assert p["status"] == "warning" and "Vuelve a probar" in p["detail"] and p["next"] == "11:30"
-    correr(base, "ambito", "09:40"), correr(base, "ambito", "09:50")
-    assert correr(base, "ambito", "10:30") is None and paso(base, "ambito", "10:30")["status"] == "error"
+    assert correr(base, "ambito", "08:15") == "error" and correr(base, "ambito", "08:20") is None
+    p = paso(base, "ambito", "08:20")
+    assert p["status"] == "warning" and "Vuelve a probar" in p["detail"] and p["next"] == "10:15"
+    correr(base, "ambito", "08:25"), correr(base, "ambito", "08:35")
+    assert correr(base, "ambito", "09:30") is None and paso(base, "ambito", "09:30")["status"] == "error"
     with base.connect() as c:
-        aviso, = news_free.alertas(c, a_las("10:30"))
+        aviso, = news_free.alertas(c, a_las("09:30"))
         assert "Ámbito" in aviso["text"] and CLAVE not in aviso["text"]
     red.cae.clear()
     assert correr(base, "ambito", "11:30") == "ok" and paso(base, "ambito", "11:31")["status"] == "ok"
-    assert "09:50, no se pudo; 11:30, 1 nueva." in paso(base, "ambito", "11:31")["detail"]
+    assert "08:35, no se pudo; 11:30, 1 nueva." in paso(base, "ambito", "11:31")["detail"]
 
 
 def test_la_que_quedo_cortada_no_bloquea(base, red, monkeypatch):  # noqa: F811
@@ -123,29 +128,29 @@ def test_la_que_quedo_cortada_no_bloquea(base, red, monkeypatch):  # noqa: F811
         raise KeyboardInterrupt
     monkeypatch.setattr(news_free, "buscar", corta)
     with pytest.raises(KeyboardInterrupt):
-        correr(base, "ambito", "09:30")
-    assert paso(base, "ambito", "09:31")["status"] == "running" and paso(base, "ambito", "09:41")["status"] == "warning"
+        correr(base, "ambito", "08:15")
+    assert paso(base, "ambito", "08:16")["status"] == "running" and paso(base, "ambito", "08:26")["status"] == "warning"
     monkeypatch.undo()
     with base.connect() as c:
-        assert news_free.pendiente(c, "ambito", a_las("09:41")) == 570
+        assert news_free.pendiente(c, "ambito", a_las("08:26")) == 495
 
 
 def test_sin_clave_gnews_queda_en_gris_y_las_otras_siguen(base, red):  # noqa: F811
-    assert correr(base, "gnews", "09:00") is None and red.pedidos == []
-    p = paso(base, "gnews", "09:05")
+    assert correr(base, "gnews", "08:00") is None and red.pedidos == []
+    p = paso(base, "gnews", "08:05")
     assert p["status"] == "pending" and "Falta la clave" in p["detail"]
-    assert correr(base, "yahoo", "10:00") == "ok"
+    assert correr(base, "yahoo", "08:30") == "ok"
 
 
 def test_una_clave_nueva_vuelve_a_buscar_enseguida(base, clave, red):  # noqa: F811
     red.cae["gnews"] = 401
-    for h in ("09:00", "09:10", "09:20"):
+    for h in ("08:00", "08:10", "08:20"):
         correr(base, "gnews", h)
-    assert len(red.pedidos) == 3 and correr(base, "gnews", "09:40") is None
+    assert len(red.pedidos) == 3 and correr(base, "gnews", "08:25") is None
     red.cae.clear()
     with base.begin() as c:
-        c.execute(free_news_keys.update().values(updated_at=int(a_las("09:41").timestamp())))
-    assert correr(base, "gnews", "09:42") == "ok" and paso(base, "gnews", "09:43")["status"] == "ok"
+        c.execute(free_news_keys.update().values(updated_at=int(a_las("08:26").timestamp())))
+    assert correr(base, "gnews", "08:27") == "ok" and paso(base, "gnews", "08:28")["status"] == "ok"
 
 
 def test_solo_cuenta_la_nota_que_nombra_a_la_empresa():
@@ -153,6 +158,8 @@ def test_solo_cuenta_la_nota_que_nombra_a_la_empresa():
     assert news_feeds.empresa("BRKB", "Cedear Berkshire Hathaway Inc.", "CEDEAR") == ("BRKB", ("Berkshire Hathaway",), False)
     assert news_feeds.empresa("AGRO", "Agrometal S.A.", "Acción") == (None, ("Agrometal",), True)
     assert not news_feeds.nombra(("Transener",), "Transocean sube")
+    assert news_feeds.nombra(("Coca-Cola",), "Coca Cola sube") and news_feeds.nombra(("Mercado Libre",), "MERCADO-LIBRE sube")
+    assert news_feeds.nombra(news_feeds.empresa("FCX")[1], "Freeport McMoRan (FCX) Stock") and news_feeds.nombra(news_feeds.empresa("QCOM")[1], "NXPI vs QCOM")
     assert news_feeds.nota("x", datetime.now(UTC), "", "javascript:alert(1)") is None
 
 
@@ -167,7 +174,7 @@ def test_las_notas_entran_en_el_mismo_grafo_sin_interpretar(base, clave):  # noq
     viejo = base_del_grafo()
     with base.connect() as c:
         assert news_free.en_el_grafo(c, "acc1", viejo, a_las("12:00")) is viejo and news_free.en_el_grafo(c, "acc1", None, a_las("12:00")) is None
-    correr(base, "gnews", "09:00"), correr(base, "yahoo", "10:00")
+    correr(base, "gnews", "08:00"), correr(base, "yahoo", "08:30")
     with base.connect() as c:
         g = news_free.en_el_grafo(c, "acc1", viejo, a_las("12:00"))
         solo = news_free.en_el_grafo(c, "acc1", None, a_las("12:00"))
@@ -183,7 +190,7 @@ def test_las_notas_entran_en_el_mismo_grafo_sin_interpretar(base, clave):  # noq
 def test_no_influyen_en_compras_ni_ventas(base, clave):  # noqa: F811
     """Aziz acepta una noticia propia sin mirar si es buena o mala: si las notas llegaran a lo que leen los niveles, lo habilitarían a comprar."""
     corte = "2026-12-29 12:00"
-    for f, h in (("gnews", "09:00"), ("ambito", "09:30"), ("yahoo", "10:00")):
+    for f, h in (("gnews", "08:00"), ("ambito", "08:15"), ("yahoo", "08:30")):
         correr(base, f, h)
     with base.connect() as c:
         assert c.scalar(sa.select(sa.func.count()).select_from(free_news_notes)) == 3
@@ -220,7 +227,7 @@ def test_la_linea_de_tiempo_de_real_muestra_las_tres_fuentes(api, red):  # noqa:
     login(api)
     pasos = api.get("/api/status").json()["realAgenda"]
     assert [p["label"] for p in pasos[:5]] == ["GNews", "Ámbito", "Yahoo", "Grafo de noticias", "Inicio de rueda"]
-    assert [p["planned"] for p in pasos[:3]] == ["09:00", "09:30", "10:00"]
+    assert [p["planned"] for p in pasos[:3]] == ["08:00", "08:15", "08:30"]
 
 
 def grafo_de_hoy(base, hora, dia=29):  # noqa: F811
@@ -229,21 +236,21 @@ def grafo_de_hoy(base, hora, dia=29):  # noqa: F811
 
 
 def test_el_grafo_dice_si_hoy_se_armo(base, clave):  # noqa: F811
-    assert grafo_de_hoy(base, "08:00")["status"] == "pending"
-    correr(base, "gnews", "09:00")
-    p = grafo_de_hoy(base, "09:05")
+    assert grafo_de_hoy(base, "07:00")["status"] == "pending"
+    correr(base, "gnews", "08:00")
+    p = grafo_de_hoy(base, "08:05")
     assert p["status"] == "pending" and "ya buscó en GNews y falta Ámbito y Yahoo" in p["detail"]
-    correr(base, "ambito", "09:30"), correr(base, "yahoo", "10:00")
-    p = grafo_de_hoy(base, "10:01")
-    assert (p["status"], p["actual"], p["next"]) == ("ok", "10:00", "11:30")
+    correr(base, "ambito", "08:15"), correr(base, "yahoo", "08:30")
+    p = grafo_de_hoy(base, "08:31")
+    assert (p["status"], p["actual"], p["next"]) == ("ok", "08:30", "10:15")
     assert p["detail"] == "Armado hoy con GNews, Ámbito y Yahoo: 3 nuevas. Búsqueda con IA: sin cuota."
 
 
 def test_el_grafo_dice_si_hoy_no_se_armo_o_quedo_a_medias(base, red):  # noqa: F811
     assert "estuvo apagado" in grafo_de_hoy(base, "17:30")["detail"]
     red.cae |= {"ambito": requests.ConnectionError(), "yahoo": requests.ConnectionError()}
-    correr(base, "ambito", "10:00"), correr(base, "yahoo", "10:00")
-    p = grafo_de_hoy(base, "10:01")
+    correr(base, "ambito", "08:30"), correr(base, "yahoo", "08:30")
+    p = grafo_de_hoy(base, "08:31")
     assert p["status"] == "warning" and "Hoy no se armó" in p["detail"] and "falta su clave" in p["detail"]
     assert grafo_de_hoy(base, "17:30")["status"] == "error"
     del red.cae["ambito"]
@@ -251,3 +258,44 @@ def test_el_grafo_dice_si_hoy_no_se_armo_o_quedo_a_medias(base, red):  # noqa: F
     p = grafo_de_hoy(base, "11:31")
     assert p["status"] == "warning" and "Armado hoy solo con Ámbito: 1 nueva. No se pudo con Yahoo." in p["detail"]
     assert grafo_de_hoy(base, "12:00", dia=26)["detail"] == "sin cuota."  # sin rueda queda como estaba
+
+
+def test_la_calibracion_lleva_las_notas_del_dia_su_tema_y_las_busquedas(base, clave, red):  # noqa: F811
+    correr(base, "gnews", "08:00")
+    correr(base, "ambito", "08:15")
+    red.cae["yahoo"] = 503
+    correr(base, "yahoo", "08:30")
+    red.cae.clear()
+    correr(base, "yahoo", "11:30")
+    with base.connect() as c:
+        d, t = news_free.del_dia(c, "2026-12-29", ["YPFD", "AAPL"]), "\n".join(news_free.en_texto(c, "2026-12-29", ["YPFD", "AAPL"]))
+        otra, ayer = "\n".join(news_free.en_texto(c, "2026-12-29", ["GGAL"])), news_free.del_dia(c, "2026-12-28", ["YPFD", "AAPL"])
+    assert [(b["fuente"], b["hora"], b["estado"], b["nuevas"]) for b in d["busquedas"]] == [
+        ("GNews", "08:00", "ok", 1), ("Ámbito", "08:15", "ok", 1), ("Yahoo", "08:30", "error", 0), ("Yahoo", "11:30", "ok", 1)]
+    inversion = next(n for n in d["notas"] if n["fuente"] == "GNews")
+    assert (inversion["empresas"], inversion["tema"], inversion["palabras"], inversion["decidio"]) == (["YPFD"], "negocio", "inversion", "titulo")
+    assert "Inversiones, acuerdos y productos, por «inversion» | YPF anunció una inversión" in t and "Búsquedas de Yahoo: 08:30 FALLÓ (" in t
+    sin = t[t.index("Sin clasificar ("):]
+    assert "YPF sube" in sin and "Resumen: Energía" in sin and "YPF anunció" not in sin  # aparte, con lo que ayuda a ver qué se escapó
+    assert "YPF" not in otra and "Con tema (0)" in otra and ayer == {"busquedas": [], "notas": []} and CLAVE not in t + str(d)
+
+
+def test_la_copia_de_una_empresa_trae_aparte_las_de_su_rubro(base, clave):  # noqa: F811
+    correr(base, "gnews", "08:00"), correr(base, "yahoo", "08:30")
+    grafo = base_del_grafo()
+    grafo["nodes"] += [{"id": "a", "label": "Apple", "kind": "empresa", "detail": "", "sources": []}, {"id": "s", "label": "Rubro de prueba", "kind": "sector", "detail": "", "sources": []}]
+    dia = "2026-12-29"
+    with base.connect() as c:
+        assert news_free.rubros(c, "acc1", ["YPFD", "AAPL"]) == {}
+        t = "\n".join(news_free.en_texto(c, dia, [], {}, sola="YPFD"))
+        assert "no se sabe, el grafo no dice el rubro de YPFD" in t and "Apple" not in t
+    grafo["edges"] = [{"from": "e", "to": "s", "label": "pertenece a", "sources": []}, {"from": "s", "to": "a", "label": "incluye a", "sources": []}]
+    with base.begin() as c:
+        c.execute(news_account_state.insert().values(account_id="acc1", status="ok", detail="", at=1, data=grafo))
+    with base.connect() as c:
+        r = news_free.rubros(c, "acc1", ["YPFD", "AAPL"])
+        assert r == {"Rubro de prueba": ["YPFD", "AAPL"]}
+        t = "\n".join(news_free.en_texto(c, dia, [], r, sola="YPFD"))
+        propia, rubro = t.split("Del mismo rubro, según el grafo (Rubro de prueba; otras empresas seguidas: AAPL) (1):")
+        assert "YPF anunció una inversión" in propia and "Apple sues" not in propia and "Apple sues" in rubro
+        assert "Rubros según el grafo: Rubro de prueba: YPFD, AAPL." in "\n".join(news_free.en_texto(c, dia, ["YPFD", "AAPL"], r))

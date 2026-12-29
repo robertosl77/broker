@@ -30,7 +30,7 @@ ARGENTINAS = {
 }
 DE_AFUERA = {
     "AAPL": ("Apple",), "AMAT": ("Applied Materials",), "AMD": ("AMD", "Advanced Micro Devices"), "AMZN": ("Amazon",), "AVGO": ("Broadcom",),
-    "BABA": ("Alibaba",), "CSCO": ("Cisco",), "DIS": ("Disney",), "FCX": ("Freeport-McMoRan",), "GOOGL": ("Alphabet", "Google"),
+    "BABA": ("Alibaba",), "CSCO": ("Cisco",), "DIS": ("Disney",), "FCX": ("Freeport",), "GOOGL": ("Alphabet", "Google"),
     "INTC": ("Intel",), "JPM": ("JPMorgan", "JP Morgan"), "KO": ("Coca-Cola",), "MELI": ("MercadoLibre", "Mercado Libre"), "META": ("Meta",),
     "MRVL": ("Marvell",), "MSFT": ("Microsoft",), "NVDA": ("Nvidia",), "PBR": ("Petrobras",), "QCOM": ("Qualcomm",), "TSLA": ("Tesla",),
     "TSM": ("TSMC", "Taiwan Semiconductor"), "UAL": ("United Airlines",), "V": ("Visa",), "VIST": ("Vista Energy",), "WMT": ("Walmart",),
@@ -95,7 +95,8 @@ def plano(texto):
 
 def nombra(nombres, texto):
     texto = plano(texto)
-    return any(re.search(rf"\b{re.escape(plano(n))}\b", texto) for n in nombres)
+    # el guion, el espacio o nada son lo mismo: «Freeport-McMoRan» y «Freeport McMoRan»
+    return any(re.search(r"\b" + r"[\s\-‐‑–]*".join(map(re.escape, re.split(r"[\s\-]+", plano(n)))) + r"\b", texto) for n in nombres)
 
 
 def empresa(simbolo, nombre="", tipo=""):
@@ -105,7 +106,9 @@ def empresa(simbolo, nombre="", tipo=""):
     argentina = simbolo not in DE_AFUERA and tipo != "CEDEAR"
     limpio = " ".join(RELLENO.sub(" ", nombre or "").replace(",", " ").split())
     # sin un nombre conocido se busca por el que figura en la lista; por el símbolo solo si no se confunde con una palabra
-    nombres = DE_AFUERA.get(simbolo) or ((limpio,) if len(limpio) > 3 and limpio != simbolo else (simbolo,) if len(simbolo) > 3 else ())
+    if simbolo in DE_AFUERA:  # muchos títulos dicen solo el símbolo; los de hasta tres letras se confunden con palabras
+        return simbolo, DE_AFUERA[simbolo] + ((simbolo,) if len(simbolo) > 3 else ()), False
+    nombres = ((limpio,) if len(limpio) > 3 and limpio != simbolo else (simbolo,) if len(simbolo) > 3 else ())
     return None if argentina else simbolo.replace(".", "-"), nombres, argentina
 
 

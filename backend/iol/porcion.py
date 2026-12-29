@@ -8,7 +8,7 @@ import re
 
 import sqlalchemy as sa
 
-from .. import config_corte, periodos, settings, strategies
+from .. import config_corte, news_free, periodos, settings, strategies
 from ..nivel1.ejecutor import ejecutar_estrategia
 from ..simulation import en_dias_reales
 from ..simulation_inputs import APERTURA, HORA_CIERRE, ZONA, datos_nivel1, indice_barra
@@ -325,7 +325,8 @@ def texto(c, account, run, dia, simbolo, estrategia, real):
     a = next((x for x in j["assets"] if x["symbol"] == simbolo), None) if j else None
     if not a:
         return None
-    return "\n".join([f"Broker · {_titulo(a)} · {dia}, hasta las {j['corte'][11:]}", *_general(j, run, real), *_empresa(j, a, real)])
+    return "\n".join([f"Broker · {_titulo(a)} · {dia}, hasta las {j['corte'][11:]}", *_general(j, run, real),
+                      *(news_free.en_texto(c, dia, [], news_free.rubros(c, account, [x["symbol"] for x in j["assets"]]), sola=simbolo) if real else []), *_empresa(j, a, real)])
 
 
 def todas(c, account, run, dia, estrategia, real):
@@ -335,7 +336,7 @@ def todas(c, account, run, dia, estrategia, real):
         return None
     empresas, n = sorted(j["assets"], key=lambda a: a["symbol"]), len(j["assets"])
     lineas = [f"Broker · Calibración de {n} empresa{'s' if n > 1 else ''} · {dia}, hasta las {j['corte'][11:]}", f"Empresas: {', '.join(a['symbol'] for a in empresas)}.",
-              *_general(j, run, real)]
+              *_general(j, run, real), *(news_free.en_texto(c, dia, todos := [a["symbol"] for a in empresas], news_free.rubros(c, account, todos)) if real else [])]  # decisión 258
     for i, a in enumerate(empresas, 1):
         lineas += ["", f"========== EMPRESA {i} DE {n}: {_titulo(a)} ==========", *_empresa(j, a, real)]
     return "\n".join(lineas), n

@@ -26,7 +26,7 @@ TEMAS = (
     )),
     ("opinion", "Opinión o recomendación", (
         r"\banalysts\b", r"\banalyst (reports?|targets?|upside|ratings?|says|expects)\b", r"\bprice targets?\b", r"\btarget (price|cuts?)\b", r"\brating\b", r"\b(up|down)grade[sd]?\b", r"\bfair value\b", r"\boverweight\b", r"\bunderweight\b",
-        r"\bopinion\b", r"\w vs\.? \w", r"\b(better|strong|smarter|best) (ai |dividend |growth )?(stock|buy)\b", r"\ba buy\b", r"\bstocks? to buy\b", r"\bshould you (buy|sell)\b", r"\btime to (buy|sell)\b", r"\bbuy the dip\b", r"\bbulls?\b", r"\bbears\b", r"\bbest\b.*\bplay\b", r"\bbuying \w+ shares because\b", r"\bestimates are\b",
+        r"\bopinion\b", r"\S+ vs\.? \S+", r"\b(better|strong|smarter|best) (ai |dividend |growth )?(stock|buy)\b", r"\ba buy\b", r"\bstocks? to buy\b", r"\bshould you (buy|sell)\b", r"\btime to (buy|sell)\b", r"\bbuy the dip\b", r"\bbulls?\b", r"\bbears\b", r"\bbest\b.*\bplay\b", r"\bbuying \w+ shares because\b", r"\bestimates are\b",
         r"\$[\d,]+ (between|in)\b",
         r"\bstill buying\b", r"\breasons\b", r"\bbull case\b", r"\bbear case\b", r"\bbullish\b", r"\bbearish\b", r"\bwhich (stock|could|is)\b", r"\bone (gets|dividend)\b",
         r"\bmichael burry\b", r"\bjim cramer\b", r"\bcathie wood\b", r"\bzacks\b", r"\bforget\b", r"\bgood investment\b", r"\bi'?m betting\b", r"\binvestors shouldn", r"\bholders sell\b",
@@ -68,10 +68,18 @@ _REGLAS = [(valor, re.compile("|".join(palabras))) for valor, _, palabras in TEM
 
 
 def _de(texto):
+    """[(tema, las palabras que lo decidieron)] de todos los que coinciden, en orden."""
     texto = plano(texto).replace("’", "'")
-    return next((valor for valor, regla in _REGLAS if regla.search(texto)), None)
+    return [(valor, hallado.group().strip()) for valor, regla in _REGLAS if (hallado := regla.search(texto))]
+
+
+def explicar(titulo, resumen=""):
+    """(tema, palabras, «titulo» o «resumen», los otros que coincidían). Manda el título; el resumen solo cuenta si no alcanza."""
+    for texto, lugar in ((titulo, "titulo"), (resumen, "resumen")):
+        if hallados := _de(texto):
+            return (*hallados[0], lugar, hallados[1:])
+    return SIN_TEMA, None, None, []
 
 
 def tema(titulo, resumen=""):
-    """Manda el título; el resumen solo cuenta si el título no alcanza."""
-    return _de(titulo) or _de(resumen) or SIN_TEMA
+    return explicar(titulo, resumen)[0]

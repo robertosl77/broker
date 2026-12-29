@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from backend.news_topics import NOMBRES, tema
+from backend.news_topics import NOMBRES, explicar, tema
 
 
 @pytest.mark.parametrize(("titulo", "esperado"), [
@@ -28,6 +28,13 @@ def test_tema_por_el_titulo(titulo, esperado):
 def test_el_resumen_solo_cuenta_si_el_titulo_no_alcanza():
     assert tema("Novedades de la empresa", "Presentó su balance del tercer trimestre") == "resultados"
     assert tema("Allanaron un local", "Presentó su balance del tercer trimestre") == "justicia"
+
+
+def test_explica_que_palabras_decidieron_y_cuales_otras_coincidian():
+    assert explicar("El Gobierno prorroga las retenciones", "") == ("regulacion", "retenciones", "titulo", [])
+    valor, palabras, lugar, otros = explicar("Nvidia Stock Tumbles as Analysts Cut Targets")
+    assert (valor, palabras, lugar) == ("opinion", "analysts", "titulo") and [v for v, _ in otros] == ["mercado"]
+    assert explicar("Novedades", "Presentó su balance") [2] == "resumen" and explicar("Hola") == ("sin_clasificar", None, None, [])
 
 
 def test_la_pantalla_nombra_los_mismos_temas():

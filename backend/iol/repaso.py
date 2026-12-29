@@ -19,6 +19,7 @@ import sqlalchemy as sa
 from .. import central_log as log
 from .. import (
     config_corte,
+    news_free,
     periodos,
     ritmo,
     seguimiento,
@@ -327,4 +328,5 @@ def archivo(c, account, run, dia, incluye_mercado=True):
                                market_trades.c.symbol == a["symbol"], market_trades.c.day == dia)) if incluye_mercado else None} for a in vistas],
             "decisiones": decisiones, "proyecciones": ultima.get("dayProjections"),
             "ordenes_simuladas": ordenes,
-            "en_vivo": en_vivo(c, run, dia), "comparacion": leer(c, account, dia)}
+            "en_vivo": en_vivo(c, run, dia), "comparacion": leer(c, account, dia),
+            **({"noticias_gratuitas": news_free.del_dia(c, dia, [a["symbol"] for a in ultima["assets"]])} if real else {})}  # decisión 258

@@ -14,7 +14,7 @@ from cryptography.fernet import InvalidToken
 
 from . import listas, news, news_feeds, reposo
 from .news_subgraph import resolve_entities
-from .news_topics import tema
+from .news_topics import NOMBRES, SIN_TEMA, explicar, tema
 from .simulation import ZONE, clock_label
 from .store import (
     accounts,
@@ -28,15 +28,16 @@ from .store import (
 
 logger = logging.getLogger(__name__)
 CIERRE = 1020  # 17:00: desde ahí no se busca más hasta la rueda siguiente
-NOVEDADES = tuple(range(690, CIERRE, 60))  # 11:30 y cada hora hasta las 16:30
+NOVEDADES = (615, *range(690, CIERRE, 60))  # 10:15, antes de que abra la rueda, y cada hora de 11:30 a 16:30
+GRAFO = 525  # 8:45: con las tres búsquedas hechas, el grafo del día está armado
 FUENTES = {  # horarios elegidos por el titular; Yahoo no tiene página de medios argentinos y GNews gratis llega con 12 h de atraso
-    "gnews": ("GNews", (540,)), "ambito": ("Ámbito", (570, *NOVEDADES)), "yahoo": ("Yahoo", (600, *NOVEDADES)),
+    "gnews": ("GNews", (480,)), "ambito": ("Ámbito", (495, *NOVEDADES)), "yahoo": ("Yahoo", (510, *NOVEDADES)),
 }
 INTENTOS, REINTENTO = 3, 10 * 60  # por horario, y segundos entre uno y otro
 COLGADA = 10 * 60  # segundos: una búsqueda que no terminó en este tiempo quedó cortada
 ATRAS = timedelta(days=4)  # cubre el fin de semana; lo que ya estaba no se repite
 MOSTRAR, POR_EMPRESA = timedelta(days=7), 10
-CONSERVAR = timedelta(days=30)
+CONSERVAR = timedelta(days=365)  # un año: la calibración de un día anterior también las lleva (decisión 258)
 PAUSA = {"gnews": 1.2, "yahoo": 0.3}  # segundos entre pedidos: GNews gratis admite uno por segundo
 
 
@@ -288,7 +289,7 @@ def linea(c, now, con_ia):
     if "gnews" not in usadas:
         detalle += " GNews no participa: falta su clave."
     ultima = max((r["at"] for rs in buenas.values() for r in rs), default=None)
-    return [*tres, {**con_ia, "planned": clock_label(max(h[0] for _, h in FUENTES.values())), "status": estado,
+    return [*tres, {**con_ia, "planned": clock_label(GRAFO), "status": estado,
                     "actual": f"{datetime.fromtimestamp(ultima, ZONE):%H:%M}" if ultima else None,
                     "detail": f"{detalle} Búsqueda con IA: {con_ia['detail']}",
                     "next": min((p["next"] for p in usadas.values() if p["next"]), default=None)}]
@@ -297,6 +298,82 @@ def linea(c, now, con_ia):
 def alertas(c, now):
     """Para «Alertas»: las fuentes que hoy fallaron en su última búsqueda."""
     return [{"source": p["label"], "text": f"Noticias de {p['label']}. {p['detail']}"} for p in pasos(c, now) if p["status"] in ("warning", "error")]
+
+
+def del_dia(c, dia, simbolos):
+    """Lo de ese día para la calibración (decisión 258): cada búsqueda y las notas nuevas de esas empresas, con las palabras que decidieron el
+    tema. Se explica con la lista de palabras de ahora, igual que en el grafo."""
+    inicio = datetime.fromisoformat(dia).replace(tzinfo=ZONE)
+    desde, hasta = (int(d.timestamp()) for d in (inicio, inicio + timedelta(days=1)))
+    t, notas = free_news_notes, {}
+    for f in c.execute(sa.select(t).where(t.c.symbol.in_(list(simbolos)), t.c.found_at >= desde, t.c.found_at < hasta)
+                       .order_by(t.c.found_at, t.c.source, t.c.published_at.desc(), t.c.digest, t.c.symbol)).mappings():
+        if f["digest"] in notas:
+            notas[f["digest"]]["empresas"].append(f["symbol"])
+            continue
+        valor, palabras, lugar, otros = explicar(f["title"], f["summary"])
+        notas[f["digest"]] = {
+            "empresas": [f["symbol"]], "fuente": FUENTES[f["source"]][0], "hora": f"{datetime.fromtimestamp(f['found_at'], ZONE):%H:%M}",
+            "publicada": f"{datetime.fromtimestamp(f['published_at'], ZONE):%Y-%m-%d %H:%M}", "medio": f["medium"], "titulo": f["title"], "resumen": f["summary"],
+            "enlace": f["url"], "tema": valor, "palabras": palabras, "decidio": lugar, "otros_temas": [{"tema": v, "palabras": p} for v, p in otros]}
+    return {"busquedas": [{"fuente": FUENTES[f][0], "hora": f"{datetime.fromtimestamp(r['at'], ZONE):%H:%M}", "estado": r["status"], "detalle": r["detail"], "nuevas": r["new"]}
+                          for f in FUENTES for r in _corridas(c, dia, f)], "notas": list(notas.values())}
+
+
+def rubros(c, account, simbolos):
+    """{rubro: [símbolos]} según las uniones empresa–sector que la IA o una carga a mano dejaron en el grafo de la cuenta. Broker no guarda
+    el rubro de cada empresa: donde el grafo no lo dice, falta, y no se supone."""
+    from . import news_external
+
+    grafo = news.graph(c, account)
+    if not grafo:
+        return {}
+    sectores = {n["id"]: n["label"] for n in grafo["nodes"] if n.get("kind") == "sector"}
+    nombres, salida = news_external.empresas(c, account), {}
+    for s in simbolos:
+        propios = set(resolve_entities(grafo, s, nombres.get(s, s)))
+        for e in grafo["edges"]:
+            sector = e["to"] if e["from"] in propios else e["from"] if e["to"] in propios else None
+            if sector in sectores and s not in salida.setdefault(sectores[sector], []):
+                salida[sectores[sector]].append(s)
+    return salida
+
+
+def _nota_en_texto(n):
+    tema_ = "" if n["tema"] == SIN_TEMA else (
+        f"{NOMBRES[n['tema']]}, por «{n['palabras']}»{' en el resumen' if n['decidio'] == 'resumen' else ''}"
+        + "".join(f"; también coincidía {NOMBRES[o['tema']]}, por «{o['palabras']}»" for o in n["otros_temas"]) + " | ")
+    corto = n["resumen"][:200] if n["tema"] == SIN_TEMA or n["decidio"] == "resumen" else ""  # solo donde ayuda a ver qué se escapó
+    return f"- {n['hora']} {n['fuente']} | {', '.join(n['empresas'])} | {tema_}{n['titulo']} ({n['medio'] or 'sin medio'}, {n['publicada']})" + (f" Resumen: {corto}" if corto else "")
+
+
+def en_texto(c, dia, simbolos, rubros_=None, sola=None):
+    """La misma información, para «Copiar» y «Calibración». Con `sola`, las notas de esa empresa y, aparte, las de las otras de su rubro."""
+    rubros_ = rubros_ or {}
+    if sola:
+        propios = {r: [s for s in ss if s != sola] for r, ss in rubros_.items() if sola in ss}
+        hermanas = sorted({s for ss in propios.values() for s in ss})
+        simbolos = [sola]
+    d = del_dia(c, dia, simbolos)
+    lineas = ["", "NOTICIAS GRATUITAS DE ESE DÍA (no cambian compras ni ventas; el tema se reconoce por palabras, sin IA, y puede estar mal)"]
+    for nombre, _ in FUENTES.values():
+        hechas = [b for b in d["busquedas"] if b["fuente"] == nombre]
+        lineas.append(f"Búsquedas de {nombre}: " + ("; ".join(
+            f"{b['hora']} " + (f"FALLÓ ({b['detalle'] or 'se interrumpió'})" if b["estado"] == "error" else "quedó sin terminar" if b["estado"] == "running"
+                               else _cuantas(b["nuevas"]) + (f", INCOMPLETA ({b['detalle']})" if b["estado"] == "warning" else "")) for b in hechas)
+            if hechas else "ninguna") + ".")
+    con, sin = ([n for n in d["notas"] if (n["tema"] == SIN_TEMA) == falta] for falta in (False, True))
+    lineas += [f"Con tema ({len(con)}):", *map(_nota_en_texto, con), f"Sin clasificar ({len(sin)}):", *map(_nota_en_texto, sin)]
+    if not sola:
+        sin_rubro = [s for s in simbolos if not any(s in ss for ss in rubros_.values())]
+        return [*lineas, "Rubros según el grafo: " + ("; ".join(f"{r}: {', '.join(ss)}" for r, ss in sorted(rubros_.items())) or "ninguno") + "."
+                + (f" Sin rubro conocido: {', '.join(sin_rubro)}." if sin_rubro else "")]
+    if not propios:
+        return [*lineas, f"Del mismo rubro: no se sabe, el grafo no dice el rubro de {sola}."]
+    suyas = {n["enlace"] for n in d["notas"]}
+    otras = [n for n in del_dia(c, dia, hermanas)["notas"] if n["enlace"] not in suyas] if hermanas else []
+    return [*lineas, f"Del mismo rubro, según el grafo ({', '.join(sorted(propios))}; otras empresas seguidas: {', '.join(hermanas) or 'ninguna'}) ({len(otras)}):",
+            *(_nota_en_texto(n) + (" [sin clasificar]" if n["tema"] == SIN_TEMA else "") for n in otras)]
 
 
 _JUNTOS = {}  # {(base, cuenta): (marca, grafo)}: la pantalla lo pide cada pocos segundos y rara vez cambia

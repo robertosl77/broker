@@ -182,16 +182,16 @@ La tabla cuenta como propia solo la nota que nombra a la empresa en el título o
 
 **Para desarrollo.** `scripts/probar_noticias.py`; pruebas en `tests/test_probar_noticias.py`.
 
-## Fuentes gratuitas, en horario (decisión 255)
+## Fuentes gratuitas, en horario (decisiones 255 y 259)
 
 | Fuente | Primera búsqueda | Lo nuevo | Clave | Empresas |
 |---|---|---|---|---|
-| GNews | 9:00 | — (el plan gratis llega con 12 horas de atraso) | sí, gratis en gnews.io, para uso personal | argentinas |
-| Ámbito | 9:30 | cada hora, de 11:30 a 16:30 | no | argentinas |
-| Yahoo | 10:00 | cada hora, de 11:30 a 16:30 | no | CEDEARs y argentinas que cotizan en Estados Unidos |
+| GNews | 8:00 | — (el plan gratis llega con 12 horas de atraso) | sí, gratis en gnews.io, para uso personal | argentinas |
+| Ámbito | 8:15 | 10:15 y cada hora, de 11:30 a 16:30 | no | argentinas |
+| Yahoo | 8:30 | 10:15 y cada hora, de 11:30 a 16:30 | no | CEDEARs y argentinas que cotizan en Estados Unidos |
 
 - **Clave:** Parámetros › Noticias › «Cargar la clave de GNews». La ve y la cambia solo el dueño. Al guardar se comprueba con un pedido; si la red no deja entrar a GNews, se guarda y lo avisa.
-- **Línea de tiempo:** en Real, un círculo por fuente. Verde: conectó. Ámbar: trajo una parte o vuelve a probar. Rojo: no pudo en ese horario. Gris: no le tocó o falta la clave. Al tocarlo se lee cada búsqueda del día. Después va «Grafo de noticias», que dice si hoy se armó, con cuáles fuentes y cuántas notas nuevas (decisión 256).
+- **Línea de tiempo:** en Real, un círculo por fuente. Verde: conectó. Ámbar: trajo una parte o vuelve a probar. Rojo: no pudo en ese horario. Gris: no le tocó o falta la clave. Al tocarlo se lee cada búsqueda del día. A las 8:45 va «Grafo de noticias», que dice si hoy se armó, con cuáles fuentes y cuántas notas nuevas (decisión 256).
 - **Grafo:** se ven las notas de los últimos 7 días, hasta 10 por empresa, con la leyenda «sin interpretar». Broker busca solo en días de rueda, con Broker abierto.
 - **No influyen** en compras ni en ventas, y no cubren las noticias del día anterior (I-040).
 - **Código:** `backend/news_feeds.py` consulta los sitios, `backend/news_free.py` maneja horarios, clave, línea de tiempo y grafo. Las notas están en `broker_free_news_notes` y cada búsqueda en `broker_free_news_runs`. No agregarlas a `news_graph_versions`: es lo que leen las estrategias.
@@ -212,3 +212,7 @@ La tabla cuenta como propia solo la nota que nombra a la empresa en el título o
 | `sin_clasificar` | Sin clasificar | ninguna coincide |
 
 Se ve al tocar una nota del grafo, en «Tema». La lista completa y el orden están en `backend/news_topics.py`. Se calcula al mostrar el grafo: si se ajusta una palabra, se corrigen también las notas ya guardadas. Ninguna estrategia lo lee.
+
+### Las noticias en la calibración (decisión 258)
+
+En Real, «Calibración», «Copiar» y «Descargar jornada» llevan las búsquedas de ese día y las notas que llegaron, con su tema y las palabras que lo decidieron. Las «Sin clasificar» van aparte. Al copiar una sola empresa se suman las notas de las otras de su rubro, si el grafo de la cuenta dice cuál es. Las notas se guardan un año.

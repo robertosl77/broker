@@ -431,6 +431,7 @@ def test_jornada_completa_sin_enviar_nada_y_repaso(base, iol):
     aziz = next(f for f in r["estrategias"] if f["estrategia"] == "aziz")
     assert {k: vivo[k] for k in aziz} == aziz  # misma estrategia, mismo motor y mismos precios: mismo resultado
     assert aziz["proyecciones"] and aziz["error_minimo_pct"] is not None
+    assert datos["noticias_gratuitas"] == {"busquedas": [], "notas": []}  # decisión 258
     texto = json.dumps(datos)
     assert not any(x in texto for x in ("holdings", "saldo", "available", "example.test", CLAVE)) and datos["comparacion"] == r
     # decisión 176: «Copiar», una sola empresa según la estrategia que se mira, en texto. La que solo se compara necesita su recorrido (#124)
@@ -454,7 +455,7 @@ def test_jornada_completa_sin_enviar_nada_y_repaso(base, iol):
         # decisión 188: todas juntas, con lo de cada una igual que al copiarla sola y lo común una sola vez
         junto, cuantas = porcion.todas(c, "acc1", run, DIA, "murphy", real=True)
         sola = porcion.texto(c, "acc1", run, DIA, "AAPL", "murphy", real=True)
-    assert cuantas == len(ASSETS) == junto.count("========== EMPRESA ") and junto.count("\nPARÁMETROS Y LÍMITES") == junto.count("\nREGLAS DE LA ESTRATEGIA") == 1
+    assert cuantas == len(ASSETS) == junto.count("========== EMPRESA ") and junto.count("\nPARÁMETROS Y LÍMITES") == junto.count("\nREGLAS DE LA ESTRATEGIA") == junto.count("\nNOTICIAS GRATUITAS") == 1
     assert sola[sola.index("\nCIERRES ANTERIORES"):] in junto and not any(x in junto for x in ("example.test", CLAVE, "Capital inicial"))
 
 
