@@ -1437,3 +1437,9 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
     (e) **Afuera.** La cuenta de IOL, el saldo, las tenencias, las claves y la dirección de Ollama. El máximo por empresa dice entre cuántas se reparte. También salen la frecuencia visual de los cortes y el reposo, que no cambian decisiones. Con Gemini no figura el modelo.
     (f) **Para adelante.** Un parámetro nuevo entra solo en la copia; dejarlo afuera exige anotarlo en `NO_DECIDEN` (`backend/config_corte.py`). La pantalla no recibe esta lista, porque tiene datos del dueño (decisión 78).
     (g) **No cambia** ninguna decisión ni ningún valor.
+
+248. **Probar las fuentes gratuitas de noticias antes de incorporarlas** (titular, 29/12/2026, #20). Las noticias dejaron de actualizarse con Gemini y el titular no quiere pagar todavía.
+    (a) **Esquema propuesto por el titular.** GNews o NewsData a las 9:00, para el arranque (el plan gratis entrega con 12 horas de atraso), y Marketaux durante la rueda.
+    (b) **Primero una prueba** (elegida por el titular). `scripts\probar_noticias.bat` muestra qué trae cada fuente para sus 17 empresas. No toca el grafo, la base ni las decisiones, y no usa ninguna IA. Las claves se escriben al empezar y no se guardan.
+    (c) **Lo comprobado sin clave el 29/12.** Yahoo trae notas del día para las de Estados Unidos, pocas y atrasadas para Galicia, Pampa y TGS, y ninguna en 7 días para YPF, Telecom ni Transener. Los canales de Ámbito traen notas del día y nombraban a YPF, no a las otras argentinas.
+    (d) **Falta decidir**, con el reporte a la vista: qué fuentes entran, cada cuánto se consultan y quién estima si una noticia es buena o mala cuando la fuente no lo dice.
