@@ -665,6 +665,8 @@ def create_app(db=None, verifier=verify):
                         sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp == stamp
                     )
                 )
+                if data is None and run["source"] == "iol" and stamp == f"{datetime.now(ZONE).date()} 00:00":
+                    data = jornada.vista_preparada(c, run, stamp[:10])  # decisión 241: hoy, antes de su primer corte
             else:
                 data = c.scalar(
                     sa.select(snapshots.c.data).where(
@@ -858,6 +860,10 @@ def create_app(db=None, verifier=verify):
         if strategy not in cuentas.elegibles():
             raise HTTPException(404)
         with db.connect() as c:
+            if not runId and stamp == f"{day} 00:00" and day == datetime.now(ZONE).date().isoformat():
+                # decisión 241: todavía no hay precios de hoy. Solo qué técnicas usa el autor, para los gráficos semanal, mensual y anual
+                return {"techniques": grafico_tecnicas.declaradas(strategies.load(strategy), settings.values(c, session[0])),
+                        "overlays": [], "oscillators": [], "missing": [], "savedConfig": True, "stamp": stamp}
             run, dia, _ = jornada_vista(c, session[0], runId, day)
             filas = jornadas_vista.cortes(c, run["id"], dia)
             if stamp not in jornadas_vista.marcas(filas):

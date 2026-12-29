@@ -49,7 +49,7 @@ La ganancia mínima es por acción. Si la estrategia pide una mayor, rige esa.
 
 ## En «Parámetros»
 
-Los límites están juntos en **Nivel 4 · Cuidado del dinero** (decisión 240): cantidad máxima por compra, ganancia mínima, límite de pérdida diaria por empresa y espera tras la apertura. Los tres primeros son de cada cuenta. La espera es del sistema: la ve y la cambia solo el dueño y vale para todas las cuentas. Si se agrega un límite nuevo, va en ese grupo.
+Los límites están juntos en **Nivel 4 · Cuidado del dinero** (decisión 240): cantidad máxima por compra, ganancia mínima, límite de pérdida diaria por empresa, comisiones de IOL y espera tras la apertura. Los tres primeros son de cada cuenta. Las comisiones y la espera son del sistema: las ve y las cambia solo el dueño y valen para todas las cuentas. Si se agrega un límite nuevo, va en ese grupo.
 
 ## Espera tras la apertura
 
