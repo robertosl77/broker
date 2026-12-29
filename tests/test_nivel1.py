@@ -312,7 +312,7 @@ def test_soporte_y_resistencia_agrupan_toques_y_toman_la_ventana_de_tendencia():
     ([100, 110, 98], "SOPORTE", "RESISTENCIA"),
 ])
 def test_un_nivel_cambia_de_papel_solo_con_una_ruptura_clara(cierres, nace, esperado):
-    """Decisión 241 (Murphy, cap. 4), con 1 % de tolerancia."""
+    """Decisión 242 (Murphy, cap. 4), con 1 % de tolerancia."""
     assert rol(cierres, lambda _: 100, 0, nace, 0.01) == esperado
 
 

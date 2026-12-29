@@ -20,6 +20,7 @@ type Asset = {
   filled?: {bars: number[]; curve: [number, number][]};  // decisión 237: de esas, las que se conocieron después por Yahoo
   stale?: boolean;  // sin precio al momento del corte: no se analiza
   preopen?: boolean;
+  waiting?: string;  // decisión 241: todavía sin precios de hoy; el que se ve es el último de ese día
   ended?: boolean;  // decisión 195: ese día no hay precios después de esta hora
   volume: number[];
   annual_volume?: (number | null)[];
@@ -136,7 +137,7 @@ type Holding = IolPosition & {cost: number; opinion: {estado: string; accion: st
 type IolPosition = {symbol: string; name: string; kind: string; qty: number; price?: number | null; state: string; detail?: string; lots: {id: string; cantidad: number; costo: number; abierto: string; origen: string}[]};
 type IolState = {connected: boolean; user: string; paused: boolean; status: string; detail: string; syncedAt: number | null; positions: IolPosition[]; cash: number | null; cash_t1: number | null; cash_at?: number | null; value: number | null; operations: IolOperation[] | null; aside: Record<string, number> | null; notice: string | null};
 type IolOperation = {id: string; stamp: string; symbol: string; side: "Compra" | "Venta"; qty: number | null; done: boolean; price: number | null; state: string; currency: string};
-type RealState = {connected: boolean; paused: boolean; runId: string | null; stamps: string[]; strategy: string; phase: "idle" | "running" | "ok" | "warning" | "error"; text: string};
+type RealState = {connected: boolean; paused: boolean; runId: string | null; stamps: string[]; preparing?: string | null; strategy: string; phase: "idle" | "running" | "ok" | "warning" | "error"; text: string};
 type Medida = {estrategia: string; cortes?: number; compras: number; ventas: number; realizado: number; abierto: number; total: number; del_dia: number; comisiones: number; proyecciones: number; error_pct: number | null; error_sin_cambio_pct: number | null; direccion_pct: number | null; calidad_compra: number | null; calidad_venta: number | null;
   error_minimo_pct?: number | null; error_maximo_pct?: number | null; anterior_minimo_pct?: number | null; anterior_maximo_pct?: number | null};
 type Review = {day: string | null; live: Medida | null; comparison: {dia: string; ruedas: string[]; estrategias: Medida[]; faltantes: Record<string, number>} | null};
@@ -505,7 +506,7 @@ function Chart({
   decisions?: Decision[];
   projections?: Projection[];
   author: string;  // la estrategia que se mira
-  priceAt: string;  // hora del último corte, la del precio que se muestra
+  priceAt?: string;  // hora del último corte, la del precio que se muestra
   isReal: boolean;
   summary?: {evaluadas: number; error_medio_pct: number; direccion_pct: number};
   range?: ReturnType<typeof rangeScore>;
@@ -583,6 +584,7 @@ function Chart({
   const v = periods ? periods.closes : year ? a.annual : a.prices;
   // decisión 154: lo que falta de la rueda ocupa siempre la misma franja, a la derecha, y la proyección se acomoda ahí hasta donde
   // termina. Así la curva usa el resto del ancho y no se mueve al cambiar de corte o de autor. Cerca del cierre la franja se achica.
+  const waiting = !wide && !!a.waiting;  // decisión 241: el día preparado, con sus horas y sin precios
   const now = v.length - 1, ahead = !wide && projOn && !a.preopen ? Math.max(0, 90 - now) : 0, share = Math.min(0.22, ahead / 90);
   const proj = !wide && projOn ? (cutStamp ? projections.find((p) => p.stamp === cutStamp.slice(11)) : projections.at(-1)) : undefined;
   const projAt = (p: ProjectionPoint) => ({i: (Number(p.hora.slice(0, 2)) * 60 + Number(p.hora.slice(3, 5)) - 630) / 5, precio: p.precio});
@@ -600,7 +602,7 @@ function Chart({
     .map((p, k) => (k === 0 ? {...p, i: Math.min(p.i, v.length - 1)} : p));
   // decisión 183: sin orden entre el mínimo y el máximo, sale una línea hacia cada uno
   const projPaths = proj?.rango ? (projPts.length ? projEnds.map((p) => [projPts[0], p]) : []) : projPts.length > 1 ? [projPts] : [];
-  const targets: number[] = [...projPts, ...projEnds].map((p) => p.precio).concat(!wide ? graph?.overlays.filter(l=>techOn(l.id)).flatMap(l=>l.points.map(p=>p[1]))||[] : []);
+  const targets: number[] = [...projPts, ...projEnds].map((p) => p.precio).concat(!wide ? graph?.overlays.filter(l=>techOn(l.id)).flatMap(l=>l.points.map(p=>p[1]))||[] : []).concat(waiting ? [v[0] * .99, v[0] * 1.01] : []);
   const showVolume = !wide && volume;
   // decisión 128: cada cosa en su franja, para que nada se tape: hora del corte, decisiones, precio, volumen y horas;
   // los nombres de las líneas van en una columna propia, entre el gráfico y la escala de precios
@@ -623,7 +625,7 @@ function Chart({
   const vals = known.map((i) => v[i]), seen = drawn.map(([, p]) => p);
   const lo = Math.min(...vals, ...seen, ...targets),
     hi = Math.max(...vals, ...seen, ...targets);
-  const plot = w - 126 - tagWidth, x = (i: number) => 22 + plot * (i > now && last > now ? 1 - share + (share * (i - now)) / (last - now) : (i * (1 - share)) / Math.max(1, now)),
+  const plot = w - 126 - tagWidth, x = (i: number) => 22 + plot * (i > now && last > now ? 1 - share + (share * (i - now)) / (last - now) : (i * (1 - share)) / (waiting ? 90 : Math.max(1, now))),
     // decisión 174: el día ocupa la mayor parte del alto y lo previsto, si queda lejos, se acomoda en lo que sobra arriba y abajo. Con
     // un día casi quieto se toma un 1 % alrededor del precio, para no agrandar un movimiento mínimo
     dayLo = Math.min(...vals, ...seen), dayHi = Math.max(...vals, ...seen), slack = Math.max(0, dayHi * 0.01 - (dayHi - dayLo)) / 2,
@@ -643,7 +645,7 @@ function Chart({
   const points = (p: (number | null)[]) =>
     p.map((n, i) => (n === null ? "" : x(i) + "," + y(n))).join(" ");
   const lines = pieces.map((s) => ({points: s.map(([i, p]) => x(i) + "," + y(p)).join(" "), from: x(s[0][0]), to: x(s[s.length - 1][0])}));
-  const ticks = [...(now > 1 ? [0, Math.floor(now / 2)] : [0]), ...(now && (last === now || x(last) - x(now) > 40) ? [now] : []), ...(last > now ? [last] : [])];
+  const ticks = waiting ? [0, 30, 60, 90] : [...(now > 1 ? [0, Math.floor(now / 2)] : [0]), ...(now && (last === now || x(last) - x(now) > 40) ? [now] : []), ...(last > now ? [last] : [])];
   // Línea de tendencia (decisión 114): misma regla que la técnica «tendencia» del nivel 1 (Murphy), sobre los
   // precios que se ven. Alcista: une los últimos mínimos; bajista: los últimos máximos; lateral: los dos bordes.
   // Se calculan sobre los precios que hay y se ubican en su hora.
@@ -701,7 +703,7 @@ function Chart({
         <div className="asset-title">
           <h2 title={a.kind}>{a.name} ({a.symbol})</h2>
           <div className="asset-price"><b>{money(price)}</b>
-            <Help about="este precio">{a.preopen ? <>Precio de referencia de {unit}, antes de que abra la rueda.</> : <>Es lo que vale {unit} según el último corte de Broker{priceAt && <>, el de las <b>{priceAt}</b></>}. {isReal ? "Es el precio de IOL" : "Es un precio simulado"}, sin comisiones, y cambia en cada corte.</>}</Help>
+            <Help about="este precio">{a.waiting ? <>Último precio conocido de {unit}, del <b>{weekDay(a.waiting)}</b>. Hoy todavía no hay precios.</> : a.preopen ? <>Precio de referencia de {unit}, antes de que abra la rueda.</> : <>Es lo que vale {unit} según el último corte de Broker{priceAt && <>, el de las <b>{priceAt}</b></>}. {isReal ? "Es el precio de IOL" : "Es un precio simulado"}, sin comisiones, y cambia en cada corte.</>}</Help>
           </div>
         </div>
         <div className="asset-tools">{priceAt && <span className="sub" title="Hora del último corte que analizó Broker">Corte de las {priceAt}</span>}<IconLegend proposals={isReal}/>{scale}</div>
@@ -779,12 +781,15 @@ function Chart({
             strokeWidth={drawn.length > v.length ? 1.6 : 2.3}
             strokeLinejoin="round"
           />)}
-          <circle
+          {waiting ? <g className="chart-waiting">
+            <line x1={10} x2={tagX - 6} y1={y(v[0])} y2={y(v[0])}/>
+            <text x={(10 + tagX) / 2} y={y(v[0]) - 12} textAnchor="middle">{narrow ? "Todavía sin precios de hoy" : "Todavía no hay precios de hoy. La rueda empieza a las 10:30."}</text>
+          </g> : <circle
             cx={x(known[known.length - 1])}
             cy={y(vals[vals.length - 1])}
             r="3"
             fill="var(--teal)"
-          />
+          />}
           {!wide && cuts.filter((c) => c.i <= v.length - 1).map((c) => (
             <g key={c.stamp} className={"cut-line " + (cutStamp && c.members.includes(cutStamp) ? "chosen" : "")}
               role="button" tabIndex={0} aria-label={c.members.length + " análisis hasta las " + c.stamp.slice(11)}
@@ -906,7 +911,7 @@ function Chart({
             <text key={i} x={x(i)} y={394} textAnchor="middle">
               {periods ? (i === now ? shortDay(periods.days[i]) : monthYear(periods.days[i])) : year
                 ? ["−1 año", "−6 m", "Corte"][j]
-                : a.preopen ? "Referencia" : new Date((630 + i * 5) * 60000).toISOString().slice(11, 16)}
+                : a.preopen && !waiting ? "Referencia" : new Date((630 + i * 5) * 60000).toISOString().slice(11, 16)}
             </text>
           ))}
         </svg>
@@ -1363,10 +1368,10 @@ function Panel({ data, status, loaded, iol, page, go, onView, archived, savedSta
   const active = archived ? data.assets : items ? data.assets.filter((x) => items.some((i) => i.symbol === x.symbol) || held(x)) : data.assets, followed = active.length ? active : items ? [] : data.assets;
   const inUse = status.real.strategy, isReal = status.mode === "real";
   const day = loaded.slice(0, 10), run = isReal ? "" : status.simulation?.runId || "", fast = !isReal && (status.simulation?.speed || 1) > 1;
-  const [picked, setExpert] = useState<string>(initialView?.strategy || inUse), expert = picked !== inUse ? picked : undefined;
+  const [picked, setExpert] = useState<string>(initialView?.strategy || inUse), waiting = data.assets.some((x) => x.waiting), expert = picked !== inUse && !waiting ? picked : undefined;
   // la que opera ya trae sus proyecciones en cada corte; se la pide solo si algún corte del día se hizo con otra
   const mixed = (data.dayProjections || []).some((p) => p.autor && p.autor !== inUse);
-  const experts = useExperts(status.accountContext, run, isReal || !!run, fast, loaded, inUse, expert || (mixed ? inUse : undefined), !!archived);
+  const experts = useExperts(status.accountContext, run, (isReal || !!run) && !waiting, fast, loaded, inUse, expert || (mixed ? inUse : undefined), !!archived);
   const dayOf = (id: string) => (experts.days[id]?.stamp || "").startsWith(day) ? experts.days[id] : undefined, seen = expert ? dayOf(expert) : undefined;
   const market = followed.find((x) => x.symbol === wanted) || followed[0] || data.assets[0], symbol = market.symbol;
   useEffect(() => { onView({ symbol, strategy: expert || inUse, available: !expert || !!seen?.stamp }); }, [symbol, expert, inUse, seen?.stamp]);
@@ -1481,9 +1486,9 @@ function Panel({ data, status, loaded, iol, page, go, onView, archived, savedSta
               <Chart
                 a={a}
                 author={quien(expert || inUse)}
-                priceAt={loaded.slice(11, 16)}
+                priceAt={waiting ? undefined : loaded.slice(11, 16)}
                 isReal={isReal}
-                experts={(isReal || !!run) && experts.list.map((e) => {
+                experts={(isReal || !!run) && !waiting && experts.list.map((e) => {
                   const on = e.id === (expert || inUse), late = !archived && e.id !== inUse && (e.stamp || "") < (fast ? day : loaded);
                   const own = e.companies?.[symbol];  // decisión 158: solo lo de la empresa que se mira
                   return <button key={e.id} type="button" className={on ? "on" : ""} aria-pressed={on} onClick={() => { pick(undefined); setExpert(e.id); }}
@@ -1495,7 +1500,7 @@ function Panel({ data, status, loaded, iol, page, go, onView, archived, savedSta
                 picked={selected}
                 highlight={inCut}
                 pick={pick}
-                cuts={cuts}
+                cuts={waiting ? [] : cuts}
                 cutStamp={chosenCut}
                 onCut={(t) => { pick(undefined); chooseCut((c) => (c === t ? undefined : t)); }}
                 decisions={((expert ? seen?.decisions : data.dayDecisions) || []).filter((d) => d.symbol === symbol)}
@@ -2550,7 +2555,8 @@ function NewsPanel({status, refresh, openSettings}: {status:Status; refresh:()=>
 }
 
 // La rueda que se está mirando: la simulada o la de precios reales
-const vista = (s: Status): Status => s.mode === "real" ? {...s, stamps: s.real.stamps, simulation: s.real.runId ? {runId: s.real.runId, virtualEpoch: s.realEpoch} : null} : s;
+// decisión 241: hoy, antes de su primer corte, va con la hora 00:00
+const vista = (s: Status): Status => s.mode === "real" ? {...s, stamps: s.real.preparing ? [s.real.preparing + " 00:00"] : s.real.stamps, simulation: s.real.runId ? {runId: s.real.runId, virtualEpoch: s.realEpoch} : null} : s;
 const PHASE_DOT = {idle:"", running:"working", ok:"connected", warning:"incident", error:"error"};
 const quien = (id: string) => ({murphy:"Murphy", aziz:"Aziz", connors:"Connors", elder:"Elder", roberto_ia:"Roberto IA"} as Record<string,string>)[id] || id;
 // decisión 135: cada cuenta de Broker conecta su propia cuenta de IOL, solo para consultar
@@ -2816,7 +2822,9 @@ function App() {
   const viewData = pastDay ? historical?.data : data;
   const viewStamp = pastDay ? historical?.stamp || "" : loadedStamp;
   const viewStatus = status && historical ? {...vista(status), stamps:historical.stamps, real:{...status.real,strategy:historical.data.strategy||status.real.strategy}} : status ? vista(status) : undefined;
+  const preparing = mode==="real" && !!data?.assets.some(x=>x.waiting);  // decisión 241: hoy todavía no tiene datos y el calendario no lo ofrece
   const days = [...new Set([currentDay,...journeys.map(j=>j.day)].filter(Boolean))].sort().reverse();
+  const savedDays = preparing ? days.filter(d=>d!==currentDay) : days;
   const selectedDay=pastDay||currentDay, dayIndex=days.indexOf(selectedDay);
   function selectDay(d:string){setHistoryDay(d===currentDay?"":d);setPage(0);}
 
@@ -3009,14 +3017,14 @@ function App() {
   }
   const agendaSteps = status ? (mode==="real"?status.realAgenda:status.agenda) : [];
   const journeyControl = historyEnabled && currentDay && <div className="panel pad journey-selector">
-              <label htmlFor="journey-day"><b>Jornada del gráfico</b><small className="sub">{mode==="real"?"Real":"Simulación"} · {pastDay?"Consulta histórica; el reloj sigue su curso":"Última jornada guardada"}</small></label>
+              <label htmlFor="journey-day"><b>Jornada del gráfico</b><small className="sub">{mode==="real"?"Real":"Simulación"} · {pastDay?"Consulta histórica; el reloj sigue su curso":preparing?"Hoy, a la espera de los primeros precios":"Última jornada guardada"}</small></label>
               <div className="row"><button type="button" disabled={dayIndex<0||dayIndex>=days.length-1} onClick={()=>selectDay(days[dayIndex+1])} aria-label="Jornada anterior">‹</button>
-              <DayCalendar key={scope+":"+mode+":"+historyRun} id="journey-day" purpose="Elegir jornada del gráfico" available="con historia guardada" days={days} selectedDay={selectedDay} currentDay={currentDay} label={weekDay(selectedDay)+" "+selectedDay.slice(0,4)+" · "+(selectedDay===currentDay?"Actual":"Histórica")} selectDay={selectDay}/>
+              <DayCalendar key={scope+":"+mode+":"+historyRun} id="journey-day" purpose="Elegir jornada del gráfico" available="con historia guardada" days={savedDays} selectedDay={selectedDay} currentDay={currentDay} label={weekDay(selectedDay)+" "+selectedDay.slice(0,4)+" · "+(selectedDay!==currentDay?"Histórica":preparing?"Sin datos todavía":"Actual")} selectDay={selectDay}/>
               <button type="button" disabled={dayIndex<=0} onClick={()=>selectDay(days[dayIndex-1])} aria-label="Jornada siguiente">›</button>
               {pastDay&&<button type="button" onClick={()=>selectDay(currentDay)}>Volver a actual</button>}</div>
               {historyError&&<small role="alert" className="neg">{historyError}</small>}
             </div>;
-  const calibrable = !!viewData && !!viewStamp && !!viewData.assets.length && (mode==="real" ? !!status?.real.stamps.length : !!status?.simulation);
+  const calibrable = !!viewData && (!preparing || !!pastDay) && !!viewStamp && !!viewData.assets.length && (mode==="real" ? !!status?.real.stamps.length : !!status?.simulation);
   function confirmPause() {
     if (!pendingPause || busy) return;
     setPendingPause(undefined);
@@ -3093,7 +3101,7 @@ function App() {
               </form>}
               {expanded==="agenda" && <div className="toolbar-content"><Agenda key={mode} steps={mode==="real"?status.realAgenda:status.agenda} real={mode==="real"}/></div>}
               {expanded==="settings" && <div className="toolbar-content"><SettingsPanel key={status.accountContext+(focusAI?":ia":focusIol?":iol":"")} context={status.accountContext} refresh={refresh} focusAI={focusAI} focusIol={focusIol}/></div>}
-              {expanded==="calibration" && calibrable && <div className="toolbar-content"><CalibrationPanel key={status.accountContext+":"+mode+(status.simulation?.runId||"")+":"+selectedDay} context={status.accountContext} stamp={viewStamp} run={mode==="simulation"?status.simulation?.runId:undefined} days={days} strategy={view?.strategy||viewStatus?.real.strategy||status.real.strategy}/></div>}
+              {expanded==="calibration" && calibrable && <div className="toolbar-content"><CalibrationPanel key={status.accountContext+":"+mode+(status.simulation?.runId||"")+":"+selectedDay} context={status.accountContext} stamp={viewStamp} run={mode==="simulation"?status.simulation?.runId:undefined} days={savedDays} strategy={view?.strategy||viewStatus?.real.strategy||status.real.strategy}/></div>}
               {expanded==="news" && <div className="toolbar-content"><NewsPanel key={status.accountContext} status={status} refresh={refresh} openSettings={()=>{setFocusIol(false);setFocusAI(true);setExpanded("settings");}}/></div>}
             </div>
             {mode === "real" && <div className="real-status panel" role="status">
@@ -3116,7 +3124,7 @@ function App() {
               <Holdings items={simHoldings(viewData)} simulated/>
             </div>}
             {viewData && mode === "real" && <div className="real-tables">
-              <Closing key={status.accountContext+":"+selectedDay} context={status.accountContext} stamp={viewStamp} done={status.realAgenda.some(x=>x.key==="calibration"&&x.status==="ok")} view={view}/>
+              {(!preparing || pastDay) && <Closing key={status.accountContext+":"+selectedDay} context={status.accountContext} stamp={viewStamp} done={status.realAgenda.some(x=>x.key==="calibration"&&x.status==="ok")} view={view}/>}
               <Holdings items={viewData.holdings || []} positions={!pastDay&&iol.data?.syncedAt ? iol.data.positions : undefined}/>
             </div>}
             <div className="foot">

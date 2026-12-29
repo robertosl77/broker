@@ -228,7 +228,7 @@ def niveles(tecnicas):
 
 
 def techo_a_prueba(candidatos, precio, tolerancia):
-    """El techo que el precio acaba de pasar sin superarlo con claridad (decisión 241), o None. Mientras no lo supere, la resistencia
+    """El techo que el precio acaba de pasar sin superarlo con claridad (decisión 242), o None. Mientras no lo supere, la resistencia
     que sigue más arriba no es un objetivo defendible."""
     validos = [c for c in candidatos if c[3] == "RESISTENCIA" and precio / (1 + tolerancia) <= c[0] <= precio]
     return max(validos, key=lambda c: c[0]) if validos else None

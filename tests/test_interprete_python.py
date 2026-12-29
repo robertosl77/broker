@@ -294,7 +294,7 @@ def test_g1_mira_el_precio_de_la_compra_programada_y_no_el_de_ahora():
 
 @pytest.mark.parametrize("papel, compra", [("RESISTENCIA", False), ("SOPORTE", True), (None, True)])
 def test_no_compra_apoyada_en_un_techo_que_apenas_paso(papel, compra):
-    """Decisión 241. AVGO, 24/12/2026 a las 14:30: compraba en 18.000, la línea de los máximos, con el precio en 18.040."""
+    """Decisión 242. AVGO, 24/12/2026 a las 14:30: compraba en 18.000, la línea de los máximos, con el precio en 18.040."""
     precios = [1796000 + (2000 if i % 2 else -2000) for i in range(30)] + [1804000]
     niveles = [{"valor": v, "toques": 2, "ultimo_toque": CORTE, **({"rol": r} if papel else {})}
                for v, r in ((1792700, "SOPORTE"), (1800000, papel), (2051472, "RESISTENCIA"))]

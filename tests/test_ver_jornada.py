@@ -63,7 +63,7 @@ def test_las_cuentas_coinciden_con_el_motivo_de_la_decision(datos):
 
 
 def _sin_cambio_de_rol(cargar):
-    """La estrategia sin la decisión 241: con ella Murphy compra menos y ese día no habría órdenes para revisar en el reporte."""
+    """La estrategia sin la decisión 242: con ella Murphy compra menos y ese día no habría órdenes para revisar en el reporte."""
     def cargada(*args, **kwargs):
         estrategia = cargar(*args, **kwargs)
         for t in estrategia["nivel_1"]["tecnicas"]:

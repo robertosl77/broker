@@ -6,7 +6,7 @@ tiene al menos `toques` puntos. Un máximo y un mínimo pueden formar el mismo n
 resistencia y al revés. Informa el soporte más cercano por debajo del último precio y la resistencia más
 cercana por encima. Parámetros sin valores por defecto: ventana, tolerancia_pct, toques.
 
-`cambio_de_rol` (opcional, decisión 241): cada nivel dice su papel (`rol`). Nace como techo si su primer toque fue un máximo y como piso
+`cambio_de_rol` (opcional, decisión 242): cada nivel dice su papel (`rol`). Nace como techo si su primer toque fue un máximo y como piso
 si fue un mínimo, y lo cambia recién cuando un cierre lo pasa por más de `tolerancia_pct`.
 """
 

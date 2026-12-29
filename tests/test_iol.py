@@ -472,6 +472,65 @@ def test_sigue_al_dia_siguiente_y_vence_lo_que_quedo(base, iol):
         assert jornada.estado(c, "acc1", art("10:32:00", "2026-12-23"))["stamps"] == ["2026-12-23 10:30"]
 
 
+def test_desde_las_doce_el_dia_nuevo_empieza_vacio(base, iol):
+    """Decisión 241: a las 00:00 de un día de semana se prepara el gráfico de hoy; sin rueda sigue la última jornada."""
+    cuentas.conectar(base, "acc1", "usuario", CLAVE, art("10:00:00"))
+    with base.connect() as c:
+        assert jornada.estado(c, "acc1", art("10:05:00"))["preparing"] is None  # nunca hubo una jornada
+    jornada_hasta(iol, base, "10:41:05")
+    ver = lambda c, hora, dia: jornada.estado(c, "acc1", art(hora, dia))["preparing"]
+    with base.connect() as c:
+        assert ver(c, "23:59:59", DIA) is None and ver(c, "00:00:00", "2026-12-23") == "2026-12-23"
+        assert ver(c, "10:44:00", "2026-12-23") == "2026-12-23"
+        assert ver(c, "10:46:00", "2026-12-23") is None  # sin precios de IOL: feriado
+        assert ver(c, "00:00:00", "2026-12-26") is None and ver(c, "12:00:00", "2026-12-27") is None  # fin de semana
+        assert ver(c, "00:00:00", "2026-12-28") == "2026-12-28"
+        run = jornada.rueda(c, "acc1")
+        antes = c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp == f"{DIA} 10:40"))
+        hoy = jornada.vista_preparada(c, run, "2026-12-23")
+        assert jornada.vista_preparada(c, run, DIA) is None
+        assert {s[:10] for s in c.scalars(sa.select(sim_cuts.c.stamp).where(sim_cuts.c.run_id == run["id"]))} == {DIA}  # no se guarda
+    assert hoy["orders"] == antes["orders"] and not (hoy["dayCuts"] or hoy["dayDecisions"] or hoy["dayProjections"] or hoy["alerts"])
+    for a, b in zip(hoy["assets"], antes["assets"], strict=True):
+        assert a["prices"] == [b["prices"][-1]] and a["waiting"] == DIA and a["lots"] == b["lots"]
+        assert not a.get("curve") and not a["stale"]
+        assert a["annual"][-2:] == [b["prices"][-1]] * 2 and a["annual_dates"][-1] == DIA
+        assert len(a["annual"]) == len(a["annual_dates"]) + 1 == len(a["annual_volume"]) + 1
+    with base.begin() as c:
+        c.execute(market_ticks.insert().values(symbol="GGAL", day="2026-12-23", second=11 * 3600, price=100, volume=1))
+        assert ver(c, "11:00:30", "2026-12-23") == "2026-12-23"  # hay precios y todavía no salió el primer corte
+        assert ver(c, "18:30:00", "2026-12-23") is None  # terminó sin nada guardado: no es un día con datos
+    assert jornada_hasta(iol, base, "10:31:05", dia="2026-12-23") == ["2026-12-23 10:30"]
+    with base.connect() as c:
+        assert ver(c, "10:32:00", "2026-12-23") is None
+
+
+def test_el_dia_preparado_se_ve_por_la_api_y_no_figura_en_el_calendario(api, db, iol, monkeypatch, tmp_path):
+    from test_broker import login
+
+    import backend.api as modulo
+    monkeypatch.delenv("BROKER_SECRETS_KEY", raising=False)
+    monkeypatch.setattr(news, "KEY_FILE", tmp_path / "llave")
+    login(api)
+    api.post("/api/iol/connect", json={"user": "usuario", "password": CLAVE})
+    jornada_hasta(iol, db, "10:31:05", (api.headers["X-Broker-Account"],))
+
+    class Reloj(modulo.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return art("00:00:30", "2026-12-23")
+    monkeypatch.setattr(modulo, "datetime", Reloj)
+    real = api.get("/api/status").json()["real"]
+    assert real["preparing"] == "2026-12-23" and real["stamps"] == [f"{DIA} 10:30"]
+    pedido = {"stamp": "2026-12-23 00:00", "runId": real["runId"]}
+    corte = api.get("/api/cut", params=pedido).json()
+    assert all(a["waiting"] == DIA and a["weekly"] for a in corte["assets"])
+    assert api.get("/api/cut", params={**pedido, "stamp": "2026-12-24 00:00"}).status_code == 404
+    tecnicas = api.get("/api/iol/chart-techniques", params={"symbol": "GGAL", "strategy": "murphy", "day": "2026-12-23", "stamp": "2026-12-23 00:00"}).json()
+    assert tecnicas["techniques"] and not tecnicas["overlays"]
+    assert [x["day"] for x in api.get("/api/iol/journeys").json()] == [DIA]
+
+
 def test_en_pausa_no_analiza_pero_guarda_precios(base, iol):
     cuentas.conectar(base, "acc1", "usuario", CLAVE, art("10:00:00"))
     cuentas.pausar(base, "acc1", True)

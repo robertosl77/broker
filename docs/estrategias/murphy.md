@@ -482,7 +482,7 @@ La documentación se irá actualizando en este archivo antes de programar. La ú
 
 ## Historial documental
 
-- 0.7.0 · 29/12/2026: M-T03b corregida con aprobación del titular (decisión 241): un nivel o una línea cambia de papel recién con un cierre más de 1 % del otro lado. `murphy.json` 0.3.0.
+- 0.7.0 · 29/12/2026: M-T03b corregida con aprobación del titular (decisión 242): un nivel o una línea cambia de papel recién con un cierre más de 1 % del otro lado. `murphy.json` 0.3.0.
 
 - 0.6.0 · 23/12/2026: corrección de los patrones programada con aprobación del titular e integrada a `version-1` (decisión 164, M-T04-R), con origen de cada regla, medición antes y después y pasos de validación.
 

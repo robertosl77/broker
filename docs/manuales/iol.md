@@ -96,6 +96,14 @@ La tarjeta dibuja, por ejemplo, 20 minutos con lecturas y cortes separados. El c
 
 La vigilancia de pendientes con datos reales (I-078) es un hilo independiente del análisis, sobre barras cerradas de cinco minutos. No adelanta un corte pendiente y usa el bloqueo de la cuenta. La ejecución es simulada; no envía órdenes a IOL. Los eventos individuales de WebSocket aún no se usan como reloj de fills subbarra.
 
+## Cambio de día
+
+Desde las 00:00 de un día de lunes a viernes, el gráfico pasa a la fecha de hoy y queda vacío a la espera de los primeros precios (decisión 241). La línea punteada es el último precio conocido. La jornada anterior se abre desde el calendario o con la flecha «‹». Sábados y domingos se sigue viendo la última jornada; en un feriado vuelve a verse a las 10:45, cuando IOL ya debería haber informado precios. Un día sin datos no se puede elegir en el calendario.
+
+Para verificarlo: dejar Broker abierto en Real y mirarlo después de medianoche, o abrirlo antes de las 10:30. En reposo el cambio puede demorar un minuto.
+
+Código: `preparado` y `vista_preparada` en `backend/iol/jornada.py`; el corte de las 00:00 se arma al mirarlo y no se guarda.
+
 ## Reposo
 
 Con la bolsa cerrada, sin una simulación en marcha y pasados 5 minutos sin tocar la pantalla, Broker casi deja de trabajar (decisión 238). En Real se lee «En reposo» y la consola avisa cuando entra y cuando sale. No hay que hacer nada para reactivarlo: alcanza con mover el mouse sobre la página, iniciar una simulación o que abra la bolsa. El tiempo se cambia en **Parámetros › Ritmo y ejecución › Entrar en reposo si no usás la pantalla durante**.

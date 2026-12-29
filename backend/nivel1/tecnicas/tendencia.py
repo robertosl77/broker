@@ -12,7 +12,7 @@ Tendencia rota (`rota`): el último cierre perdió el último mínimo de una alc
 cruzó la línea de tendencia si esa línea es válida, es decir si tiene al menos tres toques (M:4). En los dos casos, por más de
 `tolerancia_pct` (se toma de soportes y resistencias; sin ella, cualquier cruce). Hace falta mirarlo aparte porque un máximo o un
 mínimo nuevo recién se confirma `ventana` barras después.
-`cambio_de_rol` (opcional, decisión 241): cada línea dice su papel (`rol`): la de los máximos es techo y la de los mínimos es piso hasta que
+`cambio_de_rol` (opcional, decisión 242): cada línea dice su papel (`rol`): la de los máximos es techo y la de los mínimos es piso hasta que
 un cierre las pasa por más de `tolerancia_pct`.
 """
 
@@ -65,7 +65,7 @@ def linea(puntos, hasta):
 
 
 def rol(cierres, nivel, desde, nace, margen):
-    """SOPORTE o RESISTENCIA (decisión 241). Un nivel nace como lo que fue y solo cambia de papel si un cierre posterior lo pasa por
+    """SOPORTE o RESISTENCIA (decisión 242). Un nivel nace como lo que fue y solo cambia de papel si un cierre posterior lo pasa por
     más de `margen` (Murphy, cap. 4: «penetrated by a significant margin»). `nivel(i)`: su valor en la barra i."""
     papel = nace
     for i in range(desde + 1, len(cierres)):
@@ -119,7 +119,7 @@ def calcular(parametros, datos, corte, marco):
         "ultimo_cierre": {"valor": cierres[-1]},
         "hasta": barras[-1]["t"],
     }
-    if parametros.get("cambio_de_rol") is True:  # decisión 241
+    if parametros.get("cambio_de_rol") is True:  # decisión 242
         margen = (parametros.get("tolerancia_pct") or 0) / 100
         for clave, indices, nace in (("soporte", bajos, "SOPORTE"), ("resistencia", altos, "RESISTENCIA")):
             puntos = [(i, cierres[i]) for i in indices]
