@@ -208,6 +208,7 @@ def una_vuelta(db, vivas):
 def mirar(db):
     """Hilo propio: después de cada corte en vivo, lo recorre con cada estrategia. Primero la jornada real de cada cuenta
     conectada, de a un paso por vez; si ahí no hay nada pendiente, la simulación que se esté mirando (decisión 156)."""
+    from .. import reposo
     from ..expertos_sim import Expertos
 
     def ciclo():
@@ -228,7 +229,10 @@ def mirar(db):
                     logger.error("Comparación de la simulación: pasada interrumpida (%s)", type(exc).__name__)
                     simuladas = Expertos(db)
                     time.sleep(10)
-            time.sleep(time.monotonic() - inicio if hubo else 0 if simula else 1)
+            if hubo:
+                time.sleep(time.monotonic() - inicio)
+            elif not simula:
+                reposo.dormir(1)
     hilo = threading.Thread(target=ciclo, daemon=True, name="comparadas")
     hilo.start()
     return hilo

@@ -221,6 +221,8 @@ type Status = {
   revision: number;
   paused: boolean;
   online: boolean;
+  working?: boolean;
+  restMinutes?: number;
   inWindow: boolean;
   events: { at: number; id: number; source: string; text: string }[];
 };
@@ -1648,6 +1650,7 @@ function SimulationClock({ simulation }: {simulation: Status["simulation"]}) {
     const at = new Date(base * 1000);
     // El servidor fija el reloj y su día. La animación local nunca cambia la agenda.
     setEpoch(base);
+    if (simulation.stopped) return;
     const interval = window.setInterval(() => {
       const elapsed = (performance.now() - start) / 1000 * (simulation.speed || 1);  // decisión 122
       const parts = new Intl.DateTimeFormat("es-AR", {timeZone:"America/Argentina/Buenos_Aires",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"}).format(at).split(":").map(Number);
@@ -2846,7 +2849,9 @@ function App() {
   }
   // Una vez por sesión: informar en la consola qué versión se está ejecutando.
   const versionContext = status?.accountContext;
-  const iol = useIol(versionContext, status?.mode === "real" && status.real.connected, status?.real.stamps[0] || "");
+  const [idle, setIdle] = useState(false), idleNow = useRef(false);
+  const resting = idle && !!status && !status.working;  // decisión 238: nadie toca la pantalla y no hay bolsa ni simulación
+  const iol = useIol(versionContext, status?.mode === "real" && status.real.connected && !resting, status?.real.stamps[0] || "");
   useEffect(() => {
     if (!versionContext) return;
     api<ServerVersion>("version").then(server => {
@@ -2859,7 +2864,7 @@ function App() {
   async function refresh() {
     const token = ++generation.current;
     try {
-      const s = await api<Status>("status");
+      const s = await api<Status>(idleNow.current ? "status?idle=true" : "status");
       if (token !== generation.current) return;
       const shown = vista(s);
       const run = shown.simulation?.runId || "";
@@ -2896,10 +2901,25 @@ function App() {
   }, []);
   useEffect(() => {
     if (status) {
-      const i = setInterval(refresh, (status.simulation?.speed || 1) > 1 ? 1000 : 5000);  // decisión 122
+      const i = setInterval(refresh, resting ? 60000 : (status.simulation?.speed || 1) > 1 ? 1000 : 5000);  // decisiones 122 y 238
       return () => clearInterval(i);
     }
-  }, [!!status, (status?.simulation?.speed || 1) > 1]);
+  }, [!!status, (status?.simulation?.speed || 1) > 1, resting]);
+  const restMinutes = status?.restMinutes || 5, refreshNow = useRef(refresh);
+  refreshNow.current = refresh;
+  useEffect(() => {
+    let last = Date.now();
+    const used = () => {
+      if (document.hidden) return;
+      last = Date.now();
+      if (idleNow.current) { idleNow.current = false; setIdle(false); void refreshNow.current(); }
+    };
+    const events = ["pointerdown", "pointermove", "keydown", "wheel", "touchstart", "focus"];
+    events.forEach((e) => window.addEventListener(e, used, {passive: true}));
+    document.addEventListener("visibilitychange", used);
+    const timer = setInterval(() => { if (!idleNow.current && Date.now() - last >= restMinutes * 60000) { idleNow.current = true; setIdle(true); } }, 10000);
+    return () => { events.forEach((e) => window.removeEventListener(e, used)); document.removeEventListener("visibilitychange", used); clearInterval(timer); };
+  }, [restMinutes]);
   useEffect(() => {
     if (!stamp || !status) return;
     let live = true;
@@ -3076,7 +3096,7 @@ function App() {
             </div>
             {mode === "real" && <div className="real-status panel" role="status">
               <span className={"state-dot "+PHASE_DOT[status.real.phase]} aria-hidden="true"/>
-              <span>{status.real.text}</span>
+              <span>{resting && status.real.connected && status.real.phase !== "error" ? "En reposo: bolsa cerrada y nadie usando la pantalla. Se reactiva solo." : status.real.text}</span>
               {status.real.connected && <span className="pill">{quien(status.real.strategy)}</span>}
               {status.real.connected
                 ? <button type="button" className="end" disabled={busy} title="La pausa detiene los análisis con precios reales de tu cuenta. Los precios se siguen guardando" onClick={()=>void pauseReal()}>{status.real.paused?"Reanudar":"Pausar"}</button>

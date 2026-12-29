@@ -13,7 +13,7 @@ from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
 import sqlalchemy as sa
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from google.auth.exceptions import GoogleAuthError, TransportError
@@ -33,6 +33,7 @@ from . import (
     news_external,
     panel_simulado,
     periodos,
+    reposo,
     ritmo,
     settings,
     strategies,
@@ -358,7 +359,7 @@ def create_app(db=None, verifier=verify):
         return {"ok": True}
 
     @app.get("/api/status")
-    def status(session: Annotated[tuple[str, str], Depends(user)]):
+    def status(session: Annotated[tuple[str, str], Depends(user)], despues: BackgroundTasks, idle: bool = False):
         account_id, _ = session
         with db.connect() as c:
             current = dict(
@@ -391,6 +392,8 @@ def create_app(db=None, verifier=verify):
             cut_minutes = ritmo.cada(c)
             visual_cut_minutes = settings.get(c, "nivel4.frecuencia_visual_cortes_min")
             chart_hidden = settings.get(c, "grafico.ocultos", account_id)
+            trabajando = reposo.trabajando(c, now, account_id)
+            rest_minutes = settings.get(c, reposo.CLAVE) or settings.BY_KEY[reposo.CLAVE][4]
             if run:
                 stamps = c.scalars(
                     sa.select(sim_cuts.c.stamp)
@@ -415,8 +418,12 @@ def create_app(db=None, verifier=verify):
                 .mappings()
                 .all()
             )
+        if not idle and not trabajando:  # con bolsa o simulación el motor ya está despierto: no hace falta escribir
+            despues.add_task(reposo.anotar, db, account_id)
         return dict(
             **current,
+            working=trabajando,
+            restMinutes=rest_minutes,
             accountContext=account_id,
             email=email,
             stamps=stamps,

@@ -11,7 +11,7 @@ Medidas, por separado como piden las bases:
 - resultado: lo realizado, ya con comisiones, y lo que quedó sin vender al precio de cierre."""
 
 from datetime import datetime
-from time import time
+from time import monotonic, sleep, time
 
 import sqlalchemy as sa
 
@@ -143,16 +143,20 @@ def un_corte(c, run, stamp, estrategia, saldo=None):
     return simulation.store_cut(c, run, datetime.strptime(stamp, "%Y-%m-%d %H:%M"), data=data, estrategia=estrategia)
 
 
-def recorrer(db, estrategia_id, dias, saldos=()):
-    """Las ruedas de `dias` con esa estrategia. `db`: una base aparte que ya tiene los precios. Devuelve {día: último corte}."""
+def recorrer(db, estrategia_id, dias, saldos=(), respiro=False):
+    """Las ruedas de `dias` con esa estrategia. `db`: una base aparte que ya tiene los precios. Devuelve {día: último corte}.
+    `respiro`: descansa después de cada corte lo que tardó, para no ocupar más de medio núcleo (decisión 238)."""
     estrategia, cierres = strategies.load(estrategia_id), {}
     with db.begin() as c:
         run, cada = nueva_rueda(c, estrategia_id, dias[0]), ritmo.cada(c)
     for dia in dias:
         for m in (*ritmo.cortes(cada), CIERRE):
+            inicio = monotonic()
             with db.begin() as c:
                 stamp = f"{dia} {m // 60:02d}:{m % 60:02d}"
                 un_corte(c, run, stamp, estrategia, saldo_en(saldos, stamp))
+            if respiro:
+                sleep(monotonic() - inicio)
         with db.connect() as c:
             vista = c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp == f"{dia} {HORA_CIERRE}"))
         if vista:
@@ -189,7 +193,7 @@ def base_aparte(db, dias, account):
     return memoria
 
 
-def comparar(db, account, dia):
+def comparar(db, account, dia, respiro=False):
     """Recorre las últimas ruedas hasta `dia` con cada estrategia, para esa cuenta, y devuelve sus medidas."""
     with db.connect() as c:
         dias, saldos = mercado.dias_guardados(c, dia, RUEDAS), saldos_de_iol(c, account)
@@ -198,7 +202,7 @@ def comparar(db, account, dia):
     try:
         for ident in elegibles():
             with leer_de(db, account):
-                cierres = recorrer(memoria, ident, dias, saldos)
+                cierres = recorrer(memoria, ident, dias, saldos, respiro)
             if dia in cierres:
                 previos = [d for d in cierres if d < dia]
                 filas.append({"estrategia": ident, **medir(cierres[dia], dia, cierres[max(previos)] if previos else None)})
@@ -221,8 +225,9 @@ def pendientes(db, now):
         if dias and dias[-1] == now.date().isoformat() and now.hour * 60 + now.minute < DESDE:
             dias = dias[:-1]
         faltan = [f["account_id"] for f in cuentas.conectadas(c) if not leer(c, f["account_id"], dias[-1])] if dias else []
+    respiro = not 0 <= APERTURA - (now.hour * 60 + now.minute) <= 60  # por abrir la bolsa conviene terminar antes: este hilo toma los precios
     for account in faltan:
-        datos = comparar(db, account, dias[-1])
+        datos = comparar(db, account, dias[-1], respiro)
         with db.begin() as c:
             c.execute(account_reviews.insert().values(account_id=account, day=dias[-1], created_at=int(time()), data=datos))
     return dias[-1] if faltan else None

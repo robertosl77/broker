@@ -41,6 +41,8 @@ DEFINITIONS = [
      "ESTIMADO (decisión 79). Al abrir el mercado no hay historia del día: hasta que pase este tiempo los cortes solo observan. Con 10 minutos, y un corte cada 10, el primer corte con decisiones es el de las 10:40."),
     ("nivel4.cierre_sin_operaciones_min", "Dar la rueda por cerrada si nadie opera durante", "minutos", "range:15:120", 15,
      "ESTIMADO (decisión 194). Hay días en que la bolsa cierra antes e IOL no lo avisa. Si en este tiempo no hay ninguna operación en ninguna empresa, Broker deja de analizar y vence lo pendiente. Si vuelven a operar, sigue solo. Hace falta seguir al menos 5 empresas que operen seguido."),
+    ("nivel4.reposo_min", "Entrar en reposo si no usás la pantalla durante", "minutos", "range:1:120", 5,
+     "ESTIMADO (decisión 238). Con la bolsa cerrada y sin una simulación en marcha, pasado este tiempo sin tocar la pantalla Broker casi deja de trabajar. Se reactiva solo cuando volvés, al iniciar una simulación o al abrir la bolsa."),
     # Noticias (decisión 81): antes se configuraban dentro del grafo de noticias
     ("noticias.frecuencia_incremental_min", "Frecuencia de la actualización incremental", "minutos", "range:5:1440", 60,
      "Cada cuánto se buscan noticias nuevas, una vez terminado el histórico y dentro del horario configurado (todos los días; entre 5 y 1440)."),

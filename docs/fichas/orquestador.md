@@ -35,7 +35,7 @@ Después de la primera habilitación, el motor administra la jornada sin inicio 
 
 ### Estado global y efectos de los controles
 
-Separar la habilitación persistente del motor (activo o pausado por el usuario), la fase del calendario y los bloqueos técnicos. Un mercado cerrado no equivale a una pausa manual. El paso del tiempo libera la espera por calendario, nunca la pausa del usuario.
+Separar la habilitación persistente del motor (activo o pausado por el usuario), la fase del calendario y los bloqueos técnicos. Un mercado cerrado no equivale a una pausa manual. El paso del tiempo libera la espera por calendario, nunca la pausa del usuario. El reposo por falta de actividad (decisión 238) tampoco es una pausa: solo espacia las revisiones y se levanta solo.
 
 - **Pausar Broker.** Aplicar a todas las empresas, lotes, estrategias e intenciones. Detener el trabajo operativo pendiente de emisión y bloquear nuevas altas, modificaciones, reemplazos y cancelaciones automáticas. El nivel 3 debe comprobar la pausa en el punto de envío, incluso si el análisis comenzó antes. Confirmar el cambio en la interfaz solo cuando el motor lo haya registrado. Mantener consultas, registro de incidencias y conciliación de solo lectura.
 - **Órdenes en tránsito o activas.** Como criterio conservador, la pausa no solicita cancelaciones a IOL. Una orden ya enviada puede ejecutarse durante la pausa. Mostrar el aviso y las órdenes afectadas, conservar sus reservas y registrar ejecuciones confirmadas. Un envío de resultado incierto se concilia sin repetirlo. Una instrucción programada que aún permanece en Broker no se envía durante la pausa.

@@ -95,3 +95,11 @@ En **Parámetros › Sistema › Ritmo y ejecución › Actualización de datos 
 La tarjeta dibuja, por ejemplo, 20 minutos con lecturas y cortes separados. El control **Cada cuánto analiza Broker** sigue definiendo cuándo se ejecutan los niveles 1 a 3. Cambiar la captura no cambia las barras de los históricos ya guardados ni convierte por sí mismo el intermediario simulado en uno de ejecución por evento. Una cadencia de 10 minutos puede dejar barras de 5 minutos sin muestra; no se rellenan con precios inventados. Online depende de disponibilidad real de la transmisión, y de si el instrumento operó; no garantiza latencia cero. Referencias: I-077, #38, decisión 215.
 
 La vigilancia de pendientes con datos reales (I-078) es un hilo independiente del análisis, sobre barras cerradas de cinco minutos. No adelanta un corte pendiente y usa el bloqueo de la cuenta. La ejecución es simulada; no envía órdenes a IOL. Los eventos individuales de WebSocket aún no se usan como reloj de fills subbarra.
+
+## Reposo
+
+Con la bolsa cerrada, sin una simulación en marcha y pasados 5 minutos sin tocar la pantalla, Broker casi deja de trabajar (decisión 238). En Real se lee «En reposo» y la consola avisa cuando entra y cuando sale. No hay que hacer nada para reactivarlo: alcanza con mover el mouse sobre la página, iniciar una simulación o que abra la bolsa. El tiempo se cambia en **Parámetros › Ritmo y ejecución › Entrar en reposo si no usás la pantalla durante**.
+
+No es lo mismo que «Pausar»: el reposo no detiene la jornada siguiente. Si Broker no descansa, lo más probable es que haya quedado una simulación en marcha: pausala. Después del cierre, el repaso de estrategias puede ocupar parte del procesador durante varios minutos, una vez por rueda.
+
+Código: `backend/reposo.py`; los hilos del motor esperan con `reposo.dormir`.

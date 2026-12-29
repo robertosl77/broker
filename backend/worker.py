@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 
 import sqlalchemy as sa
 
-from . import historial
+from . import historial, reposo
 from .iol import comparadas, jornada, vivo
 from .news import run_due, startup_authorized
 from .nivel2.proyector import PRECALCULADAS
@@ -118,6 +118,7 @@ def latir_siempre(db, cada=15):
 def run():
     db = connect()
     latir_siempre(db)
+    reposo.mirar(db)  # decisión 238: sin bolsa, simulación ni nadie en la pantalla, mira cada tanto
     comparadas.mirar(db)  # decisión 144: la jornada según cada estrategia, solo para mirarla
     jornada.mirar_mercado(db)  # decisión 135: precios de IOL cada minuto, si alguna cuenta está conectada
     vivo.mirar(db)  # decisión 174: y cada operación, en el momento
@@ -157,7 +158,7 @@ def run():
                     )
         except Exception as exc:  # noqa: BLE001 - keep the scheduler alive on failure
             logger.error("Ciclo interrumpido (%s)", type(exc).__name__)
-        time.sleep(1 if acelerada(db) else 5)
+        reposo.dormir(1 if acelerada(db) else 5)
 
 
 def acelerada(db):

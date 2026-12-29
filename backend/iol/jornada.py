@@ -356,6 +356,8 @@ def vigilar(db, account, now):
 
 def mirar_pendientes(db):
     """Reloj de vigilancia separado del motor. Por ahora usa las barras cerradas de 5 minutos."""
+    from .. import reposo
+
     def pasar():
         while True:
             try:
@@ -367,7 +369,7 @@ def mirar_pendientes(db):
                         vigilar(db, account, now)
             except Exception as exc:  # noqa: BLE001
                 logger.error("Vigilancia de pendientes interrumpida (%s)", type(exc).__name__)
-            time.sleep(5)
+            reposo.dormir(5)
     hilo = threading.Thread(target=pasar, daemon=True, name="iol-pendientes")
     hilo.start()
     return hilo

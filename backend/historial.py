@@ -221,22 +221,22 @@ def una(db, simbolo, now):
 
 def mirar(db):
     """Hilo propio del motor: trae de a una las empresas que falten. Si Yahoo no responde, no insiste con las demás."""
-    from . import huecos  # usa este módulo
+    from . import huecos, reposo  # `huecos` usa este módulo
 
     def ciclo():
         while True:
+            nada = True
             try:
                 with db.connect() as c:
                     faltan = pendientes(c, time.time())
-                if not faltan:
-                    huecos.uno(db, datetime.now(mercado.ZONA))  # decisión 237: los tramos de hoy sin precio
+                nada = not faltan and not huecos.uno(db, datetime.now(mercado.ZONA))  # decisión 237: los tramos de hoy sin precio
                 if faltan and not una(db, faltan[0], datetime.now(mercado.ZONA)):
                     with db.begin() as c:
                         for s in faltan[1:]:
                             _anotar(c, s, "error", NO_RESPONDE, int(time.time()))
             except Exception as exc:  # noqa: BLE001 - el resto de Broker sigue aunque falle una pasada
                 logger.error("Historial de empresas: pasada interrumpida (%s)", type(exc).__name__)
-            time.sleep(PAUSA)
+            (reposo.dormir if nada else time.sleep)(PAUSA)
     hilo = threading.Thread(target=ciclo, daemon=True, name="historial")
     hilo.start()
     return hilo
