@@ -134,7 +134,7 @@ type Cut = {
 };
 // Decisión 135: lo que la cuenta tiene de verdad en IOL y qué haría Broker con eso (nunca lo opera)
 type Holding = IolPosition & {cost: number; opinion: {estado: string; accion: string | null; motivo: string | null; limite: number | null; cantidad: number | null} | null};
-type IolPosition = {symbol: string; name: string; kind: string; qty: number; price?: number | null; state: string; detail?: string; lots: {id: string; cantidad: number; costo: number; abierto: string; origen: string}[]};
+type IolPosition = {symbol: string; name: string; kind: string; qty: number; price?: number | null; state: string; detail?: string; lots: {id: string; cantidad: number; costo: number; abierto: string; precio?: number; origen: string}[]};
 type IolState = {connected: boolean; user: string; paused: boolean; status: string; detail: string; syncedAt: number | null; positions: IolPosition[]; cash: number | null; cash_t1: number | null; cash_at?: number | null; value: number | null; operations: IolOperation[] | null; aside: Record<string, number> | null; notice: string | null};
 type IolOperation = {id: string; stamp: string; symbol: string; side: "Compra" | "Venta"; qty: number | null; done: boolean; price: number | null; state: string; currency: string};
 type RealState = {connected: boolean; paused: boolean; runId: string | null; stamps: string[]; preparing?: string | null; strategy: string; phase: "idle" | "running" | "ok" | "warning" | "error"; text: string};
@@ -495,6 +495,7 @@ function Chart({
   isReal,
   range,
   graph, graphError, graphEnabled=true,
+  owned,
 }: {
   a: Asset;
   orders: Order[];
@@ -519,6 +520,7 @@ function Chart({
   day?: string;
   experts?: ReactNode;
   graph?: TechniqueGraph; graphError?: boolean; graphEnabled?:boolean;
+  owned?: IolPosition;  // decisión 244: lo que tenés de verdad de esta empresa, con cualquier estrategia
 }) {
   const [span, setSpan] = useState<"dia" | "semanas" | "meses" | "anio">("dia"),
     // decisión 116: de entrada se ve todo; lo que el usuario apaga se guarda en su cuenta y se recuerda
@@ -685,8 +687,16 @@ function Chart({
   if (averages) movingAverages.forEach((m, k) => m.now !== null && tags.push({key: "ma" + k, text: "MM" + m.p, short: "MM" + m.p, price: m.now, from: end,
     title: "Media móvil de " + m.p + " días"}));
   // decisión 131: a cuánto se compró lo que viene de otro día y sigue sin vender
-  if (!wide && showOrders) a.lots.filter((l) => l.price && l.day && day && l.day < day).forEach((l) => tags.push({key: "compra", text: "C" + (l.pair ?? "") + " del " + shortDay(l.day!), short: "C" + (l.pair ?? ""), price: l.price!, from: end,
-    title: "Comprada el " + shortDay(l.day!) + " y todavía sin vender"}));
+  // decisión 244: en Real, a cuánto compraste lo que tenés en IOL. No depende de la estrategia ni de lo que propuso Broker
+  const bought = !wide && owned?.state === "OK" ? owned.lots : [];
+  if (shown("compras")) [...bought.reduce((all, l) => {
+    const price = l.precio ?? Math.round(l.costo / l.cantidad), on = l.abierto.slice(0, 10), k = on + price, old = all.get(k);
+    return all.set(k, {on, price, qty: (old?.qty || 0) + l.cantidad});
+  }, new Map<string, {on: string; price: number; qty: number}>()).values()].forEach((b) => tags.push({key: "compra", text: "Compra" + (b.on ? " " + shortDay(b.on) : ""), short: "Compra", price: b.price, from: end,
+    title: b.on ? "Compraste " + b.qty + " en IOL el " + shortDay(b.on) + " y todavía no vendiste" : "Tenés " + b.qty + " de antes, al precio promedio que informa IOL"}));
+  // lo que cumplió una propuesta ya figura arriba con el precio de IOL
+  if (!wide && showOrders) a.lots.filter((l) => l.price && l.day && day && l.day < day && !(bought.length && l.iol)).forEach((l) => tags.push({key: "compra", text: "C" + (l.pair ?? "") + " del " + shortDay(l.day!), short: "C" + (l.pair ?? ""), price: l.price!, from: end,
+    title: (proposal ? "Propuesta de Broker, no es de tu cuenta: la habría comprado el " : "Comprada el ") + shortDay(l.day!) + " y todavía sin vender"}));
   const tagYs = spread(tags.map((t) => y(inside(t.price))), 15, top - 4, floor);
   // el precio de hoy, también con el gráfico anual a la vista
   const price = a.prices.at(-1) ?? v[v.length - 1], unit = (a.kind === "CEDEAR" ? "un CEDEAR de " : "una acción de ") + a.name;
@@ -947,6 +957,7 @@ function Chart({
           ┄ Medias móviles {effectiveMA.join(" y ")} días
         </button>}
         </>}
+        {bought.length > 0 && <button className={shown("compras") ? "" : "off"} aria-pressed={shown("compras")} onClick={() => toggle("compras")} title="A cuánto compraste lo que tenés en IOL">◂ Mis compras</button>}
         {!wide && (
           <>
             <button className={showOrders ? "" : "off"} aria-pressed={showOrders} onClick={() => toggle("operaciones")}>● {proposal ? "Propuestas" : "Operaciones"}</button>
@@ -1488,6 +1499,7 @@ function Panel({ data, status, loaded, iol, page, go, onView, archived, savedSta
                 author={quien(expert || inUse)}
                 priceAt={waiting ? undefined : loaded.slice(11, 16)}
                 isReal={isReal}
+                owned={isReal && !archived ? iol.data?.positions.find((p) => p.symbol === symbol) : undefined}
                 experts={(isReal || !!run) && !waiting && experts.list.map((e) => {
                   const on = e.id === (expert || inUse), late = !archived && e.id !== inUse && (e.stamp || "") < (fast ? day : loaded);
                   const own = e.companies?.[symbol];  // decisión 158: solo lo de la empresa que se mira

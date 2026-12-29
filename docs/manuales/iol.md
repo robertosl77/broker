@@ -96,6 +96,10 @@ La tarjeta dibuja, por ejemplo, 20 minutos con lecturas y cortes separados. El c
 
 La vigilancia de pendientes con datos reales (I-078) es un hilo independiente del análisis, sobre barras cerradas de cinco minutos. No adelanta un corte pendiente y usa el bloqueo de la cuenta. La ejecución es simulada; no envía órdenes a IOL. Los eventos individuales de WebSocket aún no se usan como reloj de fills subbarra.
 
+## A cuánto compré
+
+En el gráfico intradiario de hoy, a la derecha, «Compra 28/12 $ …» es el precio pagado por lo que seguís teniendo en IOL (decisión 244). Es igual con cualquier estrategia y se apaga con «Mis compras», al pie. Una flecha indica que ese precio queda fuera de la escala que se ve.
+
 ## Cambio de día
 
 Desde las 00:00 de un día de lunes a viernes, el gráfico pasa a la fecha de hoy y queda vacío a la espera de los primeros precios (decisión 241). La línea punteada es el último precio conocido. La jornada anterior se abre desde el calendario o con la flecha «‹». Sábados y domingos se sigue viendo la última jornada; en un feriado vuelve a verse a las 10:45, cuando IOL ya debería haber informado precios. Un día sin datos no se puede elegir en el calendario.

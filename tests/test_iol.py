@@ -564,6 +564,13 @@ def test_la_venta_a_mano_sale_del_lote_que_menos_gana_sin_perder():
     assert [x[0] for x in lotes([*iguales, operacion(4, "Venta", 1, 70, "12:00:00")], 1)[1]] == ["IOL-2"]
 
 
+def test_cada_lote_lleva_el_precio_que_se_pago():
+    """Decisión 244: el gráfico muestra el precio de compra, sin las comisiones, y no cambia al vender una parte."""
+    ops = [operacion(1, "Compra", 3, 100, "11:00:00"), operacion(2, "Venta", 1, 110, "12:00:00")]
+    p = conciliacion.conciliar(ops, [posicion(5, 50)], {**CONFIG, "nivel3.comision_compra_pct": 1, "nivel3.comision_venta_pct": 1})["positions"][0]
+    assert [(x["cantidad"], x["precio"], x["costo"]) for x in p["lots"]] == [(3, 5000, 15000), (2, 10000, 20200)]
+
+
 def test_posicion_previa_y_diferencia_sin_explicar():
     ops = [operacion(1, "Compra", 1, 100, "11:00:00")]
     assert lotes(ops, 5, costo=50) == ("OK", [("IOL-PREVIO-GGAL", 4, 20000), ("IOL-1", 1, 10000)])
