@@ -1387,3 +1387,8 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
     (a) **Grupo «Nivel 4 · Cuidado del dinero».** Reemplaza a «Mis operaciones» y suma la espera tras la apertura, que estaba en «Ritmo y ejecución». Ese grupo se identifica ahora como nivel 5.
     (b) **Los valores guardados se conservan.** Solo cambia el lugar en la pantalla. Quién puede tocar cada dato tampoco cambia: la espera sigue siendo del dueño y vale para todas las cuentas.
     (c) **Dudosos, a decidir por el titular.** «Costos de IOL» (las comisiones son un dato de IOL, pero el nivel 4 no opera sin ellas) y «Si faltan noticias del día anterior» (puede frenar la operación, pero es del tema noticias). Quedan donde estaban.
+
+241. **Una compra sin stop guardado ya no dice que la hora sube cuando baja** (29/12/2026, #105). Se vio con Elder en la jornada real del 28/12.
+    (a) **Qué cambia.** Solo el motivo: ahora dice que la hora baja y que Broker no vende por eso porque esa compra no tiene un stop de Elder guardado. Le pasa a lo comprado con otra estrategia o sin una propuesta de Elder.
+    (b) **Qué no cambia.** La acción se conserva, como hasta ahora. El libro manda vender lo que se tenga cuando la hora se da vuelta (E:43, págs. 242-243), pero no habla de acciones compradas con otro método. Aplicarles o no esa salida lo decide el titular.
+    (c) **Medido, sin activar: que Elder no compre hasta las 11:30.** 59 ruedas reales, 32 empresas. Vendiendo cuando lo pide el libro: de −$ 406.837 a −$ 381.115. Con ganancia mínima $ 300 y límite de pérdida $ 0: de −$ 282.004 a −$ 261.555. La diferencia no se distingue del azar y sin los tres mejores días casi desaparece.

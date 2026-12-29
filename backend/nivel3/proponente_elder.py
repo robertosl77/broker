@@ -112,6 +112,8 @@ def vender(entrada, escenario):
     lote, por_que = min(lotes, key=lambda x: x["costo"] / x["cantidad"]), escenario.get("tomar_ganancia")
     if not por_que:
         stop = stop_elder.vigente(lote, entrada.get("datos"), entrada["corte"], barras_del_recorrido(entrada.get("estrategia"), entrada.get("config")))
+        if stop is None and escenario.get("marea") == "BAJA":  # sin stop guardado no rige la salida por hora en baja (salidas.py)
+            return _esperar("La hora baja, pero esta compra no tiene un stop de Elder guardado: Broker no la vende por eso. Se conserva.")
         return _esperar("Se conserva mientras la hora siga subiendo" + (f", con el stop en {pesos(stop)}." if stop is not None else "."))
     return {"evaluable": True, "accion": "VENDER", "modalidad": "INMEDIATA", "precio": entrada["ultimo"], "cantidad": lote["cantidad"],
             "lote": lote["id"], "motivo": f"Toma la ganancia: {por_que}.", "fundamentos": (escenario.get("fundamentos") or [])[:3]}

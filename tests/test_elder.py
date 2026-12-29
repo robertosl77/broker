@@ -230,6 +230,12 @@ def test_toma_la_ganancia_en_70_o_en_la_linea_de_arriba_y_si_no_conserva():
     assert "Se conserva" in decidir(asset(), "VENTA", lotes=[lote(9800, 9700)])["motivo"]
 
 
+def test_sin_stop_guardado_no_dice_que_la_hora_sube_cuando_baja():
+    sin_stop = [{**lote(9800, 9700), "stop": None}]
+    assert "La hora baja" in decidir(asset(horas=BAJA), "VENTA", lotes=sin_stop)["motivo"]
+    assert "mientras la hora siga subiendo" in decidir(asset(), "VENTA", lotes=sin_stop)["motivo"]
+
+
 # --- el stop
 
 def test_el_stop_va_bajo_la_barra_anterior_o_la_de_compra_la_mas_baja():
