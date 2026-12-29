@@ -131,7 +131,7 @@ def completar_estimados(c, account_id, stamp, data):
     return data
 
 
-def vista(c, run_id, config, data, decisiones):
+def vista(c, run_id, config, data, decisiones, dia=""):
     """Devuelve `data` (snapshot del corte) con cartera, órdenes y decisiones del simulador."""
     efectivo, reservado, disponible = simulado.saldo(c, run_id, config)
     ordenes = [dict(r) for r in c.execute(sa.select(sim_orders).where(sim_orders.c.run_id == run_id)
@@ -233,7 +233,11 @@ def vista(c, run_id, config, data, decisiones):
         abierto_simbolo = sum((ultimo.get(a["symbol"], 0) - x["cost"]) * x["qty"] for x in held)
         abierto += abierto_simbolo
         # resultado de la empresa: lo ya realizado (neto de costos) y lo abierto (antes de los costos de salida)
-        assets.append({**a, "lots": held, "realized": realizado_simbolo.get(a["symbol"], 0), "openResult": abierto_simbolo})
+        # decisión 248: desde qué precio se gana vendiendo todo lo que hay, con las comisiones de ese día
+        propios = [{"costo": x["cost_remaining"], "cantidad": x["qty_remaining"], "abierto": x["opened_stamp"]}
+                   for x in lotes if x["symbol"] == a["symbol"] and x["qty_remaining"] > 0]
+        held = [{**h, "gainFrom": costos.desde_que_gana([p], config, dia)} for h, p in zip(held, propios, strict=True)]
+        assets.append({**a, "gainFrom": costos.desde_que_gana(propios, config, dia), "lots": held, "realized": realizado_simbolo.get(a["symbol"], 0), "openResult": abierto_simbolo})
     return {**data, "assets": assets, "orders": filas, "cash": efectivo, "reserved": reservado,
             "available": disponible, "realized": realizado, "openResult": abierto, "fees": gastos,
             "decisions": resumen_decisiones(decisiones), "source": "simulador",

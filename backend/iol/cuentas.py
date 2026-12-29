@@ -7,15 +7,16 @@ misma de IOL. La estrategia es la general, una sola para operar (I-039, decisió
 import json
 import threading
 import time
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import sqlalchemy as sa
 from cryptography.fernet import InvalidToken
 
-from .. import news, settings, strategies
+from .. import costos, news, settings, strategies
 from ..store import audit, exclusive, iol_accounts
 from .cliente import Cliente, IolError
 from .conciliacion import conciliar, cuenta
+from .mercado import ZONA
 
 HISTORIA_OPERACIONES = 365  # días hacia atrás; lo comprado antes aparece como posición previa, con el costo que informa IOL
 _clientes, _candado = {}, threading.Lock()
@@ -137,7 +138,11 @@ def publico(c, account):
     """Lo que puede ver el panel de esa cuenta: nunca la clave."""
     row = fila(c, account)
     conectada, portafolio = bool(row and row["secret"]), (row["portfolio"] if row else None) or {}
+    # decisión 248: se calcula al mirar y no al leer IOL, porque la venta de lo comprado hoy deja de estar bonificada mañana
+    config, hoy = settings.values(c, account), datetime.now(ZONA).date().isoformat()
+    posiciones = [{**p, "gainFrom": costos.desde_que_gana(p["lots"], config, hoy),
+                   "lots": [{**x, "gainFrom": costos.desde_que_gana([x], config, hoy)} for x in p["lots"]]} for p in portafolio.get("positions") or []]
     return {"connected": conectada, "user": _usuario(row) if conectada else "", "paused": bool(row and row["paused"]),
             "status": row["status"] if row else "sin_conexion", "detail": row["detail"] if row else "",
-            "syncedAt": row["synced_at"] if row else None, "positions": portafolio.get("positions") or [],
+            "syncedAt": row["synced_at"] if row else None, "positions": posiciones,
             **{k: portafolio.get(k) for k in ("cash", "cash_t1", "cash_at", "value", "operations", "aside", "notice")}}

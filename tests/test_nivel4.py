@@ -135,9 +135,12 @@ def test_ganancia_prevista_de_una_venta_que_espera(db, acc):
         precios, base = [1000, 1000, 1000, 1200, 1200], {"symbol": "AAA", "qty": 4, "decision_id": None, "precio_referencia": 1000}
         aaa = {"prices": precios, "volume": [10, 10, 10, 1, 10]}
 
+        gana = []
+
         def venta(hora):
             sim.procesar(c, acc, "r", "2026-12-18 " + hora, {"AAA": aaa}, config)
-            v = panel_simulado.vista(c, "r", config, {"assets": [{"symbol": "AAA", "prices": precios[:3], "lots": []}]}, [])
+            v = panel_simulado.vista(c, "r", config, {"assets": [{"symbol": "AAA", "prices": precios[:3], "lots": []}]}, [], "2026-12-18")
+            gana.append(v["assets"][0]["gainFrom"])
             assert all(o["expectedNet"] is None for o in v["orders"] if o["side"] == "Compra")
             return next((o for o in v["orders"] if o["side"] == "Venta"), None)
         sim.enviar(c, acc, "r", {**base, "side": "COMPRA", "kind": "INMEDIATA", "limit_price": None, "lot_id": None, "stamp": "2026-12-18 10:30"}, config)
@@ -151,6 +154,7 @@ def test_ganancia_prevista_de_una_venta_que_espera(db, acc):
         assert (parcial["state"], parcial["net"], parcial["expectedNet"]) == ("PARCIAL", 178, 712)
         hecha = venta("10:50")
         assert (hecha["state"], hecha["net"], hecha["expectedNet"]) == ("EJECUTADA", 712, None)
+        assert gana == [1021, 1021, 1021, None]  # decisión 248: 1010 / 0,99; vendido todo, no hay desde dónde ganar
 
 
 def test_el_historial_de_decisiones_se_acumula_por_corte(db, acc):

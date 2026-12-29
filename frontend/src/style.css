@@ -1327,6 +1327,9 @@ body {
 #bkr .fill-link.buy line, #bkr .fill-link.buy polyline { stroke:var(--teal); } #bkr .fill-link.buy circle { fill:var(--teal); }
 #bkr .fill-link.sell line, #bkr .fill-link.sell polyline { stroke:var(--blue); } #bkr .fill-link.sell circle { fill:var(--blue); }
 /* decisión 245: la ganancia de cada venta */
+/* decisión 248: verde lima parejo, distinto del verde azulado del precio y de su relleno, que se esfuma hacia abajo */
+#bkr .plot .gain-band { fill:light-dark(#8ed12f, #b5e550); opacity:.18; }
+#bkr .gain-swatch { display:inline-block; width:12px; height:10px; border-radius:2px; vertical-align:-1px; background:light-dark(#8ed12f, #b5e550); opacity:.5; }
 #bkr .plot text.sale-net { font-size:12px; font-weight:700; paint-order:stroke; stroke:var(--paper); stroke-width:4px; stroke-linejoin:round; }
 #bkr .plot text.sale-net.gain { fill:var(--blue); } #bkr .plot text.sale-net.loss { fill:var(--red); }
 #bkr .plot text.sale-net.waiting { font-weight:500; font-style:italic; }

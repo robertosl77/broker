@@ -30,6 +30,16 @@ def precio_minimo(lote, config, dia, ganancia):
     return precio
 
 
+def desde_que_gana(lotes, config, dia):
+    """Decisión 248: el menor precio al que vender todos esos lotes juntos ya no pierde, con las comisiones de cada uno. None sin lotes."""
+    if not lotes:
+        return None
+    precio = ceil(sum(x["costo"] for x in lotes) / sum(x["cantidad"] * (1 - _pct_venta(x, config, dia) / 100) for x in lotes))
+    while sum(neto_venta(x, x["cantidad"], precio, config, dia)[0] for x in lotes) < 0:  # por el redondeo
+        precio += 1
+    return precio
+
+
 def ganancia_minima(config, delta_unidad=None):
     """Centavos netos que tiene que dejar cada acción: el mayor entre la preferencia del usuario y lo que pide la estrategia (I-034)."""
     return max((config or {}).get("nivel3.ganancia_minima_operacion") or 0, delta_unidad or 0)

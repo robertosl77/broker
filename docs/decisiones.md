@@ -1437,3 +1437,11 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
     (e) **Afuera.** La cuenta de IOL, el saldo, las tenencias, las claves y la dirección de Ollama. El máximo por empresa dice entre cuántas se reparte. También salen la frecuencia visual de los cortes y el reposo, que no cambian decisiones. Con Gemini no figura el modelo.
     (f) **Para adelante.** Un parámetro nuevo entra solo en la copia; dejarlo afuera exige anotarlo en `NO_DECIDEN` (`backend/config_corte.py`). La pantalla no recibe esta lista, porque tiene datos del dueño (decisión 78).
     (g) **No cambia** ninguna decisión ni ningún valor.
+
+248. **Una franja verde clara muestra desde qué precio se empieza a ganar** (titular, 29/12/2026, #37: «en vez de hacer una línea, porque está lleno de líneas, una franja verde claro desde el valor de la acción mínima hacia arriba […] desde cuándo empiezo a ganar»).
+    (a) **Qué precio es.** El menor al que vender lo que hay en cartera ya no pierde, con las comisiones de comprar y de vender descontadas. YPFD comprada a $ 6.565 y vendida otro día: $ 6.652,97. Lo comprado hoy usa la venta bonificada del día (decisión 102) y a la medianoche pasa a la común. No es la ganancia mínima que Broker exige para vender: esa sigue aparte.
+    (b) **Varias compras** (criterio del asistente, a confirmar). Hay una sola franja, desde donde se gana vendiendo todo junto. El detalle, al pasar el mouse, da el precio de cada compra.
+    (c) **En Real** sale solo de lo que hay en IOL, no de lo que supone Broker. Si las operaciones no coinciden con la tenencia, no hay franja. **En Simulación** sale de los lotes simulados, desde el primer corte posterior a este cambio.
+    (d) **Fuera de la escala.** El gráfico no se estira. Si ese precio está por encima de lo que se ve, no hay franja y la etiqueta lleva «↑»; si está por debajo, es verde todo el recorrido.
+    (e) **Color.** Verde lima parejo, distinto del verde del precio y de su relleno: es la excepción pedida a la decisión 228. Va detrás de todo. Se apaga con «Ganás desde», al pie del gráfico, y se recuerda por cuenta.
+    (f) **Límites.** Solo en el gráfico intradiario y en Real solo en la jornada actual. De una tenencia anterior a las operaciones que lee Broker se usa el promedio que informa IOL, que podría no incluir la comisión de compra. No cambia ninguna decisión.

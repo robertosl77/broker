@@ -571,6 +571,23 @@ def test_cada_lote_lleva_el_precio_que_se_pago():
     assert [(x["cantidad"], x["precio"], x["costo"]) for x in p["lots"]] == [(3, 5000, 15000), (2, 10000, 20200)]
 
 
+def test_desde_que_precio_se_gana_con_lo_que_hay_en_iol(base, iol):
+    """Decisión 248: con las dos comisiones; lo comprado hoy tiene la venta bonificada y mañana deja de tenerla."""
+    hoy = datetime.now(mercado.ZONA).date()
+    ayer = (hoy - timedelta(days=1)).isoformat()
+    iol.operaciones = [operacion(1, "Compra", 2, 6565, "11:00:00", dia=ayer), operacion(2, "Compra", 2, 6565, "00:00:00", "EDN", hoy.isoformat()),
+                       operacion(3, "Compra", 1, 100, "11:00:00", "PAMP", ayer), operacion(4, "Compra", 3, 200, "11:30:00", "PAMP", ayer)]
+    iol.posiciones = [posicion(2, 6565), posicion(2, 6565, "EDN"), posicion(4, 175, "PAMP"), posicion(1, None, "BMA")]
+    cuentas.conectar(base, "acc1", "usuario", CLAVE, datetime.now(mercado.ZONA))
+    with base.connect() as c:
+        p = {x["symbol"]: x for x in cuentas.publico(c, "acc1")["positions"]}
+    assert p["GGAL"]["gainFrom"] == 665297  # YPFD el 29/12/2026: comprada a $ 6.565, gana desde $ 6.652,97
+    assert p["EDN"]["gainFrom"] == 661270  # 6.565 × 1,006655 / (1 − 0,000605)
+    # varias compras: el precio desde el que gana el conjunto, y el de cada una aparte
+    assert [x["gainFrom"] for x in p["PAMP"]["lots"]] == [10135, 20268] and p["PAMP"]["gainFrom"] == 17735
+    assert (p["BMA"]["state"], p["BMA"]["gainFrom"]) == ("SIN_CONCILIAR", None)
+
+
 def test_posicion_previa_y_diferencia_sin_explicar():
     ops = [operacion(1, "Compra", 1, 100, "11:00:00")]
     assert lotes(ops, 5, costo=50) == ("OK", [("IOL-PREVIO-GGAL", 4, 20000), ("IOL-1", 1, 10000)])
