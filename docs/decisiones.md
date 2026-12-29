@@ -1387,3 +1387,13 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
     (a) **Grupo «Nivel 4 · Cuidado del dinero».** Reemplaza a «Mis operaciones» y suma la espera tras la apertura, que estaba en «Ritmo y ejecución». Ese grupo se identifica ahora como nivel 5.
     (b) **Los valores guardados se conservan.** Solo cambia el lugar en la pantalla. Quién puede tocar cada dato tampoco cambia: la espera sigue siendo del dueño y vale para todas las cuentas.
     (c) **Dudosos, a decidir por el titular.** «Costos de IOL» (las comisiones son un dato de IOL, pero el nivel 4 no opera sin ellas) y «Si faltan noticias del día anterior» (puede frenar la operación, pero es del tema noticias). Quedan donde estaban.
+
+241. **Murphy no da un techo por roto hasta que el precio lo pasa con claridad** (titular, 29/12/2026: «ok sacale el error... luego vemos como se comporta»). Issues #103 y #105. Solo cambia Murphy (`murphy.json` 0.3.0). Era la propuesta 193 de la rama `fix/murphy-coherencia-n2-n3`; lo demás de esa rama no pasa.
+    (a) **El caso.** AVGO, 24/12/2026, 14:30: precio $ 18.040 y compra propuesta en $ 18.000, casi en el máximo del día. Los $ 18.000 eran la línea que une dos **máximos** (12:35 y 13:15). Como el precio quedó 0,2 % arriba, Broker la tomó como soporte y puso la salida en $ 20.514,72: 14 a 1. Media hora antes daba 0,2 a 1.
+    (b) **El libro.** Murphy, cap. 4: un soporte o una resistencia cambia de papel solo «penetrated by a significant margin». Menciona 3 % para niveles importantes y alrededor de 1 % para plazos cortos, y aclara que cada analista decide.
+    (c) **La regla.** Un nivel o una línea nace como techo si salió de un máximo y como piso si salió de un mínimo. Cambia cuando un cierre de su marco lo pasa por más de 1 % (la tolerancia de soportes y resistencias). Un techo sin superar no sirve como lugar de compra.
+    (d) **Techo a prueba** (criterio de Broker). Si el precio está hasta 1 % por encima de un techo sin superar, no se toma como salida la resistencia siguiente: no hay salida prevista y no se compra.
+    (e) **Medido** en 60 ruedas reales de 5 minutos (28/9 al 28/12, 17 empresas, una compra por empresa y día): ejecutadas, de 234 a 122; en el 20 % más alto del día, de 48 a 14. El resultado por compra no cambia: −0,83 % vendiendo en el día, con stop de 1 % y comisiones. No hace ganar a Murphy: le saca un error.
+    (f) **Lo que se muestra.** El mínimo previsto tampoco usa un techo sin superar. En la rueda del 28/12 su error pasó de 0,63 % a 0,60 %; el del máximo quedó en 0,55 %.
+    (g) **No cambian** el stop, el 3 a 1, la tendencia ni los días de espera para vender. Se apaga con `cambio_de_rol`.
+    (h) **A mirar:** cómo se comporta en las próximas ruedas con Murphy.

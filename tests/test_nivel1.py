@@ -4,8 +4,11 @@ import json
 from datetime import date, timedelta
 from pathlib import Path
 
+import pytest
+
 from backend import scenario
 from backend.nivel1 import ejecutor, registro
+from backend.nivel1.tecnicas.tendencia import rol
 from backend.simulation_inputs import datos_nivel1
 
 CORTE = "2026-12-18T11:20:00-03:00"
@@ -292,12 +295,33 @@ def test_soporte_y_resistencia_agrupan_toques_y_toman_la_ventana_de_tendencia():
               "tecnica.soporte_resistencia.toques": 2}
     salida = ejecutor.ejecutar_estrategia(estrategia, CORTE, INSTRUMENTO, datos(cierres, ultimo=1050), config)
     r = next(x for x in salida if x["tecnica"] == "soporte_resistencia" and x["marco"] == "1D")
-    assert r["parametros"] == {"ventana": 2, "tolerancia_pct": 1.0, "toques": 2}
+    assert r["parametros"] == {"ventana": 2, "tolerancia_pct": 1.0, "toques": 2, "cambio_de_rol": True}
     assert r["estado"] == "VALIDO", r["motivo"]
     res = r["resultado"]
     assert res["soporte"]["valor"] == 1000 and res["soporte"]["toques"] == 2 and res["soporte"]["distancia_pct"] == -4.76
     assert res["resistencia"]["valor"] == 1100 and res["resistencia"]["toques"] == 2
     assert [n["valor"] for n in res["niveles"]] == [1000, 1100]
+
+
+@pytest.mark.parametrize("cierres, nace, esperado", [
+    ([100, 90, 100.4], "RESISTENCIA", "RESISTENCIA"),      # la pasa por 0,4 %: sigue siendo techo
+    ([100, 90, 101.5], "RESISTENCIA", "SOPORTE"),          # la supera con claridad: pasa a ser piso
+    ([100, 90, 101.5, 99.5], "RESISTENCIA", "SOPORTE"),    # vuelve apenas por debajo: el piso está a prueba, no roto
+    ([100, 90, 101.5, 98], "RESISTENCIA", "RESISTENCIA"),  # lo pierde con claridad: otra vez techo
+    ([100, 110, 99.6], "SOPORTE", "SOPORTE"),
+    ([100, 110, 98], "SOPORTE", "RESISTENCIA"),
+])
+def test_un_nivel_cambia_de_papel_solo_con_una_ruptura_clara(cierres, nace, esperado):
+    """Decisión 241 (Murphy, cap. 4), con 1 % de tolerancia."""
+    assert rol(cierres, lambda _: 100, 0, nace, 0.01) == esperado
+
+
+def test_el_papel_se_informa_solo_si_la_estrategia_lo_pide():
+    d = datos(zigzag((4, 25), (4, -25), (4, 25), (4, -25), (2, 25), inicio=1000), ultimo=1050)
+    base = {"ventana": 2, "tolerancia_pct": 1, "toques": 2}
+    sin, con = (pedir(p, d, tecnica="soporte_resistencia")["resultado"] for p in (base, {**base, "cambio_de_rol": True}))
+    assert all("rol" not in n for n in sin["niveles"])
+    assert [(n["valor"], n["rol"]) for n in con["niveles"]] == [(1000, "SOPORTE"), (1100, "RESISTENCIA")]
 
 
 def test_soporte_y_resistencia_sin_niveles_y_omisiones():

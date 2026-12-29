@@ -20,6 +20,7 @@ Con la estrategia Murphy el motor aplica **solo reglas de Murphy** (decisión 12
 | Objetivo de COMPRA | El soporte más cercano por debajo del precio: niveles del nivel 1, líneas de tendencia, medias móviles u objetivo de un patrón bajista confirmado. | PR1, PR2 |
 | Objetivo de VENTA | La resistencia más cercana por encima, u objetivo de un patrón alcista confirmado. | PR1, PR2 |
 | Salida prevista (compra) | La resistencia más cercana por encima del precio actual. Sin ella no hay salida. | PR1, PR2 |
+| Techo sin superar (decisión 241) | No sirve como lugar de compra hasta que un cierre lo pasa por más de 1 %. Si el precio está apenas por encima, no hay salida prevista y no se compra. | Cap. 4; el techo a prueba es criterio de Broker |
 | Sin nivel | INDETERMINADO: no se inventa un precio. | PR3 |
 | Stop | 1 % (la tolerancia de soportes y resistencias) del otro lado del nivel. Va en `precio_invalidacion`. | R2, I1; caps. 4 y 16 |
 
