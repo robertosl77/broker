@@ -10,7 +10,7 @@ from test_iol import base  # noqa: F401
 
 from backend import listas, news, news_feeds, news_free
 from backend.nivel3 import tendencia_noticias
-from backend.simulation import ZONE
+from backend.simulation import ZONE, virtual_now
 from backend.store import (
     free_news_keys,
     free_news_notes,
@@ -299,3 +299,126 @@ def test_la_copia_de_una_empresa_trae_aparte_las_de_su_rubro(base, clave):  # no
         propia, rubro = t.split("Del mismo rubro, según el grafo (Rubro de prueba; otras empresas seguidas: AAPL) (1):")
         assert "YPF anunció una inversión" in propia and "Apple sues" not in propia and "Apple sues" in rubro
         assert "Rubros según el grafo: Rubro de prueba: YPFD, AAPL." in "\n".join(news_free.en_texto(c, dia, ["YPFD", "AAPL"], r))
+
+
+# --- Simulación (decisión 260) ---------------------------------------------------------------------------------------
+
+@pytest.fixture(autouse=True)
+def sin_cortes(monkeypatch):  # acá solo importa el reloj de la simulación
+    monkeypatch.setattr("backend.simulation.store_cut", lambda *a, **k: None)
+
+
+def simular(base, real, hora="10:30", dia=None, **k):  # noqa: F811
+    from datetime import time
+
+    from backend import simulation
+    with base.begin() as c:
+        news.select_mode(c, "acc1", "simulation")
+        return simulation.start(c, "acc1", time.fromisoformat(hora), real, day=dia, **k)
+
+
+def en_simulacion(base, real):  # noqa: F811
+    """Una pasada del motor: qué hizo cada fuente."""
+    return [news_free.correr(base, f, real, dormir=lambda _: None, account="acc1") for f in news_free.FUENTES]
+
+
+def linea_simulada(base, real):  # noqa: F811
+    with base.connect() as c:
+        return news_free.linea(c, real, {"key": "news", "label": "Grafo de noticias", "status": "pending", "detail": "sin configurar.", "next": None},
+                               news_free.simulada(c, "acc1", real))
+
+
+def test_la_simulacion_arma_el_mismo_grafo_aunque_la_bolsa_real_este_cerrada(base, clave):  # noqa: F811
+    noche = a_las("21:00")
+    assert linea_simulada(base, noche)[0]["detail"] == "Se busca al iniciar la simulación."
+    simular(base, noche)
+    assert linea_simulada(base, noche)[-1]["status"] == "pending"
+    assert en_simulacion(base, noche) == ["ok"] * 3 and en_simulacion(base, noche) == [None] * 3
+    pasos = linea_simulada(base, noche)
+    assert [p["status"] for p in pasos] == ["ok"] * 4 and pasos[-1]["actual"] == "10:30" and pasos[1]["next"] == "11:30"
+    assert "Búsqueda real del 29/12 a las 21:00." in pasos[0]["detail"] and "se simula" not in pasos[0]["detail"]
+    with base.connect() as c:
+        assert c.scalar(sa.select(sa.func.count()).select_from(free_news_notes)) == 3
+        assert c.scalar(sa.select(sa.func.count()).select_from(news_graph_versions)) == 0
+
+
+def test_reiniciar_la_simulacion_usa_lo_que_ya_trajo(base, clave, red):  # noqa: F811
+    simular(base, a_las("21:00"))
+    en_simulacion(base, a_las("21:00"))
+    hechos = len(red.pedidos)
+    simular(base, a_las("21:05"))
+    assert en_simulacion(base, a_las("21:05")) == ["reused"] * 3 and len(red.pedidos) == hechos
+    assert linea_simulada(base, a_las("21:05"))[-1]["status"] == "ok"
+    assert en_simulacion(base, a_las("22:06")) == [None, "ok", "ok"]  # pasó la hora simulada de las 11:30: lo nuevo, sin gastar GNews
+
+
+def test_acelerada_busca_solo_el_primer_dia(base, clave, red, monkeypatch):  # noqa: F811
+    monkeypatch.setattr("backend.simulation.VELOCIDADES", (1, 10, 900))
+    monkeypatch.setattr(news_free, "reloj", lambda c, run, now: virtual_now(run, now))  # sin cortes, el otro la hace esperar
+    real = a_las("20:00")
+    simular(base, real, speed=10)
+    t = real
+    while t < real + timedelta(minutes=50):
+        en_simulacion(base, t)
+        t += timedelta(minutes=1)
+    assert sum(s == "gnews" for s, _ in red.pedidos) == 1 and sum(s == "yahoo" for s, _ in red.pedidos) <= 4
+    hechos = len(red.pedidos)
+    simular(base, real, speed=10, dia=(real - timedelta(days=1)).date())
+    tarde = real + timedelta(hours=1, minutes=30)
+    with base.connect() as c:
+        run, hora = news_free.simulada(c, "acc1", tarde)
+        assert hora.date().isoformat() > run["first_day"]
+    assert linea_simulada(base, tarde)[-1]["status"] == "pending"
+    assert en_simulacion(base, tarde) == ["reused", "ok", "ok"]  # el primer día se fue sin buscar: lo hace una vez
+    assert en_simulacion(base, tarde + timedelta(hours=2)) == [None] * 3 and len(red.pedidos) > hechos
+    assert linea_simulada(base, tarde)[-1]["status"] == "ok"
+
+
+def test_a_la_maxima_velocidad_igual_busca_una_vez(base, clave, red, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(news_free, "reloj", lambda c, run, now: virtual_now(run, now))
+    simular(base, a_las("21:00"), speed=900)
+    red.cae["yahoo"] = requests.ConnectionError()
+    assert en_simulacion(base, a_las("21:01")) == ["ok", "ok", "error"]
+    p = linea_simulada(base, a_las("21:02"))
+    assert p[2]["status"] == "warning" and "Vuelve a probar" in p[2]["detail"] and p[-1]["status"] == "warning"
+    en_simulacion(base, a_las("21:12")), en_simulacion(base, a_las("21:23"))
+    assert en_simulacion(base, a_las("21:40")) == [None] * 3 and linea_simulada(base, a_las("21:40"))[2]["status"] == "error"
+
+
+def test_un_dia_pasado_avisa_que_las_noticias_son_de_hoy(base, clave):  # noqa: F811
+    simular(base, a_las("21:00"), dia=a_las("10:00", dia=9).date(), replay=True)
+    assert en_simulacion(base, a_las("21:00")) == ["ok"] * 3
+    for p in linea_simulada(base, a_las("21:00")):
+        assert "hoy es 29/12), no del 09/12 que se simula" in p["detail"]
+
+
+def test_la_busqueda_de_la_simulacion_no_reemplaza_la_de_real(base, clave, red):  # noqa: F811
+    simular(base, a_las("07:00"), hora="11:30")
+    assert en_simulacion(base, a_las("07:00")) == ["ok"] * 3
+    assert correr(base, "ambito", "11:30") == "ok"
+    simular(base, a_las("21:00"), paused=True)
+    assert en_simulacion(base, a_las("21:00")) == [None] * 3
+    with base.begin() as c:
+        news.select_mode(c, "acc1", "real")
+    simular_real = news_free.correr(base, "yahoo", a_las("21:00"), account="acc1")
+    assert simular_real is None
+
+
+def test_en_simulacion_una_falla_espera_y_se_ve(base, red):  # noqa: F811
+    red.cae |= {"ambito": requests.ConnectionError(), "yahoo": requests.ConnectionError()}
+    simular(base, a_las("21:00"))
+    assert en_simulacion(base, a_las("21:00")) == [None, "error", "error"]
+    simular(base, a_las("21:03"))
+    assert en_simulacion(base, a_las("21:03")) == [None] * 3  # reiniciar no insiste antes de los 10 minutos
+    red.cae.clear()
+    assert en_simulacion(base, a_las("21:11")) == [None, "ok", "ok"]
+    p = linea_simulada(base, a_las("21:11"))
+    assert "falta su clave" in p[-1]["detail"] and p[-1]["status"] == "ok"
+
+
+def test_el_panel_muestra_los_circulos_en_los_dos_modos(api, red):  # noqa: F811
+    login(api)
+    d = api.get("/api/status").json()
+    for agenda in ("agenda", "realAgenda"):
+        assert [p["label"] for p in d[agenda][:5]] == ["GNews", "Ámbito", "Yahoo", "Grafo de noticias", "Inicio de rueda"]
+    assert d["news"]["otherDay"] == ""

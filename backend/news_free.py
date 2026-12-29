@@ -15,7 +15,7 @@ from cryptography.fernet import InvalidToken
 from . import listas, news, news_feeds, reposo
 from .news_subgraph import resolve_entities
 from .news_topics import NOMBRES, SIN_TEMA, explicar, tema
-from .simulation import ZONE, clock_label
+from .simulation import ZONE, active_run, clock_label, primer_dia, reloj
 from .store import (
     accounts,
     audit,
@@ -23,6 +23,8 @@ from .store import (
     free_news_keys,
     free_news_notes,
     free_news_runs,
+    free_news_sim_runs,
+    sim_active,
     transaction,
 )
 
@@ -35,6 +37,7 @@ FUENTES = {  # horarios elegidos por el titular; Yahoo no tiene página de medio
 }
 INTENTOS, REINTENTO = 3, 10 * 60  # por horario, y segundos entre uno y otro
 COLGADA = 10 * 60  # segundos: una búsqueda que no terminó en este tiempo quedó cortada
+RECIENTE = 55 * 60  # segundos en que una simulación usa lo que ya se trajo, como la búsqueda con IA; GNews, una vez por día
 ATRAS = timedelta(days=4)  # cubre el fin de semana; lo que ya estaba no se repite
 MOSTRAR, POR_EMPRESA = timedelta(days=7), 10
 CONSERVAR = timedelta(days=365)  # un año: la calibración de un día anterior también las lleva (decisión 258)
@@ -128,6 +131,57 @@ def pendiente(c, fuente, now):
     return horario if not previas or ahora - previas[-1]["at"] >= REINTENTO else None
 
 
+# --- En la simulación (decisión 260) --------------------------------------------------------------------------------
+
+def simulada(c, account, now):
+    """(simulación en curso, su hora), o (None, None) si no hay ninguna."""
+    run = active_run(c, account)
+    return (run, reloj(c, run, now)) if run else (None, None)
+
+
+def _corridas_simuladas(c, run, fuente):
+    """Las búsquedas que cubrieron los horarios de esa simulación, con su horario y su hora simulados."""
+    t, s = free_news_runs, free_news_sim_runs
+    return [{**r, "slot": r["sim_slot"]} for r in c.execute(
+        sa.select(t, s.c.slot.label("sim_slot"), s.c.minute).join(s, s.c.search_id == t.c.id).where(s.c.run_id == run["id"], t.c.source == fuente)
+        .order_by(t.c.at, t.c.id, s.c.slot)).mappings()]
+
+
+def _reciente(c, fuente, now):
+    """La última búsqueda de esa fuente, si todavía sirve: así reiniciar la simulación no gasta los pedidos gratis."""
+    ahora = int(now.timestamp())
+    buenas = [r for r in _corridas(c, now.date().isoformat(), fuente) if r["status"] in ("ok", "warning") and r["at"] >= _desde_la_clave(c, fuente)]
+    return buenas[-1] if buenas and (fuente == "gnews" or ahora - buenas[-1]["at"] < RECIENTE) else None
+
+
+def pendiente_simulado(c, fuente, now, sim):
+    """Como `pendiente`, a la hora simulada y solo el primer día. No importa si la bolsa real está abierta. Acelerada, una rueda dura
+    segundos: si el primer día se fue sin ninguna búsqueda buena, se hace igual, una sola vez."""
+    run = sim[0]
+    if not run or run.get("paused_at") or news.selected_mode(c, run["account_id"]) != "simulation":
+        return None
+    if fuente == "gnews" and not clave(c):
+        return None
+    minuto = _minuto(now, sim)
+    horario = max((h for h in FUENTES[fuente][1] if h <= minuto), default=None)
+    if horario is None:
+        return None
+    propias = [r for r in _corridas_simuladas(c, run, fuente) if (r["slot"] == horario or minuto >= CIERRE) and r["at"] >= _desde_la_clave(c, fuente)]
+    if any(r["status"] in ("ok", "warning") for r in propias) or len(propias) >= INTENTOS:
+        return None
+    # la espera es con el reloj real y vale para cualquier búsqueda: acelerada, o reiniciada, no insiste de más con una fuente que no contesta
+    ultima = max((r for r in _corridas(c, now.date().isoformat(), fuente) if r["at"] >= _desde_la_clave(c, fuente)), key=lambda r: r["at"], default=None)
+    if ultima and ultima["status"] in ("running", "error") and int(now.timestamp()) - ultima["at"] < REINTENTO:
+        return None
+    return horario
+
+
+def _cubrir(c, sim, busqueda, horario):
+    t, run = free_news_sim_runs, sim[0]
+    c.execute(t.delete().where(t.c.run_id.not_in(sa.select(sim_active.c.run_id))))
+    c.execute(t.insert().values(run_id=run["id"], search_id=busqueda, slot=horario, minute=_minuto(None, sim)))
+
+
 # --- Buscar ---------------------------------------------------------------------------------------------------------
 
 def empresas(c):
@@ -168,16 +222,23 @@ def buscar(fuente, seguidas, desde, secreto=None, dormir=time.sleep):
     return notas, len(partes), fallas
 
 
-def correr(db, fuente, now, dormir=time.sleep):
-    """Hace la búsqueda que toque y anota cómo salió. La red se usa sin tener tomada la base."""
+def correr(db, fuente, now, dormir=time.sleep, account=None):
+    """Hace la búsqueda que toque y anota cómo salió. La red se usa sin tener tomada la base. Con `account`, la que toque a la hora de su
+    simulación (decisión 260); si esa fuente se consultó hace poco, vale lo que trajo."""
     dia, inicio = now.date().isoformat(), int(now.timestamp())
     with transaction(db) as c:
-        horario = pendiente(c, fuente, now)
+        sim = simulada(c, account, now) if account else None
+        horario = pendiente_simulado(c, fuente, now, sim) if account else pendiente(c, fuente, now)
         if horario is None:
             return None
+        if sim and (hecha := _reciente(c, fuente, now)):
+            _cubrir(c, sim, hecha["id"], horario)
+            return "reused"
         secreto, seguidas = clave(c) if fuente == "gnews" else None, empresas(c)
         t = free_news_runs
-        fila = c.execute(t.insert().values(day=dia, source=fuente, slot=horario, at=inicio, status="running", detail="", found=0, new=0)).inserted_primary_key[0]
+        fila = c.execute(t.insert().values(day=dia, source=fuente, slot=-horario if sim else horario, at=inicio, status="running", detail="", found=0, new=0)).inserted_primary_key[0]
+        if sim:  # en negativo: no cuenta como hecho el horario de la jornada real
+            _cubrir(c, sim, fila, horario)
     try:
         notas, pedidos, fallas = buscar(fuente, seguidas, now - ATRAS, secreto, dormir)
         estado = "ok" if not fallas else "error" if len(fallas) >= pedidos else "warning"
@@ -194,7 +255,7 @@ def correr(db, fuente, now, dormir=time.sleep):
             ).on_conflict_do_nothing(index_elements=[free_news_notes.c.symbol, free_news_notes.c.digest])).rowcount
         c.execute(free_news_notes.delete().where(free_news_notes.c.published_at < int((now - CONSERVAR).timestamp())))
         c.execute(t.update().where(t.c.id == fila).values(status=estado, detail=detalle[:255], found=len(notas), new=nuevas))
-    print(f"Noticias: {FUENTES[fuente][0]} de las {clock_label(horario)}: " + (f"{nuevas} nuevas." if estado != "error" else f"no se pudo ({detalle})."), flush=True)
+    print(f"Noticias: {FUENTES[fuente][0]} de las {clock_label(horario)}{' de la simulación' if sim else ''}: " + (f"{nuevas} nuevas." if estado != "error" else f"no se pudo ({detalle})."), flush=True)
     return estado
 
 
@@ -204,6 +265,10 @@ def mirar(db):
             for fuente in FUENTES:
                 try:
                     correr(db, fuente, datetime.now(ZONE))
+                    with db.connect() as c:
+                        cuentas = c.scalars(sa.select(sim_active.c.account_id)).all()
+                    for account in cuentas:
+                        correr(db, fuente, datetime.now(ZONE), account=account)
                 except Exception as exc:  # noqa: BLE001 - se vuelve a intentar en la próxima pasada
                     logger.warning("Noticias gratis sin revisar (%s)", type(exc).__name__)
             reposo.dormir(20)
@@ -218,28 +283,68 @@ def _cuantas(n):
     return "ninguna nueva" if not n else "1 nueva" if n == 1 else f"{n} nuevas"
 
 
-def paso(c, fuente, now):
-    """Un círculo de la línea de tiempo, con los estados y colores de siempre (decisión 95)."""
+def _hora(r):
+    return clock_label(r["minute"]) if "minute" in r else f"{datetime.fromtimestamp(r['at'], ZONE):%H:%M}"
+
+
+def _para_ver(c, fuente, now, sim):
+    """Las búsquedas a mostrar. En una simulación, cada una una sola vez aunque haya cubierto varios horarios."""
+    if not sim:
+        return _corridas(c, now.date().isoformat(), fuente)
+    vistas = {}
+    for r in _corridas_simuladas(c, sim[0], fuente) if sim[0] else []:
+        vistas.setdefault(r["id"], r)
+    return list(vistas.values())
+
+
+def _minuto(now, sim):
+    """La hora de la jornada que se mira. Pasado el primer día simulado ya no se busca: vale como cerrada."""
+    if not sim:
+        return now.hour * 60 + now.minute
+    run, hora = sim
+    if not run:
+        return 0
+    return min(hora.hour * 60 + hora.minute, CIERRE) if hora.date().isoformat() == primer_dia(run) else CIERRE
+
+
+def aclaracion(sim, now):
+    """Si se simula otro día, que se sepa que las noticias son las de hoy."""
+    if not sim or not sim[0] or sim[1].date() == now.date():
+        return ""
+    return (f"Las noticias gratuitas son de estos días reales (hoy es {now:%d/%m}), no del {sim[1]:%d/%m} que se simula: "
+            "sirven para el grafo y no cuentan en las decisiones.")
+
+
+def paso(c, fuente, now, sim=None):
+    """Un círculo de la línea de tiempo, con los estados y colores de siempre (decisión 95). `sim`, de `simulada`: el de la simulación."""
+    p = _paso(c, fuente, now, sim)
+    return {**p, "detail": f"{p['detail']} {nota}"} if (nota := aclaracion(sim, now)) and p["actual"] else p
+
+
+def _paso(c, fuente, now, sim):
     nombre, horarios = FUENTES[fuente]
-    ahora, minuto = int(now.timestamp()), now.hour * 60 + now.minute
+    ahora, minuto = int(now.timestamp()), _minuto(now, sim)
     base = {"key": fuente, "label": nombre, "planned": clock_label(horarios[0]), "actual": None, "status": "pending", "next": None}
-    if not news.market_day(now.date()):
+    if not sim and not news.market_day(now.date()):
         return {**base, "detail": "Hoy no hay rueda: no se buscan noticias."}
     sin_clave = fuente == "gnews" and not clave(c)
-    siguiente = None if sin_clave else next((clock_label(h) for h in horarios if h > minuto), None)
-    corridas = _corridas(c, now.date().isoformat(), fuente)
+    siguiente = None if sin_clave else next((clock_label(h) for h in horarios if h > minuto and minuto < CIERRE), None)
+    corridas = _para_ver(c, fuente, now, sim)
     if not corridas:
         detalle = ("Falta la clave de GNews. El dueño la carga en Parámetros › Noticias." if sin_clave else
-                   "Hoy no se buscó: Broker estuvo apagado durante la rueda." if minuto >= CIERRE else
+                   "Se busca al iniciar la simulación." if sim and not sim[0] else
+                   "Se busca al reanudar la simulación." if sim and sim[0].get("paused_at") else
+                   "Hoy no se buscó: Broker estuvo apagado durante la rueda." if minuto >= CIERRE and not sim else
                    "Todavía no se buscó." if minuto < horarios[0] else "Se busca en instantes.")
         return {**base, "detail": detalle, "next": siguiente}
     ultima = corridas[-1]
-    base |= {"actual": f"{datetime.fromtimestamp(ultima['at'], ZONE):%H:%M}", "next": siguiente}
+    base |= {"actual": _hora(ultima), "next": siguiente}
     if ultima["status"] == "running" and ahora - ultima["at"] < COLGADA:
         return {**base, "status": "running", "detail": "Buscando noticias."}
-    total = " Hoy: " + "; ".join(
-        f"{datetime.fromtimestamp(r['at'], ZONE):%H:%M}, {_cuantas(r['new']) if r['status'] in ('ok', 'warning') else 'no se pudo'}"
-        for r in corridas) + "." if len(corridas) > 1 else ""
+    total = (f" Búsqueda real del {datetime.fromtimestamp(ultima['at'], ZONE):%d/%m a las %H:%M}." if sim else "") + (
+        " En esta simulación: " if sim else " Hoy: ") * (len(corridas) > 1) + ("; ".join(
+        f"{_hora(r)}, {_cuantas(r['new']) if r['status'] in ('ok', 'warning') else 'no se pudo'}"
+        for r in corridas) + "." if len(corridas) > 1 else "")
     if ultima["status"] == "ok":
         return {**base, "status": "ok", "detail": f"Conectó bien: {_cuantas(ultima['new'])}.{total}"}
     if ultima["status"] == "warning":
@@ -247,27 +352,29 @@ def paso(c, fuente, now):
     motivo = ultima["detail"] or "la búsqueda se interrumpió"
     # ámbar: se reintenta solo; rojo: en este horario no va a volver a probar
     intentos = sum(r["slot"] == ultima["slot"] and r["at"] >= _desde_la_clave(c, fuente) for r in corridas)
-    insiste = not sin_clave and minuto < CIERRE and intentos < INTENTOS
+    if sim and minuto >= CIERRE:
+        intentos = INTENTOS if any(r["status"] in ("ok", "warning") for r in corridas) else len(corridas)
+    insiste = not sin_clave and (minuto < CIERRE or sim) and intentos < INTENTOS
     return {**base, "status": "warning" if insiste else "error",
             "detail": f"No se pudo: {motivo}.{' Vuelve a probar en unos minutos.' if insiste else ''}{total}"}
 
 
-def pasos(c, now):
-    return [paso(c, fuente, now) for fuente in FUENTES]
+def pasos(c, now, sim=None):
+    return [paso(c, fuente, now, sim) for fuente in FUENTES]
 
 
 def _y(nombres):
     return " y ".join(filter(None, [", ".join(nombres[:-1]), nombres[-1]]))
 
 
-def linea(c, now, con_ia):
+def linea(c, now, con_ia, sim=None):
     """Las tres búsquedas y, después, si con ellas se armó hoy el grafo (decisión 256). `con_ia` es el paso que ya armaba news_step."""
-    tres = pasos(c, now)
-    if not news.market_day(now.date()):
+    tres = pasos(c, now, sim)
+    if not sim and not news.market_day(now.date()):
         return [*tres, con_ia]
     usadas = {f: p for f, p in zip(FUENTES, tres) if f != "gnews" or clave(c)}
-    dia, cerro = now.date().isoformat(), now.hour * 60 + now.minute >= CIERRE
-    corridas = {f: _corridas(c, dia, f) for f in usadas}
+    cerro = not sim and _minuto(now, sim) >= CIERRE
+    corridas = {f: _para_ver(c, f, now, sim) for f in usadas}
     buenas = {f: [r for r in rs if r["status"] in ("ok", "warning")] for f, rs in corridas.items()}
     conectaron = [FUENTES[f][0] for f in usadas if buenas[f]]
     faltan = [f for f in usadas if not buenas[f]]
@@ -288,16 +395,18 @@ def linea(c, now, con_ia):
         estado, detalle = "pending", "Hoy no se armó: Broker estuvo apagado durante la rueda."
     if "gnews" not in usadas:
         detalle += " GNews no participa: falta su clave."
-    ultima = max((r["at"] for rs in buenas.values() for r in rs), default=None)
+    if any(buenas.values()) and (nota := aclaracion(sim, now)):
+        detalle += " " + nota
+    ultima = max((r for rs in buenas.values() for r in rs), key=lambda r: (r.get("minute", 0), r["at"]), default=None)
     return [*tres, {**con_ia, "planned": clock_label(GRAFO), "status": estado,
-                    "actual": f"{datetime.fromtimestamp(ultima, ZONE):%H:%M}" if ultima else None,
+                    "actual": _hora(ultima) if ultima else None,
                     "detail": f"{detalle} Búsqueda con IA: {con_ia['detail']}",
                     "next": min((p["next"] for p in usadas.values() if p["next"]), default=None)}]
 
 
-def alertas(c, now):
+def alertas(c, now, sim=None):
     """Para «Alertas»: las fuentes que hoy fallaron en su última búsqueda."""
-    return [{"source": p["label"], "text": f"Noticias de {p['label']}. {p['detail']}"} for p in pasos(c, now) if p["status"] in ("warning", "error")]
+    return [{"source": p["label"], "text": f"Noticias de {p['label']}. {p['detail']}"} for p in pasos(c, now, sim) if p["status"] in ("warning", "error")]
 
 
 def del_dia(c, dia, simbolos):

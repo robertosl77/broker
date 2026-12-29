@@ -196,6 +196,15 @@ La tabla cuenta como propia solo la nota que nombra a la empresa en el título o
 - **No influyen** en compras ni en ventas, y no cubren las noticias del día anterior (I-040).
 - **Código:** `backend/news_feeds.py` consulta los sitios, `backend/news_free.py` maneja horarios, clave, línea de tiempo y grafo. Las notas están en `broker_free_news_notes` y cada búsqueda en `broker_free_news_runs`. No agregarlas a `news_graph_versions`: es lo que leen las estrategias.
 
+### En la simulación (decisión 260)
+
+El grafo es el mismo en Real y en Simulación. Al iniciar una simulación, Broker busca de verdad en las tres fuentes y sigue el reloj simulado durante el primer día, aunque la bolsa esté cerrada. Los círculos se ven en su línea de tiempo.
+
+- Si reiniciás, usa lo que ya trajo: Ámbito y Yahoo valen 55 minutos; GNews, todo el día.
+- En pausa no busca.
+- Si simulás un día pasado, las noticias son de hoy: completan el grafo, pero no explican aquel día ni cuentan en las decisiones. La pantalla lo avisa.
+- **Código:** `pendiente_simulado` en `backend/news_free.py`. `broker_free_news_sim_runs` guarda qué búsqueda cubrió cada horario de cada simulación. En `broker_free_news_runs`, un horario negativo es de una búsqueda pedida por una simulación.
+
 ### De qué trata cada nota (decisión 257)
 
 | Valor en el grafo (`topic`) | Se ve como | Ejemplos de palabras |

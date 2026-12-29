@@ -491,6 +491,15 @@ free_news_runs = sa.Table(
     sa.Column("new", sa.Integer, nullable=False),
     sa.Index("broker_free_news_runs_day", "day", "source"),
 )
+# decisión 260: qué búsqueda real cubrió cada horario de una simulación, y a qué hora simulada. Varias simulaciones comparten una misma.
+free_news_sim_runs = sa.Table(
+    "broker_free_news_sim_runs",
+    meta,
+    sa.Column("run_id", sa.String(32), primary_key=True),
+    sa.Column("search_id", sa.Integer, primary_key=True),
+    sa.Column("slot", sa.Integer, primary_key=True),
+    sa.Column("minute", sa.Integer, nullable=False),
+)
 free_news_keys = sa.Table(
     "broker_free_news_keys",
     meta,
