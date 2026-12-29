@@ -687,7 +687,7 @@ function Chart({
   const ownFills = (o: Order) => showFills && o.kind === "Programada" ? (o.fills || []).filter((f) => f.bar < v.length && f.bar !== at(o)) : [];
   const marks = wide || !showOrders ? [] : orders.map((o) => ({x: x(at(o)), y: y(v[at(o)]) + lift(o)}));
   const sales: {o: Order; r: NonNullable<ReturnType<typeof saleResult>>; x: number; y: number; half: number; label: string}[] = [];
-  if (!wide && showOrders) orders.forEach((o) => {
+  if (!wide && showOrders && shown("ganancias")) orders.forEach((o) => {
     const r = saleResult(o);
     if (!r) return;
     const f = ownFills(o).at(-1), px = f ? x(f.bar) : x(at(o)), py = f ? y(v[f.bar]) : y(v[at(o)]) + lift(o);
@@ -992,6 +992,7 @@ function Chart({
           <>
             <button className={showOrders ? "" : "off"} aria-pressed={showOrders} onClick={() => toggle("operaciones")}>● {proposal ? "Propuestas" : "Operaciones"}</button>
             <button className={showFills && showOrders ? "" : "off"} aria-pressed={showFills} disabled={!showOrders} onClick={() => toggle("ejecuciones")} title={proposal ? "Línea de cada propuesta hasta el precio y la hora en que se habría hecho" : "Línea de cada orden programada hasta donde se ejecutó"}>└ {proposal ? "Precio alcanzado" : "Ejecuciones"}</button>
+            <button className={shown("ganancias") && showOrders ? "" : "off"} aria-pressed={shown("ganancias")} disabled={!showOrders} onClick={() => toggle("ganancias")} title="Lo que deja cada venta, con las comisiones de comprar y de vender ya descontadas">$ Ganancia de cada venta</button>
             {hasVolume && <button className={volume ? "" : "off"} aria-pressed={volume} onClick={() => toggle("volumen")}>▥ Volumen</button>}
             <button className={projOn ? "" : "off"} aria-pressed={projOn} onClick={() => toggle("proyeccion")}
               title="Recorrido que previó el nivel 2 en el corte elegido (o en el último), con el mínimo y el máximo según el autor que estás mirando">┈ Proyección</button>
