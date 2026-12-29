@@ -170,7 +170,7 @@ Al tocar un corte en el gráfico, debajo del motivo se lee si las noticias van a
 3. En una empresa sin noticias dice que Broker no tiene ninguna.
 4. Prueba automática: `python -m pytest -q tests/test_tendencia_noticias.py`.
 
-## Probar fuentes gratuitas (decisión 248)
+## Probar fuentes gratuitas (decisión 249)
 
 `scripts\probar_noticias.bat` compara GNews, Marketaux, Yahoo y Ámbito para 17 empresas fijas, en los últimos 7 días. No cambia nada de Broker.
 

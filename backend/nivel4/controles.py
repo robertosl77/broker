@@ -10,11 +10,21 @@ from . import limites
 REQUERIDOS = ("nivel3.comision_compra_pct", "nivel3.comision_venta_pct")
 
 
-def _entran(tope, precio, comision):
+def entran_en(tope, precio, comision):
     """Cuántas acciones entran en lo que le queda a la empresa. Si todavía no tiene nada puesto, al menos una, aunque cueste más."""
     maximo, puesto = tope
     cantidad = max(0, int((maximo - puesto) // (precio * (1 + comision / 100))))
     return cantidad or int(not puesto)
+
+
+def alcance(saldo, tope, precio, config):
+    """Para cuántas acciones alcanza el saldo y cuántas entran en la parte de la empresa, contadas hasta la cantidad máxima por compra:
+    así se entiende la decisión sin que se pueda deducir el saldo (decisión 248). None si falta un dato."""
+    comision, maximo = config.get("nivel3.comision_compra_pct"), config.get("nivel3.cantidad_maxima_compra")
+    if not precio or saldo is None or comision is None or not maximo:
+        return None
+    return {"precio": precio, "maximo": maximo, "alcanza": max(0, min(maximo, costos.alcanzan(saldo, precio, config))),
+            "empresa": min(maximo, entran_en(tope, precio, comision)) if tope else None}
 
 
 def controlar(propuesta, contexto, config):
@@ -45,7 +55,7 @@ def _compra(propuesta, contexto, config):
     nota = None
     if contexto.get("tope"):  # decisión 207
         maximo, puesto = contexto["tope"]
-        entran = _entran(contexto["tope"], precio, c_compra)
+        entran = entran_en(contexto["tope"], precio, c_compra)
         if not entran:
             return _veto("TOPE_EMPRESA", f"Esta empresa ya tiene {pesos(puesto)} de los {pesos(maximo)} que le tocan: no entra otra acción.")
         if entran < cantidad:

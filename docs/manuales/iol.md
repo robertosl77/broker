@@ -37,6 +37,7 @@ Decisiones [135, 136, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 158
   - Un cambio en Parámetros rige desde el corte siguiente. Lo que cambies después del último corte todavía no figura.
   - Las jornadas anteriores a esta mejora no tienen todo. Lo que falta sale aparte, en «NO QUEDÓ GUARDADO», con el valor de hoy solo como referencia. Un número entre corchetes, como [1], remite a los cortes que no tienen el dato.
   - No lleva el saldo, tus acciones, claves ni direcciones. Del máximo por empresa dice entre cuántas se reparte, no el importe.
+  - En las compras dice para cuántas acciones alcanzaba (decisión 248): «Podía comprar: 3 por el saldo; 5 por el máximo de la empresa». Cuenta hasta tu cantidad máxima por compra: con 10, si alcanzaba para más dice «10 o más». Se escribe la primera vez y cuando cambia.
   - Prueba: cambiar la ganancia mínima en medio de una simulación, esperar un corte, copiar y verificar que figuren los dos valores con su hora.
 - **Descargar jornada**: archivo con precios y decisiones del día, de todas las empresas, para revisarlo con Claude. Lleva los datos de los cuatro gráficos (Intradiaria, Semanal, Mensual y Anual), no las imágenes (decisión 182). No lleva saldo, acciones, operaciones ni datos de la cuenta. Sirve también para [simular ese día en otra PC](simulacion.md) (decisión 173).
 
