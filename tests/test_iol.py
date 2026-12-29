@@ -454,7 +454,7 @@ def test_jornada_completa_sin_enviar_nada_y_repaso(base, iol):
         # decisión 188: todas juntas, con lo de cada una igual que al copiarla sola y lo común una sola vez
         junto, cuantas = porcion.todas(c, "acc1", run, DIA, "murphy", real=True)
         sola = porcion.texto(c, "acc1", run, DIA, "AAPL", "murphy", real=True)
-    assert cuantas == len(ASSETS) == junto.count("========== EMPRESA ") and junto.count("\nPARÁMETROS") == junto.count("\nREGLAS DE LA ESTRATEGIA") == 1
+    assert cuantas == len(ASSETS) == junto.count("========== EMPRESA ") and junto.count("\nPARÁMETROS Y LÍMITES") == junto.count("\nREGLAS DE LA ESTRATEGIA") == 1
     assert sola[sola.index("\nCIERRES ANTERIORES"):] in junto and not any(x in junto for x in ("example.test", CLAVE, "Capital inicial"))
 
 

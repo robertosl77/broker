@@ -9,6 +9,7 @@ import sqlalchemy as sa
 
 from . import central_log as log
 from . import (
+    config_corte,
     cycle,
     dia_real,
     empresas_sim,
@@ -411,6 +412,9 @@ def store_cut(c, run, now, data=None, estrategia=None, empresas=None):
     # historial de decisiones de la rueda, para marcarlas en el gráfico sin abrir cada corte
     anterior = (c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp == previo))
                 if previo and previo[:10] == stamp[:10] else None) or {}  # cada día empieza su historial
+    # decisión 247: con qué configuración se decidió. Una vez por día y, después, solo lo que cambió
+    vista["dayConfig"] = config_corte.sumar(anterior.get("dayConfig"), stamp[11:], config_corte.valores(
+        settings.values(c, run["account_id"]), estrategia, sum(not a.get("archived") for a in data["assets"]), data.get("iol_cash") is not None))
     vista["dayCuts"] = anterior.get("dayCuts", []) + [{"stamp": stamp[11:], "strategy": vista["strategy"]}]
     vista["dayDecisions"] = anterior.get("dayDecisions", []) + [{**d, "stamp": stamp[11:], "autor": vista["strategy"]} for d in vista["decisions"]]
     # decisión 121: proyección de la hora siguiente de cada empresa, comparada con la realidad a medida que pasa

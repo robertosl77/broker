@@ -24,6 +24,7 @@ from requests.exceptions import RequestException
 
 from . import (
     alertas_datos,
+    config_corte,
     dia_real,
     empresas_sim,
     expertos_sim,
@@ -682,7 +683,7 @@ def create_app(db=None, verifier=verify):
                     data = huecos.para_el_dibujo(c, data, stamp)
         if data is None:
             raise HTTPException(404)
-        return data
+        return {k: v for k, v in data.items() if k != "dayConfig"}  # la pantalla no la usa y tiene datos del dueño (decisión 78)
 
     @app.post("/api/mode")
     def change_mode(
@@ -848,7 +849,7 @@ def create_app(db=None, verifier=verify):
             data = periodos.agregar(data, stamp, data.get("graphConfig") or settings.values(c, session[0]))
             if run["source"] == "iol":
                 data = huecos.para_el_dibujo(c, data, stamp)
-            return {"day": dia, "stamp": stamp, "data": data,
+            return {"day": dia, "stamp": stamp, "data": {k: v for k, v in data.items() if k != "dayConfig"},
                     "stamps": jornadas_vista.marcas(filas), "storedStamps": [f.stamp for f in filas]}
 
     @app.get("/api/iol/chart-techniques")
@@ -963,7 +964,8 @@ def create_app(db=None, verifier=verify):
                     fila = comparadas.ultima(c, strategy, dia, run["id"])
                     config = fila.data.get("graphConfig") if fila else None
                     datos["parametros_tecnicos_guardados"] = config is not None
-                    datos["parametros"] = {**{k:v for k,v in datos["parametros"].items() if not k.startswith("tecnica.")}, **(config or {k:v for k,v in settings.values(c, session[0]).items() if k.startswith("tecnica.") or k == "elder.oscilador"})}
+                    conf = config_corte.comparada(fila, visto["decisions"])
+                    datos.update(repaso.parametros_del_archivo(conf, conf.en(fila.stamp[11:], settings.values(c, session[0])), not simulada))
                     datos["motores"] = {"nivel2.interprete": "mecanico", "nivel3.proponente": "mecanico"}
                     datos.update(decisiones=visto["decisions"], proyecciones=visto["projections"],
                                  ordenes_simuladas=repaso.ordenes_sin_iol(visto["orders"], dia),

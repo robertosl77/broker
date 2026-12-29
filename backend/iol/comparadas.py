@@ -121,7 +121,7 @@ def guardar(c, ident, stamp, vista, medida, run_id, **mas):
     """Cada rueda, real o simulada, guarda lo suyo (decisiones 156 y 168), y compacta las jornadas anteriores sin borrarlas."""
     t, propias = sim_strategy_cuts, sim_strategy_cuts.c.run_id == run_id
     datos = {"result": medida["del_dia"], "buys": medida["compras"], "sells": medida["ventas"], "decisions": vista["decisions"], "orders": vista["orders"],
-             "projections": vista["dayProjections"], "measure": medida, "graphConfig": vista.get("graphConfig"), **mas,
+             "projections": vista["dayProjections"], "measure": medida, "graphConfig": vista.get("graphConfig"), "dayConfig": vista.get("dayConfig"), **mas,
              "assets": [{k: a.get(k) for k in DE_LA_EMPRESA} for a in vista["assets"]]}
     propias = sa.and_(propias, t.c.strategy_id == ident)
     ultima_fecha = c.scalar(sa.select(sa.func.max(t.c.stamp)).where(propias))

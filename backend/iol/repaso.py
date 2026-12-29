@@ -16,7 +16,16 @@ from time import monotonic, sleep, time
 import sqlalchemy as sa
 
 from .. import central_log as log
-from .. import periodos, ritmo, seguimiento, settings, simulation, store, strategies
+from .. import (
+    config_corte,
+    periodos,
+    ritmo,
+    seguimiento,
+    settings,
+    simulation,
+    store,
+    strategies,
+)
 from ..nivel3.tendencia_noticias import leer_de
 from ..simulation_inputs import APERTURA, CIERRE, HORA_CIERRE
 from ..store import (
@@ -270,6 +279,12 @@ def ordenes_sin_iol(ordenes, dia):
             for o in ordenes if o.get("day") == dia and not (o.get("iol") and o["side"] == "Venta")]
 
 
+def parametros_del_archivo(conf, config, real):
+    """`parametros`: los del último corte. `configuracion`: qué rigió desde cada corte y qué no quedó guardado (decisión 247)."""
+    return {"parametros": {k: v for k, v in config.items() if k in settings.BY_KEY and k not in config_corte.NO_DECIDEN and not (real and k == config_corte.CAPITAL)},
+            "configuracion": conf.para_archivo(real)}
+
+
 def archivo(c, account, run, dia, incluye_mercado=True):
     """La jornada para revisarla con una IA. Sin saldo, tenencias, operaciones de IOL ni datos de la cuenta: solo precios del
     mercado y decisiones de Broker con órdenes simuladas."""
@@ -278,11 +293,12 @@ def archivo(c, account, run, dia, incluye_mercado=True):
     if not cortes:
         return None
     ultima, config = cortes[max(cortes)], settings.values(c, account)
-    config = {**config, **(ultima.get("graphConfig") or {})}
+    conf, real = config_corte.en_vivo(c, run, dia, max(cortes), ultima), run.get("source") == "iol"
+    config = conf.en(max(cortes)[11:], config)
     # decisión 182: lo de los gráficos Semanal y Mensual, con su tendencia. Se calcula igual que al mostrarlos
     vistas = periodos.agregar(ultima, max(cortes), config)["assets"]
     return {"formato": "broker-jornada-1", "dia": dia, "parametros_tecnicos_guardados": ultima.get("graphConfig") is not None, "motores": {k: config.get(k) for k in ("nivel2.interprete", "nivel3.proponente", "ollama.modelo")},
-            "parametros": {k: v for k, v in config.items() if k.startswith(("nivel3.", "nivel4.", "tecnica."))},
+            **parametros_del_archivo(conf, config, real),
             "estrategia_por_corte": {**{s[11:]: d.get("strategy") for s, d in cortes.items()}, **{x["stamp"]: x["strategy"] for x in ultima.get("dayCuts") or []}},
             "precios": [{k: a.get(k) for k in ("symbol", "prices", "volume", "missing", "annual", "annual_dates", "annual_volume", "annual_volume_source", "older_closes", "weekly", "monthly", "volume_day", "lows", "highs", "previas")}
                         | {"muestras": [list(x) for x in c.execute(sa.select(*(market_ticks.c[k] for k in MUESTRA)).where(
