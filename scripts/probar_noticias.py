@@ -8,6 +8,7 @@ Uso (desde la raíz):  .venv\\Scripts\\python.exe -m scripts.probar_noticias
 Gasta 17 de los 25 pedidos diarios de Marketaux y 17 de los 100 de GNews: conviene correrla una sola vez por día."""
 
 import getpass
+import html
 import re
 import time
 import unicodedata
@@ -37,19 +38,24 @@ EMPRESAS = {
     "AMAT": ("AMAT", ("Applied Materials",), False),
     "AVGO": ("AVGO", ("Broadcom",), False),
     "CSCO": ("CSCO", ("Cisco",), False),
-    "FCX": ("FCX", ("Freeport-McMoRan", "Freeport"), False),
+    "FCX": ("FCX", ("Freeport-McMoRan",), False),
     "MRVL": ("MRVL", ("Marvell",), False),
     "MSFT": ("MSFT", ("Microsoft",), False),
     "QCOM": ("QCOM", ("Qualcomm",), False),
     "TSM": ("TSM", ("TSMC", "Taiwan Semiconductor"), False),
 }
 CANALES = ("economia", "finanzas", "energia", "negocios")
+NEGOCIO = "stock OR shares OR earnings OR revenue OR analyst OR deal OR lawsuit OR regulators"
 MOTIVOS = {400: "pedido rechazado", 401: "clave incorrecta", 402: "cupo del día agotado", 403: "clave rechazada o cupo del día agotado",
            429: "demasiados pedidos seguidos o cupo agotado"}
 
 
 class Falla(Exception):
     """Con un texto propio: el error de la conexión trae la dirección completa, y ahí va la clave."""
+
+
+class Bloqueo(Falla):
+    """Contestó la red y no la fuente: repetir el pedido no sirve."""
 
 
 def pedir(url, params=None):
@@ -59,6 +65,13 @@ def pedir(url, params=None):
         raise Falla("la red no deja verificar el sitio (certificado)") from None
     except requests.RequestException:
         raise Falla("no hubo conexión con el sitio") from None
+    pagina = "html" in r.headers.get("Content-Type", "").lower()
+    if pagina and r.status_code not in MOTIVOS or pagina and r.status_code == 403:
+        # estas fuentes contestan con datos, también al rechazar: una página web la puso otro, casi siempre el filtro de la red
+        titulo = re.search(r"<title[^>]*>(.*?)</title>", r.text, re.IGNORECASE | re.DOTALL)
+        titulo = " ".join(html.unescape(titulo.group(1)).split())[:80] if titulo else ""
+        raise Bloqueo(f"contestó una página web en lugar de los datos{f' («{titulo}»)' if titulo else ''}: parece que la red donde está esta PC "
+                      f"bloquea el sitio (HTTP {r.status_code})")
     if r.status_code != 200:
         raise Falla(MOTIVOS.get(r.status_code, "el sitio respondió con un error") + f" (HTTP {r.status_code})")
     return r
@@ -84,10 +97,12 @@ def fecha_iso(texto):
 
 def gnews(clave, simbolo, ahora):
     _, nombres, argentina = EMPRESAS[simbolo]
-    donde = {"lang": "es", "country": "ar"} if argentina else {"lang": "en"}
+    # las argentinas, en cualquier medio en español; de las otras, solo lo que habla de la acción o del negocio
+    busca = " OR ".join(f'"{n}"' for n in nombres)
+    busca, idioma = (busca, "es") if argentina else (f"({busca}) AND ({NEGOCIO})", "en")
     r = pedir("https://gnews.io/api/v4/search", {
-        "q": " OR ".join(f'"{n}"' for n in nombres), "max": 10, "sortby": "publishedAt", "apikey": clave,
-        "from": (ahora - timedelta(days=DIAS)).astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"), **donde}).json()
+        "q": busca, "lang": idioma, "max": 10, "sortby": "publishedAt", "apikey": clave,
+        "from": (ahora - timedelta(days=DIAS)).astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")}).json()
     return [nota(a["title"], fecha_iso(a["publishedAt"]), (a.get("source") or {}).get("name"), a["url"], a.get("description"))
             for a in r["articles"]], r.get("totalArticles")
 
@@ -143,7 +158,7 @@ def consultar(fuente, funcion, ahora, espera=0.0):
             salida[simbolo] = (*funcion(simbolo, ahora), None)
         except Falla as e:
             salida[simbolo] = ([], None, str(e))
-            if any(f"HTTP {c}" in str(e) for c in (401, 402, 403, 429)):
+            if isinstance(e, Bloqueo) or any(f"HTTP {c}" in str(e) for c in (401, 402, 403, 429)):
                 corte = str(e)
         except (ValueError, KeyError, TypeError):
             salida[simbolo] = ([], None, "la respuesta no tiene el formato esperado")

@@ -11,8 +11,8 @@ AHORA = datetime(2026, 12, 29, 15, tzinfo=UTC)
 
 
 class Respuesta:
-    def __init__(self, datos, codigo=200):
-        self.datos, self.status_code = datos, codigo
+    def __init__(self, datos, codigo=200, tipo="application/json", texto=""):
+        self.datos, self.status_code, self.headers, self.text = datos, codigo, {"Content-Type": tipo}, texto
 
     def json(self):
         return self.datos
@@ -54,3 +54,23 @@ def test_marketaux_pide_los_dos_simbolos_y_lee_el_puntaje(monkeypatch):
     assert vistos["symbols"] == "YPF,YPFD.BA" and total == 8 and notas[0]["puntaje"] == 0.5
     texto = p.informe({"Marketaux": {s: (notas if s == "YPFD" else [], None, None) for s in p.EMPRESAS}}, AHORA)
     assert "1/1 29/12 09:00" in texto and "[puntaje +0.50]" in texto
+
+
+def test_distingue_el_bloqueo_de_la_red_de_una_falla_del_sitio(monkeypatch):
+    pedidos = []
+    filtro = Respuesta(None, 503, "text/html; charset=utf-8", "<html><title>Acceso\n restringido</title></html>")
+    monkeypatch.setattr(p.requests, "get", lambda *a, **k: pedidos.append(1) or filtro)
+    r = p.consultar("Yahoo", p.yahoo, AHORA)
+    assert len(pedidos) == 1 and "«Acceso restringido»" in r["AAPL"][2] and "la red" in r["AAPL"][2]
+    monkeypatch.setattr(p.requests, "get", lambda *a, **k: Respuesta({}, 503))
+    with pytest.raises(p.Falla) as e:
+        p.pedir("https://x")
+    assert not isinstance(e.value, p.Bloqueo)
+
+
+def test_la_busqueda_de_gnews_entra_en_el_limite(monkeypatch):
+    vistas = []
+    monkeypatch.setattr(p.requests, "get", lambda url, params, **k: vistas.append(params["q"]) or Respuesta({"articles": []}))
+    for s in p.EMPRESAS:
+        p.gnews("x", s, AHORA)
+    assert max(map(len, vistas)) <= 200 and "stock" in vistas[-1] and "stock" not in vistas[0]

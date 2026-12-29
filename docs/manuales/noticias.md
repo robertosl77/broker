@@ -178,6 +178,6 @@ Al tocar un corte en el gráfico, debajo del motivo se lee si las noticias van a
 2. Ejecutar el BAT y pegar cada clave cuando la pide. No se ve mientras se pega, no se guarda y no sale en el reporte. Con Enter, esa fuente se saltea.
 3. Se abre la carpeta `reportes` con `noticias-AAAA-MM-DD-HHMM.txt`: una tabla por empresa y, abajo, cada nota con su fecha y su enlace.
 
-La tabla cuenta como propia solo la nota que nombra a la empresa en el título o el resumen; las otras figuran con «?». Gasta 17 de los 25 pedidos diarios de Marketaux y 17 de los 100 de GNews. Si una clave o un cupo falla, deja de pedir a esa fuente.
+La tabla cuenta como propia solo la nota que nombra a la empresa en el título o el resumen; las otras figuran con «?». Gasta 17 de los 25 pedidos diarios de Marketaux y 17 de los 100 de GNews. Si una clave o un cupo falla, o la red bloquea el sitio, deja de pedir a esa fuente. Dice que parece un bloqueo de la red cuando, en lugar de los datos, contesta una página web.
 
 **Para desarrollo.** `scripts/probar_noticias.py`; pruebas en `tests/test_probar_noticias.py`.
