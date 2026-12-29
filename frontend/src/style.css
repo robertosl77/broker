@@ -460,11 +460,12 @@ body {
   border-radius: 0;
   min-height: 100vh;
 }
+/* decisión 246: la pantalla usa todo el ancho de la ventana; la barra de arriba queda alineada con el contenido */
 #bkr .wrap {
-  max-width: 1260px;
+  max-width: none;
 }
 #bkr .bar {
-  padding-inline: max(16px, calc((100% - 1228px) / 2));
+  padding-inline: 16px;
 }
 #bkr .login {
   max-width: 405px;

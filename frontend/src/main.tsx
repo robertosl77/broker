@@ -615,7 +615,12 @@ function Chart({
   const showVolume = !wide && volume;
   // decisión 128: cada cosa en su franja, para que nada se tape: hora del corte, decisiones, precio, volumen y horas;
   // los nombres de las líneas van en una columna propia, entre el gráfico y la escala de precios
-  const floor = showVolume ? 312 : 372, top = wide ? 24 : 66, narrow = w < 560, tagWidth = periods ? 0 : narrow ? 46 : 142;
+  // decisión 246: esa columna solo ocupa lugar si algo puede ir ahí: técnicas de este autor o compras de otro día. No depende de lo que
+  // se apaga abajo ni de si hoy hay un nivel, para que el ancho no salte. Mientras cargan las técnicas vale lo último que se vio
+  const technical = graph ? hasLevels || hasPattern || hasAverages : localStorage.getItem("broker.columnaNombres") !== "no";
+  const named = technical || !wide && (owned?.state === "OK" && owned.lots.length > 0 || a.lots.some((l) => l.price && l.day && day && l.day < day));
+  useEffect(() => { if (graph && !wide) localStorage.setItem("broker.columnaNombres", technical ? "si" : "no"); }, [graph, wide, technical]);
+  const floor = showVolume ? 312 : 372, top = wide ? 24 : 66, narrow = w < 560, tagWidth = periods || !named ? 0 : narrow ? 46 : 142;
   // decisión 142: un tramo sin precios queda en blanco; ni la curva ni las líneas lo unen o lo inventan
   const barOf = (i: number) => Math.max(0, Math.ceil(i - 0.21)), real = !wide && !!a.curve?.length;
   const blank = new Set(wide ? [] : a.missing || []);
