@@ -728,7 +728,7 @@ function Chart({
   const each = (k: "gainFrom" | "targetFrom") => gainLots.length > 1 ? ". Cada compra por separado: " + gainLots.map((l) => l.name + ", desde " + money(l[k] ?? 0)).join("; ") : "";
   const gainTitle = gainFrom === null ? "" : "Si vendés todo lo que tenés a " + money(gainFrom) + " o más, ganás plata, ya descontadas las comisiones de comprar y de vender" + each("gainFrom");
   const least = money(gain.minGain ?? 0), targetTitle = targetFrom === null ? "" : "Si vendés todo lo que tenés a " + money(targetFrom) + " o más, te quedan " + least
-    + " por acción o más, ya descontadas las comisiones. Es la ganancia mínima que pusiste en Parámetros: Broker la espera para vender" + each("targetFrom");
+    + " o más en total, ya descontadas las comisiones. Es la ganancia mínima que pusiste en Parámetros: Broker la espera en cada venta, sea de una acción o de varias" + each("targetFrom");
   const gainOn = gainFrom !== null && shown("franja"), targetOn = targetFrom !== null && shown("franja_minima");
   // decisión 252: la clara va desde donde se gana hasta donde empieza la otra; la más intensa, desde la ganancia mínima hacia arriba
   const bandY = (n: number) => n > hi ? top - 2 : n < lo ? floor : y(n), targetY = targetOn ? bandY(targetFrom) : top - 2;
@@ -1014,7 +1014,7 @@ function Chart({
         </button>}
         </>}
         {gainFrom !== null && <button className={gainOn ? "" : "off"} aria-pressed={gainOn} onClick={() => toggle("franja")} title={gainTitle}><i className="gain-swatch"/> Ganás desde {money(gainFrom)}</button>}
-        {targetFrom !== null && <button className={targetOn ? "" : "off"} aria-pressed={targetOn} onClick={() => toggle("franja_minima")} title={targetTitle}><i className="gain-swatch target"/> Ganás {least} por acción desde {money(targetFrom)}</button>}
+        {targetFrom !== null && <button className={targetOn ? "" : "off"} aria-pressed={targetOn} onClick={() => toggle("franja_minima")} title={targetTitle}><i className="gain-swatch target"/> Ganás {least} en total desde {money(targetFrom)}</button>}
         {bought.length > 0 && <button className={shown("compras") ? "" : "off"} aria-pressed={shown("compras")} onClick={() => toggle("compras")} title="A cuánto compraste lo que tenés en IOL">◂ Mis compras</button>}
         {!wide && (
           <>

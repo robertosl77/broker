@@ -21,22 +21,27 @@ def neto_venta(lote, cantidad, precio, config, dia):
     return precio * cantidad - comprado - comision, comprado, comision
 
 
-def precio_minimo(lote, config, dia, ganancia):
-    """El menor precio de venta que deja esa ganancia por acción, ya descontadas las comisiones."""
-    pct, cantidad = _pct_venta(lote, config, dia), lote["cantidad"]
-    precio = ceil((lote["costo"] / cantidad + ganancia) / (1 - pct / 100))
-    while precio * cantidad - costo(precio * cantidad, pct) - lote["costo"] < ganancia * cantidad:  # por el redondeo
-        precio += 1
-    return precio
+def con_lo_de_mas(lote, cantidad):
+    """Esa parte del lote junto con lo que el titular compró de más en la misma compra de IOL (`de_mas`): al vender sale todo junto, así
+    que la ganancia mínima se mide sobre el total (decisión 254). Sin nada de más, es esa parte del lote."""
+    extra = lote.get("de_mas") or {"cantidad": 0, "costo": 0}
+    otras = round(extra["cantidad"] * cantidad / lote["cantidad"])
+    pagado = round(lote["costo"] * cantidad / lote["cantidad"]) + (round(extra["costo"] * otras / extra["cantidad"]) if otras else 0)
+    return {"cantidad": cantidad + otras, "costo": pagado, "abierto": lote.get("abierto")}
+
+
+def precio_minimo(lote, config, dia, ganancia, cantidad=None):
+    """El menor precio al que esa venta deja esa ganancia en total, ya descontadas las comisiones. Sin `cantidad`, el lote entero."""
+    return desde_que_gana([con_lo_de_mas(lote, cantidad or lote["cantidad"])], config, dia, ganancia)
 
 
 def desde_que_gana(lotes, config, dia, ganancia=0):
-    """Decisión 250: el menor precio al que vender todos esos lotes juntos deja esa ganancia por acción, con las comisiones de cada uno.
+    """Decisión 250: el menor precio al que vender todos esos lotes juntos deja esa ganancia en total, con las comisiones de cada uno.
     Sin ganancia pedida, el precio en que deja de perder. None sin lotes."""
     if not lotes:
         return None
-    precio = ceil(sum(x["costo"] + ganancia * x["cantidad"] for x in lotes) / sum(x["cantidad"] * (1 - _pct_venta(x, config, dia) / 100) for x in lotes))
-    while sum(neto_venta(x, x["cantidad"], precio, config, dia)[0] for x in lotes) < ganancia * sum(x["cantidad"] for x in lotes):  # por el redondeo
+    precio = ceil((sum(x["costo"] for x in lotes) + ganancia) / sum(x["cantidad"] * (1 - _pct_venta(x, config, dia) / 100) for x in lotes))
+    while sum(neto_venta(x, x["cantidad"], precio, config, dia)[0] for x in lotes) < ganancia:  # por el redondeo
         precio += 1
     return precio
 
@@ -48,9 +53,10 @@ def franjas(lotes, config, dia):
             "targetFrom": desde_que_gana(lotes, config, dia, minimo) if minimo else None}
 
 
-def ganancia_minima(config, delta_unidad=None):
-    """Centavos netos que tiene que dejar cada acción: el mayor entre la preferencia del usuario y lo que pide la estrategia (I-034)."""
-    return max((config or {}).get("nivel3.ganancia_minima_operacion") or 0, delta_unidad or 0)
+def ganancia_minima(config, delta_unidad=None, cantidad=1):
+    """Centavos netos que tiene que dejar una venta completa, sea de una acción o de muchas (decisión 254): el mayor entre la preferencia
+    del usuario, que es por venta, y lo que pide la estrategia, que es por acción (I-034)."""
+    return max((config or {}).get("nivel3.ganancia_minima_operacion") or 0, (delta_unidad or 0) * cantidad)
 
 
 def alcanzan(saldo, precio, config):

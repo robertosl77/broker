@@ -65,7 +65,8 @@ def guardar_decision(c, run_id, d, proy, datos, cartera, estrategia):
         registro_id=d["registro_id"], precio_observado=(datos or {}).get("ultimo"),
         parametros=configuracion(d.get("configuracion")),
         parametros_autor=(estrategia.get("configuracion") or {}).get("parametros") or {},
-        cartera={k: cartera.get(k) for k in ("saldo_disponible", "mercado_abierto", "tope", "lotes", "ordenes_pendientes")},
+        cartera={k: cartera.get(k) for k in ("saldo_disponible", "mercado_abierto", "tope", "ordenes_pendientes")} | {
+            "lotes": [{k: v for k, v in x.items() if k != "de_mas"} for x in cartera.get("lotes") or []]},
         nivel1=_tecnicas(proy),
         nivel2=({"registro_id": proy.get("registro_id"), "estado": proy.get("estado"), "motivo": proy.get("motivo"),
                  "interprete": proy.get("interprete"), "insumos": proy.get("insumos"), "escenario": principal}

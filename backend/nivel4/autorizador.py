@@ -89,7 +89,8 @@ def salida_del_autor(estrategia, lotes, ultimo, corte, datos=None, config=None, 
     por_id = {x["id"]: x for x in lotes or []}
     for pedido in salidas.pedidas(estrategia, lotes, ultimo, corte, datos, config):
         neto = costos.neto_venta(por_id[pedido["lote"]], pedido["cantidad"], ultimo, config or {}, corte[:10])[0]
-        freno = limites.freno(neto, pedido["cantidad"], config, balance, delta, obligada=True)
+        freno = limites.freno(neto, pedido["cantidad"], config, balance, delta, obligada=True,
+                              neto_completo=controles.neto_completo(por_id[pedido["lote"]], pedido["cantidad"], ultimo, config or {}, corte[:10]))
         if not freno:
             return pedido, None
         retenida = retenida or {"lote": pedido["lote"], "salida": pedido["salida_obligada"], "neto": neto, "balance": balance,
@@ -102,9 +103,8 @@ def _por_que_se_retiene(pedido, neto, freno, config, balance, delta):
     """El motivo dice las dos cosas: qué quería el autor y qué límite lo frenó."""
     autor_dice, limite = f"La estrategia vendería porque {CAUSA[pedido['salida_obligada']]}, pero ", limites.limite_perdida(config)
     if freno == limites.GANA_POCO:
-        minimo = costos.ganancia_minima(config, delta) * pedido["cantidad"]
-        return (f"{autor_dice}quedarían {pesos(neto)} con las comisiones y tu ganancia mínima pide {pesos(minimo)} por "
-                f"{pedido['cantidad']} acciones. Se conserva.")
+        minimo = costos.ganancia_minima(config, delta, pedido["cantidad"])
+        return f"{autor_dice}quedarían {pesos(neto)} con las comisiones y tu ganancia mínima es {pesos(minimo)} por venta. Se conserva."
     if limite == 0:
         return f"{autor_dice}perdería {pesos(-neto)} con las comisiones y tu límite de pérdida diaria es $ 0: no se vende perdiendo. Se conserva."
     hoy = "no se conoce el resultado de hoy en esta empresa" if balance is None else (

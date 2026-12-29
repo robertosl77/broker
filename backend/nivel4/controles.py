@@ -82,19 +82,28 @@ def _venta(propuesta, contexto, config):
     precio, cantidad = propuesta["precio"], min(propuesta["cantidad"], lote["cantidad"])
     delta_unidad, obligada = contexto.get("delta_por_unidad"), bool(propuesta.get("salida_obligada"))
     neto, costo_lote, costo_salida = costos.neto_venta(lote, cantidad, precio, config, contexto.get("dia"))
-    minimo, limite, balance = limites.minimo_exigido(config, delta_unidad, obligada), limites.limite_perdida(config), contexto.get("balance_empresa_dia")
+    completo = neto_completo(lote, cantidad, precio, config, contexto.get("dia"))
+    minimo, limite, balance = limites.minimo_exigido(config, cantidad, delta_unidad, obligada), limites.limite_perdida(config), contexto.get("balance_empresa_dia")
     calculos = {"bruto": precio * cantidad, "costo_lote": costo_lote, "costo_venta": costo_salida, "neto_esperado": neto,
-                "delta_minimo": None if minimo is None else minimo * cantidad, "balance_empresa_dia": balance,
+                "delta_minimo": minimo, "balance_empresa_dia": balance,
                 "delta_perdida_diaria_empresa": limite, "balance_si_vende": None if balance is None else balance + neto}
-    freno = limites.freno(neto, cantidad, config, balance, delta_unidad, obligada)
+    freno = limites.freno(neto, cantidad, config, balance, delta_unidad, obligada, completo)
     if freno == limites.PIERDE:
         return _veto(freno, "La venta excedería el delta de pérdida diaria de esta empresa, o no hay balance confirmado. El lote espera." if limite else
                      "La venta dejaría pérdida después de las comisiones y tu límite de pérdida es $ 0. El lote espera.", cantidad, calculos)
     if freno:
-        return _veto(freno, "La venta no deja la ganancia mínima por acción, ya descontadas las comisiones.", cantidad, calculos)
+        return _veto(freno, f"La venta completa no llega a tu ganancia mínima de {pesos(minimo)}, ya descontadas las comisiones.", cantidad, calculos)
     if minimo is not None:  # si el precio baja antes de ejecutarse, tampoco se vende por menos
-        calculos["precio_minimo"] = costos.precio_minimo(lote, config, contexto.get("dia"), minimo)
+        calculos["precio_minimo"] = costos.precio_minimo(lote, config, contexto.get("dia"), minimo, cantidad)
+        if neto < minimo:
+            calculos["ajuste"] = "Con todo lo que compraste en IOL llega a tu ganancia mínima."
     return _aprobada(propuesta, cantidad, calculos)
+
+
+def neto_completo(lote, cantidad, precio, config, dia):
+    """Lo que deja la venta contando también lo que el titular compró de más en IOL (decisión 254)."""
+    todo = costos.con_lo_de_mas(lote, cantidad)
+    return costos.neto_venta(todo, todo["cantidad"], precio, config, dia)[0]
 
 
 def _aprobada(propuesta, cantidad, calculos):

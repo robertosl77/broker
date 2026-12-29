@@ -41,7 +41,11 @@ Cada nivel le pide al de abajo: el 5 llama al 4, el 4 al 3, el 3 al 2 y el 2 al 
 | Mayor que $ 0 | Pueden perder hasta ese importe; lo ganado hoy en la empresa suma margen | Esperan la ganancia mínima |
 | Vacío | Venden siempre | Esperan la ganancia mínima |
 
-La ganancia mínima es por acción. Si la estrategia pide una mayor, rige esa.
+La ganancia mínima es el total neto de cada venta, sea de 1 acción o de varias (decisión 254). Con $ 300 y YPFD comprada a $ 6.565, en otra rueda: con 10 acciones alcanza vender a $ 6.683,17; con 1 hace falta llegar a $ 6.954,98. Si la estrategia pide un mínimo por acción (hoy, solo Roberto IA, $ 50) y da más, rige ese.
+
+- Cada compra se vende por separado, así que cada una tiene que llegar sola. Si se vende la mitad, esa mitad también.
+- Si una venta se ejecuta por partes, el precio mínimo es el mismo para todas las partes: juntas llegan. Lo que quede sin vender al cierre es otra venta.
+- En Real, si compraste en IOL más de lo que propuso Broker, se cuenta todo lo de esa compra.
 
 4. Si el autor manda vender varios lotes y el límite retiene uno, se vende el siguiente permitido (decisión 227).
 5. Al ejecutar se vuelve a comprobar la pérdida con el precio y la comisión reales, y nunca por debajo del menor precio aprobado.

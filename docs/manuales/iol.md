@@ -33,7 +33,7 @@ Decisiones [135, 136, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 158
 - **Copiar NVDA** (el nombre cambia con la empresa): copia solo la empresa y la estrategia que estás viendo arriba, para pegarla en el chat con Claude. Es texto corto: la configuración con que se decidió, precios del día, los últimos 60 cierres diarios, un cierre por semana y uno por mes de toda la historia con su tendencia (decisión 182), las reglas de la estrategia con el capítulo del libro, lo que dio cada técnica, cada decisión con su motivo, lo previsto y las propuestas. Sirve para preguntar «¿por qué actuó así?», al final del día o en el medio. Tampoco lleva saldo, acciones ni datos de la cuenta (decisión 176).
 - **Calibración** (en la barra de arriba, junto a Parámetros): lo mismo que «Copiar», de todas las empresas juntas, según la estrategia que estás viendo. **Copiar todas** lo deja listo para pegar; **Descargar** baja el mismo texto en un archivo. Es del último día analizado, más los cierres anteriores. Con muchas empresas conviene descargarlo y adjuntarlo: el panel muestra cuánto pesa (decisión 188). Cada orden cancelada dice cuándo y por qué se canceló, y si otra la reemplazó (decisión 214).
 - **La configuración dentro de la copia** (decisión 247): «Copiar», «Calibración» y «Descargar jornada» llevan todo lo que influye en las decisiones, ordenado por nivel: límites y costos del 4, ritmo del 5, motores, números propios del autor, técnicas y noticias.
-  - Son los valores guardados en cada corte, no los de ahora. Si uno cambió durante la rueda se ve desde cuándo: «Ganancia mínima por operación: 50 pesos por acción desde las 10:30; 300 pesos por acción desde las 12:10».
+  - Son los valores guardados en cada corte, no los de ahora. Si uno cambió durante la rueda se ve desde cuándo: «Ganancia mínima por operación: 50 pesos por venta desde las 10:30; 300 pesos por venta desde las 12:10». Antes de la decisión 254 (29/12/2026) ese importe se exigía por acción, aunque la copia de esos días diga «por venta».
   - Un cambio en Parámetros rige desde el corte siguiente. Lo que cambies después del último corte todavía no figura.
   - Las jornadas anteriores a esta mejora no tienen todo. Lo que falta sale aparte, en «NO QUEDÓ GUARDADO», con el valor de hoy solo como referencia. Un número entre corchetes, como [1], remite a los cortes que no tienen el dato.
   - No lleva el saldo, tus acciones, claves ni direcciones. Del máximo por empresa dice entre cuántas se reparte, no el importe.
@@ -107,7 +107,7 @@ La vigilancia de pendientes con datos reales (I-078) es un hilo independiente de
 
 En el gráfico intradiario de hoy, a la derecha, «Compra 28/12 $ …» es el precio pagado por lo que seguís teniendo en IOL (decisión 244). Es igual con cualquier estrategia y se apaga con «Mis compras», al pie. Una flecha indica que ese precio queda fuera de la escala que se ve.
 
-La franja verde clara va desde el precio en que empezás a ganar con lo que tenés en IOL, ya descontadas las comisiones, hacia arriba (decisión 250). El precio exacto figura al costado y al pie, en «Ganás desde». La más intensa empieza donde llegás a tu ganancia mínima de Parámetros (decisión 252).
+La franja verde clara va desde el precio en que empezás a ganar con lo que tenés en IOL, ya descontadas las comisiones, hacia arriba (decisión 250). El precio exacto figura al costado y al pie, en «Ganás desde». La más intensa empieza donde llegás a tu ganancia mínima de Parámetros (decisiones 252 y 254: en total, no por acción).
 
 ## Cambio de día
 

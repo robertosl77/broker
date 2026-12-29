@@ -148,6 +148,7 @@ def avanzar(db, account, now):
                          for p in (row["portfolio"] or {}).get("positions") or []}
     with exclusive(db, account) as (c, _):  # decisión 150: lo que el titular hizo a mano cumple la propuesta, no se suma a ella
         enlaces.sincronizar(c, account, run, row["portfolio"], config)
+        data["iol_extra"] = enlaces.de_mas(c, run, row["portfolio"])
         # para las demás estrategias: el saldo como si nada de lo propuesto se hubiera comprado
         data["iol_cash_free"] = data["iol_cash"] + sum(simulado.cubierto(c, run["id"], simulado.con_saldo_real(config, data)))
 
@@ -348,6 +349,7 @@ def vigilar(db, account, now):
         data["iol_waiting"] = enlaces.en_espera(portfolio)
         data["iol_costs"] = {p["symbol"]: sum(x["costo"] for x in p["lots"]) if p["lots"] else round((p.get("price") or 0) * p["qty"])
                               for p in portfolio.get("positions") or []}
+        data["iol_extra"] = enlaces.de_mas(c, run, portfolio)
         config = simulado.con_saldo_real(config, data)
         estrategia = strategies.active(c, account)
         cycle._stops_en(c, account, stamp, indice_barra(stamp), data["assets"], estrategia, config, "real", run["id"])

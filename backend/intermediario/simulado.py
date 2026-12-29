@@ -36,7 +36,7 @@ from ..store import (
 
 PENDIENTES = ("PENDIENTE", "PARCIAL")
 AL_SUBIR = "AL_SUBIR"  # compra que se activa si el precio sube hasta ahí
-SALDO_REAL, EN_ESPERA, COSTOS_REALES = "iol.saldo", "iol.en_espera", "iol.costos"  # solo en memoria, durante el corte: no son parámetros
+SALDO_REAL, EN_ESPERA, COSTOS_REALES, DE_MAS = "iol.saldo", "iol.en_espera", "iol.costos", "iol.de_mas"  # solo en memoria, durante el corte: no son parámetros
 
 
 def _filas(c, query):
@@ -45,7 +45,8 @@ def _filas(c, query):
 
 def con_saldo_real(config, data):
     """La configuración del corte. Si `data` trae el saldo de IOL, las compras se calculan con él y no con el capital de Parámetros."""
-    return {**config, SALDO_REAL: data["iol_cash"], EN_ESPERA: data.get("iol_waiting") or [], COSTOS_REALES: data.get("iol_costs") or {}} if (data or {}).get("iol_cash") is not None else config
+    return {**config, SALDO_REAL: data["iol_cash"], EN_ESPERA: data.get("iol_waiting") or [], COSTOS_REALES: data.get("iol_costs") or {},
+            DE_MAS: data.get("iol_extra") or {}} if (data or {}).get("iol_cash") is not None else config
 
 
 def cubierto(c, run_id, config):
@@ -182,9 +183,9 @@ def cartera(c, run_id, symbol, config, mercado_abierto):
             lotes.append({"id": lot["id"], "cantidad": libres,
                           "costo": round(lot["cost_remaining"] * libres / lot["qty_remaining"]),
                           "abierto": lot["opened_stamp"],  # para el costo de venta intradiaria (decisión 102)
-                          **_salida(c, lot)})
+                          **_salida(c, lot), **_de_mas(lot, libres, config)})
     return {"saldo_disponible": disponible, "lotes": lotes, "mercado_abierto": mercado_abierto,
-            "ordenes_pendientes": [_pendiente(c, o) for o in pendientes(c, run_id, symbol)]}
+            "ordenes_pendientes": [_pendiente(c, o, config) for o in pendientes(c, run_id, symbol)]}
 
 
 def _salida(c, lot):
@@ -198,7 +199,14 @@ def _salida(c, lot):
             "entrada": round(sum(p * q for p, q in compras) / sum(q for _, q in compras))}
 
 
-def _pendiente(c, o):
+def _de_mas(lot, cantidad, config):
+    """Lo que el titular compró de más en IOL junto con este lote (decisión 254), en proporción a las unidades que se miran."""
+    extra = (config.get(DE_MAS) or {}).get(str(lot["order_id"]))
+    n = round(extra["cantidad"] * cantidad / lot["qty_remaining"]) if extra else 0
+    return {"de_mas": {"cantidad": n, "costo": round(extra["costo"] * n / extra["cantidad"])}} if n else {}
+
+
+def _pendiente(c, o, config):
     """Una orden pendiente como la ve el nivel 3. Para revisarla (decisión 106) hace falta también lo que tiene
     reservado: el saldo de una compra y el lote (con su costo) de una venta."""
     restante = o["qty"] - o["filled_qty"]
@@ -211,7 +219,7 @@ def _pendiente(c, o):
         if lot and lot["qty_remaining"] > 0:
             cant = min(restante, lot["qty_remaining"])
             fila["lote"] = {"id": lot["id"], "cantidad": cant, "abierto": lot["opened_stamp"],
-                            "costo": round(lot["cost_remaining"] * cant / lot["qty_remaining"]), **_salida(c, lot)}
+                            "costo": round(lot["cost_remaining"] * cant / lot["qty_remaining"]), **_salida(c, lot), **_de_mas(lot, cant, config)}
     return fila
 
 

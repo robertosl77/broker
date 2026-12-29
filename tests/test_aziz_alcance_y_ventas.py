@@ -221,7 +221,7 @@ class Ventas(unittest.TestCase):
         p = proponente_aziz.proponer(entrada_n3())
         ctx = {"objetivo": None, "lotes": [lote()], "dia": DIA, "mercado_abierto": True}
         self.assertEqual(controles.controlar(p, ctx, CONFIG)["validacion"], "APROBADA")
-        self.assertEqual(controles.controlar(p, ctx, {**CONFIG, "nivel3.ganancia_minima_operacion": 10000})["validacion"], "VETADA")
+        self.assertEqual(controles.controlar(p, ctx, {**CONFIG, "nivel3.ganancia_minima_operacion": 47 * 10000})["validacion"], "VETADA")
         self.assertEqual(controles.controlar(p, {**ctx, "mercado_abierto": False}, CONFIG)["validacion"], "VETADA")
 
     def test_stop_y_fin_de_rueda_politica_prevalece(self):
@@ -262,7 +262,7 @@ class Decisor(unittest.TestCase):
     def test_nueva_venta_con_meta_y_controles_comunes(self):
         p = self.decidir(entrada_n3(px=127800))
         self.assertEqual((p["estado"], p["accion"], p["precio_limite"]), ("DECIDIDA", "VENDER", 127800))
-        q = self.decidir(entrada_n3(px=127800, config={**CONFIG, "nivel3.ganancia_minima_operacion": 10000}))
+        q = self.decidir(entrada_n3(px=127800, config={**CONFIG, "nivel3.ganancia_minima_operacion": 47 * 10000}))
         self.assertEqual((q["accion"], q["validacion"]), ("ESPERAR", "VETADA"))
 
     def test_error_y_otros_autores_conservan_bloqueo(self):

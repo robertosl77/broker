@@ -592,10 +592,10 @@ def test_desde_que_precio_se_gana_con_lo_que_hay_en_iol(base, iol):
         with base.connect() as c:
             return {x["symbol"]: x for x in cuentas.publico(c, "acc1")["positions"]}
     p = con(30000)
-    assert (p["GGAL"]["targetFrom"], p["GGAL"]["minGain"], p["GGAL"]["gainFrom"]) == (695498, 30000, 665297)
+    assert (p["GGAL"]["targetFrom"], p["GGAL"]["minGain"], p["GGAL"]["gainFrom"]) == (680398, 30000, 665297)
     lote = p["GGAL"]["lots"][0]
-    assert lote["targetFrom"] == costos.precio_minimo(lote, {"nivel3.comision_venta_pct": 0.6655}, hoy.isoformat(), 30000)  # el que exige el nivel 4
-    assert p["PAMP"]["targetFrom"] == 47936 and p["BMA"]["targetFrom"] is None
+    assert lote["targetFrom"] == costos.precio_minimo(lote, {"nivel3.comision_venta_pct": 0.6655}, hoy.isoformat(), 30000)  # 2 acciones: 300 en total; el que exige el nivel 4
+    assert p["PAMP"]["targetFrom"] == 25285 and p["BMA"]["targetFrom"] is None
     assert con(0)["GGAL"]["targetFrom"] is None  # sin mínimo, una sola franja
 
 
@@ -1035,6 +1035,10 @@ def test_comprar_a_mano_lo_propuesto_no_descuenta_dos_veces(base, iol, monkeypat
     assert lote["price"] == 500_000 and lote["iol"]
     assert vista["available"] == 3_500_000 and vista["iol_cash_free"] == 3_500_000 + lote["cost"]
     with base.connect() as c:
+        # decisión 254: las 2 que compró de más siguen siendo suyas, pero la ganancia mínima se mide sobre las 3
+        config = simulado.con_saldo_real(settings.values(c, "acc1"), vista)
+        propio = simulado.cartera(c, jornada.rueda(c, "acc1")["id"], "GGAL", config, True)["lotes"][0]
+        assert propio["cantidad"] == 1 and propio["de_mas"]["cantidad"] == 2 and abs(propio["de_mas"]["costo"] - 2 * propio["costo"]) <= 2
         salidas = enlaces.salidas(c, jornada.rueda(c, "acc1"))
         assert salidas["IOL-1"]["stop"] == 490_000 and repaso.saldos_de_iol(c, "acc1")[-1][1] == vista["iol_cash_free"]
     jornada_hasta(iol, base, "11:01:05", desde="10:52:05")  # leerla otra vez no la duplica

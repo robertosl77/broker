@@ -17,8 +17,8 @@ from .store import settings as table
 DEFINITIONS = [
     ("nivel3.cantidad_maxima_compra", "Cantidad máxima por compra", "unidades", "int", 1,
      "Cuántas acciones compra Broker como máximo en cada operación (por corte y empresa)."),
-    ("nivel3.ganancia_minima_operacion", "Ganancia mínima por operación", "centavos por acción", "int", 5000,
-     "Lo mínimo que te tiene que quedar por acción en cada compra-venta, ya descontadas las comisiones. Si comprás 8 acciones y ponés 300, la venta tiene que dejar 2.400. Con el delta de pérdida en 0 lo espera toda venta, también el stop y el fin de la rueda."),
+    ("nivel3.ganancia_minima_operacion", "Ganancia mínima por operación", "centavos por venta", "int", 5000,
+     "Lo mínimo que te tiene que quedar en total en cada venta, ya descontadas las comisiones de comprar y de vender. Si ponés 300, la venta tiene que dejar 300, sea de 1 acción o de 10. Con el delta de pérdida en 0 lo espera toda venta, también el stop y el fin de la rueda."),
     ("nivel3.delta_perdida_diaria_empresa", "Delta de pérdida diaria por empresa", "centavos por empresa y día", "int", 0,
      "Pérdida neta máxima acumulada de ventas confirmadas por empresa y jornada, con las dos comisiones. Con 0 nunca se vende perdiendo ni por debajo de la ganancia mínima. Con un valor mayor, solo las salidas que ordena la estrategia pueden perder, y lo ganado hoy en la empresa suma margen. Si supera el límite, el lote espera; no impide comprar si la estrategia lo autoriza. Vacío conserva el régimen sin límite anterior."),
     ("nivel3.comision_compra_pct", "Costo de compra", "% del monto", "float", 0.6655,
