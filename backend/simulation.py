@@ -521,11 +521,12 @@ def precalcular(db, account_id, stamp, run_id=None, data=None, estrategia=None, 
     cartera_iol = cartera_iol or {}
     from .nivel2 import proyector
     from .nivel3 import decisor, noticias
-    from .simulation_inputs import ZONA, datos_nivel1, decide, hasta_el_cierre
+    from .nivel4.horario import se_puede_operar
+    from .simulation_inputs import ZONA, datos_nivel1, hasta_el_cierre
     from .store import sim_lots, sim_orders
     with db.connect() as c:
         config = simulado.con_saldo_real(settings.values(c, account_id), data)
-        if config.get("nivel2.interprete") not in MOTORES_IA or not stamp or not decide(stamp, config):
+        if config.get("nivel2.interprete") not in MOTORES_IA or not stamp or not se_puede_operar(stamp, config):
             return {}
         estrategia = estrategia or strategies.active(c, account_id)
         rueda = c.execute(sa.select(sim_runs).where(sim_runs.c.id == run_id)).mappings().first()
@@ -645,10 +646,10 @@ def start(c, account_id, hour, real_now, day: date | None = None, speed=1, curve
     # (fuera del bloqueo de la base, con el latido activo), igual que todos los demás
     # pero si a esa hora todavía no se decide (espera tras la apertura), el primer corte no consulta a Ollama y
     # se arma enseguida: así la pantalla no queda vacía hasta el corte siguiente
-    from .simulation_inputs import decide
+    from .nivel4.horario import se_puede_operar
     config = settings.values(c, account_id)
     if not (in_window(virtual) and config.get("nivel2.interprete") in MOTORES_IA
-            and decide(virtual.strftime("%Y-%m-%d %H:%M"), config)):
+            and se_puede_operar(virtual.strftime("%Y-%m-%d %H:%M"), config)):
         store_cut(c, run, virtual)
     prepare(c, run, virtual)
     audit(

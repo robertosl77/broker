@@ -1988,7 +1988,7 @@ function SettingRow({item, admin, context, onSaved, bare=false}: {item:SettingIt
     : <input id={"set-"+item.key} type={item.type==="time"?"time":"text"} className={textual||list?"wide":""} value={text} inputMode={textual||list ? "text" : "decimal"} disabled={!admin} placeholder={item.key===LOSS_DELTA_KEY?"Sin límite":"sin definir"} onChange={e=>setText(e.target.value)}/>;
   const help = item.help.replace(/\s*\bESTIMADO\b[^.]*\.\s*/g, " ").trim();
   const Tag = bare ? "div" : "li";
-  return <Tag className={bare ? "setting-line" : "setting-card"}>
+  return <Tag className={bare ? "setting-line" : "setting-card"} style={item.key===WAIT_KEY ? {gridColumn:"1 / -1"} : undefined}>
     <div className="setting-head">
       <label htmlFor={"set-"+item.key}>{item.label}</label>
       {item.value===null && <span className="pill bad">{item.key===LOSS_DELTA_KEY?"Sin límite (legado)":"Sin definir"}</span>}
@@ -2032,7 +2032,7 @@ function FrequencyExample({every, options, context}: {every:number; options:numb
 }
 // Ejemplo dibujado de los otros dos valores de «Ritmo y ejecución» (decisión 169). Medido con el motor en una simulación del 21/12: es fijo, no
 // se recalcula con el valor cargado. Cada tramo: ancho en %, clase y texto.
-const RHYTHM_TITLE = "Ritmo y ejecución";
+const RHYTHM_TITLE = "Ritmo y ejecución", MONEY_TITLE = "Nivel 4 · Cuidado del dinero", WAIT_KEY = "nivel4.espera_apertura_min";
 const DATA_REFRESH_KEY = "nivel4.frecuencia_datos_iol";
 const DATA_REFRESH_LABELS: Record<string,string> = {online:"Online (tiempo real)", "1":"1 minuto", "5":"5 minutos", "10":"10 minutos"};
 // Comparación ilustrativa: el reloj de recepción de datos es independiente del corte.
@@ -2071,7 +2071,7 @@ function VisualFrequencyExample({every}: {every:number}) {
 
 type Bar = {value:number; name:string; parts:[number,string,string][]; result:ReactNode; detail:string};
 const EXAMPLES: Record<string,{intro:ReactNode; bars:Bar[]; axis?:string; end:ReactNode}> = {
-  "nivel4.espera_apertura_min": {
+  [WAIT_KEY]: {
     intro:<>Ejemplo: qué hace Broker desde que abre el mercado, a las 10:30, con un corte cada 10 minutos.</>,
     bars:[
       {value:0, name:"Sin espera", parts:[[100,"free","puede comprar y vender"]], result:<>Primera decisión <b>10:33</b></>, detail:"45 cortes con decisión"},
@@ -2146,11 +2146,12 @@ function TechniqueCards({items, context, onSaved, active}: {items:SettingItem[];
   return <>{cards(own)}{rest.length>0 && <details className="other-techniques"><summary>Técnicas de otras estrategias ({rest.length})</summary>{cards(rest)}</details>}</>;
 }
 const SETTING_GROUPS: {title:string; hint:string; match:(k:string)=>boolean; personal?:boolean}[] = [
-  {title:"Mis operaciones", hint:"Cantidad por compra, ganancia mínima y delta de pérdida diaria por empresa", match:k=>k.startsWith("nivel3.cantidad")||k.startsWith("nivel3.ganancia")||k===LOSS_DELTA_KEY},
+  // decisión 240: los límites que valen para todos los autores, juntos. La clave guardada de cada uno no cambia
+  {title:MONEY_TITLE, hint:"Tus límites, por encima de cualquier autor: cuánto comprar, cuánto ganar, cuánto perder y desde cuándo operar", match:k=>k.startsWith("nivel3.cantidad")||k.startsWith("nivel3.ganancia")||k===LOSS_DELTA_KEY||k===WAIT_KEY, personal:true},
   {title:"Mi simulación", hint:"Con qué saldo arranca cada rueda ficticia", match:k=>k.startsWith("simulador.capital")},
   {title:COMPANIES_TITLE, hint:"Tu lista de empresas: si suma tus favoritos de IOL y cuántas puede tener", match:k=>k==="iol.empresas_maximo", personal:true},
   {title:"Costos de IOL", hint:"Comisiones de compra y de venta", match:k=>k.startsWith("nivel3.comision")},
-  {title:RHYTHM_TITLE, hint:"Recepción de datos, vigilancia automática, operaciones bursátiles y cortes visuales", match:k=>k.startsWith("nivel4.")||k.startsWith("simulador.participacion")},
+  {title:RHYTHM_TITLE, hint:"Nivel 5 · Recepción de datos, vigilancia automática, operaciones bursátiles y cortes visuales", match:k=>k.startsWith("nivel4.")||k.startsWith("simulador.participacion")},
   {title:"Noticias", hint:"Noticias del día anterior y búsqueda de novedades", match:k=>k.startsWith("noticias.")},
   {title:"Elder", hint:"Oscilador alternativo para la segunda pantalla", match:k=>k.startsWith("elder.")},
   {title:"Roberto IA", hint:"Cuánto tiene que caer una acción para comprar y en qué parte de la semana", match:k=>k.startsWith("roberto.")},
@@ -2209,7 +2210,8 @@ function SettingGroup({title, hint, items: all, context, onSaved, open, owner=fa
         <div className="example-row"><b>11:00 — 11:10</b><div className="example-bar"><span className="wait" style={{width:"48%"}}>análisis</span><span className="got" style={{width:"52%"}}>vigila 11:05</span></div><span>11:10 · nuevo análisis</span></div>
         <p className="example-end">Si una orden ya aprobada cumple su condición a las 11:05, se revisa con esa barra, sin esperar al análisis de las 11:10.</p>
       </div></div>}
-    {title===RHYTHM_TITLE && <small className="example-source">Los ejemplos de la ejecución y de la espera se midieron en una simulación, con precios inventados y un corte cada 10 minutos. No cambian con el valor que cargues.</small>}
+    {title===RHYTHM_TITLE && <small className="example-source">El ejemplo de la ejecución se midió en una simulación, con precios inventados y un corte cada 10 minutos. No cambia con el valor que cargues.</small>}
+    {title===MONEY_TITLE && items.some(i=>i.key===WAIT_KEY) && <small className="example-source">La espera tras la apertura vale para todas las cuentas; los demás límites son solo de la tuya. Su ejemplo se midió en una simulación, con precios inventados y un corte cada 10 minutos.</small>}
   </details>;
 }
 function SettingsPanel({context, refresh, focusAI=false, focusIol=false}: {context:string; refresh:()=>Promise<void>; focusAI?:boolean; focusIol?:boolean}) {

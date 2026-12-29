@@ -138,12 +138,12 @@ def test_el_historial_de_decisiones_se_acumula_por_corte(db, acc):
 def test_tras_la_apertura_se_espera_historia_antes_de_decidir(db, acc):
     """Decisión 79: el corte de las 10:30 solo observa; con 10 minutos de espera el primero que decide es 10:40."""
     settings.save(db, acc, "nivel4.espera_apertura_min", 10, lambda *_: True)
-    from backend.simulation_inputs import decide
+    from backend.nivel4.horario import se_puede_operar
     with db.connect() as c:
         config = settings.values(c, acc)
-    assert not decide("2026-12-18 10:30", config)
-    assert decide("2026-12-18 10:40", config)
-    assert not decide("2026-12-18 18:00", config)
+    assert not se_puede_operar("2026-12-18 10:30", config)
+    assert se_puede_operar("2026-12-18 10:40", config)
+    assert not se_puede_operar("2026-12-18 18:00", config)
 
 
 def test_la_decision_del_corte_lleva_el_valor_estimado_del_nivel_2():

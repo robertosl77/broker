@@ -922,7 +922,7 @@ def _corte(base, hora):
 
 
 def _sin_propuestas_nuevas(monkeypatch):
-    monkeypatch.setattr("backend.cycle.decide", lambda *_: False)
+    monkeypatch.setattr("backend.cycle.se_puede_operar", lambda *_: False)
 
 
 def test_comprar_a_mano_lo_propuesto_no_descuenta_dos_veces(base, iol, monkeypatch):

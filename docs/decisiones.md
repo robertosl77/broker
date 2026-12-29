@@ -1375,3 +1375,15 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
     (e) **Medido** de noche con 17 empresas ficticias y nada pendiente: el motor pasó de 1,4 a 0,03 segundos de procesador cada 30.
     (f) **Criterio del asistente, a confirmar:** 5 minutos sin tocar la pantalla (ESTIMADO, en Parámetros › Ritmo y ejecución). Una simulación en marcha cuenta como actividad aunque se esté mirando Real.
     (g) **Límite.** Un feriado de lunes a viernes se trata como día de bolsa: no hay reposo en ese horario.
+
+239. **La espera tras la apertura se separa en dos: la general y la del autor** (titular, 29/12/2026, #117: «confirmarla que esté en el nivel 4 y dejar que en el nivel 3 Elder […] diga, che, mira, yo en la primera hora no compro. […] Pero nosotros tenemos una configuración de nivel 4 que dice, no, espera por lo menos un tiempo»).
+    (a) **Cómo estaba.** El parámetro (decisión 79) se llama `nivel4…` desde que el 4 era el barrido, y la regla estaba escrita junto a los datos de la simulación. No pertenecía a ningún nivel.
+    (b) **General, nivel 4** (`nivel4/horario.py`). Es el marco: frena compras y ventas de todos los autores. Sigue en 10 minutos.
+    (c) **Del autor, nivel 3** (`nivel3/espera.py`). Cada estrategia puede declarar `espera_compra_min`. Frena solo sus compras nuevas; sus ventas siguen. Que sea solo para comprar es lectura del asistente del ejemplo del titular.
+    (d) **Rige la más larga.** Un autor no puede operar antes que el marco, y el marco no lo apura.
+    (e) **Sin cambios hoy.** Ninguna estrategia la declara. Que Elder no compre en la primera hora se está midiendo (#105) y lo decide el titular.
+
+240. **Los límites del nivel 4 quedan juntos en Parámetros** (titular, 29/12/2026, #117: «que todas las configuraciones de nivel 4 […] queden justamente todas agrupadas en el nivel 4»).
+    (a) **Grupo «Nivel 4 · Cuidado del dinero».** Reemplaza a «Mis operaciones» y suma la espera tras la apertura, que estaba en «Ritmo y ejecución». Ese grupo se identifica ahora como nivel 5.
+    (b) **Los valores guardados se conservan.** Solo cambia el lugar en la pantalla. Quién puede tocar cada dato tampoco cambia: la espera sigue siendo del dueño y vale para todas las cuentas.
+    (c) **Dudosos, a decidir por el titular.** «Costos de IOL» (las comisiones son un dato de IOL, pero el nivel 4 no opera sin ellas) y «Si faltan noticias del día anterior» (puede frenar la operación, pero es del tema noticias). Quedan donde estaban.

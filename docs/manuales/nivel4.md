@@ -23,6 +23,7 @@ Cada nivel le pide al de abajo: el 5 llama al 4, el 4 al 3, el 3 al 2 y el 2 al 
 | Archivo | Tema |
 | --- | --- |
 | `nivel4/limites.py` | Ganancia mínima y pérdida máxima. Una sola función (`freno`) dice si una venta se retiene. |
+| `nivel4/horario.py` | Desde cuándo se puede operar tras la apertura, sea quien sea el autor. |
 | `nivel4/controles.py` | Todos los controles de una operación, incluidos los límites. |
 | `nivel4/ordenes.py` | Envía, reemplaza o cancela la orden aprobada. |
 | `nivel4/autorizador.py` | El recorrido completo: pide al nivel 3, controla, registra y manda la orden. |
@@ -46,6 +47,23 @@ La ganancia mínima es por acción. Si la estrategia pide una mayor, rige esa.
 5. Al ejecutar se vuelve a comprobar la pérdida con el precio y la comisión reales, y nunca por debajo del menor precio aprobado.
 6. Al cambiar una orden pendiente, el cambio se controla antes de cancelar la orden. Si no pasa, la orden sigue como estaba (decisión 106).
 
+## En «Parámetros»
+
+Los límites están juntos en **Nivel 4 · Cuidado del dinero** (decisión 240): cantidad máxima por compra, ganancia mínima, límite de pérdida diaria por empresa y espera tras la apertura. Los tres primeros son de cada cuenta. La espera es del sistema: la ve y la cambia solo el dueño y vale para todas las cuentas. Si se agrega un límite nuevo, va en ese grupo.
+
+## Espera tras la apertura
+
+| | Espera general | Espera del autor |
+| --- | --- | --- |
+| Nivel | 4, marco común | 3, regla de cada estrategia |
+| Dónde se define | Parámetros › Nivel 4 · Cuidado del dinero › «Espera tras la apertura antes de decidir», 10 minutos | `espera_compra_min` en la ficha de la estrategia, en minutos desde la apertura |
+| Qué frena | Compras y ventas de todos los autores: el corte solo observa | Solo las compras nuevas de ese autor |
+| Hoy | Activa | Ninguna estrategia la usa |
+
+Para comprar rige la más larga. Ejemplo: con 10 minutos generales, un autor que declare 60 compra desde las 11:30 y uno que no declare nada, desde las 10:40.
+
+La vigilancia de stops entre un corte y otro no usa la espera general: ya era así y no cambió.
+
 ## Qué queda del lado del autor
 
 Las reglas de riesgo de cada libro siguen en el nivel 3: el 2 % por operación, el 6 % de pérdida en el mes de Elder, el 3 a 1 de Murphy. También el tamaño que pide el autor, que mira el saldo para no pedir lo que no se puede pagar.
@@ -58,6 +76,6 @@ Las reglas de riesgo de cada libro siguen en el nivel 3: el 2 % por operación, 
 
 ## Cómo probar
 
-`python -m pytest -q tests/test_capas.py tests/test_delta_perdida_diaria.py tests/test_tope_empresa.py tests/test_revision.py`
+`python -m pytest -q tests/test_capas.py tests/test_espera.py tests/test_delta_perdida_diaria.py tests/test_tope_empresa.py tests/test_revision.py`
 
 `test_capas.py` falla si el nivel 3 vuelve a usar algo del nivel 4.

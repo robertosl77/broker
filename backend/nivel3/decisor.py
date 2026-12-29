@@ -13,7 +13,7 @@ from .. import central_log as log
 from ..intermediario import simulado
 from ..nivel2.proyector import PRECALCULADAS, calcular, proyectar
 from ..strategies import label
-from . import noticias, salidas, tendencia_noticias
+from . import espera, noticias, salidas, tendencia_noticias
 from .proponente import PROPONENTES, salida_prevista
 from .proponente import principal as escenario_principal
 
@@ -153,6 +153,8 @@ def pedir(c, account_id, base, tendencia, *, instrumento, datos, cartera, estrat
         propuesta = base["propuesta_original"] = frenada
     if revision:
         return proy, salida
+    if propuesta["accion"] == "COMPRAR":
+        propuesta = base["propuesta_original"] = espera.exigir(propuesta, estrategia, corte)
     if propuesta["accion"] == "COMPRAR" and salidas.parametros(estrategia).get("exigir_noticia"):  # decisión 187: Aziz, regla 7
         propuesta = base["propuesta_original"] = tendencia_noticias.exigir(
             propuesta, tendencia, datos, corte, tendencia_noticias.precios_inventados(c, mode, run_id, corte))

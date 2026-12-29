@@ -38,7 +38,7 @@ DEFINITIONS = [
     ("simulador.participacion_volumen_pct", "Parte del volumen de una barra que se puede ejecutar", "% del volumen", "float", 10,
      "ESTIMADO. Limita cuántas unidades de las solicitadas pueden ejecutarse en cada barra de 5 minutos. No decide cuántas se solicitan. Si hubo 4 unidades y elegís 10 %, se ejecutan 0 al redondear hacia abajo."),
     ("nivel4.espera_apertura_min", "Espera tras la apertura antes de decidir", "minutos", "int", 10,
-     "ESTIMADO (decisión 79). Al abrir el mercado no hay historia del día: hasta que pase este tiempo los cortes solo observan. Con 10 minutos, y un corte cada 10, el primer corte con decisiones es el de las 10:40."),
+     "ESTIMADO (decisión 79). Al abrir el mercado no hay historia del día: hasta que pase este tiempo los cortes solo observan. Con 10 minutos, y un corte cada 10, el primer corte con decisiones es el de las 10:40. Vale para todas las estrategias. Si el autor espera más para comprar, rige la espera más larga."),
     ("nivel4.cierre_sin_operaciones_min", "Dar la rueda por cerrada si nadie opera durante", "minutos", "range:15:120", 15,
      "ESTIMADO (decisión 194). Hay días en que la bolsa cierra antes e IOL no lo avisa. Si en este tiempo no hay ninguna operación en ninguna empresa, Broker deja de analizar y vence lo pendiente. Si vuelven a operar, sigue solo. Hace falta seguir al menos 5 empresas que operen seguido."),
     ("nivel4.reposo_min", "Entrar en reposo si no usás la pantalla durante", "minutos", "range:1:120", 5,

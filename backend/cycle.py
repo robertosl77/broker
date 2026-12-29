@@ -13,12 +13,12 @@ from . import auditoria_operativa, ritmo, settings
 from .intermediario import simulado
 from .nivel3 import salidas
 from .nivel4.autorizador import autorizar, salida_del_autor
+from .nivel4.horario import se_puede_operar
 from .simulation_inputs import (
     APERTURA,
     CIERRE,
     ZONA,
     datos_nivel1,
-    decide,
     hasta_el_cierre,
     indice_barra,
     mercado_abierto,
@@ -105,7 +105,7 @@ def run_cut(c, account_id, stamp, snapshot, strategy, mode="simulacion", run_id=
                 else {"saldo_disponible": snapshot["available"], "lotes": [], "mercado_abierto": abierto}
                 for a in assets}
     # fuera de la ventana no se evalúan nuevas operaciones (orquestador §1); igual se ejecuta y se vence lo pendiente
-    pasos = pasos_del_corte(assets, carteras) if decide(stamp, config) and not snapshot.get("closed_early") else []  # decisión 79: tras la apertura se espera
+    pasos = pasos_del_corte(assets, carteras) if se_puede_operar(stamp, config) and not snapshot.get("closed_early") else []  # el marco del nivel 4 (decisión 239)
     datos = {a["symbol"]: datos_nivel1(a, stamp) for a in assets}
     decisiones = []
     revisados = {o["id"] for _, _, o in pasos if o}
