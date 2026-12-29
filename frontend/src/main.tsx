@@ -2152,10 +2152,9 @@ function TechniqueCards({items, context, onSaved, active}: {items:SettingItem[];
 }
 const SETTING_GROUPS: {title:string; hint:string; match:(k:string)=>boolean; personal?:boolean}[] = [
   // decisión 240: los límites que valen para todos los autores, juntos. La clave guardada de cada uno no cambia
-  {title:MONEY_TITLE, hint:"Tus límites, por encima de cualquier autor: cuánto comprar, cuánto ganar, cuánto perder y desde cuándo operar", match:k=>k.startsWith("nivel3.cantidad")||k.startsWith("nivel3.ganancia")||k===LOSS_DELTA_KEY||k===WAIT_KEY, personal:true},
+  {title:MONEY_TITLE, hint:"Tus límites, por encima de cualquier autor: cuánto comprar, cuánto ganar, cuánto perder, las comisiones de IOL y desde cuándo operar", match:k=>k.startsWith("nivel3.cantidad")||k.startsWith("nivel3.ganancia")||k===LOSS_DELTA_KEY||k.startsWith("nivel3.comision")||k===WAIT_KEY, personal:true},
   {title:"Mi simulación", hint:"Con qué saldo arranca cada rueda ficticia", match:k=>k.startsWith("simulador.capital")},
   {title:COMPANIES_TITLE, hint:"Tu lista de empresas: si suma tus favoritos de IOL y cuántas puede tener", match:k=>k==="iol.empresas_maximo", personal:true},
-  {title:"Costos de IOL", hint:"Comisiones de compra y de venta", match:k=>k.startsWith("nivel3.comision")},
   {title:RHYTHM_TITLE, hint:"Nivel 5 · Recepción de datos, vigilancia automática, operaciones bursátiles y cortes visuales", match:k=>k.startsWith("nivel4.")||k.startsWith("simulador.participacion")},
   {title:"Noticias", hint:"Noticias del día anterior y búsqueda de novedades", match:k=>k.startsWith("noticias.")},
   {title:"Elder", hint:"Oscilador alternativo para la segunda pantalla", match:k=>k.startsWith("elder.")},
@@ -2216,7 +2215,7 @@ function SettingGroup({title, hint, items: all, context, onSaved, open, owner=fa
         <p className="example-end">Si una orden ya aprobada cumple su condición a las 11:05, se revisa con esa barra, sin esperar al análisis de las 11:10.</p>
       </div></div>}
     {title===RHYTHM_TITLE && <small className="example-source">El ejemplo de la ejecución se midió en una simulación, con precios inventados y un corte cada 10 minutos. No cambia con el valor que cargues.</small>}
-    {title===MONEY_TITLE && items.some(i=>i.key===WAIT_KEY) && <small className="example-source">La espera tras la apertura vale para todas las cuentas; los demás límites son solo de la tuya. Su ejemplo se midió en una simulación, con precios inventados y un corte cada 10 minutos.</small>}
+    {title===MONEY_TITLE && items.some(i=>i.key===WAIT_KEY) && <small className="example-source">Las comisiones y la espera valen para todas las cuentas; los demás límites son solo de la tuya. El ejemplo de la espera se midió en una simulación, con precios inventados y un corte cada 10 minutos.</small>}
   </details>;
 }
 function SettingsPanel({context, refresh, focusAI=false, focusIol=false}: {context:string; refresh:()=>Promise<void>; focusAI?:boolean; focusIol?:boolean}) {

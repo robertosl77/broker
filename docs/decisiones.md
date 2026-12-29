@@ -1386,7 +1386,7 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
 240. **Los límites del nivel 4 quedan juntos en Parámetros** (titular, 29/12/2026, #117: «que todas las configuraciones de nivel 4 […] queden justamente todas agrupadas en el nivel 4»).
     (a) **Grupo «Nivel 4 · Cuidado del dinero».** Reemplaza a «Mis operaciones» y suma la espera tras la apertura, que estaba en «Ritmo y ejecución». Ese grupo se identifica ahora como nivel 5.
     (b) **Los valores guardados se conservan.** Solo cambia el lugar en la pantalla. Quién puede tocar cada dato tampoco cambia: la espera sigue siendo del dueño y vale para todas las cuentas.
-    (c) **Dudosos, a decidir por el titular.** «Costos de IOL» (las comisiones son un dato de IOL, pero el nivel 4 no opera sin ellas) y «Si faltan noticias del día anterior» (puede frenar la operación, pero es del tema noticias). Quedan donde estaban.
+    (c) **Los dos dudosos, resueltos por el titular (29/12/2026).** «Costos de IOL» pasa a este grupo, porque sin las comisiones no se puede calcular la ganancia. «Si faltan noticias del día anterior» queda en Noticias.
 
 241. **En Real, el gráfico empieza limpio a las 00:00** (titular, 29/12/2026, #37: «a las 12 de la noche cerrar el gráfico del día anterior […] dejar preparado para el día actual, salvo que no sea un día hábil»). Hasta ahora la jornada anterior seguía a la vista hasta el primer corte, pasadas las 10:30.
     (a) **Día preparado.** Desde las 00:00 de un día de lunes a viernes se ve la fecha de hoy, con las horas de la rueda y sin curva, cortes, proyecciones, propuestas del día ni alertas. El último precio conocido queda como referencia, con una línea punteada. Con el primer corte aparece el gráfico normal.
