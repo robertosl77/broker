@@ -1437,3 +1437,9 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
     (e) **Afuera.** La cuenta de IOL, el saldo, las tenencias, las claves y la dirección de Ollama. El máximo por empresa dice entre cuántas se reparte. También salen la frecuencia visual de los cortes y el reposo, que no cambian decisiones. Con Gemini no figura el modelo.
     (f) **Para adelante.** Un parámetro nuevo entra solo en la copia; dejarlo afuera exige anotarlo en `NO_DECIDEN` (`backend/config_corte.py`). La pantalla no recibe esta lista, porque tiene datos del dueño (decisión 78).
     (g) **No cambia** ninguna decisión ni ningún valor.
+
+248. **La calibración dice cuántas acciones se podían comprar, no el saldo** (titular, 29/12/2026, #37: «basta con que puedas saber cuantas acciones podrias comprar y no el saldo total»). Completa la 247.
+    (a) **Qué se ve.** En cada compra evaluada, para cuántas acciones alcanzaba el saldo y cuántas entraban en el máximo de la empresa, con la comisión incluida y al precio de esa compra. Es lo que había en ese momento del corte, ya descontado lo reservado por otras compras.
+    (b) **Hasta la cantidad máxima por compra** (criterio del asistente). Con 10, si alcanzaba para más dice «10 o más»: un número mayor no cambia la decisión y dejaría calcular el saldo.
+    (c) **Los importes del máximo por empresa** se quitan de los motivos al copiar o descargar una jornada de Real, porque multiplicados por la cantidad de empresas dan el saldo más lo invertido. En la pantalla siguen.
+    (d) **Cortes anteriores.** Dicen que no quedó guardado. No cambia ninguna decisión.

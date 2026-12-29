@@ -8,6 +8,7 @@ from test_iol import CLAVE, DIA, art, base, iol, jornada_hasta  # noqa: F401 - l
 from backend import config_corte, settings, strategies
 from backend.api import create_app
 from backend.iol import comparadas, cuentas, jornada, porcion, repaso
+from backend.nivel4 import controles
 from backend.store import account_settings, iol_accounts, sim_cuts, sim_runs
 from backend.store import settings as tabla
 
@@ -140,3 +141,33 @@ def test_cambio_de_estrategia_en_la_rueda():
     assert "- Estrategia que decidió: murphy, versión " in texto and "elder, versión " in texto and ", desde las 11:00:" in texto
     assert "- Pérdida en el mes desde la que no compra más: 6 % de la cuenta" in texto
     assert "oscilador principal" not in texto.lower()  # rige el de Parámetros
+
+
+def test_dice_cuantas_acciones_alcanzaban_sin_dejar_ver_el_saldo(media_rueda):
+    """Decisión 248."""
+    texto, _, archivo = copia(media_rueda)
+    maximo = settings.BY_KEY["nivel3.cantidad_maxima_compra"][4]
+    assert f"Podía comprar: {maximo} o más por el saldo; {maximo} o más por el máximo de la empresa." in texto
+    compras = [d for d in archivo["decisiones"] if d["intencion"] == "COMPRA"]
+    assert compras and all(d["alcance"]["alcanza"] <= maximo and set(d["alcance"]) == {"precio", "maximo", "alcanza", "empresa"} for d in compras)
+
+
+def test_el_alcance_cuenta_la_comision_y_se_corta_en_la_cantidad_maxima():
+    config = {"nivel3.comision_compra_pct": 1, "nivel3.cantidad_maxima_compra": 10}
+    assert controles.alcance(30_300, (50_000, 9_000), 10_000, config) == {"precio": 10_000, "maximo": 10, "alcanza": 3, "empresa": 4}
+    assert controles.alcance(30_299, None, 10_000, config)["alcanza"] == 2
+    assert controles.alcance(10**9, (10**9, 0), 10_000, config) == {"precio": 10_000, "maximo": 10, "alcanza": 10, "empresa": 10}
+    assert controles.alcance(0, (100, 50), 10_000, config)["empresa"] == 0 and controles.alcance(5, None, None, config) is None
+    assert porcion._alcance(controles.alcance(30_300, (10**9, 0), 10_000, config)) == "Podía comprar: 3 por el saldo; 10 o más por el máximo de la empresa."
+    assert "no quedó guardado" in porcion._alcance(None)
+
+
+def test_los_motivos_salen_sin_el_importe_del_maximo_por_empresa():
+    config = {"nivel3.comision_compra_pct": 0, "nivel3.comision_venta_pct": 0, "nivel3.cantidad_maxima_compra": 50}
+    pedido = {"accion": "COMPRAR", "precio": 1_000, "cantidad": 50}
+    lleno = controles.controlar(pedido, {"saldo": 10**9, "tope": (1_234_567, 1_234_000)}, config)["vetos"][0]["motivo"]
+    ajuste = controles.controlar(pedido, {"saldo": 10**9, "tope": (20_300, 0)}, config)["calculos"]["ajuste"]
+    assert "12.345,67" in lleno and "203,00" in ajuste
+    limpios = repaso.sin_montos([{"motivo": lleno}, {"reason": ajuste}])
+    assert limpios == [{"motivo": "Esta empresa ya tiene lo que le toca: no entra otra acción."},
+                       {"reason": "Se compran 20 y no 50: no entran más en el máximo para cada empresa."}]

@@ -170,7 +170,7 @@ def _valor(clave, unidad, v):
     if clave in ("nivel2.interprete", "nivel3.proponente"):
         return MOTORES.get(v, v)
     if clave == EMPRESAS:
-        return f"partes iguales entre {v}: 1/{v} del saldo más lo invertido (el importe no se escribe porque deja ver el saldo)"
+        return f"partes iguales entre {v}: 1/{v} del saldo más lo invertido (el importe no se escribe porque deja ver el saldo; en cada corte dice cuántas acciones entraban)"
     if clave == "nivel4.frecuencia_datos_iol":
         return "online" if v == "online" else f"cada {v} minutos"
     if clave.startswith("noticias.") and isinstance(v, str):

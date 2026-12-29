@@ -78,6 +78,7 @@ def resumen_decisiones(decisiones):
              **({"rango_informativo": d["proyeccion"]["rango_informativo"]}
                 if "rango_informativo" in (d.get("proyeccion") or {}) else {}),
              "propuesta": _propuesta(d.get("propuesta_original")),
+             **({"alcance": d["alcance_compra"]} if d.get("alcance_compra") else {}),
              "calculos": {k: (d.get("calculos") or {}).get(k) for k in
                           ("neto_esperado", "costo_compra", "costo_venta_previsto", "costo_venta", "delta_minimo")}}
             for d in decisiones]

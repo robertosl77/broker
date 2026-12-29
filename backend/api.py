@@ -967,8 +967,10 @@ def create_app(db=None, verifier=verify):
                     conf = config_corte.comparada(fila, visto["decisions"])
                     datos.update(repaso.parametros_del_archivo(conf, conf.en(fila.stamp[11:], settings.values(c, session[0])), not simulada))
                     datos["motores"] = {"nivel2.interprete": "mecanico", "nivel3.proponente": "mecanico"}
-                    datos.update(decisiones=visto["decisions"], proyecciones=visto["projections"],
-                                 ordenes_simuladas=repaso.ordenes_sin_iol(visto["orders"], dia),
+                    decisiones, ordenes = visto["decisions"], repaso.ordenes_sin_iol(visto["orders"], dia)
+                    if not simulada:
+                        decisiones, ordenes = repaso.sin_montos(decisiones), repaso.sin_montos(ordenes)
+                    datos.update(decisiones=decisiones, proyecciones=visto["projections"], ordenes_simuladas=ordenes,
                                  estrategia_realizada=actual, en_vivo=None)
             if datos and simulada:
                 datos |= {"fuente": "simulación", "dia_real": en_dias_reales(run, dia), "curva": run["curve"], "comparacion": expertos_sim.comparacion(c, simulada, dia)}

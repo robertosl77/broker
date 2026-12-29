@@ -10,6 +10,7 @@ Medidas, por separado como piden las bases:
 - decisión (nivel 3): qué tan cerca del mínimo del día compró y del máximo vendió (100 es el mejor precio posible);
 - resultado: lo realizado, ya con comisiones, y lo que quedó sin vender al precio de cierre."""
 
+import re
 from datetime import datetime
 from time import monotonic, sleep, time
 
@@ -271,6 +272,21 @@ def en_vivo_por_empresa(c, run, dia):
     return por_empresa(vistas[1], dia, vistas[2]) if vistas else None
 
 
+MONTOS_DEL_TOPE = ((re.compile(r"ya tiene \$ [\d.]+,\d\d de los \$ [\d.]+,\d\d que le tocan"), "ya tiene lo que le toca"),
+                   (re.compile(r"el máximo para cada empresa es \$ [\d.]+,\d\d"), "no entran más en el máximo para cada empresa"))
+
+
+def sin_montos(x):
+    """Los mismos datos sin el máximo por empresa en pesos: por la cantidad de empresas da el saldo más lo invertido (decisión 248)."""
+    if isinstance(x, str):
+        for patron, texto in MONTOS_DEL_TOPE:
+            x = patron.sub(texto, x)
+        return x
+    if isinstance(x, dict):
+        return {k: sin_montos(v) for k, v in x.items()}
+    return [sin_montos(v) for v in x] if isinstance(x, (list, tuple)) else x
+
+
 def ordenes_sin_iol(ordenes, dia):
     """Las del día, para compartir. Lo que el titular hizo a mano no sale de su PC: ni la marca, ni la hora, ni el precio de su
     operación (decisión 150)."""
@@ -297,6 +313,9 @@ def archivo(c, account, run, dia, incluye_mercado=True):
     config = conf.en(max(cortes)[11:], config)
     # decisión 182: lo de los gráficos Semanal y Mensual, con su tendencia. Se calcula igual que al mostrarlos
     vistas = periodos.agregar(ultima, max(cortes), config)["assets"]
+    decisiones, ordenes = ultima.get("dayDecisions"), ordenes_sin_iol(ultima["orders"], dia)
+    if real:
+        decisiones, ordenes = sin_montos(decisiones), sin_montos(ordenes)
     return {"formato": "broker-jornada-1", "dia": dia, "parametros_tecnicos_guardados": ultima.get("graphConfig") is not None, "motores": {k: config.get(k) for k in ("nivel2.interprete", "nivel3.proponente", "ollama.modelo")},
             **parametros_del_archivo(conf, config, real),
             "estrategia_por_corte": {**{s[11:]: d.get("strategy") for s, d in cortes.items()}, **{x["stamp"]: x["strategy"] for x in ultima.get("dayCuts") or []}},
@@ -306,6 +325,6 @@ def archivo(c, account, run, dia, incluye_mercado=True):
                            # para comprobar que el volumen de la consulta por minuto es el del día (decisión 174)
                            "operado_en_vivo": c.scalar(sa.select(sa.func.max(market_trades.c.volume)).where(
                                market_trades.c.symbol == a["symbol"], market_trades.c.day == dia)) if incluye_mercado else None} for a in vistas],
-            "decisiones": ultima.get("dayDecisions"), "proyecciones": ultima.get("dayProjections"),
-            "ordenes_simuladas": ordenes_sin_iol(ultima["orders"], dia),
+            "decisiones": decisiones, "proyecciones": ultima.get("dayProjections"),
+            "ordenes_simuladas": ordenes,
             "en_vivo": en_vivo(c, run, dia), "comparacion": leer(c, account, dia)}
