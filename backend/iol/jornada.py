@@ -23,6 +23,7 @@ from ..nivel3 import decisor
 from ..nivel4.autorizador import autorizar
 from ..nivel4.horario import se_puede_operar
 from ..panel_simulado import resumen_decisiones
+from ..scenario import indicators
 from ..simulation_inputs import (
     APERTURA,
     CIERRE,
@@ -376,6 +377,43 @@ def mirar_pendientes(db):
 
 
 # --- lo que ve el panel ------------------------------------------------------------------------------
+def preparado(c, row, ultimo, now):
+    """El día de hoy si corresponde mostrar su gráfico vacío, a la espera de precios (decisión 241), o None. Desde las 00:00 de un día de
+    lunes a viernes hasta su primer corte. Los feriados los dice IOL: sin precios de hoy a poco de abrir, sigue la última jornada."""
+    hoy, m = now.date().isoformat(), now.hour * 60 + now.minute
+    if not row or not row["secret"] or not ultimo or ultimo[:10] >= hoy or now.weekday() >= 5 or m >= CIERRE + 2:
+        return None
+    return hoy if m < APERTURA + SIN_RUEDA or mercado.hay_rueda(c, hoy) else None
+
+
+def _en_blanco(c, a, anterior, dia):
+    """La empresa sin precios de `dia`: queda como referencia el último conocido, que pasa a ser su cierre más reciente."""
+    guardadas = [d for d in mercado.historia(c, a["symbol"], dia) if d["day"] >= anterior]
+    factor = 1 if a.get("annual_volume_source") != "pesos" else 100
+    nuevos = [(d["day"], d["close"], round(d["volume"] * factor / d["close"]) if factor > 1 else d["volume"]) for d in guardadas]
+    if not nuevos or nuevos[0][0] > anterior:
+        nuevos.insert(0, (anterior, a["prices"][-1], (a.get("volume_day") or [0])[-1]))
+    dias, cierres, volumenes = zip(*nuevos, strict=True)
+    precio, n = cierres[-1], mercado.RUEDAS
+    return {**{k: a[k] for k in ("symbol", "name", "kind", "lots", "realized", "openResult", "older_closes", "annual_version", "annual_volume_source", "archived") if k in a},
+            "prices": [precio], "volume": [0], "missing": [], "stale": False, "preopen": True, "waiting": anterior if len(dias) == 1 else dias[-1],
+            "annual": [*[*a["annual"][:-1], *cierres][-n:], precio], "annual_dates": [*a["annual_dates"], *dias][-n:],
+            "annual_volume": [*a["annual_volume"], *volumenes][-n:], **indicators([precio])}
+
+
+def vista_preparada(c, run, dia):
+    """El corte que se muestra antes del primero de `dia`. Se arma al mirarlo con el último guardado y no se guarda: ese día no tiene
+    datos, así que tampoco figura entre las jornadas."""
+    ultimo = _ultimo(c, run)
+    if not ultimo or ultimo[:10] >= dia:
+        return None
+    data = c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp == ultimo))
+    fuera = ("iaAlert", "cutSummary", "projectionSummary", "closed_early")
+    return {**{k: v for k, v in data.items() if k not in fuera}, "alerts": [], "decisions": [], "dayCuts": [], "dayDecisions": [], "dayProjections": [],
+            "holdings": [{**h, "opinion": None} for h in data.get("holdings") or []],
+            "assets": [_en_blanco(c, a, ultimo[:10], dia) for a in data["assets"]]}
+
+
 def estado(c, account, now):
     """Resumen para la pantalla del modo Real: `phase` es el color y `text` lo que se lee."""
     row, run = cuentas.fila(c, account), rueda(c, account)
@@ -383,7 +421,7 @@ def estado(c, account, now):
     cortes = c.scalars(sa.select(sim_cuts.c.stamp).where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp >= ultimo[:10])
                        .order_by(sim_cuts.c.stamp.desc())).all() if ultimo else []
     base = {"connected": bool(row and row["secret"]), "paused": bool(row and row["paused"]), "runId": run["id"] if run else None,
-            "stamps": cortes, "strategy": strategies.label(strategies.active(c, account))[0]}
+            "stamps": cortes, "preparing": preparado(c, row, ultimo, now), "strategy": strategies.label(strategies.active(c, account))[0]}
     return {**base, **dict(zip(("phase", "text"), _situacion(c, row, cortes, now), strict=True))}
 
 
