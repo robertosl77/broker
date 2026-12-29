@@ -70,7 +70,7 @@ DEFINITIONS = [
     ("iol.empresas_maximo", "Máximo de empresas en seguimiento", "empresas", "range:1:50", 20,
      "Broker consulta a IOL una vez por minuto por cada empresa. Con muchas, IOL puede pedir esperar y faltar precios. Si lo bajás, no se archiva ninguna: no se agregan más hasta que haya lugar."),
     # decisión 116: lo que cada usuario ocultó del gráfico de la empresa; de entrada se ve todo. No va en la pantalla.
-    ("grafico.ocultos", "Elementos ocultos del gráfico", "lista", "strlist:tendencia|niveles|patrones|medias|operaciones|ejecuciones|volumen|proyeccion|compras|ganancias|franja", [],
+    ("grafico.ocultos", "Elementos ocultos del gráfico", "lista", "strlist:tendencia|niveles|patrones|medias|operaciones|ejecuciones|volumen|proyeccion|compras|ganancias|franja|franja_minima", [],
      "Lo que el usuario apagó en la leyenda del gráfico; se recuerda entre sesiones."),
     # Técnicas del nivel 1 (decisión 113): valores iniciales de la estrategia de Murphy; el dueño los ajusta
     ("tecnica.medias_moviles.periodos", "Períodos", "días", "intlist:1:250", [20, 50],

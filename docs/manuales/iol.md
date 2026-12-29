@@ -107,7 +107,7 @@ La vigilancia de pendientes con datos reales (I-078) es un hilo independiente de
 
 En el gráfico intradiario de hoy, a la derecha, «Compra 28/12 $ …» es el precio pagado por lo que seguís teniendo en IOL (decisión 244). Es igual con cualquier estrategia y se apaga con «Mis compras», al pie. Una flecha indica que ese precio queda fuera de la escala que se ve.
 
-La franja verde clara va desde el precio en que empezás a ganar con lo que tenés en IOL, ya descontadas las comisiones, hacia arriba (decisión 250). El precio exacto figura al costado y al pie, en «Ganás desde».
+La franja verde clara va desde el precio en que empezás a ganar con lo que tenés en IOL, ya descontadas las comisiones, hacia arriba (decisión 250). El precio exacto figura al costado y al pie, en «Ganás desde». La más intensa empieza donde llegás a tu ganancia mínima de Parámetros (decisión 252).
 
 ## Cambio de día
 

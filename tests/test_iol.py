@@ -8,7 +8,7 @@ from datetime import date, datetime, timedelta
 import pytest
 import sqlalchemy as sa
 
-from backend import central_log, news, settings, store, strategies
+from backend import central_log, costos, news, settings, store, strategies
 from backend.intermediario import simulado
 from backend.iol import (
     cliente,
@@ -586,6 +586,17 @@ def test_desde_que_precio_se_gana_con_lo_que_hay_en_iol(base, iol):
     # varias compras: el precio desde el que gana el conjunto, y el de cada una aparte
     assert [x["gainFrom"] for x in p["PAMP"]["lots"]] == [10135, 20268] and p["PAMP"]["gainFrom"] == 17735
     assert (p["BMA"]["state"], p["BMA"]["gainFrom"]) == ("SIN_CONCILIAR", None)
+    # decisión 252: desde dónde se llega a la ganancia mínima, que sigue lo que diga Parámetros
+    def con(minimo):
+        settings.save(base, "acc1", "nivel3.ganancia_minima_operacion", minimo, lambda *_: True)
+        with base.connect() as c:
+            return {x["symbol"]: x for x in cuentas.publico(c, "acc1")["positions"]}
+    p = con(30000)
+    assert (p["GGAL"]["targetFrom"], p["GGAL"]["minGain"], p["GGAL"]["gainFrom"]) == (695498, 30000, 665297)
+    lote = p["GGAL"]["lots"][0]
+    assert lote["targetFrom"] == costos.precio_minimo(lote, {"nivel3.comision_venta_pct": 0.6655}, hoy.isoformat(), 30000)  # el que exige el nivel 4
+    assert p["PAMP"]["targetFrom"] == 47936 and p["BMA"]["targetFrom"] is None
+    assert con(0)["GGAL"]["targetFrom"] is None  # sin mínimo, una sola franja
 
 
 def test_posicion_previa_y_diferencia_sin_explicar():

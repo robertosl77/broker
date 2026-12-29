@@ -7,12 +7,13 @@ import { INITIAL_CHART_ZOOM, MAX_CHART_ZOOM, zoomAt, wheelMultiplier } from "./c
 import { acceptResult, visibleResult, type TechniqueGraph, type TechniqueResult } from "./graficoTecnicas";
 import { pivots, pricePattern, type Pattern, type PatternConfig } from "./patrones";
 
-type Asset = {
+// decisión 250: desde qué precio se gana vendiendo todo lo que hay, con las comisiones; y desde cuál se llega a la ganancia mínima (252)
+type Gain = {gainFrom?: number | null; targetFrom?: number | null; minGain?: number};
+type Asset = Gain & {
   symbol: string;
   name: string;
   kind: string;
-  gainFrom?: number | null;  // decisión 250: desde qué precio se gana vendiendo todo lo que hay, con las comisiones
-  lots: { id: string; cost: number; qty?: number; pair?: number | null; day?: string; price?: number; iol?: boolean; gainFrom?: number }[];
+  lots: ({ id: string; cost: number; qty?: number; pair?: number | null; day?: string; price?: number; iol?: boolean } & Gain)[];
   realized?: number;
   openResult?: number;
   prices: number[];
@@ -136,7 +137,7 @@ type Cut = {
 };
 // Decisión 135: lo que la cuenta tiene de verdad en IOL y qué haría Broker con eso (nunca lo opera)
 type Holding = IolPosition & {cost: number; opinion: {estado: string; accion: string | null; motivo: string | null; limite: number | null; cantidad: number | null} | null};
-type IolPosition = {symbol: string; name: string; kind: string; qty: number; price?: number | null; state: string; detail?: string; gainFrom?: number | null; lots: {id: string; cantidad: number; costo: number; abierto: string; precio?: number; origen: string; gainFrom?: number}[]};
+type IolPosition = Gain & {symbol: string; name: string; kind: string; qty: number; price?: number | null; state: string; detail?: string; lots: (Gain & {id: string; cantidad: number; costo: number; abierto: string; precio?: number; origen: string})[]};
 type IolState = {connected: boolean; user: string; paused: boolean; status: string; detail: string; syncedAt: number | null; positions: IolPosition[]; cash: number | null; cash_t1: number | null; cash_at?: number | null; value: number | null; operations: IolOperation[] | null; aside: Record<string, number> | null; notice: string | null};
 type IolOperation = {id: string; stamp: string; symbol: string; side: "Compra" | "Venta"; qty: number | null; done: boolean; price: number | null; state: string; currency: string};
 type RealState = {connected: boolean; paused: boolean; runId: string | null; stamps: string[]; preparing?: string | null; strategy: string; phase: "idle" | "running" | "ok" | "warning" | "error"; text: string};
@@ -620,7 +621,7 @@ function Chart({
   // se apaga abajo ni de si hoy hay un nivel, para que el ancho no salte. Mientras cargan las técnicas vale lo último que se vio
   const technical = graph ? hasLevels || hasPattern || hasAverages : localStorage.getItem("broker.columnaNombres") !== "no";
   // decisión 250: desde dónde se gana con lo que hay en cartera. En Real, solo lo de IOL: lo que supone Broker no es plata del titular
-  const gainFrom = wide ? null : (isReal ? owned?.state === "OK" ? owned.gainFrom : null : a.gainFrom) ?? null;
+  const gain: Gain = wide || isReal && owned?.state !== "OK" ? {} : isReal ? owned! : a, gainFrom = gain.gainFrom ?? null, targetFrom = gain.targetFrom ?? null;
   const named = technical || !wide && (gainFrom !== null || owned?.state === "OK" && owned.lots.length > 0 || a.lots.some((l) => l.price && l.day && day && l.day < day));
   useEffect(() => { if (graph && !wide) localStorage.setItem("broker.columnaNombres", technical ? "si" : "no"); }, [graph, wide, technical]);
   const floor = showVolume ? 312 : 372, top = wide ? 24 : 66, narrow = w < 560, tagWidth = periods || !named ? 0 : narrow ? 46 : 142;
@@ -722,11 +723,16 @@ function Chart({
   // decisión 244: en Real, a cuánto compraste lo que tenés en IOL. No depende de la estrategia ni de lo que propuso Broker
   const bought = !wide && owned?.state === "OK" ? owned.lots : [];
   // decisión 250: la franja dice desde qué precio se gana; con varias compras, el detalle lo da por cada una
-  const gainLots = isReal ? bought.map((l) => ({name: l.abierto ? "la del " + shortDay(l.abierto.slice(0, 10)) + " a " + money(l.precio ?? l.costo / l.cantidad) : "lo de antes", from: l.gainFrom}))
-    : a.lots.map((l) => ({name: "C" + (l.pair ?? ""), from: l.gainFrom}));
-  const gainTitle = gainFrom === null ? "" : "Si vendés todo lo que tenés a " + money(gainFrom) + " o más, ganás plata, ya descontadas las comisiones de comprar y de vender"
-    + (gainLots.length > 1 ? ". Cada compra por separado: " + gainLots.map((l) => l.name + ", desde " + money(l.from ?? 0)).join("; ") : "");
-  const gainOn = gainFrom !== null && shown("franja");
+  const gainLots = isReal ? bought.map((l) => ({name: l.abierto ? "la del " + shortDay(l.abierto.slice(0, 10)) + " a " + money(l.precio ?? l.costo / l.cantidad) : "lo de antes", ...l}))
+    : a.lots.map((l) => ({name: "C" + (l.pair ?? ""), ...l}));
+  const each = (k: "gainFrom" | "targetFrom") => gainLots.length > 1 ? ". Cada compra por separado: " + gainLots.map((l) => l.name + ", desde " + money(l[k] ?? 0)).join("; ") : "";
+  const gainTitle = gainFrom === null ? "" : "Si vendés todo lo que tenés a " + money(gainFrom) + " o más, ganás plata, ya descontadas las comisiones de comprar y de vender" + each("gainFrom");
+  const least = money(gain.minGain ?? 0), targetTitle = targetFrom === null ? "" : "Si vendés todo lo que tenés a " + money(targetFrom) + " o más, te quedan " + least
+    + " por acción o más, ya descontadas las comisiones. Es la ganancia mínima que pusiste en Parámetros: Broker la espera para vender" + each("targetFrom");
+  const gainOn = gainFrom !== null && shown("franja"), targetOn = targetFrom !== null && shown("franja_minima");
+  // decisión 252: la clara va desde donde se gana hasta donde empieza la otra; la más intensa, desde la ganancia mínima hacia arriba
+  const bandY = (n: number) => n > hi ? top - 2 : n < lo ? floor : y(n), targetY = targetOn ? bandY(targetFrom) : top - 2;
+  if (targetOn) tags.push({key: "franja", text: "+" + least + " desde", short: "+" + least, price: targetFrom, from: tagX - 16, title: targetTitle});
   if (gainOn) tags.push({key: "franja", text: "Ganás desde", short: "Ganás", price: gainFrom, from: tagX - 16, title: gainTitle});
   if (shown("compras")) [...bought.reduce((all, l) => {
     const price = l.precio ?? Math.round(l.costo / l.cantidad), on = l.abierto.slice(0, 10), k = on + price, old = all.get(k);
@@ -811,7 +817,8 @@ function Chart({
             <clipPath id="price-area"><rect x={10} y={top - 2} width={Math.max(0, tagX - 16)} height={floor - top + 4} /></clipPath>
           </defs>
           {/* decisión 250: va detrás de todo. Si ese precio queda por encima de lo que se ve, no hay franja; si queda por debajo, es todo */}
-          {gainOn && gainFrom <= hi && <rect className="gain-band" x={10} width={Math.max(0, tagX - 16)} y={top - 2} height={(gainFrom < lo ? floor : y(gainFrom)) - top + 2}><title>{gainTitle}</title></rect>}
+          {gainOn && <rect className="gain-band" x={10} width={Math.max(0, tagX - 16)} y={targetY} height={Math.max(0, bandY(gainFrom) - targetY)}><title>{gainTitle}</title></rect>}
+          {targetOn && <rect className="gain-band target" x={10} width={Math.max(0, tagX - 16)} y={top - 2} height={targetY - top + 2}><title>{targetTitle}</title></rect>}
           {(hi === lo
             ? [lo]
             : split ? [...(below > 14 ? [lo] : []), ...[0, 1, 2, 3].map((i) => midLo + ((midHi - midLo) * i) / 3), ...(above > 14 ? [hi] : [])]
@@ -1005,6 +1012,7 @@ function Chart({
         </button>}
         </>}
         {gainFrom !== null && <button className={gainOn ? "" : "off"} aria-pressed={gainOn} onClick={() => toggle("franja")} title={gainTitle}><i className="gain-swatch"/> Ganás desde {money(gainFrom)}</button>}
+        {targetFrom !== null && <button className={targetOn ? "" : "off"} aria-pressed={targetOn} onClick={() => toggle("franja_minima")} title={targetTitle}><i className="gain-swatch target"/> Ganás {least} por acción desde {money(targetFrom)}</button>}
         {bought.length > 0 && <button className={shown("compras") ? "" : "off"} aria-pressed={shown("compras")} onClick={() => toggle("compras")} title="A cuánto compraste lo que tenés en IOL">◂ Mis compras</button>}
         {!wide && (
           <>

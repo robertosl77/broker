@@ -140,8 +140,8 @@ def publico(c, account):
     conectada, portafolio = bool(row and row["secret"]), (row["portfolio"] if row else None) or {}
     # decisión 250: se calcula al mirar y no al leer IOL, porque la venta de lo comprado hoy deja de estar bonificada mañana
     config, hoy = settings.values(c, account), datetime.now(ZONA).date().isoformat()
-    posiciones = [{**p, "gainFrom": costos.desde_que_gana(p["lots"], config, hoy),
-                   "lots": [{**x, "gainFrom": costos.desde_que_gana([x], config, hoy)} for x in p["lots"]]} for p in portafolio.get("positions") or []]
+    posiciones = [{**p, **costos.franjas(p["lots"], config, hoy),
+                   "lots": [{**x, **costos.franjas([x], config, hoy)} for x in p["lots"]]} for p in portafolio.get("positions") or []]
     return {"connected": conectada, "user": _usuario(row) if conectada else "", "paused": bool(row and row["paused"]),
             "status": row["status"] if row else "sin_conexion", "detail": row["detail"] if row else "",
             "syncedAt": row["synced_at"] if row else None, "positions": posiciones,

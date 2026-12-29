@@ -30,14 +30,22 @@ def precio_minimo(lote, config, dia, ganancia):
     return precio
 
 
-def desde_que_gana(lotes, config, dia):
-    """Decisión 250: el menor precio al que vender todos esos lotes juntos ya no pierde, con las comisiones de cada uno. None sin lotes."""
+def desde_que_gana(lotes, config, dia, ganancia=0):
+    """Decisión 250: el menor precio al que vender todos esos lotes juntos deja esa ganancia por acción, con las comisiones de cada uno.
+    Sin ganancia pedida, el precio en que deja de perder. None sin lotes."""
     if not lotes:
         return None
-    precio = ceil(sum(x["costo"] for x in lotes) / sum(x["cantidad"] * (1 - _pct_venta(x, config, dia) / 100) for x in lotes))
-    while sum(neto_venta(x, x["cantidad"], precio, config, dia)[0] for x in lotes) < 0:  # por el redondeo
+    precio = ceil(sum(x["costo"] + ganancia * x["cantidad"] for x in lotes) / sum(x["cantidad"] * (1 - _pct_venta(x, config, dia) / 100) for x in lotes))
+    while sum(neto_venta(x, x["cantidad"], precio, config, dia)[0] for x in lotes) < ganancia * sum(x["cantidad"] for x in lotes):  # por el redondeo
         precio += 1
     return precio
+
+
+def franjas(lotes, config, dia):
+    """Decisión 252: desde qué precio se gana y desde cuál se llega a la ganancia mínima del usuario; sin mínimo, solo lo primero."""
+    minimo = ganancia_minima(config)
+    return {"gainFrom": desde_que_gana(lotes, config, dia), "minGain": minimo,
+            "targetFrom": desde_que_gana(lotes, config, dia, minimo) if minimo else None}
 
 
 def ganancia_minima(config, delta_unidad=None):
