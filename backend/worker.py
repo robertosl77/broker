@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 
 import sqlalchemy as sa
 
-from . import historial, reposo
+from . import historial, news_free, reposo
 from .iol import comparadas, jornada, vivo
 from .news import run_due, startup_authorized
 from .nivel2.proyector import PRECALCULADAS
@@ -123,6 +123,7 @@ def run():
     jornada.mirar_mercado(db)  # decisión 135: precios de IOL cada minuto, si alguna cuenta está conectada
     vivo.mirar(db)  # decisión 174: y cada operación, en el momento
     jornada.mirar_pendientes(db)  # vigilancia separada de órdenes simuladas con datos confirmados
+    news_free.mirar(db)  # decisión 255: las fuentes gratuitas de noticias, en horario y sin IA
     historial.mirar(db)  # decisión 195: el último mes de cada empresa nueva
     pool = ThreadPoolExecutor(max_workers=4)
     jobs = {}

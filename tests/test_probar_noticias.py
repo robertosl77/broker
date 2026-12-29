@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 import pytest
 import requests
 
+from backend import news_feeds
 from scripts import probar_noticias as p
 
 AHORA = datetime(2026, 12, 29, 15, tzinfo=UTC)
@@ -28,7 +29,7 @@ def test_la_clave_no_sale_en_el_error(monkeypatch):
     def cae(url, params, **_):
         raise requests.ConnectionError(f"{url}?apikey={params['apikey']}")
 
-    monkeypatch.setattr(p.requests, "get", cae)
+    monkeypatch.setattr(requests, "get", cae)
     with pytest.raises(p.Falla) as e:
         p.gnews("SECRETA", "TRAN", AHORA)
     assert "SECRETA" not in str(e.value) and e.value.__suppress_context__
@@ -36,7 +37,7 @@ def test_la_clave_no_sale_en_el_error(monkeypatch):
 
 def test_con_la_clave_rechazada_no_gasta_mas_pedidos(monkeypatch):
     pedidos = []
-    monkeypatch.setattr(p.requests, "get", lambda *a, **k: pedidos.append(1) or Respuesta({}, 401))
+    monkeypatch.setattr(requests, "get", lambda *a, **k: pedidos.append(1) or Respuesta({}, 401))
     r = p.consultar("Marketaux", lambda s, a: p.marketaux("x", s, a), AHORA)
     assert len(pedidos) == 1 and all("clave incorrecta" in falla for *_, falla in r.values())
 
@@ -49,7 +50,7 @@ def test_marketaux_pide_los_dos_simbolos_y_lee_el_puntaje(monkeypatch):
         return Respuesta({"meta": {"found": 8}, "data": [{"title": "YPF sube", "url": "https://x/1", "published_at": "2026-12-29T12:00:00.000000Z",
                           "source": "x", "description": "", "entities": [{"symbol": "YPF", "sentiment_score": 0.5}, {"symbol": "OTRA", "sentiment_score": -1}]}]})
 
-    monkeypatch.setattr(p.requests, "get", get)
+    monkeypatch.setattr(requests, "get", get)
     notas, total = p.marketaux("x", "YPFD", AHORA)
     assert vistos["symbols"] == "YPF,YPFD.BA" and total == 8 and notas[0]["puntaje"] == 0.5
     texto = p.informe({"Marketaux": {s: (notas if s == "YPFD" else [], None, None) for s in p.EMPRESAS}}, AHORA)
@@ -59,18 +60,18 @@ def test_marketaux_pide_los_dos_simbolos_y_lee_el_puntaje(monkeypatch):
 def test_distingue_el_bloqueo_de_la_red_de_una_falla_del_sitio(monkeypatch):
     pedidos = []
     filtro = Respuesta(None, 503, "text/html; charset=utf-8", "<html><title>Acceso\n restringido</title></html>")
-    monkeypatch.setattr(p.requests, "get", lambda *a, **k: pedidos.append(1) or filtro)
+    monkeypatch.setattr(requests, "get", lambda *a, **k: pedidos.append(1) or filtro)
     r = p.consultar("Yahoo", p.yahoo, AHORA)
     assert len(pedidos) == 1 and "«Acceso restringido»" in r["AAPL"][2] and "la red" in r["AAPL"][2]
-    monkeypatch.setattr(p.requests, "get", lambda *a, **k: Respuesta({}, 503))
+    monkeypatch.setattr(requests, "get", lambda *a, **k: Respuesta({}, 503))
     with pytest.raises(p.Falla) as e:
         p.pedir("https://x")
-    assert not isinstance(e.value, p.Bloqueo)
+    assert not isinstance(e.value, news_feeds.Bloqueo)
 
 
 def test_la_busqueda_de_gnews_entra_en_el_limite(monkeypatch):
     vistas = []
-    monkeypatch.setattr(p.requests, "get", lambda url, params, **k: vistas.append(params["q"]) or Respuesta({"articles": []}))
+    monkeypatch.setattr(requests, "get", lambda url, params, **k: vistas.append(params["q"]) or Respuesta({"articles": []}))
     for s in p.EMPRESAS:
         p.gnews("x", s, AHORA)
     assert max(map(len, vistas)) <= 200 and "stock" in vistas[-1] and "stock" not in vistas[0]
@@ -83,7 +84,7 @@ def test_una_clave_mal_pegada_se_vuelve_a_pedir_sin_gastar_la_corrida(monkeypatc
         pedidos.append(params["apikey"])
         return Respuesta({"articles": [], "totalArticles": 0}) if params["apikey"] == buena else Respuesta({"errors": [f"Clave {params['apikey']} inválida"]}, 400)
 
-    monkeypatch.setattr(p.requests, "get", get)
+    monkeypatch.setattr(requests, "get", get)
     pegadas = iter(["\x16", "m" * 32, "o" * 32, f' "{buena}" '])
     clave, primera = p.pedir_clave("GNews", p.gnews, AHORA, otra="o" * 32, leer=lambda _: next(pegadas))
     assert clave == buena and primera == ([], 0, None) and pedidos == ["m" * 32, buena]  # la vacía de Ctrl+V y la repetida ni se consultan
@@ -103,5 +104,5 @@ def test_ctrl_v_en_la_consola_clasica_toma_el_portapapeles(monkeypatch):
 
 def test_si_gnews_rechaza_la_busqueda_afinada_usa_la_simple(monkeypatch):
     monkeypatch.setattr(p.time, "sleep", lambda _: None)
-    monkeypatch.setattr(p.requests, "get", lambda url, params, **k: Respuesta({}, 400) if "AND" in params["q"] else Respuesta({"articles": []}))
+    monkeypatch.setattr(requests, "get", lambda url, params, **k: Respuesta({}, 400) if "AND" in params["q"] else Respuesta({"articles": []}))
     assert p.gnews("x", "AAPL", AHORA) == ([], None)

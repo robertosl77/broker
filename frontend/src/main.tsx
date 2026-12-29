@@ -199,7 +199,7 @@ declare const __BROKER_BUILD__: {commit:string; dirty:boolean; builtAt:string};
 type CodeInfo = {commit:string; branch?:string; date?:string|null; dirty:boolean};
 type ServerVersion = {running:CodeInfo&{startedAt:number}; disk:CodeInfo; restartNeeded:boolean};
 type AgendaStep = {key: string; label: string; planned: string; actual: string | null; status: "ok" | "warning" | "error" | "pending" | "running"; detail: string; next: string | null};
-type NewsGraph = {generatedAt:number; model:string; provider?:string; nodes:{id:string; label:string; kind:string; detail:string; otherDetails?:string[]; sources:number[]; eventDate?:string|null; validFrom?:string|null; validTo?:string|null; confirmation?:string|null; incorporatedAt?:number}[]; edges:{from:string; to:string; label:string; sources:number[]; validFrom?:string|null; validTo?:string|null; confirmation?:string|null}[]; sources:{title:string;url:string;publishedAt?:string|null;publishedAtBasis?:string|null;otherPublishedAt?:string[];origin?:string;ai?:string;linkCheck?:string}[]; evidence:{text:string;sources:number[]}[]};
+type NewsGraph = {generatedAt:number; model:string; provider?:string; nodes:{id:string; label:string; kind:string; detail:string; otherDetails?:string[]; sources:number[]; eventDate?:string|null; validFrom?:string|null; validTo?:string|null; confirmation?:string|null; incorporatedAt?:number}[]; edges:{from:string; to:string; label:string; sources:number[]; validFrom?:string|null; validTo?:string|null; confirmation?:string|null}[]; sources:{title:string;url:string;publishedAt?:string|null;publishedAtBasis?:string|null;otherPublishedAt?:string[];origin?:string;feed?:string;ai?:string;linkCheck?:string}[]; evidence:{text:string;sources:number[]}[]};
 type NewsProgress = {completed:number; total:number; stage:string};
 type ResearchFlow = {planned:number; completed:number; remaining:number; percent:number|null; failed?:number; pending?:number; running?:number; lastSuccessfulAt?:number|null; latestCoveredEnd?:number|null; missing:{scopeKind:string;scopeKey:string;start:number;end:number;status:string}[]};
 type ResearchScope = ResearchFlow & {scopeKind:string; scopeKey:string; flow:string};
@@ -2234,7 +2234,7 @@ const SETTING_GROUPS: {title:string; hint:string; match:(k:string)=>boolean; per
   {title:"Mi simulación", hint:"Con qué saldo arranca cada rueda ficticia", match:k=>k.startsWith("simulador.capital")},
   {title:COMPANIES_TITLE, hint:"Tu lista de empresas: si suma tus favoritos de IOL y cuántas puede tener", match:k=>k==="iol.empresas_maximo", personal:true},
   {title:RHYTHM_TITLE, hint:"Nivel 5 · Recepción de datos, vigilancia automática, operaciones bursátiles y cortes visuales", match:k=>k.startsWith("nivel4.")||k.startsWith("simulador.participacion")},
-  {title:"Noticias", hint:"Noticias del día anterior y búsqueda de novedades", match:k=>k.startsWith("noticias.")},
+  {title:"Noticias", hint:"Noticias del día anterior, búsqueda de novedades y fuentes gratuitas", match:k=>k.startsWith("noticias.")},
   {title:"Elder", hint:"Oscilador alternativo para la segunda pantalla", match:k=>k.startsWith("elder.")},
   {title:"Roberto IA", hint:"Cuánto tiene que caer una acción para comprar y en qué parte de la semana", match:k=>k.startsWith("roberto.")},
   {title:TECH_TITLE, hint:"Cada técnica de análisis con sus parámetros", match:k=>k.startsWith("tecnica.")},
@@ -2265,6 +2265,52 @@ function FavoritesCard({context}: {context:string}) {
     {(error||list?.notice) && <small className="warn">{error||list?.notice}</small>}
   </li>;
 }
+// decisión 255: la clave de GNews se carga como las de Gemini: nombre, guardada cifrada y solo se ve cómo termina
+function FreeNewsKey({context}: {context:string}) {
+  const [saved, setSaved] = useState<{name:string;ending:string}|null>(), [form, setForm] = useState<{name:string;key:string}>();
+  const [newKey, setNewKey] = useState(false), [remove, setRemove] = useState(false), [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const load = () => api<{key:{name:string;ending:string}|null}>("news/free-key", undefined, context).then(d=>setSaved(d.key)).catch(()=>setMessage("No se pudo leer la clave de GNews."));
+  useEffect(()=>{void load();},[context]);
+  const problem = (e:unknown, text:string) => setMessage(e instanceof Error && !/^\d+$/.test(e.message) && e.message !== "Failed to fetch" ? e.message : text);
+  async function save(data:{name:string;key:string}) {
+    setBusy(true); setMessage("");
+    try { const r = await api<{notice:string}>("news/free-key", {name:data.name, key:data.key||null}, context); setForm(undefined); setMessage(r.notice); await load(); }
+    catch (e) { problem(e, "No se pudo guardar la clave."); }
+    finally { setBusy(false); }
+  }
+  async function erase() {
+    setBusy(true); setMessage("");
+    try { await api("news/free-key/delete", {}, context); setRemove(false); await load(); }
+    catch (e) { problem(e, "No se pudo eliminar la clave."); }
+    finally { setBusy(false); }
+  }
+  const ending = saved?.ending ? " · termina en …"+saved.ending : "", keeps = !!saved && !newKey;
+  return <section aria-label="Fuentes gratuitas de noticias">
+    <div className="engine-box"><b>Fuentes gratuitas de noticias</b><span>GNews a las 9:00, Ámbito a las 9:30 y Yahoo a las 10:00. Ámbito y Yahoo buscan lo nuevo cada hora, de 11:30 a 16:30, y no llevan clave. Se ven en el grafo y todavía no influyen en las compras ni en las ventas.</span></div>
+    <div className="engine-connection"><section className="ai-manager" aria-label="Clave de GNews">
+      {!form && message && <p role="alert" className="warn">{message}</p>}
+      {saved===undefined && !message && <Spinner label="Cargando configuración…"/>}
+      {saved && !form && <article className="ai-connection">
+        <div className="ai-connection-info"><b>{saved.name}</b><small>GNews{ending}</small></div>
+        <div className="ai-connection-actions"><button type="button" disabled={busy} onClick={()=>{setMessage("");setNewKey(false);setForm({name:saved.name,key:""});}}>Cambiar</button><button type="button" className="ai-danger" disabled={busy} onClick={()=>setRemove(true)}>Eliminar</button></div>
+        {remove && <div className="ai-delete" role="alert"><span>¿Eliminar esta clave?</span><button type="button" onClick={()=>setRemove(false)}>Cancelar</button><button type="button" className="ai-danger" disabled={busy} onClick={()=>void erase()}>Confirmar</button></div>}
+      </article>}
+      {saved===null && !form && <button type="button" onClick={()=>{setMessage("");setNewKey(true);setForm({name:"",key:""});}}>Cargar la clave de GNews</button>}
+      {form && <form className="ai-form" onSubmit={e=>{e.preventDefault();void save(form);}}>
+        <h4>{saved?"Cambiar clave · "+saved.name:"Cargar la clave de GNews"}</h4>
+        <div className="ai-form-grid">
+          <label>Nombre<input type="text" required maxLength={60} autoComplete="off" disabled={busy} value={form.name} placeholder="Por ejemplo, GNews gratis" onChange={e=>setForm({...form,name:e.target.value})}/></label>
+          {keeps ? <div className="ai-saved-key"><span>API key</span><div><span>Guardada{ending}</span><button type="button" disabled={busy} onClick={()=>setNewKey(true)}>Reemplazar</button></div></div>
+          : <label>API key<input type="password" required autoComplete="new-password" disabled={busy} value={form.key} placeholder="Pegá la clave de GNews" onChange={e=>setForm({...form,key:e.target.value})}/>{saved && <button type="button" className="ai-keep" disabled={busy} onClick={()=>{setNewKey(false);setForm({...form,key:""});}}>Conservar la clave guardada</button>}</label>}
+        </div>
+        {message && <p role="alert" className="ai-error">{message}</p>}
+        <p className="sub">La clave se guarda cifrada y se comprueba al guardarla. Es gratis en gnews.io, para uso personal.</p>
+        <div className="ai-form-actions"><button type="button" disabled={busy} onClick={()=>{setForm(undefined);setMessage("");}}>Cancelar</button><button className="ai-primary" type="submit" disabled={busy}>{busy?"Guardando…":"Guardar"}</button></div>
+      </form>}
+    </section></div>
+  </section>;
+}
 function SettingGroup({title, hint, items: all, context, onSaved, open, owner=false, connection, techniques}: {title:string; hint:string; items:SettingItem[]; context:string; onSaved:(items:SettingItem[])=>void; open:boolean; owner?:boolean; connection?:()=>Promise<void>; techniques?:string[]}) {
   const ai = title === AI_TITLE ? aiVisible(all) : null;
   const items = ai ? ai.shown : all;
@@ -2286,6 +2332,7 @@ function SettingGroup({title, hint, items: all, context, onSaved, open, owner=fa
       {connection && <div className="engine-connection"><ConnectionsManager context={context} refresh={connection}/></div>}
     </> : title === TECH_TITLE ? <TechniqueCards items={items} context={context} onSaved={onSaved} active={techniques}/>
     : <ul className={"card-grid"+(title===RHYTHM_TITLE?" wide":"")}>{items.map(i=><SettingRow key={i.key} item={i} admin={true} context={context} onSaved={onSaved}/>)}{title===COMPANIES_TITLE && <FavoritesCard context={context}/>}</ul>}
+    {title==="Noticias" && owner && <FreeNewsKey context={context}/>}
     {title===RHYTHM_TITLE && <div className="setting-card"><div className="setting-head"><b>Vigilancia de órdenes pendientes</b><span className="pill">Automática</span></div>
       <p className="setting-help">Con datos reales, revisa órdenes simuladas y stops entre análisis, sin volver a ejecutar el motor completo. Por ahora utiliza cada barra cerrada disponible de 5 minutos y nunca adelanta el corte pendiente. No envía órdenes a IOL.</p>
       <div className="setting-example">
@@ -2599,7 +2646,7 @@ function NewsPanel({status, refresh, openSettings}: {status:Status; refresh:()=>
               </dl>
             </section>
             <section><h5>Fuentes ({node.sources.length})</h5>
-              {node.sources.length ? <ul className="graph-sources">{node.sources.map(i=>{const src=g.sources[i];return <li key={i}><a href={src?.url} target="_blank" rel="noreferrer">{src?.title||"Fuente "+(i+1)}</a>{src?.publishedAt && <small> · {src.publishedAt}</small>}{src?.origin==="externa" && <small> · cargada a mano con {src.ai}{src.linkCheck!=="ok" ? ", enlace sin comprobar" : ""}</small>}</li>;})}</ul> : <p className="sub">Sin fuentes registradas.</p>}
+              {node.sources.length ? <ul className="graph-sources">{node.sources.map(i=>{const src=g.sources[i];return <li key={i}><a href={src?.url} target="_blank" rel="noreferrer">{src?.title||"Fuente "+(i+1)}</a>{src?.publishedAt && <small> · {src.publishedAt}</small>}{src?.origin==="externa" && <small> · cargada a mano con {src.ai}{src.linkCheck!=="ok" ? ", enlace sin comprobar" : ""}</small>}{src?.origin==="gratuita" && <small> · de {src.feed}, sin interpretar: no influye en compras ni ventas</small>}</li>;})}</ul> : <p className="sub">Sin fuentes registradas.</p>}
             </section>
             {(["out","in"] as const).map(dir=>{
               const list=related.filter(e=>dir==="out"?e.from===node.id:e.to===node.id);
@@ -2623,7 +2670,7 @@ function NewsPanel({status, refresh, openSettings}: {status:Status; refresh:()=>
           </div>
           <div className="scroll-box">
             <table className="mini-table"><thead><tr><th>#</th><th>Fuente</th><th>Publicación</th></tr></thead>
-              <tbody>{g.sources.map((source,i)=><tr key={i}><td className="sub">{i+1}</td><td><a href={source.url} target="_blank" rel="noreferrer">{source.title}</a></td><td className="sub">{source.publishedAt ? source.publishedAt+(source.publishedAtBasis==="declared"?" (declarada)":"") : "Desconocida"}{source.otherPublishedAt?.length ? " · otras: "+source.otherPublishedAt.join(", ") : ""}{source.origin==="externa" ? " · a mano, "+source.ai+(source.linkCheck!=="ok"?", sin comprobar":"") : ""}</td></tr>)}</tbody></table>
+              <tbody>{g.sources.map((source,i)=><tr key={i}><td className="sub">{i+1}</td><td><a href={source.url} target="_blank" rel="noreferrer">{source.title}</a></td><td className="sub">{source.publishedAt ? source.publishedAt+(source.publishedAtBasis==="declared"?" (declarada)":"") : "Desconocida"}{source.otherPublishedAt?.length ? " · otras: "+source.otherPublishedAt.join(", ") : ""}{source.origin==="externa" ? " · a mano, "+source.ai+(source.linkCheck!=="ok"?", sin comprobar":"") : source.origin==="gratuita" ? " · "+source.feed+", sin interpretar" : ""}</td></tr>)}</tbody></table>
           </div>
         </div>
       </details>

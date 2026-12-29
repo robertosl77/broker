@@ -181,3 +181,17 @@ Al tocar un corte en el gráfico, debajo del motivo se lee si las noticias van a
 La tabla cuenta como propia solo la nota que nombra a la empresa en el título o el resumen; las otras figuran con «?». Gasta 17 de los 25 pedidos diarios de Marketaux y 17 de los 100 de GNews. Si una clave o un cupo falla, o la red bloquea el sitio, deja de pedir a esa fuente. Dice que parece un bloqueo de la red cuando, en lugar de los datos, contesta una página web.
 
 **Para desarrollo.** `scripts/probar_noticias.py`; pruebas en `tests/test_probar_noticias.py`.
+
+## Fuentes gratuitas, en horario (decisión 255)
+
+| Fuente | Primera búsqueda | Lo nuevo | Clave | Empresas |
+|---|---|---|---|---|
+| GNews | 9:00 | — (el plan gratis llega con 12 horas de atraso) | sí, gratis en gnews.io, para uso personal | argentinas |
+| Ámbito | 9:30 | cada hora, de 11:30 a 16:30 | no | argentinas |
+| Yahoo | 10:00 | cada hora, de 11:30 a 16:30 | no | CEDEARs y argentinas que cotizan en Estados Unidos |
+
+- **Clave:** Parámetros › Noticias › «Cargar la clave de GNews». La ve y la cambia solo el dueño. Al guardar se comprueba con un pedido; si la red no deja entrar a GNews, se guarda y lo avisa.
+- **Línea de tiempo:** en Real, un círculo por fuente. Verde: conectó. Ámbar: trajo una parte o vuelve a probar. Rojo: no pudo en ese horario. Gris: no le tocó o falta la clave. Al tocarlo se lee cada búsqueda del día.
+- **Grafo:** se ven las notas de los últimos 7 días, hasta 10 por empresa, con la leyenda «sin interpretar». Broker busca solo en días de rueda, con Broker abierto.
+- **No influyen** en compras ni en ventas, y no cubren las noticias del día anterior (I-040).
+- **Código:** `backend/news_feeds.py` consulta los sitios, `backend/news_free.py` maneja horarios, clave, línea de tiempo y grafo. Las notas están en `broker_free_news_notes` y cada búsqueda en `broker_free_news_runs`. No agregarlas a `news_graph_versions`: es lo que leen las estrategias.

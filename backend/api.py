@@ -32,6 +32,7 @@ from . import (
     huecos,
     news,
     news_external,
+    news_free,
     panel_simulado,
     periodos,
     reposo,
@@ -156,6 +157,11 @@ class NewsConnection(BaseModel):
     model: str = Field(pattern=r"^[A-Za-z0-9_.-]{1,100}$")
     key: SecretStr | None = None
     name: str | None = Field(default=None, max_length=60)  # sin enviar: se conserva el que tenía
+
+
+class FreeNewsKey(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+    key: SecretStr | None = None  # sin enviar: se conserva la guardada
 
 
 class NewsSettings(BaseModel):
@@ -384,8 +390,10 @@ def create_app(db=None, verifier=verify):
             news_state = news.public_state(c, account_id, now)
             schedule[0] = news.news_step(c, account_id, now, view=news_state)
             real_schedule = jornada.agenda(c, account_id, now, news.news_step(c, account_id, now, view=news_state))
+            real_schedule[1:1] = news_free.pasos(c, now)  # decisión 255: cada fuente gratuita, si hoy se pudo conectar
             real = jornada.estado(c, account_id, now)
-            avisos = alertas_datos.vigentes(c, account_id, mode, real, news_state)
+            avisos = alertas_datos.vigentes(c, account_id, mode, real, news_state) + (news_free.alertas(c, now) if mode == "real" else [])
+            news_state["graph"] = news_free.en_el_grafo(c, account_id, news_state["graph"], now)
             ma_periods = settings.get(c, "tecnica.medias_moviles.periodos")
             trend = {k: settings.get(c, f"tecnica.tendencia.{k}") for k in ("ventana", "cantidad")}
             levels = {k: settings.get(c, f"tecnica.soporte_resistencia.{k}") for k in ("tolerancia_pct", "toques")}
@@ -498,10 +506,43 @@ def create_app(db=None, verifier=verify):
             ) from None
         return {"ok": True}
 
+    @app.get("/api/news/free-key")
+    def free_news_key(session: Annotated[tuple[str, str], Depends(scoped_user)]):
+        with db.connect() as c:
+            if not news.is_admin(c, session[0]):
+                raise HTTPException(403)
+            return {"key": news_free.publica(c)}
+
+    @app.post("/api/news/free-key")
+    def save_free_news_key(body: FreeNewsKey, session: Annotated[tuple[str, str], Depends(scoped_user)]):
+        key = body.key.get_secret_value().strip() if body.key else ""
+        if not body.name.strip():
+            raise HTTPException(400, "Ponele un nombre a la clave.")
+        if key and not valid_provider_key(key):
+            raise HTTPException(400, "La clave está incompleta o tiene espacios. Copiala de nuevo.")
+        try:
+            return {"notice": news_free.guardar_clave(db, session[0], body.name, key)}
+        except PermissionError:
+            raise HTTPException(403) from None
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+        except OSError:
+            raise HTTPException(400, "No se pudo cifrar la clave en esta PC.") from None
+
+    @app.post("/api/news/free-key/delete")
+    def remove_free_news_key(session: Annotated[tuple[str, str], Depends(scoped_user)]):
+        try:
+            news_free.borrar_clave(db, session[0])
+        except PermissionError:
+            raise HTTPException(403) from None
+        return {"ok": True}
+
     @app.get("/api/news/export")
     def news_export(session: Annotated[tuple[str, str], Depends(scoped_user)]):
         with db.connect() as c:
             data = news.export_graph(c, session[0])
+            data["graph"] = news_free.en_el_grafo(c, session[0], data["graph"])
+            data["quality"] = news.graph_quality(data["graph"]) if data["graph"] else None
         return JSONResponse(
             data,
             headers={"Content-Disposition": 'attachment; filename="grafo-noticias.json"',
@@ -608,7 +649,8 @@ def create_app(db=None, verifier=verify):
         except PermissionError:
             raise HTTPException(403) from None
         with db.connect() as c:
-            return news.public_state(c, session[0])
+            view = news.public_state(c, session[0])
+            return {**view, "graph": news_free.en_el_grafo(c, session[0], view["graph"])}
 
     @app.get("/api/news/external")
     def external_news_request(

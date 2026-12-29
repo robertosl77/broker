@@ -463,6 +463,42 @@ news_attempts = sa.Table(
 )
 
 # Configuración administrativa y resultado de noticias común (el prompt no contiene datos de cuenta).
+# Noticias de fuentes gratuitas, sin IA (decisión 255). Son públicas: valen para todas las cuentas que sigan esa empresa
+free_news_notes = sa.Table(
+    "broker_free_news_notes",
+    meta,
+    sa.Column("symbol", sa.String(24), primary_key=True),
+    sa.Column("digest", sa.String(64), primary_key=True),
+    sa.Column("source", sa.String(12), nullable=False),
+    sa.Column("title", sa.String(300), nullable=False),
+    sa.Column("medium", sa.String(80), nullable=False),
+    sa.Column("url", sa.Text, nullable=False),
+    sa.Column("summary", sa.Text, nullable=False),
+    sa.Column("published_at", sa.BigInteger, nullable=False, index=True),
+    sa.Column("found_at", sa.BigInteger, nullable=False),
+)
+free_news_runs = sa.Table(
+    "broker_free_news_runs",
+    meta,
+    sa.Column("id", sa.Integer, primary_key=True, autoincrement=True),
+    sa.Column("day", sa.String(10), nullable=False),
+    sa.Column("source", sa.String(12), nullable=False),
+    sa.Column("slot", sa.Integer, nullable=False),
+    sa.Column("at", sa.BigInteger, nullable=False),
+    sa.Column("status", sa.String(12), nullable=False),
+    sa.Column("detail", sa.String(255), nullable=False),
+    sa.Column("found", sa.Integer, nullable=False),
+    sa.Column("new", sa.Integer, nullable=False),
+    sa.Index("broker_free_news_runs_day", "day", "source"),
+)
+free_news_keys = sa.Table(
+    "broker_free_news_keys",
+    meta,
+    sa.Column("source", sa.String(12), primary_key=True),
+    sa.Column("name", sa.String(80), nullable=False),
+    sa.Column("secret", sa.Text, nullable=False),
+    sa.Column("updated_at", sa.BigInteger, nullable=False),
+)
 news_connections = sa.Table(
     "broker_news_connections",
     meta,
