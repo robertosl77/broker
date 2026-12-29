@@ -10,10 +10,13 @@ Gasta 17 de los 25 pedidos diarios de Marketaux y 17 de los 100 de GNews: convie
 import getpass
 import html
 import re
+import subprocess
+import sys
 import time
 import unicodedata
 from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
+from functools import partial
 from pathlib import Path
 from xml.etree import ElementTree
 from zoneinfo import ZoneInfo
@@ -73,8 +76,26 @@ def pedir(url, params=None):
         raise Bloqueo(f"contestó una página web en lugar de los datos{f' («{titulo}»)' if titulo else ''}: parece que la red donde está esta PC "
                       f"bloquea el sitio (HTTP {r.status_code})")
     if r.status_code != 200:
-        raise Falla(MOTIVOS.get(r.status_code, "el sitio respondió con un error") + f" (HTTP {r.status_code})")
+        raise Falla(MOTIVOS.get(r.status_code, "el sitio respondió con un error") + f" (HTTP {r.status_code})" + explicacion(r, params))
     return r
+
+
+def explicacion(r, params):
+    """El motivo que manda el propio servicio, sin la clave."""
+    try:
+        datos = r.json()
+        error = datos.get("error") or datos.get("errors") or datos.get("message") or ""
+    except (ValueError, AttributeError):
+        return ""
+    if isinstance(error, dict):
+        error = error.get("message") or " ".join(map(str, error.values()))
+    if isinstance(error, list):
+        error = " ".join(map(str, error))
+    error = " ".join(str(error).split())
+    for campo in ("apikey", "api_token"):
+        if (params or {}).get(campo):
+            error = error.replace(params[campo], "***")
+    return f": «{error[:160]}»" if error else ""
 
 
 def plano(texto):
@@ -99,10 +120,16 @@ def gnews(clave, simbolo, ahora):
     _, nombres, argentina = EMPRESAS[simbolo]
     # las argentinas, en cualquier medio en español; de las otras, solo lo que habla de la acción o del negocio
     busca = " OR ".join(f'"{n}"' for n in nombres)
-    busca, idioma = (busca, "es") if argentina else (f"({busca}) AND ({NEGOCIO})", "en")
-    r = pedir("https://gnews.io/api/v4/search", {
-        "q": busca, "lang": idioma, "max": 10, "sortby": "publishedAt", "apikey": clave,
-        "from": (ahora - timedelta(days=DIAS)).astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")}).json()
+    datos = {"q": busca if argentina else f"({busca}) AND ({NEGOCIO})", "lang": "es" if argentina else "en", "max": 10, "sortby": "publishedAt",
+             "apikey": clave, "from": (ahora - timedelta(days=DIAS)).astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")}
+    direccion = "https://gnews.io/api/v4/search"
+    try:
+        r = pedir(direccion, datos).json()
+    except Falla as e:
+        if argentina or "HTTP 400" not in str(e):
+            raise
+        time.sleep(1.2)
+        r = pedir(direccion, {**datos, "q": busca}).json()  # si no acepta la búsqueda afinada, la simple, que ya funcionó
     return [nota(a["title"], fecha_iso(a["publishedAt"]), (a.get("source") or {}).get("name"), a["url"], a.get("description"))
             for a in r["articles"]], r.get("totalArticles")
 
@@ -146,19 +173,93 @@ def ambito():
     return list(notas.values())
 
 
-def consultar(fuente, funcion, ahora, espera=0.0):
-    """{símbolo: (notas, total, falla)}. Si la clave o el cupo fallan, no se siguen gastando pedidos."""
+def leer_clave(aviso):
+    """Muestra un * por letra. En la consola clásica de Windows, Ctrl+V no pega: manda un carácter suelto (bugs.python.org/issue37426)."""
+    if sys.platform != "win32":
+        return getpass.getpass(aviso)
+    import msvcrt
+
+    print(aviso, end="", flush=True)
+    clave = ""
+    while (c := msvcrt.getwch()) not in "\r\n":
+        if c == "\x03":
+            raise KeyboardInterrupt
+        if c in "\x00\xe0":  # flechas y teclas de función: vienen de a dos
+            msvcrt.getwch()
+        elif c == "\b":
+            if clave:
+                clave = clave[:-1]
+                print("\b \b", end="", flush=True)
+        else:
+            nuevo = portapapeles() if c == "\x16" else c
+            clave += nuevo
+            print("*" * len(nuevo), end="", flush=True)
+    print()
+    return clave
+
+
+def portapapeles():
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-Command", "Get-Clipboard"], capture_output=True, text=True, timeout=15, check=False)
+        return r.stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def pedir_clave(fuente, funcion, ahora, otra="", leer=leer_clave):
+    """(clave, resultado de la primera empresa) o ("", None). La comprueba en el momento: una clave mal pegada no gasta la corrida."""
+    primera = next(iter(EMPRESAS))
+    while True:
+        clave = leer(f"Clave de {fuente}: ").strip().strip("\"'").strip()
+        if not clave:
+            print(f"  Sin clave: {fuente} se saltea.")
+            return "", None
+        if not re.fullmatch(r"[\x21-\x7e]{16,200}", clave):
+            print(f"  Eso no parece una clave: llegaron {len(clave)} caracteres. Copiala de nuevo y pegala con el botón derecho del mouse.")
+            continue
+        if clave == otra:
+            print("  Es la misma clave que pegaste para la otra fuente. Copiá la de esta.")
+            continue
+        try:
+            resultado = (*funcion(clave, primera, ahora), None)
+        except Falla as e:
+            if any(f"HTTP {c}" in str(e) for c in (400, 401)):
+                print(f"  {fuente} no la aceptó ({len(clave)} caracteres): {e}. Probá de nuevo, o apretá Enter para saltearla.")
+                continue
+            resultado = ([], None, str(e))
+            print(f"  No se pudo comprobar: {e}.")
+        except (ValueError, KeyError, TypeError):
+            resultado = ([], None, "la respuesta no tiene el formato esperado")
+            print("  Contestó, pero con un formato que no se esperaba.")
+        else:
+            print("  Clave correcta.")
+        return clave, resultado
+
+
+def definitiva(falla):
+    """La clave, el cupo o la red: con otra empresa pasaría lo mismo."""
+    return "bloquea el sitio" in falla or any(f"HTTP {c}" in falla for c in (401, 402, 403, 429))
+
+
+def consultar(fuente, funcion, ahora, espera=0.0, primera=None):
+    """{símbolo: (notas, total, falla)}. `primera` es lo que ya se pidió al comprobar la clave. Si la clave o el cupo fallan, no se siguen gastando pedidos."""
     salida, corte = {}, None
     for simbolo in EMPRESAS:
         print(f"\r  {fuente}: {len(salida) + 1} de {len(EMPRESAS)} ", end="", flush=True)
         if corte:
             salida[simbolo] = ([], None, corte)
             continue
+        if primera and not salida:
+            salida[simbolo] = primera
+            if definitiva(primera[2] or ""):
+                corte = primera[2]
+            time.sleep(espera)
+            continue
         try:
             salida[simbolo] = (*funcion(simbolo, ahora), None)
         except Falla as e:
             salida[simbolo] = ([], None, str(e))
-            if isinstance(e, Bloqueo) or any(f"HTTP {c}" in str(e) for c in (401, 402, 403, 429)):
+            if definitiva(str(e)):
                 corte = str(e)
         except (ValueError, KeyError, TypeError):
             salida[simbolo] = ([], None, "la respuesta no tiene el formato esperado")
@@ -198,16 +299,17 @@ def informe(resultados, ahora):
 
 def main():
     print("Prueba de noticias gratis. No cambia nada de Broker.\n")
-    print("Pegá cada clave y apretá Enter. No se ve mientras la pegás y no se guarda.")
+    print("Pegá cada clave con el botón derecho del mouse y apretá Enter. Se ve un * por letra y no se guarda.")
     print("Si todavía no tenés una, apretá Enter y esa fuente se saltea.\n")
-    claves = {f: getpass.getpass(f"Clave de {f}: ").strip() for f in ("GNews", "Marketaux")}
     ahora = datetime.now(UTC)
+    resultados, listas, otra = {}, {}, ""
+    for fuente, funcion in (("GNews", gnews), ("Marketaux", marketaux)):
+        clave, primera = pedir_clave(fuente, funcion, ahora, otra)
+        if clave:
+            otra, listas[fuente] = clave, (partial(funcion, clave), primera)
     print()
-    resultados = {}
-    if claves["GNews"]:
-        resultados["GNews"] = consultar("GNews", lambda s, a: gnews(claves["GNews"], s, a), ahora, 1.2)
-    if claves["Marketaux"]:
-        resultados["Marketaux"] = consultar("Marketaux", lambda s, a: marketaux(claves["Marketaux"], s, a), ahora, 1.0)
+    for fuente, (funcion, primera) in listas.items():
+        resultados[fuente] = consultar(fuente, funcion, ahora, 1.2, primera)
     resultados["Yahoo"] = consultar("Yahoo", yahoo, ahora, 0.3)
     try:
         notas, falla = ambito(), None

@@ -74,3 +74,34 @@ def test_la_busqueda_de_gnews_entra_en_el_limite(monkeypatch):
     for s in p.EMPRESAS:
         p.gnews("x", s, AHORA)
     assert max(map(len, vistas)) <= 200 and "stock" in vistas[-1] and "stock" not in vistas[0]
+
+
+def test_una_clave_mal_pegada_se_vuelve_a_pedir_sin_gastar_la_corrida(monkeypatch, capsys):
+    buena, pedidos = "b" * 32, []
+
+    def get(url, params, **_):
+        pedidos.append(params["apikey"])
+        return Respuesta({"articles": [], "totalArticles": 0}) if params["apikey"] == buena else Respuesta({"errors": [f"Clave {params['apikey']} inválida"]}, 400)
+
+    monkeypatch.setattr(p.requests, "get", get)
+    pegadas = iter(["\x16", "m" * 32, "o" * 32, f' "{buena}" '])
+    clave, primera = p.pedir_clave("GNews", p.gnews, AHORA, otra="o" * 32, leer=lambda _: next(pegadas))
+    assert clave == buena and primera == ([], 0, None) and pedidos == ["m" * 32, buena]  # la vacía de Ctrl+V y la repetida ni se consultan
+    salida = capsys.readouterr().out
+    assert "llegaron 1 caracteres" in salida and "Clave *** inválida" in salida and "m" * 32 not in salida
+    r = p.consultar("GNews", p.partial(p.gnews, buena), AHORA, primera=primera)
+    assert len(r) == 17 and len(pedidos) == 18  # la primera empresa no se pide dos veces
+
+
+def test_ctrl_v_en_la_consola_clasica_toma_el_portapapeles(monkeypatch):
+    teclas = iter("\x16\r")
+    monkeypatch.setitem(p.sys.modules, "msvcrt", type("M", (), {"getwch": staticmethod(lambda: next(teclas))}))
+    monkeypatch.setattr(p.sys, "platform", "win32")
+    monkeypatch.setattr(p, "portapapeles", lambda: "a" * 32)
+    assert p.leer_clave("Clave: ") == "a" * 32
+
+
+def test_si_gnews_rechaza_la_busqueda_afinada_usa_la_simple(monkeypatch):
+    monkeypatch.setattr(p.time, "sleep", lambda _: None)
+    monkeypatch.setattr(p.requests, "get", lambda url, params, **k: Respuesta({}, 400) if "AND" in params["q"] else Respuesta({"articles": []}))
+    assert p.gnews("x", "AAPL", AHORA) == ([], None)

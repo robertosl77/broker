@@ -175,7 +175,7 @@ Al tocar un corte en el gráfico, debajo del motivo se lee si las noticias van a
 `scripts\probar_noticias.bat` compara GNews, Marketaux, Yahoo y Ámbito para 17 empresas fijas, en los últimos 7 días. No cambia nada de Broker.
 
 1. Crear una cuenta gratis en gnews.io y otra en marketaux.com, y copiar la clave de cada una.
-2. Ejecutar el BAT y pegar cada clave cuando la pide. No se ve mientras se pega, no se guarda y no sale en el reporte. Con Enter, esa fuente se saltea.
+2. Ejecutar el BAT y pegar cada clave cuando la pide. Conviene pegar con el botón derecho del mouse. Se ve un * por letra; la clave no se guarda ni sale en el reporte. Se comprueba en el momento y, si la fuente la rechaza, dice el motivo y la vuelve a pedir. Con Enter, esa fuente se saltea.
 3. Se abre la carpeta `reportes` con `noticias-AAAA-MM-DD-HHMM.txt`: una tabla por empresa y, abajo, cada nota con su fecha y su enlace.
 
 La tabla cuenta como propia solo la nota que nombra a la empresa en el título o el resumen; las otras figuran con «?». Gasta 17 de los 25 pedidos diarios de Marketaux y 17 de los 100 de GNews. Si una clave o un cupo falla, o la red bloquea el sitio, deja de pedir a esa fuente. Dice que parece un bloqueo de la red cuando, en lugar de los datos, contesta una página web.

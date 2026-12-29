@@ -1,6 +1,6 @@
 @echo off
 rem Prueba que noticias trae cada fuente gratuita para las 17 empresas. No cambia nada de Broker ni usa ninguna IA.
-rem Pide las claves de GNews y Marketaux al empezar: no se ven, no se guardan y no salen en el reporte.
+rem Pide las claves de GNews y Marketaux al empezar: no se guardan y no salen en el reporte.
 setlocal
 set "PYTHONIOENCODING=utf-8"
 chcp 65001 >nul
