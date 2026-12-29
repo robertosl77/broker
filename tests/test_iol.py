@@ -572,7 +572,7 @@ def test_cada_lote_lleva_el_precio_que_se_pago():
 
 
 def test_desde_que_precio_se_gana_con_lo_que_hay_en_iol(base, iol):
-    """Decisión 248: con las dos comisiones; lo comprado hoy tiene la venta bonificada y mañana deja de tenerla."""
+    """Decisión 250: con las dos comisiones; lo comprado hoy tiene la venta bonificada y mañana deja de tenerla."""
     hoy = datetime.now(mercado.ZONA).date()
     ayer = (hoy - timedelta(days=1)).isoformat()
     iol.operaciones = [operacion(1, "Compra", 2, 6565, "11:00:00", dia=ayer), operacion(2, "Compra", 2, 6565, "00:00:00", "EDN", hoy.isoformat()),

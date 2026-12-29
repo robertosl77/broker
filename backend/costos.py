@@ -31,7 +31,7 @@ def precio_minimo(lote, config, dia, ganancia):
 
 
 def desde_que_gana(lotes, config, dia):
-    """Decisión 248: el menor precio al que vender todos esos lotes juntos ya no pierde, con las comisiones de cada uno. None sin lotes."""
+    """Decisión 250: el menor precio al que vender todos esos lotes juntos ya no pierde, con las comisiones de cada uno. None sin lotes."""
     if not lotes:
         return None
     precio = ceil(sum(x["costo"] for x in lotes) / sum(x["cantidad"] * (1 - _pct_venta(x, config, dia) / 100) for x in lotes))

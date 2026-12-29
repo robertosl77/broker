@@ -138,7 +138,7 @@ def publico(c, account):
     """Lo que puede ver el panel de esa cuenta: nunca la clave."""
     row = fila(c, account)
     conectada, portafolio = bool(row and row["secret"]), (row["portfolio"] if row else None) or {}
-    # decisión 248: se calcula al mirar y no al leer IOL, porque la venta de lo comprado hoy deja de estar bonificada mañana
+    # decisión 250: se calcula al mirar y no al leer IOL, porque la venta de lo comprado hoy deja de estar bonificada mañana
     config, hoy = settings.values(c, account), datetime.now(ZONA).date().isoformat()
     posiciones = [{**p, "gainFrom": costos.desde_que_gana(p["lots"], config, hoy),
                    "lots": [{**x, "gainFrom": costos.desde_que_gana([x], config, hoy)} for x in p["lots"]]} for p in portafolio.get("positions") or []]

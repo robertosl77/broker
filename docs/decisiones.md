@@ -1438,7 +1438,19 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
     (f) **Para adelante.** Un parámetro nuevo entra solo en la copia; dejarlo afuera exige anotarlo en `NO_DECIDEN` (`backend/config_corte.py`). La pantalla no recibe esta lista, porque tiene datos del dueño (decisión 78).
     (g) **No cambia** ninguna decisión ni ningún valor.
 
-248. **Una franja verde clara muestra desde qué precio se empieza a ganar** (titular, 29/12/2026, #37: «en vez de hacer una línea, porque está lleno de líneas, una franja verde claro desde el valor de la acción mínima hacia arriba […] desde cuándo empiezo a ganar»).
+248. **La calibración dice cuántas acciones se podían comprar, no el saldo** (titular, 29/12/2026, #37: «basta con que puedas saber cuantas acciones podrias comprar y no el saldo total»). Completa la 247.
+    (a) **Qué se ve.** En cada compra evaluada, para cuántas acciones alcanzaba el saldo y cuántas entraban en el máximo de la empresa, con la comisión incluida y al precio de esa compra. Es lo que había en ese momento del corte, ya descontado lo reservado por otras compras.
+    (b) **Hasta la cantidad máxima por compra** (criterio del asistente). Con 10, si alcanzaba para más dice «10 o más»: un número mayor no cambia la decisión y dejaría calcular el saldo.
+    (c) **Los importes del máximo por empresa** se quitan de los motivos al copiar o descargar una jornada de Real, porque multiplicados por la cantidad de empresas dan el saldo más lo invertido. En la pantalla siguen.
+    (d) **Cortes anteriores.** Dicen que no quedó guardado. No cambia ninguna decisión.
+
+249. **Probar las fuentes gratuitas de noticias antes de incorporarlas** (titular, 29/12/2026, #20). Las noticias dejaron de actualizarse con Gemini y el titular no quiere pagar todavía.
+    (a) **Esquema propuesto por el titular.** GNews o NewsData a las 9:00, para el arranque (el plan gratis entrega con 12 horas de atraso), y Marketaux durante la rueda.
+    (b) **Primero una prueba** (elegida por el titular). `scripts\probar_noticias.bat` muestra qué trae cada fuente para sus 17 empresas. No toca el grafo, la base ni las decisiones, y no usa ninguna IA. Las claves se escriben al empezar y no se guardan.
+    (c) **Lo comprobado sin clave el 29/12.** Yahoo trae notas del día para las de Estados Unidos, pocas y atrasadas para Galicia, Pampa y TGS, y ninguna en 7 días para YPF, Telecom ni Transener. Los canales de Ámbito traen notas del día y nombraban a YPF, no a las otras argentinas.
+    (d) **Falta decidir**, con el reporte a la vista: qué fuentes entran, cada cuánto se consultan y quién estima si una noticia es buena o mala cuando la fuente no lo dice.
+
+250. **Una franja verde clara muestra desde qué precio se empieza a ganar** (titular, 29/12/2026, #37: «en vez de hacer una línea, porque está lleno de líneas, una franja verde claro desde el valor de la acción mínima hacia arriba […] desde cuándo empiezo a ganar»).
     (a) **Qué precio es.** El menor al que vender lo que hay en cartera ya no pierde, con las comisiones de comprar y de vender descontadas. YPFD comprada a $ 6.565 y vendida otro día: $ 6.652,97. Lo comprado hoy usa la venta bonificada del día (decisión 102) y a la medianoche pasa a la común. No es la ganancia mínima que Broker exige para vender: esa sigue aparte.
     (b) **Varias compras** (criterio del asistente, a confirmar). Hay una sola franja, desde donde se gana vendiendo todo junto. El detalle, al pasar el mouse, da el precio de cada compra.
     (c) **En Real** sale solo de lo que hay en IOL, no de lo que supone Broker. Si las operaciones no coinciden con la tenencia, no hay franja. **En Simulación** sale de los lotes simulados, desde el primer corte posterior a este cambio.

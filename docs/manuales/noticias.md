@@ -169,3 +169,15 @@ Al tocar un corte en el gráfico, debajo del motivo se lee si las noticias van a
 2. Esperar el corte siguiente y tocarlo en el gráfico de esa empresa: aparece «Noticias: a favor de la empresa» o la que corresponda.
 3. En una empresa sin noticias dice que Broker no tiene ninguna.
 4. Prueba automática: `python -m pytest -q tests/test_tendencia_noticias.py`.
+
+## Probar fuentes gratuitas (decisión 249)
+
+`scripts\probar_noticias.bat` compara GNews, Marketaux, Yahoo y Ámbito para 17 empresas fijas, en los últimos 7 días. No cambia nada de Broker.
+
+1. Crear una cuenta gratis en gnews.io y otra en marketaux.com, y copiar la clave de cada una.
+2. Ejecutar el BAT y pegar cada clave cuando la pide. No se ve mientras se pega, no se guarda y no sale en el reporte. Con Enter, esa fuente se saltea.
+3. Se abre la carpeta `reportes` con `noticias-AAAA-MM-DD-HHMM.txt`: una tabla por empresa y, abajo, cada nota con su fecha y su enlace.
+
+La tabla cuenta como propia solo la nota que nombra a la empresa en el título o el resumen; las otras figuran con «?». Gasta 17 de los 25 pedidos diarios de Marketaux y 17 de los 100 de GNews. Si una clave o un cupo falla, deja de pedir a esa fuente.
+
+**Para desarrollo.** `scripts/probar_noticias.py`; pruebas en `tests/test_probar_noticias.py`.

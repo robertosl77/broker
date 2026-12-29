@@ -78,6 +78,7 @@ def resumen_decisiones(decisiones):
              **({"rango_informativo": d["proyeccion"]["rango_informativo"]}
                 if "rango_informativo" in (d.get("proyeccion") or {}) else {}),
              "propuesta": _propuesta(d.get("propuesta_original")),
+             **({"alcance": d["alcance_compra"]} if d.get("alcance_compra") else {}),
              "calculos": {k: (d.get("calculos") or {}).get(k) for k in
                           ("neto_esperado", "costo_compra", "costo_venta_previsto", "costo_venta", "delta_minimo")}}
             for d in decisiones]
@@ -233,7 +234,7 @@ def vista(c, run_id, config, data, decisiones, dia=""):
         abierto_simbolo = sum((ultimo.get(a["symbol"], 0) - x["cost"]) * x["qty"] for x in held)
         abierto += abierto_simbolo
         # resultado de la empresa: lo ya realizado (neto de costos) y lo abierto (antes de los costos de salida)
-        # decisión 248: desde qué precio se gana vendiendo todo lo que hay, con las comisiones de ese día
+        # decisión 250: desde qué precio se gana vendiendo todo lo que hay, con las comisiones de ese día
         propios = [{"costo": x["cost_remaining"], "cantidad": x["qty_remaining"], "abierto": x["opened_stamp"]}
                    for x in lotes if x["symbol"] == a["symbol"] and x["qty_remaining"] > 0]
         held = [{**h, "gainFrom": costos.desde_que_gana([p], config, dia)} for h, p in zip(held, propios, strict=True)]

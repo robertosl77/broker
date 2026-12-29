@@ -154,7 +154,7 @@ def test_ganancia_prevista_de_una_venta_que_espera(db, acc):
         assert (parcial["state"], parcial["net"], parcial["expectedNet"]) == ("PARCIAL", 178, 712)
         hecha = venta("10:50")
         assert (hecha["state"], hecha["net"], hecha["expectedNet"]) == ("EJECUTADA", 712, None)
-        assert gana == [1021, 1021, 1021, None]  # decisión 248: 1010 / 0,99; vendido todo, no hay desde dónde ganar
+        assert gana == [1021, 1021, 1021, None]  # decisión 250: 1010 / 0,99; vendido todo, no hay desde dónde ganar
 
 
 def test_el_historial_de_decisiones_se_acumula_por_corte(db, acc):

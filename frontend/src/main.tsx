@@ -11,7 +11,7 @@ type Asset = {
   symbol: string;
   name: string;
   kind: string;
-  gainFrom?: number | null;  // decisión 248: desde qué precio se gana vendiendo todo lo que hay, con las comisiones
+  gainFrom?: number | null;  // decisión 250: desde qué precio se gana vendiendo todo lo que hay, con las comisiones
   lots: { id: string; cost: number; qty?: number; pair?: number | null; day?: string; price?: number; iol?: boolean; gainFrom?: number }[];
   realized?: number;
   openResult?: number;
@@ -619,7 +619,7 @@ function Chart({
   // decisión 246: esa columna solo ocupa lugar si algo puede ir ahí: técnicas de este autor o compras de otro día. No depende de lo que
   // se apaga abajo ni de si hoy hay un nivel, para que el ancho no salte. Mientras cargan las técnicas vale lo último que se vio
   const technical = graph ? hasLevels || hasPattern || hasAverages : localStorage.getItem("broker.columnaNombres") !== "no";
-  // decisión 248: desde dónde se gana con lo que hay en cartera. En Real, solo lo de IOL: lo que supone Broker no es plata del titular
+  // decisión 250: desde dónde se gana con lo que hay en cartera. En Real, solo lo de IOL: lo que supone Broker no es plata del titular
   const gainFrom = wide ? null : (isReal ? owned?.state === "OK" ? owned.gainFrom : null : a.gainFrom) ?? null;
   const named = technical || !wide && (gainFrom !== null || owned?.state === "OK" && owned.lots.length > 0 || a.lots.some((l) => l.price && l.day && day && l.day < day));
   useEffect(() => { if (graph && !wide) localStorage.setItem("broker.columnaNombres", technical ? "si" : "no"); }, [graph, wide, technical]);
@@ -721,7 +721,7 @@ function Chart({
   // decisión 131: a cuánto se compró lo que viene de otro día y sigue sin vender
   // decisión 244: en Real, a cuánto compraste lo que tenés en IOL. No depende de la estrategia ni de lo que propuso Broker
   const bought = !wide && owned?.state === "OK" ? owned.lots : [];
-  // decisión 248: la franja dice desde qué precio se gana; con varias compras, el detalle lo da por cada una
+  // decisión 250: la franja dice desde qué precio se gana; con varias compras, el detalle lo da por cada una
   const gainLots = isReal ? bought.map((l) => ({name: l.abierto ? "la del " + shortDay(l.abierto.slice(0, 10)) + " a " + money(l.precio ?? l.costo / l.cantidad) : "lo de antes", from: l.gainFrom}))
     : a.lots.map((l) => ({name: "C" + (l.pair ?? ""), from: l.gainFrom}));
   const gainTitle = gainFrom === null ? "" : "Si vendés todo lo que tenés a " + money(gainFrom) + " o más, ganás plata, ya descontadas las comisiones de comprar y de vender"
@@ -810,7 +810,7 @@ function Chart({
             {/* decisión 160: las líneas que se prolongan se cortan en los bordes del área de precios (2 px de aire para el trazo) */}
             <clipPath id="price-area"><rect x={10} y={top - 2} width={Math.max(0, tagX - 16)} height={floor - top + 4} /></clipPath>
           </defs>
-          {/* decisión 248: va detrás de todo. Si ese precio queda por encima de lo que se ve, no hay franja; si queda por debajo, es todo */}
+          {/* decisión 250: va detrás de todo. Si ese precio queda por encima de lo que se ve, no hay franja; si queda por debajo, es todo */}
           {gainOn && gainFrom <= hi && <rect className="gain-band" x={10} width={Math.max(0, tagX - 16)} y={top - 2} height={(gainFrom < lo ? floor : y(gainFrom)) - top + 2}><title>{gainTitle}</title></rect>}
           {(hi === lo
             ? [lo]

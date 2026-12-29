@@ -207,6 +207,12 @@ la clave de Gemini ya cargada en Parámetros. No cambia nada de Broker. Gasta un
 la cuota de Gemini, que es por proyecto de Google (no por clave) y se comparte con las noticias.
 Para comparar con Ollama en la misma corrida: scripts\probar_gemini.bat 11:00 --ollama
 
+Prueba de noticias gratis (#20)
+scripts\probar_noticias.bat muestra que notas de los ultimos 7 dias trae cada fuente gratuita para las 17 empresas:
+GNews y Marketaux (piden una clave gratis), Yahoo y Ambito (sin clave). Las claves se pegan al empezar: no se ven,
+no se guardan y no salen en el reporte. Sin clave, esa fuente se saltea. No cambia nada de Broker ni usa ninguna IA.
+Deja reportes\noticias-AAAA-MM-DD-HHMM.txt. Gasta 17 de los 25 pedidos diarios de Marketaux: una vez por dia.
+
 scripts\exportar_corte.bat SIMBOLO HH:MM [AAAA-MM-DD] exporta, solo lectura, lo que decidio Broker para esa empresa
 en ese corte: proyeccion del nivel 2 (escenarios, recorrido, objetivo, fundamentos, noticias), propuesta del
 nivel 3, controles de Python y vetos. Deja corte-SIMBOLO-HHMM.json en la raiz (ignorado por git). Ejemplo:

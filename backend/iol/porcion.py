@@ -14,7 +14,7 @@ from ..simulation import en_dias_reales
 from ..simulation_inputs import APERTURA, HORA_CIERRE, ZONA, datos_nivel1, indice_barra
 from ..store import sim_cuts
 from . import comparadas
-from .repaso import ordenes_sin_iol
+from .repaso import ordenes_sin_iol, sin_montos
 
 CIERRES = 60  # ruedas anteriores: alcanza para las medias de 20 y 50 días sin llevar el año entero
 
@@ -167,12 +167,25 @@ def _sin_numeros(texto):
     return re.sub(r"[\d.,]+", "#", texto)
 
 
+def _alcance(x):
+    """Cuántas acciones podía comprar, sin decir el saldo (decisión 248)."""
+    if not x:
+        return "Para cuántas acciones alcanzaba: no quedó guardado."
+
+    def hasta(n):
+        return f"{n} o más" if n >= x["maximo"] else str(n)
+    return f"Podía comprar: {hasta(x['alcanza'])} por el saldo" + (f"; {hasta(x['empresa'])} por el máximo de la empresa" if x.get("empresa") is not None else "") + "."
+
+
 def _decision(d, previos):
     neto = (d.get("calculos") or {}).get("neto_esperado")
     detalle = [f"{t} {v}" for t, v in (
         ("límite", _precio(d["limite"]) if d.get("limite") else None), ("cantidad", d.get("cantidad") or None),
         ("ganancia neta esperada", _precio(neto) if neto is not None else None)) if v]
     lineas = [f"- {d['intencion']}: {d.get('accion') or d['estado']}" + (f" ({', '.join(detalle)})" if detalle else "") + f". {d.get('motivo') or 'Sin motivo'}"]
+    if d["intencion"] == "COMPRA" and (alcanza := _alcance(d.get("alcance"))) != previos.get("alcance"):
+        previos["alcance"] = alcanza
+        lineas.append(f"  {alcanza}")
     # los motivos se repiten de un corte al otro: se escriben la primera vez y cuando cambian
     motivos = list(dict.fromkeys([*(d.get("fundamentos") or ()), *(d.get("motivos") or ())]))
     antes = previos.get(d["intencion"])
@@ -238,6 +251,8 @@ def _leer(c, account, run, dia, estrategia):
         conf = config_corte.comparada(comparadas.ultima(c, estrategia, dia, run["id"]), visto["decisions"])
         decisiones, proyecciones, ordenes = visto["decisions"], visto["projections"], [o for o in visto["orders"] if o.get("day") == dia]
         lotes = {x["symbol"]: x.get("lots") or [] for x in visto["assets"]}
+    if run.get("source") == "iol":
+        decisiones, ordenes = sin_montos(decisiones), sin_montos(ordenes)
     # lo operado a mano no sale (decisión 150)
     a_mano = {o.get("pair") for o in (ultima["orders"] if opera else ()) if o.get("iol")}
     return {"dia": dia, "corte": cortes[-1], "assets": ultima["assets"], "config": config, "conf": conf, "estrategia": estrategia, "en_uso": en_uso, "opera": opera,
@@ -276,7 +291,7 @@ def _empresa(j, a, real):
     lineas += _periodo("CIERRES POR SEMANA", vista.get("weekly")) + _periodo("CIERRES POR MES", vista.get("monthly"))
     lineas += ["", "PRECIOS DE HOY (hora | precio | mínimo | máximo | acciones operadas; barras de 5 minutos)", *_barras(a),
                "", f"LO QUE DIO CADA TÉCNICA A LAS {corte[11:]} (lo de 1D usa días cerrados y no cambia durante el día)", *_todas(_tecnicas(ficha, a, corte, config)),
-               "", "DECISIONES POR CORTE (las técnicas se recalculan con los parámetros guardados en cada corte, o con los más cercanos si faltan; si no coinciden con el motivo, vale el motivo)",
+               "", "DECISIONES POR CORTE (las técnicas se recalculan con los parámetros guardados en cada corte, o con los más cercanos si faltan; si no coinciden con el motivo, vale el motivo. «Podía comprar» se escribe la primera vez y cuando cambia, y cuenta hasta la cantidad máxima por compra)",
                *([("En los motivos de una decisión, «mínimo previsto» es el soporte donde compraría y «máximo previsto», la resistencia donde vendería: "
                   "no son lo que se estima para el día.")] if any(p.get("rango") and p.get("autor") != "elder" for p in previstas.values()) else [])]
     previos = {}
