@@ -14,6 +14,7 @@ from cryptography.fernet import InvalidToken
 
 from . import listas, news, news_feeds, reposo
 from .news_subgraph import resolve_entities
+from .news_topics import tema
 from .simulation import ZONE, clock_label
 from .store import (
     accounts,
@@ -329,7 +330,8 @@ def en_el_grafo(c, account, base, now=None):
             fuentes.append({"title": f"{f['medium'] or nombre}: {f['title']}", "url": f["url"], "origin": "gratuita", "feed": nombre, "publishedAtBasis": "declared",
                             "publishedAt": datetime.fromtimestamp(f["published_at"], ZONE).date().isoformat()})
             nodos[f["digest"]] = {"id": f["digest"], "label": f["title"], "kind": "noticia", "detail": f["summary"] or f"Publicada por {f['medium'] or nombre}.",
-                                  "eventDate": None, "validFrom": None, "validTo": None, "confirmation": None, "incorporatedAt": f["found_at"], "sources": [lugar[f["digest"]]]}
+                                  "eventDate": None, "validFrom": None, "validTo": None, "confirmation": None, "incorporatedAt": f["found_at"], "sources": [lugar[f["digest"]]],
+                                  "topic": tema(f["title"], f["summary"])}  # decisión 257: de qué trata; no lo usa ninguna estrategia
         if simbolo not in nodos:
             # si el grafo ya conoce a la empresa con otro nombre, la nota va a ese nodo y no a uno repetido
             conocida = next((n for i in resolve_entities(base, simbolo, seguidas[simbolo]) for n in base["nodes"] if n["id"] == i), None) if base else None

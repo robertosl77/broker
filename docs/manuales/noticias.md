@@ -195,3 +195,20 @@ La tabla cuenta como propia solo la nota que nombra a la empresa en el título o
 - **Grafo:** se ven las notas de los últimos 7 días, hasta 10 por empresa, con la leyenda «sin interpretar». Broker busca solo en días de rueda, con Broker abierto.
 - **No influyen** en compras ni en ventas, y no cubren las noticias del día anterior (I-040).
 - **Código:** `backend/news_feeds.py` consulta los sitios, `backend/news_free.py` maneja horarios, clave, línea de tiempo y grafo. Las notas están en `broker_free_news_notes` y cada búsqueda en `broker_free_news_runs`. No agregarlas a `news_graph_versions`: es lo que leen las estrategias.
+
+### De qué trata cada nota (decisión 257)
+
+| Valor en el grafo (`topic`) | Se ve como | Ejemplos de palabras |
+|---|---|---|
+| `directivos` | Directivos | renunció el presidente, names a new, CEO sold, insider buying |
+| `justicia` | Justicia o delito | juicio, allanaron, detenido, paquete bomba, lawsuit, court, probe |
+| `dividendo` | Dividendo o recompra | dividendo, recompra de acciones, declares a dividend, buyback |
+| `opinion` | Opinión o recomendación | analistas, precio objetivo, better buy, price target, upgrade, vs. |
+| `resultados` | Balance y resultados | balance trimestral, ganancia neta, earnings, record revenue, guidance |
+| `regulacion` | Gobierno y regulación | aranceles, retenciones, tarifas, decreto, tariffs, export curbs |
+| `servicio` | Fallas, paros y accidentes | apagón, corte de luz, paro, incendio, outage, recall |
+| `negocio` | Inversiones, acuerdos y productos | inversión, RIGI, contrato, adquisición, acquires, teams up, launches |
+| `mercado` | Movimiento de la acción | acciones suben, cayeron los ADRs, stock falls, 52-week high |
+| `sin_clasificar` | Sin clasificar | ninguna coincide |
+
+Se ve al tocar una nota del grafo, en «Tema». La lista completa y el orden están en `backend/news_topics.py`. Se calcula al mostrar el grafo: si se ajusta una palabra, se corrigen también las notas ya guardadas. Ninguna estrategia lo lee.

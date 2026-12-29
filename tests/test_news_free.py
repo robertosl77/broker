@@ -174,6 +174,7 @@ def test_las_notas_entran_en_el_mismo_grafo_sin_interpretar(base, clave):  # noq
     ypf, = [n for n in g["nodes"] if n["kind"] == "empresa" and "YPF" in n["label"]]  # el nodo que ya estaba, no uno repetido
     nota, = [n for n in g["nodes"] if n["label"] == "YPF anunció una inversión"]
     assert {(e["from"], e["to"], e["label"]) for e in g["edges"]} >= {(nota["id"], ypf["id"], "menciona a")}
+    assert nota["topic"] == "negocio" and "topic" not in ypf
     assert len(g["impacts"]) == 1 and g["model"] == "m" and ypf["detail"] == "Petrolera"
     assert g["sources"][nota["sources"][0]]["origin"] == "gratuita"
     assert {n["label"] for n in solo["nodes"]} >= {"YPF anunció una inversión", "Apple sues a supplier"} and viejo == base_del_grafo()
