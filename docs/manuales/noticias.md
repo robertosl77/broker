@@ -191,7 +191,7 @@ La tabla cuenta como propia solo la nota que nombra a la empresa en el título o
 | Yahoo | 10:00 | cada hora, de 11:30 a 16:30 | no | CEDEARs y argentinas que cotizan en Estados Unidos |
 
 - **Clave:** Parámetros › Noticias › «Cargar la clave de GNews». La ve y la cambia solo el dueño. Al guardar se comprueba con un pedido; si la red no deja entrar a GNews, se guarda y lo avisa.
-- **Línea de tiempo:** en Real, un círculo por fuente. Verde: conectó. Ámbar: trajo una parte o vuelve a probar. Rojo: no pudo en ese horario. Gris: no le tocó o falta la clave. Al tocarlo se lee cada búsqueda del día.
+- **Línea de tiempo:** en Real, un círculo por fuente. Verde: conectó. Ámbar: trajo una parte o vuelve a probar. Rojo: no pudo en ese horario. Gris: no le tocó o falta la clave. Al tocarlo se lee cada búsqueda del día. Después va «Grafo de noticias», que dice si hoy se armó, con cuáles fuentes y cuántas notas nuevas (decisión 256).
 - **Grafo:** se ven las notas de los últimos 7 días, hasta 10 por empresa, con la leyenda «sin interpretar». Broker busca solo en días de rueda, con Broker abierto.
 - **No influyen** en compras ni en ventas, y no cubren las noticias del día anterior (I-040).
 - **Código:** `backend/news_feeds.py` consulta los sitios, `backend/news_free.py` maneja horarios, clave, línea de tiempo y grafo. Las notas están en `broker_free_news_notes` y cada búsqueda en `broker_free_news_runs`. No agregarlas a `news_graph_versions`: es lo que leen las estrategias.

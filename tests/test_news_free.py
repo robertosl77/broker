@@ -218,4 +218,35 @@ def test_la_clave_se_guarda_cifrada_y_solo_la_maneja_el_dueno(api, db, red, monk
 def test_la_linea_de_tiempo_de_real_muestra_las_tres_fuentes(api, red):  # noqa: F811
     login(api)
     pasos = api.get("/api/status").json()["realAgenda"]
-    assert [p["label"] for p in pasos[1:4]] == ["GNews", "Ámbito", "Yahoo"] and [p["planned"] for p in pasos[1:4]] == ["09:00", "09:30", "10:00"]
+    assert [p["label"] for p in pasos[:5]] == ["GNews", "Ámbito", "Yahoo", "Grafo de noticias", "Inicio de rueda"]
+    assert [p["planned"] for p in pasos[:3]] == ["09:00", "09:30", "10:00"]
+
+
+def grafo_de_hoy(base, hora, dia=29):  # noqa: F811
+    with base.connect() as c:
+        return news_free.linea(c, a_las(hora, dia), {"key": "news", "label": "Grafo de noticias", "status": "warning", "detail": "sin cuota.", "next": None})[-1]
+
+
+def test_el_grafo_dice_si_hoy_se_armo(base, clave):  # noqa: F811
+    assert grafo_de_hoy(base, "08:00")["status"] == "pending"
+    correr(base, "gnews", "09:00")
+    p = grafo_de_hoy(base, "09:05")
+    assert p["status"] == "pending" and "ya buscó en GNews y falta Ámbito y Yahoo" in p["detail"]
+    correr(base, "ambito", "09:30"), correr(base, "yahoo", "10:00")
+    p = grafo_de_hoy(base, "10:01")
+    assert (p["status"], p["actual"], p["next"]) == ("ok", "10:00", "11:30")
+    assert p["detail"] == "Armado hoy con GNews, Ámbito y Yahoo: 3 nuevas. Búsqueda con IA: sin cuota."
+
+
+def test_el_grafo_dice_si_hoy_no_se_armo_o_quedo_a_medias(base, red):  # noqa: F811
+    assert "estuvo apagado" in grafo_de_hoy(base, "17:30")["detail"]
+    red.cae |= {"ambito": requests.ConnectionError(), "yahoo": requests.ConnectionError()}
+    correr(base, "ambito", "10:00"), correr(base, "yahoo", "10:00")
+    p = grafo_de_hoy(base, "10:01")
+    assert p["status"] == "warning" and "Hoy no se armó" in p["detail"] and "falta su clave" in p["detail"]
+    assert grafo_de_hoy(base, "17:30")["status"] == "error"
+    del red.cae["ambito"]
+    correr(base, "ambito", "11:30")
+    p = grafo_de_hoy(base, "11:31")
+    assert p["status"] == "warning" and "Armado hoy solo con Ámbito: 1 nueva. No se pudo con Yahoo." in p["detail"]
+    assert grafo_de_hoy(base, "12:00", dia=26)["detail"] == "sin cuota."  # sin rueda queda como estaba

@@ -254,6 +254,45 @@ def pasos(c, now):
     return [paso(c, fuente, now) for fuente in FUENTES]
 
 
+def _y(nombres):
+    return " y ".join(filter(None, [", ".join(nombres[:-1]), nombres[-1]]))
+
+
+def linea(c, now, con_ia):
+    """Las tres búsquedas y, después, si con ellas se armó hoy el grafo (decisión 256). `con_ia` es el paso que ya armaba news_step."""
+    tres = pasos(c, now)
+    if not news.market_day(now.date()):
+        return [*tres, con_ia]
+    usadas = {f: p for f, p in zip(FUENTES, tres) if f != "gnews" or clave(c)}
+    dia, cerro = now.date().isoformat(), now.hour * 60 + now.minute >= CIERRE
+    corridas = {f: _corridas(c, dia, f) for f in usadas}
+    buenas = {f: [r for r in rs if r["status"] in ("ok", "warning")] for f, rs in corridas.items()}
+    conectaron = [FUENTES[f][0] for f in usadas if buenas[f]]
+    faltan = [f for f in usadas if not buenas[f]]
+    nuevas = _cuantas(sum(r["new"] for rs in buenas.values() for r in rs))
+    if not faltan:
+        estado, detalle = "ok", f"Armado hoy con {_y(conectaron)}: {nuevas}."
+    elif any(usadas[f]["status"] == "running" for f in faltan):
+        estado, detalle = "running", "Armando el grafo de hoy."
+    elif not cerro and any(not corridas[f] for f in faltan):
+        estado = "pending"
+        detalle = f"Todavía no está completo: ya buscó en {_y(conectaron)} y falta {_y([FUENTES[f][0] for f in faltan])}." if conectaron else "Hoy todavía no se armó."
+    elif conectaron:
+        estado, detalle = "warning", f"Armado hoy solo con {_y(conectaron)}: {nuevas}. No se pudo con {_y([FUENTES[f][0] for f in faltan])}."
+    elif any(corridas.values()):
+        insiste = any(usadas[f]["status"] == "warning" for f in faltan)
+        estado, detalle = "warning" if insiste else "error", "Hoy no se armó: ninguna fuente conectó." + (" Vuelve a probar en unos minutos." if insiste else "")
+    else:
+        estado, detalle = "pending", "Hoy no se armó: Broker estuvo apagado durante la rueda."
+    if "gnews" not in usadas:
+        detalle += " GNews no participa: falta su clave."
+    ultima = max((r["at"] for rs in buenas.values() for r in rs), default=None)
+    return [*tres, {**con_ia, "planned": clock_label(max(h[0] for _, h in FUENTES.values())), "status": estado,
+                    "actual": f"{datetime.fromtimestamp(ultima, ZONE):%H:%M}" if ultima else None,
+                    "detail": f"{detalle} Búsqueda con IA: {con_ia['detail']}",
+                    "next": min((p["next"] for p in usadas.values() if p["next"]), default=None)}]
+
+
 def alertas(c, now):
     """Para «Alertas»: las fuentes que hoy fallaron en su última búsqueda."""
     return [{"source": p["label"], "text": f"Noticias de {p['label']}. {p['detail']}"} for p in pasos(c, now) if p["status"] in ("warning", "error")]

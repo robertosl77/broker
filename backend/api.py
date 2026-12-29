@@ -390,7 +390,7 @@ def create_app(db=None, verifier=verify):
             news_state = news.public_state(c, account_id, now)
             schedule[0] = news.news_step(c, account_id, now, view=news_state)
             real_schedule = jornada.agenda(c, account_id, now, news.news_step(c, account_id, now, view=news_state))
-            real_schedule[1:1] = news_free.pasos(c, now)  # decisión 255: cada fuente gratuita, si hoy se pudo conectar
+            real_schedule[:1] = news_free.linea(c, now, real_schedule[0])  # decisiones 255 y 256: las tres búsquedas y, después, el grafo
             real = jornada.estado(c, account_id, now)
             avisos = alertas_datos.vigentes(c, account_id, mode, real, news_state) + (news_free.alertas(c, now) if mode == "real" else [])
             news_state["graph"] = news_free.en_el_grafo(c, account_id, news_state["graph"], now)
