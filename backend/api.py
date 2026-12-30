@@ -53,6 +53,7 @@ from .simulation import (
     dia_terminado,
     en_dias_reales,
     espera_de_ia,
+    espera_de_noticias,
     fijar_reloj,
     in_window,
     primer_dia,
@@ -386,7 +387,7 @@ def create_app(db=None, verifier=verify):
             now = datetime.now(ZONE)
             run = active_run(c, account_id)
             simulated = reloj(c, run, now) if run else None
-            limite = espera_de_ia(c, run) if run else None
+            limite = min(filter(None, (espera_de_noticias(c, run, now), espera_de_ia(c, run))), default=None) if run else None
             day_done = bool(run) and dia_terminado(c, run)
             sin_mas_dias = day_done and al_reanudar(c, run, now) is None  # decisión 173: no quedan días reales grabados
             schedule = agenda(c, run, simulated)

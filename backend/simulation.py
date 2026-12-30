@@ -171,6 +171,9 @@ def primer_dia(run):
 def reloj(c, run, real_now):
     """`virtual_now`, sin saltearse días: si el motor estuvo apagado o no dio abasto, sigue desde el último corte que hizo. Acelerado,
     tampoco se adelanta más de una hora a las estrategias que se están comparando (decisión 156)."""
+    noticias = espera_de_noticias(c, run, real_now)
+    if noticias and virtual_now(run, real_now) >= noticias:
+        return noticias
     ia = espera_de_ia(c, run)
     if ia:
         return min(virtual_now(run, real_now), ia)
@@ -198,6 +201,17 @@ def _espera_de_expertos(c, run, real_now):
     hecho = c.scalar(sa.select(sa.func.max(sim_cuts.c.stamp)).where(sim_cuts.c.run_id == run["id"]))
     ultimo = datetime.strptime(hecho, "%Y-%m-%d %H:%M").replace(tzinfo=ZONE) if hecho else atrasada
     return max(atrasada + VENTAJA, ultimo)
+
+
+def espera_de_noticias(c, run, real_now):
+    """Con el reloj acelerado, hasta qué hora simulada puede avanzar antes de que abra la rueda: la próxima búsqueda de noticias sin hacer
+    (decisión 263). None si no hay que esperar."""
+    if run.get("paused_at") or (run.get("speed") or 1) <= 1:
+        return None
+    if c.scalar(sa.select(sa.func.count()).select_from(sim_cuts).where(sim_cuts.c.run_id == run["id"])) > 1:
+        return None  # la rueda ya está en marcha: no se frena
+    from .news_free import espera
+    return espera(c, run, virtual_now(run, real_now), real_now)
 
 
 def espera_de_ia(c, run):

@@ -30,3 +30,10 @@ def cada_10(monkeypatch):
     """Sin la frecuencia propia de cada autor (decisión 261): para lo que se prueba con un análisis cada 10 minutos."""
     from backend import ritmo
     monkeypatch.setattr(ritmo, "del_autor", lambda _: None)
+
+
+@pytest.fixture(autouse=True)
+def sin_esperar_noticias(monkeypatch):
+    """Las pruebas no corren el hilo que busca noticias: el reloj acelerado no tiene a quién esperar (decisión 263)."""
+    from backend import news_free
+    monkeypatch.setattr(news_free, "espera", lambda *_: None)

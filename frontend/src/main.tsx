@@ -199,7 +199,7 @@ function cutGlyph(ds: Decision[]) {
 declare const __BROKER_BUILD__: {commit:string; dirty:boolean; builtAt:string};
 type CodeInfo = {commit:string; branch?:string; date?:string|null; dirty:boolean};
 type ServerVersion = {running:CodeInfo&{startedAt:number}; disk:CodeInfo; restartNeeded:boolean};
-type AgendaStep = {key: string; label: string; planned: string; actual: string | null; status: "ok" | "warning" | "error" | "pending" | "running"; detail: string; next: string | null};
+type AgendaStep = {key: string; label: string; planned: string; actual: string | null; status: "ok" | "warning" | "error" | "pending" | "running"; detail: string; next: string | null; note?: string};
 type NewsGraph = {generatedAt:number; model:string; provider?:string; nodes:{id:string; label:string; kind:string; detail:string; topic?:string; otherDetails?:string[]; sources:number[]; eventDate?:string|null; validFrom?:string|null; validTo?:string|null; confirmation?:string|null; incorporatedAt?:number}[]; edges:{from:string; to:string; label:string; sources:number[]; validFrom?:string|null; validTo?:string|null; confirmation?:string|null}[]; sources:{title:string;url:string;publishedAt?:string|null;publishedAtBasis?:string|null;otherPublishedAt?:string[];origin?:string;feed?:string;ai?:string;linkCheck?:string}[]; evidence:{text:string;sources:number[]}[]};
 type NewsProgress = {completed:number; total:number; stage:string};
 type ResearchFlow = {planned:number; completed:number; remaining:number; percent:number|null; failed?:number; pending?:number; running?:number; lastSuccessfulAt?:number|null; latestCoveredEnd?:number|null; missing:{scopeKind:string;scopeKey:string;start:number;end:number;status:string}[]};
@@ -1865,7 +1865,7 @@ function Agenda({ steps, real }: {steps: AgendaStep[]; real:boolean}) {
         onClick={() => select(selected === step.key ? undefined : step.key)}>
         <span className="agenda-dot" aria-hidden="true">{step.status === "ok" ? "✓" : step.status === "warning" || step.status === "error" ? "!" : step.status === "running" ? "…" : "○"}</span>
         <span className="agenda-label">{step.label}</span>
-        <small>{step.key === "open" ? step.planned : step.actual || step.planned}</small>
+        <small>{step.note || (step.key === "open" ? step.planned : step.actual || step.planned)}</small>
       </button>
     </li>)}</ol>
     {current && <p className="agenda-detail" role="status"><b>{current.label}:</b> {current.key === "open" && !real && current.status === "ok" ? "Apertura de referencia de la rueda simulada; no implica haber recibido datos de IOL." : current.detail} Horario previsto: {current.planned}.{current.actual && " Registrado: " + current.actual + "."}{current.next && " Próximo: " + current.next + "."}</p>}

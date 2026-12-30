@@ -202,6 +202,8 @@ El grafo es el mismo en Real y en Simulación. Al iniciar una simulación, Broke
 
 - Si reiniciás, usa lo que ya trajo: Ámbito y Yahoo valen 55 minutos; GNews, todo el día.
 - En pausa no busca.
+- Con el reloj acelerado, la hora simulada se detiene en 8:00, 8:15 y 8:30 hasta que termina cada búsqueda, 45 segundos reales como mucho (decisión 263).
+- «Falta la clave» debajo de GNews: el dueño la carga en Parámetros › Noticias.
 - Si simulás un día pasado, las noticias son de hoy: completan el grafo, pero no explican aquel día ni cuentan en las decisiones. La pantalla lo avisa.
 - **Código:** `pendiente_simulado` en `backend/news_free.py`. `broker_free_news_sim_runs` guarda qué búsqueda cubrió cada horario de cada simulación. En `broker_free_news_runs`, un horario negativo es de una búsqueda pedida por una simulación.
 

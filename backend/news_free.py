@@ -25,6 +25,7 @@ from .store import (
     free_news_runs,
     free_news_sim_runs,
     sim_active,
+    sim_runs,
     transaction,
 )
 
@@ -176,6 +177,27 @@ def pendiente_simulado(c, fuente, now, sim):
     return horario
 
 
+ESPERA = 45  # segundos reales que el reloj simulado espera, como mucho, a cada fuente
+_ESPERANDO = {}  # {(simulación, fuente): cuándo empezó a esperarla}
+
+
+def espera(c, run, hora, now):
+    """Con el reloj acelerado, la hora simulada en que hay que detenerse hasta que termine la búsqueda de esa fuente (decisión 263), o None.
+    Una que falló o que tarda demasiado no frena más."""
+    if news.selected_mode(c, run["account_id"]) != "simulation" or hora.date().isoformat() != primer_dia(run):
+        return None
+    inicio = datetime.fromtimestamp(run["virtual_anchor"], ZONE)
+    for fuente, (_, horarios) in FUENTES.items():
+        if fuente == "gnews" and not clave(c) or any(r["status"] != "running" for r in _corridas_simuladas(c, run, fuente)):
+            continue
+        hasta = max(inicio, inicio.replace(hour=horarios[0] // 60, minute=horarios[0] % 60, second=0, microsecond=0))
+        if hora < hasta:
+            return hasta
+        if now.timestamp() - _ESPERANDO.setdefault((run["id"], fuente), now.timestamp()) < ESPERA:
+            return hasta
+    return None
+
+
 def _cubrir(c, sim, busqueda, horario):
     t, run = free_news_sim_runs, sim[0]
     c.execute(t.delete().where(t.c.run_id.not_in(sa.select(sim_active.c.run_id))))
@@ -226,6 +248,9 @@ def correr(db, fuente, now, dormir=time.sleep, account=None):
     """Hace la búsqueda que toque y anota cómo salió. La red se usa sin tener tomada la base. Con `account`, la que toque a la hora de su
     simulación (decisión 260); si esa fuente se consultó hace poco, vale lo que trajo."""
     dia, inicio = now.date().isoformat(), int(now.timestamp())
+    with db.connect() as c:  # primero sin bloquear: casi siempre no hay nada que hacer
+        if (pendiente_simulado(c, fuente, now, simulada(c, account, now)) if account else pendiente(c, fuente, now)) is None:
+            return None
     with transaction(db) as c:
         sim = simulada(c, account, now) if account else None
         horario = pendiente_simulado(c, fuente, now, sim) if account else pendiente(c, fuente, now)
@@ -259,8 +284,28 @@ def correr(db, fuente, now, dormir=time.sleep, account=None):
     return estado
 
 
+def limpiar_cortadas(db):
+    """Al arrancar no hay ninguna búsqueda en curso: las que dicen que sí quedaron cortadas al cerrar Broker y se vuelven a hacer."""
+    t, s = free_news_runs, free_news_sim_runs
+    with transaction(db) as c:
+        cortadas = sa.select(t.c.id).where(t.c.status == "running")
+        c.execute(s.delete().where(s.c.search_id.in_(cortadas)))
+        c.execute(t.delete().where(t.c.status == "running"))
+
+
+def _pausa(db):
+    """Acelerada, una simulación pasa de las 8:00 a la apertura en segundos: se mira cada uno."""
+    with db.connect() as c:
+        return 1 if c.scalar(sa.select(sim_runs.c.id).join(sim_active, sim_active.c.run_id == sim_runs.c.id)
+                             .where(sim_runs.c.speed > 1, sim_runs.c.paused_at.is_(None)).limit(1)) else 20
+
+
 def mirar(db):
     def ciclo():
+        try:
+            limpiar_cortadas(db)
+        except sa.exc.SQLAlchemyError as exc:
+            logger.warning("Búsquedas cortadas sin revisar (%s)", type(exc).__name__)
         while True:
             for fuente in FUENTES:
                 try:
@@ -271,7 +316,10 @@ def mirar(db):
                         correr(db, fuente, datetime.now(ZONE), account=account)
                 except Exception as exc:  # noqa: BLE001 - se vuelve a intentar en la próxima pasada
                     logger.warning("Noticias gratis sin revisar (%s)", type(exc).__name__)
-            reposo.dormir(20)
+            try:
+                reposo.dormir(_pausa(db))
+            except sa.exc.SQLAlchemyError:
+                reposo.dormir(20)
     hilo = threading.Thread(target=ciclo, daemon=True, name="noticias-gratis")
     hilo.start()
     return hilo
@@ -336,7 +384,7 @@ def _paso(c, fuente, now, sim):
                    "Se busca al reanudar la simulación." if sim and sim[0].get("paused_at") else
                    "Hoy no se buscó: Broker estuvo apagado durante la rueda." if minuto >= CIERRE and not sim else
                    "Todavía no se buscó." if minuto < horarios[0] else "Se busca en instantes.")
-        return {**base, "detail": detalle, "next": siguiente}
+        return {**base, "detail": detalle, "next": siguiente, **({"note": "Falta la clave"} if sin_clave else {})}
     ultima = corridas[-1]
     base |= {"actual": _hora(ultima), "next": siguiente}
     if ultima["status"] == "running" and ahora - ultima["at"] < COLGADA:

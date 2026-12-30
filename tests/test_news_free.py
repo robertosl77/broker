@@ -422,3 +422,73 @@ def test_el_panel_muestra_los_circulos_en_los_dos_modos(api, red):  # noqa: F811
     for agenda in ("agenda", "realAgenda"):
         assert [p["label"] for p in d[agenda][:5]] == ["GNews", "Ámbito", "Yahoo", "Grafo de noticias", "Inicio de rueda"]
     assert d["news"]["otherDay"] == ""
+
+
+# --- El reloj acelerado espera las búsquedas (decisión 263) ------------------------------------------------------------
+
+ESPERA_REAL = news_free.espera
+
+
+@pytest.fixture
+def con_espera(monkeypatch):
+    monkeypatch.setattr(news_free, "espera", ESPERA_REAL)
+
+
+def reloj_de(base, real):  # noqa: F811
+    """Una pasada del motor: deja el reloj donde corresponde, como `advance`."""
+    from backend import simulation
+    with base.begin() as c:
+        run = simulation.active_run(c, "acc1")
+        hora = simulation.reloj(c, run, real)
+        if hora != virtual_now(run, real):
+            simulation.fijar_reloj(c, run, real, hora)
+        return f"{hora:%H:%M}"
+
+
+@pytest.mark.parametrize("velocidad", [60, 300, 900])
+def test_acelerada_busca_a_las_8_8_15_y_8_30(base, clave, con_espera, velocidad):  # noqa: F811
+    t = a_las("21:00")
+    simular(base, t, hora="07:00", dia=a_las("10:00", dia=14).date(), replay=True, speed=velocidad)
+    lentas = {f: 10 for f in news_free.FUENTES}  # segundos que tarda el motor en llegar a cada una
+    horas = []
+    for _ in range(300):
+        t += timedelta(seconds=1)
+        horas.append(hora := reloj_de(base, t))
+        for f in news_free.FUENTES:
+            with base.connect() as c:
+                toca = news_free.pendiente_simulado(c, f, t, news_free.simulada(c, "acc1", t))
+            if toca:
+                lentas[f] -= 1
+                if not lentas[f]:
+                    news_free.correr(base, f, t, dormir=lambda _: None, account="acc1")
+        if hora >= "10:00":
+            break
+    assert {"08:00", "08:15", "08:30"} <= set(horas) and horas == sorted(horas) and horas[-1] >= "10:00"
+    pasos = linea_simulada(base, t)
+    assert [p["actual"] for p in pasos] == ["08:00", "08:15", "08:30", "08:30"] and {p["status"] for p in pasos} == {"ok"}
+
+
+def test_el_reloj_no_espera_para_siempre_ni_sin_clave(base, red, con_espera):  # noqa: F811
+    t = a_las("21:00")
+    simular(base, t, hora="07:00", speed=900)
+    horas = [reloj_de(base, t + timedelta(seconds=s)) for s in range(1, 150)]
+    assert horas.count("08:00") == 1 and horas.count("08:15") <= news_free.ESPERA + 1 and horas[-1] > "10:30"
+    p = linea_simulada(base, t)[0]
+    assert p["note"] == "Falta la clave" and "Falta la clave de GNews" in p["detail"]
+    red.cae["ambito"] = requests.ConnectionError()
+    simular(base, t, hora="07:00", speed=900)
+    assert reloj_de(base, t + timedelta(seconds=10)) == "08:15"
+    assert news_free.correr(base, "ambito", t + timedelta(seconds=10), dormir=lambda _: None, account="acc1") == "error"
+    assert reloj_de(base, t + timedelta(seconds=11)) == "08:30"  # la que falló no lo frena
+
+
+def test_al_arrancar_se_descartan_las_busquedas_cortadas(base, red, monkeypatch):  # noqa: F811
+    def corta(*a, **k):
+        raise KeyboardInterrupt
+    simular(base, a_las("21:00"))
+    with monkeypatch.context() as m, pytest.raises(KeyboardInterrupt):
+        m.setattr(news_free, "buscar", corta)
+        en_simulacion(base, a_las("21:00"))
+    assert en_simulacion(base, a_las("21:01"))[1] is None
+    news_free.limpiar_cortadas(base)
+    assert en_simulacion(base, a_las("21:01"))[1] in ("ok", "reused")
