@@ -12,8 +12,8 @@ from zoneinfo import ZoneInfo
 import sqlalchemy as sa
 
 from . import historial, news_free, reposo
-from .iol import comparadas, jornada, vivo
-from .news import run_due, startup_authorized
+from .iol import comparadas, jornada, repaso, vivo
+from .news import politica, run_due, selected_mode, startup_authorized
 from .nivel2.proyector import PRECALCULADAS
 from .simulation import active_run, advance, corte_pendiente, precalcular
 from .simulation_inputs import APERTURA, CIERRE
@@ -135,9 +135,11 @@ def latir_siempre(db, cada=15):
 def run():
     db = connect()
     latir_siempre(db)
-    reposo.mirar(db)  # decisión 238: sin bolsa, simulación ni nadie en la pantalla, mira cada tanto
+    reposo.olvidar_pedidas(db)
+    reposo.mirar(db)  # decisión 270: fuera de la línea de tiempo de Real y sin una simulación andando, descansa
     comparadas.mirar(db)  # decisión 144: la jornada según cada estrategia, solo para mirarla
     jornada.mirar_mercado(db)  # decisión 135: precios de IOL cada minuto, si alguna cuenta está conectada
+    repaso.mirar(db)  # decisión 270: la calibración, a las 18:10 o cuando se pide
     vivo.mirar(db)  # decisión 174: y cada operación, en el momento
     jornada.mirar_pendientes(db)  # vigilancia separada de órdenes simuladas con datos confirmados
     news_free.mirar(db)  # decisión 255: las fuentes gratuitas de noticias, en horario y sin IA
@@ -161,12 +163,13 @@ def run():
                 try:
                     with db.connect() as c:
                         gate = startup_authorized(c, account_id, now)
+                        noticias = busca_noticias(c, account_id, now, gate)
                     token = PRECALCULADAS.set(preparar(db, now, account_id, news_gate=gate))
                     try:
                         tick(db, now, account_id, news_gate=gate, turno=TURNO)
                     finally:
                         PRECALCULADAS.reset(token)
-                    if account_id not in jobs or jobs[account_id].done():
+                    if noticias and (account_id not in jobs or jobs[account_id].done()):
                         if account_id in jobs:
                             jobs[account_id].result()
                         jobs[account_id] = pool.submit(run_due, db, account_id)
@@ -179,12 +182,21 @@ def run():
         reposo.dormir(1 if acelerada(db) else 5)
 
 
+def busca_noticias(c, account_id, now, gate):
+    """Las noticias con IA se buscan en la línea de tiempo de Real o con la simulación andando (decisión 270). También si una simulación
+    iniciada desde que se abrió Broker no puede andar porque faltan las del día anterior (I-040)."""
+    if reposo.real(c, now) or reposo.simulando(c, account_id):
+        return True
+    run = active_run(c, account_id) if not gate and selected_mode(c, account_id) == "simulation" and politica(c, account_id) != "operar" else None
+    return bool(run) and (run.get("started_at") or 0) >= reposo.INICIADO.timestamp()
+
+
 def acelerada(db):
     """Decisión 122: con una rueda acelerada (1 s = varios minutos) el ciclo mira cada segundo."""
     try:
         with db.connect() as c:
             return bool(c.scalar(sa.select(sim_runs.c.id).join(sim_active, sim_active.c.run_id == sim_runs.c.id)
-                                 .where(sim_runs.c.speed > 1).limit(1)))
+                                 .where(sim_runs.c.speed > 1, sim_runs.c.paused_at.is_(None)).limit(1)))
     except Exception:  # noqa: BLE001 - ante la duda, el ritmo de siempre
         return False
 

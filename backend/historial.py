@@ -43,7 +43,7 @@ PAUSA = 2  # segundos entre una empresa y la siguiente
 ENTRE_PEDIDOS = 0.5  # segundos entre dos pedidos de la misma empresa
 INTENTOS = (0, 3, 10)  # segundos de espera antes de cada intento: una falla suelta no demora a la empresa
 REINTENTO = 300  # segundos antes de volver a probar si Yahoo sigue sin responder
-NO_RESPONDE = "Yahoo no respondió. Broker vuelve a probar en cinco minutos."
+NO_RESPONDE = "Yahoo no respondió. Broker vuelve a probar solo mientras trabaja."
 VIGENTE = 12 * 3600  # si se trajo hace menos, volver a seguirla no la pide de nuevo
 
 
@@ -258,19 +258,22 @@ def anotar_carga(c, simbolo, bajado):
         _anotar(c, simbolo, "ok", "", bajado)
 
 
-def seguidas(c):
-    """Las empresas que sigue alguna cuenta, en Real o en la simulación."""
-    siguen = {*c.scalars(sa.select(account_companies.c.symbol).where(account_companies.c.active).distinct())}
-    for cat in (watchlist, sim_companies):
-        siguen |= {*c.scalars(sa.select(cat.c.symbol).where(cat.c.active, cat.c.position >= 0))}
-    return siguen
+def seguidas(c, modo=None):
+    """Las empresas que sigue alguna cuenta: en Real, en la simulación o, sin `modo`, en cualquiera."""
+    if not modo:
+        return seguidas(c, "real") | seguidas(c, "simulation")
+    p, cat = account_companies.c, (watchlist if modo == "real" else sim_companies).c
+    return {*c.scalars(sa.select(p.symbol).where(p.active, p.mode == modo).distinct()), *c.scalars(sa.select(cat.symbol).where(cat.active, cat.position >= 0))}
 
 
 def pendientes(c, ahora):
-    """Las empresas seguidas por alguna cuenta, en Real o en la simulación, a las que todavía hay que traerles el mes. Una vez por día se
-    vuelve a pedir: así no falta la rueda anterior si Broker estuvo apagado (decisión 196)."""
-    siguen = seguidas(c)
-    t = history_imports.c
+    """Las empresas seguidas por alguna cuenta a las que todavía hay que traerles el mes. Una vez por día se vuelve a pedir: así no falta
+    la rueda anterior si Broker estuvo apagado (decisión 196). Las de Real, desde las 8:00 de un día de bolsa, porque los autores las usan
+    para decidir; las de la simulación, con una andando (decisión 270). Lo que alguien pidió, siempre."""
+    from . import reposo  # `reposo` se carga con el motor
+    siguen, t = seguidas(c), history_imports.c
+    de_hoy = ((seguidas(c, "real") if reposo.real(c, datetime.fromtimestamp(ahora, mercado.ZONA)) else set())
+              | (seguidas(c, "simulation") if reposo.simulando(c) else set()))
     hechas = {r.symbol: r for r in c.execute(sa.select(t.symbol, t.status, t.at))}
     hoy = datetime.fromtimestamp(ahora, mercado.ZONA).date()
 
@@ -278,7 +281,7 @@ def pendientes(c, ahora):
         if r.status == "error":
             return ahora - r.at >= REINTENTO
         return r.status == "pendiente" or r.at < AMPLIADO or datetime.fromtimestamp(r.at, mercado.ZONA).date() < hoy
-    toca = [s for s in siguen if s not in hechas or toca_ya(hechas[s])]
+    toca = [s for s in siguen if s in hechas and hechas[s].status == "pendiente" or s in de_hoy and (s not in hechas or toca_ya(hechas[s]))]
     # primero lo que alguien acaba de pedir
     return sorted(toca, key=lambda s: (s not in hechas or hechas[s].status != "pendiente", s))
 
@@ -324,8 +327,8 @@ def mirar(db):
             nada = True
             try:
                 with db.connect() as c:
-                    faltan = pendientes(c, time.time())
-                nada = not faltan and not huecos.uno(db, datetime.now(mercado.ZONA))  # decisión 237: los tramos de hoy sin precio
+                    faltan, en_real = pendientes(c, time.time()), reposo.real(c, datetime.now(mercado.ZONA))
+                nada = not faltan and not (en_real and huecos.uno(db, datetime.now(mercado.ZONA)))  # decisión 237: los tramos de hoy sin precio
                 if faltan and not una(db, faltan[0], datetime.now(mercado.ZONA)):
                     with db.begin() as c:
                         for s in faltan[1:]:

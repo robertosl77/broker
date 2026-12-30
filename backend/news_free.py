@@ -309,9 +309,10 @@ def mirar(db):
         while True:
             for fuente in FUENTES:
                 try:
-                    correr(db, fuente, datetime.now(ZONE))
                     with db.connect() as c:
-                        cuentas = c.scalars(sa.select(sim_active.c.account_id)).all()
+                        en_real, cuentas = reposo.real(c, datetime.now(ZONE)), c.scalars(sa.select(sim_active.c.account_id)).all()
+                    if en_real:
+                        correr(db, fuente, datetime.now(ZONE))
                     for account in cuentas:
                         correr(db, fuente, datetime.now(ZONE), account=account)
                 except Exception as exc:  # noqa: BLE001 - se vuelve a intentar en la próxima pasada

@@ -1086,13 +1086,15 @@ def run_research_cycle(db, account, now, holdings, watchlist, context_scopes,
     La cola es interna: preserva cobertura y reintentos sin acumular nuevos
     ciclos mientras el lote anterior tenga ventanas sin completar.
     """
+    from . import reposo  # `reposo` usa la simulación y la simulación, este módulo
     cut = int(now.timestamp() * 1000)
     with db.connect() as c:
         if incremental_ms is None:
             incremental_ms = incremental_minutes(c) * 60_000
         _, trigger_at = agenda_clock(c, account, now)
-        allowed = (incremental_allowed and in_agenda(trigger_at, *news_window(c))
-                   and not _dia_continuado(c, account, trigger_at))
+        # decisión 270: Real sigue su línea de tiempo aunque se esté mirando una simulación
+        allowed = incremental_allowed and (in_agenda(trigger_at, *news_window(c)) and not _dia_continuado(c, account, trigger_at)
+                                           or reposo.real(c, now.astimezone(ZONE)) and in_agenda(now, *news_window(c)))
     scopes, priority = sync_universe(db, account, holdings, watchlist,
                                      context_scopes, history_ms, cut, window_ms)
     if not scopes:

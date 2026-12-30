@@ -174,6 +174,8 @@ def test_todas_las_estrategias_se_comparan_sobre_el_mismo_dia(marcha):
     run = empezar(db, hora=time(17, 30))
     avanzar(db, 10)
     expertos = expertos_sim.Expertos(db)
+    assert not expertos.paso()  # decisión 270: terminó antes de abrir Broker, así que no arranca sola
+    expertos.vistas.add(run)
     while expertos.paso():
         pass
     with db.connect() as c:

@@ -144,7 +144,7 @@ type Holding = IolPosition & {cost: number; opinion: {estado: string; accion: st
 type IolPosition = Gain & {symbol: string; name: string; kind: string; qty: number; price?: number | null; state: string; detail?: string; lots: (Gain & {id: string; cantidad: number; costo: number; abierto: string; precio?: number; origen: string})[]};
 type IolState = {connected: boolean; user: string; paused: boolean; status: string; detail: string; syncedAt: number | null; positions: IolPosition[]; cash: number | null; cash_t1: number | null; cash_at?: number | null; value: number | null; operations: IolOperation[] | null; aside: Record<string, number> | null; notice: string | null};
 type IolOperation = {id: string; stamp: string; symbol: string; side: "Compra" | "Venta"; qty: number | null; done: boolean; price: number | null; state: string; currency: string};
-type RealState = {connected: boolean; paused: boolean; runId: string | null; stamps: string[]; preparing?: string | null; strategy: string; phase: "idle" | "running" | "ok" | "warning" | "error"; text: string};
+type RealState = {connected: boolean; open?: boolean; paused: boolean; runId: string | null; stamps: string[]; preparing?: string | null; strategy: string; phase: "idle" | "running" | "ok" | "warning" | "error"; text: string};
 type Medida = {estrategia: string; cortes?: number; compras: number; ventas: number; realizado: number; abierto: number; total: number; del_dia: number; comisiones: number; proyecciones: number; error_pct: number | null; error_sin_cambio_pct: number | null; direccion_pct: number | null; calidad_compra: number | null; calidad_venta: number | null;
   error_minimo_pct?: number | null; error_maximo_pct?: number | null; anterior_minimo_pct?: number | null; anterior_maximo_pct?: number | null};
 type Review = {day: string | null; live: Medida | null; comparison: {dia: string; ruedas: string[]; estrategias: Medida[]; faltantes: Record<string, number>} | null};
@@ -207,7 +207,7 @@ function cutGlyphs(ds: Decision[]) {
 declare const __BROKER_BUILD__: {commit:string; dirty:boolean; builtAt:string};
 type CodeInfo = {commit:string; branch?:string; date?:string|null; dirty:boolean};
 type ServerVersion = {running:CodeInfo&{startedAt:number}; disk:CodeInfo; restartNeeded:boolean};
-type AgendaStep = {key: string; label: string; planned: string; actual: string | null; status: "ok" | "warning" | "error" | "pending" | "running"; detail: string; next: string | null; note?: string};
+type AgendaStep = {key: string; label: string; planned: string; actual: string | null; status: "ok" | "warning" | "error" | "pending" | "running"; detail: string; next: string | null; note?: string; action?: boolean};
 type NewsGraph = {generatedAt:number; model:string; provider?:string; nodes:{id:string; label:string; kind:string; detail:string; topic?:string; otherDetails?:string[]; sources:number[]; eventDate?:string|null; validFrom?:string|null; validTo?:string|null; confirmation?:string|null; incorporatedAt?:number}[]; edges:{from:string; to:string; label:string; sources:number[]; validFrom?:string|null; validTo?:string|null; confirmation?:string|null}[]; sources:{title:string;url:string;publishedAt?:string|null;publishedAtBasis?:string|null;otherPublishedAt?:string[];origin?:string;feed?:string;ai?:string;linkCheck?:string}[]; evidence:{text:string;sources:number[]}[]};
 type NewsProgress = {completed:number; total:number; stage:string};
 type ResearchFlow = {planned:number; completed:number; remaining:number; percent:number|null; failed?:number; pending?:number; running?:number; lastSuccessfulAt?:number|null; latestCoveredEnd?:number|null; missing:{scopeKind:string;scopeKey:string;start:number;end:number;status:string}[]};
@@ -240,7 +240,6 @@ type Status = {
   paused: boolean;
   online: boolean;
   working?: boolean;
-  restMinutes?: number;
   inWindow: boolean;
   events: { at: number; id: number; source: string; text: string }[];
 };
@@ -277,7 +276,7 @@ async function api<T>(path: string, body?: object, context?: string): Promise<T>
   });
   if (!r.ok) {
     // Solo estas rutas devuelven mensajes de diagnóstico controlados del servidor.
-    if (path.startsWith("iol/") || path.startsWith("companies") || path === "simulation/days" || path.startsWith("simulation/audit?")) {
+    if (path.startsWith("iol/") || path.startsWith("companies") || path.startsWith("calibration/") || path === "simulation/days" || path.startsWith("simulation/audit?")) {
       const data = await r.json().catch(() => null);
       throw Error(typeof data?.detail === "string" ? data.detail : "No se pudo completar. Volvé a intentar.");
     }
@@ -1225,7 +1224,7 @@ function PastDays({symbol, name, context, real, close}: {symbol: string; name: s
 }
 type Companies = {history?: Record<string, History>; items:{symbol:string;name:string;kind:string}[]; archived:{symbol:string;name:string}[]; max:number; slow:boolean; favorites:boolean; notice:string; engines:string[]; engineSeconds:Record<string,number>};
 // decisión 142: empresas en seguimiento. La simulación tiene su propia lista (decisión 156)
-function useCompanies(context: string, real: boolean, loaded = "", period = "") {
+function useCompanies(context: string, real: boolean, loaded = "", period = "", working = false) {
   const [list, setList] = useState<Companies>(), [busy, setBusy] = useState(""), [note, setNote] = useState<{symbol: string; text: string}>();
   const mode = real ? "" : "?mode=simulation";
   // la de Real también cambia sola (favoritos de IOL): se relee en cada corte
@@ -1238,10 +1237,10 @@ function useCompanies(context: string, real: boolean, loaded = "", period = "") 
   // decisión 195: mientras se traen los días de una empresa nueva, se vuelve a mirar
   useEffect(() => {
     const waiting = Object.values(list?.history || {}).map((h) => h.status);
-    if (!waiting.includes("pendiente") && !waiting.includes("error")) return;
+    if (!waiting.includes("pendiente") && !(working && waiting.includes("error"))) return;
     const t = setTimeout(() => void api<Companies>("companies" + mode, undefined, context).then(setList).catch(() => undefined), waiting.includes("pendiente") ? 4000 : 30000);
     return () => clearTimeout(t);
-  }, [list, context, mode]);
+  }, [list, context, mode, working]);
   async function run(path: "add" | "archive", symbol: string) {
     setBusy(symbol); setNote(undefined);
     try { setList(await api<Companies>("companies/" + path + mode, {symbol}, context)); return true; }
@@ -1436,10 +1435,10 @@ function CompaniesAlone({context, account}: {context: string; account?: IolState
 type Expert = {id: string; stamp: string | null; companies: Record<string, {result: number; buys: number; sells: number}> | null};
 type ExpertDay = {stamp: string | null; projections: Projection[]; decisions: Decision[]; orders: Order[]; assets: Pick<Asset, "symbol" | "lots" | "realized" | "openResult">[]};
 // `run`: la simulación que se mira, o "" en Real. `fast`: reloj acelerado; ahí solo se trae la jornada de `wanted`, la que se está mirando
-function useExperts(context: string, run: string, on: boolean, fast: boolean, loaded: string, inUse: string, wanted?: string, archived = false) {
+function useExperts(context: string, run: string, on: boolean, fast: boolean, loaded: string, inUse: string, wanted?: string, archived = false, working = true) {
   const [list, setList] = useState<Expert[]>([]), [days, setDays] = useState<Record<string, ExpertDay>>({});
-  const now = useRef({loaded, wanted, fast}), kick = useRef<() => void>(() => undefined);
-  now.current = {loaded, wanted, fast};
+  const now = useRef({loaded, wanted, fast, working}), kick = useRef<() => void>(() => undefined);
+  now.current = {loaded, wanted, fast, working};
   useEffect(() => {
     if (!on) return;
     setList([]); setDays({});
@@ -1460,14 +1459,14 @@ function useExperts(context: string, run: string, on: boolean, fast: boolean, lo
       if (!live) return;
       busy = false;
       const behind = !rows || rows.some((r) => (!now.current.fast || r.id === now.current.wanted || r.id !== inUse) && ((r.id === inUse ? have[r.id] : r.stamp) || "") < now.current.loaded);
-      if (again) void load(); else if (behind && !archived) timer = setTimeout(() => void load(), now.current.fast ? 1000 : 5000);
+      if (again) void load(); else if (behind && !archived && now.current.working) timer = setTimeout(() => void load(), now.current.fast ? 1000 : 5000);
     };
     kick.current = () => void load();
     void load();
     return () => { live = false; clearTimeout(timer); kick.current = () => undefined; };
   }, [context, run, on, inUse, loaded.slice(0,10), archived]);
   const first = useRef(true);
-  useEffect(() => { if (first.current) first.current = false; else kick.current(); }, [loaded, wanted]);
+  useEffect(() => { if (first.current) first.current = false; else kick.current(); }, [loaded, wanted, working]);
   return {list, days};
 }
 // decisión 172: las vistas de la jornada van en la misma barra que las herramientas
@@ -1494,7 +1493,7 @@ function Panel({ data, status, loaded, iol, page, go, onView, archived, savedSta
     [cutSide, setCutSide] = useState<Side>(),
     [cache, setCache] = useState<Record<string, Cut>>({});
   // decisión 142: se ven las empresas en seguimiento; una archivada desaparece enseguida
-  const store = useCompanies(status.accountContext, status.mode === "real", loaded, status.simulation?.runId), items = store.list?.items;
+  const store = useCompanies(status.accountContext, status.mode === "real", loaded, status.simulation?.runId, !!status.working), items = store.list?.items;
   // en Simulación, la que otra cuenta archivó y acá sigue comprada o con una orden pendiente se ve hasta que se cierre (decisión 159)
   const held = (x: Asset) => status.mode !== "real" && (x.lots.length > 0 || data.orders.some((o) => o.symbol === x.symbol && isPending(o)));
   const active = archived ? data.assets : items ? data.assets.filter((x) => items.some((i) => i.symbol === x.symbol) || held(x)) : data.assets, followed = active.length ? active : items ? [] : data.assets;
@@ -1503,7 +1502,7 @@ function Panel({ data, status, loaded, iol, page, go, onView, archived, savedSta
   const [picked, setExpert] = useState<string>(initialView?.strategy || inUse), waiting = data.assets.some((x) => x.waiting), expert = picked !== inUse && !waiting ? picked : undefined;
   // la que opera ya trae sus proyecciones en cada corte; se la pide solo si algún corte del día se hizo con otra
   const mixed = (data.dayProjections || []).some((p) => p.autor && p.autor !== inUse);
-  const experts = useExperts(status.accountContext, run, (isReal || !!run) && !waiting, fast, loaded, inUse, expert || (mixed ? inUse : undefined), !!archived);
+  const experts = useExperts(status.accountContext, run, (isReal || !!run) && !waiting, fast, loaded, inUse, expert || (mixed ? inUse : undefined), !!archived, !!status.working);
   const dayOf = (id: string) => (experts.days[id]?.stamp || "").startsWith(day) ? experts.days[id] : undefined, seen = expert ? dayOf(expert) : undefined;
   const market = followed.find((x) => x.symbol === wanted) || followed[0] || data.assets[0], symbol = market.symbol;
   useEffect(() => { onView({ symbol, strategy: expert || inUse, available: !expert || !!seen?.stamp }); }, [symbol, expert, inUse, seen?.stamp]);
@@ -1898,7 +1897,7 @@ function pendingCutClock(status: Status): string | null {
   if (status.stamps.some(t => t >= stamp)) return null;
   return clock;
 }
-function Agenda({ steps, real }: {steps: AgendaStep[]; real:boolean}) {
+function Agenda({ steps, real, busy, calibrate }: {steps: AgendaStep[]; real:boolean; busy:boolean; calibrate:()=>void}) {
   const [selected, select] = useState<string>();
   const current = steps.find(s => s.key === selected);
   return <section className="day-agenda" aria-label="Línea de tiempo de la jornada">
@@ -1911,6 +1910,7 @@ function Agenda({ steps, real }: {steps: AgendaStep[]; real:boolean}) {
         <span className="agenda-label">{step.label}</span>
         <small>{step.note || (step.key === "open" ? step.planned : step.actual || step.planned)}</small>
       </button>
+      {step.action && <button type="button" className="agenda-now" disabled={busy} title={step.detail} onClick={calibrate}>Hacer ahora</button>}
     </li>)}</ol>
     {current && <p className="agenda-detail" role="status"><b>{current.label}:</b> {current.key === "open" && !real && current.status === "ok" ? "Apertura de referencia de la rueda simulada; no implica haber recibido datos de IOL." : current.detail} Horario previsto: {current.planned}.{current.actual && " Registrado: " + current.actual + "."}{current.next && " Próximo: " + current.next + "."}</p>}
   </section>;
@@ -2775,7 +2775,7 @@ function IolCard({context, refresh, open, data, setData}: {context:string; refre
 // decisión 147: en Real, el resumen es el de la cuenta de IOL. Se sincroniza solo; si IOL no contesta queda lo último leído, con su hora
 type Iol = {data?: IolState; failed: boolean};
 const IOL_EVERY = 60;  // segundos entre lecturas con la pantalla a la vista
-function useIol(context: string | undefined, active: boolean, stamp: string): Iol {
+function useIol(context: string | undefined, active: boolean, stamp: string, resting: boolean): Iol {
   const [state, setState] = useState<Iol & {context?: string}>({failed: false}), tried = useRef(0);
   useEffect(() => {
     if (!context || !active) return;
@@ -2794,10 +2794,11 @@ function useIol(context: string | undefined, active: boolean, stamp: string): Io
       } catch { fail(); } finally { running = false; }
     }
     void sync();
+    if (resting) return () => { live = false; };  // en reposo se lee una vez, al entrar
     const timer = window.setInterval(() => void sync(), IOL_EVERY * 1000), back = () => void sync();
     document.addEventListener("visibilitychange", back);
     return () => { live = false; window.clearInterval(timer); document.removeEventListener("visibilitychange", back); };
-  }, [context, active, stamp]);
+  }, [context, active, stamp, resting]);
   return state.context === context ? state : {failed: state.failed};
 }
 const artToday = () => new Date().toLocaleDateString("sv-SE", {timeZone: "America/Argentina/Buenos_Aires"});
@@ -2926,7 +2927,7 @@ function CalibrationPanel({context, stamp, run, days, strategy}: {context:string
     {run && <RunAudit api={api} money={money} saveFile={saveFile} context={context} run={run} days={days}/>}
   </div>;
 }
-function Closing({context, stamp, done, run, view}: {context:string; stamp:string; done:boolean; run?:string; view?:View}) {
+function Closing({context, stamp, done, run, view}: {context:string; stamp:string; done?:string; run?:string; view?:View}) {
   const query = "?" + new URLSearchParams({day:stamp.slice(0,10),...(run?{runId:run}:{})});
   const [review, setData] = useState<Review>();
   const data = review?.day === stamp.slice(0,10) ? review : undefined;
@@ -2954,7 +2955,7 @@ function Closing({context, stamp, done, run, view}: {context:string; stamp:strin
     {!rows.length ? <p className="sub">Sin datos guardados para esta jornada.</p> :
     <div className="table-scroll"><table className="mini-table"><thead><tr><th>Estrategia</th><th>Habría comprado / vendido</th><th title="Ganado o perdido en el día si se hubieran hecho las propuestas, ya con comisiones; lo no vendido, al último precio">Habría ganado</th>{c && <th title={"Sumando las últimas ruedas guardadas ("+c.ruedas.length+"), con las acciones pasando de un día al otro"}>Acumulado</th>}<th title="Cuánto se equivocó en el precio de la hora siguiente. Entre paréntesis, lo que se habría equivocado quien dijera «no cambia»: Broker tiene que ser menor">Error de precio</th><th title="De cada 100 veces, cuántas acertó si subía o bajaba">Dirección</th><th title="Cuánto se alejaron el mínimo y el máximo previstos de los que hubo desde cada corte hasta el cierre. Entre paréntesis, con el cálculo anterior de Murphy">Error del mínimo / máximo</th><th title="100 es comprar en el mínimo del día o vender en el máximo; 0, lo contrario">Momento compra / venta</th></tr></thead>
       <tbody>{rows.map(([name,m])=><tr key={name}><td>{name}</td><td>{m.compras} / {m.ventas}</td><td className={m.del_dia<0?"neg":m.del_dia>0?"pos":""}>{money(m.del_dia)}</td>{c && <td>{money(m.total)}</td>}<td>{num(m.error_pct," %")}{m.error_sin_cambio_pct!==null&&<small className="sub"> ({num(m.error_sin_cambio_pct," %")})</small>}</td><td>{num(m.direccion_pct," %")}</td><td>{num(m.error_minimo_pct??null)} / {num(m.error_maximo_pct??null)}{m.error_minimo_pct!=null||m.error_maximo_pct!=null?" %":""}{(m.anterior_minimo_pct!=null||m.anterior_maximo_pct!=null)&&<small className="sub"> (antes {num(m.anterior_minimo_pct??null)} / {num(m.anterior_maximo_pct??null)} %)</small>}</td><td>{num(m.calidad_compra===null?null:Math.round(m.calidad_compra))} / {num(m.calidad_venta===null?null:Math.round(m.calidad_venta))}</td></tr>)}</tbody></table></div>}
-    <small className="sub">{c ? "Todas las estrategias se recorrieron con los mismos precios, cada una con su proyección, con el motor mecánico."+(Object.keys(c.faltantes).length?" Faltaron precios en algunos momentos del día.":"") : run ? "La comparación aparece sola cuando cada estrategia tiene su primer corte del día." : "La comparación entre estrategias se hace sola después de las 18:05."}</small>
+    <small className="sub">{c ? "Todas las estrategias se recorrieron con los mismos precios, cada una con su proyección, con el motor mecánico."+(Object.keys(c.faltantes).length?" Faltaron precios en algunos momentos del día.":"") : run ? "La comparación aparece sola cuando cada estrategia tiene su primer corte del día." : "La comparación entre estrategias se hace sola a las 18:10."}</small>
   </section>;
 }
 
@@ -3039,9 +3040,8 @@ function App() {
   }
   // Una vez por sesión: informar en la consola qué versión se está ejecutando.
   const versionContext = status?.accountContext;
-  const [idle, setIdle] = useState(false), idleNow = useRef(false);
-  const resting = idle && !!status && !status.working;  // decisión 238: nadie toca la pantalla y no hay bolsa ni simulación
-  const iol = useIol(versionContext, status?.mode === "real" && status.real.connected && !resting, status?.real.stamps[0] || "");
+  const resting = !!status && !status.working;  // decisión 270: fuera de la línea de tiempo de Real, o sin una simulación andando
+  const iol = useIol(versionContext, status?.mode === "real" && status.real.connected, status?.real.stamps[0] || "", !status?.real.open);
   useEffect(() => {
     if (!versionContext) return;
     api<ServerVersion>("version").then(server => {
@@ -3054,7 +3054,7 @@ function App() {
   async function refresh() {
     const token = ++generation.current;
     try {
-      const s = await api<Status>(idleNow.current ? "status?idle=true" : "status");
+      const s = await api<Status>("status");
       if (token !== generation.current) return;
       const shown = vista(s);
       const run = shown.simulation?.runId || "";
@@ -3091,25 +3091,10 @@ function App() {
   }, []);
   useEffect(() => {
     if (status) {
-      const i = setInterval(refresh, resting ? 60000 : (status.simulation?.speed || 1) > 1 ? 1000 : 5000);  // decisiones 122 y 238
+      const i = setInterval(refresh, resting ? 60000 : (status.simulation?.speed || 1) > 1 ? 1000 : 5000);  // decisiones 122 y 270
       return () => clearInterval(i);
     }
   }, [!!status, (status?.simulation?.speed || 1) > 1, resting]);
-  const restMinutes = status?.restMinutes || 5, refreshNow = useRef(refresh);
-  refreshNow.current = refresh;
-  useEffect(() => {
-    let last = Date.now();
-    const used = () => {
-      if (document.hidden) return;
-      last = Date.now();
-      if (idleNow.current) { idleNow.current = false; setIdle(false); void refreshNow.current(); }
-    };
-    const events = ["pointerdown", "pointermove", "keydown", "wheel", "touchstart", "focus"];
-    events.forEach((e) => window.addEventListener(e, used, {passive: true}));
-    document.addEventListener("visibilitychange", used);
-    const timer = setInterval(() => { if (!idleNow.current && Date.now() - last >= restMinutes * 60000) { idleNow.current = true; setIdle(true); } }, 10000);
-    return () => { events.forEach((e) => window.removeEventListener(e, used)); document.removeEventListener("visibilitychange", used); clearInterval(timer); };
-  }, [restMinutes]);
   useEffect(() => {
     if (!stamp || !status) return;
     let live = true;
@@ -3146,6 +3131,13 @@ function App() {
     try { await api("iol/pause", {paused: !status.real.paused}, status.accountContext); await refresh(); }
     catch (e) { msg((e as Error).message); }
     finally { lock(false); }
+  }
+  async function calibrate() {
+    if (!status || busy) return;
+    lock(true);
+    try { await api("calibration/now", {}, status.accountContext); }
+    catch (e) { msg((e as Error).message); }
+    finally { await refresh(); lock(false); }
   }
   async function startSimulation(e: React.FormEvent) {
     e.preventDefault();
@@ -3279,14 +3271,14 @@ function App() {
                 </div>
                 <small className="clock-note" role="status">{recorded.note || planText(recorded.days, precios, elDia, final)}</small>
               </form>}
-              {expanded==="agenda" && <div className="toolbar-content"><Agenda key={mode} steps={mode==="real"?status.realAgenda:status.agenda} real={mode==="real"}/></div>}
+              {expanded==="agenda" && <div className="toolbar-content"><Agenda key={mode} steps={agendaSteps} real={mode==="real"} busy={busy} calibrate={()=>void calibrate()}/></div>}
               {expanded==="settings" && <div className="toolbar-content"><SettingsPanel key={status.accountContext+(focusAI?":ia":focusIol?":iol":"")} context={status.accountContext} refresh={refresh} focusAI={focusAI} focusIol={focusIol}/></div>}
               {expanded==="calibration" && calibrable && <div className="toolbar-content"><CalibrationPanel key={status.accountContext+":"+mode+(status.simulation?.runId||"")+":"+selectedDay} context={status.accountContext} stamp={viewStamp} run={mode==="simulation"?status.simulation?.runId:undefined} days={savedDays} strategy={view?.strategy||viewStatus?.real.strategy||status.real.strategy}/></div>}
               {expanded==="news" && <div className="toolbar-content"><NewsPanel key={status.accountContext} status={status} refresh={refresh} openSettings={()=>{setFocusIol(false);setFocusAI(true);setExpanded("settings");}}/></div>}
             </div>
             {mode === "real" && <div className="real-status panel" role="status">
               <span className={"state-dot "+PHASE_DOT[status.real.phase]} aria-hidden="true"/>
-              <span>{resting && status.real.connected && status.real.phase !== "error" ? "En reposo: bolsa cerrada y nadie usando la pantalla. Se reactiva solo." : status.real.text}</span>
+              <span>{resting && status.real.connected && status.real.phase !== "error" ? "En reposo hasta el próximo día de bolsa, a las 8:00." : status.real.text}</span>
               {status.real.connected && <span className="pill">{quien(status.real.strategy)}</span>}
               {status.real.connected
                 ? <button type="button" className="end" disabled={busy} title="La pausa detiene los análisis con precios reales de tu cuenta. Los precios se siguen guardando" onClick={()=>void pauseReal()}>{status.real.paused?"Reanudar":"Pausar"}</button>
@@ -3300,11 +3292,11 @@ function App() {
             {viewData && !viewData.assets.length && <p className="panel pad">Ninguna de las empresas que seguís tiene precios grabados ese día.</p>}
             {viewData && viewStatus && !!viewData.assets.length && <Proposals.Provider value={mode === "real"}><Panel key={status.accountContext + (vista(status).simulation?.runId || "preview") + ":" + (pastDay || "actual")} data={viewData} status={viewStatus} loaded={viewStamp} iol={iol} page={page} go={setPage} onView={setView} initialView={view} archived={!!pastDay} savedStamps={historical?.storedStamps} journeyControl={journeyControl} /></Proposals.Provider>}
             {viewData && mode === "simulation" && status.simulation && <div className="real-tables">
-              <Closing key={status.simulation.runId+":"+selectedDay} context={status.accountContext} stamp={viewStamp} done={false} run={status.simulation.runId} view={view}/>
+              <Closing key={status.simulation.runId+":"+selectedDay} context={status.accountContext} stamp={viewStamp} done={status.agenda.find(x=>x.key==="calibration")?.status} run={status.simulation.runId} view={view}/>
               <Holdings items={simHoldings(viewData)} simulated/>
             </div>}
             {viewData && mode === "real" && <div className="real-tables">
-              {(!preparing || pastDay) && <Closing key={status.accountContext+":"+selectedDay} context={status.accountContext} stamp={viewStamp} done={status.realAgenda.some(x=>x.key==="calibration"&&x.status==="ok")} view={view}/>}
+              {(!preparing || pastDay) && <Closing key={status.accountContext+":"+selectedDay} context={status.accountContext} stamp={viewStamp} done={status.realAgenda.find(x=>x.key==="calibration")?.status} view={view}/>}
               <Holdings items={viewData.holdings || []} positions={!pastDay&&iol.data?.syncedAt ? iol.data.positions : undefined}/>
             </div>}
             <div className="foot">

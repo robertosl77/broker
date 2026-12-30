@@ -24,7 +24,7 @@ Decisiones [135, 136, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 158
 - **Gráfico y decisiones**: la curva tiene un precio por minuto y, entre uno y otro, el mínimo y el máximo de lo operado (decisión 174). Suma puntos en cada corte (10 minutos). Lo que se movió el día ocupa la mayor parte del alto; si el mínimo o el máximo previsto quedan lejos, los renglones de los bordes están más apretados. Los precios escritos son exactos. La línea punteada es lo que prevé el nivel 2 con las reglas del autor que estás mirando, con el **mínimo** y el **máximo** previstos escritos. Con Murphy salen dos líneas, una hacia cada precio, porque no se sabe cuál llega primero (decisión 183). En los demás la hora es estimada; a la derecha del último precio, las horas tienen su propia escala. Si el autor no calcula alguno de los dos, no se inventa y el detalle del corte dice por qué; Connors no calcula ninguno. Si cambiás de estrategia, los cortes anteriores conservan la que tenían. Tocá un corte para ver por qué decidió.
 - **Semanal** y **Mensual**, entre «Intradiaria» y «Anual»: un punto por semana o por mes, el último cierre, sin el precio de hoy. Los círculos son los máximos y mínimos que Broker compara; debajo dice si la tendencia es alcista, bajista, lateral o está rota, o que falta historia. Es igual en Simulación (decisiones 180 y 181). Murphy mira primero la mensual y, si no la puede calcular, la semanal.
 - **Según cada estrategia**: los botones de arriba del gráfico muestran la misma jornada como la habría hecho cada una, con su resultado del día en pesos **en la empresa elegida** (decisión 158; el total de todas está en «Calibración»). El punto verde marca la que opera; elegir otro botón no la cambia. El azul titilante, que todavía se está calculando. Cambian la línea de proyección, sus dos precios y su acierto. Dos autores pueden coincidir en un precio si miran el mismo nivel. Se actualizan segundos después de cada corte. Al abrir Broker o cambiar empresas o parámetros se recalculan, y puede llevar unos minutos.
-- **Calibración**: «En vivo» es lo que hizo Broker con tu motor. La comparación usa tus empresas, tu saldo de IOL y tus preferencias (decisión 168). Después de las 18:05 se suman las demás estrategias, recorridas con los mismos precios y el motor mecánico.
+- **Calibración**: «En vivo» es lo que hizo Broker con tu motor. La comparación usa tus empresas, tu saldo de IOL y tus preferencias (decisión 168). Desde las 18:10 se suman las demás estrategias, recorridas con los mismos precios y el motor mecánico.
   - *Error de precio*: entre paréntesis, lo que se habría equivocado quien dijera «no cambia». Broker sirve si es menor.
   - *Error del mínimo / máximo*: cuánto se alejaron de los reales, desde cada corte hasta el cierre. Con Murphy, entre paréntesis, el cálculo anterior (decisión 183). Reemplaza en Murphy al error de precio y a la dirección, que quedan con «—».
   - *Momento*: 100 es haber comprado en el mínimo del día o vendido en el máximo.
@@ -112,10 +112,18 @@ Para verificarlo: dejar Broker abierto en Real y mirarlo después de medianoche,
 
 Código: `preparado` y `vista_preparada` en `backend/iol/jornada.py`; el corte de las 00:00 se arma al mirarlo y no se guarda.
 
-## Reposo
+## Agenda y reposo
 
-Con la bolsa cerrada, sin una simulación en marcha y pasados 5 minutos sin tocar la pantalla, Broker casi deja de trabajar (decisión 238). En Real se lee «En reposo» y la consola avisa cuando entra y cuando sale. No hay que hacer nada para reactivarlo: alcanza con mover el mouse sobre la página, iniciar una simulación o que abra la bolsa. El tiempo se cambia en **Parámetros › Ritmo y ejecución › Entrar en reposo si no usás la pantalla durante**.
+En Real, Broker trabaja los días de bolsa según la línea de tiempo: noticias desde las 8:00, rueda de 10:30 a 18:00 y calibración a las 18:10. Después descansa hasta las 8:00 del próximo día de bolsa (decisión 270). Se lee «En reposo» y no hay que hacer nada para reactivarlo. Sigue esta agenda aunque estés mirando Simulación.
 
-No es lo mismo que «Pausar»: el reposo no detiene la jornada siguiente. Si Broker no descansa, lo más probable es que haya quedado una simulación en marcha: pausala. Después del cierre, el repaso de estrategias puede ocupar parte del procesador durante varios minutos, una vez por rueda.
+Una simulación trabaja desde que le das play hasta que termina, con su comparación entre autores. En pausa o sin iniciar, nada.
 
-Código: `backend/reposo.py`; los hilos del motor esperan con `reposo.dormir`.
+**Calibración que faltó.** Si Broker no estaba abierto a las 18:10, el círculo «Calibración» queda en ámbar y dice de qué día falta. «Hacer ahora» la empieza; tarda unos minutos y usa como mucho la mitad de un núcleo. Si no aparece el botón, esta PC no tiene los precios de ese día.
+
+**Feriados.** Si a las 10:45 no llegó ningún precio, Broker descansa y vuelve a mirar cada 15 minutos.
+
+No es lo mismo que «Pausar»: el reposo no detiene la jornada siguiente. Si la PC sigue cargada de noche, revisá si quedó una simulación en marcha y pausala.
+
+Para verificarlo: abrir Broker en Real después de las 18:30; la franja dice «En reposo» y la consola, «Broker en reposo».
+
+Código: `backend/reposo.py` (horarios y qué trabaja) y `backend/iol/repaso.py` (calibración); los hilos del motor esperan con `reposo.dormir`.

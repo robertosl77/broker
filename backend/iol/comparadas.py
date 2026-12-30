@@ -7,11 +7,12 @@ después del corte en vivo, sin ocupar más de la mitad del tiempo, para no demo
 import logging
 import threading
 import time
+from datetime import datetime
 
 import sqlalchemy as sa
 
 from .. import central_log as log
-from .. import ritmo, settings, store, strategies
+from .. import reposo, ritmo, settings, store, strategies
 from ..nivel3.tendencia_noticias import leer_de
 from ..simulation_inputs import HORA_CIERRE
 from ..store import (
@@ -58,8 +59,11 @@ class Comparadas:
         self.cola = iter([x for d in dias for x in por_autor(d, self.cadas) if x[1] <= hasta])
         self.hasta = hasta
 
-    def paso(self):
-        """Recorre un corte con una estrategia. Devuelve False si no hay nada pendiente."""
+    def paso(self, empezar=True):
+        """Recorre un corte con una estrategia. Devuelve False si no hay nada pendiente. Sin `empezar`, solo termina lo que estaba en
+        marcha: fuera de la línea de tiempo de Real no arranca un recorrido nuevo (decisión 270)."""
+        if not empezar and self.memoria is None:
+            return False
         with self.db.connect() as c:
             objetivo = self._objetivo(c)
             if not objetivo:
@@ -69,7 +73,9 @@ class Comparadas:
                 # lo guardado antes de la decisión 153 no tiene la proyección de cada autor: se rehace; ídem el resultado por empresa (158)
                 if all((h["stamp"] or "") >= ultimo_corte(objetivo, ritmo.cada_simulada(c, None, strategies.load(i))) and h["projections"] and h["companies"] is not None for i, h in hechos.items()):
                     return False
-            firma = self._firma(c, objetivo[:10])
+            firma = self._firma(c, objetivo[:10]) if empezar else self.firma
+        if not empezar and objetivo[:10] != self.hasta[:10]:
+            return False
         if firma != self.firma:
             self._empezar(objetivo[:10], objetivo)
             self.firma = firma
@@ -201,20 +207,25 @@ def resumen(c, run, dia, en_uso):
     return salida
 
 
-def una_vuelta(db, vivas):
-    """Un paso de cada cuenta conectada. `vivas`: {cuenta: Comparadas}. Devuelve si alguna tenía algo pendiente."""
+def puede_empezar(c, account, now):
+    """En la rueda, hasta la calibración, o si esa cuenta pidió la que faltaba."""
+    return reposo.real(c, now) and reposo.minuto(now) < reposo.CALIBRACION or bool(reposo.dias_pedidos(c, account))
+
+
+def una_vuelta(db, vivas, now=None):
+    """Un paso de cada cuenta conectada. `vivas`: {cuenta: Comparadas}. Devuelve si alguna tenía algo pendiente. Con `now` respeta la
+    línea de tiempo de Real."""
     with db.connect() as c:
-        conectadas = [f["account_id"] for f in cuentas.conectadas(c)]
+        conectadas = {f["account_id"]: now is None or puede_empezar(c, f["account_id"], now) for f in cuentas.conectadas(c)}
     for account in [a for a in vivas if a not in conectadas]:
         vivas.pop(account)
-    hechos = [vivas.setdefault(a, Comparadas(db, a)).paso() for a in conectadas]
+    hechos = [vivas.setdefault(a, Comparadas(db, a)).paso(empezar) for a, empezar in conectadas.items()]
     return any(hechos)
 
 
 def mirar(db):
     """Hilo propio: después de cada corte en vivo, lo recorre con cada estrategia. Primero la jornada real de cada cuenta
     conectada, de a un paso por vez; si ahí no hay nada pendiente, la simulación que se esté mirando (decisión 156)."""
-    from .. import reposo
     from ..expertos_sim import Expertos
 
     def ciclo():
@@ -223,7 +234,7 @@ def mirar(db):
         while True:
             inicio, hubo, simula = time.monotonic(), False, False
             try:
-                hubo = una_vuelta(db, vivas)
+                hubo = una_vuelta(db, vivas, datetime.now(mercado.ZONA))
             except Exception as exc:  # noqa: BLE001 - es solo para mirar: nunca detiene la jornada
                 logger.error("Comparación en vivo: pasada interrumpida (%s)", type(exc).__name__)
                 vivas = {}

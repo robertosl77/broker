@@ -423,8 +423,8 @@ def test_jornada_completa_sin_enviar_nada_y_repaso(base, iol, cada_10):
     assert {u.rsplit("/", 1)[1] for m, u in iol.pedidos if m == "POST"} == {"token"}
     assert all(any(p.fullmatch(u.removeprefix(cliente.BASE)) for p in cliente.PERMITIDAS) for m, u in iol.pedidos if m == "GET")
 
-    assert repaso.pendientes(base, art("18:04:00")) is None  # todavía no
-    assert repaso.pendientes(base, art("18:06:05")) == DIA and repaso.pendientes(base, art("18:07:05")) is None
+    assert repaso.pendientes(base, art("18:09:00")) is None  # todavía no
+    assert repaso.pendientes(base, art("18:10:05")) == DIA and repaso.pendientes(base, art("18:11:05")) is None
     with base.connect() as c:
         r, vivo = repaso.leer(c, "acc1", DIA), repaso.en_vivo(c, run, DIA)
         datos = repaso.archivo(c, "acc1", run, DIA)
@@ -875,7 +875,7 @@ def test_cada_cuenta_sigue_sus_empresas(base, iol, monkeypatch):
             assert [a["symbol"] for a in vista["assets"]] == siguen
             for fila in comparadas.resumen(c, run, DIA, "murphy"):
                 assert set(fila["companies"]) == set(siguen) and fila["stamp"][-5:] == "10:50"
-    assert repaso.pendientes(base, art("18:06:05")) == DIA
+    assert repaso.pendientes(base, art("18:10:05")) == DIA
     with base.connect() as c:
         assert all(repaso.leer(c, a, DIA)["dia"] == DIA for a in suyas)
     # la que no es dueña trae sus propios favoritos, y con la lista llena no se le habla de un parámetro que no ve

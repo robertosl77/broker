@@ -12,7 +12,15 @@ from test_dia_real import AHORA, avanzar, empezar, grabar, marcha, ver  # noqa: 
 from test_iol import base  # noqa: F401
 from urllib3.exceptions import MaxRetryError
 
-from backend import dia_real, empresas_sim, historial, listas, simulation, velas
+from backend import (
+    dia_real,
+    empresas_sim,
+    historial,
+    listas,
+    reposo,
+    simulation,
+    velas,
+)
 from backend.iol import mercado
 from backend.nivel2.python import barras_restantes
 from backend.nivel3.tendencia_noticias import precios_inventados
@@ -94,7 +102,7 @@ def test_la_rueda_de_hoy_y_un_dia_en_otra_escala_no_se_guardan(base, yahoo):  # 
 
 
 @pytest.mark.parametrize("falla,estado,insiste", [(historial.SinDatos("Yahoo no tiene BMA."), "sin_datos", False), (requests.ConnectionError(), "error", True)])
-def test_si_yahoo_falla_la_empresa_se_sigue_igual_y_queda_el_aviso(base, yahoo, falla, estado, insiste):  # noqa: F811
+def test_si_yahoo_falla_la_empresa_se_sigue_igual_y_queda_el_aviso(base, yahoo, monkeypatch, falla, estado, insiste):  # noqa: F811
     yahoo["5m"] = falla
     empresas_sim.agregar(base, "acc1", "BMA")
     historial.una(base, "BMA", AHORA)
@@ -103,16 +111,27 @@ def test_si_yahoo_falla_la_empresa_se_sigue_igual_y_queda_el_aviso(base, yahoo, 
         assert r["status"] == estado and r["detail"] and r["days"] == 0
         assert "BMA" in [r["symbol"] for r in listas.leer(c, "acc1", "simulation")]
         assert "BMA" not in historial.pendientes(c, AHORA.timestamp() + 60)
+        assert "BMA" not in historial.pendientes(c, AHORA.timestamp() + 3600)  # sin una simulación andando no insiste (decisión 270)
+        monkeypatch.setattr(reposo, "simulando", lambda *_: True)
         assert ("BMA" in historial.pendientes(c, AHORA.timestamp() + 3600)) is insiste
 
 
-def test_cada_dia_se_vuelve_a_traer_por_si_broker_estuvo_apagado(base, yahoo):  # noqa: F811
+def test_cada_dia_se_vuelve_a_traer_por_si_broker_estuvo_apagado(base, yahoo, monkeypatch):  # noqa: F811
     empresas_sim.agregar(base, "acc1", "BMA")
     historial.una(base, "BMA", AHORA)
     manana = datetime.combine(AHORA.date() + timedelta(days=1), datetime.min.time(), AHORA.tzinfo).timestamp()
     with base.connect() as c:
+        assert "BMA" not in historial.pendientes(c, manana)  # es de la simulación y no hay ninguna andando (decisión 270)
+        monkeypatch.setattr(reposo, "simulando", lambda *_: True)
         assert "BMA" not in historial.pendientes(c, manana - 1)
         assert "BMA" in historial.pendientes(c, manana)
+    with base.begin() as c:
+        listas.anotar(c, "acc1", "real", "KO", True)
+        historial.pedir(c, "KO")
+    historial.una(base, "KO", AHORA)
+    monkeypatch.setattr(reposo, "simulando", lambda *_: False)
+    with base.connect() as c:  # las de Real, a las 8:00
+        assert "KO" not in historial.pendientes(c, manana + 7.9 * 3600) and "KO" in historial.pendientes(c, manana + 8 * 3600)
 
 
 def test_una_falla_suelta_no_demora_a_la_empresa(base, yahoo, monkeypatch):  # noqa: F811

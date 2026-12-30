@@ -1,8 +1,10 @@
-"""Reposo: con la bolsa cerrada, ninguna simulación andando y nadie usando la pantalla, Broker mira cada tanto (decisión 238).
+"""La agenda de Broker: cuándo trabaja y cuándo descansa (decisión 270, reemplaza la 238).
 
-No es la pausa de Broker, que es del usuario y no se levanta sola (fichas/orquestador.md). El reposo no guarda nada en el control de la
-cuenta ni cancela trabajo: solo espacia las pasadas en las que no había nada que hacer. Un trabajo pendiente termina igual, y si hay
-actividad se despierta en segundos."""
+Real sigue su línea de tiempo: el motor despierta a las 8:00 de un día de bolsa y, hecha la calibración de las 18:10, descansa hasta el
+próximo, aunque se esté mirando Simulación. Una simulación trabaja entre que se le da play y que termina; en pausa o sin iniciar, nada.
+Fuera de eso solo se hace lo que alguien pide desde la pantalla.
+
+No es la pausa de Broker, que es del usuario y no se levanta sola (fichas/orquestador.md)."""
 
 import logging
 import threading
@@ -13,64 +15,110 @@ import sqlalchemy as sa
 
 from .iol import mercado
 from .simulation_inputs import APERTURA, CIERRE
-from .store import activity, connect_insert, sim_active, state
+from .store import (
+    calibration_requests,
+    history_imports,
+    iol_accounts,
+    sim_active,
+    sim_strategy_cuts,
+    state,
+)
 
 logger = logging.getLogger(__name__)
-CLAVE = "nivel4.reposo_min"
-ANTES, DESPUES = 10, 30  # minutos que la rueda cuenta antes de abrir y después de cerrar: preparación, corte del cierre y vencimientos
-PRESENTE = 60  # segundos: la pantalla en uso pregunta cada 5
-ANOTAR_CADA = 20  # segundos entre dos anotaciones de que alguien está usando la pantalla
-REVISAR_CADA = 3  # segundos en darse cuenta de que hay actividad
-PASADA = 60  # segundos entre pasadas en reposo; es también el ritmo mínimo entre dos consultas de noticias
+DESPIERTA = 8 * 60  # la primera búsqueda de noticias
+CALIBRACION = CIERRE + 10
+DUERME = CIERRE + 30  # desde ahí no empieza nada; lo que ya estaba en marcha termina
+SIN_RUEDA = 15  # minutos desde la apertura sin una sola cotización de hoy para dar el día por feriado
+RECIENTE = 60  # segundos desde el último corte comparado para decir que la comparación sigue en marcha
+REVISAR_CADA = 3  # segundos en darse cuenta de que hay algo que hacer
+PASADA = 60  # segundos entre pasadas en reposo
+INICIADO = datetime.now(mercado.ZONA)  # cuándo se abrió este Broker: lo que faltaba de antes no arranca solo
 DESPIERTO = threading.Event()  # del motor: los hilos esperan acá cuando no hay nada que hacer
 DESPIERTO.set()
 
 
-def bolsa_en_marcha(now):
-    return now.weekday() < 5 and APERTURA - ANTES <= now.hour * 60 + now.minute < CIERRE + DESPUES
+def minuto(now):
+    return now.hour * 60 + now.minute
 
 
-def trabajando(c, now, account=None):
-    """Si hay bolsa o una simulación andando: de esa cuenta o, sin `account`, de cualquiera."""
-    if bolsa_en_marcha(now):
-        return True
+def feriado(c, now):
+    """IOL contesta, pasó un rato desde la apertura y ninguna cotización es de hoy. Si IOL no contesta no se sabe: vale como día de bolsa."""
+    return (minuto(now) >= APERTURA + SIN_RUEDA and not mercado.hay_rueda(c, now.date().isoformat())
+            and c.scalar(sa.select(iol_accounts.c.account_id).where(iol_accounts.c.secret != "", iol_accounts.c.status == "ok").limit(1)) is not None)
+
+
+def real(c, now):
+    """Si Real está dentro de su línea de tiempo."""
+    return now.weekday() < 5 and DESPIERTA <= minuto(now) < DUERME and not feriado(c, now)
+
+
+def simulando(c, account=None):
+    """Si hay una simulación andando: de esa cuenta o, sin `account`, de cualquiera."""
     q = sa.select(state.c.account_id).join(sim_active, sim_active.c.account_id == state.c.account_id).where(state.c.paused.is_(False))
     return c.scalar((q.where(state.c.account_id == account) if account else q).limit(1)) is not None
 
 
-def anotar(db, account):
-    """Alguien está usando la pantalla de esa cuenta."""
-    ahora = int(time.time())
-    try:
-        with db.connect() as c:
-            if ahora - (c.scalar(sa.select(activity.c.at).where(activity.c.account_id == account)) or 0) < ANOTAR_CADA:
-                return
-        with db.begin() as c:
-            c.execute(connect_insert(c)(activity).values(account_id=account, at=ahora).on_conflict_do_update(
-                index_elements=[activity.c.account_id], set_={"at": ahora}))
-    except sa.exc.SQLAlchemyError as exc:  # la pantalla no depende de esto
-        logger.warning("Actividad no registrada (%s)", type(exc).__name__)
+# --- calibraciones pedidas o en marcha ------------------------------------------------------------------
+def pedir(c, account, que):
+    """Anota que hay que hacer esa calibración: la de un día de Real o la de una simulación, por su número. La hace el motor."""
+    if que not in pedidas(c, account):
+        c.execute(calibration_requests.insert().values(account_id=account, target=que, at=int(time.time())))
 
 
-def toca(c, now):
-    """Si corresponde el reposo."""
-    if trabajando(c, now):
-        return False
-    ultima = c.scalar(sa.select(sa.func.max(activity.c.at)))
-    return not ultima or now.timestamp() - ultima >= PRESENTE
+def pedidas(c, account=None):
+    t = calibration_requests.c
+    q = sa.select(t.target).order_by(t.at)
+    return c.scalars(q.where(t.account_id == account) if account else q).all()
 
 
+def dias_pedidos(c, account):
+    return [q for q in pedidas(c, account) if len(q) == 10]
+
+
+def hecha(db, account, que):
+    t = calibration_requests
+    with db.begin() as c:
+        c.execute(t.delete().where(t.c.account_id == account, t.c.target == que))
+
+
+def olvidar_pedidas(db):
+    """Al abrir Broker: una que quedó a medias no sigue sola, se vuelve a ofrecer."""
+    with db.begin() as c:
+        c.execute(calibration_requests.delete())
+
+
+# --- qué se está haciendo -------------------------------------------------------------------------------
+def comparando(c, run_id):
+    """Si las estrategias de esa jornada se están recorriendo ahora."""
+    hecho = c.scalar(sa.select(sa.func.max(sim_strategy_cuts.c.made_at)).where(sim_strategy_cuts.c.run_id == run_id))
+    return hecho is not None and time.time() - hecho < RECIENTE
+
+
+def trabajando(c, now, account, mode, run_id=None):
+    """Si en lo que esa cuenta está mirando algo puede cambiar solo. Si no, la pantalla deja de preguntar a cada rato."""
+    if (dias_pedidos(c, account) if mode == "real" else run_id in pedidas(c, account)):
+        return True
+    return real(c, now) if mode == "real" else simulando(c, account) or bool(run_id) and comparando(c, run_id)
+
+
+def hay_que_hacer(c, now):
+    """Si el motor tiene algo por delante."""
+    return (real(c, now) or simulando(c) or bool(pedidas(c))
+            or c.scalar(sa.select(history_imports.c.symbol).where(history_imports.c.status == "pendiente").limit(1)) is not None)
+
+
+# --- el motor -------------------------------------------------------------------------------------------
 def revisar(db, now):
     """Entra en reposo o sale de él. Ante la duda, despierto."""
     try:
         with db.connect() as c:
-            reposo = toca(c, now)
+            reposo = not hay_que_hacer(c, now)
     except Exception as exc:  # noqa: BLE001 - un reposo mal decidido no puede frenar una jornada
         logger.warning("Reposo sin revisar (%s)", type(exc).__name__)
         reposo = False
     if reposo and DESPIERTO.is_set():
         DESPIERTO.clear()
-        print("Broker en reposo: bolsa cerrada, sin simulación y sin nadie usando la pantalla. Se reactiva solo.", flush=True)
+        print("Broker en reposo. Real vuelve a las 8:00 del próximo día de bolsa; una simulación, cuando le des play.", flush=True)
     elif not reposo and not DESPIERTO.is_set():
         DESPIERTO.set()
         print("Broker activo de nuevo.", flush=True)
@@ -85,10 +133,12 @@ def dormir(segundos):
 
 
 def mirar(db):
+    revisar(db, datetime.now(mercado.ZONA))  # antes que los demás hilos: si no hay nada que hacer, no dan ni una pasada de más
+
     def ciclo():
         while True:
-            revisar(db, datetime.now(mercado.ZONA))
             time.sleep(REVISAR_CADA)
+            revisar(db, datetime.now(mercado.ZONA))
     hilo = threading.Thread(target=ciclo, daemon=True, name="reposo")
     hilo.start()
     return hilo

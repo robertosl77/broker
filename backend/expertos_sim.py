@@ -8,28 +8,32 @@ from datetime import datetime
 
 import sqlalchemy as sa
 
-from . import empresas_sim, news, ritmo, simulation, strategies
+from . import empresas_sim, news, reposo, ritmo, simulation, strategies
 from .iol import comparadas, repaso
 from .iol.cuentas import elegibles
 from .nivel1.ejecutor import RECORDADAS
 from .nivel3.tendencia_noticias import leer_de
-from .store import sim_active, sim_cuts, sim_runs, sim_strategy_cuts
+from .store import sim_active, sim_cuts, sim_runs, sim_strategy_cuts, state
 
 RUEDAS = 3  # días simulados que se vuelven a recorrer al empezar
 
 
-def elegida(c):
-    """La simulación que alguien está mirando, o None. En Real no se calcula: ahí la computadora es para los precios reales."""
-    for run in c.execute(sa.select(sim_runs).join(sim_active, sim_active.c.run_id == sim_runs.c.id).order_by(sim_runs.c.started_at.desc())).mappings():
-        if news.selected_mode(c, run["account_id"]) == "simulation":
-            return dict(run)
-    return None
+def elegida(c, vistas=()):
+    """La simulación que alguien está mirando y hay que comparar, o None. En Real no se calcula: ahí la computadora es para los precios
+    reales. En pausa tampoco (decisión 270). La que terminó se completa si este Broker la vio andar (`vistas`) o si se pidió."""
+    miradas = [dict(r) for r in c.execute(sa.select(sim_runs).join(sim_active, sim_active.c.run_id == sim_runs.c.id).order_by(sim_runs.c.started_at.desc())).mappings()
+               if news.selected_mode(c, r["account_id"]) == "simulation"]
+    andando = next((r for r in miradas if reposo.simulando(c, r["account_id"])), None)
+    return andando or next((r for r in miradas if r["id"] in reposo.pedidas(c, r["account_id"]) 
+                            or (r["id"] in vistas or (r["started_at"] or 0) >= reposo.INICIADO.timestamp()) and simulation.dia_terminado(c, r)), None)
 
 
 class Expertos:
     def __init__(self, db):
         self.db, self.memoria, self.firma, self.cola, self.empresas = db, None, None, iter(()), ({}, None)
         self.cierres = {}  # el último corte del día anterior de cada estrategia, para saber lo ganado hoy
+        self.pedida = None  # (cuenta, simulación) si se está haciendo a pedido
+        self.vistas = set()  # las simulaciones que anduvieron desde que se abrió Broker
 
     def _empezar(self, run, objetivo):
         if self.memoria is not None:
@@ -70,14 +74,27 @@ class Expertos:
 
     def paso(self):
         """Recorre un corte con una estrategia. Devuelve False si no hay nada pendiente."""
+        hubo = self._paso()
+        if not hubo and self.pedida:  # «Hacer ahora» ya terminó
+            reposo.hecha(self.db, *self.pedida)
+        return hubo
+
+    def _paso(self):
+        self.pedida = None
         with self.db.connect() as c:
-            run = elegida(c)
+            self.vistas |= {*c.scalars(sa.select(sim_active.c.run_id).join(state, state.c.account_id == sim_active.c.account_id).where(state.c.paused.is_(False)))}
+            run = elegida(c, self.vistas)
+            anda = bool(run) and reposo.simulando(c, run["account_id"])
+            if run and not anda and run["id"] in reposo.pedidas(c, run["account_id"]):
+                self.pedida = run["account_id"], run["id"]
+                self.vistas.add(run["id"])
             objetivo = c.scalar(sa.select(sa.func.max(sim_cuts.c.stamp)).where(sim_cuts.c.run_id == run["id"])) if run else None
             if not objetivo:
                 return False
             if self.memoria is None and self._completas(c, run, objetivo):  # al abrir Broker: si ya está todo guardado, no se recorre de nuevo
                 return False
-            firma = run["id"], comparadas.parametros_de(c, run["account_id"])
+            # terminada, cambiar un parámetro no la hace recorrer de nuevo
+            firma = self.firma if not anda and self.firma and self.firma[0] == run["id"] else (run["id"], comparadas.parametros_de(c, run["account_id"]))
         if firma != self.firma:
             self._empezar(run, objetivo)
             self.firma = firma
@@ -147,3 +164,31 @@ def comparacion(c, run_id, dia):
     return {"dia": dia, "cierre": min(f.stamp for f in filas)[11:], "ruedas": list(range(min(f.data["ruedas"] for f in filas))),
             "estrategias": [f.data["measure"] for f in filas], "faltantes": {}}
 
+
+
+def falta(c, account):
+    """La simulación de esa cuenta que terminó sin que se compararan todas las estrategias, o None."""
+    run = simulation.active_run(c, account)
+    return run["id"] if run and simulation.dia_terminado(c, run) and not _al_dia(c, run) else None
+
+
+def _al_dia(c, run):
+    """Si cada estrategia llegó al último corte. Solo mira las horas: la pantalla lo pregunta seguido."""
+    objetivo = c.scalar(sa.select(sa.func.max(sim_cuts.c.stamp)).where(sim_cuts.c.run_id == run["id"]))
+    t = sim_strategy_cuts.c
+    hechas = dict(c.execute(sa.select(t.strategy_id, sa.func.max(t.stamp)).where(t.run_id == run["id"]).group_by(t.strategy_id)).all())
+    if not objetivo:
+        return True
+    precios = simulation.precios_cada(c, run, objetivo[:10])
+    return all((hechas.get(i) or "") >= comparadas.ultimo_corte(objetivo, ritmo.cada_simulada(c, None, strategies.load(i), precios)) for i in elegibles())
+
+
+def paso(c, run, previsto):
+    """El círculo «Calibración» de la simulación. `previsto`: como lo deja `simulation.agenda`, hecho cuando el reloj pasa las 18:10."""
+    if not run or previsto["status"] != "ok" or _al_dia(c, run):
+        return previsto
+    if reposo.simulando(c, run["account_id"]) or run["id"] in reposo.pedidas(c, run["account_id"]) or reposo.comparando(c, run["id"]):
+        return {**previsto, "status": "running", "detail": "Comparando las estrategias."}
+    if not simulation.dia_terminado(c, run):
+        return {**previsto, "status": "pending", "detail": "En pausa: se completa al reanudar."}
+    return {**previsto, "status": "warning", "detail": "Faltó terminar de comparar las estrategias. Tarda unos minutos.", "note": "Falta comparar", "action": True}

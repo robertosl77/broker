@@ -13,7 +13,7 @@ from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
 import sqlalchemy as sa
-from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from google.auth.exceptions import GoogleAuthError, TransportError
@@ -374,7 +374,7 @@ def create_app(db=None, verifier=verify):
         return {"ok": True}
 
     @app.get("/api/status")
-    def status(session: Annotated[tuple[str, str], Depends(user)], despues: BackgroundTasks, idle: bool = False):
+    def status(session: Annotated[tuple[str, str], Depends(user)]):
         account_id, _ = session
         with db.connect() as c:
             current = dict(
@@ -393,13 +393,14 @@ def create_app(db=None, verifier=verify):
             day_done = bool(run) and dia_terminado(c, run)
             sin_mas_dias = day_done and al_reanudar(c, run, now) is None  # decisión 173: no quedan días reales grabados
             schedule = agenda(c, run, simulated)
+            schedule[-1] = expertos_sim.paso(c, run, schedule[-1])
             mode = news.selected_mode(c, account_id)
             news_state = news.public_state(c, account_id, now)
             sim = (run, simulated)
             schedule[:1] = news_free.linea(c, now, news.news_step(c, account_id, now, view=news_state), sim)  # decisión 260: el mismo grafo
             real_schedule = jornada.agenda(c, account_id, now, news.news_step(c, account_id, now, view=news_state))
             real_schedule[:1] = news_free.linea(c, now, real_schedule[0])  # decisiones 255 y 256: las tres búsquedas y, después, el grafo
-            real = jornada.estado(c, account_id, now)
+            real = jornada.estado(c, account_id, now) | {"open": reposo.real(c, now)}
             avisos = alertas_datos.vigentes(c, account_id, mode, real, news_state) + news_free.alertas(c, now, None if mode == "real" else sim)
             news_state["graph"] = news_free.en_el_grafo(c, account_id, news_state["graph"], now)
             news_state["otherDay"] = news_free.aclaracion(sim, now) if mode == "simulation" else ""
@@ -411,8 +412,8 @@ def create_app(db=None, verifier=verify):
             cut_minutes = cada(c, run, simulated.date().isoformat()) if run else ritmo.cada_simulada(c, account_id)
             visual_cut_minutes = settings.get(c, "nivel4.frecuencia_visual_cortes_min")
             chart_hidden = settings.get(c, "grafico.ocultos", account_id)
-            trabajando = reposo.trabajando(c, now, account_id)
-            rest_minutes = settings.get(c, reposo.CLAVE) or settings.BY_KEY[reposo.CLAVE][4]
+            trabajando = (reposo.trabajando(c, now, account_id, mode, run["id"] if run else None)
+                          or "running" in (news_state["status"], news_state["activity"]["status"]))
             if run:
                 stamps = c.scalars(
                     sa.select(sim_cuts.c.stamp)
@@ -437,12 +438,9 @@ def create_app(db=None, verifier=verify):
                 .mappings()
                 .all()
             )
-        if not idle and not trabajando:  # con bolsa o simulación el motor ya está despierto: no hace falta escribir
-            despues.add_task(reposo.anotar, db, account_id)
         return dict(
             **current,
             working=trabajando,
-            restMinutes=rest_minutes,
             accountContext=account_id,
             email=email,
             stamps=stamps,
@@ -1002,6 +1000,17 @@ def create_app(db=None, verifier=verify):
                 return {"day": dia, "live": None, "comparison": None}
             return {"day": dia, "live": repaso.en_vivo(c, run, dia),
                     "comparison": expertos_sim.comparacion(c, simulada, dia) if simulada else repaso.leer(c, session[0], dia)}
+
+    @app.post("/api/calibration/now")
+    def calibration_now(session: Annotated[tuple[str, str], Depends(scoped_user)]):
+        """«Hacer ahora»: la calibración que faltó, en el modo que se está mirando. La hace el motor."""
+        with exclusive(db, session[0]) as (c, _):
+            que = (repaso.falta(c, session[0], datetime.now(ZONE)) if news.selected_mode(c, session[0]) == "real"
+                   else expertos_sim.falta(c, session[0]))
+            if not que:
+                raise HTTPException(409, "No falta ninguna calibración.")
+            reposo.pedir(c, session[0], que)
+        return {"ok": True}
 
     @app.get("/api/iol/strategies")
     def iol_strategies(session: Annotated[tuple[str, str], Depends(scoped_user)], runId: str = "", day: str = ""):

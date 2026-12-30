@@ -94,7 +94,7 @@ Los precios al azar muestran cómo se comporta Broker y cuánto puede variar la 
 
 Los días salen de lo que trae de Yahoo (sección anterior) y de lo que Broker graba: uno por cada rueda en la que esté abierto, con IOL conectado. Lo grabado por Broker vale siempre, y Yahoo completa las horas en las que estuvo cerrado, de 11:00 a 17:00 (decisión 268). Cada autor opera a su ritmo, nunca más rápido que los precios de ese día; con Elder y Aziz los días de 1 y 2 minutos tardan bastante más en simularse. La rueda de hoy aparece cuando termina.
 
-**Para usar en esta PC un día grabado en otra:** en la otra, en «Real», tocar «Descargar jornada» después de las 18:05; en esta, abrir «Hora simulada», tocar el ícono de la flecha hacia abajo («Traer un día de un archivo») y elegirlo. Si la simulación no sigue alguna de esas empresas, lo avisa: hay que agregarla en Empresas.
+**Para usar en esta PC un día grabado en otra:** en la otra, en «Real», tocar «Descargar jornada» después de las 18:10; en esta, abrir «Hora simulada», tocar el ícono de la flecha hacia abajo («Traer un día de un archivo») y elegirlo. Si la simulación no sigue alguna de esas empresas, lo avisa: hay que agregarla en Empresas.
 
 «Al azar, repetir los mismos» aparece cuando la simulación actual es al azar. Para repetir una simulación con días reales, elegir la misma fecha.
 

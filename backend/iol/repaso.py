@@ -1,6 +1,6 @@
 """Repaso de cierre (calibración, decisión 136): la misma jornada real recorrida con cada estrategia.
 
-Terminada la rueda (18:05) toma los precios guardados de las últimas ruedas y las recorre con cada estrategia, siempre con el motor
+Terminada la rueda (18:10) toma los precios guardados de las últimas ruedas y las recorre con cada estrategia, siempre con el motor
 mecánico, el mismo saldo y las mismas comisiones: lo único que cambia es la estrategia. Corre en una base en memoria;
 no toca las decisiones que Broker tomó en vivo ni consulta a IOL ni a una IA.
 
@@ -10,8 +10,10 @@ Medidas, por separado como piden las bases:
 - decisión (nivel 3): qué tan cerca del mínimo del día compró y del máximo vendió (100 es el mejor precio posible);
 - resultado: lo realizado, ya con comisiones, y lo que quedó sin vender al precio de cierre."""
 
+import logging
 import re
-from datetime import datetime
+import threading
+from datetime import datetime, timedelta
 from time import monotonic, sleep, time
 
 import sqlalchemy as sa
@@ -21,6 +23,7 @@ from .. import (
     config_corte,
     news_free,
     periodos,
+    reposo,
     ritmo,
     seguimiento,
     settings,
@@ -41,8 +44,8 @@ from ..store import (
 from . import cuentas, mercado
 from .cuentas import elegibles
 
+logger = logging.getLogger(__name__)
 RUEDAS = 10  # las que se recorren seguidas, con los lotes pasando de un día al otro
-DESDE = CIERRE + 5  # minutos: ya cerró la última barra
 CUENTA = "repaso"
 MUESTRA = ("second", "price", "volume", "open_price", "high_price", "low_price", "path")  # cada cotización, para simular ese día en otra PC (decisión 173)
 
@@ -156,7 +159,7 @@ def un_corte(c, run, stamp, estrategia, saldo=None):
 
 def recorrer(db, estrategia_id, dias, saldos=(), respiro=False):
     """Las ruedas de `dias` con esa estrategia. `db`: una base aparte que ya tiene los precios. Devuelve {día: último corte}.
-    `respiro`: descansa después de cada corte lo que tardó, para no ocupar más de medio núcleo (decisión 238)."""
+    `respiro`: descansa después de cada corte lo que tardó, para no ocupar más de medio núcleo (decisión 270)."""
     estrategia, cierres = strategies.load(estrategia_id), {}
     with db.begin() as c:
         run, cada = nueva_rueda(c, estrategia_id, dias[0]), ritmo.cada_simulada(c, account=None, estrategia=estrategia)
@@ -229,19 +232,93 @@ def leer(c, account, dia):
     return c.scalar(sa.select(account_reviews.c.data).where(account_reviews.c.account_id == account, account_reviews.c.day == dia))
 
 
-def pendientes(db, now):
-    """Hace el repaso de la última rueda terminada para cada cuenta conectada que no lo tenga. Devuelve el día, o None si no había nada que hacer."""
-    with db.connect() as c:
-        dias = mercado.dias_guardados(c, now.date().isoformat(), 2)
-        if dias and dias[-1] == now.date().isoformat() and now.hour * 60 + now.minute < DESDE:
-            dias = dias[:-1]
-        faltan = [f["account_id"] for f in cuentas.conectadas(c) if not leer(c, f["account_id"], dias[-1])] if dias else []
-    respiro = not 0 <= APERTURA - (now.hour * 60 + now.minute) <= 60  # por abrir la bolsa conviene terminar antes: este hilo toma los precios
-    for account in faltan:
-        datos = comparar(db, account, dias[-1], respiro)
+def ultimo_dia(now):
+    """El último día que ya debería tener su calibración: hoy desde las 18:10 o, antes, el anterior de lunes a viernes."""
+    dia = now.date()
+    if reposo.minuto(now) < reposo.CALIBRACION:
+        dia -= timedelta(days=1)
+    while dia.weekday() >= 5:
+        dia -= timedelta(days=1)
+    return dia.isoformat()
+
+
+def falta(c, account, now):
+    """El día cuya calibración falta y se puede hacer con los precios de esta PC, o None."""
+    fila, dia = cuentas.fila(c, account), ultimo_dia(now)
+    return dia if fila and fila["secret"] and mercado.hay_rueda(c, dia) and leer(c, account, dia) is None else None
+
+
+def hacer(db, account, dia):
+    """Compara las estrategias con los precios de ese día y lo guarda. Mientras dura queda anotada, para que la pantalla lo muestre."""
+    with db.begin() as c:
+        reposo.pedir(c, account, dia)
+    try:
+        datos = comparar(db, account, dia, respiro=True)
         with db.begin() as c:
-            c.execute(account_reviews.insert().values(account_id=account, day=dias[-1], created_at=int(time()), data=datos))
-    return dias[-1] if faltan else None
+            c.execute(account_reviews.delete().where(account_reviews.c.account_id == account, account_reviews.c.day == dia))
+            c.execute(account_reviews.insert().values(account_id=account, day=dia, created_at=int(time()), data=datos))
+    finally:
+        reposo.hecha(db, account, dia)
+
+
+def pendientes(db, now, intentadas=None):
+    """La de hoy, a las 18:10 y sola, si Broker ya estaba abierto (decisión 270). Devuelve el día, o None si no había nada que hacer.
+    `intentadas`: las que ya se hicieron o fallaron, para no insistir."""
+    intentadas, hoy = set() if intentadas is None else intentadas, now.date().isoformat()
+    if now.weekday() >= 5 or not reposo.CALIBRACION <= reposo.minuto(now) < reposo.DUERME:
+        return None
+    if reposo.INICIADO.date() == now.date() and reposo.minuto(reposo.INICIADO) >= reposo.CALIBRACION:
+        return None
+    with db.connect() as c:
+        faltan = [f["account_id"] for f in cuentas.conectadas(c) if (f["account_id"], hoy) not in intentadas and falta(c, f["account_id"], now) == hoy]
+    for account in faltan:
+        intentadas.add((account, hoy))
+        hacer(db, account, hoy)
+    return hoy if faltan else None
+
+
+def pedidas(db):
+    """Las que alguien pidió con «Hacer ahora»."""
+    t = reposo.calibration_requests.c
+    with db.connect() as c:
+        filas = [(r.account_id, r.target) for r in c.execute(sa.select(t.account_id, t.target).order_by(t.at)) if len(r.target) == 10]
+    for account, dia in filas:
+        hacer(db, account, dia)
+    return bool(filas)
+
+
+def mirar(db):
+    """Hilo propio y a media máquina: no demora los precios ni los cortes."""
+    def ciclo():
+        intentadas = set()
+        while True:
+            for tarea in (lambda: pendientes(db, datetime.now(mercado.ZONA), intentadas), lambda: pedidas(db)):
+                try:
+                    tarea()
+                except Exception as exc:  # noqa: BLE001 - la pantalla la vuelve a ofrecer
+                    logger.error("Calibración interrumpida (%s)", type(exc).__name__)
+            reposo.dormir(5)
+    hilo = threading.Thread(target=ciclo, daemon=True, name="calibracion")
+    hilo.start()
+    return hilo
+
+
+def paso(c, account, now):
+    """El círculo «Calibración» de Real: {status, detail} y, si falta una que se puede hacer, `note` y `action`."""
+    hoy, dia, fila = now.date().isoformat(), ultimo_dia(now), cuentas.fila(c, account)
+    espera, corto = "Al terminar la rueda se comparan las estrategias.", f"{dia[8:]}/{dia[5:7]}"
+    if leer(c, account, hoy) is not None:
+        return {"status": "ok", "detail": "Estrategias comparadas con los precios de hoy."}
+    if reposo.dias_pedidos(c, account):
+        return {"status": "running", "detail": "Comparando las estrategias. Tarda unos minutos."}
+    if not fila or not fila["secret"] or leer(c, account, dia) is not None:
+        return {"status": "pending", "detail": espera}
+    if not mercado.hay_rueda(c, dia):
+        return {"status": "pending", "detail": f"{espera} La del {corto} no se puede hacer: esta PC no tiene precios de ese día."}
+    if dia == hoy and reposo.minuto(now) < reposo.CALIBRACION + 2 and not (
+            reposo.INICIADO.date() == now.date() and reposo.minuto(reposo.INICIADO) >= reposo.CALIBRACION):
+        return {"status": "pending", "detail": espera}  # está por empezar sola
+    return {"status": "warning", "detail": f"Falta la del {corto}. Tarda unos minutos.", "note": f"Falta la del {corto}", "action": True}
 
 
 def _vistas_en_vivo(c, run, dia):

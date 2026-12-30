@@ -256,11 +256,12 @@ history_imports = sa.Table(
     sa.Column("detail", sa.String(255), nullable=False, default=""),
     sa.Column("at", sa.BigInteger, nullable=False),  # último intento
 )
-# Última vez que alguien usó la pantalla de esa cuenta: decide el reposo (decisión 238)
-activity = sa.Table(
-    "broker_account_activity",
+# Calibraciones pedidas o en marcha: el día de Real o el número de la simulación (decisión 270)
+calibration_requests = sa.Table(
+    "broker_calibration_requests",
     meta,
     sa.Column("account_id", sa.ForeignKey(accounts.c.id), primary_key=True),
+    sa.Column("target", sa.String(40), primary_key=True),
     sa.Column("at", sa.BigInteger, nullable=False),
 )
 # Comparación de cierre: la jornada real de una cuenta recorrida por cada estrategia (calibración, decisiones 136 y 168)

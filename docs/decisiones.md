@@ -1367,7 +1367,7 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
     (c) **Criterio del asistente, a confirmar: es solo el dibujo.** No entra en las técnicas, las decisiones, las órdenes ni la calibración: Broker no conocía esos precios al decidir y los cortes guardados son la evidencia. El volumen tampoco se completa, porque IOL y Yahoo lo cuentan distinto (#101).
     (d) **Límites.** Yahoo solo tiene de 11:00 a 17:00: antes y después queda en blanco. IOL no da los precios de horas pasadas, así que en una red que bloquea Yahoo el tramo no se completa. Un día sin ningún corte guardado no aparece en el gráfico; sus precios llegan al día siguiente con los días anteriores (decisión 195).
 
-238. **Con la bolsa cerrada y nadie usando la pantalla, Broker entra en reposo** (titular, 29/12/2026, #11: «si no hay ninguna actividad, ni del lado del usuario ni del lado bursátil, no tiene sentido que esté procesando… activar un modo de pausa, así se relaja un poco»).
+238. *(Reemplazada por la 270.)* **Con la bolsa cerrada y nadie usando la pantalla, Broker entra en reposo** (titular, 29/12/2026, #11: «si no hay ninguna actividad, ni del lado del usuario ni del lado bursátil, no tiene sentido que esté procesando… activar un modo de pausa, así se relaja un poco»).
     (a) **Cuándo.** Entra solo si se cumplen las tres: bolsa cerrada, ninguna simulación en marcha y nadie usando la pantalla. Sale solo, en segundos, cuando cambia cualquiera. La rueda cuenta desde las 10:20 hasta las 18:30, para preparar la apertura y terminar el cierre.
     (b) **No es la pausa de Broker.** Esa es del titular y no se levanta sola; el reposo no la toca ni cambia nada guardado. Al abrir la bolsa se analiza como siempre.
     (c) **Qué hace.** La pantalla pregunta una vez por minuto en lugar de cada 5 segundos y no consulta a IOL. El motor revisa una vez por minuto en lugar de cada 1 a 5 segundos. Lo pendiente termina igual: noticias, días anteriores y comparación de estrategias. La consola avisa al entrar y al salir.
@@ -1579,3 +1579,17 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
     (g) **Sin autor conocido** (una compra a mano en IOL que no salió de una propuesta de Broker): opina el autor vigente, como hasta ahora. Si cumplió una propuesta, opina el de esa propuesta.
     (h) **Ritmo:** el stop se mira con cada precio (266). Lo demás del autor anterior se revisa en los cortes del vigente: lotes de Elder con Murphy en uso, cada 10 minutos y no cada 2.
     (i) **Para comprar,** el autor nuevo cuenta también las acciones que compró el anterior: Connors, por ejemplo, no compra una empresa que ya tiene un lote sin vender.
+270. **La agenda de Broker: trabaja cuando toca y después descansa.** Aprobada por Roberto (30/12/2026, #11 y #19). **Reemplaza la 238**, que esperaba 5 minutos sin uso y seguía preguntando cada minuto, y cambia el «desde las 18:05» del repaso de cierre.
+    (a) **Real sigue la línea de tiempo,** los días de bolsa: noticias desde las 8:00, rueda de 10:30 a 18:00 y calibración a las 18:10. Después descansa hasta las 8:00 del próximo día de bolsa. No depende de qué pantalla se mire: con Simulación abierta, Real sigue su agenda.
+    (b) **La simulación trabaja entre el play y su final,** con su comparación entre autores. En pausa o sin iniciar, nada. Los pasos los dispara el reloj simulado. Los precios de Yahoo para simular se piden al darle play, o cuando se los pide a mano.
+    (c) **La pantalla** deja de preguntar cada 5 segundos cuando lo que se mira no está trabajando: pregunta una vez por minuto. Mover el mouse ya no la despierta; las acciones sí tienen efecto en el momento. A IOL le pide la cuenta una sola vez al abrir.
+    (d) **Calibración que faltó.** Si Broker no estaba abierto a las 18:10, el círculo queda en ámbar, «Falta la del 29/12», con «Hacer ahora». No se hace sola al abrir. Si esta PC no tiene los precios de ese día, lo dice y no ofrece el botón. Las pedidas van siempre a media máquina. En Simulación, lo mismo con su comparación.
+    (e) **Noticias de la mañana.** Si Broker se abre con la rueda empezada, las recupera; a las 23:00, no.
+    (f) **Desaparece** de Parámetros «Entrar en reposo si no usás la pantalla durante».
+    (g) **Medido** con 5 empresas ficticias, de noche: en 30 segundos de reposo, 0 pedidos de la pantalla y 0,01 segundos de procesador del motor. Una calibración de una sola rueda, a pedido, tardó 85 segundos y Broker volvió a descansar.
+    **Criterios de Broker, a confirmar:**
+    (h) **Hasta las 18:30** como margen para terminar el cierre. Lo que ya empezó se termina.
+    (i) **Feriado:** si a las 10:45 no llegó ningún precio y la cuenta de IOL responde bien, descansa. Vuelve a mirar cada 15 minutos hasta las 18:30, por si la bolsa abrió tarde.
+    (j) **Noticias con IA:** en Real van solo dentro de la agenda, aunque el horario de Parámetros sea más amplio. Cambia lo de «todos los días, incluidos fines de semana y feriados» de las decisiones 96 y 98.
+    (k) **Días anteriores de Yahoo en Real:** se piden desde las 8:00 de cada día de bolsa, porque los autores los usan para decidir.
+    (l) **Una simulación que quedó en marcha al cerrar Broker** sigue sola al abrirlo, como hasta ahora.
