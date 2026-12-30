@@ -1,6 +1,6 @@
 # Murphy — auditoría bibliográfica y bases para evolución de la estrategia
 
-**Versión documental:** 0.8.0 · **Fecha:** 30/12/2026 (ART) · **Estado:** auditoría abierta; especificación candidata, no implementada.  
+**Versión documental:** 0.9.0 · **Fecha:** 30/12/2026 (ART) · **Estado:** auditoría abierta; especificación candidata, no implementada.  
 **Estrategia de referencia:** [murphy.json](murphy.json), identificación 0.3.0, schema 0.1.0, borrador deshabilitado. La versión de este documento no cambia la versión del JSON.  
 **Tareas relacionadas:** [#96 · Grafo técnico](https://github.com/robertosl77/broker/issues/96), [#94 · Contexto de mercado/sector/instrumento](https://github.com/robertosl77/broker/issues/94), [#95 · Consumo del grafo de noticias por motor mecánico](https://github.com/robertosl77/broker/issues/95). I-022, I-037, I-039 e I-040.
 
@@ -473,6 +473,25 @@ Las prioridades 1 y 2 van juntas en `patrones_precio`. «Roberto IA» sí suma s
 
 **Propuesta para simular, sin aprobar:** decisión diaria al cierre, tendencia semanal, compra en retroceso o en ruptura, stop bajo el último mínimo que se cumple y sube, venta por fin de tendencia (entera o en mitades), 3 a 1 con ese stop. El límite de pérdida de $ 0 impide cumplir M-T09b: medir con y sin él. **Orden del titular:** primero se repite la simulación de Elder y después va la de Murphy; recién entonces se elige qué programar. Informe: «Murphy: el libro contra Broker» (https://claude.ai/artifact/2BBrKj8T5vogri7vqqtVjc).
 
+### M-T10 · Simulación de la propuesta (30/12/2026)
+
+Medida aparte, sin cambiar código ni `murphy.json`. Informe: «Murphy en su plazo: la simulación» (https://claude.ai/artifact/S9z6sesJazxJQkU1UqLo6C). Sin aprobar: espera que elija el titular.
+
+| Neto sobre $ 1.000.000 | 61 ruedas (28/09–29/12/2026), 16 empresas | 2022–2024, 27 empresas | 2025–2026, 27 empresas |
+|---|---|---|---|
+| Plazo fijo | +46.630 | 609 % | 78 % |
+| Comprar y esperar | −80.924 | 1.655 % | 128 % |
+| Murphy de hoy (Broker verdadero) | −136.011 | sin medir | sin medir |
+| Murphy del libro | +15.597 | 241 % | −12 % |
+| Murphy del libro, límite de pérdida $ 0 | +7.175 | 443 % | 49 % |
+| Libro con ADX, mercado, rubro y plata quieta a interés | +45.923 (+6.387 por operar) | 625 % | 50 % |
+
+- **Reglas medidas como «Murphy del libro»:** decide al cierre y opera en la rueda siguiente; tendencia semanal por máximos y mínimos; compra en retroceso de 40 a 60 % o ruptura de 4 semanas; stop 3 % bajo el último mínimo importante, que se cumple y sube; mitad en el objetivo y mitad al terminar la tendencia; 3 a 1; 10 % por empresa.
+- **432 combinaciones:** ninguna superó al plazo fijo en las 61 ruedas; en 2025–2026 lo superaron 19, todas con límite $ 0. De 149 que le ganaron en 2022–2024, 17 repitieron.
+- **Límite $ 0:** ayuda en los cinco años, con sesgo a favor (empresas elegidas hoy, inflación); sin ventaja clara en las 61 ruedas. En el Murphy de hoy no cambia nada, porque no ejecuta el stop.
+- **Vigencia del libro:** 4 semanas, 10/50, 5/20 y 40 semanas no superan a comprar y esperar en el S&P 500 desde 2013; reducen la peor caída.
+- **3 a 1:** con stop bajo el último mínimo y objetivo del último tramo rechaza todas las compras; se midió con el recorrido de 20 semanas (criterio propio).
+
 ### M-PLAN · Etapas de una implementación futura en issue #96
 
 Orden sugerido, cada etapa dependiente de revisión, sin habilitación actual:
@@ -502,6 +521,8 @@ Orden sugerido, cada etapa dependiente de revisión, sin habilitación actual:
 La documentación se irá actualizando en este archivo antes de programar. La única modificación de código es la de M-T04-R, ya en `version-1`; el JSON ejecutable y la operación real no cambian. Las nuevas propuestas requieren revisión del titular.
 
 ## Historial documental
+
+- 0.9.0 · 30/12/2026: M-T10, simulación de Murphy en su plazo contra el plazo fijo. No se modifica código.
 
 - 0.8.0 · 30/12/2026: M-T09, plazo, entradas, salidas y dinero contra el libro, con evidencia sobre precios reales. No se modifica código.
 
