@@ -24,12 +24,14 @@ Ejemplo inventado: el día viene ganando $ 3.000 entre todas las empresas. Un lo
 | 5 · Barrido | Las recorre una por una | En cada análisis |
 | 6 · Compensación | Todas juntas | Cerca del cierre |
 
-## Propuesta del asistente, a confirmar
+## Quién decide cuántas acciones (confirmado el 30/12/2026)
 
-Pregunta del titular: ¿cuántas acciones trabadas se venden lo decide el 6 o el 4?
+**El 6 dice cuáles y cuántas; el 4 dice si se puede.**
 
-- **El 6 decide** qué lotes y cuántas acciones de cada uno: es el único que ve la ganancia de todas las empresas.
-- **El 4 controla.** Puede achicar la cantidad o rechazarla, nunca aumentarla.
+- **El 6** elige los lotes y la cantidad de cada uno, porque es el único que ve la ganancia de todas las empresas.
+- **El 4** controla antes de mandar la orden: que las acciones existan, que no haya otra venta en curso y que, con el precio de ese momento, la pérdida no pase del permiso. Puede vender menos o rechazarla, nunca vender más.
+
+Ejemplo inventado: hoy se pueden gastar $ 500 de lo ganado. Edenor tiene 48 acciones trabadas y cada una pierde $ 25 con comisiones. El 6 le pide al 4 vender 20, con permiso para perder hasta $ 500.
 
 ## Preguntas abiertas
 

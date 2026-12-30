@@ -1623,5 +1623,5 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
     (a) **Qué hace.** Cerca del cierre mira juntas todas las empresas y, si el día dejó ganancia, propone vender acciones trabadas por una mala compra. El 5 sigue siendo el barrido, de a una empresa.
     (b) **No manda órdenes.** Le pasa la propuesta al nivel 4, el único que las manda, con permiso para vender en pérdida hasta el monto que el 6 autorice. Fuera de eso, la 229 sigue igual: con $ 0 nada se vende perdiendo.
     (c) **Reemplaza** el reparto de I-025 entre los niveles 3 y 5, y completa los cinco niveles de la 230.
-    (d) **A confirmar, propuesta del asistente:** el 6 decide qué lotes y cuántas acciones; el 4 puede achicar o rechazar, nunca aumentar.
+    (d) **El 6 dice cuáles y cuántas; el 4 dice si se puede** (confirmado por Roberto el 30/12/2026). El 4 comprueba que las acciones existan, que no haya otra venta en curso y que la pérdida, al precio de ese momento, no pase del permiso. Puede vender menos o rechazar, nunca vender más.
     (e) **Abierto:** cuánto de la ganancia del día se puede gastar, qué es «cerca» del equilibrio, qué lote va primero y a qué hora corre frente a la venta de Elder antes del cierre. El resto, en la ficha.
