@@ -1611,3 +1611,7 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
     (d) **Menos trabajo repetido.** Los precios de un corte se preparan una vez para todas las estrategias y los días de Yahoo no se vuelven a leer en cada corte. En 260 pasos comparados, los resultados fueron idénticos.
     (e) **Medido** con 14 empresas y precios por minuto, en la máquina de pruebas: el 14/12 completo pasó de unos 9 minutos a unos 3, y siguió con el 15/12 sin detenerse.
     (f) **Límite conocido:** si Broker se cierra o se cambia un parámetro con la comparación más de tres días atrás, se retoma desde los últimos tres (156 f).
+274. **Las compras y las ventas quedan siempre sobre la línea del precio.** Pedido de Roberto (30/12/2026, #37): en CSCO, el punto donde se concretó la compra no tocaba la línea.
+    (a) **Causa.** El minuto de las 11:35 termina a las 11:36 (261). El punto se dibujaba a las 11:35 con el precio de las 11:36, y la línea recién llega ahí un minuto después.
+    (b) **Ahora** el punto va donde la línea llega al precio en que se hizo la operación, dentro de ese minuto; si no llega justo, en el lugar más cercano de la línea. Vale para compras, ventas, ejecuciones en partes y las marcas «C1» y «V1».
+    (c) **Solo cambia el dibujo.** La hora, el precio y las decisiones son los mismos.

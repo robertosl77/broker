@@ -48,7 +48,7 @@ Tres capas (decisión 266):
 
 1. **Precios.** En línea, con base de un minuto, iguales para todos los autores. Con cada precio se mira si se cumple una orden o un stop, sin volver a analizar.
 2. **Operaciones.** Comprar, vender o esperar. La frecuencia la trae el autor: Elder 2 minutos, Aziz 1, Murphy 10, Connors y Roberto IA 5. Se ve en «Cada cuánto decide si comprar o vender»; un cambio a mano vale hasta elegir otro autor.
-3. **Marcas del gráfico.** Cada 10 minutos. No cambian cuándo se opera. La marca resume su tramo: «E» si no hubo operaciones; «C», «V» o las dos si las hubo. Al tocar un ícono, abajo se listan todas esas compras o ventas (decisión 267).
+3. **Marcas del gráfico.** Cada 10 minutos. No cambian cuándo se opera. La marca resume su tramo: «E» si no hubo operaciones; «C», «V» o las dos si las hubo. Al tocar un ícono, abajo se listan todas esas compras o ventas (decisión 267). El punto de cada compra o venta va sobre la línea del precio, donde llega al precio en que se hizo (decisión 274, `frontend/src/enLaLinea.ts`).
 
 - **Motor lento.** Con Ollama se puede decidir más espaciado; la tarjeta lo dice.
 - **Qué cambia al ir cada 1 o 2 minutos.** El precio que se mira y el momento en que se compra o se vende. El stop de Aziz sigue siendo el cierre de una barra de 5 minutos.

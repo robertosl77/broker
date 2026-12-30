@@ -6,6 +6,7 @@ import { AuditCut, RunAudit } from "./AuditPanel";
 import { INITIAL_CHART_ZOOM, MAX_CHART_ZOOM, zoomAt, wheelMultiplier } from "./chartZoom";
 import { acceptResult, visibleResult, type TechniqueGraph, type TechniqueResult } from "./graficoTecnicas";
 import { pivots, pricePattern, type Pattern, type PatternConfig } from "./patrones";
+import { onLine } from "./enLaLinea";
 
 // decisión 250: desde qué precio se gana vendiendo todo lo que hay, con las comisiones; y desde cuál se llega a la ganancia mínima (252)
 type Gain = {gainFrom?: number | null; targetFrom?: number | null; minGain?: number};
@@ -695,6 +696,10 @@ function Chart({
   const fillAt = (f: {bar: number; at: string}) => byMinute ? minuteAt(f.at) : f.bar;
   // el precio de la curva en ese lugar; entre dos barras, el último que se vio
   const priceOn = (i: number) => Number.isInteger(i) && i < v.length ? v[i] : [...drawn].reverse().find(([k]) => k <= i)?.[1] ?? v[Math.min(v.length - 1, Math.floor(i))];
+  // decisión 274: el minuto de las 11:35 termina a las 11:36, y hasta ahí se busca dónde la línea llegó al precio en que se hizo
+  const spotAt = (i: number, price?: number) => onLine(pieces, i, price, byMinute && price !== undefined ? 0.2 : 0) ?? [i, priceOn(i)];
+  const fillSpot = (f: {bar: number; at: string; price: number}) => { const [i, p] = spotAt(fillAt(f), f.price); return {x: x(i), y: y(p)}; };
+  const markSpot = (o: Order) => { const [i, p] = spotAt(at(o), (o.fills || []).find((f) => fillAt(f) === at(o))?.price); return {x: x(i), y: y(p) + lift(o)}; };
   const points = (p: (number | null)[]) =>
     p.map((n, i) => (n === null ? "" : x(i) + "," + y(n))).join(" ");
   const lines = pieces.map((s) => ({points: s.map(([i, p]) => x(i) + "," + y(p)).join(" "), from: x(s[0][0]), to: x(s[s.length - 1][0])}));
@@ -729,12 +734,12 @@ function Chart({
   // decisión 245: la ganancia de cada venta va arriba de su marca, o del punto donde se ejecutó si está dibujado. Si no hay lugar, sube
   // otro renglón (o baja, si llegó arriba)
   const ownFills = (o: Order) => showFills && o.kind === "Programada" ? (o.fills || []).filter((f) => f.bar <= now && fillAt(f) !== at(o)) : [];
-  const marks = wide || !showOrders ? [] : orders.map((o) => ({x: x(at(o)), y: y(priceOn(at(o))) + lift(o)}));
+  const marks = wide || !showOrders ? [] : orders.map(markSpot);
   const sales: {o: Order; r: NonNullable<ReturnType<typeof saleResult>>; x: number; y: number; half: number; label: string}[] = [];
   if (!wide && showOrders && shown("ganancias")) orders.forEach((o) => {
     const r = saleResult(o);
     if (!r) return;
-    const f = ownFills(o).at(-1), px = f ? x(fillAt(f)) : x(at(o)), py = f ? y(priceOn(fillAt(f))) : y(priceOn(at(o))) + lift(o);
+    const f = ownFills(o).at(-1), {x: px, y: py} = f ? fillSpot(f) : markSpot(o);
     const label = "V" + (o.pair ?? "") + " " + r.text, half = label.length * 3.3 + 3, cx = Math.min(Math.max(px, half + 2), tagX - 8 - half);
     const free = (ty: number) => ty > top + 4 && ty < floor - 4
       && !sales.some((s) => Math.abs(s.x - cx) < s.half + half && Math.abs(s.y - ty) < 14)
@@ -982,7 +987,7 @@ function Chart({
           {!wide && showOrders && showFills && orders.filter((o) => o.kind === "Programada").flatMap((o) => (o.fills || []).filter((f) => f.bar <= now && fillAt(f) !== at(o)).map((f, k) => {
             // decisión 104: solo las programadas: de la marca (corte en que se envió, sobre la curva) al punto de la
             // curva donde se ejecutó; una inmediata se ejecuta en su corte y no lleva línea. Parciales: un punto cada una
-            const x1 = x(at(o)), y1 = y(priceOn(at(o))) + lift(o), x2 = x(fillAt(f)), y2 = y(priceOn(fillAt(f)));
+            const {x: x1, y: y1} = markSpot(o), {x: x2, y: y2} = fillSpot(f);
             const partes = (o.fills || []).length;
             return <g key={"fill-" + orderKey(o) + "-" + k} className={"fill-link " + (o.side === "Compra" ? "buy" : "sell")}>
               {/* codo: baja (o sube) desde la marca hasta el precio de ejecución y sigue en horizontal hasta su hora */}
@@ -1026,7 +1031,7 @@ function Chart({
             <button
               key={orderKey(o)}
               className={"marker " + (o === picked || highlight?.(o) ? "chosen" : "")}
-              style={{ left: x(at(o)), top: y(priceOn(at(o))) + lift(o) }}
+              style={{ left: markSpot(o).x, top: markSpot(o).y }}
               aria-label={o.side + (o.pair ? " lote " + o.pair : "") + " " + o.at}
               onClick={() => pick(o)}
             >
