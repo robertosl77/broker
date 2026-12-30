@@ -211,7 +211,7 @@ def _decision(d, previos):
     return lineas
 
 
-def _cancelada(o, suyas, propias):
+def _cancelada(o, suyas, propias, en_uso=None):
     """Por qué se canceló una orden (decisión 214): la que la reemplazó o el motivo del corte que la canceló. None si no se canceló."""
     if o.get("state") != "CANCELADA":
         return None
@@ -219,7 +219,9 @@ def _cancelada(o, suyas, propias):
     if otra:
         return f"Se canceló a las {otra['at']} para reemplazarla por la de {_precio(otra['target'])}"
     d = next((d for d in propias if d.get("accion") == "CANCELAR" and d["stamp"] > o["at"] and d["intencion"] == o["side"].upper()), None)
-    return f"Se canceló a las {d['stamp']}: {d['motivo'].rstrip('.')}" if d and d.get("motivo") else None
+    if d and d.get("motivo"):
+        return f"Se canceló a las {d['stamp']}: {d['motivo'].rstrip('.')}"
+    return f"Era de {o['author']}: se canceló al cambiar de estrategia" if en_uso and o["side"] == "Compra" and o.get("author") not in (None, en_uso) else None
 
 
 def _orden(o, cancelada=None):
@@ -299,6 +301,8 @@ def _empresa(j, a, real):
         otra = (previstas.get(hora) or {}).get("autor")
         lineas.append(hora + (f" (con {otra})" if otra and otra != j["estrategia"] else ""))
         for d in (d for d in propias if d["stamp"] == hora):
+            if d.get("autor") not in (None, otra or j["estrategia"]):  # decisión 269
+                lineas.append(f"  La que sigue es de {d['autor']}, que compró ese lote:")
             lineas += _decision(d, previos)
         lineas += _prevision(previstas.get(hora))
         if cinco := [t for r in _tecnicas(ficha, a, f"{dia} {hora}", j["conf"].en(hora, j["config"])) if r["marco"] == "5min" and r["resultado"] and (t := _resumen(r))]:
@@ -311,7 +315,7 @@ def _empresa(j, a, real):
         lineas += ["", "PROPUESTAS DE DÍAS ANTERIORES TODAVÍA ABIERTAS" if real else "COMPRADO EN DÍAS ANTERIORES Y TODAVÍA ABIERTO",
                    *(f"- {x['day']}: {x['qty']} a {_precio(x['price'])}, costo con comisión {_precio(x['cost'])} por acción" for x in viejos)]
     suyas = [o for o in j["ordenes"] if o["symbol"] == simbolo]
-    lineas += ["", "PROPUESTAS DE HOY" if real else "ÓRDENES DE HOY", *([_orden(o, _cancelada(o, suyas, propias)) for o in suyas] or ["Ninguna."])]
+    lineas += ["", "PROPUESTAS DE HOY" if real else "ÓRDENES DE HOY", *([_orden(o, _cancelada(o, suyas, propias, j["en_uso"] if j["opera"] else None)) for o in suyas] or ["Ninguna."])]
     return lineas
 
 

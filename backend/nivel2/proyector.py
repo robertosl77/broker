@@ -28,7 +28,8 @@ PRECALCULADAS = contextvars.ContextVar("proyecciones_precalculadas", default=Non
 
 
 def clave(solicitud):
-    return (solicitud["instrumento"]["simbolo"], solicitud["intencion"], solicitud["corte"])
+    otro = solicitud.get("otro_autor")  # decisión 269: la venta de un lote que cuida un autor que no es el vigente
+    return (solicitud["instrumento"]["simbolo"], solicitud["intencion"], solicitud["corte"]) + ((("autor", otro),) if otro else ())
 
 
 def calcular(solicitud, config, nombre=None):

@@ -441,7 +441,7 @@ def store_cut(c, run, now, data=None, estrategia=None, empresas=None, relojes=No
     vista["dayConfig"] = config_corte.sumar(anterior.get("dayConfig"), stamp[11:], config_corte.valores(
         settings.values(c, run["account_id"]) | {k: v for k, v in ritmo.de(c, run["account_id"], estrategia).items() if k in settings.DE_LA_ESTRATEGIA}, estrategia, sum(not a.get("archived") for a in data["assets"]), data.get("iol_cash") is not None, relojes))
     vista["dayCuts"] = anterior.get("dayCuts", []) + [{"stamp": stamp[11:], "strategy": vista["strategy"]}]
-    vista["dayDecisions"] = anterior.get("dayDecisions", []) + [{**d, "stamp": stamp[11:], "autor": vista["strategy"]} for d in vista["decisions"]]
+    vista["dayDecisions"] = anterior.get("dayDecisions", []) + [{**d, "stamp": stamp[11:], "autor": d.get("autor") or vista["strategy"]} for d in vista["decisions"]]
     # decisión 121: proyección de la hora siguiente de cada empresa, comparada con la realidad a medida que pasa
     vista["dayProjections"], vista["projectionSummary"] = seguimiento.actualizar(
         anterior.get("dayProjections", []) + _proyecciones(vista["decisions"], stamp, data, settings.values(c, run["account_id"]), estrategia),
@@ -463,6 +463,7 @@ def _proyecciones(decisiones, stamp, data, config, estrategia):
     from .nivel2.python import al_alcance
     from .simulation_inputs import ZONA, datos_nivel1, hasta_el_cierre, mercado_abierto
     autor, con_ia = strategies.label(estrategia)[0], config.get("nivel2.interprete") in MOTORES_IA
+    decisiones = [d for d in decisiones if d.get("autor") in (None, autor)]  # decisión 269: la venta de un lote de otro autor va aparte
     propias = seguimiento.del_corte(decisiones, stamp, autor) if con_ia else []
     hechas = {p["symbol"] for p in propias} | {d["symbol"] for d in decisiones if d["estado"] == "INTERRUMPIDA"}
     faltan = [a for a in data["assets"] if a["symbol"] not in hechas and not a.get("stale") and a["prices"]]
@@ -555,7 +556,7 @@ def precalcular(db, account_id, stamp, run_id=None, data=None, estrategia=None, 
     from .nivel3 import decisor, noticias
     from .nivel4.horario import se_puede_operar
     from .simulation_inputs import ZONA, datos_nivel1, hasta_el_cierre
-    from .store import sim_lots, sim_orders
+    from .store import sim_orders
     with db.connect() as c:
         config = simulado.con_saldo_real(settings.values(c, account_id), data)
         if config.get("nivel2.interprete") not in MOTORES_IA or not stamp or not se_puede_operar(stamp, config):
@@ -569,9 +570,12 @@ def precalcular(db, account_id, stamp, run_id=None, data=None, estrategia=None, 
         # ventas: lotes abiertos y también compras pendientes, que pueden ejecutarse al empezar el corte
         comprando = set(c.scalars(sa.select(sim_orders.c.symbol).where(
             sim_orders.c.run_id == run_id, sim_orders.c.side == "COMPRA", sim_orders.c.state.in_(simulado.PENDIENTES)))) if run_id else set()
-        con_lotes = (set(c.scalars(sa.select(sim_lots.c.symbol).where(
-            sim_lots.c.run_id == run_id, sim_lots.c.qty_remaining > 0))) | comprando) if run_id else set()
-        con_lotes |= set(cartera_iol)
+        # decisión 269: cada venta la decide el autor que compró. {empresa: {autor, si no es el vigente: su estrategia}}
+        vendedores = {}
+        for simbolo, autor in ({*simulado.autores_de_lotes(c, run_id), *((s, None) for s in comprando)} if run_id else set()) | {
+                (s, x.get("autor")) for s, cartera in cartera_iol.items() for x in cartera["lotes"]}:
+            cuida, otro = strategies.quien_cuida(autor, estrategia)
+            vendedores.setdefault(simbolo, {})[otro] = cuida
     corte = f"{stamp[:10]}T{stamp[11:]}:00{ZONA}"
     motores = "/".join(sorted({config.get("nivel2.interprete"), config.get("nivel3.proponente")} & set(MOTORES_IA)))
     print(f"IA ({motores}): preparando el corte {stamp[11:]}; tarda unos segundos por empresa.", flush=True)
@@ -585,10 +589,13 @@ def precalcular(db, account_id, stamp, run_id=None, data=None, estrategia=None, 
             # que ya no corre (si no, la rueda nueva esperaba a que terminara la vieja)
             print("IA: preparación cancelada, la rueda cambió o se pausó.", flush=True)
             return {}
-        for intencion in (("VENTA",) if asset["symbol"] in con_lotes else ()) + (() if asset.get("archived") and asset["symbol"] not in comprando else ("COMPRA",)):
+        consultas = [("VENTA", cuida, otro) for otro, cuida in vendedores.get(asset["symbol"], {}).items()]
+        if not asset.get("archived") or asset["symbol"] in comprando:
+            consultas.append(("COMPRA", estrategia, None))
+        for intencion, cuida, otro in consultas:
             solicitud = {"intencion": intencion, "horizonte": "INTRADIA", "corte": corte,
                          "instrumento": {"simbolo": asset["symbol"], "moneda": "ARS"}, "datos": datos,
-                         "estrategia": estrategia}
+                         "estrategia": cuida, "otro_autor": otro}
             if decisor.usa_noticias(config):  # mismo subgrafo que usará el corte (decisión 100)
                 with db.connect() as c:
                     solicitud["noticias"], _ = noticias.preparar(c, account_id, asset["symbol"], corte, config)
@@ -611,10 +618,17 @@ def _precalcular_nivel3(db, cache, solicitud, config, estrategia, stamp, run_id,
     if motivo or not salida or salida.get("estado") == "INDETERMINADO":
         return  # sin proyección utilizable el decisor no llega a pedir propuesta
     simbolo, intencion = solicitud["instrumento"]["simbolo"], solicitud["intencion"]
+    vigente, estrategia, otro = estrategia, solicitud["estrategia"], solicitud.get("otro_autor")
+
+    def suyos(cartera):
+        """Los lotes que cuida ese autor, igual que en el corte (decisión 269)."""
+        return {**cartera, "lotes": [x for x in cartera["lotes"] if strategies.quien_cuida(x.get("autor"), vigente)[1] == otro]}
+    if cartera_iol and not (cartera_iol := suyos(cartera_iol))["lotes"]:
+        return
     if cartera_iol:  # los lotes de IOL van aparte: mismo corte y empresa que los simulados, otra cartera
         entrada = decisor.entrada_proponente(intencion, solicitud["instrumento"], solicitud["corte"], solicitud["datos"],
                                              salida, cartera_iol, estrategia, config)
-        cache[("iol", *decisor.clave(simbolo, intencion, solicitud["corte"]))] = (
+        cache[("iol", *decisor.clave(simbolo, intencion, solicitud["corte"], None, otro))] = (
             decisor.firma(cartera_iol), *decisor.proponer(config["nivel3.proponente"], entrada))
         return
     with db.connect() as c:
@@ -622,6 +636,9 @@ def _precalcular_nivel3(db, cache, solicitud, config, estrategia, stamp, run_id,
     lado = "COMPRA" if intencion == "COMPRA" else "VENTA"
     # decisión 106: cada orden pendiente de ese lado se revisa con su propia consulta, igual que en el corte
     revisiones = [o for o in cartera["ordenes_pendientes"] if o["lado"] == lado]
+    if intencion == "VENTA":
+        cartera = suyos(cartera)
+        revisiones = [o for o in revisiones if strategies.quien_cuida((o.get("lote") or {}).get("autor"), vigente)[1] == otro]
     nueva = bool(cartera["lotes"]) if intencion == "VENTA" else not revisiones
     # una venta nueva sin lotes libres saldría de una compra que se ejecute en el corte: se decide en el momento
     for revision in revisiones + ([None] if nueva else []):
@@ -629,7 +646,7 @@ def _precalcular_nivel3(db, cache, solicitud, config, estrategia, stamp, run_id,
                                              salida, cartera, estrategia, config, revision)
         propuesta, error = decisor.proponer(config["nivel3.proponente"], entrada)
         rid = revision["id"] if revision else None
-        cache[decisor.clave(simbolo, intencion, solicitud["corte"], rid)] = (decisor.firma(cartera, revision), propuesta, error)
+        cache[decisor.clave(simbolo, intencion, solicitud["corte"], rid, otro)] = (decisor.firma(cartera, revision), propuesta, error)
 
 
 def cortes_omitidos(previo, stamp, frecuencia=10):

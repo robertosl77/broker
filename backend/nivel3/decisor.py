@@ -26,10 +26,11 @@ def usa_noticias(config):
     return config.get("nivel2.interprete") in ("ollama", "gemini")
 
 
-def clave(simbolo, intencion, corte, revision_id=None):
+def clave(simbolo, intencion, corte, revision_id=None, otro_autor=None):
     """Clave de una propuesta precalculada fuera de la transacción (misma idea que el nivel 2, decisión 77). La
     revisión de cada orden pendiente tiene su propia clave (decisión 106)."""
-    return ("nivel3", simbolo, intencion, corte) + ((("revision", revision_id),) if revision_id is not None else ())
+    return ("nivel3", simbolo, intencion, corte) + ((("revision", revision_id),) if revision_id is not None else ()) + (
+        (("autor", otro_autor),) if otro_autor else ())
 
 
 def firma(cartera, revision=None):
@@ -91,7 +92,7 @@ def pedir(c, account_id, base, tendencia, *, instrumento, datos, cartera, estrat
     intencion, corte, simbolo, nombre = base["intencion"], base["corte"], base["instrumento"], base["proponente"]["nombre"]
     ident, ver = base["estrategia"]["id"], base["estrategia"]["version"]
     solicitud = {"intencion": intencion, "horizonte": "INTRADIA", "corte": corte,
-                 "instrumento": instrumento, "datos": datos, "estrategia": estrategia}
+                 "instrumento": instrumento, "datos": datos, "estrategia": estrategia, "otro_autor": cartera.get("otro_autor")}
     if usa_noticias(config):  # decisión 100: el nivel 3 reúne el subgrafo y el nivel 2 lo interpreta
         solicitud["noticias"], solicitud["noticias_ref"] = noticias.preparar(c, account_id, simbolo, corte, config)
     proy = proyectar(c, account_id, solicitud, day=day, mode=mode)
@@ -123,7 +124,7 @@ def pedir(c, account_id, base, tendencia, *, instrumento, datos, cartera, estrat
         base.update(estado="NO_EVALUABLE", motivo="El nivel 2 no pudo proyectar: " + (proy["motivo"] or "evidencia insuficiente."))
         return proy, None
     rid = revision["id"] if revision else None
-    previa = (PRECALCULADAS.get() or {}).get(clave(simbolo, intencion, corte, rid)) if not proponente else None
+    previa = (PRECALCULADAS.get() or {}).get(clave(simbolo, intencion, corte, rid, cartera.get("otro_autor"))) if not proponente else None
     if venta_aziz_sin_objetivo:
         propuesta, error = proponer(nombre, entrada)
         base["proponente"]["resolucion"] = "aziz_meta_guardada_sin_objetivo_nuevo"

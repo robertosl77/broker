@@ -51,6 +51,7 @@ type Order = {
   net: number | null;
   expectedNet?: number | null;  // decisión 245: lo que dejaría una venta que todavía espera, ya con las comisiones
   state?: string;
+  author?: string | null;  // decisión 269: el autor que la decidió
   qty?: number;
   filled?: number;
   pair?: number | null;
@@ -129,6 +130,7 @@ type Cut = {
   openResult: number;
   decisions?: Decision[];
   dayDecisions?: Decision[];
+  dayCuts?: {stamp: string; strategy: string}[];
   dayProjections?: Projection[];
   cutSummary?: CutSummary;
   source?: string;
@@ -1094,6 +1096,7 @@ function CutOperations({side, from, to, who, decisions, orders, close, exact}: {
       const l = decisionLabel(d), o = orders.filter((x) => x.at === d.stamp).reverse()[decisions.slice(0, i).filter((x) => x.stamp === d.stamp).length];
       return <li key={d.stamp! + i}>
         <div className="cut-line-head"><b className={"decision-text " + l.tone}>{d.stamp} · {l.text}</b>
+          {d.autor && quien(d.autor) !== who && <span className="chip" title="La compró ese autor y la sigue cuidando hasta venderla">{quien(d.autor)}</span>}
           {(o?.qty ?? d.cantidad) != null && <span className="chip">{o?.qty ?? d.cantidad} {(o?.qty ?? d.cantidad) === 1 ? "acción" : "acciones"}</span>}
           {o && <span className="chip">{orderState(o, proposal)}{o.fills?.length ? ": " + o.fills.map((f) => f.at + (o.fills!.length > 1 ? ", " + f.qty : "") + " a " + money(f.price)).join(" · ") : ""}</span>}
           {o && saleResult(o) && <span className="chip">{isPending(o) ? "Dejaría " : proposal ? "Habría dejado " : "Dejó "}{saleResult(o)!.text}</span>}</div>
@@ -1122,6 +1125,7 @@ function CutEvidence({ stamp, symbol, cut, close, projection, who, audit }: { st
         const frenada = d.veto && d.propuesta;
         return <li key={d.intencion + i}>
           <div className="cut-line-head"><b className={"decision-text " + l.tone}>{d.intencion === "VENTA" ? "Venta" : "Compra"} · {l.text}</b>
+            {d.autor && quien(d.autor) !== who && <span className="chip" title="La compró ese autor y la sigue cuidando hasta venderla">Decide {quien(d.autor)}</span>}
             {d.estimado != null && projection?.rango ? <span className="chip" title={projection.autor === "elder" ? "El canal de Elder: abajo está barata y arriba, cara. No es lo que se estima para el día: eso está en «Proyección»" : "Con Murphy, Broker compra en el soporte y vende en la resistencia. No es lo que se estima para el día: eso está en «Proyección»"}>
               {projection.autor === "elder" ? (d.intencion === "VENTA" ? "Arriba del canal " : "Abajo del canal ") : d.intencion === "VENTA" ? "Vendería en la resistencia " : "Compraría en el soporte "}<b>{money(d.estimado)}</b>{d.direccion ? " · " + d.direccion.toLowerCase() : ""}</span>
               : d.estimado != null ? <span className="chip" title={d.intencion === "VENTA" ? "Máximo que el nivel 2 considera defendible para vender" : "Mínimo que el nivel 2 considera defendible para comprar"}>
@@ -1596,7 +1600,7 @@ function Panel({ data, status, loaded, iol, page, go, onView, archived, savedSta
             <span className="detail">
               {o.reason}
               <small>
-                Lote {o.pair ?? o.lot}{(() => { const l = a.lots.find((x) => x.id === o.lot); return l ? " · costo " + money(l.cost) : ""; })()} · {o.qty ?? 1} {(o.qty ?? 1) === 1 ? "unidad" : "unidades"} ·{" "}
+                Lote {o.pair ?? o.lot}{o.author ? " · " + quien(o.author) : ""}{o.state === "CANCELADA" && o.side === "Compra" && !expert && o.author && o.author !== inUse ? " · se canceló al cambiar de estrategia" : ""}{(() => { const l = a.lots.find((x) => x.id === o.lot); return l ? " · costo " + money(l.cost) : ""; })()} · {o.qty ?? 1} {(o.qty ?? 1) === 1 ? "unidad" : "unidades"} ·{" "}
                 {o.iol ? (o.iol.price ? "En IOL: " + o.iol.qty + " a " + money(o.iol.price) + " a las " + o.iol.at : "En IOL") : (o.fills || []).length > 1 ? (o.fill ? (would ? "Se habría hecho en partes: " : "Ejecutada en partes: ") : orderState(o, would) + ": ") + o.fills!.map((f) => f.at + " " + f.qty + " a " + money(f.price)).join(" · ") : o.fill ? (would ? "Se habría hecho " : "Ejecución simulada ") + o.fill + (o.fills?.[0] ? " a " + money(o.fills[0].price) : "") : o.filled ? orderState(o, would) : isReal ? "No se envía a IOL" : "Sin ejecución"}{" "}
                 {isPending(o) && o.expectedNet != null ? "· Dejaría " + money(o.expectedNet) : o.net !== null ? (would ? "· Habría dejado " : "· Neto ") + money(o.net) : ""}
               </small>
@@ -1665,7 +1669,7 @@ function Panel({ data, status, loaded, iol, page, go, onView, archived, savedSta
               {chosenCut && !chosenOps.length && cutStamp === chosenCut && <CutEvidence key={expert || inUse} who={quien(expert || (cache[cutStamp] ?? (cutStamp === loaded ? data : undefined))?.strategy || inUse)} stamp={cutStamp} symbol={symbol} cut={expert ? seen && (seen.stamp || "") >= cutStamp ? {...data, decisions: seen.decisions.filter((d) => d.stamp === cutStamp.slice(11))} : undefined : cache[cutStamp] ?? (cutStamp === loaded ? data : archived ? {...data,decisions:(data.dayDecisions||[]).filter(d=>d.stamp===cutStamp.slice(11))} : undefined)} close={() => chooseCut(undefined)}
                 projection={projected.find((p) => p.stamp === cutStamp.slice(11))}
                 audit={(isReal || run) && <AuditCut api={api} money={money} context={status.accountContext} run={run} symbol={symbol} stamp={cutStamp}
-                  strategy={expert || (data.dayDecisions || []).find(d => d.stamp === cutStamp.slice(11) && d.symbol === symbol)?.autor || (cache[cutStamp] ?? data).strategy || inUse}/>} />}
+                  strategy={expert || (data.dayCuts || []).find(x => x.stamp === cutStamp.slice(11))?.strategy || (data.dayDecisions || []).find(d => d.stamp === cutStamp.slice(11) && d.symbol === symbol)?.autor || (cache[cutStamp] ?? data).strategy || inUse}/>} />}
               <div className="sep">
                 <h3>{(would ? "Qué haría Broker según " : "Qué hizo Broker según ") + quien(expert || inUse)}</h3>
                 <div className="sub">

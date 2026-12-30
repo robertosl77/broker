@@ -29,6 +29,7 @@ from .. import costos
 from ..simulation_inputs import APERTURA, indice_barra, minutos
 from ..nivel4 import limites
 from ..store import (
+    central_log,
     iol_links,
     sim_fills,
     sim_lots,
@@ -167,6 +168,33 @@ def pendientes(c, run_id, symbol=None):
     return _filas(c, q.order_by(sim_orders.c.id))
 
 
+def autores(c, ordenes):
+    """{orden: el autor que la decidió} (decisión 269). Las anteriores a esa decisión no lo guardaban: se toma del registro de la
+    decisión que las originó. Sin dato no figura: una operación hecha a mano en IOL no se atribuye a nadie (I-039)."""
+    o = sim_orders.c
+    return {i: autor or registrado for i, autor, registrado in c.execute(
+        sa.select(o.id, o.strategy, central_log.c.strategy).outerjoin(central_log, central_log.c.id == o.decision_id).where(o.id.in_(ordenes)))
+        if autor or registrado}
+
+
+def autores_de_lotes(c, run_id):
+    """{(empresa, autor o None)} de lo que esa rueda tiene sin vender."""
+    lotes = c.execute(sa.select(sim_lots.c.symbol, sim_lots.c.order_id).where(sim_lots.c.run_id == run_id, sim_lots.c.qty_remaining > 0)).all()
+    de = autores(c, [o for _, o in lotes])
+    return {(s, de.get(o)) for s, o in lotes}
+
+
+def retirar_compras(c, account_id, run_id, stamp, vigente, motivo):
+    """Cancela las compras pendientes que decidió un autor que no es el vigente (decisión 269). Lo que ya se compró queda. Devuelve
+    {orden: como estaba}."""
+    compras = [o for o in pendientes(c, run_id) if o["side"] == "COMPRA"]
+    de = autores(c, [o["id"] for o in compras]) if compras else {}
+    ajenas = {o["id"]: o for o in compras if de.get(o["id"], vigente) != vigente}
+    for i in ajenas:
+        cancelar(c, account_id, run_id, i, stamp, motivo)
+    return ajenas
+
+
 def en_curso(c, ruedas):
     """{empresa} con un lote abierto o una orden pendiente en alguna de esas ruedas (ids o consulta de ids)."""
     return {s for t, estados in ((sim_lots, ("ABIERTO", "PARCIALMENTE_VENDIDO")), (sim_orders, PENDIENTES))
@@ -186,9 +214,14 @@ def cartera(c, run_id, symbol, config, mercado_abierto):
             lotes.append({"id": lot["id"], "cantidad": libres,
                           "costo": round(lot["cost_remaining"] * libres / lot["qty_remaining"]),
                           "abierto": lot["opened_stamp"],  # para el costo de venta intradiaria (decisión 102)
-                          **_salida(c, lot), **_de_mas(lot, libres, config)})
+                          **_autor(c, lot), **_salida(c, lot), **_de_mas(lot, libres, config)})
     return {"saldo_disponible": disponible, "lotes": lotes, "mercado_abierto": mercado_abierto,
             "ordenes_pendientes": [_pendiente(c, o, config) for o in pendientes(c, run_id, symbol)]}
+
+
+def _autor(c, lot):
+    autor = autores(c, [lot["order_id"]]).get(lot["order_id"])
+    return {"autor": autor} if autor else {}
 
 
 def _salida(c, lot):
@@ -222,7 +255,7 @@ def _pendiente(c, o, config):
         if lot and lot["qty_remaining"] > 0:
             cant = min(restante, lot["qty_remaining"])
             fila["lote"] = {"id": lot["id"], "cantidad": cant, "abierto": lot["opened_stamp"],
-                            "costo": round(lot["cost_remaining"] * cant / lot["qty_remaining"]), **_salida(c, lot), **_de_mas(lot, cant, config)}
+                            "costo": round(lot["cost_remaining"] * cant / lot["qty_remaining"]), **_autor(c, lot), **_salida(c, lot), **_de_mas(lot, cant, config)}
     return fila
 
 
@@ -253,7 +286,7 @@ def enviar(c, account_id, run_id, orden, config):
         limit_price=orden["limit_price"] if orden["kind"] in ("PROGRAMADA", AL_SUBIR) else orden.get("piso"), qty=orden["qty"],
         filled_qty=0, reserved=reservado, state="PENDIENTE", lot_id=orden.get("lot_id"),
         decision_id=orden.get("decision_id"), stop_price=orden.get("stop"),
-        target_price=orden.get("meta"), play=orden.get("jugada"), created_stamp=orden["stamp"], created_index=idx, processed_index=idx))
+        target_price=orden.get("meta"), play=orden.get("jugada"), strategy=orden.get("autor"), created_stamp=orden["stamp"], created_index=idx, processed_index=idx))
     nueva = result.inserted_primary_key[0]
     if orden.get("reemplaza"):
         c.execute(sim_replacements.insert().values(run_id=run_id, order_id=nueva, replaces_id=orden["reemplaza"],

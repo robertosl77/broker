@@ -88,15 +88,15 @@ def pendiente(c, account, now):
     return dict(row), stamp
 
 
-def _cartera(posicion, stamp, config, salidas):
+def _cartera(posicion, stamp, config, salidas, autores):
     """Los lotes de IOL como los ve el nivel 3. Una posición anterior al período consultado no tiene fecha de compra."""
     return {"saldo_disponible": 0, "mercado_abierto": mercado_abierto(stamp), "ordenes_pendientes": [],
-            "lotes": [{**{k: x[k] for k in ("id", "cantidad", "costo", "abierto")}, **({**salidas[x["id"]], "restante": x["cantidad"]} if x["id"] in salidas else {})}
+            "lotes": [{**{k: x[k] for k in ("id", "cantidad", "costo", "abierto")}, **({"autor": autores[x["id"]]} if x["id"] in autores else {}), **({**salidas[x["id"]], "restante": x["cantidad"]} if x["id"] in salidas else {})}
                       for x in posicion["lots"]]}
 
 
-def _carteras(row, stamp, config, salidas):
-    return {p["symbol"]: _cartera(p, stamp, config, salidas) for p in (row["portfolio"] or {}).get("positions") or [] if p["state"] == "OK" and p["lots"]}
+def _carteras(row, stamp, config, salidas, autores):
+    return {p["symbol"]: _cartera(p, stamp, config, salidas, autores) for p in (row["portfolio"] or {}).get("positions") or [] if p["state"] == "OK" and p["lots"]}
 
 
 def _incidencia(c, account, stamp, texto):
@@ -161,7 +161,7 @@ def avanzar(db, account, now):
             actual = cuentas.fila(c, account)
         return bool(actual["secret"]) and not actual["paused"] and actual["revision"] == row["revision"]
     with db.connect() as c:
-        carteras = _carteras(row, stamp, config, enlaces.salidas(c, run))
+        carteras = _carteras(row, stamp, config, enlaces.salidas(c, run), enlaces.autores(c, run))
     cache = simulation.precalcular(db, account, stamp, run["id"], data=data, estrategia=estrategia, sigue=sigue, cartera_iol=carteras)
     if not sigue():
         return None
@@ -194,10 +194,13 @@ def _opinar(c, account, stamp, data, row, carteras, estrategia, config, cache):
         for p in (row["portfolio"] or {}).get("positions") or []:
             a, opinion = precios.get(p["symbol"]), None
             if a and not a["stale"] and p["symbol"] in carteras and se_puede_operar(stamp, config) and not data.get("closed_early"):
-                d = autorizar(c, account, intencion="VENTA", instrumento={"simbolo": p["symbol"], "moneda": "ARS"},
-                              corte=f"{stamp[:10]}T{stamp[11:]}:00{ZONA}", datos=datos_nivel1(a, stamp), cartera=carteras[p["symbol"]],
-                              estrategia=estrategia, config=config, day=stamp[:10], mode="real", intermediario=None)
-                r = resumen_decisiones([d])[0]
+                # decisión 269: opina el autor que compró cada lote. Con más de uno se muestra el que vendería
+                ds = [autorizar(c, account, intencion="VENTA", instrumento={"simbolo": p["symbol"], "moneda": "ARS"},
+                                corte=f"{stamp[:10]}T{stamp[11:]}:00{ZONA}", datos=datos_nivel1(a, stamp),
+                                cartera={**carteras[p["symbol"]], "lotes": suyos, **({"otro_autor": otro} if otro else {})},
+                                estrategia=cuida, config=config, day=stamp[:10], mode="real", intermediario=None)
+                      for cuida, otro, suyos in strategies.repartir(carteras[p["symbol"]]["lotes"], estrategia)]
+                r = resumen_decisiones([next((d for d in ds if d["accion"] == "VENDER"), ds[0])])[0]
                 opinion = {k: r[k] for k in ("estado", "accion", "motivo", "limite", "cantidad")}
             costo = sum(x["costo"] for x in p["lots"])
             salida.append({**p, "cost": costo, "price": precio_actual(a) if a else None, "opinion": opinion})

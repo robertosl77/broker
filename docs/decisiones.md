@@ -1561,3 +1561,14 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
     (a) **«E» solo si no hubo operaciones.** Las esperas no se detallan. Si hubo compras y también ventas van los dos íconos, uno debajo del otro; antes la compra tapaba la venta.
     (b) **Al tocar un ícono,** abajo del gráfico se listan todas las compras o todas las ventas de ese tramo, con hora, precio, cantidad, estado y motivo. Desde cada una se abre el análisis completo de esa hora (criterio de Broker).
     (c) **Orden programada sin cumplir:** como hasta ahora. La «C» o la «V» va en el tramo en que se envió o cambió de precio, y el detalle dice si se cumplió, a qué hora y a cuánto, o si todavía espera. Si se mantiene o se cancela, el tramo queda en «E».
+269. **Cada compra la sigue cuidando el autor que la compró.** Pedido de Roberto (30/12/2026, #51): «en cada operación queda referenciada la estrategia… la sigue analizando esa misma estrategia». **Reemplaza** de la I-039 (`fichas/estrategia_global.md`) que los lotes abiertos pasan al autor nuevo y que un cambio no cancela nada. Al cambiar de autor:
+    (a) **Lo comprado** conserva a su autor hasta venderse: su stop, su venta y, si es de operar en el día, su venta al final de la rueda. Un lote de Murphy no se vende al cierre porque ahora rija Elder. Rige igual para lo que ya estaba comprado.
+    (b) **Las compras sin cumplir se cancelan** en el momento, también en pantalla, y su plata queda libre. Si se había comprado una parte, esa parte queda y se cancela el resto. No tiene comisión: Broker no envía órdenes a IOL. Incluye una compra inmediata que todavía no se hizo (criterio de Broker). Una orden que el titular haya puesto a mano en IOL no se toca. Cambiar solo el plazo, con el mismo autor, no cancela.
+    (c) **Las compras nuevas** las decide solo el autor nuevo.
+    (d) **Por encima de todos** siguen el límite de pérdida diaria, la ganancia mínima y los demás límites de Parámetros.
+    (e) **Se ve.** Cada orden dice su autor. En el detalle de un corte, y en las copias de la calibración, la venta de un lote de otro autor lo aclara.
+    **Criterios de Broker, a confirmar:**
+    (f) **Venta programada:** no se cancela. Es de un lote, así que la sigue revisando su autor.
+    (g) **Sin autor conocido** (una compra a mano en IOL que no salió de una propuesta de Broker): opina el autor vigente, como hasta ahora. Si cumplió una propuesta, opina el de esa propuesta.
+    (h) **Ritmo:** el stop se mira con cada precio (266). Lo demás del autor anterior se revisa en los cortes del vigente: lotes de Elder con Murphy en uso, cada 10 minutos y no cada 2.
+    (i) **Para comprar,** el autor nuevo cuenta también las acciones que compró el anterior: Connors, por ejemplo, no compra una empresa que ya tiene un lote sin vender.

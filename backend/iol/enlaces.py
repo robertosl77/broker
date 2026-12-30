@@ -114,6 +114,13 @@ def de_mas(c, run, portafolio):
     return salida
 
 
+def autores(c, run):
+    """{lote de IOL: el autor de la propuesta que cumplió} (decisión 269). Lo comprado por cuenta del titular no figura."""
+    enlazadas = _enlaces(c, run) if run else []
+    de = simulado.autores(c, [e["order_id"] for e in enlazadas])
+    return {"IOL-" + e["iol_id"]: de[e["order_id"]] for e in enlazadas if e["order_id"] in de}
+
+
 def salidas(c, run):
     """{lote de IOL: stop, meta y jugada de la propuesta que cumplió}, para que la opinión de venta sea la misma que con el lote de Broker."""
     salida = {}

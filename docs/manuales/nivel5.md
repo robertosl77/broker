@@ -7,7 +7,7 @@
 En cada corte (la frecuencia la trae el autor elegido y se ve en Parámetros › «Ritmo y ejecución», decisiones 185, 261 y 265) el nivel 5 (`backend/cycle.py`):
 
 1. Le pide al intermediario simulado que ejecute lo que el mercado permitió desde el corte anterior.
-2. Recorre primero las ventas (empresas con lotes libres) y después las compras de las empresas en seguimiento (en la simulación, las cinco de ejemplo). Por cada una el [nivel 4](nivel4.md) pide la decisión del autor al nivel 3 y le aplica los límites de dinero.
+2. Recorre primero las ventas (empresas con lotes libres) y después las compras de las empresas en seguimiento (en la simulación, las cinco de ejemplo). Cada lote lo vende el autor que lo compró; comprar, solo el autor en uso ([decisión 269](estrategias.md#cambiar-de-autor-con-algo-abierto-decisión-269)). Por cada una el [nivel 4](nivel4.md) pide la decisión del autor al nivel 3 y le aplica los límites de dinero.
 3. Si falla algo crítico, interrumpe el corte y anota lo que quedó sin evaluar (I-040).
 4. Al cierre vence lo pendiente. También si la bolsa cerró antes de hora: ese corte no decide nada (decisión 194, [detalle](iol.md#días-en-que-la-bolsa-cierra-antes)).
 5. Registra el **resumen del corte** en el log central (nivel 5, tipo RESULTADO).

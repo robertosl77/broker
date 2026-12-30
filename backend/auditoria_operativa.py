@@ -209,8 +209,10 @@ def corte(c, run, day, stamp, symbol, strategy):
     ids = {d["registro_id"] for d in decisiones}
     hay_corte_original = any(r["kind"] == "CORTE" for r in rows)
     decisiones += [d for d in legacy if d.get("registro_id") not in ids and not hay_corte_original]
+    # decisión 269: con el autor vigente en ese corte van también las ventas de lo que compró otro
+    vigente = next((r["data"].get("estrategia") for r in rows if r["kind"] == "CORTE"), None)
     propias = [_enriquecer_vinculado(c, run, d) if d["origen"] == "resumen_guardado" else d
-               for d in decisiones if (d.get("estrategia") or {}).get("id") == strategy]
+               for d in decisiones if strategy == vigente or (d.get("estrategia") or {}).get("id") == strategy]
     # Las órdenes se relacionan por id exacto y corrida. Se muestra el desenlace
     # hasta el último snapshot de la jornada elegida, separado de la decisión.
     hasta = filas[0].stamp

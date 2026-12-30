@@ -68,6 +68,7 @@ def _tendencia(t):
 def resumen_decisiones(decisiones):
     """Lo mínimo de cada decisión del nivel 3 para verla en el gráfico y en la evidencia del corte."""
     return [{"symbol": d["instrumento"], "intencion": d["intencion"], "estado": d["estado"], "accion": d["accion"],
+             "autor": (d.get("estrategia") or {}).get("id"),  # decisión 269: puede ser el que compró el lote y no el vigente
              "motivo": d["motivo"], "limite": d.get("precio_limite"), "cantidad": d.get("cantidad_validada"),
              "veto": d["vetos"][0]["codigo"] if d.get("vetos") else None, "orden": d.get("orden_id"),
              "estimado": (d.get("proyeccion") or {}).get("objetivo"),
@@ -158,6 +159,7 @@ def vista(c, run_id, config, data, decisiones, dia=""):
             return {k: unidas[o["id"]][k] for k in ("qty", "price", "at")} if o["id"] in unidas else None
         return {"qty": o["qty"]} if unidas and o["decision_id"] is None else None
     motivos = _motivos(c, [o["decision_id"] for o in ordenes])
+    autores = simulado.autores(c, [o["id"] for o in ordenes])
     por_orden = {}
     for f in fills:
         por_orden.setdefault(f["order_id"], []).append(f)
@@ -225,6 +227,7 @@ def vista(c, run_id, config, data, decisiones, dia=""):
             **({"iol": a_mano(o)} if a_mano(o) else {}),
             "net": neto_orden.get(o["id"]),
             "expectedNet": previsto(o),
+            "author": autores.get(o["id"]),
             "state": o["state"], "qty": o["qty"], "filled": o["filled_qty"],
             "replaces": hora_orden.get(reemplaza.get(o["id"])),  # hora de envío de la orden que reemplaza
             "pair": numero.get(o["id"]) if o["side"] == "COMPRA" else numero.get(orden_de_lote.get(o["lot_id"])),

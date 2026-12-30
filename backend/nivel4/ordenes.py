@@ -9,7 +9,7 @@ def enviar(c, account_id, intermediario, run_id, decision, ultimo, config, day, 
     orden = {"symbol": decision["instrumento"], "side": lado or ("COMPRA" if decision["accion"] == "COMPRAR" else "VENTA"),
              "kind": pedido["modalidad"], "limit_price": decision["precio_limite"],
              "qty": decision["cantidad_validada"], "lot_id": pedido.get("lote"), "reemplaza": reemplaza,
-             "decision_id": decision["registro_id"], "stamp": f"{corte[:10]} {corte[11:16]}", "precio_referencia": ultimo,
+             "decision_id": decision["registro_id"], "autor": decision["estrategia"]["id"], "stamp": f"{corte[:10]} {corte[11:16]}", "precio_referencia": ultimo,
              "stop": pedido.get("stop"), "meta": pedido.get("meta"), "jugada": pedido.get("jugada"),
              "piso": decision["calculos"].get("precio_minimo")}
     decision["orden_id"] = intermediario.enviar(c, account_id, run_id, orden, config)
