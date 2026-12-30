@@ -49,6 +49,7 @@ from .simulation import (
     active_run,
     agenda,
     al_reanudar,
+    cada,
     curva_nueva,
     dia_terminado,
     en_dias_reales,
@@ -56,6 +57,7 @@ from .simulation import (
     espera_de_noticias,
     fijar_reloj,
     in_window,
+    precios_cada,
     primer_dia,
     reloj,
     seguir_al_azar,
@@ -406,7 +408,7 @@ def create_app(db=None, verifier=verify):
             levels = {k: settings.get(c, f"tecnica.soporte_resistencia.{k}") for k in ("tolerancia_pct", "toques")}
             patterns = {k: settings.get(c, f"tecnica.{de}.{k}") for de, k in (
                 ("patrones_precio", "ruptura_pct"), ("patrones_precio", "cierres"), ("confirmacion_volumen", "dias"), ("confirmacion_volumen", "barras"))}
-            cut_minutes = ritmo.cada_simulada(c, account_id)
+            cut_minutes = cada(c, run, simulated.date().isoformat()) if run else ritmo.cada_simulada(c, account_id)
             visual_cut_minutes = settings.get(c, "nivel4.frecuencia_visual_cortes_min")
             chart_hidden = settings.get(c, "grafico.ocultos", account_id)
             trabajando = reposo.trabajando(c, now, account_id)
@@ -955,6 +957,8 @@ def create_app(db=None, verifier=verify):
             config = config if guardado else settings.values(c, session[0])
             if run["source"] == "iol" and strategy == data.get("strategy"):  # decisión 262: las barras con que decidió
                 asset = {**asset, "minutes": mercado.por_minuto(c, symbol, stamp)}
+            elif run["source"] != "iol" and precios_cada(c, run, stamp[:10]) < 5:  # decisión 268
+                asset = {**asset, "minutes": dia_real.por_minuto(c, run["account_id"], symbol, stamp)}
         return {**grafico_tecnicas.preparar(strategies.load(strategy), config, asset, stamp),
                 "savedConfig": guardado, "stamp": stamp}
 

@@ -24,6 +24,15 @@ FORMATO = "broker-dias-anteriores-1"
 CAMPOS = ("t", "open", "high", "low", "close", "volume")
 
 
+def _empresa(s):
+    """Las barras de cada intervalo. De los días más nuevos, también las de 2 y las de 1 minuto (decisión 268)."""
+    series, falla = historial.bajar(s, datetime.now(mercado.ZONA))
+    if falla:
+        raise falla
+    series = {f"{paso}m": filas for paso, filas in series.items()} | {"1d": historial.consultar(s, "1d", f"{mercado.ANIOS}y")}
+    return {de: [[f[k] for k in CAMPOS] for f in filas] for de, filas in series.items()}
+
+
 def bajar(archivo, simbolos):
     """Devuelve los símbolos que no se pudieron traer. Los demás quedan en el archivo."""
     empresas, faltan = {}, []
@@ -31,8 +40,7 @@ def bajar(archivo, simbolos):
         for espera in historial.INTENTOS:
             time.sleep(espera or historial.PAUSA)
             try:
-                empresas[s] = {de: [[f[k] for k in CAMPOS] for f in historial.consultar(s, de, rango)]
-                               for de, rango in (("5m", historial.RANGO), ("1d", f"{mercado.ANIOS}y"))}
+                empresas[s] = _empresa(s)
                 print(f"{s}: listo")
                 break
             except historial.SinDatos as e:
@@ -68,7 +76,8 @@ def cargar(db, archivo):
     salida = {}
     for s, e in empresas.items():
         try:
-            salida[s] = historial.guardar(db, s, e["5m"], lambda s=s, e=e: historial._diarias(s, e["1d"], now), now)
+            series = {paso: e[f"{paso}m"] for paso in (5, 2, 1) if e.get(f"{paso}m")}  # los archivos viejos traen solo las de 5
+            salida[s] = historial.guardar(db, s, series, lambda s=s, e=e: historial._diarias(s, e["1d"], now), now)
         except historial.SinDatos as motivo:
             salida[s] = str(motivo)
             continue

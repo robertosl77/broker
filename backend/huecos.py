@@ -1,7 +1,7 @@
 """Completa con Yahoo los tramos de la rueda en que este Broker no tomó precios (decisión 237).
 
 Pasa si Broker estuvo apagado un rato o si la jornada empezó en otra PC, que guarda en su propia base. IOL no da precios de horas pasadas:
-solo el del momento y uno por día. Yahoo da barras de 5 minutos, de 11:00 a 17:00 y con demora.
+solo el del momento y uno por día. Yahoo da barras de 1 minuto, de 11:00 a 17:00 y con demora.
 
 Es solo para el dibujo: lo traído va aparte (`imported_days`), se muestra donde falta y nunca encima de lo grabado con IOL. No cambia los
 cortes guardados, ni lo que ven las técnicas, ni ejecuta órdenes: Broker no conocía esos precios cuando decidió."""
@@ -17,7 +17,7 @@ from .iol import mercado
 from .simulation_inputs import APERTURA
 from .store import imported_days, market_ticks
 
-RETRASO = 25 * 60  # ESTIMADO, segundos: Yahoo informa Buenos Aires con demora; lo más nuevo puede estar incompleto
+RETRASO = historial.DEMORA
 CADA = 30 * 60  # segundos entre dos pedidos de la misma empresa si siguen apareciendo huecos
 PRIMERA = 11 * 60  # minuto de la primera barra de Yahoo
 FINAL = historial.HASTA * 60 + RETRASO  # segundo del día desde el que Yahoo ya tiene todo lo que va a tener
@@ -60,17 +60,17 @@ def pendientes(c, now):
 def traer(db, simbolo, now):
     """Guarda lo que Yahoo tiene de hoy. Antes del final se corta en la última operación recibida: lo siguiente todavía no se sabe."""
     dia, limite = now.date().isoformat(), now.timestamp() - RETRASO
-    filas = [f for f in historial.consultar(simbolo, "5m", "1d")
-             if f["close"] and f["t"] + 300 <= limite and datetime.fromtimestamp(f["t"], mercado.ZONA).date() == now.date()]
-    ticks = historial.por_dia(filas).get(dia)
+    filas = [f for f in historial.consultar(simbolo, "1m", "1d")
+             if f["close"] and f["t"] + 60 <= limite and datetime.fromtimestamp(f["t"], mercado.ZONA).date() == now.date()]
+    ticks = historial.por_dia(filas, 1).get(dia)
     if not ticks:
         return
     if mercado.segundo(now) < FINAL:
-        fin = mercado.segundo(datetime.fromtimestamp(max(f["t"] for f in filas), mercado.ZONA)) + 300
+        fin = mercado.segundo(datetime.fromtimestamp(max(f["t"] for f in filas), mercado.ZONA)) + 60
         ticks = [x for x in ticks if x[0] <= fin]
     with db.begin() as c:
         c.execute(imported_days.delete().where(imported_days.c.symbol == simbolo, imported_days.c.day == dia))
-        c.execute(imported_days.insert().values(symbol=simbolo, day=dia, bars=historial._barras(ticks), ticks=ticks, fetched_at=int(now.timestamp())))
+        c.execute(imported_days.insert().values(symbol=simbolo, day=dia, bars=historial._barras(ticks), ticks=ticks, fetched_at=int(now.timestamp()), step=1))
 
 
 def uno(db, now):

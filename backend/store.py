@@ -246,6 +246,7 @@ imported_days = sa.Table(
     sa.Column("bars", sa.Integer, nullable=False),  # barras de 5 minutos con precio
     sa.Column("ticks", sa.JSON().with_variant(JSONB, "postgresql"), nullable=False),  # el formato de `replay_days`
     sa.Column("fetched_at", sa.BigInteger, nullable=False),
+    sa.Column("step", sa.Integer, nullable=False, default=5, server_default="5"),  # decisión 268: cada cuántos minutos trae un precio
 )
 history_imports = sa.Table(
     "broker_history_imports",
@@ -355,6 +356,8 @@ def initialize(db):
                               ("source", "VARCHAR(12) NOT NULL DEFAULT 'simulado'")):  # decisión 135
             if columna not in columnas:
                 c.execute(sa.text(f"ALTER TABLE broker_sim_runs ADD COLUMN {columna} {tipo}"))
+        if "step" not in {col["name"] for col in sa.inspect(c).get_columns("broker_imported_days")}:  # decisión 268
+            c.execute(sa.text("ALTER TABLE broker_imported_days ADD COLUMN step INTEGER NOT NULL DEFAULT 5"))
         insert = sqlite_insert if c.dialect.name == "sqlite" else pg_insert
         c.execute(
             insert(news_platform)

@@ -30,7 +30,7 @@ DEFINITIONS = [
     ("simulador.capital_inicial", "Capital inicial de la simulación", "centavos", "int", 10_000_000,
      "Saldo con el que arranca cada rueda simulada."),
     ("nivel4.frecuencia_cortes_min", "Cada cuánto decide si comprar o vender", "minutos", "minutos:1|2|5|10|15|20|30|60|75|90|120|180|240", 5,
-     "Cambia sola al elegir otro autor en «Estrategia y plazo». Si la cambiás acá, vale hasta que elijas otro. Los precios se reciben en línea y, con cada uno, Broker mira si se cumple una orden o un stop: eso es igual para todos los autores y no depende de este valor. Las simulaciones y las comparaciones entre autores no bajan de 5 minutos, porque sus precios vienen cada 5."),
+     "Cambia sola al elegir otro autor en «Estrategia y plazo». Si la cambiás acá, vale hasta que elijas otro. Los precios se reciben en línea y, con cada uno, Broker mira si se cumple una orden o un stop: eso es igual para todos los autores y no depende de este valor. En Simulación nunca va más rápido que los precios de ese día: 1, 2 o 5 minutos en un día real, 5 en uno al azar."),
     ("nivel4.frecuencia_visual_cortes_min", "Frecuencia visual de cortes", "minutos", "minutos:5|10|15|20|30|60", 10,
      "Agrupa las marcas de análisis en el gráfico, independientemente del ritmo operativo. Todas las decisiones y órdenes conservan su hora y se pueden consultar dentro del grupo."),
     ("simulador.participacion_volumen_pct", "Parte del volumen de una barra que se puede ejecutar", "% del volumen", "float", 10,

@@ -53,9 +53,10 @@ def efectiva(config):
     return _al_reloj(max(config.get(CLAVE) or 5, segundos / (60 * .75)))
 
 
-def simulada(config):
-    """Cada cuánto se decide con precios que vienen de a 5 minutos: simulaciones, comparaciones y repaso de cierre."""
-    return max(5, efectiva(config))
+def simulada(config, precios=5):
+    """Cada cuánto se decide con precios que vienen de a `precios` minutos: simulaciones, comparaciones y repaso de cierre. Los inventados
+    y los de los días más viejos vienen cada 5; los de un día real, con el detalle que tenga (decisión 268)."""
+    return max(precios, efectiva(config))
 
 
 def motivo(config):
@@ -72,8 +73,8 @@ def cada(c, account, estrategia=None):
     return efectiva(de(c, account, estrategia))
 
 
-def cada_simulada(c, account, estrategia=None):
-    return simulada(de(c, account, estrategia))
+def cada_simulada(c, account, estrategia=None, precios=5):
+    return simulada(de(c, account, estrategia), precios)
 
 
 def corte(minuto, frecuencia):
