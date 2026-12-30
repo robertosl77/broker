@@ -2497,11 +2497,12 @@ function StrategyPanel({data, context, onChange}: {data:StrategyState; context:s
 }
 
 // decisión 186: noticias pedidas a mano a cualquier IA, sin usar las claves de Broker
-type ExternalResult = {ok:boolean; saved:boolean; problem?:string; fix?:string|null; summary?:{ai:string; news:number; new:number; sources:number; checked:number; companies:{symbol:string;news:number}[]; without:string[]; items:{title:string;links:{url:string;linkCheck:string}[]}[]; dropped:string[]}};
+type ExternalResult = {ok:boolean; saved:boolean; problem?:string; fix?:string|null; summary?:{ai:string; news:number; new:number; sources:number; checked:number; companies:{symbol:string;news:number}[]; without:string[]; incremental:{covered:number;missing:string[];period:boolean}|null; items:{title:string;links:{url:string;linkCheck:string}[]}[]; dropped:string[]}};
 function ExternalNews({context, refresh}: {context:string; refresh:()=>Promise<void>}) {
   const [companies, setCompanies] = useState<string[]>([]);
   const [chosen, setChosen] = useState<string[]>([]);
   const [days, setDays] = useState(7);
+  const [since, setSince] = useState<string|null>(null);  // decisión 272: desde cuándo falta la actualización incremental
   const [text, setText] = useState("");
   const [busy, setBusy] = useState<""|"check"|"save">("");
   const [copied, setCopied] = useState("");
@@ -2510,7 +2511,7 @@ function ExternalNews({context, refresh}: {context:string; refresh:()=>Promise<v
   const file = useRef<HTMLInputElement>(null);
   useEffect(()=>{
     let live = true;
-    api<{companies:string[]}>("news/external",undefined,context).then(d=>{if(live){setCompanies(d.companies);setChosen(d.companies);}}).catch(()=>{if(live)setError("No se pudo preparar el pedido. Volvé a abrir esta sección.");});
+    api<{companies:string[];pendingSince:string|null}>("news/external",undefined,context).then(d=>{if(live){setCompanies(d.companies);setChosen(d.companies);setSince(d.pendingSince);if(d.pendingSince)setDays(0);}}).catch(()=>{if(live)setError("No se pudo preparar el pedido. Volvé a abrir esta sección.");});
     return ()=>{live=false;};
   },[context]);
   useEffect(()=>{ if(!copied)return; const t=setTimeout(()=>setCopied(""),2500); return ()=>clearTimeout(t); },[copied]);
@@ -2528,16 +2529,20 @@ function ExternalNews({context, refresh}: {context:string; refresh:()=>Promise<v
     try {
       const r = await api<ExternalResult>("news/external", {text, save}, context);
       setResult(r);
-      if (r.saved) { setText(""); await refresh(); }
+      if (r.saved) {
+        setText("");
+        await refresh();
+        void api<{pendingSince:string|null}>("news/external",undefined,context).then(d=>setSince(d.pendingSince)).catch(()=>{});
+      }
     } catch { setError("No se pudo revisar la respuesta. Volvé a intentar."); }
     finally { setBusy(""); }
   }
-  const s = result?.summary, plural = (n:number, one:string, many:string) => n+" "+(n===1?one:many);
+  const s = result?.summary, inc = s?.incremental, plural = (n:number, one:string, many:string) => n+" "+(n===1?one:many);
   return <div className="external-news">
     <section>
       <h4>1. Copiá el pedido y pegalo en una IA con búsqueda web</h4>
       <div className="external-row">
-        <label>Noticias de los últimos <select value={days} onChange={e=>setDays(Number(e.target.value))}>{[3,7,30].map(d=><option key={d} value={d}>{d} días</option>)}</select></label>
+        <label>Noticias <select value={days} onChange={e=>setDays(Number(e.target.value))}>{since && <option value={0}>desde el {since.slice(8,10)}/{since.slice(5,7)} (lo pendiente)</option>}{[3,7,30].map(d=><option key={d} value={d}>de los últimos {d} días</option>)}</select></label>
         <button type="button" className="btn-primary" disabled={!chosen.length} onClick={()=>void copy()}>{copied==="ask"?"Copiado":"Copiar pedido"}</button>
       </div>
       <div className="external-companies" role="group" aria-label="Empresas del pedido">{companies.map(x=><button key={x} type="button" aria-pressed={chosen.includes(x)} onClick={()=>setChosen(chosen.includes(x)?chosen.filter(y=>y!==x):companies.filter(y=>y===x||chosen.includes(y)))}>{x}</button>)}</div>
@@ -2555,11 +2560,12 @@ function ExternalNews({context, refresh}: {context:string; refresh:()=>Promise<v
     {error && <p className="external-result bad" role="alert">{error}</p>}
     {result && !result.ok && <div className="external-result bad" role="alert"><p>{result.problem}</p>
       {result.fix && <button type="button" className="btn-ghost" onClick={()=>void toClipboard(result.fix!).then(()=>setCopied("fix"),()=>setError("No se pudo copiar."))}>{copied==="fix"?"Copiado":"Copiar corrección para la IA"}</button>}</div>}
-    {result?.ok && s && <div className={"external-result "+(s.checked<s.sources||s.dropped.length?"warn":"ok")} role="status">
-      <b>{result.saved ? "Listo: se "+(s.new===1?"cargó 1 noticia nueva":"cargaron "+s.new+" noticias nuevas")+"." : plural(s.news,"noticia","noticias")+" para cargar"+(s.new<s.news?" ("+plural(s.new,"nueva","nuevas")+")":"")}</b>
-      <span>{s.companies.map(x=>x.symbol+": "+x.news).join(" · ") || "Ninguna toca directamente a tus empresas."}{s.without.length ? " · Sin noticias: "+s.without.join(", ") : ""}</span>
-      <span>{s.checked===s.sources ? "Broker abrió "+plural(s.sources,"enlace","enlaces")+" y todos coinciden con la noticia." : "Enlaces comprobados: "+s.checked+" de "+s.sources+". A los demás Broker no pudo entrar o no encontró ahí la noticia"+(result.saved?".":": abrilos desde «Ver las noticias» antes de cargar.")}</span>
-      <details><summary>Ver las noticias</summary><ul>{s.items.map((x,i)=><li key={i}>{x.title} {x.links.map((l,j)=><a key={j} href={l.url} target="_blank" rel="noreferrer">{l.linkCheck==="ok"?"nota":"nota sin comprobar"} </a>)}</li>)}</ul></details>
+    {result?.ok && s && <div className={"external-result "+(s.checked<s.sources||s.dropped.length||inc?.missing.length?"warn":"ok")} role="status">
+      <b>{s.news===0 ? (result.saved?"Listo: la búsqueda quedó registrada, sin novedades.":"La IA buscó y no encontró novedades.") : result.saved&&s.new===0 ? "Listo: estas noticias ya estaban cargadas." : result.saved ? "Listo: se "+(s.new===1?"cargó 1 noticia nueva":"cargaron "+s.new+" noticias nuevas")+"." : plural(s.news,"noticia","noticias")+" para cargar"+(s.new<s.news?" ("+plural(s.new,"nueva","nuevas")+")":"")}</b>
+      {inc && (inc.missing.length>0 || inc.covered>0) && <span>{!inc.missing.length ? (result.saved?"Actualización incremental cumplida.":"Al cargar, la actualización incremental queda cumplida.") : !inc.period ? "No cuenta para la actualización incremental: la respuesta no dice qué período buscó. Copiá de nuevo el pedido." : "En la actualización incremental "+(result.saved?"todavía falta ":"va a faltar ")+inc.missing.join(", ")+". Pedí esas empresas con el período «lo pendiente»."}</span>}
+      <span>{[s.companies.map(x=>x.symbol+": "+x.news).join(" · ") || (s.news ? "Ninguna toca directamente a tus empresas." : ""), s.without.length ? "Sin noticias: "+s.without.join(", ") : ""].filter(Boolean).join(" · ")}</span>
+      {s.sources>0 && <span>{s.checked===s.sources ? "Broker abrió "+plural(s.sources,"enlace","enlaces")+" y todos coinciden con la noticia." : "Enlaces comprobados: "+s.checked+" de "+s.sources+". A los demás Broker no pudo entrar o no encontró ahí la noticia"+(result.saved?".":": abrilos desde «Ver las noticias» antes de cargar.")}</span>}
+      {s.items.length>0 && <details><summary>Ver las noticias</summary><ul>{s.items.map((x,i)=><li key={i}>{x.title} {x.links.map((l,j)=><a key={j} href={l.url} target="_blank" rel="noreferrer">{l.linkCheck==="ok"?"nota":"nota sin comprobar"} </a>)}</li>)}</ul></details>}
       {s.dropped.length>0 && <details><summary>{plural(s.dropped.length,"descarte","descartes")}</summary><ul>{s.dropped.map((t,i)=><li key={i}>{t}</li>)}</ul></details>}
       {!result.saved && <div className="external-row">
         <button type="button" className="btn-primary" disabled={!!busy} onClick={()=>void send(true)}>{busy==="save"?<Spinner label="Cargando…"/>:"Cargar en Broker"}</button>

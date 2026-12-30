@@ -672,7 +672,9 @@ def create_app(db=None, verifier=verify):
                 text = news_external.pedido(c, session[0], datetime.now(ZONE), days, elegidas)
             except ValueError as e:
                 raise HTTPException(400, str(e)) from None
-            return {"text": text, "companies": list(news_external.empresas(c, session[0])), "days": news_external.DIAS}
+            desde = news_external.pendiente(c, session[0])
+            return {"text": text, "companies": list(news_external.buscables(c, session[0])), "days": news_external.DIAS,
+                    "pendingSince": desde.isoformat() if desde else None}
 
     @app.post("/api/news/external")
     def external_news_receive(

@@ -1011,7 +1011,7 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
     (a) **Dos pasos:** se copia un pedido ya armado con las empresas seguidas, el período y el formato, y se pega la respuesta. Primero se revisa y después se carga.
     (b) **Contra las noticias inventadas:** la IA tiene que declarar que buscó en internet, y cada noticia necesita una fuente con enlace a la nota y fecha de publicación. Broker abre los enlaces: descarta los que no existen y marca los que no pudo comprobar. Si más de la mitad no existe, rechaza todo (la mitad es ESTIMADO).
     (c) **Queda registrado** que la carga fue manual y con qué IA, en Registro y en cada fuente del grafo.
-    (d) **No da por cubierto el día anterior** (I-040): que una IA diga que buscó no es una prueba. Queda consultado al titular si prefiere que alcance.
+    (d) **No da por cubierto el día anterior** (I-040): que una IA diga que buscó no es una prueba. Queda consultado al titular si prefiere que alcance. **Reemplazado por la 272.**
     (e) Cada cuenta carga solo en su grafo. No hace falta ser el dueño, porque no gasta cuota.
 
 187. **Las noticias se usan según el libro de cada autor** (titular, 24/12/2026: «cada autor/estrategia aplica su libro como ley»; «con Aziz es necesario sí o sí las noticias»). Issue #95. Extiende la 124 a las noticias. El código llegó con la 189.
@@ -1597,3 +1597,10 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
     (a) **Queda donde estaba** al cerrar Broker, con su hora, su saldo y sus órdenes. El tiempo apagado no cuenta. Sigue con el play.
     (b) **No toca Real,** que sigue su línea de tiempo.
     (c) **Precisión:** Broker anota que está vivo cada 15 segundos, así que puede retroceder ese rato, nunca antes del último corte hecho.
+272. **La carga con otra IA cumple la actualización incremental.** Pedido de Roberto (30/12/2026, #20): «la carga con otra IA tendría que reemplazar a Gemini si usted se queda sin token… como un trabajo manual de hacer esa parte. Y la actualización incremental debería cumplirse». **Reemplaza la 186 (d).**
+    (a) **Qué cumple.** Al cargar, las búsquedas incrementales pendientes o fallidas quedan hechas en las empresas y el período que buscó la otra IA. También cuentan para «Faltan las noticias del día anterior» (I-040). Vale tenga Gemini cuota o no.
+    (b) **Qué empresas.** Las que quedaron con alguna noticia que pasó el control, y las que la IA dijo haber buscado sin encontrar nada nuevo. Si dijo que encontró y todo se descartó, esa empresa sigue faltando y Broker la nombra.
+    (c) **Qué período.** El pedido se arma solo desde donde falta («lo pendiente») y la respuesta lo devuelve. Cubre hasta la hora en que se copió el pedido, no hasta que se pega. Una respuesta sin período suma sus noticias, pero no cuenta como búsqueda.
+    (d) **No toca** la carga histórica ni una búsqueda de Gemini en curso. Queda en Registro.
+    (e) **La ronda siguiente** sale a la hora de siempre, desde donde llegó la carga manual. Si Gemini sigue sin cuota, vuelve a quedar una ronda pendiente hasta la próxima carga.
+    **Criterios de Broker, a confirmar:** (b), (c), y que en el pedido figuren siempre las cinco empresas que investiga la incremental, aunque no estén en la lista de la cuenta.

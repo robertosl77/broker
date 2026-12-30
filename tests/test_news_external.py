@@ -2,13 +2,19 @@
 
 import json
 import socket
+from datetime import timedelta
 
 import pytest
 from test_broker import login, now
 
-from backend import news, news_external
+from backend import news, news_external, news_queue
 from backend.nivel3 import noticias
-from backend.store import events, news_attempts, news_graph_versions
+from backend.store import (
+    events,
+    news_attempts,
+    news_graph_versions,
+    news_research_tasks,
+)
 
 AT = now(16, 10, 0)
 
@@ -83,7 +89,7 @@ def test_revisar_no_guarda_y_cargar_deja_registro_externo(db, account):
     with db.connect() as c:
         assert any("Carga manual con IA de prueba" in e["text"] for e in c.execute(events.select()).mappings())
         assert c.execute(news_attempts.select()).mappings().one()["slot"].startswith("externa:")
-        # no acredita cobertura: la confirmación de inicio (I-040) sigue pidiendo respuesta
+        # sin el período buscado no acredita cobertura: la confirmación de inicio (I-040) sigue pidiendo respuesta
         assert news.startup_state(c, account, AT)["requiresConfirmation"]
     # repetir la misma respuesta no crea otra versión
     assert not enviar(db, account, respuesta(), True)["saved"] and len(versiones(db)) == 1
@@ -165,3 +171,115 @@ def test_api(api, db, account):
     r = api.post("/api/news/external", json={"text": json.dumps(respuesta()), "save": True})
     assert r.status_code == 200 and r.json()["saved"]
     assert api.get("/api/status").json()["news"]["graph"]["provider"] == "EXTERNA"
+
+
+# --- La carga manual cumple la actualización incremental (decisión 272) ---
+
+CINCO = [("instrument", s) for s in news.research_universe()[1]]
+HORA = 3_600_000
+
+
+def ms(at):
+    return int(at.timestamp() * 1000)
+
+
+@pytest.fixture
+def pendientes(db, account):
+    """Como en la PC de Roberto: histórico completo y 7 rondas incrementales sin hacer, con la primera fallida."""
+    corte = ms(AT - timedelta(days=2))
+    news_queue.plan_historical(db, account, CINCO, corte - 30 * 86_400_000, corte, 30 * 86_400_000)
+    with db.begin() as c:
+        c.execute(news_graph_versions.insert().values(account_id=account, version=1, incorporated_at=corte,
+                                                      data={k: [] for k in ("nodes", "edges", "impacts", "sources", "corporateEvents")}))
+        c.execute(news_research_tasks.update().values(status="completed", completed_at=corte, graph_version=1))
+    for i in range(7):
+        news_queue.plan_incremental(db, account, CINCO, corte + i * HORA, corte + (i + 1) * HORA, HORA)
+    with db.begin() as c:
+        c.execute(news_research_tasks.update().where(news_research_tasks.c.flow == "incremental", news_research_tasks.c.window_start == corte)
+                  .values(status="failed", retry_at=corte, error="cuota"))
+    return corte
+
+
+def buscadas(desde="2026-12-14", hasta="2026-12-16T09:50-03:00", simbolos=None, **cambios):
+    return respuesta(period={"from": desde, "to": hasta},
+                     companies=[{"symbol": s, "news": s == "EDN"} for s in simbolos or [k for _, k in CINCO]], **cambios)
+
+
+def incremental(db, account):
+    with db.connect() as c:
+        return news_queue.research_progress(c, account, CINCO)["flows"]["incremental"]
+
+
+def test_la_carga_manual_cumple_la_incremental(db, account, pendientes):
+    antes = incremental(db, account)
+    assert (antes["planned"], antes["completed"], antes["failed"]) == (35, 0, 5)
+    r = enviar(db, account, buscadas())
+    assert not r["saved"] and r["summary"]["incremental"]["missing"] == [] and incremental(db, account) == antes  # revisar no guarda
+    r = enviar(db, account, buscadas(), True)
+    assert r["saved"] and r["summary"]["incremental"]["missing"] == []
+    hoy = incremental(db, account)
+    assert hoy["remaining"] == 0 and hoy["percent"] == 100
+    with db.connect() as c:
+        # llega hasta que se copió el pedido, no hasta que se pegó la respuesta
+        assert {news_queue.frontier(c, account, *s) for s in CINCO} == {ms(now(16, 9, 50))}
+        assert news.startup_state(c, account, AT)["status"] == "complete"
+        vista = news.public_state(c, account, AT)
+    assert "fallida" not in vista["activity"]["detail"] and "pendiente" not in vista["activity"]["detail"]
+    # la ronda siguiente arranca donde terminó la manual
+    assert news_queue.plan_due_incremental(db, account, CINCO, ms(now(16, 11)), HORA, 30 * 86_400_000) == 5
+    assert incremental(db, account)["missing"][0]["start"] == ms(now(16, 9, 50))
+
+
+def test_solo_cumple_las_empresas_y_el_periodo_que_se_buscaron(db, account, pendientes):
+    r = enviar(db, account, buscadas(simbolos=["EDN", "GGAL"]), True)
+    assert set(r["summary"]["incremental"]["missing"]) == {"YPFD", "PAMP", "AAPL"} and incremental(db, account)["remaining"] == 21
+    r = enviar(db, account, buscadas("2026-12-15"), True)  # empieza después de lo que falta
+    assert not r["saved"] and "ya estaban" in r["problem"] and incremental(db, account)["remaining"] == 21
+    r = enviar(db, account, buscadas(), True)  # las mismas noticias, ahora con el período completo
+    assert r["saved"] and r["summary"]["new"] == 0 and incremental(db, account)["remaining"] == 0
+
+
+def test_empresa_con_noticias_descartadas_no_cuenta_como_buscada(db, account, pendientes, enlaces):
+    enlaces["balance"] = enlaces["tarifas"] = "existe"
+    datos = buscadas()
+    datos["companies"][1]["news"] = True  # GGAL: dice que encontró, pero no trae ninguna
+    assert enviar(db, account, datos, True)["summary"]["incremental"]["missing"] == ["GGAL"]
+
+
+def test_sin_periodo_carga_las_noticias_pero_no_cumple(db, account, pendientes):
+    r = enviar(db, account, respuesta(), True)
+    assert r["saved"] and not r["summary"]["incremental"]["period"] and incremental(db, account)["completed"] == 0
+
+
+def test_buscar_y_no_encontrar_novedades_tambien_cumple(db, account, pendientes):
+    vacia = {**buscadas(), **{k: [] for k in ("sources", "nodes", "edges", "impacts")}}
+    vacia["companies"][0]["news"] = False
+    r = enviar(db, account, vacia, True)
+    assert r["saved"] and r["summary"]["news"] == 0 and incremental(db, account)["remaining"] == 0
+    assert "no hay nada para cargar" in enviar(db, account, vacia, True)["problem"]
+
+
+def test_no_toca_una_consulta_en_curso_ni_el_historico(db, account, pendientes):
+    with db.begin() as c:
+        c.execute(news_research_tasks.update().where(news_research_tasks.c.flow == "incremental", news_research_tasks.c.scope_key == "EDN",
+                                                     news_research_tasks.c.window_start == pendientes)
+                  .values(status="running", claim="x", claimed_at=news.time.time_ns() // 1_000_000))
+        c.execute(news_research_tasks.update().where(news_research_tasks.c.flow == "historical", news_research_tasks.c.scope_key == "AAPL")
+                  .values(status="pending", graph_version=None, completed_at=None))
+    assert enviar(db, account, buscadas(), True)["summary"]["incremental"]["missing"] == ["EDN"]
+    with db.connect() as c:
+        progreso = news_queue.research_progress(c, account, CINCO)
+        assert news_queue.frontier(c, account, "instrument", "AAPL") == pendientes + 7 * HORA  # sin histórico no se adelanta
+    assert progreso["flows"]["historical"]["remaining"] == 1 and progreso["flows"]["incremental"]["running"] == 1
+
+
+def test_pedido_desde_lo_pendiente(api, db, account, pendientes):
+    with db.connect() as c:
+        texto = news_external.pedido(c, account, AT, news_external.PENDIENTE)
+    assert "del 2026-12-14 al 2026-12-16" in texto and '"from": "2026-12-14"' in texto and '"to": "2026-12-16T10:00-03:00"' in texto
+    assert api.get("/api/news/external?days=0").json()["pendingSince"] == "2026-12-14"
+
+
+def test_pedido_desde_lo_pendiente_sin_incremental_empezada(api, db, account):
+    assert api.get("/api/news/external").json()["pendingSince"] is None
+    assert api.get("/api/news/external?days=0").status_code == 400

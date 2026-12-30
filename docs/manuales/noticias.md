@@ -68,11 +68,11 @@ La actualización muestra tres etapas comprobables por el backend: consulta de f
 
 La fecha de actualización real y el modelo quedan visibles, sin referencias a simulación en el visor. El mismo grafo actual de la cuenta se muestra en ambos modos; eso no autoriza usar información futura como evidencia en una calibración de instantes anteriores. Los colores representan categorías y no recomendaciones: azul empresa, verde noticia/hecho, marrón sector y violeta contexto/otros. Al seleccionar un nodo se destacan únicamente las relaciones directas entrantes y salientes y sus vecinos, sin alterar los colores de categoría. El panel lateral muestra detalle, fuentes y vínculos directos navegables; se elimina la lista duplicada y su área de desplazamiento. La lista global de relaciones y fuentes permanece plegable. No se incorporan reglas de decisión ni se modifican credenciales, estrategias u operaciones.
 
-## Cargar noticias con otra IA (decisión 186)
+## Cargar noticias con otra IA (decisiones 186 y 272)
 
 Sirve cuando las claves de Broker se quedaron sin cuota, o sin tener ninguna configurada. Issue [#20](https://github.com/robertosl77/broker/issues/20).
 
-1. En **Noticias**, pulsar **Cargar con otra IA**. Elegir el período (3, 7 o 30 días) y las empresas, y pulsar **Copiar pedido**.
+1. En **Noticias**, pulsar **Cargar con otra IA**. El período viene elegido en «lo pendiente», desde donde falta la actualización incremental; también hay 3, 7 o 30 días. Elegir las empresas, y pulsar **Copiar pedido**.
 2. Pegarlo en cualquier IA **con búsqueda web activada** (ChatGPT, Claude, Gemini u otra).
 3. Copiar la respuesta completa, pegarla en Broker (o **Elegir archivo**) y pulsar **Revisar**. Broker abre cada enlace; todavía no guarda nada.
 4. Leer el resumen: noticias por empresa, enlaces comprobados y descartes con su motivo. En **Ver las noticias** está el enlace de cada una.
@@ -84,9 +84,11 @@ Sirve cuando las claves de Broker se quedaron sin cuota, o sin tener ninguna con
 
 **Qué queda registrado.** En Registro, la IA usada, cuántas noticias nuevas, cuántas fuentes y la versión del grafo. En el grafo, cada fuente dice que se cargó a mano, con qué IA y si se comprobó.
 
-**Qué no hace.** No da por cubierto el período: el aviso «Faltan las noticias del día anterior» sigue pidiendo respuesta. No borra ni reemplaza lo anterior: suma. No hay botón para deshacer una carga. El pedido lleva los símbolos de las empresas seguidas y los títulos de noticias ya cargadas; no lleva saldo, tenencias ni datos de la cuenta.
+**Actualización incremental.** La carga reemplaza la búsqueda de Gemini en las empresas y el período del pedido: esas búsquedas pasan a hechas y el aviso «Faltan las noticias del día anterior» se da por cubierto en lo que corresponda. Antes de cargar, Broker dice si queda cumplida o qué empresas faltan. Si se pide de a pocas empresas, cada carga cumple las suyas. No cuentan las respuestas a pedidos copiados antes de la decisión 272, porque no dicen qué período buscaron. Si la IA buscó y no encontró nada nuevo, también se carga: queda la búsqueda hecha. La incremental investiga hoy cinco empresas (EDN, GGAL, YPFD, PAMP y AAPL; #26). La ronda siguiente la intenta Gemini a la hora de siempre.
 
-**Para desarrollo.** `backend/news_external.py`; `GET` y `POST /api/news/external`. Mismo formato de grafo; las fuentes suman `origin: "externa"`, `ai` y `linkCheck` (`ok` o `sin_comprobar`), y `provider` es `EXTERNA`. En estas cargas `intensity` es alta, media, baja o null y `duration`, dia, semanas, meses, permanente o null. Pruebas: `tests/test_news_external.py`.
+**Qué no hace.** No completa la carga histórica. No borra ni reemplaza lo anterior: suma. No hay botón para deshacer una carga. El pedido lleva los símbolos de las empresas seguidas y los títulos de noticias ya cargadas; no lleva saldo, tenencias ni datos de la cuenta.
+
+**Para desarrollo.** `backend/news_external.py`; `GET` y `POST /api/news/external`. Mismo formato de grafo; las fuentes suman `origin: "externa"`, `ai` y `linkCheck` (`ok` o `sin_comprobar`), y `provider` es `EXTERNA`. En estas cargas `intensity` es alta, media, baja o null y `duration`, dia, semanas, meses, permanente o null. La respuesta lleva `period` (`from`, `to`); `news_queue.cover_by_hand` cumple las ventanas. Pruebas: `tests/test_news_external.py`.
 
 ## I-011 · Investigación histórica e incremental, cobertura y confirmación de inicio
 
