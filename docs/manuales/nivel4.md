@@ -50,6 +50,7 @@ La ganancia mínima es el total neto de cada venta, sea de 1 acción o de varias
 - En Real, si compraste en IOL más de lo que propuso Broker, se cuenta todo lo de esa compra.
 
 4. Si el autor manda vender varios lotes y el límite retiene uno, se vende el siguiente permitido (decisión 227).
+   En las demás ventas el autor pide el lote más barato. Si ese no llega a la ganancia mínima o pierde de más, se prueba con los otros, de a uno (decisión 279).
 5. Al ejecutar se vuelve a comprobar la pérdida con el precio y la comisión reales, y nunca por debajo del menor precio aprobado.
 6. Al cambiar una orden pendiente, el cambio se controla antes de cancelar la orden. Si no pasa, la orden sigue como estaba (decisión 106).
 
@@ -67,6 +68,8 @@ Los límites están juntos en **Nivel 4 · Cuidado del dinero** (decisión 240):
 | Hoy | Activa | Ninguna estrategia la usa |
 
 Para comprar rige la más larga. Ejemplo: con 10 minutos generales, un autor que declare 60 compra desde las 11:30 y uno que no declare nada, desde las 10:40.
+
+En Simulación, la espera general se cuenta desde el primer precio del día (decisión 280). Con precios de Yahoo, que empiezan a las 11:00, y 10 minutos, se decide desde las 11:10. En Real, desde las 10:30.
 
 La vigilancia de stops entre un corte y otro no usa la espera general: ya era así y no cambió.
 

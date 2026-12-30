@@ -71,6 +71,8 @@ def autorizar(c, account_id, *, intencion, instrumento, corte, datos, cartera, e
             base["salida_retenida"] = retenida
     proy, prevista = autor.pedir(c, account_id, base, tendencia, instrumento=instrumento, datos=datos, cartera=cartera, estrategia=estrategia,
                                  config=config, day=day, mode=mode, proponente=proponente, run_id=run_id, revision=revision)
+    if intencion == "VENTA" and not revision and not base["estado"]:
+        _probar_otro_lote(base, proy, prevista, instrumento, datos, cartera, estrategia, config, balance())
     pedido = base["propuesta_original"]
     if base["estado"]:
         if retenida and base["estado"] == "NO_EVALUABLE" and pedido is None:  # sin proyección, lo que se sabe es que se retuvo la salida
@@ -80,6 +82,27 @@ def autorizar(c, account_id, *, intencion, instrumento, corte, datos, cartera, e
     if retenida and not revision and pedido["accion"] == "ESPERAR":
         pedido = base["propuesta_original"] = {**pedido, "motivo": retenida["motivo"]}
     return resolver(pedido, proy, prevista)
+
+
+def _probar_otro_lote(base, proy, prevista, instrumento, datos, cartera, estrategia, config, balance):
+    """El autor pide vender un lote por corte, el más barato. Si la ganancia mínima o el límite de pérdida frenan ese, se le pregunta por
+    los demás, de a uno: el que no llega no tapa a otro que sí (decisión 279). Cada lote tiene que llegar solo. Si ninguno puede, queda
+    el primer pedido con su motivo."""
+    lotes, pedido, frenados = cartera["lotes"], base["propuesta_original"], []
+    contexto = _contexto(cartera, estrategia, prevista, balance, base["corte"], None)
+    while pedido.get("evaluable") and pedido["accion"] == "VENDER":
+        veto = next(iter(controles.controlar(pedido, contexto, config)["vetos"]), None)
+        if not veto:
+            if frenados:
+                base["propuesta_original"], base["lotes_frenados"] = pedido, frenados
+            return
+        if veto["codigo"] not in (limites.PIERDE, limites.GANA_POCO):
+            return
+        frenados.append({"lote": pedido["lote"], "codigo": veto["codigo"]})
+        lotes = [x for x in lotes if x["id"] != pedido["lote"]]
+        if not lotes:
+            return
+        pedido = autor.con_otros_lotes(pedido, base, proy, instrumento, datos, {**cartera, "lotes": lotes}, estrategia, config)
 
 
 def salida_del_autor(estrategia, lotes, ultimo, corte, datos=None, config=None, balance=None):

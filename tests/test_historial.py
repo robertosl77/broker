@@ -164,7 +164,8 @@ def test_si_el_dia_tambien_esta_en_iol_vale_iol_y_yahoo_completa_lo_que_falta(ba
         propias = mercado.cotizaciones(c, "GGAL", f"{DIAS[1]} 23:59")
         juntas = mercado.guardadas(c, "GGAL", DIAS[1])
         assert mercado.guardadas(c, "GGAL", DIAS[0]) == mercado.cotizaciones(c, "GGAL", f"{DIAS[0]} 23:59")
-        assert [f for f in juntas if "yahoo" not in f] == propias and juntas[0]["second"] == 11 * 3600 and juntas[-1] == propias[-1]
+        sin_volumen = [[{k: v for k, v in dict(f).items() if k != "volume"} for f in x if "yahoo" not in f] for x in (juntas, propias)]
+        assert sin_volumen[0] == sin_volumen[1] and juntas[0]["second"] == 11 * 3600 and juntas[-1]["second"] == propias[-1]["second"]
         assert all(a["volume"] <= b["volume"] and a["second"] < b["second"] for a, b in pairwise(juntas))
         assert len({mercado.barra(f["second"]) for f in juntas}) == 85
         assert historial.barras_por_dia(c, ["GGAL"]) == {("GGAL", DIAS[0]): 91, ("GGAL", DIAS[1]): 85, ("GGAL", DIAS[2]): 73}

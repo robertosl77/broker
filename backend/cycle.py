@@ -13,7 +13,7 @@ from . import auditoria_operativa, ritmo, settings
 from .intermediario import simulado
 from .nivel3 import salidas
 from .nivel4.autorizador import autorizar, salida_del_autor
-from .nivel4.horario import se_puede_operar
+from .nivel4.horario import primer_precio, se_puede_operar
 from .simulation_inputs import (
     APERTURA,
     CIERRE,
@@ -119,7 +119,8 @@ def run_cut(c, account_id, stamp, snapshot, strategy, mode="simulacion", run_id=
                 else {"saldo_disponible": snapshot["available"], "lotes": [], "mercado_abierto": abierto}
                 for a in assets}
     # fuera de la ventana no se evalúan nuevas operaciones (orquestador §1); igual se ejecuta y se vence lo pendiente
-    pasos = pasos_del_corte(assets, carteras) if se_puede_operar(stamp, config) and not snapshot.get("closed_early") else []  # el marco del nivel 4 (decisión 239)
+    desde = primer_precio(assets) if mode == "simulacion" else APERTURA  # decisión 280: en Real se cuenta desde la apertura
+    pasos = pasos_del_corte(assets, carteras) if se_puede_operar(stamp, config, desde) and not snapshot.get("closed_early") else []  # el marco del nivel 4 (decisión 239)
     # decisión 269: cada lote lo vende el autor que lo compró; comprar, solo el vigente
     pasos = [(intencion, a, orden, cuida, otro) for intencion, a, orden in pasos for cuida, otro, _ in (
         [(strategy, None, None)] if intencion == "COMPRA" else

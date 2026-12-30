@@ -585,7 +585,7 @@ def precalcular(db, account_id, stamp, run_id=None, data=None, estrategia=None, 
     cartera_iol = cartera_iol or {}
     from .nivel2 import proyector
     from .nivel3 import decisor, noticias
-    from .nivel4.horario import se_puede_operar
+    from .nivel4.horario import primer_precio, se_puede_operar
     from .simulation_inputs import ZONA, datos_nivel1, hasta_el_cierre
     from .store import sim_orders
     with db.connect() as c:
@@ -596,6 +596,8 @@ def precalcular(db, account_id, stamp, run_id=None, data=None, estrategia=None, 
         rueda = c.execute(sa.select(sim_runs).where(sim_runs.c.id == run_id)).mappings().first()
         if not data:  # los mismos que usará el corte
             data = datos_del_corte(c, rueda, stamp) if rueda else snapshot(stamp, scripted=False, empresas=empresas_sim.del_corte(c, run_id)[0])
+            if not se_puede_operar(stamp, config, primer_precio(data["assets"])):  # decisión 280
+                return {}
         if data.get("closed_early"):  # decisión 194: ese corte no decide nada
             return {}
         # ventas: lotes abiertos y también compras pendientes, que pueden ejecutarse al empezar el corte

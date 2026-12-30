@@ -226,29 +226,34 @@ def guardadas(c, simbolo, dia):
 
 
 def completar(propias, traidas):
-    """Lo grabado con IOL, que nunca se cambia, más las barras de 5 minutos que le faltan y Yahoo tiene (decisión 268).
+    """Lo grabado con IOL más las barras de 5 minutos que le faltan y Yahoo tiene (decisión 268). Los precios de IOL no se cambian.
 
-    El volumen acumulado de Yahoo empieza a las 11:00 y no coincide con el de IOL: en cada hueco se suma lo que Yahoo vio operar en él,
-    sin pasar de lo que IOL informó después."""
+    El volumen es el acumulado del día y los dos no coinciden: Yahoo cuenta acciones e IOL, casi siempre, operaciones (#101). En cada
+    hueco se suma entero lo que Yahoo vio operar en él (decisión 278) y lo de IOL sigue desde ahí con lo que fue sumando. Lo que IOL
+    informa al volver incluye todo el hueco: se toma solo la parte de su barra, como en `barras_de`."""
     if not propias or not traidas:
         return list(propias or traidas)
     if abs(_cerca(traidas, propias[-1]["second"]) / propias[-1]["price"] - 1) > SALTO_DUDOSO:
         return list(propias)  # otra escala: un cambio de cantidad de acciones
     tengo = {barra(f["second"]) for f in propias}
     nuevas = [f for f in traidas if barra(f["second"]) not in tengo]
-    salida, previa, i = [], None, 0
+    salida, previa, i, total = [], None, 0, 0  # `previa`: la última de IOL, como vino; `total`: lo acumulado en lo que se devuelve
     acumulado = {f["second"]: a["volume"] for a, f in pairwise([traidas[0], *traidas])}  # lo que Yahoo llevaba justo antes
-    base = 0  # el volumen de Yahoo que corresponde a `previa`
+    base = hueco = 0  # lo que llevaban Yahoo y la salida al empezar el hueco
     for f in [*propias, None]:
         while i < len(nuevas) and (f is None or nuevas[i]["second"] < f["second"]):
             n = nuevas[i]
             if not salida or not salida[-1].get("yahoo"):  # empieza un hueco
-                base = acumulado[n["second"]]
-            volumen = (previa["volume"] if previa else 0) + n["volume"] - base
-            salida.append(n | {"volume": volumen if f is None else min(volumen, f["volume"])})
+                base, hueco = acumulado[n["second"]], total
+            total = max(total, hueco + n["volume"] - base)
+            salida.append(n | {"volume": total})
             i += 1
         if f is not None:
-            salida.append(f)
+            sumo = max(0, f["volume"] - (previa["volume"] if previa else 0))
+            if salida and salida[-1].get("yahoo"):
+                sumo = round(sumo / max(1, barra(f["second"]) - (barra(previa["second"]) if previa else -1)))
+            total += sumo
+            salida.append(f if f["volume"] == total else {**f, "volume": total})
             previa = f
     return salida
 

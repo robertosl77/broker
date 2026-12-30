@@ -14,7 +14,7 @@ from ..intermediario import simulado
 from ..nivel2.proyector import PRECALCULADAS, calcular, proyectar
 from ..strategies import label
 from . import espera, noticias, salidas, tendencia_noticias
-from .proponente import PROPONENTES, salida_prevista
+from .proponente import MOTORES_IA, PROPONENTES, salida_prevista
 from .proponente import principal as escenario_principal
 
 PROPONENTE_ACTIVO = "mecanico"  # valor por defecto; el vigente sale del parámetro `nivel3.proponente`
@@ -162,6 +162,17 @@ def pedir(c, account_id, base, tendencia, *, instrumento, datos, cartera, estrat
     if propuesta["accion"] == "COMPRAR" and salidas.parametros(estrategia).get("salida_en_stop"):
         propuesta = base["propuesta_original"] = {**propuesta, "stop": _stop(propuesta, solicitud, config)}
     return proy, salida
+
+
+def con_otros_lotes(pedido, base, proy, instrumento, datos, cartera, estrategia, config):
+    """Qué vendería el autor si solo tuviera esos lotes, con la misma proyección. A una IA no se la consulta de nuevo: vale lo que ya
+    contestó, para el lote que sigue. Un proponente que falla no vende nada."""
+    nombre = base["proponente"]["nombre"]
+    if nombre in MOTORES_IA:
+        lote = min(cartera["lotes"], key=lambda x: x["costo"] / x["cantidad"])
+        return {**pedido, "lote": lote["id"], "cantidad": lote["cantidad"]}
+    propuesta, error = proponer(nombre, entrada_proponente("VENTA", instrumento, base["corte"], datos, proy, cartera, estrategia, config))
+    return {"evaluable": False} if error else propuesta
 
 
 def _mes_perdido(c, run_id, dia, limite, config, propuesta):

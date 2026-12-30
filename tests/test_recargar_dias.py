@@ -116,13 +116,15 @@ def test_recargar_sin_yahoo_no_cambia_nada_y_con_yahoo_copia_antes(base, yahoo, 
     assert "2 cada 1 min, 1 grabados por Broker y completados" in capsys.readouterr().out
 
 
-def test_en_un_hueco_el_volumen_sigue_al_de_iol():
+def test_en_un_hueco_el_volumen_es_el_de_yahoo():
     propias = mercado.como_filas([[12 * 3600, 1000, 500], [13 * 3600, 1010, 530]])
-    traidas = [f | {"yahoo": True} for f in mercado.como_filas([[12 * 3600 + 60 * k, 1000 + k, 100 + 10 * k] for k in range(-60, 121)])]
+    traidas = [f | {"yahoo": True} for f in mercado.como_filas([[12 * 3600 + 60 * k, 1000 + k, 100 + 10 * k] for k in range(121)])]
     juntas = mercado.completar(propias, traidas)
     hueco = [f["volume"] for f in juntas if 12 * 3600 < f["second"] < 13 * 3600]
-    assert hueco[0] == 510 and hueco[-1] == 530  # suma lo que Yahoo vio operar, sin pasar de lo que IOL informó después
-    assert juntas[-1]["volume"] == 530 + 10 * 59 and [f for f in juntas if "yahoo" not in f] == propias
+    assert hueco[0] == 510 and hueco[-1] == 500 + 10 * 55  # todo lo que Yahoo vio operar, aunque IOL informe menos después (decisión 278)
+    sin_volumen = [{k: v for k, v in f.items() if k != "volume"} for f in juntas if "yahoo" not in f]
+    assert sin_volumen == [{k: v for k, v in f.items() if k != "volume"} for f in propias]
+    assert juntas[-1]["volume"] > hueco[-1]
     otra = [f | {"price": f["price"] * 10} for f in traidas]
     assert mercado.completar(propias, otra) == propias
 
