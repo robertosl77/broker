@@ -2441,7 +2441,7 @@ function StrategyPanel({data, context, onChange}: {data:StrategyState; context:s
   async function activate() {
     setBusy(true); setError("");
     try { await api("strategies/activate", {id:choice, horizon}, context); await onChange(); }
-    catch (e) { setError(String((e as Error).message)==="409" ? "Esa estrategia ya está vigente." : "No se pudo cambiar la estrategia."); }
+    catch (e) { setError(String((e as Error).message)==="409" ? "Esa estrategia ya está vigente." : "No se cambió: sigue la anterior. Volvé a intentar en un momento."); }
     finally { setBusy(false); }
   }
   const same = choice===data.active.id && horizon===data.active.horizon && !data.active.default;

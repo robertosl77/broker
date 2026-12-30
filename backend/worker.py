@@ -84,7 +84,24 @@ def preparar(db, now, account_id, news_gate=None):
     return resultado
 
 
-def tick(db, now, account_id, news_gate=None):
+OCUPA = 0.5  # segundos: pasado esto no se empieza otro corte sin soltar la base
+CEDE = 0.15  # lo que queda libre entre tandas; SQLite reintenta como mucho cada 0,1 s
+TURNO = 5  # lo que puede ocupar una simulación atrasada antes de volver a mirar los precios reales
+
+
+def tick(db, now, account_id, news_gate=None, turno=None):
+    """Avanza la simulación de esa cuenta. Si se atrasó, hace los cortes de a tandas y suelta la base entre una y otra: así entra lo que
+    pide la pantalla, como la pausa o el cambio de estrategia (decisión 264). Con `turno`, lo que falte a esos segundos queda para el ciclo
+    siguiente."""
+    inicio = time.monotonic()
+    while (hecho := _tanda(db, now, account_id, news_gate)) is None:
+        time.sleep(CEDE)
+        if turno is not None and time.monotonic() - inicio >= turno:
+            return True
+    return hecho
+
+
+def _tanda(db, now, account_id, news_gate):
     with exclusive(db, account_id) as (c, row):
         c.execute(
             state.update()
@@ -96,7 +113,7 @@ def tick(db, now, account_id, news_gate=None):
             return False
         if news_gate is False:
             return False  # I-040: sin noticias del día anterior confirmadas no avanza
-        return advance(c, run, now)
+        return advance(c, run, now, time.monotonic() + OCUPA)
 
 
 def latir_siempre(db, cada=15):
@@ -146,7 +163,7 @@ def run():
                         gate = startup_authorized(c, account_id, now)
                     token = PRECALCULADAS.set(preparar(db, now, account_id, news_gate=gate))
                     try:
-                        tick(db, now, account_id, news_gate=gate)
+                        tick(db, now, account_id, news_gate=gate, turno=TURNO)
                     finally:
                         PRECALCULADAS.reset(token)
                     if account_id not in jobs or jobs[account_id].done():

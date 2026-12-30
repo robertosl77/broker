@@ -3,6 +3,7 @@
 import uuid
 from datetime import date, datetime, time, timedelta
 from random import choice
+from time import monotonic
 from zoneinfo import ZoneInfo
 
 import sqlalchemy as sa
@@ -253,8 +254,9 @@ def analiza_todo(c, run):
     return not {config.get("nivel2.interprete"), config.get("nivel3.proponente")} & set(MOTORES_IA)
 
 
-def _cortes_hasta(c, run, stamp):
-    """Analiza los cortes que faltan antes de `stamp`; si cambió el día, primero los que quedaban del anterior y su cierre."""
+def _cortes_hasta(c, run, stamp, hasta_cuando=None):
+    """Analiza los cortes que faltan antes de `stamp`; si cambió el día, primero los que quedaban del anterior y su cierre. Pasado
+    `hasta_cuando` (time.monotonic) no empieza otro. Devuelve si quedaron hechos todos."""
     previo = c.scalar(sa.select(sa.func.max(sim_cuts.c.stamp)).where(sim_cuts.c.run_id == run["id"]))
     faltan, frecuencia = [], ritmo.cada_simulada(c, run["account_id"])
     if previo and previo[:10] < stamp[:10]:
@@ -264,6 +266,9 @@ def _cortes_hasta(c, run, stamp):
         previo = f"{stamp[:10]} 10:29"
     for falta in faltan + cortes_omitidos(previo, stamp, frecuencia):
         store_cut(c, run, datetime.strptime(falta, "%Y-%m-%d %H:%M").replace(tzinfo=ZONE))
+        if hasta_cuando is not None and monotonic() >= hasta_cuando:
+            return False
+    return True
 
 
 def fijar_reloj(c, run, real_now, now, detenido=False):
@@ -688,14 +693,17 @@ def start(c, account_id, hour, real_now, day: date | None = None, speed=1, curve
     return run
 
 
-def advance(c, run, real_now):
+def advance(c, run, real_now, hasta_cuando=None):
+    """Lleva la simulación hasta su hora. Con `hasta_cuando` (time.monotonic) puede devolver None: quedan cortes y hay que llamar de
+    nuevo, en otra transacción (decisión 264)."""
     now = reloj(c, run, real_now)
     if run.get("paused_at") or now != virtual_now(run, real_now):
         run = fijar_reloj(c, run, real_now, now)
     prepare(c, run, now)
     cut = _a_las(now, ritmo.corte(minute(now), ritmo.cada_simulada(c, run["account_id"])))
     if analiza_todo(c, run):
-        _cortes_hasta(c, run, cut.strftime("%Y-%m-%d %H:%M"))
+        if not _cortes_hasta(c, run, cut.strftime("%Y-%m-%d %H:%M"), hasta_cuando):
+            return None
     if not in_window(now):
         if minute(now) >= CLOSE:
             created = store_cut(

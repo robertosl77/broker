@@ -1540,3 +1540,8 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
     (b) **Con límite** (criterio de Broker). Como mucho 45 segundos reales por fuente; la que falla no lo frena. Solo el primer día y antes del primer corte de la rueda. A velocidad normal no espera.
     (c) **GNews sin clave** dice «Falta la clave» debajo de su círculo, en Real y en Simulación. No se espera.
     (d) **Al arrancar,** una búsqueda que quedó cortada al cerrar Broker se descarta y se hace de nuevo.
+264. **La simulación suelta la base entre cortes.** Falla informada por Roberto (30/12/2026, #19): en Parámetros no se podía cambiar de autor; el botón giraba y a los 3 minutos daba error. Con el reloj acelerado, los cortes atrasados se analizaban todos en una sola operación de la base, que mientras tanto no deja guardar nada: tampoco la pausa ni la señal del motor. Al reabrir Broker podía ser un día entero. La 261 lo agravó, porque con Elder y Aziz la simulación pasó de 10 a 5 minutos.
+    (a) **De a tandas.** Pasado medio segundo no empieza otro corte sin soltar la base; lo que pide la pantalla entra ahí. No se saltea ningún corte. El autor nuevo rige desde el corte siguiente.
+    (b) **Primero, los precios reales.** Una simulación atrasada ocupa como mucho 5 segundos seguidos antes de que el motor vuelva a mirar los cortes de Real.
+    (c) **Si aun así no se puede guardar,** la tarjeta dice que sigue la estrategia anterior.
+    (d) **Medido** con 16 empresas en un equipo ocupado: antes, error a los 187 segundos; ahora, 0,7. Los tiempos son criterio de Broker.

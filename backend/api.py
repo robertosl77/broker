@@ -607,6 +607,8 @@ def create_app(db=None, verifier=verify):
             raise HTTPException(400, "Estrategia o plazo no disponible") from None
         except FileExistsError:
             raise HTTPException(409, "Esa estrategia ya está vigente") from None
+        except sa.exc.OperationalError:
+            raise HTTPException(503, "Broker está ocupado: la estrategia no se cambió") from None
         with db.connect() as c:
             return strategies.state(c, session[0])
 

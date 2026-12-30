@@ -61,6 +61,51 @@ def test_acelerada_analiza_todos_los_cortes_sin_omitir(db, monkeypatch):
     assert [s[11:] for s in cortes] == ["11:00", "11:10", "11:20", "11:30", "11:40", "11:50", "12:00"]
 
 
+def test_atrasada_suelta_la_base_entre_cortes(tmp_path, monkeypatch):
+    """Decisión 264: con cortes atrasados, lo que pide la pantalla entra entre uno y otro en vez de esperar a que termine el día."""
+    import threading
+
+    from backend import settings, strategies, worker
+    from backend.store import exclusive, sim_cuts, state
+    engine = sa.create_engine("sqlite:///" + str(tmp_path / "b.db"), connect_args={"timeout": 2})
+    store.initialize(engine)
+    with engine.begin() as c:
+        c.execute(accounts.insert().values(id="acc1", google_sub="acc1", email="a@example.test"))
+        c.execute(state.insert().values(account_id="acc1", paused=False, revision=0))
+    settings.save(engine, "acc1", "nivel4.espera_apertura_min", 0, lambda *_: True)
+    monkeypatch.setattr(settings, "values", lambda c, account_id=None, _v=settings.values: {
+        **_v(c, account_id), "nivel2.interprete": "mecanico", "nivel3.proponente": "mecanico"})
+    real = datetime(2026, 12, 18, 9, 0, tzinfo=ZONE)
+    with engine.begin() as c:
+        simulation.start(c, "acc1", time(11, 0), real, day=real.date(), speed=600)
+    lento, empezo = simulation.store_cut, threading.Event()
+
+    def store_cut(*a, **k):
+        empezo.set()
+        threading.Event().wait(0.3)
+        return lento(*a, **k)
+    monkeypatch.setattr(simulation, "store_cut", store_cut)
+    monkeypatch.setattr(worker, "OCUPA", 0)
+    motor = threading.Thread(target=worker.tick, args=(engine, real + timedelta(minutes=5), "acc1"))  # atrasada hasta el cierre
+    motor.start()
+    assert empezo.wait(5)
+    strategies.activate(engine, "acc1", "aziz")
+    with exclusive(engine, "acc1") as (c, _):
+        c.execute(state.update().values(paused=True))
+    motor.join(5)
+    assert not motor.is_alive()  # la pausa entró y frenó lo que faltaba
+    with engine.connect() as c:
+        assert strategies.active(c, "acc1")["identificacion"]["autor"] == "Andrew Aziz"
+        assert c.scalar(sa.select(sa.func.max(sim_cuts.c.stamp))) < "2026-12-18 17:00"
+
+
+def test_atrasada_devuelve_el_turno(db, monkeypatch):
+    from backend import worker
+    monkeypatch.setattr(worker, "_tanda", lambda *a: None)
+    monkeypatch.setattr(worker, "CEDE", 0)
+    assert worker.tick(db, None, "acc1", turno=0) is True
+
+
 def _con_ia(db, monkeypatch, hora=time(10, 30), speed=900, one_day=True):
     """Una rueda acelerada con Ollama express, sin un Ollama real."""
     from backend import ollama_cliente, settings
