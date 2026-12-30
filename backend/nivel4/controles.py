@@ -83,7 +83,7 @@ def _venta(propuesta, contexto, config):
     delta_unidad, obligada = contexto.get("delta_por_unidad"), bool(propuesta.get("salida_obligada"))
     neto, costo_lote, costo_salida = costos.neto_venta(lote, cantidad, precio, config, contexto.get("dia"))
     completo = neto_completo(lote, cantidad, precio, config, contexto.get("dia"))
-    de_hoy, junta = costos.comprado_hoy(lote, contexto.get("dia")), contexto.get("junta")
+    de_hoy, junta = costos.comprado_hoy(lote, contexto.get("dia")) or bool(delta_unidad), contexto.get("junta")
     minimo, limite, balance = limites.minimo_exigido(config, cantidad, delta_unidad, obligada, de_hoy), limites.limite_perdida(config), contexto.get("balance_empresa_dia")
     calculos = {"bruto": precio * cantidad, "costo_lote": costo_lote, "costo_venta": costo_salida, "neto_esperado": neto,
                 "delta_minimo": minimo, "balance_empresa_dia": balance,

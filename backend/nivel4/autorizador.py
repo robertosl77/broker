@@ -147,7 +147,7 @@ def salida_del_autor(estrategia, lotes, ultimo, corte, datos=None, config=None, 
         neto = costos.neto_venta(por_id[pedido["lote"]], pedido["cantidad"], ultimo, config or {}, corte[:10])[0]
         freno = limites.freno(neto, pedido["cantidad"], config, balance, delta, obligada=True,
                               neto_completo=controles.neto_completo(por_id[pedido["lote"]], pedido["cantidad"], ultimo, config or {}, corte[:10]),
-                              de_hoy=(de_hoy := costos.comprado_hoy(por_id[pedido["lote"]], corte[:10])))
+                              de_hoy=(de_hoy := costos.comprado_hoy(por_id[pedido["lote"]], corte[:10]) or bool(delta)))
         if not freno:
             return pedido, None
         retenida = retenida or {"lote": pedido["lote"], "salida": pedido["salida_obligada"], "neto": neto, "balance": balance,

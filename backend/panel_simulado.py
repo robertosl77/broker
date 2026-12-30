@@ -8,7 +8,7 @@ import re
 
 import sqlalchemy as sa
 
-from . import costos
+from . import costos, strategies
 from .intermediario import simulado
 from .simulation_inputs import APERTURA, precio_actual
 from .store import (
@@ -245,7 +245,8 @@ def vista(c, run_id, config, data, decisiones, dia=""):
         abierto += abierto_simbolo
         # resultado de la empresa: lo ya realizado (neto de costos) y lo abierto (antes de los costos de salida)
         # decisión 250: desde qué precio se gana vendiendo todo lo que hay, con las comisiones de ese día
-        propios = [{"costo": x["cost_remaining"], "cantidad": x["qty_remaining"], "abierto": x["opened_stamp"]}
+        propios = [{"costo": x["cost_remaining"], "cantidad": x["qty_remaining"], "abierto": x["opened_stamp"],
+                    "delta_unidad": strategies.delta_minimo(strategies.quien_cuida(autores.get(x["order_id"]), {})[0])}
                    for x in lotes if x["symbol"] == a["symbol"] and x["qty_remaining"] > 0]
         held = [{**h, **costos.franjas([p], config, dia)} for h, p in zip(held, propios, strict=True)]
         assets.append({**a, **costos.franjas(propios, config, dia), "lots": held, "realized": realizado_simbolo.get(a["symbol"], 0), "openResult": abierto_simbolo})

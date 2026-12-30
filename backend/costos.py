@@ -48,7 +48,8 @@ def desde_que_gana(lotes, config, dia, ganancia=0):
 
 def franjas(lotes, config, dia):
     """Decisión 252: desde qué precio se gana y desde cuál se llega a la ganancia mínima del usuario; sin mínimo, solo lo primero."""
-    minimo = ganancia_minima(config, de_hoy=all(comprado_hoy(x, dia) for x in lotes))
+    propias = [x.get("delta_unidad") for x in lotes]  # lo que pide por acción el autor de cada compra
+    minimo = ganancia_minima(config, max(propias) if propias and all(propias) else None, sum(x["cantidad"] for x in lotes), all(comprado_hoy(x, dia) for x in lotes))
     return {"gainFrom": desde_que_gana(lotes, config, dia), "minGain": minimo,
             "targetFrom": desde_que_gana(lotes, config, dia, minimo) if minimo else None}
 
@@ -67,8 +68,9 @@ def preferencia(config, de_hoy=True):
 
 def ganancia_minima(config, delta_unidad=None, cantidad=1, de_hoy=True):
     """Centavos netos que tiene que dejar una venta completa, sea de una acción o de muchas (decisión 254): el mayor entre la preferencia
-    del usuario, que es por venta, y lo que pide la estrategia, que es por acción (I-034)."""
-    return max(preferencia(config, de_hoy) or 0, (delta_unidad or 0) * cantidad)
+    del usuario, que es por venta, y lo que pide la estrategia, que es por acción (I-034). A una estrategia que trae la suya no se le exige
+    la de lo que pasó de día (decisión 284 h)."""
+    return max(preferencia(config, de_hoy or bool(delta_unidad)) or 0, (delta_unidad or 0) * cantidad)
 
 
 def alcanzan(saldo, precio, config):

@@ -44,7 +44,7 @@ Hay un sexto acordado y **todavía sin programar**: el [nivel 6 · Compensación
 | Mayor que $ 0 | Pueden perder hasta ese importe; lo ganado hoy en la empresa suma margen | Esperan la ganancia mínima |
 | Vacío | Venden siempre | Esperan la ganancia mínima |
 
-Hay dos ganancias mínimas (decisión 284): **$ 500** si se vende el mismo día de la compra y **$ 5.000** si se compró en otra rueda. Si la segunda queda vacía, rige la primera.
+Hay dos ganancias mínimas (decisión 284): **$ 500** si se vende el mismo día de la compra y **$ 5.000** si se compró en otra rueda. Si la segunda queda vacía, rige la primera. A Roberto IA no se le exige la segunda: trae su propio mínimo por acción y sigue como antes.
 
 La ganancia mínima es el total neto de cada venta, sea de 1 acción o de varias (decisión 254). Ejemplo con un mínimo de $ 300 y YPFD comprada a $ 6.565, en otra rueda: con 10 acciones alcanza vender a $ 6.683,17; con 1 hace falta llegar a $ 6.954,98. Si la estrategia pide un mínimo por acción (hoy, solo Roberto IA, $ 50) y da más, rige ese.
 

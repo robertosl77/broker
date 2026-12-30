@@ -5,7 +5,7 @@ import sqlalchemy as sa
 from test_autor_del_lote import DIA, comprar, cuenta, empresa  # noqa: F401
 from test_errores_primera_simulacion import GANANCIA, OTRO_DIA, vender
 
-from backend import costos, cycle, settings, store
+from backend import costos, cycle, settings, store, strategies
 from backend.nivel4 import autorizador, controles, juntas, limites
 
 CONFIG = {GANANCIA: 50_000, OTRO_DIA: 500_000, limites.CLAVE_PERDIDA: 0, "nivel3.comision_compra_pct": .6655, "nivel3.comision_venta_pct": .6655,
@@ -42,6 +42,15 @@ def test_cada_plazo_tiene_su_minimo(abierto, minimo):
 def test_sin_el_segundo_rige_el_primero():
     assert costos.ganancia_minima({GANANCIA: 700}, de_hoy=False) == 700 == costos.ganancia_minima({GANANCIA: 700, OTRO_DIA: None}, de_hoy=False)
     assert costos.ganancia_minima({GANANCIA: 700, OTRO_DIA: 0}, de_hoy=False) == 0
+
+
+def test_al_autor_que_trae_su_minimo_por_accion_no_se_le_exige_el_de_otro_dia():
+    viejo, delta = lote(1, 50_000, ANTES, 1, 1_000_000), strategies.delta_minimo(strategies.load("roberto_ia"))
+    contexto = {"lotes": [viejo], "dia": DIA, "balance_empresa_dia": 0, "delta_por_unidad": delta}
+    assert delta == 5000 and strategies.delta_minimo(strategies.load("elder")) is None
+    assert controles.controlar(pedidos([viejo], 1_000_000)[0], contexto, CONFIG)["validacion"] == "APROBADA"
+    assert costos.franjas([{**viejo, "delta_unidad": delta}], CONFIG, DIA)["minGain"] == 50_000
+    assert costos.ganancia_minima(CONFIG, delta, 20, de_hoy=False) == 100_000  # 20 acciones a $ 50
 
 
 def test_la_salida_obligada_tambien_mira_de_que_dia_es(monkeypatch):
@@ -112,10 +121,5 @@ def test_el_corte_cuenta_todas_las_decisiones(dos, monkeypatch):
                         else {**otra, "accion": "ESPERAR", "orden_id": None})
     monkeypatch.setattr(cycle, "vigilar_stops", lambda *a: None)
     with dos.begin() as c:
-        r = cycle.run_cut(c, "acc1", f"{DIA} 12:00", {"assets": [{**empresa([139_000] * 19), "symbol": "EDN"}], "available": 0}, cycle_estrategia(), run_id="r")
+        r = cycle.run_cut(c, "acc1", f"{DIA} 12:00", {"assets": [{**empresa([139_000] * 19), "symbol": "EDN"}], "available": 0}, strategies.load("elder"), run_id="r")
     assert sum(d["accion"] == "VENDER" for d in r) == 2 and not any("otras" in d for d in r)
-
-
-def cycle_estrategia():
-    from backend import strategies
-    return strategies.load("elder")

@@ -73,6 +73,11 @@ def active(c, account=None, at_ms=None):
     return load(term["strategy_id"] if term else POR_DEFECTO)
 
 
+def delta_minimo(estrategia):
+    """La ganancia mínima por acción que trae la propia estrategia (I-034), en centavos. None si no trae."""
+    return ((estrategia.get("configuracion") or {}).get("parametros") or {}).get("delta_minimo_neto_por_unidad")
+
+
 def quien_cuida(autor, vigente):
     """(estrategia, id si no es la vigente o None): lo comprado lo sigue cuidando el autor que lo compró (decisión 269). Sin autor
     conocido, o si ya no está instalado, el vigente."""
