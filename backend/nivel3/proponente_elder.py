@@ -1,7 +1,8 @@
 """Motor mecánico del nivel 3 con las reglas de Alexander Elder (decisión 191).
 
 proponente_python.py deriva acá cuando la estrategia declara `nivel_3.modulo_mecanico: "elder"`.
-- Compra (D1): con la hora subiendo y una caída en 10 minutos, una orden que espera a que el precio supere el máximo de la última barra.
+- Compra (D1): con la hora subiendo y una caída en 10 minutos, una orden que espera a que el precio supere el máximo de la última barra
+  (de 2 minutos en Real, decisión 262).
   Mientras la acción siga cayendo, la orden baja con ella; nunca sube (D2). Si la hora se da vuelta, se cancela (D3).
 - Riesgo (R1): si cae al stop no puede perder más del 2 % de la cuenta, con las comisiones adentro.
 - Agrega solo si lo que ya tiene no puede perder: el stop de cada lote llegó a su precio de compra (G1).
@@ -9,6 +10,7 @@ proponente_python.py deriva acá cuando la estrategia declara `nivel_3.modulo_me
 El stop, la hora dada vuelta y el fin de la rueda son ventas obligadas (salidas.py). El límite de pérdida del mes (R2), en decisor.py. Los límites
 de dinero de Broker, en el nivel 4."""
 
+from .. import velas
 from . import stop_elder
 from .proponente import _esperar, _revision, entrada_revision, pesos, principal
 from .proponente_python import _lotes_abiertos, _parametros, comisiones
@@ -47,7 +49,7 @@ def _en_riesgo(entrada, comprobaciones=None):
     barras = barras_del_recorrido(entrada.get("estrategia"), entrada.get("config"))
     pendientes = (entrada.get("cartera") or {}).get("ordenes_pendientes") or []
     for lote in [*(entrada.get("lotes") or []), *(o["lote"] for o in pendientes if o.get("lado") == "VENTA" and o.get("lote"))]:
-        stop = stop_elder.vigente(lote, entrada.get("datos"), entrada["corte"], barras)
+        stop = stop_elder.vigente(lote, entrada.get("datos"), entrada["corte"], barras, None, velas.del_autor(entrada.get("estrategia")))
         # El mismo umbral de G1 que se usa para decidir (no es el equilibrio neto).
         umbral = lote.get("entrada") or lote["costo"] / lote["cantidad"] if stop is not None else None
         riesgo = stop is None or stop < umbral
@@ -111,7 +113,8 @@ def vender(entrada, escenario):
         return _esperar("No hay lote para vender.")
     lote, por_que = min(lotes, key=lambda x: x["costo"] / x["cantidad"]), escenario.get("tomar_ganancia")
     if not por_que:
-        stop = stop_elder.vigente(lote, entrada.get("datos"), entrada["corte"], barras_del_recorrido(entrada.get("estrategia"), entrada.get("config")))
+        stop = stop_elder.vigente(lote, entrada.get("datos"), entrada["corte"], barras_del_recorrido(entrada.get("estrategia"), entrada.get("config")),
+                                   None, velas.del_autor(entrada.get("estrategia")))
         if stop is None and escenario.get("marea") == "BAJA":  # sin stop guardado no rige la salida por hora en baja (salidas.py)
             return _esperar("La hora baja, pero esta compra no tiene un stop de Elder guardado: Broker no la vende por eso. Se conserva.")
         return _esperar("Se conserva mientras la hora siga subiendo" + (f", con el stop en {pesos(stop)}." if stop is not None else "."))

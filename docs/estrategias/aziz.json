@@ -4,7 +4,7 @@
     "id": "aziz",
     "nombre": "Operar en el día",
     "autor": "Andrew Aziz",
-    "version": "0.6.0",
+    "version": "0.7.0",
     "estado": "BORRADOR",
     "habilitada": false
   },
@@ -57,13 +57,15 @@
     "frecuencias": {
       "decidir_min": 1,
       "cumplir_min": 1,
+      "barras_min": 1,
       "origen": "AUTOR",
-      "motivo": "Aziz sigue a la vez el gráfico de 5 minutos y el de 1. Broker decide y cumple sus órdenes cada 1 minuto.",
+      "motivo": "Aziz opera solo con los gráficos de 5 minutos y de 1. Broker arma los niveles con el de 5 y mira en el de 1 si el precio frenó. Decide y cumple sus órdenes cada 1 minuto.",
       "referencia": "A:7"
     },
     "marcos_temporales": [
       "1D",
-      "5min"
+      "5min",
+      "1min"
     ],
     "mercados": [
       "ACCIONES",

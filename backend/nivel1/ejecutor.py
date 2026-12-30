@@ -3,6 +3,7 @@
 import contextvars
 import json
 
+from .. import velas
 from . import contrato as c
 from .registro import TECNICAS
 
@@ -45,7 +46,9 @@ def parametros(estrategia, tecnica, config=None):
         valor = (config or {}).get(f"tecnica.{otra}.{clave}")
         if valor is not None:
             compartidos[nombre] = valor
-    return {**base, **(tecnica.get("parametros") or {}), **compartidos, **ajustes}
+    propia = velas.del_autor(estrategia) if getattr(modulo, "BARRA_DEL_AUTOR", False) else None
+    fina = {"barra_min": propia} if propia else {}
+    return {**base, **(tecnica.get("parametros") or {}), **compartidos, **ajustes, **fina}
 
 
 def ejecutar_estrategia(estrategia, corte, instrumento, datos, config=None):

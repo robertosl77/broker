@@ -69,6 +69,7 @@
     "frecuencias": {
       "decidir_min": null,
       "cumplir_min": null,
+      "barras_min": null,
       "origen": "SIN_DEFINIR",
       "motivo": "Murphy trabaja con días, semanas y meses: no dice cada cuánto mirar durante el día.",
       "referencia": "M:1"

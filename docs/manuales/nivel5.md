@@ -52,13 +52,16 @@ Cuatro capas, cada una con su reloj (decisión 261):
 4. **Marcas del gráfico.** Cada 10 minutos, o lo que se elija. No cambia cuándo se opera: tocando la marca se elige la hora exacta.
 
 - **Jerarquía.** Ninguna capa va más rápido que los precios, y cumplir nunca es más lento que decidir. Con precios cada 5 minutos, Elder decide cada 5. La tarjeta muestra la frecuencia que rige y por qué. Un motor lento (Ollama) también la estira.
-- **Qué cambia al ir cada 1 o 2 minutos.** El precio que se mira y el momento en que se compra o se vende. Las barras de cada técnica son las mismas: las de 5 y 10 minutos y la de una hora. El stop de Aziz sigue siendo el cierre de una barra de 5 minutos.
+- **Qué cambia al ir cada 1 o 2 minutos.** El precio que se mira y el momento en que se compra o se vende. El stop de Aziz sigue siendo el cierre de una barra de 5 minutos.
+- **Barras del autor** (decisión 262). Cada estrategia dice en `barras_min` con qué barra entra. Elder pone la compra y el stop con la de 2 minutos; Aziz mira en la de 1 si el precio frenó en un nivel. La hora, los 10 minutos y los niveles de 5 minutos siguen igual. Sin precios minuto a minuto (Simulación, o precios de IOL cada 5), se usan las de siempre.
 - **Volumen.** La parte que se puede tomar es por barra de 5 minutos: mirar más seguido no consigue más acciones.
 - **Simulación, comparación entre autores y repaso de cierre:** cada autor con su frecuencia, pero nunca menos de 5 minutos. Por eso en Real lo que hizo el autor elegido puede no coincidir con lo que muestra la comparación.
-- **Gráfico.** Llega hasta el último minuto analizado. Las órdenes se dibujan en el minuto en que se cumplieron.
+- **Gráfico.** Sigue el precio de IOL cada 5 segundos, con cualquier autor y sin esperar a su próxima decisión. Ese tramo es solo dibujo: cada autor decide en su corte. Las órdenes se dibujan en el minuto en que se cumplieron.
 - **Base de datos.** Las listas del día se guardan solo en el último corte. A 1 minuto y con 18 empresas son unos 160 MB por rueda.
 
 Código: `backend/ritmo.py` (relojes), `configuracion.frecuencias` de cada estrategia, `iol/mercado.py` (precios por minuto), `intermediario/simulado.py` (`_por_minuto`). Pruebas: `tests/test_ritmo.py` y `tests/test_minuto.py`.
+
+Prueba manual, con la bolsa abierta: elegir Murphy y ver que la línea avanza entre una decisión y otra; elegir Elder y ver «Gatillo barra previa · 2min» entre las técnicas del gráfico.
 
 ## Zoom del gráfico
 

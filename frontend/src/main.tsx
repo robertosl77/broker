@@ -450,6 +450,23 @@ function Help({about, children}: {about: string; children: ReactNode}) {
 const DAY_SHARE = 0.65;  // decisión 174: parte del alto que ocupa, como mínimo, lo que se movió el día
 // el tercero (el stop de Elder) no puede ser verde: ese es el color del precio
 const TECH_COLORS = ["#8963d2", "#d97706", "var(--tech-3)", "#bc5379", "#476ec5", "#94751c"];
+// decisión 262: el precio desde el último corte hasta ahora. Solo para el dibujo: los autores deciden en su corte
+function usePriceNow(context: string, enabled: boolean, symbol: string, stamp: string): [number, number][] {
+  const key = symbol + stamp, [got, setGot] = useState<{key: string; curve: [number, number][]}>();
+  useEffect(() => {
+    if (!enabled) return;
+    let live = true;
+    const load = () => {
+      if (document.hidden) return;
+      api<{curve: [number, number][]}>("iol/now?" + new URLSearchParams({symbol, after: stamp}), undefined, context)
+        .then((x) => { if (live) setGot({key, curve: x.curve}); }).catch(() => undefined);
+    };
+    load();
+    const timer = window.setInterval(load, 5000);
+    return () => { live = false; window.clearInterval(timer); };
+  }, [context, enabled, symbol, stamp]);
+  return enabled && got?.key === key ? got.curve : [];
+}
 function useTechniqueGraph(context:string, run:string, day:string, stamp:string, symbol:string, strategy:string, enabled:boolean) {
   const scope = [context,run,day,symbol,strategy].join("|");
   const [result,setResult] = useState<TechniqueResult>();
@@ -502,6 +519,7 @@ function Chart({
   experts,
   author,
   priceAt,
+  fresh,
   isReal,
   range,
   graph, graphError, graphEnabled=true,
@@ -517,7 +535,8 @@ function Chart({
   decisions?: Decision[];
   projections?: Projection[];
   author: string;  // la estrategia que se mira
-  priceAt?: string;  // hora del último corte, la del precio que se muestra
+  priceAt?: string;  // hora del último corte
+  fresh?: boolean;  // decisión 262: el precio que se muestra es posterior al del corte
   isReal: boolean;
   summary?: {evaluadas: number; error_medio_pct: number; direccion_pct: number};
   range?: ReturnType<typeof rangeScore>;
@@ -765,7 +784,7 @@ function Chart({
         <div className="asset-title">
           <h2 title={a.kind}>{a.name} ({a.symbol})</h2>
           <div className="asset-price"><b>{money(price)}</b>
-            <Help about="este precio">{a.waiting ? <>Último precio conocido de {unit}, del <b>{weekDay(a.waiting)}</b>. Hoy todavía no hay precios.</> : a.preopen ? <>Precio de referencia de {unit}, antes de que abra la rueda.</> : <>Es lo que vale {unit} según el último corte de Broker{priceAt && <>, el de las <b>{priceAt}</b></>}. {isReal ? "Es el precio de IOL" : "Es un precio simulado"}, sin comisiones, y cambia en cada corte.</>}</Help>
+            <Help about="este precio">{a.waiting ? <>Último precio conocido de {unit}, del <b>{weekDay(a.waiting)}</b>. Hoy todavía no hay precios.</> : a.preopen ? <>Precio de referencia de {unit}, antes de que abra la rueda.</> : fresh ? <>Es el último precio de {unit} en IOL, sin comisiones. Se actualiza solo, sin esperar al próximo corte.</> : <>Es lo que vale {unit} según el último corte de Broker{priceAt && <>, el de las <b>{priceAt}</b></>}. {isReal ? "Es el precio de IOL" : "Es un precio simulado"}, sin comisiones, y cambia en cada corte.</>}</Help>
           </div>
         </div>
         <div className="asset-tools">{priceAt && <span className="sub" title="Hora del último corte que analizó Broker">Corte de las {priceAt}</span>}<IconLegend proposals={isReal}/>{scale}</div>
@@ -1351,7 +1370,7 @@ function CompanyList({assets, orders, decisions = [], symbol, choose, store, acc
             <b>{x.symbol}</b>
             {news(x.symbol).map(([k, t]) => <i key={k} className={"company-dot " + k} role="img" aria-label={t} title={t}/>)}
             {qty > 0 && <small title="En cartera" aria-label={qty.toLocaleString("es-AR") + " en cartera"}>{qty.toLocaleString("es-AR")}</small>}
-            <span className="company-price">{money(x.prices.at(-1)!)}</span>
+            <span className="company-price">{money(x.last ?? x.prices.at(-1)!)}</span>
             <i className="company-chevron" aria-hidden="true"/>
           </button>
           {unfolded && <div className="company-more">
@@ -1457,7 +1476,9 @@ function Panel({ data, status, loaded, iol, page, go, onView, archived, savedSta
   const mine = expert || inUse, lived = (data.dayProjections || []).filter((p) => p.autor === mine);
   const redone = (dayOf(mine)?.projections || []).filter((p) => expert || !lived.some((q) => q.stamp === p.stamp && q.symbol === p.symbol));
   const projected = [...(expert ? [] : lived), ...redone].filter((p) => p.symbol === symbol).sort((p, q) => p.stamp.localeCompare(q.stamp));
-  const a: Asset = expert ? {...market, lots: [], realized: 0, openResult: 0, ...seen?.assets.find((x) => x.symbol === symbol)} : market;
+  const recent = usePriceNow(status.accountContext, isReal && !archived && !waiting && !!status.working, symbol, loaded);
+  const atCut: Asset = expert ? {...market, lots: [], realized: 0, openResult: 0, ...seen?.assets.find((x) => x.symbol === symbol)} : market;
+  const a: Asset = recent.length && atCut.curve?.length ? {...atCut, curve: [...atCut.curve, ...recent.filter(([i]) => i >= atCut.curve!.at(-1)![0])], last: recent.at(-1)![1]} : atCut;
   // decisión 261: cada autor con su frecuencia: si se mira otro, los cortes son los que Broker recorrió con él
   const ofExpert = expert && seen ? [...seen.decisions, ...seen.projections].map((d) => day + " " + d.stamp) : [], live = status.stamps.filter(t=>t.startsWith(day)&&t<=loaded);
   const stampsOfDay = [...new Set([loaded,...(ofExpert.length ? ofExpert : live)])].filter((t) => t && t <= loaded).sort();
@@ -1557,7 +1578,7 @@ function Panel({ data, status, loaded, iol, page, go, onView, archived, savedSta
         <>
           {archived ? <p className="panel pad sub">Jornada guardada del {weekDay(day)} · solo lectura · cierre registrado {loaded.slice(11)}</p> : isReal ? <IolStats iol={iol}/> : <SimStats data={data} day={loaded.slice(0, 10)} simulation={status.simulation}/>}
           <div className="main">
-            {archived ? <section className="panel pad"><h3>Empresas de esta jornada</h3>{!followed.some(x=>x.symbol===wanted)&&<small className="sub">{wanted}: sin datos guardados este día</small>}{followed.map(x=><button type="button" className={"event saved-company "+(x.symbol===symbol?"on":"")} key={x.symbol} onClick={()=>{choose(x.symbol);pick(undefined);}}>{x.symbol} · {x.name}</button>)}</section> : <CompanyList assets={followed} orders={orders} decisions={data.dayDecisions} symbol={symbol} store={store} account={iol.data} context={status.accountContext} runId={run} day={day}
+            {archived ? <section className="panel pad"><h3>Empresas de esta jornada</h3>{!followed.some(x=>x.symbol===wanted)&&<small className="sub">{wanted}: sin datos guardados este día</small>}{followed.map(x=><button type="button" className={"event saved-company "+(x.symbol===symbol?"on":"")} key={x.symbol} onClick={()=>{choose(x.symbol);pick(undefined);}}>{x.symbol} · {x.name}</button>)}</section> : <CompanyList assets={a === atCut ? followed : followed.map((x) => x.symbol === symbol ? {...x, last: a.last} : x)} orders={orders} decisions={data.dayDecisions} symbol={symbol} store={store} account={iol.data} context={status.accountContext} runId={run} day={day}
               choose={(s) => { choose(s); pick(undefined); }}/>}
             <Proposals.Provider value={would}><section className="panel pad">
               {journeyControl}
@@ -1566,6 +1587,7 @@ function Panel({ data, status, loaded, iol, page, go, onView, archived, savedSta
                 a={a}
                 author={quien(expert || inUse)}
                 priceAt={waiting ? undefined : loaded.slice(11, 16)}
+                fresh={a !== atCut}
                 isReal={isReal}
                 owned={isReal && !archived ? iol.data?.positions.find((p) => p.symbol === symbol) : undefined}
                 experts={(isReal || !!run) && !waiting && experts.list.map((e) => {
@@ -2394,7 +2416,7 @@ function SettingsPanel({context, refresh, focusAI=false, focusIol=false}: {conte
 }
 
 type StrategyTerm = {id:string;nombre:string;recomendado:boolean;motivo:string|null;disponible:boolean};
-type StrategyInfo = {id:string;nombre:string|null;autor:string|null;version:string|null;estado:string|null;plazos:StrategyTerm[];tecnicas:string[];frecuencias?:{decidir_min:number|null;cumplir_min:number|null;motivo?:string|null}|null};
+type StrategyInfo = {id:string;nombre:string|null;autor:string|null;version:string|null;estado:string|null;plazos:StrategyTerm[];tecnicas:string[];frecuencias?:{decidir_min:number|null;cumplir_min:number|null;barras_min?:number|null;motivo?:string|null}|null};
 type StrategyState = {
   available: StrategyInfo[];
   active: {id:string;version:string|null;horizon:string;since:number|null;default:boolean};
@@ -2432,7 +2454,7 @@ function StrategyPanel({data, context, onChange}: {data:StrategyState; context:s
           <dt>Estrategia</dt><dd>{info(data.active.id)?.nombre || "s/d"}</dd>
           <dt>Plazo</dt><dd>{term(data.active.id, data.active.horizon)?.nombre || data.active.horizon}</dd>
           <dt>Desde</dt><dd>{data.active.since ? artDate(data.active.since)+" ART" : "Por defecto (todavía no se eligió)"}</dd>
-          <dt>Frecuencia</dt><dd title={info(data.active.id)?.frecuencias?.motivo || undefined}>{(f=>f?.decidir_min ? "Decide cada "+minutesText(f.decidir_min)+" y cumple órdenes cada "+minutesText(f.cumplir_min || f.decidir_min) : "No trae una propia: usa la de Ritmo y ejecución")(info(data.active.id)?.frecuencias)}</dd>
+          <dt>Frecuencia</dt><dd title={info(data.active.id)?.frecuencias?.motivo || undefined}>{(f=>f?.decidir_min ? "Decide cada "+minutesText(f.decidir_min)+" y cumple órdenes cada "+minutesText(f.cumplir_min || f.decidir_min)+(f.barras_min ? ". Entra mirando barras de "+minutesText(f.barras_min) : "") : "No trae una propia: usa la de Ritmo y ejecución")(info(data.active.id)?.frecuencias)}</dd>
         </dl>
       </section>
       <section className="card">

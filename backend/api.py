@@ -42,7 +42,7 @@ from . import (
     version,
 )
 from .config import ORIGEN
-from .iol import comparadas, cuentas, empresas, jornada, porcion, repaso
+from .iol import comparadas, cuentas, empresas, jornada, mercado, porcion, repaso
 from .iol.cliente import IolError
 from .news_providers import list_models
 from .simulation import (
@@ -908,6 +908,17 @@ def create_app(db=None, verifier=verify):
             return {"day": dia, "stamp": stamp, "data": {k: v for k, v in data.items() if k != "dayConfig"},
                     "stamps": jornadas_vista.marcas(filas), "storedStamps": [f.stamp for f in filas]}
 
+    @app.get("/api/iol/now")
+    def iol_now(symbol: str, after: str, session: Annotated[tuple[str, str], Depends(scoped_user)]):
+        """El precio desde el último corte hasta ahora, solo para el dibujo (decisión 262)."""
+        with db.connect() as c:
+            if symbol not in {s for s, *_ in mercado.seguidas(c, session[0])}:
+                raise HTTPException(404)
+            try:
+                return {"curve": mercado.despues_del_corte(c, symbol, after, datetime.now(ZONE))}
+            except ValueError:
+                raise HTTPException(400, "Fecha inválida.") from None
+
     @app.get("/api/iol/chart-techniques")
     def chart_techniques(symbol: str, strategy: str, day: str, stamp: str,
                          session: Annotated[tuple[str, str], Depends(scoped_user)], runId: str = ""):
@@ -939,6 +950,8 @@ def create_app(db=None, verifier=verify):
                     config = None
             guardado = config is not None
             config = config if guardado else settings.values(c, session[0])
+            if run["source"] == "iol" and strategy == data.get("strategy") and ritmo.fina(config):  # decisión 262: las barras con que decidió
+                asset = {**asset, "minutes": mercado.por_minuto(c, symbol, stamp)}
         return {**grafico_tecnicas.preparar(strategies.load(strategy), config, asset, stamp),
                 "savedConfig": guardado, "stamp": stamp}
 

@@ -35,6 +35,21 @@ def agrupar(precios, minimos, maximos, tamano, completa=False):
     return salida
 
 
+def del_autor(estrategia):
+    """Los minutos de la barra más fina con que entra ese autor (`configuracion.frecuencias.barras_min`, decisión 262). None: usa las
+    de siempre."""
+    return (((estrategia or {}).get("configuracion") or {}).get("frecuencias") or {}).get("barras_min")
+
+
+def finas(velas, tamano, minuto=None):
+    """Las barras de hoy de `tamano` minutos ya cerradas, armadas con los precios de cada minuto. Vacío si no los hay: en Simulación, o
+    si los precios llegan cada 5 minutos. `minuto`: hasta cuál, contado desde la apertura."""
+    m = (velas or {}).get("minuto")
+    if not m or not tamano:
+        return []
+    return agrupar(*(m[k][:None if minuto is None else minuto + 1] for k in ("precios", "minimos", "maximos")), tamano)
+
+
 def previas(ruedas):
     """Lo que se conserva de las ruedas anteriores. `ruedas`: [(precios, mínimos, máximos)] de 5 minutos, de la más vieja a la última."""
     diez, horas, cierre = [], [], None
@@ -80,6 +95,8 @@ def de_empresa(asset):
     precios = [None if i in faltan else p for i, p in enumerate(asset["prices"])]
     return {"previas": asset.get("previas") or {"10min": [], "60min": []}, "precios": precios,
             "minimos": asset.get("lows") or [], "maximos": asset.get("highs") or [],
+            # decisión 262: los mismos precios, minuto a minuto; cada autor arma con ellos la barra que pide su libro
+            **({"minuto": {"precios": m["prices"], "minimos": m["lows"], "maximos": m["highs"]}} if (m := asset.get("minutes")) else {}),
             # decisión 261: [[minuto desde la apertura, mínimo]] de después de la última barra cerrada; solo los mira el stop de Elder
             **({"recientes": asset["recent_lows"]} if asset.get("recent_lows") else {}),
             # La fuente es explícita. No inferir fiabilidad a partir de un volumen positivo.

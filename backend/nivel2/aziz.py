@@ -11,16 +11,21 @@ COMPRA. Si se cumple una estrategia, el escenario trae `jugada` y el objetivo es
 aguantó, no deja una orden esperando. Si ninguna se cumple, proyecta la baja hasta el soporte más cercano y la suba
 posterior, sin `jugada`, y en `espera` dice qué falta. VENTA: `niveles_siguientes` son las metas, de menor a mayor.
 
+Aziz decide con dos gráficos, el de 5 minutos y el de 1 (A:7, media móvil). Los niveles, el VWAP y las medias salen del de 5; si el precio
+frenó en uno de ellos se mira en el de 1 (decisión 262) o, sin precios minuto a minuto, en el de 5.
+
 Adaptaciones de Broker (no son del libro): si se cumplen varias a la vez se elige la de mejor beneficio/riesgo; «frenó» se
-mide con los cierres de 5 minutos, porque la curva no trae velas; el horario solo sirve para dibujar."""
+mide con los últimos `TOQUE` cierres; el horario solo sirve para dibujar."""
 
 from math import exp, isfinite, log, sqrt
 
+from .. import velas
+from ..simulation_inputs import APERTURA, minutos
 from . import python as base
 
 NOMBRE = "aziz"
 ZONA_INICIAL = 0.4  # % del precio, si falta el parámetro
-TOQUE = 3  # barras (15 minutos) en las que el precio tuvo que tocar el nivel
+TOQUE = 3  # barras (3 minutos en el gráfico de 1; 15 en el de 5) en las que el precio tuvo que tocar el nivel
 JUGADAS = {"E1": "ABCD", "E5": "media móvil", "E6": "VWAP", "E7": "soporte", "E8": "de rojo a verde",
            "E9": "ruptura de apertura"}
 
@@ -51,7 +56,7 @@ def niveles(tecnicas):
 
 
 def frena_en(nivel, cierres, ancho):
-    """El precio tocó la zona del nivel en los últimos minutos, no la perdió, dejó de bajar y sigue ahí: Aziz compra lo más
+    """El precio tocó la zona del nivel en las últimas barras, no la perdió, dejó de bajar y sigue ahí: Aziz compra lo más
     cerca posible del nivel (decisión 133)."""
     recientes = cierres[-TOQUE:]
     piso, techo = nivel * (1 - ancho), nivel * (1 + ancho)
@@ -59,9 +64,10 @@ def frena_en(nivel, cierres, ancho):
             and recientes[-1] >= recientes[-2])
 
 
-def _jugadas(tecnicas, candidatos, cierres, ultimo, ancho, pasada_la_apertura):
-    """Estrategias que se cumplen ahora: [{id, nombre, nivel, meta, por_que}]. `meta` None = el próximo nivel."""
-    out = []
+def _jugadas(tecnicas, candidatos, cierres, ultimo, ancho, pasada_la_apertura, finos=None):
+    """Estrategias que se cumplen ahora: [{id, nombre, nivel, meta, por_que}]. `meta` None = el próximo nivel. `finos`: los cierres de
+    cada minuto, para saber si el precio frenó."""
+    out, finos = [], finos or cierres
 
     def sumar(ident, nivel, por_que, meta=None):
         out.append({"id": ident, "nombre": JUGADAS[ident], "nivel": nivel, "meta": meta, "por_que": por_que})
@@ -76,12 +82,12 @@ def _jugadas(tecnicas, candidatos, cierres, ultimo, ancho, pasada_la_apertura):
     medias = base._resultado(tecnicas, "medias_intradia", "5min")
     if medias and pasada_la_apertura and medias["tendencia"] == "ALCISTA":
         rapida = medias["medias"][0]
-        if frena_en(rapida["valor"], cierres, ancho):
+        if frena_en(rapida["valor"], finos, ancho):
             sumar("E5", rapida["valor"], f"Sube apoyada en la media de {rapida['periodo']} barras ({base.pesos(rapida['valor'])}).")
-    if manda_comprador and frena_en(vwap["valor"], cierres, ancho):
+    if manda_comprador and frena_en(vwap["valor"], finos, ancho):
         sumar("E6", vwap["valor"], f"El VWAP ({base.pesos(vwap['valor'])}) actúa de soporte: mandan los compradores.")
     for valor, texto in candidatos:
-        if valor < ultimo and texto.startswith("nivel") and frena_en(valor, cierres, ancho):
+        if valor < ultimo and texto.startswith("nivel") and frena_en(valor, finos, ancho):
             sumar("E7", valor, f"El precio frenó en un soporte: {texto}.")
     previo = base._resultado(tecnicas, "cierre_anterior", "1D")
     volumen = base._resultado(tecnicas, "confirmacion_volumen", "5min") or {}
@@ -154,11 +160,13 @@ def _interpretar_operativo(entrada):
     recorrido = [{"hora": corte, "precio": ultimo, "tipo": "CORTE"}]
     if compra:
         cierres = [b["c"] for b in base.serie(entrada.get("datos"), "5min", corte)]
+        # los minutos sin precio no cuentan, igual que las barras sin dato
+        finos = [b[0] for b in velas.finas((entrada.get("datos") or {}).get("velas"), entrada.get("barra_min"), minutos(corte) - APERTURA)]
         parametros = entrada.get("parametros") or {}
         apertura = parametros.get("minutos_apertura") or 0
         movida, medida = _juego(tecnicas)
         permitida = movida or not parametros.get("solo_acciones_en_juego")  # regla 7: solo acciones en juego (decisión 129)
-        cumplidas = _jugadas(tecnicas, candidatos, cierres, ultimo, ancho, base.BARRAS_POR_RUEDA - n >= apertura / 5)
+        cumplidas = _jugadas(tecnicas, candidatos, cierres, ultimo, ancho, base.BARRAS_POR_RUEDA - n >= apertura / 5, finos)
         jugada = _mejor(cumplidas, siguientes, ultimo, ancho) if permitida else None
         if jugada:
             objetivo, salida, stop = ultimo, jugada["meta"], jugada["stop"]

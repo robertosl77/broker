@@ -40,7 +40,7 @@ Con cualquier estrategia, cada corte muestra si las noticias van a favor o en co
 ## Plazo (decisión 127)
 Cada estrategia declara en `configuracion.plazos` para qué plazos sirve: `id` (INTRADIA, CORTO, MEDIANO o LARGO), `ajuste` (RECOMENDADO o POSIBLE), `motivo` y `referencia`. El plazo elegido queda en la vigencia y en el historial. Broker hoy opera solo INTRADIA; una estrategia puede habilitar otro con `operativo: true` (Connors, CORTO).
 
-También declara cada cuánto hay que mirar, en `configuracion.frecuencias` (decisión 261): `decidir_min` y `cumplir_min` (1, 2, 5 o más minutos), `origen`, `motivo` y `referencia`. Al elegir el autor se impone sola, en Real; en Simulación, nunca menos de 5 minutos. Si el libro no lo dice, los dos van en `null` y rige el valor general de Parámetros › Ritmo y ejecución.
+También declara cada cuánto hay que mirar, en `configuracion.frecuencias` (decisión 261): `decidir_min` y `cumplir_min` (1, 2, 5 o más minutos), `barras_min` (la barra más fina con que entra: 2 en Elder, 1 en Aziz; decisión 262), `origen`, `motivo` y `referencia`. Al elegir el autor se impone sola, en Real; en Simulación, nunca menos de 5 minutos. Si el libro no lo dice, los tres van en `null` y rige el valor general de Parámetros › Ritmo y ejecución.
 
 | Estrategia | Intradiaria | Corto | Mediano | Largo |
 |---|---|---|---|---|

@@ -7,6 +7,7 @@ vender lo resuelve el nivel 4 (decisión 230)."""
 
 from datetime import datetime
 
+from .. import velas
 from ..nivel1.ejecutor import ejecutar
 from ..nivel1.ejecutor import parametros as parametros_tecnica
 from ..nivel2.aziz import zona
@@ -50,7 +51,7 @@ def barras_del_recorrido(estrategia, config):
 
 def _de_elder(estrategia, lote, ultimo, corte, datos, config):
     """(motivo, código) si el precio tocó el stop o si la hora se dio vuelta (E:43)."""
-    stop = stop_elder.alcanzado(lote, datos, corte, barras_del_recorrido(estrategia, config), ultimo)
+    stop = stop_elder.alcanzado(lote, datos, corte, barras_del_recorrido(estrategia, config), ultimo, velas.del_autor(estrategia))
     if stop is not None:
         gana = lote.get("entrada") and stop >= lote["entrada"]
         return f"El precio tocó el stop {pesos(stop)}: se vende para {'cuidar lo ganado' if gana else 'cortar la pérdida'}.", "STOP"

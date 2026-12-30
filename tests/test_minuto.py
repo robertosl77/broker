@@ -8,10 +8,12 @@ from test_elder import CONFIG
 from test_iol import CLAVE, DIA, art, base, elegir, iol, jornada_hasta  # noqa: F401
 from test_vivo import cotizar
 
-from backend import settings, store, strategies
+from backend import grafico_tecnicas, settings, store, strategies, velas
 from backend.intermediario import simulado
 from backend.iol import cuentas, jornada, mercado
-from backend.nivel3 import salidas
+from backend.nivel1.ejecutor import ejecutar_estrategia
+from backend.nivel2 import aziz
+from backend.nivel3 import salidas, stop_elder
 from backend.simulation_inputs import datos_nivel1
 from backend.store import sim_cuts, sim_runs
 
@@ -122,3 +124,69 @@ def test_avisa_si_los_precios_llegan_mas_lento_de_lo_que_pide_el_autor(base):  #
         aviso, = ver(c, "real")
         assert aviso["source"] == "Precios" and "cada 2 minutos" in aviso["text"] and "cada 5 minutos" in aviso["text"]
         assert ver(c) == []  # en Simulación los precios vienen de a 5: no hay nada que cambiar
+
+
+# --- decisión 262: cada autor entra con la barra que pide su libro
+
+def con_minutos(precios, **extra):
+    """Una empresa con ruedas anteriores suficientes para Elder y esos precios de hoy, uno por minuto."""
+    a = empresa(precios)
+    return a | {"symbol": "X", "annual": [9000] * 30, "lows": a["prices"], "highs": a["prices"],
+                "previas": {"10min": [[10000, 9900, 10100]] * 50, "60min": [10000] * 30}, **extra}
+
+
+def barra_previa(asset, autor, hora):
+    r = ejecutar_estrategia(strategies.load(autor), f"{DIA}T{hora}:00-03:00", {"simbolo": "X"}, datos_nivel1(asset, f"{DIA} {hora}"), CONFIG)
+    return next(x["resultado"] for x in r if x["tecnica"] == "barra_previa")
+
+
+def test_elder_pone_la_compra_y_el_stop_con_la_barra_de_2_minutos():
+    a = con_minutos([10000, 10010, 10020, 10005, 10015, 10050, 10040, 10060])
+    r = barra_previa(a, "elder", "10:36")  # la última cerrada: 10:35 y 10:36. El 10:37 todavía no se conoce
+    assert (r["gatillo"], r["stop"], r["barra_min"], r["recorrido"]) == (10051, 10039, 2, 200)
+    assert barra_previa(a, "elder", "10:37")["gatillo"] == 10051  # la barra de las 10:37 no cerró
+    r = barra_previa({k: v for k, v in a.items() if k != "minutes"}, "elder", "10:36")
+    assert (r["gatillo"], r["stop"]) == (10101, 9899) and "barra_min" not in r  # en Simulación, la de 10 minutos
+
+
+def test_el_stop_de_elder_mira_la_barra_de_2_minutos_en_que_compro():
+    a = con_minutos([10000, 9000, 9950, 9980, 9960, 10000, 10000, 10000, 10000, 10000, 10000])
+    datos, lote = datos_nivel1(a, f"{DIA} 10:40"), {"stop": 9970, "entrada": 9980, "abierto": f"{DIA} 10:33"}
+    assert stop_elder.vigente(lote, datos, f"{DIA}T10:40:00-03:00", 45, None, 2) == 9959  # la de 10:33 y 10:34; el 9.000 es de otra
+    assert stop_elder.vigente(lote, datos, f"{DIA}T10:40:00-03:00", 45) == 9970  # sin barra fina, la de 5
+
+
+def test_aziz_mira_en_las_barras_de_1_minuto_si_el_precio_freno():
+    lento, finos = [10200, 10100, 10060], [10030, 10005, 10010]  # en el gráfico de 5 todavía baja; en el de 1 ya frenó en 10.000
+    nivel = [(10000, "nivel del día de $ 100,00 (3 toques)")]
+    assert not aziz._jugadas([], nivel, lento, 10010, .004, True)
+    assert [j["id"] for j in aziz._jugadas([], nivel, lento, 10010, .004, True, finos)] == ["E7"]
+    assert velas.del_autor(strategies.load("aziz")) == 1 and velas.del_autor(strategies.load("murphy")) is None
+
+
+def test_las_lineas_del_grafico_son_las_de_la_barra_que_uso_y_no_miran_el_futuro():
+    precios = [10000 + 7 * n % 90 for n in range(61)]
+    a = con_minutos(precios, volume_day=[1] * 13)
+    r = grafico_tecnicas.preparar(strategies.load("elder"), CONFIG, a, f"{DIA} 11:00")
+    linea = next(x for x in r["overlays"] if "Gatillo" in x["label"])
+    assert linea["label"].endswith("2min") and linea["points"][-1] == [6, max(precios[29:31]) + 1] and max(i for i, _ in linea["points"]) == 6
+    del a["minutes"]
+    assert any(x["label"].endswith("Gatillo barra previa · 10min") for x in grafico_tecnicas.preparar(strategies.load("elder"), CONFIG, a, f"{DIA} 11:00")["overlays"])
+
+
+def test_el_dibujo_sigue_el_precio_sin_esperar_a_la_proxima_decision(base):  # noqa: F811
+    with base.begin() as c:
+        for n in range(30, 46):
+            cotizar(c, f"10:{n}:30", 1000 + n, 100 * n)
+        c.execute(store.market_trades.insert(), [{"symbol": "GGAL", "day": DIA, "second": mercado.segundo(art(h)), "price": p, "volume": i + 1}
+                                                 for i, (h, p) in enumerate([("10:40:30", 900), ("10:45:41", 1060), ("10:45:48", 1062), ("10:45:55", 9)])])
+        ahora = mercado.despues_del_corte(c, "GGAL", f"{DIA} 10:40", art("10:45:58"))
+        assert [p for _, p in ahora] == [1041, 1042, 1043, 1044, 1045, 1062]  # ni lo anterior al corte ni un precio roto
+        assert ahora[-1][0] == round(15.8 / 5, 2) and [i for i, _ in ahora] == sorted(i for i, _ in ahora)
+        assert mercado.despues_del_corte(c, "GGAL", "2026-12-01 10:40", art("10:45:58")) == []
+
+
+def test_el_precio_de_ahora_es_solo_de_las_empresas_que_sigue(api):  # noqa: F811
+    login(api)
+    assert api.get("/api/iol/now", params={"symbol": "NADA", "after": f"{DIA} 10:40"}).status_code == 404
+    assert api.get("/api/iol/now", params={"symbol": "GGAL", "after": "2026-01-02 10:40"}).json() == {"curve": []}

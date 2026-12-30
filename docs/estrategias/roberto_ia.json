@@ -51,6 +51,7 @@
     "frecuencias": {
       "decidir_min": null,
       "cumplir_min": null,
+      "barras_min": null,
       "origen": "SIN_DEFINIR",
       "motivo": "Todavía no tiene una frecuencia propia.",
       "referencia": null

@@ -62,7 +62,7 @@ backend/simulation_inputs.py   traduce el escenario simulado al formato de entra
 | barra_previa | 10min | `barras` | `maximo`, `minimo`, `gatillo`, `stop`, `recorrido` promedio (Elder) |
 | canal | 10min | `media`, `barras`, `contiene_pct` | `abajo`, `media`, `arriba`, `ancho_pct` (Elder) |
 
-Las siete de Elder leen el bloque `velas`: barras cerradas de 10 minutos y de una hora, con las de las 5 ruedas anteriores.
+Las siete de Elder leen el bloque `velas`: barras cerradas de 10 minutos y de una hora, con las de las 5 ruedas anteriores. `barra_previa` usa la de 2 minutos cuando hay precios minuto a minuto (`velas.minuto`, decisión 262).
 
 Las seis anteriores a las dos de Connors son de la estrategia de Aziz (decisión 127). Como la curva trae un solo precio por barra, el VWAP usa ese precio; con máximo y mínimo usa el precio típico.
 

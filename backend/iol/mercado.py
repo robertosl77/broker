@@ -321,12 +321,42 @@ def minutos_de(filas, vivos, n):
             "highs": [max(v) if v else None for v in vistos], "volume": volumen, "unseen": ocultos}
 
 
+def _vivos(c, simbolo, dia, desde, hasta):
+    """[(segundo, precio)] de lo operado en vivo después de `desde` y hasta `hasta`."""
+    o = market_trades.c
+    return [tuple(x) for x in c.execute(sa.select(o.second, o.price).where(o.symbol == simbolo, o.day == dia, o.second > desde, o.second <= hasta)
+                                        .order_by(o.second, o.volume))]
+
+
+def por_minuto(c, simbolo, stamp, filas=None):
+    """`minutos_de` de esa empresa hasta el corte."""
+    tope = hasta_minuto(stamp)
+    filas = cotizaciones(c, simbolo, stamp, tope) if filas is None else filas
+    return minutos_de(filas, _vivos(c, simbolo, stamp[:10], tope - VIVO_RECIENTE, tope), minutos(stamp) - APERTURA)
+
+
+JUNTAS = 10  # segundos: para el dibujo, de lo operado en ese tramo alcanza con el último precio
+
+
+def despues_del_corte(c, simbolo, stamp, now):
+    """Lo que pasó desde ese corte hasta ahora (decisión 262): [[posición en barras, precio]], para que el dibujo no espere a la próxima
+    decisión. No lo mira ningún autor: cada uno lee los precios en su corte."""
+    desde, hasta, t = hasta_minuto(stamp), segundo(now), market_ticks.c
+    if stamp[:10] != now.date().isoformat() or hasta <= desde:
+        return []
+    filas = c.execute(sa.select(t.second, t.price, t.path).where(t.symbol == simbolo, t.day == stamp[:10], t.second > desde, t.second <= hasta)
+                      .order_by(t.second)).all()
+    puntos = {s: p for f in filas for s, p in [*(f.path or ()), (f.second, f.price)] if p and s > desde}
+    referencia = filas[-1].price if filas else c.scalar(sa.select(t.price).where(t.symbol == simbolo, t.day == stamp[:10]).order_by(t.second.desc()).limit(1))
+    juntas = {s // JUNTAS: (s, p) for s, p in _vivos(c, simbolo, stamp[:10], desde, hasta) if referencia and abs(p / referencia - 1) <= SALTO_DUDOSO}
+    puntos |= dict(juntas.values())
+    return [[_posicion(s, BARRAS_POR_RUEDA), p] for s, p in sorted(puntos.items())]
+
+
 def _con_minutos(c, a, filas, stamp):
     """La empresa del corte con sus precios minuto a minuto y la curva hasta ese minuto. Las barras de 5 minutos no se tocan."""
-    n, o, tope = minutos(stamp) - APERTURA, market_trades.c, hasta_minuto(stamp)
-    vivos = c.execute(sa.select(o.second, o.price).where(o.symbol == a["symbol"], o.day == stamp[:10], o.second > tope - VIVO_RECIENTE,
-                                                         o.second <= tope)).all()
-    a = simulado.hasta_el_minuto({**a, "minutes": minutos_de(filas, [tuple(x) for x in vivos], n)}, n)
+    n, tope = minutos(stamp) - APERTURA, hasta_minuto(stamp)
+    a = simulado.hasta_el_minuto({**a, "minutes": por_minuto(c, a["symbol"], stamp, filas)}, n)
     if n % 5:
         siguiente = min(CIERRE, APERTURA + (n // 5 + 1) * 5)
         a["curve"] = [[min(i, round(n / 5, 2)), p] for i, p in recorrido_de(filas, f"{stamp[:10]} {siguiente // 60:02d}:{siguiente % 60:02d}")[0]]
