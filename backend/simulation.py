@@ -289,6 +289,26 @@ def fijar_reloj(c, run, real_now, now, detenido=False):
     return {**run, **valores}
 
 
+
+def pausar_al_abrir(db):
+    """Al abrir Broker, la simulación que quedó en marcha espera el play donde estaba al cerrarlo (decisión 271): la hora del último latido,
+    y nunca antes de su último corte. Hay que llamarla antes de que el motor vuelva a latir."""
+    with db.begin() as c:
+        for cuenta in c.execute(sa.select(state).where(state.c.paused.is_(False))).mappings().all():
+            run = active_run(c, cuenta["account_id"])
+            if not run:
+                continue
+            if not run["paused_at"]:
+                cierre = datetime.fromtimestamp(max(cuenta["heartbeat"] or 0, run["real_anchor"]), ZONE)
+                hora = reloj(c, run, cierre)
+                ultimo = c.scalar(sa.select(sa.func.max(sim_cuts.c.stamp)).where(sim_cuts.c.run_id == run["id"]))
+                if ultimo:
+                    hora = max(hora, datetime.strptime(ultimo, "%Y-%m-%d %H:%M").replace(tzinfo=ZONE))
+                fijar_reloj(c, run, cierre, hora, detenido=True)
+            c.execute(state.update().where(state.c.account_id == cuenta["account_id"]).values(paused=True, revision=state.c.revision + 1))
+            audit(c, cuenta["account_id"], "Control", "Broker se cerró con la simulación en marcha: queda en pausa.")
+
+
 def minute(now):
     return now.hour * 60 + now.minute
 

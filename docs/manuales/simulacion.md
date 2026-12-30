@@ -88,7 +88,7 @@ Vale para todas las empresas en seguimiento, con un solo saldo; la que no tiene 
 
 **Los primeros días** la estrategia puede no tener días anteriores que mirar. La lista dice «Todavía no opera», sin punto rojo (decisión 212). Elder empieza el segundo día real, cerca del mediodía.
 
-**Para dejarla de noche:** se puede cerrar el navegador y apagar la pantalla. Tienen que quedar abierta la ventana de Broker (`iniciar.bat`) y la PC prendida, sin suspenderse. A la velocidad máxima, un día simulado tarda unos 33 segundos si la PC da abasto.
+**Para dejarla de noche:** se puede cerrar el navegador y apagar la pantalla. Tienen que quedar abierta la ventana de Broker (`iniciar.bat`) y la PC prendida, sin suspenderse. Si se cierra esa ventana o se apaga la PC, al abrir Broker la simulación espera en pausa donde quedó (decisión 271). A la velocidad máxima, un día simulado tarda unos 33 segundos si la PC da abasto.
 
 Los precios al azar muestran cómo se comporta Broker y cuánto puede variar la cuenta. No dicen cuánto se va a ganar ni qué estrategia es mejor. No conocen feriados. Una empresa sin ningún día real no se opera.
 

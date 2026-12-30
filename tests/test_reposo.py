@@ -304,3 +304,46 @@ def test_la_que_quedo_sin_comparar_se_ofrece_y_se_hace_a_pedido(monkeypatch, db)
 
 def test_el_tiempo_sin_tocar_la_pantalla_ya_no_se_configura():
     assert "nivel4.reposo_min" not in settings.BY_KEY
+
+
+# --- la simulación que quedó en marcha al cerrar Broker (decisión 271) -----------------------------------
+def abrir(db, cerrado):  # noqa: F811
+    """Broker se cerró en ese momento (su último latido) y se abre ahora. Devuelve la simulación."""
+    with db.begin() as c:
+        c.execute(state.update().values(heartbeat=int(cerrado.timestamp())))
+    simulation.pausar_al_abrir(db)
+    with db.connect() as c:
+        return simulation.active_run(c, "a"), c.execute(sa.select(state)).mappings().first()
+
+
+def test_al_abrir_broker_la_simulacion_espera_en_pausa_donde_quedo(db):  # noqa: F811
+    run, cerrado = simular(db, INICIO.replace(hour=12, minute=7), speed=1)
+    run, control = abrir(db, cerrado)
+    assert control["paused"]
+    with db.connect() as c:  # tres días después, la misma hora: el tiempo apagado no cuenta
+        assert simulation.reloj(c, run, cerrado + timedelta(days=3)) == INICIO.replace(hour=12, minute=7)
+        assert not reposo.simulando(c, "a")
+        assert simulation.al_reanudar(c, run, cerrado + timedelta(days=3)) == INICIO.replace(hour=12, minute=7)
+
+
+def test_al_abrir_broker_nunca_vuelve_antes_del_ultimo_corte(db):  # noqa: F811
+    run, cerrado = simular(db, INICIO.replace(hour=12, minute=0))
+    with db.connect() as c:
+        ultimo = c.scalar(sa.select(sa.func.max(simulation.sim_cuts.c.stamp)))
+    run, _ = abrir(db, cerrado - timedelta(seconds=15))
+    assert datetime.fromtimestamp(run["paused_at"], simulation.ZONE) == datetime.strptime(ultimo, "%Y-%m-%d %H:%M").replace(tzinfo=simulation.ZONE)
+
+
+def test_al_abrir_broker_no_toca_la_que_ya_estaba_en_pausa_ni_real(db):  # noqa: F811
+    conectar(db, HOY)
+    _, cerrado = simular(db, INICIO.replace(hour=11, minute=0))
+    pausar(db)
+    antes = abrir(db, cerrado)
+    assert abrir(db, cerrado + timedelta(hours=1))[0] == antes[0] and antes[1]["paused"]
+    with db.connect() as c:
+        assert not c.scalar(sa.select(iol_accounts.c.paused))
+
+
+def test_al_abrir_broker_sin_simulacion_no_cambia_nada(db):  # noqa: F811
+    revision = abrir(db, NOCHE)[1]["revision"]
+    assert abrir(db, NOCHE)[1]["revision"] == revision

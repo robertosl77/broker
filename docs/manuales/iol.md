@@ -116,7 +116,7 @@ Código: `preparado` y `vista_preparada` en `backend/iol/jornada.py`; el corte d
 
 En Real, Broker trabaja los días de bolsa según la línea de tiempo: noticias desde las 8:00, rueda de 10:30 a 18:00 y calibración a las 18:10. Después descansa hasta las 8:00 del próximo día de bolsa (decisión 270). Se lee «En reposo» y no hay que hacer nada para reactivarlo. Sigue esta agenda aunque estés mirando Simulación.
 
-Una simulación trabaja desde que le das play hasta que termina, con su comparación entre autores. En pausa o sin iniciar, nada.
+Una simulación trabaja desde que le das play hasta que termina, con su comparación entre autores. En pausa o sin iniciar, nada. Si cerrás Broker con una en marcha, al abrirlo te espera en pausa donde quedó (decisión 271).
 
 **Calibración que faltó.** Si Broker no estaba abierto a las 18:10, el círculo «Calibración» queda en ámbar y dice de qué día falta. «Hacer ahora» la empieza; tarda unos minutos y usa como mucho la mitad de un núcleo. Si no aparece el botón, esta PC no tiene los precios de ese día.
 

@@ -1592,4 +1592,8 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
     (i) **Feriado:** si a las 10:45 no llegó ningún precio y la cuenta de IOL responde bien, descansa. Vuelve a mirar cada 15 minutos hasta las 18:30, por si la bolsa abrió tarde.
     (j) **Noticias con IA:** en Real van solo dentro de la agenda, aunque el horario de Parámetros sea más amplio. Cambia lo de «todos los días, incluidos fines de semana y feriados» de las decisiones 96 y 98.
     (k) **Días anteriores de Yahoo en Real:** se piden desde las 8:00 de cada día de bolsa, porque los autores los usan para decidir.
-    (l) **Una simulación que quedó en marcha al cerrar Broker** sigue sola al abrirlo, como hasta ahora.
+    (l) **Una simulación que quedó en marcha al cerrar Broker:** resuelto en la 271.
+271. **Al abrir Broker, la simulación que quedó en marcha espera en pausa.** Respuesta de Roberto (30/12/2026, #11 y #19): «en pausa está bien». Cierra la 270 (l). Cerrar Broker es cerrar la ventana negra o apagar la PC; cerrar la página del navegador no la detiene.
+    (a) **Queda donde estaba** al cerrar Broker, con su hora, su saldo y sus órdenes. El tiempo apagado no cuenta. Sigue con el play.
+    (b) **No toca Real,** que sigue su línea de tiempo.
+    (c) **Precisión:** Broker anota que está vivo cada 15 segundos, así que puede retroceder ese rato, nunca antes del último corte hecho.

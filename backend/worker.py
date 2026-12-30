@@ -15,7 +15,13 @@ from . import historial, news_free, reposo
 from .iol import comparadas, jornada, repaso, vivo
 from .news import politica, run_due, selected_mode, startup_authorized
 from .nivel2.proyector import PRECALCULADAS
-from .simulation import active_run, advance, corte_pendiente, precalcular
+from .simulation import (
+    active_run,
+    advance,
+    corte_pendiente,
+    pausar_al_abrir,
+    precalcular,
+)
 from .simulation_inputs import APERTURA, CIERRE
 from .store import accounts, connect, exclusive, sim_active, sim_runs, state
 
@@ -134,6 +140,10 @@ def latir_siempre(db, cada=15):
 
 def run():
     db = connect()
+    try:
+        pausar_al_abrir(db)  # decisión 271; antes del primer latido, que dice cuándo se cerró
+    except Exception as exc:  # noqa: BLE001 - Real no depende de la simulación
+        logger.error("La simulación que estaba en marcha no quedó en pausa (%s)", type(exc).__name__)
     latir_siempre(db)
     reposo.olvidar_pedidas(db)
     reposo.mirar(db)  # decisión 270: fuera de la línea de tiempo de Real y sin una simulación andando, descansa
