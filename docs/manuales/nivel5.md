@@ -4,7 +4,7 @@
 
 ## Qué hace
 
-En cada corte (cada 10 minutos, o lo que se elija en Parámetros › «Ritmo y ejecución», decisión 185) el nivel 5 (`backend/cycle.py`):
+En cada corte (la frecuencia la trae el autor elegido o, si no trae una, Parámetros › «Ritmo y ejecución», decisiones 185 y 261) el nivel 5 (`backend/cycle.py`):
 
 1. Le pide al intermediario simulado que ejecute lo que el mercado permitió desde el corte anterior.
 2. Recorre primero las ventas (empresas con lotes libres) y después las compras de las empresas en seguimiento (en la simulación, las cinco de ejemplo). Por cada una el [nivel 4](nivel4.md) pide la decisión del autor al nivel 3 y le aplica los límites de dinero.
@@ -44,12 +44,21 @@ Con una rueda simulada iniciada, el panel ya no usa el escenario escrito a mano:
 
 ## Ritmo y ejecución (I-078 / I-079, #116 / #118)
 
-- Recepción: Online, 1, 5 o 10 minutos, conforme a la fuente.
-- Vigilancia: automática para órdenes simuladas y stops entre los análisis, según barras cerradas de cinco minutos actualmente disponibles. No llama al motor completo ni duplica barras; nunca avanza más allá de un análisis pendiente.
-- Operaciones bursátiles: se selecciona el intervalo solicitado. El efectivo aparece en la tarjeta y se aumenta si lo exige la resolución, el ritmo de datos o el tiempo estimado de los motores con holgura (máximo configurado de empresas).
-- Cortes visuales: por defecto 10 minutos. No modifican el reloj de operación; se puede seleccionar la hora exacta de cada análisis dentro de una marca agrupada. Las órdenes conservan hora propia.
+Cuatro capas, cada una con su reloj (decisión 261):
 
-Pendiente: medir el ciclo integral en el ambiente de ejecución y habilitar resolución de uno/dos minutos solo cuando exista una fuente y un modelo de ejecución adecuados. No inventar datos históricos.
+1. **Precios.** Online, o cada 1, 5 o 10 minutos.
+2. **Decidir.** La frecuencia la trae el autor elegido: Elder, 2 minutos; Aziz, 1. Los que no la traen usan «Cada cuánto decide si comprar o vender».
+3. **Cumplir órdenes y stops,** entre una decisión y otra, sin volver a analizar. Elder y Aziz, cada minuto; los demás, «Cada cuánto cumple las órdenes y los stops».
+4. **Marcas del gráfico.** Cada 10 minutos, o lo que se elija. No cambia cuándo se opera: tocando la marca se elige la hora exacta.
+
+- **Jerarquía.** Ninguna capa va más rápido que los precios, y cumplir nunca es más lento que decidir. Con precios cada 5 minutos, Elder decide cada 5. La tarjeta muestra la frecuencia que rige y por qué. Un motor lento (Ollama) también la estira.
+- **Qué cambia al ir cada 1 o 2 minutos.** El precio que se mira y el momento en que se compra o se vende. Las barras de cada técnica son las mismas: las de 5 y 10 minutos y la de una hora. El stop de Aziz sigue siendo el cierre de una barra de 5 minutos.
+- **Volumen.** La parte que se puede tomar es por barra de 5 minutos: mirar más seguido no consigue más acciones.
+- **Simulación, comparación entre autores y repaso de cierre:** cada autor con su frecuencia, pero nunca menos de 5 minutos. Por eso en Real lo que hizo el autor elegido puede no coincidir con lo que muestra la comparación.
+- **Gráfico.** Llega hasta el último minuto analizado. Las órdenes se dibujan en el minuto en que se cumplieron.
+- **Base de datos.** Las listas del día se guardan solo en el último corte. A 1 minuto y con 18 empresas son unos 160 MB por rueda.
+
+Código: `backend/ritmo.py` (relojes), `configuracion.frecuencias` de cada estrategia, `iol/mercado.py` (precios por minuto), `intermediario/simulado.py` (`_por_minuto`). Pruebas: `tests/test_ritmo.py` y `tests/test_minuto.py`.
 
 ## Zoom del gráfico
 

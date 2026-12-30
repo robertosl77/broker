@@ -17,6 +17,7 @@ type Asset = Gain & {
   realized?: number;
   openResult?: number;
   prices: number[];
+  last?: number;  // decisión 261: el último precio visto, si el corte no cae en una barra de 5 minutos
   curve?: [number, number][];  // decisión 139: el precio dentro de cada barra, [posición en barras, precio]; en Simulación, inventado (174)
   missing?: number[];  // barras sin precio de IOL
   filled?: {bars: number[]; curve: [number, number][]};  // decisión 237: de esas, las que se conocieron después por Yahoo
@@ -596,7 +597,9 @@ function Chart({
   // decisión 154: lo que falta de la rueda ocupa siempre la misma franja, a la derecha, y la proyección se acomoda ahí hasta donde
   // termina. Así la curva usa el resto del ancho y no se mueve al cambiar de corte o de autor. Cerca del cierre la franja se achica.
   const waiting = !wide && !!a.waiting;  // decisión 241: el día preparado, con sus horas y sin precios
-  const now = v.length - 1, ahead = !wide && projOn && !a.preopen ? Math.max(0, 90 - now) : 0, share = Math.min(w < 560 ? 0.22 : 0.11, ahead / 90);
+  // decisión 261: con precios reales el dibujo llega hasta el último precio, aunque la barra de 5 minutos no haya terminado
+  const byMinute = !wide && !!a.curve?.length, now = byMinute ? Math.max(v.length - 1, a.curve![a.curve!.length - 1][0]) : v.length - 1;
+  const ahead = !wide && projOn && !a.preopen ? Math.max(0, 90 - now) : 0, share = Math.min(w < 560 ? 0.22 : 0.11, ahead / 90);
   const proj = !wide && projOn ? (cutStamp ? projections.find((p) => p.stamp === cutStamp.slice(11)) : projections.at(-1)) : undefined;
   const projAt = (p: ProjectionPoint) => ({i: (Number(p.hora.slice(0, 2)) * 60 + Number(p.hora.slice(3, 5)) - 630) / 5, precio: p.precio});
   const projEnds = ([["Mín.", proj?.minimo], ["Máx.", proj?.maximo]] as const).flatMap(([name, p]) => p ? [{name, hora: p.hora, ...projAt(p)}] : []);
@@ -610,7 +613,7 @@ function Chart({
     })
     .filter((p) => p.i >= 0 && p.i <= last)
     // el corte puede caer fuera de la grilla (10:59 al iniciar): la línea arranca donde se dibuja el corte
-    .map((p, k) => (k === 0 ? {...p, i: Math.min(p.i, v.length - 1)} : p));
+    .map((p, k) => (k === 0 ? {...p, i: Math.min(p.i, now)} : p));
   // decisión 183: sin orden entre el mínimo y el máximo, sale una línea hacia cada uno
   const projPaths = proj?.rango ? (projPts.length ? projEnds.map((p) => [projPts[0], p]) : []) : projPts.length > 1 ? [projPts] : [];
   const targets: number[] = [...projPts, ...projEnds].map((p) => p.precio).concat(!wide ? graph?.overlays.filter(l=>techOn(l.id)).flatMap(l=>l.points.map(p=>p[1]))||[] : []).concat(waiting ? [v[0] * .99, v[0] * 1.01] : []);
@@ -659,7 +662,11 @@ function Chart({
   const lift = (o: Order) => orders.some((p) => p !== o && p.side !== o.side && at(p) === at(o)) ? (o.side === "Compra" ? 12 : -12) : 0;
   // barra de la orden: un corte fuera de la grilla (por ejemplo 10:58, la hora de inicio) cae en la barra en curso
   const at = (o: Order) =>
-    Math.max(0, Math.min(v.length - 1, Math.floor((Number(o.at.slice(0, 2)) * 60 + Number(o.at.slice(3)) - 630) / 5)));
+    byMinute ? minuteAt(o.at) : Math.max(0, Math.min(v.length - 1, Math.floor((Number(o.at.slice(0, 2)) * 60 + Number(o.at.slice(3)) - 630) / 5)));
+  const minuteAt = (clock: string) => Math.max(0, Math.min(now, (Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5)) - 630) / 5));
+  const fillAt = (f: {bar: number; at: string}) => byMinute ? minuteAt(f.at) : f.bar;
+  // el precio de la curva en ese lugar; entre dos barras, el último que se vio
+  const priceOn = (i: number) => Number.isInteger(i) && i < v.length ? v[i] : [...drawn].reverse().find(([k]) => k <= i)?.[1] ?? v[Math.min(v.length - 1, Math.floor(i))];
   const points = (p: (number | null)[]) =>
     p.map((n, i) => (n === null ? "" : x(i) + "," + y(n))).join(" ");
   const lines = pieces.map((s) => ({points: s.map(([i, p]) => x(i) + "," + y(p)).join(" "), from: x(s[0][0]), to: x(s[s.length - 1][0])}));
@@ -690,16 +697,16 @@ function Chart({
   // si no entran en una fila, van en dos (decisión 154)
   const cutGap = (Math.min(1, now / 2) * (x(2) - x(0)) || 0) * 0.42, twoRows = cutGap < 6 && cutGap * 2 >= 6;
   const glyphR = Math.min(7.5, Math.max(2.5, twoRows ? cutGap * 2 : cutGap));
-  const end = x(v.length - 1), tagX = w - 84 - tagWidth;
+  const end = x(now), tagX = w - 84 - tagWidth;
   // decisión 245: la ganancia de cada venta va arriba de su marca, o del punto donde se ejecutó si está dibujado. Si no hay lugar, sube
   // otro renglón (o baja, si llegó arriba)
-  const ownFills = (o: Order) => showFills && o.kind === "Programada" ? (o.fills || []).filter((f) => f.bar < v.length && f.bar !== at(o)) : [];
-  const marks = wide || !showOrders ? [] : orders.map((o) => ({x: x(at(o)), y: y(v[at(o)]) + lift(o)}));
+  const ownFills = (o: Order) => showFills && o.kind === "Programada" ? (o.fills || []).filter((f) => f.bar <= now && fillAt(f) !== at(o)) : [];
+  const marks = wide || !showOrders ? [] : orders.map((o) => ({x: x(at(o)), y: y(priceOn(at(o))) + lift(o)}));
   const sales: {o: Order; r: NonNullable<ReturnType<typeof saleResult>>; x: number; y: number; half: number; label: string}[] = [];
   if (!wide && showOrders && shown("ganancias")) orders.forEach((o) => {
     const r = saleResult(o);
     if (!r) return;
-    const f = ownFills(o).at(-1), px = f ? x(f.bar) : x(at(o)), py = f ? y(v[f.bar]) : y(v[at(o)]) + lift(o);
+    const f = ownFills(o).at(-1), px = f ? x(fillAt(f)) : x(at(o)), py = f ? y(priceOn(fillAt(f))) : y(priceOn(at(o))) + lift(o);
     const label = "V" + (o.pair ?? "") + " " + r.text, half = label.length * 3.3 + 3, cx = Math.min(Math.max(px, half + 2), tagX - 8 - half);
     const free = (ty: number) => ty > top + 4 && ty < floor - 4
       && !sales.some((s) => Math.abs(s.x - cx) < s.half + half && Math.abs(s.y - ty) < 14)
@@ -744,7 +751,7 @@ function Chart({
     title: (proposal ? "Propuesta de Broker, no es de tu cuenta: la habría comprado el " : "Comprada el ") + shortDay(l.day!) + " y todavía sin vender"}));
   const tagYs = spread(tags.map((t) => y(inside(t.price))), 15, top - 4, floor);
   // el precio de hoy, también con el gráfico anual a la vista
-  const price = a.prices.at(-1) ?? v[v.length - 1], unit = (a.kind === "CEDEAR" ? "un CEDEAR de " : "una acción de ") + a.name;
+  const price = a.last ?? a.prices.at(-1) ?? v[v.length - 1], unit = (a.kind === "CEDEAR" ? "un CEDEAR de " : "una acción de ") + a.name;
   const reference = cutStamp ? projections.find((p) => p.stamp === cutStamp.slice(11)) : projections.at(-1), silent = !!reference && !reference.minimo && !reference.maximo;
   const scale = <div className="tabs end">
     <button className={!wide ? "on" : ""} onClick={() => setSpan("dia")}>Intradiaria</button>
@@ -843,12 +850,12 @@ function Chart({
             <line x1={10} x2={tagX - 6} y1={y(v[0])} y2={y(v[0])}/>
             <text x={(10 + tagX) / 2} y={y(v[0]) - 12} textAnchor="middle">{narrow ? "Todavía sin precios de hoy" : "Todavía no hay precios de hoy. La rueda empieza a las 10:30."}</text>
           </g> : <circle
-            cx={x(known[known.length - 1])}
-            cy={y(vals[vals.length - 1])}
+            cx={x(byMinute ? drawn[drawn.length - 1][0] : known[known.length - 1])}
+            cy={y(byMinute ? drawn[drawn.length - 1][1] : vals[vals.length - 1])}
             r="3"
             fill="var(--teal)"
           />}
-          {!wide && cuts.filter((c) => c.i <= v.length - 1).map((c) => (
+          {!wide && cuts.filter((c) => c.i <= now).map((c) => (
             <g key={c.stamp} className={"cut-line " + (cutStamp && c.members.includes(cutStamp) ? "chosen" : "")}
               role="button" tabIndex={0} aria-label={c.members.length + " análisis hasta las " + c.stamp.slice(11)}
               onClick={() => onCut?.(c.stamp)}
@@ -939,10 +946,10 @@ function Chart({
                 </rect>
               );
             })}
-          {!wide && showOrders && showFills && orders.filter((o) => o.kind === "Programada").flatMap((o) => (o.fills || []).filter((f) => f.bar < v.length && f.bar !== at(o)).map((f, k) => {
+          {!wide && showOrders && showFills && orders.filter((o) => o.kind === "Programada").flatMap((o) => (o.fills || []).filter((f) => f.bar <= now && fillAt(f) !== at(o)).map((f, k) => {
             // decisión 104: solo las programadas: de la marca (corte en que se envió, sobre la curva) al punto de la
             // curva donde se ejecutó; una inmediata se ejecuta en su corte y no lleva línea. Parciales: un punto cada una
-            const x1 = x(at(o)), y1 = y(v[at(o)]) + lift(o), x2 = x(f.bar), y2 = y(v[f.bar]);
+            const x1 = x(at(o)), y1 = y(priceOn(at(o))) + lift(o), x2 = x(fillAt(f)), y2 = y(priceOn(fillAt(f)));
             const partes = (o.fills || []).length;
             return <g key={"fill-" + orderKey(o) + "-" + k} className={"fill-link " + (o.side === "Compra" ? "buy" : "sell")}>
               {/* codo: baja (o sube) desde la marca hasta el precio de ejecución y sigue en horizontal hasta su hora */}
@@ -986,7 +993,7 @@ function Chart({
             <button
               key={orderKey(o)}
               className={"marker " + (o === picked || highlight?.(o) ? "chosen" : "")}
-              style={{ left: x(at(o)), top: y(v[at(o)]) + lift(o) }}
+              style={{ left: x(at(o)), top: y(priceOn(at(o))) + lift(o) }}
               aria-label={o.side + (o.pair ? " lote " + o.pair : "") + " " + o.at}
               onClick={() => pick(o)}
             >
@@ -1451,7 +1458,9 @@ function Panel({ data, status, loaded, iol, page, go, onView, archived, savedSta
   const redone = (dayOf(mine)?.projections || []).filter((p) => expert || !lived.some((q) => q.stamp === p.stamp && q.symbol === p.symbol));
   const projected = [...(expert ? [] : lived), ...redone].filter((p) => p.symbol === symbol).sort((p, q) => p.stamp.localeCompare(q.stamp));
   const a: Asset = expert ? {...market, lots: [], realized: 0, openResult: 0, ...seen?.assets.find((x) => x.symbol === symbol)} : market;
-  const stampsOfDay = [...new Set([loaded,...status.stamps.filter(t=>t.startsWith(day)&&t<=loaded)])].filter(Boolean).sort();
+  // decisión 261: cada autor con su frecuencia: si se mira otro, los cortes son los que Broker recorrió con él
+  const ofExpert = expert && seen ? [...seen.decisions, ...seen.projections].map((d) => day + " " + d.stamp) : [], live = status.stamps.filter(t=>t.startsWith(day)&&t<=loaded);
+  const stampsOfDay = [...new Set([loaded,...(ofExpert.length ? ofExpert : live)])].filter((t) => t && t <= loaded).sort();
   const visualEvery = status.visualCutMinutes || 10;
   const groups = new Map<number, string[]>();
   for (const t of stampsOfDay) {
@@ -1460,20 +1469,20 @@ function Panel({ data, status, loaded, iol, page, go, onView, archived, savedSta
   }
   const cuts: CutMark[] = [...groups.values()].map(members => {
     const stamp = members[members.length - 1];
-    return {stamp, members, i: Math.max(0, Math.min(Math.max(0, a.prices.length - 1), (stampMinutes(stamp) - 630) / 5))};
+    return {stamp, members, i: Math.max(0, Math.min(Math.max(0, a.prices.length - 1, a.curve?.at(-1)?.[0] ?? 0), (stampMinutes(stamp) - 630) / 5))};
   });
   const chosenGroup = cuts.find(c => chosenCut && c.members.includes(chosenCut));
   const cutStamp = chosenCut && stampsOfDay.includes(chosenCut) ? chosenCut : stampsOfDay.at(-1);
-  const graph = useTechniqueGraph(status.accountContext,run,day,cutStamp || loaded,symbol,mine,isReal || !!run);
+  const graph = useTechniqueGraph(status.accountContext,run,day,(ofExpert.length ? [...live].sort().reverse().find((t) => t <= (cutStamp || loaded)) : cutStamp) || loaded,symbol,mine,isReal || !!run);
   useEffect(()=>{chooseCut(undefined);pick(undefined);setCache({});},[day]);
   useEffect(() => {
-    if (!chosenCut || !cutStamp || cache[cutStamp] || (archived && !savedStamps?.includes(cutStamp))) return;
+    if (!chosenCut || !cutStamp || expert || cache[cutStamp] || (archived && !savedStamps?.includes(cutStamp))) return;
     let live = true;
     api<Cut>("cut?stamp=" + encodeURIComponent(cutStamp) + "&runId=" + encodeURIComponent(status.simulation?.runId || ""), undefined, status.accountContext)
       .then((x) => { if (live) setCache((old) => ({ ...old, [cutStamp]: x })); })
       .catch(() => undefined);
     return () => { live = false; };
-  }, [cutStamp, chosenCut, archived]);
+  }, [cutStamp, chosenCut, archived, expert]);
   const orders = data.orders.slice().reverse(),
     specific = (expert ? (seen?.orders || []).slice().reverse() : orders).filter((o) => o.symbol === symbol),
     selected = specific.find(o => o.at === selection?.at && o.lot === selection?.lot && o.day === selection?.day),
@@ -2030,7 +2039,7 @@ function ScheduleInfo({schedule}: {schedule:NewsSchedule}) {
 
 const LOSS_DELTA_KEY = "nivel3.delta_perdida_diaria_empresa";
 type SettingValue = number|boolean|string|number[]|null;
-type SettingItem = {key:string;label:string;unit:string;type:string;scope?:"sistema"|"usuario";value:SettingValue;default:SettingValue;help:string;confirmed?:boolean};
+type SettingItem = {key:string;label:string;unit:string;type:string;scope?:"sistema"|"usuario";value:SettingValue;default:SettingValue;help:string;confirmed?:boolean;effective?:number;reason?:string|null;author?:{name:string;minutes:number|null;why?:string|null}};
 // decisión 103 (revisada): la pantalla no marca valores «estimados»; solo avisa si un parámetro quedó vacío.
 function Spinner({label}: {label?:string}) {
   return <span className="spinner-wrap" role="status"><span className="spinner" aria-hidden="true"/>{label && <span>{label}</span>}</span>;
@@ -2067,7 +2076,7 @@ function SettingRow({item, admin, context, onSaved, bare=false}: {item:SettingIt
     : item.type.startsWith("choice:")
     ? <select id={"set-"+item.key} value={text} disabled={!admin} onChange={e=>setText(e.target.value)}>{item.type.slice(7).split("|").map(o=><option key={o} value={o}>{item.key===DATA_REFRESH_KEY ? DATA_REFRESH_LABELS[o] : ETIQUETA_OPCION[o] ?? o}</option>)}</select>
     : minutes
-    ? <select id={"set-"+item.key} value={text} disabled={!admin} onChange={e=>setText(e.target.value)}>{item.type.slice(8).split("|").map(o=><option key={o} value={o}>{o} minutos</option>)}</select>
+    ? <select id={"set-"+item.key} value={text} disabled={!admin} onChange={e=>setText(e.target.value)}>{item.type.slice(8).split("|").map(o=><option key={o} value={o}>{minutesText(Number(o))}</option>)}</select>
     : <input id={"set-"+item.key} type={item.type==="time"?"time":"text"} className={textual||list?"wide":""} value={text} inputMode={textual||list ? "text" : "decimal"} disabled={!admin} placeholder={item.key===LOSS_DELTA_KEY?"Sin límite":"sin definir"} onChange={e=>setText(e.target.value)}/>;
   const help = item.help.replace(/\s*\bESTIMADO\b[^.]*\.\s*/g, " ").trim();
   const Tag = bare ? "div" : "li";
@@ -2082,8 +2091,17 @@ function SettingRow({item, admin, context, onSaved, bare=false}: {item:SettingIt
     </div>
     <small className="setting-help">{(h=>h.charAt(0).toUpperCase()+h.slice(1))(help.replace(/^ESTIMADO\s*(\((decisión \d+)\))?[.,:]?\s*/,"").replace(/\s*\(decisi[oó]n(es)? [\d y,]+\)/g,""))}</small>
     {error && <small className="warning">{error}</small>}
-    {item.key===DATA_REFRESH_KEY ? <DataRefreshExample selected={text} saved={String(item.value)}/> : item.key==="nivel4.frecuencia_visual_cortes_min" ? <VisualFrequencyExample every={Number(text)}/> : minutes ? <FrequencyExample every={Number(text)} options={item.type.slice(8).split("|").map(Number)} context={context}/> : <SettingExample item={item}/>}
+    {item.author && <AuthorClock item={item}/>}
+    {item.key===ORDERS_KEY ? null : item.key===DATA_REFRESH_KEY ? <DataRefreshExample selected={text} saved={String(item.value)}/> : item.key==="nivel4.frecuencia_visual_cortes_min" ? <VisualFrequencyExample every={Number(text)}/> : minutes ? <FrequencyExample every={Number(text)} options={item.type.slice(8).split("|").map(Number)} context={context}/> : <SettingExample item={item}/>}
   </Tag>;
+}
+// decisión 261: la frecuencia la trae el autor elegido. Lo que se carga acá es para los que no traen la suya
+const ORDERS_KEY = "nivel4.frecuencia_ordenes_min";
+const minutesText = (n:number) => n===1 ? "1 minuto" : n+" minutos";
+function AuthorClock({item}: {item:SettingItem}) {
+  const {name, minutes, why} = item.author!;
+  return <div className="author-clock" role="status"><b>Con {name}, cada {minutesText(item.effective!)}</b>
+    <span>{minutes && item.key===ORDERS_KEY ? "También la trae su estrategia." : minutes ? why+" No hay que cambiar nada acá: se ajusta solo al elegir el autor." : why ? why+" Por eso usa el valor de esta tarjeta." : "Usa el valor de esta tarjeta."}{item.reason ? " "+(minutes && item.effective!>minutes ? "Ahora no llega a "+minutesText(minutes)+". " : "")+item.reason : ""}</span></div>;
 }
 // decisión 185: cuánto tarda cada motor en un corte con las empresas de la cuenta, y desde qué frecuencia entra. Sigue al valor
 // que se está eligiendo, aunque todavía no se haya guardado. Los segundos por empresa vienen de `backend/ritmo.py`
@@ -2107,9 +2125,9 @@ function FrequencyExample({every, options, context}: {every:number; options:numb
         <b>{id==="mecanico" ? "Mecánico" : ETIQUETA_OPCION[id]}{lists?.[0].engines.includes(id) && <span className="pill">En uso</span>}</b>
         <div className="example-bar" aria-hidden="true">{!lists ? <span className="none" style={{width:"100%"}}/> : late ? <span className="late" style={{width:"100%"}}>no termina a tiempo: se saltea cortes</span>
           : <><span className="wait" style={{width:Math.max(share,.6)+"%"}}>{share>=14 && "analiza"}</span><span className="free" style={{width:(100-Math.max(share,.6))+"%"}}>{share<=80 && "libre hasta el corte siguiente"}</span></>}</div>
-        <span>{!lists ? "…" : least ? <>Mínimo: <b>{least} minutos</b></> : <b>No entra ni en {options[options.length-1]} minutos</b>}<small>{lists ? "tarda "+duration(takes) : "\u00a0"}</small></span>
+        <span>{!lists ? "…" : least ? <>Mínimo: <b>{minutesText(least)}</b></> : <b>No entra ni en {options[options.length-1]} minutos</b>}<small>{lists ? "tarda "+duration(takes) : "\u00a0"}</small></span>
       </div>;})}
-    <small className="example-axis">La barra va de un corte al siguiente: {every} minutos</small>
+    <small className="example-axis">La barra va de un corte al siguiente: {minutesText(every)}</small>
     <p className="example-end">Ollama y Ollama express se midieron en tu PC personal: en la virtual tardan mucho más. Gemini se midió con 5 empresas y solo compras: con acciones para vender puede tardar el doble. Gemini además tiene un límite de consultas por día, y <b>cuanto más seguido, antes se agota</b>.</p>
   </div>;
 }
@@ -2333,12 +2351,6 @@ function SettingGroup({title, hint, items: all, context, onSaved, open, owner=fa
     </> : title === TECH_TITLE ? <TechniqueCards items={items} context={context} onSaved={onSaved} active={techniques}/>
     : <ul className={"card-grid"+(title===RHYTHM_TITLE?" wide":"")}>{items.map(i=><SettingRow key={i.key} item={i} admin={true} context={context} onSaved={onSaved}/>)}{title===COMPANIES_TITLE && <FavoritesCard context={context}/>}</ul>}
     {title==="Noticias" && owner && <FreeNewsKey context={context}/>}
-    {title===RHYTHM_TITLE && <div className="setting-card"><div className="setting-head"><b>Vigilancia de órdenes pendientes</b><span className="pill">Automática</span></div>
-      <p className="setting-help">Con datos reales, revisa órdenes simuladas y stops entre análisis, sin volver a ejecutar el motor completo. Por ahora utiliza cada barra cerrada disponible de 5 minutos y nunca adelanta el corte pendiente. No envía órdenes a IOL.</p>
-      <div className="setting-example">
-        <div className="example-row"><b>11:00 — 11:10</b><div className="example-bar"><span className="wait" style={{width:"48%"}}>análisis</span><span className="got" style={{width:"52%"}}>vigila 11:05</span></div><span>11:10 · nuevo análisis</span></div>
-        <p className="example-end">Si una orden ya aprobada cumple su condición a las 11:05, se revisa con esa barra, sin esperar al análisis de las 11:10.</p>
-      </div></div>}
     {title===RHYTHM_TITLE && <small className="example-source">El ejemplo de la ejecución se midió en una simulación, con precios inventados y un corte cada 10 minutos. No cambia con el valor que cargues.</small>}
     {title===MONEY_TITLE && items.some(i=>i.key===WAIT_KEY) && <small className="example-source">Las comisiones y la espera valen para todas las cuentas; los demás límites son solo de la tuya. El ejemplo de la espera se midió en una simulación, con precios inventados y un corte cada 10 minutos.</small>}
   </details>;
@@ -2352,7 +2364,8 @@ function SettingsPanel({context, refresh, focusAI=false, focusIol=false}: {conte
   useEffect(()=>{void loadIol();},[context]);
   const loadStrategy = () => api<StrategyState>("strategies", undefined, context).then(setStrategy).catch(()=>setError("No se pudo leer la estrategia vigente."));
   useEffect(()=>{void loadStrategy();},[context]);
-  useEffect(()=>{ api<{items:SettingItem[];admin:boolean}>("settings", undefined, context).then(setData).catch(()=>setError("No se pudieron leer los parámetros.")); },[context]);
+  const loadSettings = () => api<{items:SettingItem[];admin:boolean}>("settings", undefined, context).then(setData).catch(()=>setError("No se pudieron leer los parámetros."));
+  useEffect(()=>{void loadSettings();},[context]);
   if (!data || !strategy) return error ? <p className="warning">{error}</p> : <Spinner label="Cargando parámetros…"/>;
   const inUse = strategy.available.find(x=>x.id===strategy.active.id);
   const onSaved = (items:SettingItem[]) => { setData({...data, items}); window.dispatchEvent(new Event("broker:settings")); };
@@ -2372,7 +2385,7 @@ function SettingsPanel({context, refresh, focusAI=false, focusIol=false}: {conte
         <span className="accordion-title"><b>Estrategia y plazo</b><small>Con las reglas de qué autor opera Broker y para qué plazo</small></span>
         <span className="accordion-badges"><span className="pill">{inUse?.autor || strategy.active.id}</span><span className="pill">{inUse?.plazos.find(p=>p.id===strategy.active.horizon)?.nombre || strategy.active.horizon}</span></span>
       </summary>
-      <StrategyPanel data={strategy} context={context} onChange={async()=>{await loadStrategy(); await refresh();}}/>
+      <StrategyPanel data={strategy} context={context} onChange={async()=>{await loadStrategy(); await loadSettings(); await refresh();}}/>
     </details>
     {/* decisión 167: primero lo personal y después lo del sistema; solo el color los distingue */}
     {groups("usuario").map(g=><SettingGroup key={g.title} {...g} context={context} onSaved={onSaved} open={false}/>)}
@@ -2381,7 +2394,7 @@ function SettingsPanel({context, refresh, focusAI=false, focusIol=false}: {conte
 }
 
 type StrategyTerm = {id:string;nombre:string;recomendado:boolean;motivo:string|null;disponible:boolean};
-type StrategyInfo = {id:string;nombre:string|null;autor:string|null;version:string|null;estado:string|null;plazos:StrategyTerm[];tecnicas:string[]};
+type StrategyInfo = {id:string;nombre:string|null;autor:string|null;version:string|null;estado:string|null;plazos:StrategyTerm[];tecnicas:string[];frecuencias?:{decidir_min:number|null;cumplir_min:number|null;motivo?:string|null}|null};
 type StrategyState = {
   available: StrategyInfo[];
   active: {id:string;version:string|null;horizon:string;since:number|null;default:boolean};
@@ -2419,6 +2432,7 @@ function StrategyPanel({data, context, onChange}: {data:StrategyState; context:s
           <dt>Estrategia</dt><dd>{info(data.active.id)?.nombre || "s/d"}</dd>
           <dt>Plazo</dt><dd>{term(data.active.id, data.active.horizon)?.nombre || data.active.horizon}</dd>
           <dt>Desde</dt><dd>{data.active.since ? artDate(data.active.since)+" ART" : "Por defecto (todavía no se eligió)"}</dd>
+          <dt>Frecuencia</dt><dd title={info(data.active.id)?.frecuencias?.motivo || undefined}>{(f=>f?.decidir_min ? "Decide cada "+minutesText(f.decidir_min)+" y cumple órdenes cada "+minutesText(f.cumplir_min || f.decidir_min) : "No trae una propia: usa la de Ritmo y ejecución")(info(data.active.id)?.frecuencias)}</dd>
         </dl>
       </section>
       <section className="card">

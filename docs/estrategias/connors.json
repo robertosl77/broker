@@ -62,6 +62,13 @@
         "referencia": "C:VIII"
       }
     ],
+    "frecuencias": {
+      "decidir_min": null,
+      "cumplir_min": null,
+      "origen": "SIN_DEFINIR",
+      "motivo": "Connors mira el cierre de cada día: no dice cada cuánto mirar durante la rueda.",
+      "referencia": null
+    },
     "marcos_temporales": [
       "1D"
     ],

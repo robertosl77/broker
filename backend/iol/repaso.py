@@ -159,7 +159,7 @@ def recorrer(db, estrategia_id, dias, saldos=(), respiro=False):
     `respiro`: descansa después de cada corte lo que tardó, para no ocupar más de medio núcleo (decisión 238)."""
     estrategia, cierres = strategies.load(estrategia_id), {}
     with db.begin() as c:
-        run, cada = nueva_rueda(c, estrategia_id, dias[0]), ritmo.cada(c)
+        run, cada = nueva_rueda(c, estrategia_id, dias[0]), ritmo.cada_simulada(c, account=None, estrategia=estrategia)
     for dia in dias:
         for m in (*ritmo.cortes(cada), CIERRE):
             inicio = monotonic()

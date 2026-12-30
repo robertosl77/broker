@@ -212,7 +212,7 @@ def espera_de_ia(c, run):
     ultimo = datetime.strptime(hecho, "%Y-%m-%d %H:%M").replace(tzinfo=ZONE)
     if minute(ultimo) >= CLOSE:
         return datetime.combine(_proximo_dia(c, run, ultimo.date()) or _dia_siguiente(ultimo.date()), time(OPEN // 60, OPEN % 60), ZONE)
-    return _a_las(ultimo, ritmo.siguiente(minute(ultimo), ritmo.cada(c)))
+    return _a_las(ultimo, ritmo.siguiente(minute(ultimo), ritmo.cada_simulada(c, run["account_id"])))
 
 
 def _sin_saltear_dias(c, run, real_now):
@@ -227,7 +227,7 @@ def _sin_saltear_dias(c, run, real_now):
     cerrado = minute(ultimo) >= CLOSE
     if now.date() <= siguiente and (cerrado or analiza_todo(c, run)):  # `advance` termina primero el día anterior
         return now
-    return datetime.combine(siguiente, COMIENZO_DEL_DIA, ZONE) if cerrado else min(ultimo + timedelta(minutes=ritmo.cada(c)), _a_las(ultimo, CLOSE))
+    return datetime.combine(siguiente, COMIENZO_DEL_DIA, ZONE) if cerrado else min(ultimo + timedelta(minutes=ritmo.cada_simulada(c, run["account_id"])), _a_las(ultimo, CLOSE))
 
 
 def analiza_todo(c, run):
@@ -242,7 +242,7 @@ def analiza_todo(c, run):
 def _cortes_hasta(c, run, stamp):
     """Analiza los cortes que faltan antes de `stamp`; si cambió el día, primero los que quedaban del anterior y su cierre."""
     previo = c.scalar(sa.select(sa.func.max(sim_cuts.c.stamp)).where(sim_cuts.c.run_id == run["id"]))
-    faltan, frecuencia = [], ritmo.cada(c)
+    faltan, frecuencia = [], ritmo.cada_simulada(c, run["account_id"])
     if previo and previo[:10] < stamp[:10]:
         if minute(datetime.strptime(previo, "%Y-%m-%d %H:%M")) < CLOSE:
             desde = max(previo, f"{previo[:10]} 10:29")
@@ -374,9 +374,13 @@ def cerro_antes(c, run, stamp):
     return c.scalar(sa.select(sim_cuts.c.data["closed_early"].as_string()).where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp == stamp))
 
 
-def store_cut(c, run, now, data=None, estrategia=None, empresas=None):
+DEL_DIA = ("dayConfig", "dayCuts", "dayDecisions", "dayProjections")  # lo que se acumula corte a corte
+
+
+def store_cut(c, run, now, data=None, estrategia=None, empresas=None, relojes=None):
     """Analiza y guarda un corte. `data` y `estrategia` vienen dados en una rueda con precios de IOL (iol/jornada.py, decisión
     135); en una simulación salen de la curva inventada y de la estrategia de la cuenta.
+    `relojes`: (cada cuánto se decide, cada cuánto se cumplen órdenes) en Real; sin él, los de una simulación (decisión 261).
     `empresas`: las que tenía ese corte, cuando se recorre de nuevo (expertos_sim.py); sin ellas, las que sigue la simulación."""
     stamp = now.strftime("%Y-%m-%d %H:%M")
     mode = "real" if data and not run.get("replay") else "simulacion"
@@ -387,7 +391,7 @@ def store_cut(c, run, now, data=None, estrategia=None, empresas=None):
     ):
         return False
     previo = c.scalar(sa.select(sa.func.max(sim_cuts.c.stamp)).where(sim_cuts.c.run_id == run["id"]))
-    omitidos = [] if previo and cerro_antes(c, run, previo) else cortes_omitidos(previo, stamp, ritmo.cada(c))
+    omitidos = [] if previo and cerro_antes(c, run, previo) else cortes_omitidos(previo, stamp, relojes[0] if relojes else ritmo.cada_simulada(c, run["account_id"], estrategia))
     if omitidos:
         # orquestador §1: si el barrido se demoró o el motor estuvo pausado, no se reproducen cortes atrasados
         log.record(c, run["account_id"], day=stamp[:10], mode=mode, level="5", component="nivel5",
@@ -403,6 +407,8 @@ def store_cut(c, run, now, data=None, estrategia=None, empresas=None):
     c.execute(sim_cuts.insert().values(run_id=run["id"], stamp=stamp, data=data))
     decisiones = cycle.run_cut(c, run["account_id"], stamp, data, estrategia, mode=mode, run_id=run["id"])
     vista = panel_simulado.vista(c, run["id"], simulado.con_saldo_real(settings.values(c, run["account_id"]), data), data, decisiones, stamp[:10])
+    for a in vista["assets"]:  # decisión 261: los precios por minuto sirven para operar; guardados en cada corte ocuparían de más
+        a.pop("minutes", None)
     vista["cutSummary"] = cycle.resumen(decisiones, None) | {"omitidos": omitidos}
     aviso = aviso_ia(decisiones, stamp)
     vista["strategy"] = strategies.label(estrategia)[0]
@@ -414,7 +420,7 @@ def store_cut(c, run, now, data=None, estrategia=None, empresas=None):
                 if previo and previo[:10] == stamp[:10] else None) or {}  # cada día empieza su historial
     # decisión 247: con qué configuración se decidió. Una vez por día y, después, solo lo que cambió
     vista["dayConfig"] = config_corte.sumar(anterior.get("dayConfig"), stamp[11:], config_corte.valores(
-        settings.values(c, run["account_id"]), estrategia, sum(not a.get("archived") for a in data["assets"]), data.get("iol_cash") is not None))
+        settings.values(c, run["account_id"]), estrategia, sum(not a.get("archived") for a in data["assets"]), data.get("iol_cash") is not None, relojes))
     vista["dayCuts"] = anterior.get("dayCuts", []) + [{"stamp": stamp[11:], "strategy": vista["strategy"]}]
     vista["dayDecisions"] = anterior.get("dayDecisions", []) + [{**d, "stamp": stamp[11:], "autor": vista["strategy"]} for d in vista["decisions"]]
     # decisión 121: proyección de la hora siguiente de cada empresa, comparada con la realidad a medida que pasa
@@ -422,6 +428,9 @@ def store_cut(c, run, now, data=None, estrategia=None, empresas=None):
         anterior.get("dayProjections", []) + _proyecciones(vista["decisions"], stamp, data, settings.values(c, run["account_id"]), estrategia),
         [{**a, "prices": [None if i in (a.get("missing") or ()) else p for i, p in enumerate(a["prices"])]} for a in data["assets"]], vista["strategy"])
     c.execute(sim_cuts.update().where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp == stamp).values(data=vista))
+    if anterior:  # decisión 261: lo acumulado del día queda solo en su último corte. Repetido en cada uno, a 1 minuto serían gigas por rueda
+        c.execute(sim_cuts.update().where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp == previo).values(
+            data={k: v for k, v in anterior.items() if k not in DEL_DIA}))
     return True
 
 
@@ -497,7 +506,7 @@ def corte_pendiente(c, run, real_now):
     now = reloj(c, run, real_now)
     if not in_window(now):
         return None
-    stamp = _a_las(now, ritmo.corte(minute(now), ritmo.cada(c))).strftime("%Y-%m-%d %H:%M")
+    stamp = _a_las(now, ritmo.corte(minute(now), ritmo.cada_simulada(c, run["account_id"]))).strftime("%Y-%m-%d %H:%M")
     existe = c.scalar(sa.select(sim_cuts.c.stamp).where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp >= stamp))
     return None if existe else stamp
 
@@ -670,7 +679,7 @@ def advance(c, run, real_now):
     if run.get("paused_at") or now != virtual_now(run, real_now):
         run = fijar_reloj(c, run, real_now, now)
     prepare(c, run, now)
-    cut = _a_las(now, ritmo.corte(minute(now), ritmo.cada(c)))
+    cut = _a_las(now, ritmo.corte(minute(now), ritmo.cada_simulada(c, run["account_id"])))
     if analiza_todo(c, run):
         _cortes_hasta(c, run, cut.strftime("%Y-%m-%d %H:%M"))
     if not in_window(now):
@@ -741,7 +750,7 @@ def agenda(c, run, now):
         last = records[-1] if records else None
         next_time = None
         if key in ("news", "cycle"):
-            times = NEWS if key == "news" else ritmo.cortes(ritmo.cada(c))
+            times = NEWS if key == "news" else ritmo.cortes(ritmo.cada_simulada(c, run["account_id"] if run else None))
             future = [n for n in times if n > current]
             next_time = clock_label(future[0]) if future else None
         result.append(

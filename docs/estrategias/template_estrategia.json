@@ -15,6 +15,7 @@
       "INTRADIA"
     ],
     "plazos": [],
+    "frecuencias": {"decidir_min": null, "cumplir_min": null, "origen": "SIN_DEFINIR", "motivo": null, "referencia": null},
     "marcos_temporales": [],
     "mercados": [],
     "parametros": {},

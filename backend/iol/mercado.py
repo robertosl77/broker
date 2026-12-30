@@ -18,7 +18,13 @@ import sqlalchemy as sa
 from .. import listas, settings, velas
 from ..intermediario import simulado
 from ..scenario import indicators
-from ..simulation_inputs import APERTURA, BARRAS_POR_RUEDA, CIERRE, indice_barra
+from ..simulation_inputs import (
+    APERTURA,
+    BARRAS_POR_RUEDA,
+    CIERRE,
+    indice_barra,
+    minutos,
+)
 from ..store import (
     connect_insert,
     imported_days,
@@ -179,11 +185,11 @@ def barras(c, simbolo, stamp):
     return barras_de(cotizaciones(c, simbolo, stamp), stamp)
 
 
-def cotizaciones(c, simbolo, stamp):
-    """Las guardadas de esa empresa en la rueda, hasta el corte."""
+def cotizaciones(c, simbolo, stamp, tope=None):
+    """Las guardadas de esa empresa en la rueda, hasta el corte o hasta el segundo `tope`."""
     return c.execute(sa.select(market_ticks).where(
         market_ticks.c.symbol == simbolo, market_ticks.c.day == stamp[:10],
-        market_ticks.c.second <= hasta_segundo(stamp)).order_by(market_ticks.c.second)).mappings().all()
+        market_ticks.c.second <= (hasta_segundo(stamp) if tope is None else tope)).order_by(market_ticks.c.second)).mappings().all()
 
 
 def barra(segundo_):
@@ -278,6 +284,59 @@ def recorrido_de(filas, stamp):
         maximos[k] = max(x for x in (maximos[k], *vistos) if x)
         previa = f
     return curva, minimos, maximos
+
+
+VIVO_RECIENTE = 900  # segundos hacia atrás en que se leen las operaciones una por una; lo anterior ya está resumido en las cotizaciones
+
+
+def minutos_de(filas, vivos, n):
+    """Lo de cada minuto desde la apertura hasta `n` (decisión 261): último precio, mínimo y máximo vistos, volumen y, en `unseen`, los
+    extremos del día que IOL informó sin decir cuándo fueron: [precio, minuto de la consulta anterior].
+
+    El minuto de las 11:33 va de las 11:33:01 a las 11:34:00, la misma tolerancia de las barras: es lo que se conoce cuando se decide.
+    Un minuto sin ningún precio lleva None. `vivos`: [(segundo, precio)] de lo operado en vivo."""
+    def lugar(seg):
+        return max(0, -(-(seg - TOLERANCIA - DESDE) // 60))
+    vistos, volumen, ocultos = [[] for _ in range(n + 1)], [0] * (n + 1), [None] * (n + 1)
+    puntos = {(s, p) for f in filas for s, p in [(f["second"], f["price"]), *(f.get("path") or [])] if p}
+    referencia = filas[-1]["price"] if filas else None
+    puntos |= {(s, p) for s, p in vivos if referencia and abs(p / referencia - 1) <= SALTO_DUDOSO}
+    for s, p in sorted(puntos):
+        if lugar(s) <= n:
+            vistos[lugar(s)].append(p)
+    previa = None
+    for f in filas:
+        k = lugar(f["second"])
+        if k > n:
+            break
+        antes = lugar(previa["second"]) if previa else -1
+        volumen[k] += round(max(0, f["volume"] - (previa["volume"] if previa else 0)) / max(1, k - antes))
+        if previa:
+            tramo = [p for s, p in puntos if previa["second"] < s <= f["second"]]
+            nuevos = [f[c] for c, supera in (("low_price", min), ("high_price", max))
+                      if f[c] and previa[c] and f[c] != previa[c] and supera(f[c], previa[c], *tramo) == f[c] and f[c] not in tramo]
+            ocultos[k] = [*(ocultos[k] or ()), *([p, antes] for p in nuevos)] or None
+        previa = f
+    return {"prices": [v[-1] if v else None for v in vistos], "lows": [min(v) if v else None for v in vistos],
+            "highs": [max(v) if v else None for v in vistos], "volume": volumen, "unseen": ocultos}
+
+
+def _con_minutos(c, a, filas, stamp):
+    """La empresa del corte con sus precios minuto a minuto y la curva hasta ese minuto. Las barras de 5 minutos no se tocan."""
+    n, o, tope = minutos(stamp) - APERTURA, market_trades.c, hasta_minuto(stamp)
+    vivos = c.execute(sa.select(o.second, o.price).where(o.symbol == a["symbol"], o.day == stamp[:10], o.second > tope - VIVO_RECIENTE,
+                                                         o.second <= tope)).all()
+    a = simulado.hasta_el_minuto({**a, "minutes": minutos_de(filas, [tuple(x) for x in vivos], n)}, n)
+    if n % 5:
+        siguiente = min(CIERRE, APERTURA + (n // 5 + 1) * 5)
+        a["curve"] = [[min(i, round(n / 5, 2)), p] for i, p in recorrido_de(filas, f"{stamp[:10]} {siguiente // 60:02d}:{siguiente % 60:02d}")[0]]
+        a["stale"] = filas[-1]["second"] <= tope - 300
+    return a
+
+
+def hasta_minuto(stamp):
+    """Como `hasta_segundo`, para un corte que no cae en una barra."""
+    return min(CIERRE, minutos(stamp)) * 60 + TOLERANCIA
 
 
 def _posicion(seg, ultima):
@@ -407,22 +466,25 @@ def anteriores(leer, stamp):
     return {"previas": velas.previas(leer(velas.RUEDAS)), "alcance": velas.alcance(leer(velas.RUEDAS_ALCANCE), indice_barra(stamp))}
 
 
-def snapshot(c, stamp, account=None, run_id=None):
+def snapshot(c, stamp, account=None, run_id=None, fino=False):
     """Mismo formato que `scenario.snapshot`, con precios de IOL. Solo las empresas con precio e historia. Con `run_id`, también las
-    archivadas que esa rueda tiene que cerrar, marcadas para que no se compren (decisión 159)."""
+    archivadas que esa rueda tiene que cerrar, marcadas para que no se compren (decisión 159). `fino`: además, los precios de cada
+    minuto (decisión 261); hace falta si `stamp` no cae en una barra de 5."""
     assets, vistas, archivadas = [], [], _archivadas_abiertas(c, account, run_id)
     for simbolo, nombre, tipo in [*seguidas(c, account), *archivadas]:
-        filas, diarias = cotizaciones(c, simbolo, stamp), historia(c, simbolo, stamp[:10])
-        vistas.append(filas)
+        todas, diarias = cotizaciones(c, simbolo, stamp, hasta_minuto(stamp) if fino else None), historia(c, simbolo, stamp[:10])
+        vistas.append(todas)
+        filas = [f for f in todas if f["second"] <= hasta_segundo(stamp)] if fino else todas
         if filas and diarias:
             archivada = {"archived": True} if (simbolo, nombre, tipo) in archivadas else {}
-            assets.append(archivada | empresa(simbolo, nombre, tipo, filas, diarias, stamp) | anteriores(partial(ruedas_de, c, simbolo, stamp[:10]), stamp))
+            propia = empresa(simbolo, nombre, tipo, filas, diarias, stamp)
+            assets.append(archivada | (_con_minutos(c, propia, todas, stamp) if fino else propia) | anteriores(partial(ruedas_de, c, simbolo, stamp[:10]), stamp))
     alertas = []
     atrasadas = [a["symbol"] for a in assets if a["stale"]]
     if atrasadas:
         alertas.append(f"IOL no dio precio a las {stamp[11:]} de {', '.join(atrasadas)}: en este corte no se decidió sobre eso.")
     data = {"assets": assets, "orders": [], "cash": 0, "reserved": 0, "available": 0, "realized": 0, "openResult": 0, "fees": 0, "alerts": alertas}
-    return cierre.marcar(c, data, vistas, stamp, hasta_segundo(stamp))
+    return cierre.marcar(c, data, vistas, stamp, hasta_minuto(stamp) if fino else hasta_segundo(stamp))
 
 
 def primero_las_atrasadas(c, simbolos, dia):

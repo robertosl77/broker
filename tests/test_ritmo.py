@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 import pytest
 import sqlalchemy as sa
 
-from backend import cycle, ritmo, settings, simulation, store
+from backend import cycle, ritmo, settings, simulation, store, strategies
 from backend.iol import comparadas, jornada
 
 ZONE = ZoneInfo("America/Argentina/Buenos_Aires")
@@ -32,13 +32,13 @@ def horas(db, run):
 
 def test_empieza_en_10_y_solo_admite_las_opciones(db, acc):
     with db.connect() as c:
-        assert ritmo.cada(c) == 10
-    for malo in (0, 7, 1, 45, "15", True):
+        assert ritmo.cada(c, acc) == 10
+    for malo in (0, 3, 7, 45, "15", True):
         with pytest.raises(ValueError):
             poner(db, acc, malo)
     poner(db, acc, 15)
     with db.connect() as c:
-        assert ritmo.cada(c) == 15
+        assert ritmo.cada(c, acc) == 15
 
 
 def test_se_cuenta_desde_la_apertura_y_el_cierre_siempre_esta():
@@ -86,7 +86,7 @@ def test_en_real_el_corte_vigente_sigue_la_frecuencia():
 def test_el_stop_se_mira_en_todas_las_barras_del_medio(db, acc, monkeypatch, frecuencia, anterior, barras):
     poner(db, acc, frecuencia)
     vistas = []
-    monkeypatch.setattr(cycle, "_stops_en", lambda c, acc, stamp, barra, *_: vistas.append(barra))
+    monkeypatch.setattr(cycle, "_stops_en", lambda c, acc, stamp, m, *_: vistas.append((m - 630) // 5))
     monkeypatch.setattr(cycle.salidas, "parametros", lambda _: {"salida_en_stop": True})
     with db.begin() as c:
         c.execute(store.sim_runs.insert().values(id="r", account_id=acc, real_anchor=0, virtual_anchor=0))
@@ -121,3 +121,47 @@ def test_vigilancia_no_anticipa_corte_ni_repite_barra():
     assert _barra_vigilable(now, anterior, "2026-12-18 11:05", 10) is None
     assert _barra_vigilable(now, anterior, "2026-12-18 11:05", 30) == "2026-12-18 11:10"
     assert _barra_vigilable(now, "2026-12-17 11:00", None, 10) is None
+
+
+# --- decisión 261: cada autor trae su frecuencia y ninguna capa va más rápido que los precios -----------
+MECANICO = {ritmo.CLAVE: 10, ritmo.CLAVE_ORDENES: 5, "nivel4.frecuencia_datos_iol": "online", "iol.empresas_maximo": 20,
+            "nivel2.interprete": "mecanico", "nivel3.proponente": "mecanico"}
+
+
+@pytest.mark.parametrize(("datos", "decidir", "cumplir", "da"), [
+    ("online", 1, 1, (1, 1)), ("online", 2, 1, (2, 1)), ("1", 2, 1, (2, 1)), ("5", 2, 1, (5, 5)), ("5", 1, 1, (5, 5)),
+    ("10", 2, 1, (10, 10)), ("10", 15, 5, (20, 10)), ("online", 10, 5, (10, 5)), ("online", 1, 5, (1, 1))])
+def test_ninguna_capa_va_mas_rapido_que_los_precios(datos, decidir, cumplir, da):
+    config = {**MECANICO, "nivel4.frecuencia_datos_iol": datos, ritmo.CLAVE: decidir, ritmo.CLAVE_ORDENES: cumplir}
+    assert (ritmo.efectiva(config), ritmo.ordenes(config)) == da
+    assert ritmo.simulada(config) == max(5, da[0])
+    assert (ritmo.motivo(config, ritmo.CLAVE) is None) == (da[0] == decidir)
+
+
+@pytest.mark.parametrize(("autor", "da"), [("elder", (2, 1)), ("aziz", (1, 1)), ("murphy", (10, 5)), ("connors", (10, 5)), ("roberto_ia", (10, 5))])
+def test_la_frecuencia_se_ajusta_sola_al_elegir_el_autor(db, acc, autor, da):
+    if autor != "murphy":
+        strategies.activate(db, acc, autor, next(p["id"] for s in strategies.available() if s["id"] == autor for p in s["plazos"] if p["disponible"]))
+    with db.connect() as c:
+        reglas = ritmo.de(c, acc)
+        assert (ritmo.efectiva(reglas), ritmo.ordenes(reglas)) == da
+        assert ritmo.cada_simulada(c, acc) == max(5, da[0])
+        assert ritmo.cada(c, "otra") == 10  # cada cuenta, la de su autor
+        filas = {x["key"]: x for x in settings.state(c, acc, True)}
+    assert (filas[ritmo.CLAVE]["effective"], filas[ritmo.CLAVE_ORDENES]["effective"]) == da
+    assert filas[ritmo.CLAVE]["value"] == 10 and filas[ritmo.CLAVE]["author"]["why"]  # el valor general no se toca
+    assert (filas[ritmo.CLAVE]["author"]["minutes"] is None) == (autor not in ("elder", "aziz"))
+
+
+def test_los_datos_lentos_frenan_tambien_al_autor(db, acc):
+    strategies.activate(db, acc, "elder")
+    settings.save(db, acc, "nivel4.frecuencia_datos_iol", "5", lambda *_: True)
+    with db.connect() as c:
+        fila = next(x for x in settings.state(c, acc, True) if x["key"] == ritmo.CLAVE)
+    assert fila["effective"] == 5 and "Los precios llegan cada 5 minutos" in fila["reason"]
+
+
+def test_al_comparar_cada_autor_va_con_la_suya():
+    hechos = comparadas.por_autor("2026-12-18", {"elder": 5, "murphy": 10})
+    assert hechos[:4] == [("elder", "2026-12-18 10:30"), ("murphy", "2026-12-18 10:30"), ("elder", "2026-12-18 10:35"), ("elder", "2026-12-18 10:40")]
+    assert [i for i, s in hechos if s.endswith("18:00")] == ["elder", "murphy"]

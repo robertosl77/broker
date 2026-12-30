@@ -14,7 +14,8 @@ from .strategies import label
 # lo que no cambia ninguna decisión
 NO_DECIDEN = {"grafico.ocultos", "nivel4.frecuencia_visual_cortes_min", "nivel4.reposo_min", "ollama.url"}
 CAPITAL = "simulador.capital_inicial"  # con precios de IOL no se usa: rige el saldo real, que no se comparte
-AUTOR, DEL_JSON, EMPRESAS, RITMO = "autor", "autor.tecnicas", "empresas_en_seguimiento", "ritmo_efectivo"  # lo que no es un parámetro
+AUTOR, DEL_JSON, EMPRESAS, RITMO = "autor", "autor.tecnicas", "empresas_en_seguimiento", "ritmo_efectivo"
+RITMO_ORDENES = "ritmo_ordenes_efectivo"  # lo que no es un parámetro
 IA = ("ollama", "ollama_express", "gemini")
 MOTORES = {"mecanico": "mecánico", "ollama": "Ollama", "ollama_express": "Ollama express", "gemini": "Gemini"}
 
@@ -23,7 +24,7 @@ GRUPOS = (
     ("Nivel 4 · Cuidado del dinero", ("nivel3.cantidad_maxima_compra", "nivel3.ganancia_minima_operacion", "nivel3.delta_perdida_diaria_empresa",
                                       "nivel3.comision_compra_pct", "nivel3.comision_venta_pct", "nivel3.comision_venta_intradia_pct",
                                       "nivel4.espera_apertura_min", CAPITAL, EMPRESAS)),
-    ("Nivel 5 · Ritmo y ejecución", ("nivel4.frecuencia_datos_iol", "nivel4.frecuencia_cortes_min", RITMO, "nivel4.cierre_sin_operaciones_min",
+    ("Nivel 5 · Ritmo y ejecución", ("nivel4.frecuencia_datos_iol", "nivel4.frecuencia_cortes_min", RITMO, "nivel4.frecuencia_ordenes_min", RITMO_ORDENES, "nivel4.cierre_sin_operaciones_min",
                                      "simulador.participacion_volumen_pct", "iol.empresas_maximo")),
     ("Niveles 2 y 3 · Motores", ("nivel2.interprete", "nivel3.proponente", "ollama.modelo", "ollama.contexto", "ollama.tiempo_maximo_s")),
     ("Noticias", ("noticias.si_faltan", "noticias.elementos_por_empresa", "noticias.frecuencia_incremental_min", "noticias.hora_inicio_incremental",
@@ -57,13 +58,14 @@ def _del_autor(ident, version, parametros, config):
     return {"id": ident, "version": version, "parametros": {k: v for k, v in (parametros or {}).items() if rige(k)}}
 
 
-def valores(config, estrategia, empresas, con_iol):
+def valores(config, estrategia, empresas, con_iol, relojes=None):
     """Todo lo que influye en ese corte."""
+    config = ritmo.con_autor(config, estrategia)  # decisión 261: las frecuencias que rigieron son las del autor
     fijos = {f"{t['id']}.{k}": v for t in (estrategia.get("nivel_1") or {}).get("tecnicas") or [] for k, v in (t.get("parametros") or {}).items()
              if f"tecnica.{t['id']}.{k}" not in settings.BY_KEY}
     return {**{k: config.get(k) for k in settings.BY_KEY if k not in NO_DECIDEN and not (con_iol and k == CAPITAL)},
             AUTOR: _del_autor(*label(estrategia), (estrategia.get("configuracion") or {}).get("parametros"), config),
-            DEL_JSON: fijos, EMPRESAS: empresas, RITMO: ritmo.efectiva(config)}
+            DEL_JSON: fijos, EMPRESAS: empresas, **dict(zip((RITMO, RITMO_ORDENES), relojes or (ritmo.simulada(config),) * 2, strict=True))}
 
 
 def sumar(historial, hora, nuevos):
@@ -109,7 +111,7 @@ class Guardada:
         historial = []
         for hora, x in self.cortes.items():
             historial = sumar(historial, hora, {k: v for k, v in x.items() if not (real and k == CAPITAL)})
-        claves = [k for k in (*settings.BY_KEY, AUTOR, DEL_JSON, EMPRESAS, RITMO) if k not in NO_DECIDEN and not (real and k == CAPITAL)]
+        claves = [k for k in (*settings.BY_KEY, AUTOR, DEL_JSON, EMPRESAS, RITMO, RITMO_ORDENES) if k not in NO_DECIDEN and not (real and k == CAPITAL)]
         return {"desde_cada_corte": [{"corte": x["stamp"], "valores": x["values"]} for x in historial],
                 "sin_dato_guardado": {k: [list(t) for t in f] for k in claves if (f := self.faltan(k))}}
 
@@ -211,7 +213,8 @@ def texto(conf, actuales, fichas, real, aparte=False):
     """Las líneas de la copia. `actuales`: los valores de ahora, que solo se escriben aparte y como referencia; `fichas`: las
     estrategias que decidieron ese día; `aparte`: la estrategia se recorre después, solo para comparar."""
     cuenta, notas, sin_dato, cambios = _usa(fichas, conf, actuales, real), {}, [], []
-    propias = {EMPRESAS: ("Máximo de plata por empresa", ""), RITMO: ("Cada cuánto decide de verdad, según datos y motor", "minutos")}
+    propias = {EMPRESAS: ("Máximo de plata por empresa", ""), RITMO: ("Cada cuánto decide de verdad, según datos y motor", "minutos"),
+               RITMO_ORDENES: ("Cada cuánto cumple órdenes y stops de verdad", "minutos")}
 
     def linea(clave, nombre, escribir, vigente=None):
         tramos, faltan = conf.tramos(clave), conf.faltan(clave)

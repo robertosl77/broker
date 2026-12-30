@@ -48,6 +48,13 @@
         "referencia": null
       }
     ],
+    "frecuencias": {
+      "decidir_min": null,
+      "cumplir_min": null,
+      "origen": "SIN_DEFINIR",
+      "motivo": "Todavía no tiene una frecuencia propia.",
+      "referencia": null
+    },
     "marcos_temporales": [
       "1M",
       "1W",

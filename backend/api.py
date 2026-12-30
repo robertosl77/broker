@@ -229,6 +229,10 @@ class RecordedDay(BaseModel):
     precios: list[dict] = Field(default_factory=list, max_length=100)
 
 
+# de cada decisión, lo que se ve recién al abrir su corte, que se pide aparte
+SOLO_DEL_CORTE = {"recorrido", "rango_informativo", "calculos", "alcance", "incertidumbre", "fundamentos", "noticias", "tendencia", "propuesta"}
+
+
 def create_app(db=None, verifier=verify):
     db = db if db is not None else connect()
     origin = os.getenv("BROKER_ORIGIN", ORIGEN).rstrip("/")
@@ -401,7 +405,7 @@ def create_app(db=None, verifier=verify):
             levels = {k: settings.get(c, f"tecnica.soporte_resistencia.{k}") for k in ("tolerancia_pct", "toques")}
             patterns = {k: settings.get(c, f"tecnica.{de}.{k}") for de, k in (
                 ("patrones_precio", "ruptura_pct"), ("patrones_precio", "cierres"), ("confirmacion_volumen", "dias"), ("confirmacion_volumen", "barras"))}
-            cut_minutes = ritmo.cada(c)
+            cut_minutes = ritmo.cada_simulada(c, account_id)
             visual_cut_minutes = settings.get(c, "nivel4.frecuencia_visual_cortes_min")
             chart_hidden = settings.get(c, "grafico.ocultos", account_id)
             trabajando = reposo.trabajando(c, now, account_id)
@@ -732,7 +736,10 @@ def create_app(db=None, verifier=verify):
                     data = huecos.para_el_dibujo(c, data, stamp)
         if data is None:
             raise HTTPException(404)
-        return {k: v for k, v in data.items() if k != "dayConfig"}  # la pantalla no la usa y tiene datos del dueño (decisión 78)
+        # la pantalla no usa `dayConfig` y tiene datos del dueño (decisión 78); de los cortes anteriores, solo lo que dibuja: con un análisis
+        # por minuto el resto serían megas en cada consulta (decisión 261)
+        liviano = {campo: [{k: v for k, v in x.items() if k not in SOLO_DEL_CORTE} for x in data[campo]] for campo in ("dayDecisions", "dayProjections") if data.get(campo)}
+        return {k: v for k, v in (data | liviano).items() if k != "dayConfig"}
 
     @app.post("/api/mode")
     def change_mode(

@@ -8,7 +8,7 @@ from statistics import mean
 
 from .. import velas
 from ..nivel1.tecnicas.barra_previa import ESCALON
-from ..simulation_inputs import indice_barra
+from ..simulation_inputs import APERTURA, barra_que_incluye, minutos
 
 
 def vigente(lote, datos, corte, barras, hasta=None):
@@ -17,7 +17,7 @@ def vigente(lote, datos, corte, barras, hasta=None):
     if stop is None or not bloque or not lote.get("entrada"):
         return stop
     precios, minimos, maximos = (bloque[k][:hasta] for k in ("precios", "minimos", "maximos"))
-    compra = indice_barra(lote["abierto"]) if lote["abierto"][:10] == corte[:10] else -1
+    compra = barra_que_incluye(lote["abierto"]) if lote["abierto"][:10] == corte[:10] else -1
     if 0 <= compra < len(precios):
         bajo = (minimos[compra] if compra < len(minimos) else None) or precios[compra]
         stop = min(stop, bajo - ESCALON) if bajo else stop
@@ -36,7 +36,11 @@ def alcanzado(lote, datos, corte, barras, ultimo):
         i = len(bloque["precios"]) - 1
         antes = vigente(lote, datos, corte, barras, i)
         bajo = bloque["minimos"][i] if i < len(bloque["minimos"]) else None
-        if antes is not None and bajo and bajo <= antes and not (lote["abierto"][:10] == corte[:10] and indice_barra(lote["abierto"]) >= i):
+        if antes is not None and bajo and bajo <= antes and not (lote["abierto"][:10] == corte[:10] and barra_que_incluye(lote["abierto"]) >= i):
             return antes
     ahora = vigente(lote, datos, corte, barras)
+    if ahora is not None and bloque:  # decisión 261: lo tocado después de la última barra cerrada, si ya se había comprado
+        desde = minutos(lote["abierto"]) - APERTURA if lote["abierto"][:10] == corte[:10] else -1
+        if any(n > desde and bajo <= ahora for n, bajo in bloque.get("recientes") or ()):
+            return ahora
     return ahora if ahora is not None and ultimo <= ahora else None

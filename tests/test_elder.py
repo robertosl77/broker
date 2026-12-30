@@ -351,7 +351,7 @@ def jornada():
         run = repaso.nueva_rueda(c, "elder", "2026-12-14") | {"curve": 3, "source": "simulado"}
         c.execute(store.sim_runs.update().where(store.sim_runs.c.id == run["id"]).values(curve=3, source="simulado"))
         settings_sin_limite(c, run["account_id"])
-        for m in range(640, 1081, 10):
+        for m in range(640, 1081, 5):  # la frecuencia de Elder en simulación
             simulation.store_cut(c, run, datetime.combine(date(2026, 12, 14), time(m // 60, m % 60), simulation.ZONE), estrategia=ELDER)
         vista = c.scalar(sa.select(store.sim_cuts.c.data).where(store.sim_cuts.c.stamp == "2026-12-14 18:00"))
         ordenes = [dict(r) for r in c.execute(sa.select(store.sim_orders)).mappings()]

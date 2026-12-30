@@ -447,7 +447,7 @@ def test_la_estrategia_solo_declara_tecnicas_registradas_en_marcos_validos():
 # --- decisión 134: el stop se mira en cada barra de 5 minutos
 
 @pytest.mark.parametrize("programada", [False, True])
-def test_el_stop_se_mira_tambien_en_la_barra_entre_dos_cortes(programada):
+def test_el_stop_se_mira_tambien_en_la_barra_entre_dos_cortes(programada, cada_10):
     from backend import cycle
     from backend.intermediario import simulado
     db = sa.create_engine("sqlite://", poolclass=sa.pool.StaticPool, connect_args={"check_same_thread": False})

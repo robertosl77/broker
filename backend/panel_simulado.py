@@ -10,7 +10,7 @@ import sqlalchemy as sa
 
 from . import costos
 from .intermediario import simulado
-from .simulation_inputs import APERTURA
+from .simulation_inputs import APERTURA, precio_actual
 from .store import (
     central_log,
     iol_links,
@@ -27,6 +27,11 @@ MODALIDAD = {"INMEDIATA": "Inmediata", "PROGRAMADA": "Programada", simulado.AL_S
 def _hora_barra(bar):
     m = APERTURA + 5 * bar
     return f"{m // 60:02d}:{m % 60:02d}"
+
+
+def _hora_ejecucion(f):
+    """La de la barra o, si se cumplió minuto a minuto, ese minuto (decisión 261)."""
+    return f["stamp"][11:16] or _hora_barra(f["bar"])
 
 
 def _motivos(c, ids):
@@ -104,7 +109,7 @@ def completar_ejecuciones(c, run_id, stamp, data):
             sim_orders.c.created_stamp.like("% " + o["at"])).order_by(sim_orders.c.id.desc())).scalar()
         ejec = [] if orden is None else c.execute(sa.select(sim_fills).where(
             sim_fills.c.order_id == orden, sim_fills.c.stamp <= stamp).order_by(sim_fills.c.id)).mappings().all()
-        o["fills"] = [{"bar": f["bar"], "at": _hora_barra(f["bar"]), "price": f["price"], "qty": f["qty"]} for f in ejec]
+        o["fills"] = [{"bar": f["bar"], "at": _hora_ejecucion(f), "price": f["price"], "qty": f["qty"]} for f in ejec]
     return data
 
 
@@ -189,7 +194,7 @@ def vista(c, run_id, config, data, decisiones, dia=""):
                 continue
             por_simbolo[o["symbol"]] = por_simbolo.get(o["symbol"], 0) + 1
             numero[o["id"]] = por_simbolo[o["symbol"]]
-    ultimo = {a["symbol"]: a["prices"][-1] for a in data["assets"] if a["prices"]}
+    ultimo = {a["symbol"]: precio_actual(a) for a in data["assets"] if a["prices"]}
     por_id = {lot["id"]: lot for lot in lotes}
 
     def previsto(o):
@@ -212,10 +217,10 @@ def vista(c, run_id, config, data, decisiones, dia=""):
             "target": o["limit_price"] if o["limit_price"] is not None and o["kind"] != "INMEDIATA" else (ejec[0]["price"] if ejec else None),
             **({"rising": True} if o["kind"] == simulado.AL_SUBIR else {}),  # decisión 191: espera a que el precio suba hasta ahí
             "lot": f"L{o['lot_id']}" if o["lot_id"] else "—",  # id interno; el panel muestra el número del par
-            "fill": _hora_barra(ejec[-1]["bar"]) if o["state"] == "EJECUTADA" and ejec else None,
+            "fill": _hora_ejecucion(ejec[-1]) if o["state"] == "EJECUTADA" and ejec else None,
             # decisión 104: dónde se ejecutó, para unir en el gráfico el envío con la ejecución
             # cada ejecución, también las parciales: barra, hora, precio y cantidad
-            "fills": [{"bar": f["bar"], "at": _hora_barra(f["bar"]), "price": f["price"], "qty": f["qty"]} for f in ejec],
+            "fills": [{"bar": f["bar"], "at": _hora_ejecucion(f), "price": f["price"], "qty": f["qty"]} for f in ejec],
             "reason": motivos.get(o["decision_id"]) or ("La vendiste a mano en IOL." if a_mano(o) else "Sin motivo registrado."),
             **({"iol": a_mano(o)} if a_mano(o) else {}),
             "net": neto_orden.get(o["id"]),

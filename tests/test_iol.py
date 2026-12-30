@@ -211,7 +211,8 @@ def test_dos_cuentas_con_la_misma_de_iol_y_cada_una_con_su_estrategia(base, iol)
     for cuenta in ("acc1", "acc2"):
         cuentas.conectar(base, cuenta, "usuario", CLAVE, art("10:00:00"))
     hechos = jornada_hasta(iol, base, "10:52:05", ("acc1", "acc2"))
-    assert hechos == [f"{DIA} {h}" for h in ("10:30", "10:30", "10:40", "10:40", "10:50", "10:50")]
+    # cada una con la frecuencia de su autor (decisión 261): Aziz cada minuto, Murphy con la general
+    assert sorted(hechos) == sorted([f"{DIA} 10:{m}" for m in range(30, 52)] + [f"{DIA} {h}" for h in ("10:30", "10:40", "10:50")])
     with base.connect() as c:
         usadas = {r.account_id: r.data["strategy"] for r in c.execute(sa.select(sim_runs.c.account_id, sim_cuts.c.data)
                   .join(sim_cuts, sim_cuts.c.run_id == sim_runs.c.id))}
@@ -353,7 +354,7 @@ def test_iol_caido_omite_el_corte_y_lo_registra_una_vez(base, iol):
     assert jornada_hasta(iol, base, "10:52:05", desde="10:46:05") == [f"{DIA} 10:50"]
 
 
-def test_cada_autor_calcula_su_propia_proyeccion(iol, tmp_path, monkeypatch):
+def test_cada_autor_calcula_su_propia_proyeccion(iol, tmp_path, monkeypatch, cada_10):
     """Decisión 153: el nivel 2 proyecta con las reglas del autor; el mínimo y el máximo son los suyos."""
     monkeypatch.setattr(settings, "values", lambda c, account_id=None, _v=settings.values: {
         **_v(c, account_id), "nivel2.interprete": "mecanico", "nivel3.proponente": "mecanico"})
@@ -383,14 +384,14 @@ def test_cada_autor_calcula_su_propia_proyeccion(iol, tmp_path, monkeypatch):
     assert decisiones["murphy"] != decisiones["aziz"] != decisiones["connors"]
 
 
-def test_sin_niveles_no_se_inventa_ni_se_pide_prestada_otra_proyeccion(base, iol, monkeypatch):
+def test_sin_niveles_no_se_inventa_ni_se_pide_prestada_otra_proyeccion(base, iol, monkeypatch, cada_10):
     """Decisión 153: con Aziz y el precio en su mínimo del año no hay soporte debajo: queda el máximo y se dice qué falta."""
     elegir(base, "aziz")
     cuentas.conectar(base, "acc1", "usuario", CLAVE, art("10:00:00"))
     original = mercado.snapshot
 
-    def en_el_minimo(c, stamp, account=None, run_id=None):
-        data = original(c, stamp, account, run_id)
+    def en_el_minimo(c, stamp, account=None, run_id=None, fino=False):
+        data = original(c, stamp, account, run_id)  # sin minutos: la curva de esta prueba es de barras
         for a in data["assets"]:
             piso = min(a["annual"][:-1])
             a["prices"] = [round(piso * 0.95) - 50 * i for i in range(len(a["prices"]))]
@@ -405,7 +406,7 @@ def test_sin_niveles_no_se_inventa_ni_se_pide_prestada_otra_proyeccion(base, iol
 
 
 # --- jornada completa --------------------------------------------------------------------------------
-def test_jornada_completa_sin_enviar_nada_y_repaso(base, iol):
+def test_jornada_completa_sin_enviar_nada_y_repaso(base, iol, cada_10):
     cuentas.conectar(base, "acc1", "usuario", CLAVE, art("10:00:00"))
     elegir(base, "aziz")
     hechos = jornada_hasta(iol, base, "18:06:05")
@@ -733,8 +734,8 @@ def test_la_jornada_segun_cada_estrategia_coincide_con_el_repaso(base, iol):
     for ident, visto in dia.items():
         with memoria.begin() as c:
             run, estrategia = repaso.nueva_rueda(c, ident, DIA), strategies.load(ident)
-            for hora in ("10:30", "10:40", "10:50", "11:00", "11:10", "11:20", "11:30"):
-                repaso.un_corte(c, run, f"{DIA} {hora}", estrategia, 10_000_000)
+            for m in range(630, 691, 5 if ident in ("aziz", "elder") else 10):  # la frecuencia de cada autor
+                repaso.un_corte(c, run, f"{DIA} {m // 60}:{m % 60:02d}", estrategia, 10_000_000)
             entera = c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp == f"{DIA} 11:30"))
         assert [(d["stamp"], d["symbol"], d["motivo"]) for d in visto["decisions"]] == [(d["stamp"], d["symbol"], d["motivo"]) for d in entera["dayDecisions"]]
         assert visto["projections"] == entera["dayProjections"] and {p["autor"] for p in visto["projections"]} == {ident}

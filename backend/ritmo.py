@@ -4,31 +4,95 @@ Los cortes se cuentan desde la apertura; el del cierre se hace siempre, aunque n
 
 from math import ceil
 
-from . import settings
+from . import settings, strategies
 from .simulation_inputs import APERTURA, CIERRE
 
 CLAVE = "nivel4.frecuencia_cortes_min"
+CLAVE_ORDENES = "nivel4.frecuencia_ordenes_min"
 # segundos por empresa de cada motor (niveles 2 y 3). Ollama y express: PC del titular, granite4.2:8b (decisión 155). Gemini: 25 s
 # las 5 empresas, solo compras (decisión 88). Mecánico: medio segundo las 20 (decisión 148)
 SEGUNDOS_POR_EMPRESA = {"mecanico": 0.025, "ollama_express": 13, "gemini": 5, "ollama": 153}
 
 
+def del_autor(estrategia):
+    """Las frecuencias que trae la ficha del autor (decisión 261): {"decidir_min", "cumplir_min", …}, o None si no fija ninguna."""
+    f = ((estrategia or {}).get("configuracion") or {}).get("frecuencias") or {}
+    return f if f.get("decidir_min") else None
+
+
+def con_autor(config, estrategia):
+    """Los mismos parámetros con las frecuencias del autor en lugar de las generales, si las trae."""
+    f = del_autor(estrategia)
+    return {**config, CLAVE: f["decidir_min"], CLAVE_ORDENES: f.get("cumplir_min") or f["decidir_min"]} if f else config
+
+
+def de(c, account, estrategia=None):
+    """Los parámetros con que se calculan los relojes de esa cuenta: manda la estrategia que tiene elegida."""
+    return con_autor(settings.values(c), estrategia or strategies.active(c, account))
+
+
+def datos(config):
+    """Cada cuántos minutos llega un precio. En línea cuenta 1: es el respaldo por minuto."""
+    modo = config.get("nivel4.frecuencia_datos_iol") or "online"
+    return 1 if modo == "online" else int(modo)
+
+
+def _al_reloj(minutos, config):
+    """Ninguna capa va más rápido que los precios (decisión 261). Desde 5 minutos, siempre en la grilla de las barras."""
+    minutos = max(minutos, datos(config))
+    if minutos <= 2:
+        return ceil(minutos)
+    unidad = max(5, datos(config))
+    return unidad * ceil(minutos / unidad)
+
+
 def efectiva(config):
-    """Cota conservadora con 25 % de holgura, basada en las estimaciones disponibles.
-    Las barras actuales son de 5 min; con sondeos de 10 min el corte debe alinearse a ese reloj.
+    """Cada cuánto se decide, en Real. Cota conservadora con 25 % de holgura, basada en las estimaciones disponibles.
     Se usa el máximo configurado de empresas para que añadir una no sature la aplicación.
     """
-    datos = config.get("nivel4.frecuencia_datos_iol") or "online"
-    unidad = 10 if datos == "10" else 5
     empresas = config.get("iol.empresas_maximo") or 20
     segundos = empresas * sum(SEGUNDOS_POR_EMPRESA.get(m, 0) for m in _motores(config))
-    minimo_motor = segundos / (60 * .75)
-    return unidad * ceil(max(unidad, config.get(CLAVE) or 10, minimo_motor) / unidad)
+    return _al_reloj(max(config.get(CLAVE) or 10, segundos / (60 * .75)), config)
 
 
-def cada(c):
-    """Minutos efectivos entre ciclos decisorios; no controla el resumen visual."""
-    return efectiva(settings.values(c))
+def ordenes(config):
+    """Cada cuánto se cumplen órdenes y stops, en Real. Cada corte también los mira: nunca es más lento que decidir."""
+    return min(_al_reloj(config.get(CLAVE_ORDENES) or 5, config), efectiva(config))
+
+
+def fina(config):
+    """Si alguna de las dos capas necesita los precios minuto a minuto y no solo las barras de 5."""
+    return min(ordenes(config), efectiva(config)) < 5
+
+
+def simulada(config):
+    """Cada cuánto se decide con precios que vienen de a 5 minutos: simulaciones, comparaciones y repaso de cierre."""
+    return max(5, efectiva(config))
+
+
+def motivo(config, clave):
+    """Por qué una capa no va a la frecuencia pedida, o None si va."""
+    pedida, real = config.get(clave) or (10 if clave == CLAVE else 5), (efectiva if clave == CLAVE else ordenes)(config)
+    if real == pedida:
+        return None
+    if real < pedida:
+        return f"Cada decisión también cumple órdenes, y se decide cada {texto(real)}."
+    if datos(config) > pedida:
+        return f"Los precios llegan cada {texto(datos(config))}: ninguna capa puede ir más rápido."
+    return "El motor elegido necesita ese tiempo para la cantidad máxima de empresas."
+
+
+def texto(minutos):
+    return "1 minuto" if minutos == 1 else f"{minutos} minutos"
+
+
+def cada(c, account, estrategia=None):
+    """Minutos efectivos entre ciclos decisorios en Real; no controla el resumen visual."""
+    return efectiva(de(c, account, estrategia))
+
+
+def cada_simulada(c, account, estrategia=None):
+    return simulada(de(c, account, estrategia))
 
 
 def corte(minuto, frecuencia):

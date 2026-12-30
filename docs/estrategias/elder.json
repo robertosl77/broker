@@ -4,7 +4,7 @@
     "id": "elder",
     "nombre": "Triple pantalla",
     "autor": "Alexander Elder",
-    "version": "1.3.0",
+    "version": "1.4.0",
     "estado": "BORRADOR",
     "habilitada": false
   },
@@ -60,6 +60,13 @@
         "referencia": "E:43"
       }
     ],
+    "frecuencias": {
+      "decidir_min": 2,
+      "cumplir_min": 1,
+      "origen": "AUTOR",
+      "motivo": "Para operar en el día, Elder usa un gráfico de una hora, uno de 10 minutos y uno de 2 para entrar. Broker decide cada 2 minutos y cumple sus órdenes cada 1.",
+      "referencia": "E:43 (pág. 237)"
+    },
     "marcos_temporales": [
       "60min",
       "10min"

@@ -66,6 +66,13 @@
         "referencia": "M:8"
       }
     ],
+    "frecuencias": {
+      "decidir_min": null,
+      "cumplir_min": null,
+      "origen": "SIN_DEFINIR",
+      "motivo": "Murphy trabaja con días, semanas y meses: no dice cada cuánto mirar durante el día.",
+      "referencia": "M:1"
+    },
     "marcos_temporales": [
       "1M",
       "1W",

@@ -80,6 +80,8 @@ def de_empresa(asset):
     precios = [None if i in faltan else p for i, p in enumerate(asset["prices"])]
     return {"previas": asset.get("previas") or {"10min": [], "60min": []}, "precios": precios,
             "minimos": asset.get("lows") or [], "maximos": asset.get("highs") or [],
+            # decisión 261: [[minuto desde la apertura, mínimo]] de después de la última barra cerrada; solo los mira el stop de Elder
+            **({"recientes": asset["recent_lows"]} if asset.get("recent_lows") else {}),
             # La fuente es explícita. No inferir fiabilidad a partir de un volumen positivo.
             **({"fuente_volumen": asset["volume_source"], "volumenes": asset.get("volume") or []}
                if asset.get("volume_source") in ("SIMULADO", "VERIFICADO") else {})}

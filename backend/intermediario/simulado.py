@@ -12,6 +12,9 @@ Programada: cuando una barra cierra en el límite o mejor (compra <= límite, ve
 barra. Que una barra toque el límite no garantiza ejecución completa: se ejecuta como máximo una parte del
 volumen de la barra (parámetro). No se rellenan barras faltantes.
 
+Minuto a minuto (decisión 261): con precios reales, si se decide o se cumple cada 1 o 2 minutos, cada empresa trae además `minutes`,
+los precios de cada minuto, y las órdenes se recorren con ellos (`_por_minuto`). La parte del volumen sigue siendo por barra de 5.
+
 Al subir (`AL_SUBIR`, decisión 191; la usa Elder): una compra que espera por encima del precio actual. Se cumple cuando una barra
 alcanza ese precio; si lo saltó, al más bajo de esa barra. Desde ahí lo que falte se compra al precio de cada barra.
 
@@ -23,7 +26,7 @@ import sqlalchemy as sa
 
 from .. import central_log as log
 from .. import costos
-from ..simulation_inputs import APERTURA, indice_barra
+from ..simulation_inputs import APERTURA, indice_barra, minutos
 from ..nivel4 import limites
 from ..store import (
     iol_links,
@@ -275,6 +278,9 @@ def procesar(c, account_id, run_id, stamp, assets, config):
     ordenes = [o for o in pendientes(c, run_id) if o["symbol"] in assets]
     if not ordenes:
         return
+    if any("minutes" in a for a in assets.values()):
+        _por_minuto(c, account_id, run_id, stamp, assets, config, ordenes)
+        return
     desde = min(o["processed_index"] for o in ordenes) + 1
     # Primero la barra, luego la orden: un resultado futuro no financia una pérdida anterior.
     for i in range(desde, hasta + 1):
@@ -283,39 +289,92 @@ def procesar(c, account_id, run_id, stamp, assets, config):
         for order in ordenes:
             a = assets[order["symbol"]]
             precios, volumenes = a["prices"], a["volume"]
-            restante = order["qty"] - order["filled_qty"]
-            if i <= order["processed_index"] or i >= len(precios) or restante <= 0 or i in (a.get("missing") or ()):
+            if i <= order["processed_index"] or i >= len(precios) or i in (a.get("missing") or ()) or not precios[i]:
                 continue
-            precio = precios[i]
-            if not precio:
-                continue
-            tocados = a.get("lows" if order["side"] == "COMPRA" else "highs") or precios
-            if order["kind"] == "PROGRAMADA":
-                tocado = tocados[i] or precio
-                ok = tocado <= order["limit_price"] if order["side"] == "COMPRA" else tocado >= order["limit_price"]
-                if not ok:
-                    continue
-            elif order["kind"] == AL_SUBIR and order["filled_qty"] == 0:
-                if ((a.get("highs") or precios)[i] or precio) < order["limit_price"]:
-                    continue
-                precio = max(order["limit_price"], (a.get("lows") or precios)[i] or precio)
-            elif order["kind"] == "INMEDIATA" and order["limit_price"] and precio < order["limit_price"]:
-                continue
-            cuota = int((volumenes[i] if i < len(volumenes) and volumenes[i] else 0) * config["simulador.participacion_volumen_pct"] / 100)
-            cantidad = min(restante, cuota)
-            if order["kind"] == AL_SUBIR and precio > order["limit_price"]:
-                libre = saldo(c, run_id, config)[2] + order["reserved"]
-                cantidad = min(cantidad, int(libre // (precio * (1 + config["nivel3.comision_compra_pct"] / 100))))
-            if cantidad <= 0:
-                continue
-            if order["kind"] == "PROGRAMADA":
-                precio = order["limit_price"]
-            if order["side"] == "VENTA" and not _venta_autorizada(c, account_id, run_id, order, hora, i, cantidad, precio, config):
-                continue
-            _ejecutar(c, account_id, run_id, order, hora, i, cantidad, precio, config)
-            order["filled_qty"] += cantidad
+            bajo, alto = (a.get("lows") or precios)[i] or precios[i], (a.get("highs") or precios)[i] or precios[i]
+            _intentar(c, account_id, run_id, order, hora, i, precios[i], bajo, alto,
+                      lambda v=volumenes, i=i: _cuota(v[i] if i < len(v) else 0, config), config)
     for order in ordenes:
         c.execute(sim_orders.update().where(sim_orders.c.id == order["id"]).values(processed_index=max(order["processed_index"], hasta)))
+
+
+def _cuota(volumen, config):
+    return int((volumen or 0) * config["simulador.participacion_volumen_pct"] / 100)
+
+
+def _intentar(c, account_id, run_id, order, hora, barra, precio, bajo, alto, cuota, config):
+    """Ejecuta lo que esa barra o ese minuto permite de una orden. `cuota`: función con lo máximo que deja el volumen."""
+    restante = order["qty"] - order["filled_qty"]
+    if restante <= 0:
+        return
+    if order["kind"] == "PROGRAMADA":
+        ok = bajo <= order["limit_price"] if order["side"] == "COMPRA" else alto >= order["limit_price"]
+        if not ok:
+            return
+    elif order["kind"] == AL_SUBIR and order["filled_qty"] == 0:
+        if alto < order["limit_price"]:
+            return
+        precio = max(order["limit_price"], bajo)
+    elif order["kind"] == "INMEDIATA" and order["limit_price"] and precio < order["limit_price"]:
+        return
+    cantidad = min(restante, cuota())
+    if order["kind"] == AL_SUBIR and precio > order["limit_price"]:
+        libre = saldo(c, run_id, config)[2] + order["reserved"]
+        cantidad = min(cantidad, int(libre // (precio * (1 + config["nivel3.comision_compra_pct"] / 100))))
+    if cantidad <= 0:
+        return
+    if order["kind"] == "PROGRAMADA":
+        precio = order["limit_price"]
+    if order["side"] == "VENTA" and not _venta_autorizada(c, account_id, run_id, order, hora, barra, cantidad, precio, config):
+        return
+    _ejecutar(c, account_id, run_id, order, hora, barra, cantidad, precio, config)
+    order["filled_qty"] += cantidad
+
+
+def hasta_el_minuto(a, n):
+    """La empresa con lo que se sabía `n` minutos después de la apertura. Sin precios por minuto queda igual."""
+    if "minutes" not in a:
+        return a
+    a = {k: v for k, v in a.items() if k not in ("last", "recent_lows")}
+    a["minutes"] = m = {k: v[:n + 1] for k, v in a["minutes"].items()}
+    if n % 5 and (ultimo := next((p for p in reversed(m["prices"]) if p), None)):
+        # en la hora justa de una barra vale su cierre, como siempre: las decisiones de esos cortes no cambian
+        a["last"] = ultimo
+        a["recent_lows"] = [[i, m["lows"][i]] for i in range(n // 5 * 5 + 1, len(m["lows"])) if m["lows"][i]]
+    return a
+
+
+def _hora(stamp, n):
+    m = APERTURA + n
+    return f"{stamp[:10]} {m // 60:02d}:{m % 60:02d}"
+
+
+def _por_minuto(c, account_id, run_id, stamp, assets, config, ordenes):
+    """Como `procesar`, pero minuto a minuto. Una orden se mira desde el minuto siguiente a aquel en que se envió."""
+    hasta = minutos(stamp) - APERTURA
+    enviada = {o["id"]: minutos(o["created_stamp"]) - APERTURA if o["created_stamp"][:10] == stamp[:10] else 0 for o in ordenes}
+    visto = {o["id"]: max(enviada[o["id"]], 5 * o["processed_index"], o["processed_minute"] or 0) for o in ordenes}
+    for n in range(min(visto.values()) + 1, hasta + 1):
+        for order in ordenes:
+            m = assets[order["symbol"]].get("minutes")
+            if not m or n <= visto[order["id"]] or n >= len(m["prices"]) or not m["prices"][n]:
+                continue
+            bajo, alto = m["lows"][n], m["highs"][n]
+            # el mínimo o máximo del día que IOL informa sin decir a qué hora fue: solo si la orden ya estaba en la consulta anterior
+            for precio, desde in m["unseen"][n] or ():
+                if desde > enviada[order["id"]]:
+                    bajo, alto = min(bajo, precio), max(alto, precio)
+            # la parte del volumen es por barra de 5 minutos: lo operado en ella desde que se envió, menos lo que ya consiguió
+            primero = max((n - 1) // 5 * 5, enviada[order["id"]]) + 1
+
+            def cuota(order=order, m=m, n=n, primero=primero):
+                ya = c.scalar(sa.select(sa.func.coalesce(sa.func.sum(sim_fills.c.qty), 0)).where(
+                    sim_fills.c.order_id == order["id"], sim_fills.c.stamp >= _hora(stamp, primero)))
+                return _cuota(sum(m["volume"][primero:n + 1]), config) - ya
+            _intentar(c, account_id, run_id, order, _hora(stamp, n), n // 5, m["prices"][n], bajo, alto, cuota, config)
+    for order in ordenes:
+        c.execute(sim_orders.update().where(sim_orders.c.id == order["id"]).values(
+            processed_index=max(order["processed_index"], hasta // 5), processed_minute=max(visto[order["id"]], hasta)))
 
 
 def _venta_autorizada(c, account_id, run_id, order, stamp, bar, cantidad, precio, config):

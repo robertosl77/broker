@@ -38,6 +38,16 @@ def indice_barra(stamp):
     return max(0, (min(CIERRE, minutos(stamp)) - APERTURA) // 5)
 
 
+def barra_que_incluye(stamp):
+    """La barra de 5 minutos que contiene ese minuto: lo de las 11:33 está en la que cierra a las 11:35 (decisión 261)."""
+    return max(0, -(-(min(CIERRE, minutos(stamp)) - APERTURA) // 5))
+
+
+def precio_actual(asset):
+    """El último precio que se conocía en el corte. Entre dos barras de 5 minutos es más nuevo que el cierre de la última."""
+    return asset.get("last") or asset["prices"][-1]
+
+
 def mercado_abierto(stamp):
     return APERTURA <= minutos(stamp) < CIERRE
 
@@ -73,7 +83,7 @@ def datos_nivel1(asset, stamp):
     anual = [{"t": d.isoformat(), "c": c, "v": volumenes[i] if i < len(volumenes) else None}
              for i, (d, c) in enumerate(zip(dias, cierres))]
     return {
-        "ultimo": {"precio": prices[-1], "hora": barras[-1]["t"] if barras else f"{day}T{clock}:00{ZONA}"},
+        "ultimo": {"precio": precio_actual(asset), "hora": barras[-1]["t"] if barras and not asset.get("last") else f"{day}T{clock}:00{ZONA}"},
         "intradiaria": {"marco": "5min", "barras": barras},
         "anual": {"marco": "1D", "normalizada": True, "version": asset.get("annual_version") or "escenario", "barras": anual},
         # decisión 179: el año más lo anterior, resumido por semana y por mes; solo para la tendencia de esos dos marcos

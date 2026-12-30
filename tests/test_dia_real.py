@@ -71,7 +71,7 @@ def marcha(base):  # noqa: F811
     return base
 
 
-def test_repite_la_jornada_real_y_tambien_desde_el_archivo(marcha, iol):  # noqa: F811
+def test_repite_la_jornada_real_y_tambien_desde_el_archivo(marcha, iol, cada_10):  # noqa: F811
     db = marcha
     cuentas.conectar(db, "acc1", "usuario", CLAVE, art("10:00:00"))
     elegir(db, "aziz")

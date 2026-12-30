@@ -5,10 +5,12 @@ Elder. Las demás siguen la decisión 108: los lotes esperan. Las decide Python 
 el mecánico y con una IA, y no dependen de que haya proyección. Acá solo está lo que manda el libro; si el límite de dinero deja
 vender lo resuelve el nivel 4 (decisión 230)."""
 
+from datetime import datetime
+
 from ..nivel1.ejecutor import ejecutar
 from ..nivel1.ejecutor import parametros as parametros_tecnica
 from ..nivel2.aziz import zona
-from ..nivel2.python import barras_restantes
+from ..simulation_inputs import CIERRE_DEL_DIA
 from . import stop_elder
 from .proponente import pesos
 
@@ -23,7 +25,8 @@ def parametros(estrategia):
 
 
 def fin_de_rueda(corte, margen=ULTIMAS_BARRAS):
-    return barras_restantes(corte)[0] <= margen
+    fin, t = CIERRE_DEL_DIA.get(), datetime.fromisoformat(corte)
+    return fin - t.hour * 60 - t.minute <= margen * 5
 
 
 def _es_elder(estrategia):
@@ -81,6 +84,15 @@ def stop_vigente(lote, sosten=None, config=None):
     return lote["stop"]
 
 
+def _cierre_de_barra(lote, ultimo, datos):
+    """El precio contra el que se mira un stop que se decide al cierre de una barra de 5 minutos (Aziz). Entre dos barras es el cierre de
+    la última, si terminó después de comprar; el precio suelto de un minuto no alcanza (decisión 261)."""
+    barras = ((datos or {}).get("intradiaria") or {}).get("barras") or []
+    if not barras or datos["ultimo"]["hora"] <= barras[-1]["t"]:
+        return ultimo
+    return barras[-1]["c"] if barras[-1]["t"][:16] >= (lote.get("abierto") or "").replace(" ", "T") else None
+
+
 def pedidas(estrategia, lotes, ultimo, corte, datos=None, config=None):
     """Las ventas que el autor manda hacer ahora, una por lote y en orden. No mira cuánto se gana o se pierde: eso es del nivel 4."""
     p = parametros(estrategia)
@@ -89,8 +101,8 @@ def pedidas(estrategia, lotes, ultimo, corte, datos=None, config=None):
         stop = None if _es_elder(estrategia) else stop_vigente(lote, linea(estrategia, lote, corte, datos, config), config)
         if de_elder:
             motivo, codigo = de_elder
-        elif p.get("salida_en_stop") and stop is not None and ultimo < stop:
-            motivo, codigo = f"El precio {pesos(ultimo)} cayó por debajo del stop {pesos(stop)}: se vende para cortar la pérdida.", "STOP"
+        elif p.get("salida_en_stop") and stop is not None and (cierre := _cierre_de_barra(lote, ultimo, datos)) is not None and cierre < stop:
+            motivo, codigo = f"El precio {pesos(cierre)} cayó por debajo del stop {pesos(stop)}: se vende para cortar la pérdida.", "STOP"
         elif p.get("cerrar_en_el_dia") and fin_de_rueda(corte):
             motivo, codigo = "Termina la rueda: se vende todo, no se dejan acciones para el día siguiente.", "FIN_DE_RUEDA"
         else:

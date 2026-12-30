@@ -37,6 +37,7 @@ def available():
         ident = estrategia.get("identificacion") or {}
         out.append({"id": f.stem, "nombre": ident.get("nombre"), "autor": ident.get("autor"),
                     "version": ident.get("version"), "estado": ident.get("estado"), "plazos": _plazos(estrategia),
+                    "frecuencias": (estrategia.get("configuracion") or {}).get("frecuencias"),  # decisión 261
                     "tecnicas": [t["id"] for t in (estrategia.get("nivel_1") or {}).get("tecnicas") or []]})
     return out
 

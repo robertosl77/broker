@@ -23,6 +23,7 @@ from .simulation_inputs import (
     indice_barra,
     mercado_abierto,
     minutos,
+    precio_actual,
 )
 from .store import sim_cuts, sim_runs
 from .strategies import label
@@ -62,16 +63,16 @@ def vigilar_stops(c, account_id, stamp, assets, strategy, config, mode, run_id):
     vigilada = c.scalar(sa.select(sim_runs.c.watched_stamp).where(sim_runs.c.id == run_id))
     ultimo_visto = max(anterior or "", vigilada or "")
     vista = indice_barra(ultimo_visto) if ultimo_visto and ultimo_visto[:10] == stamp[:10] else 0
-    for barra in range(max(1, vista + 1, ultima - ritmo.cada(c) // 5 + 1), ultima):
-        _stops_en(c, account_id, stamp, barra, assets, strategy, config, mode, run_id)
+    for barra in range(max(1, vista + 1, ultima - ritmo.cada_simulada(c, account_id, strategy) // 5 + 1), ultima):
+        _stops_en(c, account_id, stamp, APERTURA + 5 * barra, assets, strategy, config, mode, run_id)
 
 
-def _stops_en(c, account_id, stamp, barra, assets, strategy, config, mode, run_id):
-    m = APERTURA + 5 * barra
-    previo = f"{stamp[:10]} {m // 60:02d}:{m % 60:02d}"
+def _stops_en(c, account_id, stamp, m, assets, strategy, config, mode, run_id):
+    """Cumple órdenes y mira los stops con lo que se sabía en ese minuto del día."""
+    barra, previo = (m - APERTURA) // 5, f"{stamp[:10]} {m // 60:02d}:{m % 60:02d}"
     corte = f"{previo[:10]}T{previo[11:]}:00{ZONA}"
-    assets = [{**a, "prices": a["prices"][:barra + 1], "volume": a["volume"][:barra + 1],
-               **{k: a[k][:barra + 1] for k in ("lows", "highs", "volume_day") if k in a}} for a in assets]
+    assets = [simulado.hasta_el_minuto({**a, "prices": a["prices"][:barra + 1], "volume": a["volume"][:barra + 1],
+               **{k: a[k][:barra + 1] for k in ("lows", "highs", "volume_day") if k in a}}, m - APERTURA) for a in assets]
     simulado.procesar(c, account_id, run_id, previo, {a["symbol"]: a for a in assets}, config)
     for a in assets:
         if not salidas.parametros(strategy).get("salida_en_stop") or barra >= len(a["prices"]) or barra in (a.get("missing") or ()):
@@ -83,7 +84,7 @@ def _stops_en(c, account_id, stamp, barra, assets, strategy, config, mode, run_i
         datos, balance = datos_nivel1(a, previo), simulado.resultado_del_dia_empresa(c, run_id, a["symbol"], previo[:10])
         for orden, lote in [(o, o["lote"]) for o in ventas] + [(None, x) for x in cartera["lotes"]]:
             with hasta_el_cierre(a):
-                forzada, _ = salida_del_autor(strategy, [lote], a["prices"][-1], corte, datos, config, balance)
+                forzada, _ = salida_del_autor(strategy, [lote], precio_actual(a), corte, datos, config, balance)
             if not forzada or forzada["salida_obligada"] != "STOP":
                 continue
             with hasta_el_cierre(a):

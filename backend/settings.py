@@ -31,8 +31,10 @@ DEFINITIONS = [
      "Saldo con el que arranca cada rueda simulada."),
     ("nivel4.frecuencia_datos_iol", "Actualización de datos de IOL", "frecuencia", "choice:online|1|5|10", "online",
      "Online recibe cada operación por WebSocket y conserva la consulta de respaldo por minuto. Las otras opciones consultan IOL cada 1, 5 o 10 minutos. No ejecuta otro análisis por cada cotización; sí establece el mínimo del reloj operativo. No modifica las barras guardadas de simulaciones anteriores. Seleccionar 10 minutos puede dejar barras de 5 minutos sin datos."),
-    ("nivel4.frecuencia_cortes_min", "Frecuencia de operaciones bursátiles", "minutos", "minutos:5|10|15|20|30|60|75|90|120|180|240", 10,
-     "Frecuencia solicitada para decidir nuevas operaciones. El reloj efectivo se amplía automáticamente según la recepción de datos y el mínimo recomendable estimado del motor y cantidad máxima de empresas. Por ahora trabaja con barras cerradas de 5 minutos, sin inventar datos de 1 o 2 minutos."),
+    ("nivel4.frecuencia_cortes_min", "Cada cuánto decide si comprar o vender", "minutos", "minutos:1|2|5|10|15|20|30|60|75|90|120|180|240", 10,
+     "Para los autores que no traen su propia frecuencia. No puede ir más rápido que los precios. Las simulaciones y las comparaciones entre autores no bajan de 5 minutos, porque sus precios vienen cada 5."),
+    ("nivel4.frecuencia_ordenes_min", "Cada cuánto cumple las órdenes y los stops", "minutos", "minutos:1|2|5|10", 5,
+     "Cada cuánto mira, entre una decisión y otra, si el precio llegó a una orden programada o a un stop. No puede ir más rápido que los precios. Rige con precios reales y no envía nada a IOL."),
     ("nivel4.frecuencia_visual_cortes_min", "Frecuencia visual de cortes", "minutos", "minutos:5|10|15|20|30|60", 10,
      "Agrupa las marcas de análisis en el gráfico, independientemente del ritmo operativo. Todas las decisiones y órdenes conservan su hora y se pueden consultar dentro del grupo."),
     ("simulador.participacion_volumen_pct", "Parte del volumen de una barra que se puede ejecutar", "% del volumen", "float", 10,
@@ -274,15 +276,19 @@ def get(c, key, account_id=None):
 def state(c, account_id=None, admin=False):
     """Lo que ve cada uno: el dueño, todo; un usuario común, solo sus preferencias."""
     current = values(c, account_id)
-    from .ritmo import efectiva
-    efectivo = efectiva(current)
+    from . import ritmo, strategies
+    autor = strategies.active(c, account_id)
+    reglas, fija = ritmo.con_autor(current, autor), ritmo.del_autor(autor)
+    relojes = {ritmo.CLAVE: ritmo.efectiva, ritmo.CLAVE_ORDENES: ritmo.ordenes}
     # decisión 103: un valor guardado desde la pantalla ya es del usuario; deja de mostrarse como estimado
     guardados = set(c.scalars(sa.select(table.c.key)))
     if account_id:
         guardados |= {k for k in c.scalars(sa.select(account_settings.c.key).where(
             account_settings.c.account_id == account_id)) if k in USUARIO}
     return [{"key": k, "label": label, "unit": unit, "type": kind, "value": current[k], "scope": scope(k),
-             "default": default, "help": help_ + (f" Ritmo efectivo: {efectivo} minutos." if k == "nivel4.frecuencia_cortes_min" else ""), "confirmed": k in guardados}
+             "default": default, "help": help_, "confirmed": k in guardados,
+             **({"effective": relojes[k](reglas), "reason": ritmo.motivo(reglas, k),
+                "author": {"name": autor["identificacion"]["autor"], "minutes": reglas[k] if fija else None, "why": (autor["configuracion"].get("frecuencias") or {}).get("motivo")}} if k in relojes else {})}
             for k, label, unit, kind, default, help_ in DEFINITIONS if admin or scope(k) == "usuario"]
 
 
@@ -291,7 +297,7 @@ def save(db, account, key, value, is_admin):
     if key not in BY_KEY:
         raise KeyError(key)
     value = _coerce(BY_KEY[key][3], value)
-    if key in ("nivel4.frecuencia_cortes_min", "nivel4.frecuencia_visual_cortes_min") and value is None:
+    if key in ("nivel4.frecuencia_cortes_min", "nivel4.frecuencia_visual_cortes_min", "nivel4.frecuencia_ordenes_min") and value is None:
         raise ValueError("Elegí una frecuencia.")
     now = time.time_ns() // 1_000_000
     if scope(key) == "usuario":
