@@ -104,3 +104,13 @@ Es distinta de la batalla de estrategias ([I-089](../ideas.md), [#93](https://gi
 - **No cambia** las reglas de compra ni de venta, pero sí puede cambiar el precio de venta, que sale de la proyección.
 - **Medición:** solo siete cortes reconstruidos de una rueda, con menor error medio pero no en todos. No alcanza para aprobarla.
 - **Al retomarla:** rehacerla sobre `version-1`, que desde entonces cambió (198 y 235), y medirla con días reales. En la rama figura como decisión 201 y versión 0.3.0, números que en `version-1` ya son de otra cosa.
+
+### R-17 · Comprar en el valle repetido del día (30/12/2026)
+
+I-090. El titular pidió incluir esta opción cuando se haga Roberto IA. **Solo anotada: no está programada ni medida.**
+
+- **Qué pide.** Si en la rueda hubo un valle profundo, dejar una orden de compra esperando cerca de ese precio, por si se repite.
+- **Ejemplo.** METR, 30/12/2026: un valle de unos $ 2.342 cerca de las 11:16 y otro casi igual a las 13:33. Entre los dos el precio volvió a la zona de $ 2.400. Es un solo caso, visto después de ocurrido.
+- **A medir con ruedas pasadas:** cuántas veces el precio rebota en el segundo valle y cuántas sigue de largo.
+- **A definir:** qué hacer si rompe el piso, y cómo se combina con la espera de 5 % y 0,5 % (190) y con comprar solo en la parte baja de la semana (235).
+- **A comprobar:** si en un pico tan breve hay cantidad suficiente para cumplir la orden.
