@@ -62,6 +62,8 @@ Pruebas futuras: dos compras mismo instrumento no se fusionan; venta parcial y c
 
 ## I-025 · 2026-12-19 · Rentabilidad global y liberación de capital
 
+> **30/12/2026, decisión 276:** esto pasa a ser un nivel propio, el 6. Lo vigente está en la [ficha](nivel6_compensacion.md); donde difieran, manda la ficha.
+
 El usuario incorpora una evaluación global de cartera como excepción potencial al delta individual: una venta con pérdida puede ser conveniente si ganancias netas realizadas de otras operaciones permiten conservar un resultado diario positivo y liberar capital de una posición con perspectivas desfavorables. No fusionar ni promediar lotes; la compensación es económica a nivel cartera, no modifica costos ni elimina la pérdida realizada individual. Ejemplo ficticio basado en situación relatada (sin verificar cotizaciones ni ejecuciones): ganancias realizadas 3000, pérdida neta propuesta 1500, resultado diario posterior 1500 positivo, más capital liberado. No confundir capital recuperado con ganancia ni asumir reinversión rentable. La pérdida individual existe contablemente.
 
 El nivel 3, ante intención de venta y delta individual insuficiente, debe poder consultar resultado neto diario realizado y evaluar conservar o vender considerando proyecciones multihorizonte, invalidación, costo de oportunidad, capital liberado, alternativas y estrategia. No vender automáticamente porque haya ganancias compensatorias; si recuperación futura justifica conservar, esperar. Ollama propone y fundamenta; Python calcula y valida. La excepción al delta se registra separadamente y requiere reglas configuradas antes de operación real. No usar ganancias no realizadas o de órdenes pendientes como saldo disponible para compensar.

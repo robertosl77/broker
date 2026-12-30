@@ -18,6 +18,8 @@ El nivel 3 dice qué quiere hacer el autor. El nivel 4 (`backend/nivel4/`) decid
 
 Cada nivel le pide al de abajo: el 5 llama al 4, el 4 al 3, el 3 al 2 y el 2 al 1.
 
+Hay un sexto acordado y **todavía sin programar**: el [nivel 6 · Compensación](../fichas/nivel6_compensacion.md), que mirará todas las empresas juntas cerca del cierre y le propondrá ventas al 4 (decisión 276).
+
 ## Qué hay en cada archivo
 
 | Archivo | Tema |

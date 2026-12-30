@@ -60,7 +60,7 @@ El REA también necesita datos de cuenta y ejecuciones verificadas. Una recomend
 
 | I-024 · 2026-12-19 | Motor multihorizonte condicionado, lotes independientes, autoridad Ollama/Python, delta, límites y calibración. | [Diseño detallado](fichas/motor_decisiones_detalle.md) | Acuerdos funcionales y viabilidad pendiente | Discutir permanencia, riesgo y contratos. |
 
-| I-025 · 2026-12-19 | Rentabilidad global diaria y liberación de capital mediante ventas individuales en pérdida. | [Detalle](fichas/motor_decisiones_detalle.md) | V2 aprobada · diseño transversal acordado | Definir excepción al delta, reservas y segunda revisión. |
+| I-025 · 2026-12-19 | Rentabilidad global diaria y liberación de capital mediante ventas individuales en pérdida. | [Nivel 6 · Compensación](fichas/nivel6_compensacion.md) · [Detalle](fichas/motor_decisiones_detalle.md) | Nivel propio, el 6 (decisión 276) · sin programar hasta calibrar | Que el titular confirme quién decide la cantidad y resuelva las preguntas abiertas de la ficha. Seguimiento en #66. |
 
 | I-026 · 2026-12-19 | Prioridad intradiaria V1, proyecciones separables, estados de calibración y alcance V2. | [Detalle](fichas/motor_decisiones_detalle.md) | Acuerdos de alcance | Formalizar contratos y validar viabilidad. |
 

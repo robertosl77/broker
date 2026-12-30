@@ -1619,3 +1619,9 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
     (a) **Orden de trabajo:** primero dejar bien configurado a Elder, después de algunas calibraciones; luego Murphy.
     (b) **Murphy en su plazo natural.** Si se determina que Murphy no es intradiario sino de mediano y largo plazo, Broker le da las condiciones para operar así. Hoy su estrategia declara mediano como recomendado e intradiaria solo como posible (127).
     (c) **A definir:** operar a mediano y largo plazo está previsto para la versión 2 (127). Al llegar a Murphy hay que decidir si se adelanta.
+276. **La compensación de pérdidas es un nivel propio, el 6** (Roberto, 30/12/2026, I-025, #66). Solo documentada: se programa cuando el proceso esté calibrado. [Ficha](fichas/nivel6_compensacion.md).
+    (a) **Qué hace.** Cerca del cierre mira juntas todas las empresas y, si el día dejó ganancia, propone vender acciones trabadas por una mala compra. El 5 sigue siendo el barrido, de a una empresa.
+    (b) **No manda órdenes.** Le pasa la propuesta al nivel 4, el único que las manda, con permiso para vender en pérdida hasta el monto que el 6 autorice. Fuera de eso, la 229 sigue igual: con $ 0 nada se vende perdiendo.
+    (c) **Reemplaza** el reparto de I-025 entre los niveles 3 y 5, y completa los cinco niveles de la 230.
+    (d) **A confirmar, propuesta del asistente:** el 6 decide qué lotes y cuántas acciones; el 4 puede achicar o rechazar, nunca aumentar.
+    (e) **Abierto:** cuánto de la ganancia del día se puede gastar, qué es «cerca» del equilibrio, qué lote va primero y a qué hora corre frente a la venta de Elder antes del cierre. El resto, en la ficha.

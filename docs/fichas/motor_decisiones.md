@@ -88,6 +88,8 @@ Ver [especificación detallada](motor_decisiones_detalle.md). Acuerdos: lotes in
 
 ## I-025 · 2026-12-19 · Rentabilidad global y liberación de capital
 
+> **30/12/2026, decisión 276:** esto pasa a ser un nivel propio, el 6. Lo vigente está en la [ficha](nivel6_compensacion.md); donde difieran, manda la ficha.
+
 El usuario requiere evaluar ventas individuales en pérdida considerando ganancias netas realizadas de la jornada, resultado global positivo, proyección y capital liberado. No fusionar lotes ni obligar a vender. Propuesta: cálculo transversal consumido por nivel 3 y segunda revisión solicitada por nivel 5 tras barrido. Excepción al delta, controles y pendientes en [diseño detallado](motor_decisiones_detalle.md). Permanencia máxima aún abierta; no se implementa ni se autorizan órdenes.
 
 ## I-026 · 2026-12-19 · Prioridad V1 y alcance V2
