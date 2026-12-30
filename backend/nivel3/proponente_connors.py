@@ -7,6 +7,7 @@ proponente_python.py deriva acá cuando la estrategia declara `nivel_3.modulo_me
 - `no_vender_perdiendo` (D3) lo pidió el titular; no es de Connors, que a veces vende perdiendo.
 - `lotes_maximos` (G1) es de Broker: hasta tener el libro no se compra de nuevo si sigue bajando."""
 
+from .. import costos
 from .proponente import _esperar, _revision, entrada_revision, pesos, principal
 from .proponente_python import _lotes_abiertos, _parametros
 from .salidas import fin_de_rueda
@@ -17,7 +18,7 @@ def _cantidad(entrada, precio):
     config = entrada.get("config") or {}
     cantidad, saldo = config.get("nivel3.cantidad_maxima_compra") or 1, (entrada.get("cartera") or {}).get("saldo_disponible")
     if isinstance(saldo, int):
-        cantidad = min(cantidad, int(saldo // (precio * (1 + (config.get("nivel3.comision_compra_pct") or 0) / 100))))
+        cantidad = min(cantidad, costos.alcanzan(saldo, precio, config))
     return cantidad
 
 

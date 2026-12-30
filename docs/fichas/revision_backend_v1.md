@@ -23,7 +23,7 @@ Se puede construir la coordinación y probarla con proveedores simulados. La doc
 | Iniciar en simulación | Validar configuración, catálogo, calendario, estrategias y disponibilidad de datos. Recuperar intentos y reservas. | El único perfil de ejemplo es borrador. Se necesita un perfil de prueba explícito para recorrer el circuito completo. |
 | Agregar un nombre y conciliar una compra externa de la misma especie | Una entrada de seguimiento y un lote por compra confirmada. | I-032 lo cubre. Probar identidad de especie, mercado, moneda y plazo de liquidación. No mezclar empresa, acción local, CEDEAR y subyacente. |
 | Pedir ADI actualizado | Invocar 3 → 2 → 1 y devolver 1 → 2 → 3. Sin órdenes ni reservas. | Definir la respuesta parcial para una empresa incorporada sin historia de noticias suficiente. Abrir el ADI guardado conserva el corte original. |
-| Ejecutar REA | Nivel 4 coordina llamadas a nivel 3. Ventas antes de compras, luego resumen. Cada 10 minutos, sin exploración automática. | Falta distinguir en consola ejecutar un corte, consultar un REA previo y pedir un REA actualizado de solo lectura. Una lectura nunca debe activar envíos. |
+| Ejecutar REA | Nivel 5 coordina llamadas a nivel 3. Ventas antes de compras, luego resumen. Cada 10 minutos, sin exploración automática. | Falta distinguir en consola ejecutar un corte, consultar un REA previo y pedir un REA actualizado de solo lectura. Una lectura nunca debe activar envíos. |
 | Simular una orden pendiente y reiniciar | Conciliar intentos inciertos y recuperar lo ya procesado. | I-030 protege la misma solicitud. Falta fijar la identidad lógica del trabajo ante solicitudes nuevas para el mismo corte. |
 | Cerrar y calibrar | Conciliar, registrar gráfico por empresa, calibrar horizontes vencidos y conservar lotes. | Especificar cómo modelar ejecuciones simuladas y cuándo dejar de esperar datos faltantes. |
 
@@ -73,9 +73,9 @@ Otra situación. Una compra pendiente reserva todo el efectivo. El barrido de co
 
 ## C. Coherencia documental
 
-- [Motor](motor_decisiones.md) conserva una propuesta donde el nivel 4 pide datos y proyección. En [I-030 e I-032](motor_decisiones_detalle.md) el nivel 4 llama al 3 y la consulta individual también parte del 3. Centralizar la obtención en servicios compartidos sin duplicar consultas.
+- [Motor](motor_decisiones.md) conserva una propuesta donde el nivel 5 pide datos y proyección. En [I-030 e I-032](motor_decisiones_detalle.md) el nivel 5 llama al 3 y la consulta individual también parte del 3. Centralizar la obtención en servicios compartidos sin duplicar consultas.
 - [Proyección](proyeccion.md) aún incluye las restricciones horarias de la planilla. Para la aplicación prevalecen los dos barridos de I-032. Señalar esta diferencia donde se lee la regla antigua.
-- [REA](REA.md) debe distinguir la ejecución coordinada por nivel 4 y el informe persistido que puede leerse después. El [ADI](ADI.md) tiene la misma distinción por empresa.
+- [REA](REA.md) debe distinguir la ejecución coordinada por nivel 5 y el informe persistido que puede leerse después. El [ADI](ADI.md) tiene la misma distinción por empresa.
 - Las pautas históricas, propuestas y reglas vigentes se intercalan en varias fichas. Conviene un índice normativo de V1 con la versión vigente por asunto, conservando los antecedentes.
 
 ## Orden sugerido
@@ -114,7 +114,7 @@ Aprobado por Roberto el 19/12/2026. El máximo de unidades por operación de com
 
 ## I-037 · Minuta 02 — normalización de proyección temporal
 
-La definición funcional ya existente queda consolidada en [contrato vigente del nivel 2](contrato_nivel_2.md). Por intención y horizonte devolver escenario principal y alternativas sustentadas con recorrido cronológico, precios/rangos y tiempos estimados, objetivo destacado (mínimo COMPRA, máximo VENTA), incertidumbre, fundamentos, invalidación y estado. No reducir salida a un extremo aislado ni suprimir puntos relevantes del recorrido. No inventar alternativas ni tiempos; no confundir escenarios con estrategias ni combinar extremos incompatibles. Nivel 3 decide, nivel 1 aporta técnicas, nivel 4 coordina. V1 intradiaria; multihorizonte opcional condicionado. Persistir y calibrar por escenario y corte. Minuta 02 resuelta funcionalmente; contrato técnico definitivo y pruebas pendientes. Prevalece sobre formulaciones históricas incompatibles. No cambia operación actual ni minutas 03–05.
+La definición funcional ya existente queda consolidada en [contrato vigente del nivel 2](contrato_nivel_2.md). Por intención y horizonte devolver escenario principal y alternativas sustentadas con recorrido cronológico, precios/rangos y tiempos estimados, objetivo destacado (mínimo COMPRA, máximo VENTA), incertidumbre, fundamentos, invalidación y estado. No reducir salida a un extremo aislado ni suprimir puntos relevantes del recorrido. No inventar alternativas ni tiempos; no confundir escenarios con estrategias ni combinar extremos incompatibles. Nivel 3 decide, nivel 1 aporta técnicas, nivel 5 coordina. V1 intradiaria; multihorizonte opcional condicionado. Persistir y calibrar por escenario y corte. Minuta 02 resuelta funcionalmente; contrato técnico definitivo y pruebas pendientes. Prevalece sobre formulaciones históricas incompatibles. No cambia operación actual ni minutas 03–05.
 
 ## I-038 · Minuta 03 cerrada — coexistencia de compras y ventas
 

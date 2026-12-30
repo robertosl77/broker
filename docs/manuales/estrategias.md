@@ -15,6 +15,20 @@ Cada cuenta tiene una sola estrategia vigente y la elige ella (decisión 168). Q
 7. Para probar un cambio entre dos estrategias, copiar `murphy.json` a otro nombre dentro de `docs/estrategias`, cambiar su `identificacion.nombre` y reiniciar Broker. Verificar que el cambio cierra la fila anterior y abre la nueva.
 8. Prueba automática: `python3 -m pytest -q tests/test_strategies.py`.
 
+## Cambiar de autor con algo abierto (decisión 269)
+Ejemplo ficticio. A las 11:30, con Elder, hay 1 CSCO comprada con stop en $ 412 y una compra de YPFD que espera a $ 67. Se pasa a Murphy:
+
+| Qué pasa después | Qué hace Broker |
+|---|---|
+| YPFD llega a $ 67 | No compra: se canceló a las 11:30 |
+| CSCO baja a $ 412 | Salta el stop de Elder |
+| Elder daría la señal de venta de CSCO | Vende Elder |
+| Aparece una compra nueva | La decide Murphy |
+
+El límite de pérdida y la ganancia mínima mandan sobre todos los autores. Una venta programada sigue, con el autor del lote. Lo comprado a mano en IOL sin propuesta de Broker lo mira el autor en uso.
+
+Para probarlo: en Simulación, con Elder, esperar a tener una compra hecha y otra que espera; elegir Murphy en Parámetros. La que esperaba pasa a «Cancelada». Al tocar la otra, dice «Elder», y la sigue vendiendo Elder. Código: `strategies.quien_cuida` y `repartir`, `simulado.retirar_compras`, `cycle.py`; el autor de cada orden está en `broker_sim_orders.strategy`. Prueba: `tests/test_autor_del_lote.py`.
+
 ## Estrategias cargadas (decisión 124)
 | Archivo | Qué es |
 |---|---|
@@ -39,6 +53,8 @@ Con cualquier estrategia, cada corte muestra si las noticias van a favor o en co
 
 ## Plazo (decisión 127)
 Cada estrategia declara en `configuracion.plazos` para qué plazos sirve: `id` (INTRADIA, CORTO, MEDIANO o LARGO), `ajuste` (RECOMENDADO o POSIBLE), `motivo` y `referencia`. El plazo elegido queda en la vigencia y en el historial. Broker hoy opera solo INTRADIA; una estrategia puede habilitar otro con `operativo: true` (Connors, CORTO).
+
+También declara cada cuánto hay que mirar, en `configuracion.frecuencias` (decisión 261): `decidir_min` (1, 2, 5 o más minutos; órdenes y stops se miran con cada precio, decisión 266), `barras_min` (la barra más fina con que entra: 2 en Elder, 1 en Aziz; decisión 262), `origen`, `motivo` y `referencia`. Al elegir el autor se impone sola, en Real; en Simulación, nunca menos de 5 minutos. Si el libro no lo dice, `origen` va en `POR_DEFECTO` con el valor que fijó el titular y `barras_min` en `null` (decisión 265). Parámetros › Ritmo y ejecución muestra siempre la que rige.
 
 | Estrategia | Intradiaria | Corto | Mediano | Largo |
 |---|---|---|---|---|

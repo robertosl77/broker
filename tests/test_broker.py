@@ -378,11 +378,11 @@ def test_virtual_clock_weekend_and_progress(api, db):
     assert virtual_now(run, real + timedelta(minutes=3)).strftime("%H:%M") == "10:03"
     current = api.get("/api/status").json()
     assert current["simulation"]["runId"] == run["id"]
-    graph = current["agenda"][0]
+    graph = current["agenda"][3]  # decisión 260: antes van las tres fuentes gratuitas
     assert graph["status"] == "pending" and graph["actual"] is None
     assert "sin configurar" in graph["detail"]
     assert current["news"]["graph"] is None
-    assert current["agenda"][1]["status"] == "pending"
+    assert current["agenda"][4]["status"] == "pending"
     first_stamp = "2026-12-19 10:00"
     first = api.get(
         "/api/cut", params={"stamp": first_stamp, "runId": run["id"]}

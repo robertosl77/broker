@@ -1,6 +1,7 @@
 """La bolsa cierra antes de hora (decisión 194, #106): Broker lo reconoce porque dejan de llegar operaciones. IOL es ficticio."""
 
 import json
+from datetime import date, timedelta
 
 import pytest
 import sqlalchemy as sa
@@ -14,11 +15,11 @@ from test_iol import (  # noqa: F401 - `base` e `iol` son fixtures
     jornada_hasta,
 )
 
-from backend import dia_real, settings
+from backend import dia_real, settings, velas
 from backend.intermediario import simulado
 from backend.iol import cierre, cuentas, jornada, mercado, repaso
 from backend.store import central_log as registro
-from backend.store import sim_cuts, sim_orders
+from backend.store import market_ticks, replay_days, sim_cuts, sim_orders
 
 ESPERA = 15 * 60
 
@@ -171,3 +172,24 @@ def test_una_rueda_completa_queda_igual(base, iol, monkeypatch):  # noqa: F811
     con = recorrido()
     monkeypatch.setattr(cierre, "marcar", lambda c, data, *_: data)
     assert con == recorrido() and '"closed_early"' not in con
+
+
+@pytest.mark.parametrize("ultima, barras, horas", [("15:00", 55, 5), ("18:00", 91, 8)])
+def test_una_rueda_corta_ya_terminada_no_repite_el_ultimo_precio_hasta_las_18(base, ultima, barras, horas):  # noqa: F811
+    with base.begin() as c:
+        for s in "ABCDEF":
+            c.execute(market_ticks.insert(), [{**f, "symbol": s, "day": DIA, "price": 1000 + f["volume"], "open_price": 1000} for f in filas(hasta="18:00", ultima=ultima)])
+        guardadas = c.scalar(sa.select(sa.func.count()).select_from(market_ticks))
+        precios, minimos, maximos = mercado.ruedas_de(c, "A", (date.fromisoformat(DIA) + timedelta(days=1)).isoformat(), 1)[0]
+        for serie in (precios, minimos, maximos):
+            assert len(serie) == 91 and None not in serie[1:barras] and set(serie[barras:]) <= {None}
+        assert len(velas.previas([(precios, minimos, maximos)])["60min"]) == horas
+        assert c.scalar(sa.select(sa.func.count()).select_from(market_ticks)) == guardadas  # lo grabado no se toca
+
+
+def test_las_ruedas_anteriores_usan_tambien_un_dia_traido_de_otra_pc(base):  # noqa: F811
+    with base.begin() as c:
+        c.execute(replay_days.insert().values(account_id="acc1", day=DIA, symbol="ZZZ", daily=[["2026-01-02", 1000, 5]],
+                                              ticks=[[(630 + 5 * i) * 60, 1000 + i, i, 1000, 1000 + i, 1000] for i in range(91)]))
+        precios = dia_real._ruedas(c, "acc1", "ZZZ", (date.fromisoformat(DIA) + timedelta(days=1)).isoformat(), None, 1)[0][0]
+    assert precios == [1000 + i for i in range(91)]

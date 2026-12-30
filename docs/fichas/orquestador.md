@@ -1,4 +1,6 @@
-# Nivel 4 · Orquestador de la jornada
+# Nivel 5 · Orquestador de la jornada
+
+> **Decisión 230 (28/12/2026):** el barrido, que era el nivel 4, pasa a ser el 5. El 4 es ahora el [cuidado del dinero](capa_cuidado_dinero.md): recibe lo que pide el nivel 3, lo aprueba o lo retiene y envía la orden. Donde esta ficha dice que el nivel 3 opera con el intermediario, corresponde al 4. El diagrama conserva el nombre anterior.
 
 **I-041.** Vincular cada corte y su resultado con el [log central y las alertas de la última revisión](log_central.md).
 
@@ -12,7 +14,7 @@
 
 I-031 actualizada por I-032 · 2026-12-19 · Diseño funcional V1. [Mapa](../ideas.md) · [Controles](controles.md) · [Contrato I-030](motor_decisiones_detalle.md) · [Draw.io editable, dos páginas](../diagramas/nivel_4.drawio)
 
-El programa principal inicia la agenda. El nivel 4 recorre empresas, controla los tiempos y coordina el trabajo. El nivel 3 decide por lote y concentra la interacción operativa con IOL. El grafo y el normalizador son servicios compartidos. En V1 un solo proceso atiende las tareas en secuencia. La concurrencia entre empresas se reserva para V2.
+El programa principal inicia la agenda. El nivel 5 recorre empresas, controla los tiempos y coordina el trabajo. El nivel 3 decide por lote y concentra la interacción operativa con IOL. El grafo y el normalizador son servicios compartidos. En V1 un solo proceso atiende las tareas en secuencia. La concurrencia entre empresas se reserva para V2.
 
 ## I-050 · Autonomía y pausa global
 
@@ -33,7 +35,7 @@ Después de la primera habilitación, el motor administra la jornada sin inicio 
 
 ### Estado global y efectos de los controles
 
-Separar la habilitación persistente del motor (activo o pausado por el usuario), la fase del calendario y los bloqueos técnicos. Un mercado cerrado no equivale a una pausa manual. El paso del tiempo libera la espera por calendario, nunca la pausa del usuario.
+Separar la habilitación persistente del motor (activo o pausado por el usuario), la fase del calendario y los bloqueos técnicos. Un mercado cerrado no equivale a una pausa manual. El paso del tiempo libera la espera por calendario, nunca la pausa del usuario. El reposo fuera de la agenda (decisión 270) tampoco es una pausa: empieza y termina solo.
 
 - **Pausar Broker.** Aplicar a todas las empresas, lotes, estrategias e intenciones. Detener el trabajo operativo pendiente de emisión y bloquear nuevas altas, modificaciones, reemplazos y cancelaciones automáticas. El nivel 3 debe comprobar la pausa en el punto de envío, incluso si el análisis comenzó antes. Confirmar el cambio en la interfaz solo cuando el motor lo haya registrado. Mantener consultas, registro de incidencias y conciliación de solo lectura.
 - **Órdenes en tránsito o activas.** Como criterio conservador, la pausa no solicita cancelaciones a IOL. Una orden ya enviada puede ejecutarse durante la pausa. Mostrar el aviso y las órdenes afectadas, conservar sus reservas y registrar ejecuciones confirmadas. Un envío de resultado incierto se concilia sin repetirlo. Una instrucción programada que aún permanece en Broker no se envía durante la pausa.
@@ -97,7 +99,7 @@ El seguimiento de órdenes se mantiene incluso sin saldo para compras. El alta p
 
 ## 3. ADI por empresa
 
-El ADI se invoca desde el nivel 4 o por pedido individual. La llamada baja de 3 a 2 a 1 y el resultado sube de 1 a 2 a 3. El nivel 3 solicita la proyección al 2, que coordina las técnicas del 1. Se reutilizan datos y resultados compatibles. Para un ADI individual se omite el recorrido del resto de la cartera. El REA consolida los ADI del corte. Ver [contrato de consulta](motor_decisiones_detalle.md#consulta-individual-i-032).
+El ADI se invoca desde el nivel 5 o por pedido individual. La llamada baja de 3 a 2 a 1 y el resultado sube de 1 a 2 a 3. El nivel 3 solicita la proyección al 2, que coordina las técnicas del 1. Se reutilizan datos y resultados compatibles. Para un ADI individual se omite el recorrido del resto de la cartera. El REA consolida los ADI del corte. Ver [contrato de consulta](motor_decisiones_detalle.md#consulta-individual-i-032).
 
 El análisis es común a ambas intenciones. Separamos las decisiones y los controles propios de cada fase.
 
@@ -126,7 +128,7 @@ Probar con datos ficticios dos ventanas desfasadas, feriado, sesión abreviada, 
 
 ## I-037 · Minuta 02 — normalización de proyección temporal
 
-La definición funcional ya existente queda consolidada en [contrato vigente del nivel 2](contrato_nivel_2.md). Por intención y horizonte devolver escenario principal y alternativas sustentadas con recorrido cronológico, precios/rangos y tiempos estimados, objetivo destacado (mínimo COMPRA, máximo VENTA), incertidumbre, fundamentos, invalidación y estado. No reducir salida a un extremo aislado ni suprimir puntos relevantes del recorrido. No inventar alternativas ni tiempos; no confundir escenarios con estrategias ni combinar extremos incompatibles. Nivel 3 decide, nivel 1 aporta técnicas, nivel 4 coordina. V1 intradiaria; multihorizonte opcional condicionado. Persistir y calibrar por escenario y corte. Minuta 02 resuelta funcionalmente; contrato técnico definitivo y pruebas pendientes. Prevalece sobre formulaciones históricas incompatibles. No cambia operación actual ni minutas 03–05.
+La definición funcional ya existente queda consolidada en [contrato vigente del nivel 2](contrato_nivel_2.md). Por intención y horizonte devolver escenario principal y alternativas sustentadas con recorrido cronológico, precios/rangos y tiempos estimados, objetivo destacado (mínimo COMPRA, máximo VENTA), incertidumbre, fundamentos, invalidación y estado. No reducir salida a un extremo aislado ni suprimir puntos relevantes del recorrido. No inventar alternativas ni tiempos; no confundir escenarios con estrategias ni combinar extremos incompatibles. Nivel 3 decide, nivel 1 aporta técnicas, nivel 5 coordina. V1 intradiaria; multihorizonte opcional condicionado. Persistir y calibrar por escenario y corte. Minuta 02 resuelta funcionalmente; contrato técnico definitivo y pruebas pendientes. Prevalece sobre formulaciones históricas incompatibles. No cambia operación actual ni minutas 03–05.
 
 ## I-038 · Minuta 03 cerrada — coexistencia de compras y ventas
 
@@ -162,3 +164,5 @@ Se incorpora un ambiente de prueba persistente por cuenta con fecha y hora ficti
 **Criterio aclarado por el titular:** la recepción de datos precede a la vigilancia y al análisis. Los intervalos operativos no pueden ser menores que la cadencia de datos disponible; con Online no existe un intervalo fijo de captura, pero deben haber novedades válidas. La vigilancia de órdenes sigue los datos automáticamente y puede correr en paralelo con el análisis bursátil, sin reanalizar precios repetidos ni solapar ciclos completos de decisión. La frecuencia mínima efectiva de análisis es el mayor entre la resolución/cadencia de datos disponible y el mínimo recomendable del motor (considerando empresas y duración medida). El resumen visual sigue independiente. Resolver sincronización de estado, saldo, reservas, cancelaciones y versiones de órdenes con exclusión transaccional o cola serializada, para que ambos hilos no dupliquen ni actúen sobre lotes modificados. No iniciar desarrollo todavía.
 
 **Autorización de desarrollo (27/12/2026; [#116](https://github.com/robertosl77/broker/issues/116), [#118](https://github.com/robertosl77/broker/issues/118)).** Primera fase en `debate-ritmo-y-riesgo`: vigilancia de órdenes simuladas y stops con barras cerradas de cinco minutos, excluida de la llamada al motor, serializada con el análisis y limitada al próximo corte pendiente; marca persistente para no repetir. La frecuencia de operación solicitada se eleva al mínimo de datos y motor (estimaciones actuales, margen 25 %, cantidad máxima configurada). El agrupamiento gráfico tiene su propio parámetro; cada análisis sigue accesible. Pendiente medición completa y extensión genuina a 1–2 minutos/eventos, incluyendo reproducción histórica verificable. No dar esa extensión por implementada.
+
+**Extensión a 1 y 2 minutos (29/12/2026, decisión 261).** Implementada con precios reales. La frecuencia la trae cada estrategia (`configuracion.frecuencias`) y se impone al elegir el autor; desde la decisión 265 la traen todos y Parámetros muestra la que rige. Las barras de las técnicas no cambian. Las simulaciones siguen cada 5 minutos o más, porque sus precios vienen así.

@@ -27,6 +27,9 @@ def post(url, headers, body):
             raise NewsError("Credencial inválida o sin permisos.", "credentials")
         if code == 402:
             raise NewsError("Crédito o facturación insuficiente.", "quota")
+        if code == 404:
+            # el catálogo puede listar un modelo que Google ya no abre a proyectos nuevos (decisión 251)
+            raise NewsError("Esta clave no tiene acceso al modelo elegido.", "model")
         if code != 200:
             raise NewsError(
                 f"Respuesta HTTP {code}; revisar modelo o disponibilidad.", "error"

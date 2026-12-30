@@ -5,7 +5,7 @@
 - `ollama_express`: lo mismo con consulta y respuesta cortas (decisión 155). `gemini`: la misma consulta en la nube.
 
 Ninguno inventa proyecciones ni objetivos: solo actúan con lo que entregó el nivel 2. Ninguno calcula dinero
-ni autoriza: Python controla, ajusta o veta después (controles.py).
+ni autoriza: Python controla, ajusta o veta después (nivel 4).
 
 Semántica del objetivo del nivel 2 (contrato del nivel 2, ADI): para COMPRA es el MÍNIMO defendible de lo que
 queda de la rueda; para VENTA, el MÁXIMO defendible. Por eso una compra se hace en el mínimo (o cerca, si el
@@ -18,13 +18,9 @@ salida:  {evaluable, motivo, accion, modalidad, precio, cantidad, lote, [fundame
 Revisión de una orden pendiente (I-029, decisión 106): con `entrada["revision"]` (la orden pendiente de esa
 intención) la acción es MANTENER, MODIFICAR (nuevo precio o modalidad, por el remanente) o CANCELAR."""
 
+from ..costos import pesos  # noqa: F401 - la usan los proponentes de cada autor
+
 NOMBRE_OLLAMA, VERSION_OLLAMA = "ollama", "1"
-
-
-def pesos(centavos):
-    """Importe legible para el motivo: 122500 → «$ 1.225,00» (los motivos se muestran tal cual en el panel)."""
-    entero, resto = divmod(round(centavos), 100)
-    return "$ " + f"{entero:,}".replace(",", ".") + f",{resto:02d}"
 
 
 def principal(proyeccion):

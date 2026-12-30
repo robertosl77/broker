@@ -13,19 +13,20 @@ import time
 import unicodedata
 import uuid
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
 
 import requests
 import sqlalchemy as sa
 
-from . import corporate_events, listas, news
+from . import corporate_events, listas, news, news_queue
 from .simulation import ZONE
 from .store import audit, exclusive, news_attempts, news_graph_versions
 
 PATRON = "broker-noticias-1"
 MAX_TEXTO = 1_000_000
 DIAS = (3, 7, 30)
+PENDIENTE = 0  # en lugar de una cantidad de días: desde donde falta la actualización incremental
 MAX_NODOS, MAX_RELACIONES, MAX_FUENTES = 150, 300, 200
 ANTIGUEDAD = 365  # días: la misma referencia de I-011
 TIPOS = ("noticia", "empresa", "sector", "institucion", "persona", "contexto")
@@ -55,22 +56,38 @@ def empresas(c, account):
     return vistas
 
 
+def buscables(c, account):
+    """Las que se pueden pedir: las seguidas y las que Broker investiga con su propia IA, a la que esta carga reemplaza."""
+    from .scenario import ASSETS
+
+    propias = {s: n for s, n, *_ in ASSETS}
+    return {**{k: propias.get(k, k) for _, k in news.research_scopes()}, **empresas(c, account)}
+
+
+def pendiente(c, account):
+    """Día desde el que falta la actualización incremental, o None si todavía no empezó."""
+    desde = news_queue.pending_since(c, account, news.research_scopes())
+    return datetime.fromtimestamp(desde / 1000, ZONE).date() if desde is not None else None
+
+
 def pedido(c, account, now, dias=7, simbolos=None):
     """El texto para pegar en cualquier IA. No lleva saldo, tenencias ni datos de la cuenta."""
-    todas = empresas(c, account)
+    todas = buscables(c, account)
     elegidas = {s: n for s, n in todas.items() if not simbolos or s in simbolos}
     if not elegidas:
         raise ValueError("Elegí al menos una empresa.")
-    if dias not in DIAS:
-        raise ValueError("Período no disponible.")
     hoy = now.astimezone(ZONE).date()
+    inicio = pendiente(c, account) if dias == PENDIENTE else hoy - timedelta(days=dias) if dias in DIAS else None
+    if inicio is None:
+        raise ValueError("Período no disponible.")
     grafo = news.graph(c, account) or {}
     conocidas = [n["label"] for n in grafo.get("nodes", []) if n.get("kind") == "noticia"
-                 and (n.get("eventDate") or "") >= (hoy - timedelta(days=dias)).isoformat()][-40:]
+                 and (n.get("eventDate") or "") >= inicio.isoformat()][-40:]
     lista = "\n".join(f"- {s}: {n}" for s, n in elegidas.items())
     molde = {
         "pattern": PATRON, "ai": "<tu nombre y versión>", "webSearch": True,
-        "companies": [{"symbol": "<símbolo de la lista>", "news": "<true si encontraste noticias, false si buscaste y no hay>"}],
+        "period": {"from": inicio.isoformat(), "to": now.astimezone(ZONE).isoformat(timespec="minutes")},
+        "companies": [{"symbol": "<símbolo de la lista>", "news": "<true si encontraste noticias, false si buscaste y no hay nada nuevo>"}],
         "sources": [{"id": "f1", "title": "<título exacto de la nota>", "url": "<dirección https completa de la nota>",
                      "publishedAt": "<AAAA-MM-DD>", "quote": "<una frase textual de la nota, de hasta 200 letras>"}],
         "nodes": [
@@ -88,7 +105,7 @@ def pedido(c, account, now, dias=7, simbolos=None):
     texto = f"""Necesito que busques en internet noticias reales y me las devuelvas en un JSON con un formato exacto.
 
 HOY ES {hoy.isoformat()} (Argentina).
-PERÍODO: del {(hoy - timedelta(days=dias)).isoformat()} al {hoy.isoformat()}, inclusive.
+PERÍODO: del {inicio.isoformat()} al {hoy.isoformat()}, inclusive.
 EMPRESAS (símbolo en la bolsa argentina: nombre):
 {lista}
 
@@ -100,6 +117,8 @@ QUÉ BUSCAR
 - Por cada empresa, de una a cuatro noticias importantes: de la empresa, de su sector, o de economía, política y regulación que la afecten.
 - También hechos futuros ya anunciados, como la fecha de un balance.
 - Si buscaste y no hay nada importante, no completes con relleno: poné "news": false en esa empresa.
+- En "companies" van todas las empresas de la lista que hayas buscado. La que no llegaste a buscar, no la pongas.
+- "period" se devuelve tal como está en el formato, sin cambiarlo.
 
 REGLAS SOBRE LAS FUENTES (un programa va a abrir cada enlace; si no existe, la noticia se descarta)
 - Cada noticia necesita al menos una fuente que hayas abierto en esta búsqueda.
@@ -215,6 +234,18 @@ def _direccion(valor):
     return urlunsplit(("https", host, partes.path, consulta, "")), None
 
 
+def _periodo(datos, now):
+    """(desde, hasta) en milisegundos del período que se pidió, o None. Nunca llega más allá de ahora."""
+    periodo = datos.get("period")
+    try:
+        desde = datetime.combine(date.fromisoformat(periodo["from"]), datetime.min.time(), ZONE)
+        hasta = datetime.fromisoformat(periodo["to"])  # solo la fecha vale desde las 0:00: no se da por buscado de más
+        hasta = min(hasta if hasta.tzinfo else hasta.replace(tzinfo=ZONE), now)
+    except (KeyError, TypeError, ValueError):
+        return None
+    return (int(desde.timestamp() * 1000), int(hasta.timestamp() * 1000)) if desde < hasta else None
+
+
 # --- Prueba de los enlaces ------------------------------------------------------------------------------------------
 
 PROBADOS = {}  # dirección → (hora, resultado): «Cargar» no vuelve a abrir lo que ya abrió «Revisar»
@@ -294,6 +325,13 @@ def controlar(datos, seguidas, now):
     """(grafo en el formato de Broker, resumen). Lo que no cumple se descarta con su motivo; si no queda nada, Rechazo."""
     hoy = now.astimezone(ZONE).date()
     descartes = []
+    if (_periodo(datos, now) and not _lista(datos, "sources") and any(e.get("news") is False for e in _lista(datos, "companies"))
+            and not any(_plano(_texto(n, "kind", 20)) == "noticia" for n in _lista(datos, "nodes"))):
+        # buscó y no hay novedades: no hay nada para sumar al grafo, pero la búsqueda está hecha
+        ia = _texto(datos, "ai", 60) or "IA sin identificar"
+        grafo = {"generatedAt": time.time(), "researchScope": None, "model": ia + " (carga manual)", "provider": "EXTERNA",
+                 **{k: [] for k in ("nodes", "edges", "impacts", "corporateEvents", "sources", "evidence")}}
+        return grafo, _resumen(grafo, {}, seguidas, datos, [], ia)
     fuentes, indice, motivo_fuente = [], {}, {}
     for f in _lista(datos, "sources"):
         clave, titulo = _clave(f.get("id")), _texto(f, "title", 200)
@@ -445,10 +483,13 @@ def _resumen(grafo, de_empresa, seguidas, datos, descartes, ia):
             cerca = vecinos[clave] | {x for v in vecinos[clave] for x in vecinos[v]}
             por_empresa.setdefault(simbolo, set()).update(k for k in cerca if tipos[k] == "noticia")
     pedidas = {_texto(e, "symbol", 12).upper() for e in _lista(datos, "companies")} & set(seguidas)
+    sin_novedades = {_texto(e, "symbol", 12).upper() for e in _lista(datos, "companies") if e.get("news") is False} & set(seguidas)
     comprobadas = sum(1 for f in grafo["sources"] if f["linkCheck"] == "ok")
     return {
         "ai": ia, "news": sum(1 for t in tipos.values() if t == "noticia"), "sources": len(grafo["sources"]), "checked": comprobadas,
         "companies": [{"symbol": s, "news": len(ns)} for s, ns in sorted(por_empresa.items()) if ns],
+        # buscadas de verdad: con alguna noticia que pasó el control, o que la IA declaró sin novedades
+        "searched": sorted({s for s, ns in por_empresa.items() if ns} | sin_novedades),
         "without": sorted(s for s in pedidas if not por_empresa.get(s)),
         "items": [{"title": n["label"], "links": [{k: grafo["sources"][i][k] for k in ("url", "linkCheck")} for i in n["sources"]]}
                   for n in grafo["nodes"] if n["kind"] == "noticia"],
@@ -461,12 +502,31 @@ def _para_la_ia(motivos):
             + "\nCorregilos buscando de nuevo en internet, sin inventar nada, y devolveme otra vez el JSON completo con el mismo formato.")
 
 
+def cumplir_incremental(c, account, datos, buscadas, now, version=None):
+    """Decisión 272: la carga manual reemplaza la búsqueda de la IA de Broker en las empresas y el período que cubrió.
+
+    Sin versión solo calcula. None: la actualización incremental todavía no empezó."""
+    ambitos = news.research_scopes()
+    if news_queue.pending_since(c, account, ambitos) is None:
+        return None
+    periodo, ahora = _periodo(datos, now), time.time_ns() // 1_000_000
+    cumplidas, faltan = 0, []
+    for tipo, clave in ambitos:
+        desde, hasta = periodo if periodo and clave in buscadas else (0, 0)
+        hechas, quedan = news_queue.cover_by_hand(c, account, (tipo, clave), desde, hasta, ahora, news.LEASE_MS, version)
+        cumplidas += hechas
+        if quedan:
+            faltan.append(clave)
+    return {"covered": cumplidas, "missing": faltan, "period": periodo is not None}
+
+
 def recibir(db, account, now, texto, guardar=False):
     """Revisa lo pegado y, si se pide, lo suma al grafo de la cuenta. La red se usa antes de tomar la base."""
     with db.connect() as c:
-        seguidas = empresas(c, account)
+        seguidas = buscables(c, account)
     try:
-        grafo, resumen = controlar(leer(texto), seguidas, now)
+        datos = leer(texto)
+        grafo, resumen = controlar(datos, seguidas, now)
     except Rechazo as e:
         return {"ok": False, "saved": False, "problem": str(e), "fix": _para_la_ia([str(e).replace("\n", " ")])}
     salida = {"ok": True, "saved": False, "summary": resumen, "fix": _para_la_ia(resumen["dropped"]) if resumen["dropped"] else None}
@@ -477,19 +537,28 @@ def recibir(db, account, now, texto, guardar=False):
         antes = {n["id"] for n in (previo or {}).get("nodes", [])}
         nuevas = sum(1 for n in junto["nodes"] if n["kind"] == "noticia" and n["id"] not in antes)
         resumen["new"] = nuevas
+        resumen["incremental"] = incremental = cumplir_incremental(c, account, datos, resumen["searched"], now)
+        cumple = bool(incremental and incremental["covered"])
+        if not grafo["nodes"] and not cumple:
+            return {**salida, "ok": False, "problem": "La IA no encontró noticias y no había búsquedas pendientes de esas empresas en ese "
+                    "período: no hay nada para cargar.", "fix": None}
         if not guardar:
             return salida
-        if previo and all(len(junto[k]) == len(previo.get(k, [])) for k in ("nodes", "edges", "impacts", "sources", "corporateEvents")):
+        repetidas = bool(previo) and all(len(junto[k]) == len(previo.get(k, [])) for k in ("nodes", "edges", "impacts", "sources", "corporateEvents"))
+        if repetidas and not cumple:
             return {**salida, "ok": False, "problem": "Estas noticias ya estaban cargadas.", "fix": None}
         if previo and not c.scalar(sa.select(sa.func.count()).select_from(news_graph_versions)
                                    .where(news_graph_versions.c.account_id == account)):
             news.archive_graph(c, account, previo, ahora)
-        version = news.archive_graph(c, account, junto, ahora)
+        version = (c.scalar(sa.select(sa.func.max(news_graph_versions.c.version)).where(news_graph_versions.c.account_id == account))
+                   if repetidas else None) or news.archive_graph(c, account, junto, ahora)
+        cumplir_incremental(c, account, datos, resumen["searched"], now, version)
         corporate_events.register_candidates(c, account, junto["corporateEvents"], version, ahora, set(seguidas))
         detalle = (f"Carga manual con {resumen['ai']}: {nuevas} noticias nuevas, {resumen['sources']} fuentes "
-                   f"({resumen['checked']} comprobadas), versión {version}")[:255]
+                   f"({resumen['checked']} comprobadas), versión {version}"
+                   + (f"; incremental: {incremental['covered']} búsqueda(s) cumplida(s)" if cumple else ""))[:255]
         estado = news.account_state(c, account)
-        valores = {"data": junto}
+        valores = {"data": junto if junto["nodes"] else previo}  # sin hechos no se publica un grafo vacío
         if not estado or estado["status"] != "running" or ahora - estado["at"] >= news.LEASE_MS:
             valores.update(status="ok", detail=detalle, at=ahora)
         news.set_account_state(c, account, **valores)

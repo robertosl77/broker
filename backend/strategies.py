@@ -6,13 +6,24 @@ que un cambio nunca afecta a un ciclo ya iniciado. Cada autor tiene su template 
 
 import json
 import time
+from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import sqlalchemy as sa
 
-from .store import strategy_terms, transaction
+from .settings import DE_LA_ESTRATEGIA
+from .store import (
+    account_settings,
+    iol_accounts,
+    sim_active,
+    sim_cuts,
+    strategy_terms,
+    transaction,
+)
 
 CARPETA = Path(__file__).resolve().parents[1] / "docs" / "estrategias"
+ZONA = ZoneInfo("America/Argentina/Buenos_Aires")
 POR_DEFECTO = "murphy"  # se usa mientras nadie haya elegido otra
 # Plazos (decisión 127): cada estrategia declara en `configuracion.plazos` para cuáles sirve y para cuál se recomienda.
 # La versión 1 solo opera en el día; los demás se muestran y se habilitan en la versión 2, salvo que la estrategia declare
@@ -37,6 +48,7 @@ def available():
         ident = estrategia.get("identificacion") or {}
         out.append({"id": f.stem, "nombre": ident.get("nombre"), "autor": ident.get("autor"),
                     "version": ident.get("version"), "estado": ident.get("estado"), "plazos": _plazos(estrategia),
+                    "frecuencias": (estrategia.get("configuracion") or {}).get("frecuencias"),  # decisión 261
                     "tecnicas": [t["id"] for t in (estrategia.get("nivel_1") or {}).get("tecnicas") or []]})
     return out
 
@@ -61,6 +73,46 @@ def active(c, account=None, at_ms=None):
     return load(term["strategy_id"] if term else POR_DEFECTO)
 
 
+def quien_cuida(autor, vigente):
+    """(estrategia, id si no es la vigente o None): lo comprado lo sigue cuidando el autor que lo compró (decisión 269). Sin autor
+    conocido, o si ya no está instalado, el vigente."""
+    if autor is None or autor == label(vigente)[0]:
+        return vigente, None
+    try:
+        return load(autor), autor
+    except ValueError:
+        return vigente, None
+
+
+def repartir(lotes, vigente):
+    """[(estrategia, id si no es la vigente, sus lotes)], en el orden en que se compraron."""
+    grupos = {}
+    for lote in lotes:
+        estrategia, otro = quien_cuida(lote.get("autor"), vigente)
+        grupos.setdefault(otro, (estrategia, otro, []))[2].append(lote)
+    return list(grupos.values())
+
+
+def _retirar_compras(c, account, meta):
+    """Al cambiar de autor se cancela lo que el anterior todavía no había comprado, en Real y en Simulación (decisión 269)."""
+    from .intermediario import simulado
+    real = c.scalar(sa.select(iol_accounts.c.run_id).where(iol_accounts.c.account_id == account))
+    simulada = c.scalar(sa.select(sim_active.c.run_id).where(sim_active.c.account_id == account))
+    for run_id in filter(None, (real, simulada)):
+        # en la simulación, la hora de su último corte: es hasta donde se cumplieron las órdenes
+        ultimo = c.scalar(sa.select(sa.func.max(sim_cuts.c.stamp)).where(sim_cuts.c.run_id == run_id))
+        stamp = datetime.now(ZONA).strftime("%Y-%m-%d %H:%M") if run_id == real or not ultimo else ultimo
+        retiradas = simulado.retirar_compras(c, account, run_id, stamp, meta["id"], f"Pasaste a {meta['autor']}: lo que no se había comprado se cancela.")
+        if not retiradas or not ultimo:
+            continue
+        data = c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.run_id == run_id, sim_cuts.c.stamp == ultimo))
+        liberado = sum(o["reserved"] for o in retiradas.values())  # que se vea ya, sin esperar el corte siguiente
+        ordenes = [{**o, "state": "CANCELADA", "switched": True} if o.get("orderId") in retiradas else o for o in data.get("orders") or []]
+        if {"reserved", "available"} <= data.keys():
+            data = {**data, "reserved": max(0, data["reserved"] - liberado), "available": data["available"] + liberado}
+        c.execute(sim_cuts.update().where(sim_cuts.c.run_id == run_id, sim_cuts.c.stamp == ultimo).values(data={**data, "orders": ordenes}))
+
+
 def activate(db, account, strategy_id, horizon="INTRADIA"):
     """Solo para esa cuenta. Cierra la vigencia anterior y abre la nueva ahora, con su plazo."""
     meta = next((s for s in available() if s["id"] == strategy_id), None)
@@ -77,6 +129,9 @@ def activate(db, account, strategy_id, horizon="INTRADIA"):
             c.execute(strategy_terms.update().where(strategy_terms.c.id == term["id"]).values(end_at=now))
         c.execute(strategy_terms.insert().values(strategy_id=strategy_id, version=meta["version"], horizon=horizon,
                                                  start_at=now, end_at=None, changed_by=account, account_id=account))
+        # decisión 265: con el autor cambia la frecuencia; lo que se hubiera puesto a mano era para el anterior
+        c.execute(account_settings.delete().where(account_settings.c.account_id == account, account_settings.c.key.in_(DE_LA_ESTRATEGIA)))
+        _retirar_compras(c, account, meta)
     return meta
 
 
@@ -98,14 +153,16 @@ def _historial(c, account):
 
 
 def state(c, account):
-    term = current_term(c, account)
+    from . import ritmo
+    term, reglas = current_term(c, account), ritmo.de(c, account)
     return {
         "available": available(),
         "active": {"id": term["strategy_id"] if term else POR_DEFECTO,
                    "version": term["version"] if term else load()["identificacion"]["version"],
                    "horizon": term["horizon"] if term else "INTRADIA",
                    "since": term["start_at"] if term else None,
-                   "default": term is None},
+                   "default": term is None,
+                   "decide": reglas[ritmo.CLAVE]},
         "history": _historial(c, account),
     }
 

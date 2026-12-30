@@ -66,7 +66,7 @@ def lotes_de(ejecutadas, config):
         propios = abiertos.setdefault(e["symbol"], [])
         if e["lado"] == "COMPRA":
             propios.append({"id": "IOL-" + e["id"], "cantidad": e["cantidad"], "costo": round(e["precio"] * e["cantidad"] * (1 + compra / 100)),
-                            "abierto": e["stamp"], "origen": "MANUAL"})
+                            "abierto": e["stamp"], "precio": e["precio"], "origen": "MANUAL"})
             continue
         quedan = e["cantidad"]
         while quedan and propios:  # lo que exceda es de una posición anterior al período: se ve al comparar con la tenencia
@@ -98,7 +98,7 @@ def conciliar(operaciones, posiciones, config):
         elif cuenta < cantidad:
             if costo:
                 n = int(cantidad) - cuenta
-                lotes.insert(0, {"id": f"IOL-PREVIO-{simbolo}", "cantidad": n, "costo": costo * n, "abierto": "", "origen": "PREVIO"})
+                lotes.insert(0, {"id": f"IOL-PREVIO-{simbolo}", "cantidad": n, "costo": costo * n, "abierto": "", "precio": costo, "origen": "PREVIO"})
             else:
                 fila.update(state="SIN_CONCILIAR", lots=[], detail="IOL no informa a qué precio se compró.")
         salida.append(fila)

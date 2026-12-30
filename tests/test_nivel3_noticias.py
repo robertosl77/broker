@@ -10,7 +10,8 @@ from test_nivel3 import CARTERA, CONFIG
 
 from backend import central_log as log
 from backend import ollama_cliente, settings, store, strategies
-from backend.nivel3 import decisor, noticias
+from backend.nivel3 import noticias
+from backend.nivel4 import autorizador
 from backend.store import accounts, news_graph_versions
 
 CORTE_MS = int(datetime.fromisoformat(CORTE).timestamp() * 1000)
@@ -73,7 +74,7 @@ def modelo(monkeypatch):
 
 def decidir(db, acc, config=CONFIG_IA):
     with db.begin() as c:
-        return decisor.decidir(c, acc, intencion="COMPRA", instrumento=INSTRUMENTO, corte=CORTE,
+        return autorizador.autorizar(c, acc, intencion="COMPRA", instrumento=INSTRUMENTO, corte=CORTE,
                                datos=datos([100 + i for i in range(60)], ultimo=1000), cartera=CARTERA,
                                estrategia=strategies.load("murphy"), config=config,
                                day="2026-12-18", mode="simulacion")

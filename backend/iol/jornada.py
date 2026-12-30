@@ -16,30 +16,33 @@ from datetime import datetime, timedelta
 import sqlalchemy as sa
 
 from .. import central_log as log
-from .. import cycle, news, ritmo, settings, simulation, strategies
+from .. import cycle, news, reposo, ritmo, settings, simulation, strategies
 from ..intermediario import simulado
 from ..nivel2.proyector import PRECALCULADAS
 from ..nivel3 import decisor
+from ..nivel4.autorizador import autorizar
+from ..nivel4.horario import se_puede_operar
 from ..panel_simulado import resumen_decisiones
+from ..scenario import indicators
 from ..simulation_inputs import (
     APERTURA,
     CIERRE,
     HORA_CIERRE,
     ZONA,
     datos_nivel1,
-    decide,
-    indice_barra,
     mercado_abierto,
     minutos,
+    precio_actual,
 )
 from ..store import central_log, exclusive, iol_accounts, sim_cuts, sim_runs
 from . import cierre as cierre_antes
-from . import cuentas, empresas, enlaces, mercado, repaso, ritmo_datos, vivo
+from . import cuentas, empresas, enlaces, mercado, repaso, vivo
 from .cliente import IolError
 
 logger = logging.getLogger(__name__)
 FAVORITOS_CADA = 600  # segundos
-SIN_RUEDA = 15  # minutos desde la apertura sin una sola cotización de hoy para dar el día por feriado
+TENENCIAS_CADA = 285  # segundos: 5 minutos, menos lo que tarda un corte
+FERIADO_CADA = 900  # segundos: si parece feriado, cada cuánto se vuelve a preguntar por si la rueda abrió tarde
 _SIN_OPERACIONES = {}  # {cuenta: (rueda, corte)}: el último que no se analizó porque la bolsa cerró antes, para no mirarlo de nuevo
 
 
@@ -77,7 +80,7 @@ def ultimo_dia(c, run):
 
 def pendiente(c, account, now):
     """(fila de la cuenta, corte por analizar) o (None, None)."""
-    row, stamp = cuentas.fila(c, account), corte_vigente(now, ritmo.cada(c))
+    row, stamp = cuentas.fila(c, account), corte_vigente(now, ritmo.cada(c, account))
     if not row or not row["secret"] or row["paused"] or not stamp or not mercado.hay_rueda(c, stamp[:10]):
         return None, None
     if (_ultimo(c, rueda(c, account)) or "") >= stamp:
@@ -85,15 +88,15 @@ def pendiente(c, account, now):
     return dict(row), stamp
 
 
-def _cartera(posicion, stamp, config, salidas):
+def _cartera(posicion, stamp, config, salidas, autores):
     """Los lotes de IOL como los ve el nivel 3. Una posición anterior al período consultado no tiene fecha de compra."""
     return {"saldo_disponible": 0, "mercado_abierto": mercado_abierto(stamp), "ordenes_pendientes": [],
-            "lotes": [{**{k: x[k] for k in ("id", "cantidad", "costo", "abierto")}, **({**salidas[x["id"]], "restante": x["cantidad"]} if x["id"] in salidas else {})}
+            "lotes": [{**{k: x[k] for k in ("id", "cantidad", "costo", "abierto")}, **({"autor": autores[x["id"]]} if x["id"] in autores else {}), **({**salidas[x["id"]], "restante": x["cantidad"]} if x["id"] in salidas else {})}
                       for x in posicion["lots"]]}
 
 
-def _carteras(row, stamp, config, salidas):
-    return {p["symbol"]: _cartera(p, stamp, config, salidas) for p in (row["portfolio"] or {}).get("positions") or [] if p["state"] == "OK" and p["lots"]}
+def _carteras(row, stamp, config, salidas, autores):
+    return {p["symbol"]: _cartera(p, stamp, config, salidas, autores) for p in (row["portfolio"] or {}).get("positions") or [] if p["state"] == "OK" and p["lots"]}
 
 
 def _incidencia(c, account, stamp, texto):
@@ -113,7 +116,8 @@ def avanzar(db, account, now):
     if not row or _SIN_OPERACIONES.get(account) == (row["run_id"], stamp):
         return None
     with db.connect() as c:
-        data = mercado.snapshot(c, stamp, account, row["run_id"])
+        reglas = ritmo.de(c, account)
+        data = mercado.snapshot(c, stamp, account, row["run_id"], True)
     if data.get("closed_early"):
         with db.connect() as c:
             run = rueda(c, account)
@@ -126,7 +130,9 @@ def avanzar(db, account, now):
         with db.begin() as c:
             _incidencia(c, account, stamp, "IOL no dio precios para este corte: no se decidió nada.")
         return None
-    error = cuentas.sincronizar(db, account, now)  # lo comprado o vendido a mano se ve en este corte
+    # lo comprado o vendido a mano se ve en este corte. Si se decide cada 1 o 2 minutos, cada 5: son tres consultas más a IOL (decisión 261)
+    leido = row["portfolio"] and ritmo.efectiva(reglas) < 5 and now.timestamp() - (row["synced_at"] or 0) < TENENCIAS_CADA
+    error = None if leido else cuentas.sincronizar(db, account, now)
     with db.connect() as c:
         row, config = dict(cuentas.fila(c, account)), settings.values(c, account)
         estrategia, run = strategies.active(c, account), rueda(c, account)
@@ -146,6 +152,7 @@ def avanzar(db, account, now):
                          for p in (row["portfolio"] or {}).get("positions") or []}
     with exclusive(db, account) as (c, _):  # decisión 150: lo que el titular hizo a mano cumple la propuesta, no se suma a ella
         enlaces.sincronizar(c, account, run, row["portfolio"], config)
+        data["iol_extra"] = enlaces.de_mas(c, run, row["portfolio"])
         # para las demás estrategias: el saldo como si nada de lo propuesto se hubiera comprado
         data["iol_cash_free"] = data["iol_cash"] + sum(simulado.cubierto(c, run["id"], simulado.con_saldo_real(config, data)))
 
@@ -154,7 +161,7 @@ def avanzar(db, account, now):
             actual = cuentas.fila(c, account)
         return bool(actual["secret"]) and not actual["paused"] and actual["revision"] == row["revision"]
     with db.connect() as c:
-        carteras = _carteras(row, stamp, config, enlaces.salidas(c, run))
+        carteras = _carteras(row, stamp, config, enlaces.salidas(c, run), enlaces.autores(c, run))
     cache = simulation.precalcular(db, account, stamp, run["id"], data=data, estrategia=estrategia, sigue=sigue, cartera_iol=carteras)
     if not sigue():
         return None
@@ -168,7 +175,7 @@ def avanzar(db, account, now):
             anterior = _ultimo(c, run)
             if anterior and anterior[:10] < stamp[:10]:
                 simulado.cerrar_rueda(c, account, run["id"], f"{anterior[:10]} {HORA_CIERRE}")  # Broker se apagó antes del cierre
-            if not simulation.store_cut(c, run, datetime.strptime(stamp, "%Y-%m-%d %H:%M"), data=data, estrategia=estrategia):
+            if not simulation.store_cut(c, run, datetime.strptime(stamp, "%Y-%m-%d %H:%M"), data=data, estrategia=estrategia, relojes=(ritmo.efectiva(reglas), ritmo.PRECIOS)):
                 return None
             vista = c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp == stamp))
             vista["holdings"] = _opinar(c, account, stamp, data, row, carteras, estrategia, config, cache)
@@ -186,14 +193,17 @@ def _opinar(c, account, stamp, data, row, carteras, estrategia, config, cache):
     try:
         for p in (row["portfolio"] or {}).get("positions") or []:
             a, opinion = precios.get(p["symbol"]), None
-            if a and not a["stale"] and p["symbol"] in carteras and decide(stamp, config) and not data.get("closed_early"):
-                d = decisor.decidir(c, account, intencion="VENTA", instrumento={"simbolo": p["symbol"], "moneda": "ARS"},
-                                    corte=f"{stamp[:10]}T{stamp[11:]}:00{ZONA}", datos=datos_nivel1(a, stamp), cartera=carteras[p["symbol"]],
-                                    estrategia=estrategia, config=config, day=stamp[:10], mode="real", intermediario=None)
-                r = resumen_decisiones([d])[0]
+            if a and not a["stale"] and p["symbol"] in carteras and se_puede_operar(stamp, config) and not data.get("closed_early"):
+                # decisión 269: opina el autor que compró cada lote. Con más de uno se muestra el que vendería
+                ds = [autorizar(c, account, intencion="VENTA", instrumento={"simbolo": p["symbol"], "moneda": "ARS"},
+                                corte=f"{stamp[:10]}T{stamp[11:]}:00{ZONA}", datos=datos_nivel1(a, stamp),
+                                cartera={**carteras[p["symbol"]], "lotes": suyos, **({"otro_autor": otro} if otro else {})},
+                                estrategia=cuida, config=config, day=stamp[:10], mode="real", intermediario=None)
+                      for cuida, otro, suyos in strategies.repartir(carteras[p["symbol"]]["lotes"], estrategia)]
+                r = resumen_decisiones([next((d for d in ds if d["accion"] == "VENDER"), ds[0])])[0]
                 opinion = {k: r[k] for k in ("estado", "accion", "motivo", "limite", "cantidad")}
             costo = sum(x["costo"] for x in p["lots"])
-            salida.append({**p, "cost": costo, "price": a["prices"][-1] if a else None, "opinion": opinion})
+            salida.append({**p, "cost": costo, "price": precio_actual(a) if a else None, "opinion": opinion})
     finally:
         PRECALCULADAS.reset(token)
     return salida
@@ -275,44 +285,45 @@ def favoritos(db, now):
 
 
 def mirar_mercado(db):
-    """Consultas de precios con cadencia independiente del análisis. Online conserva el respaldo por minuto."""
+    """Consulta de precios de cada minuto, independiente del análisis: el respaldo de lo que llega en línea (decisión 266). Fuera de la
+    línea de tiempo de Real no consulta nada (decisión 270)."""
     def ciclo():
-        ultima = None
+        ultima, consultada = None, 0
         while True:
             espera = 0
             try:
                 now = datetime.now(mercado.ZONA)
+                with db.connect() as c:
+                    abierto = reposo.real(c, now)
                 if mercado.en_horario(now):
-                    with db.connect() as c:
-                        modo = settings.get(c, ritmo_datos.CLAVE)
-                    actual = ritmo_datos.turno(now, modo)
-                    if actual != ultima:
+                    actual = now.date(), now.hour, now.minute
+                    if actual != ultima and (abierto or time.time() - consultada >= FERIADO_CADA):
+                        consultada = time.time()
                         espera = recolectar(db, now)
                         ultima = actual
                 else:
                     ultima = None
-                favoritos(db, now)
-                if not mercado.en_horario(now):  # recorrer diez ruedas demora: nunca mientras hay que tomar precios
-                    repaso.pendientes(db, now)
+                if abierto:
+                    favoritos(db, now)
             except Exception as exc:  # noqa: BLE001 - el mercado sigue aunque falle una pasada
                 logger.error("Precios de IOL: pasada interrumpida (%s)", type(exc).__name__)
-            time.sleep(espera or 60 - time.time() % 60 + 5)  # reconsiderar la cadencia a los :05 de cada minuto
+            time.sleep(espera or 60 - time.time() % 60 + 5)  # a los :05 de cada minuto
     hilo = threading.Thread(target=ciclo, daemon=True, name="iol")
     hilo.start()
     return hilo
 
 
-def _barra_vigilable(now, anterior, vigilada, frecuencia):
-    """Siguiente barra cerrada entre análisis, nunca después del siguiente corte pendiente.
+def _barra_vigilable(now, anterior, vigilada, frecuencia, paso=5):
+    """Siguiente momento a vigilar entre análisis, cada `paso` minutos y nunca después del siguiente corte pendiente.
     No reescribe decisiones ni ejecuta sobre precios aún no recibidos.
     """
-    cerrada = corte_vigente(now, 5)
+    cerrada = corte_vigente(now, paso)
     if not anterior or not cerrada or anterior[:10] != cerrada[:10]:
         return None
     desde = max(anterior, vigilada or anterior)
     if desde[:10] != anterior[:10]:
         return None
-    siguiente = minutos(desde) + 5
+    siguiente = APERTURA + ((minutos(desde) - APERTURA) // paso + 1) * paso
     limite = ritmo.siguiente(minutos(anterior), frecuencia)
     if siguiente >= limite or siguiente > minutos(cerrada):
         return None
@@ -328,17 +339,19 @@ def vigilar(db, account, now):
         if not row or not row["secret"] or row["paused"] or not run:
             return None
         anterior = _ultimo(c, run)
-        stamp = _barra_vigilable(now, anterior, run["watched_stamp"], ritmo.cada(c))
+        reglas = ritmo.de(c, account)
+        reloj = ritmo.efectiva(reglas), ritmo.PRECIOS
+        stamp = _barra_vigilable(now, anterior, run["watched_stamp"], *reloj)
         if not stamp or not simulado.en_curso(c, [run["id"]]):
             return None
-        data = mercado.snapshot(c, stamp, account, run["id"])
+        data = mercado.snapshot(c, stamp, account, run["id"], True)
         if data.get("closed_early") or not data["assets"] or all(a["stale"] for a in data["assets"]):
             return None
     with exclusive(db, account) as (c, _):
         actual, rueda_actual = cuentas.fila(c, account), rueda(c, account)
         if not actual or not actual["secret"] or actual["paused"] or not rueda_actual or rueda_actual["id"] != run["id"]:
             return None
-        if stamp != _barra_vigilable(now, _ultimo(c, rueda_actual), rueda_actual["watched_stamp"], ritmo.cada(c)):
+        if stamp != _barra_vigilable(now, _ultimo(c, rueda_actual), rueda_actual["watched_stamp"], *reloj):
             return None
         config = settings.values(c, account)
         portfolio = actual.get("portfolio") or {}
@@ -346,15 +359,16 @@ def vigilar(db, account, now):
         data["iol_waiting"] = enlaces.en_espera(portfolio)
         data["iol_costs"] = {p["symbol"]: sum(x["costo"] for x in p["lots"]) if p["lots"] else round((p.get("price") or 0) * p["qty"])
                               for p in portfolio.get("positions") or []}
+        data["iol_extra"] = enlaces.de_mas(c, run, portfolio)
         config = simulado.con_saldo_real(config, data)
         estrategia = strategies.active(c, account)
-        cycle._stops_en(c, account, stamp, indice_barra(stamp), data["assets"], estrategia, config, "real", run["id"])
+        cycle._stops_en(c, account, stamp, minutos(stamp), data["assets"], estrategia, config, "real", run["id"])
         c.execute(sim_runs.update().where(sim_runs.c.id == run["id"]).values(watched_stamp=stamp))
     return stamp
 
 
 def mirar_pendientes(db):
-    """Reloj de vigilancia separado del motor. Por ahora usa las barras cerradas de 5 minutos."""
+    """Reloj de vigilancia separado del motor. Con cualquier autor, mira cada minuto (decisión 266)."""
     def pasar():
         while True:
             try:
@@ -366,13 +380,50 @@ def mirar_pendientes(db):
                         vigilar(db, account, now)
             except Exception as exc:  # noqa: BLE001
                 logger.error("Vigilancia de pendientes interrumpida (%s)", type(exc).__name__)
-            time.sleep(5)
+            reposo.dormir(5)
     hilo = threading.Thread(target=pasar, daemon=True, name="iol-pendientes")
     hilo.start()
     return hilo
 
 
 # --- lo que ve el panel ------------------------------------------------------------------------------
+def preparado(c, row, ultimo, now):
+    """El día de hoy si corresponde mostrar su gráfico vacío, a la espera de precios (decisión 241), o None. Desde las 00:00 de un día de
+    lunes a viernes hasta su primer corte. Los feriados los dice IOL: sin precios de hoy a poco de abrir, sigue la última jornada."""
+    hoy, m = now.date().isoformat(), now.hour * 60 + now.minute
+    if not row or not row["secret"] or not ultimo or ultimo[:10] >= hoy or now.weekday() >= 5 or m >= CIERRE + 2:
+        return None
+    return hoy if m < APERTURA + reposo.SIN_RUEDA or mercado.hay_rueda(c, hoy) else None
+
+
+def _en_blanco(c, a, anterior, dia):
+    """La empresa sin precios de `dia`: queda como referencia el último conocido, que pasa a ser su cierre más reciente."""
+    guardadas = [d for d in mercado.historia(c, a["symbol"], dia) if d["day"] >= anterior]
+    factor = 1 if a.get("annual_volume_source") != "pesos" else 100
+    nuevos = [(d["day"], d["close"], round(d["volume"] * factor / d["close"]) if factor > 1 else d["volume"]) for d in guardadas]
+    if not nuevos or nuevos[0][0] > anterior:
+        nuevos.insert(0, (anterior, a["prices"][-1], (a.get("volume_day") or [0])[-1]))
+    dias, cierres, volumenes = zip(*nuevos, strict=True)
+    precio, n = cierres[-1], mercado.RUEDAS
+    return {**{k: a[k] for k in ("symbol", "name", "kind", "lots", "realized", "openResult", "older_closes", "annual_version", "annual_volume_source", "archived") if k in a},
+            "prices": [precio], "volume": [0], "missing": [], "stale": False, "preopen": True, "waiting": anterior if len(dias) == 1 else dias[-1],
+            "annual": [*[*a["annual"][:-1], *cierres][-n:], precio], "annual_dates": [*a["annual_dates"], *dias][-n:],
+            "annual_volume": [*a["annual_volume"], *volumenes][-n:], **indicators([precio])}
+
+
+def vista_preparada(c, run, dia):
+    """El corte que se muestra antes del primero de `dia`. Se arma al mirarlo con el último guardado y no se guarda: ese día no tiene
+    datos, así que tampoco figura entre las jornadas."""
+    ultimo = _ultimo(c, run)
+    if not ultimo or ultimo[:10] >= dia:
+        return None
+    data = c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp == ultimo))
+    fuera = ("iaAlert", "cutSummary", "projectionSummary", "closed_early")
+    return {**{k: v for k, v in data.items() if k not in fuera}, "alerts": [], "decisions": [], "dayCuts": [], "dayDecisions": [], "dayProjections": [],
+            "holdings": [{**h, "opinion": None} for h in data.get("holdings") or []],
+            "assets": [_en_blanco(c, a, ultimo[:10], dia) for a in data["assets"]]}
+
+
 def estado(c, account, now):
     """Resumen para la pantalla del modo Real: `phase` es el color y `text` lo que se lee."""
     row, run = cuentas.fila(c, account), rueda(c, account)
@@ -380,7 +431,7 @@ def estado(c, account, now):
     cortes = c.scalars(sa.select(sim_cuts.c.stamp).where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp >= ultimo[:10])
                        .order_by(sim_cuts.c.stamp.desc())).all() if ultimo else []
     base = {"connected": bool(row and row["secret"]), "paused": bool(row and row["paused"]), "runId": run["id"] if run else None,
-            "stamps": cortes, "strategy": strategies.label(strategies.active(c, account))[0]}
+            "stamps": cortes, "preparing": preparado(c, row, ultimo, now), "strategy": strategies.label(strategies.active(c, account))[0]}
     return {**base, **dict(zip(("phase", "text"), _situacion(c, row, cortes, now), strict=True))}
 
 
@@ -397,7 +448,7 @@ def _situacion(c, row, cortes, now):
     if m < APERTURA:
         return "idle", "Conectado. La rueda empieza a las 10:30."
     if not mercado.hay_rueda(c, hoy):
-        if m < APERTURA + SIN_RUEDA:
+        if m < APERTURA + reposo.SIN_RUEDA:
             return "running", "Esperando los primeros precios del día."
         return "warning", "IOL no informa precios de hoy: feriado, o Broker estuvo apagado durante la rueda."
     if m >= CIERRE + 2:
@@ -405,8 +456,7 @@ def _situacion(c, row, cortes, now):
     if cortes and cortes[0][:10] == hoy and (hora := simulation.cerro_antes(c, rueda(c, row["account_id"]), cortes[0])):
         return "warning", cierre_antes.texto(hora)
     if cortes and cortes[0][:10] == hoy:
-        modo = settings.get(c, ritmo_datos.CLAVE)
-        datos = ("online" if vivo.llegan(c, now) else "consulta por minuto (respaldo online)") if ritmo_datos.usa_stream(modo) else f"consulta cada {modo} min"
+        datos = "online" if vivo.llegan(c, now) else "consulta por minuto (respaldo online)"
         return "running", f"Datos de IOL: {datos}. Último corte de análisis: {cortes[0][11:]}."
     return "running", "Recibiendo precios de IOL. El primer corte sale en minutos."
 
@@ -418,21 +468,21 @@ def agenda(c, account, now, noticias):
     hay, m = mercado.hay_rueda(c, hoy), now.hour * 60 + now.minute
     historia = not mercado.falta_historia(c, mercado.con_precio(c, account), now.date())
     cerrada = hoy == (e["stamps"] or [""])[0][:10] and simulation.cerro_antes(c, {"id": e["runId"]}, e["stamps"][0])
-    revisada = repaso.leer(c, account, hoy) is not None
+    calibracion = repaso.paso(c, account, now)
     valores = {
         "open": ("ok", "Hay rueda: IOL informa precios de hoy.") if hay else ("pending", e["text"]),
         "history": ("ok", "Historia diaria de las empresas recibida de IOL.") if historia else ("pending", "Se pide a IOL al abrir la rueda."),
         "cycle": (("ok" if m >= CIERRE or cerrada else "running") if hechos else "pending",
                   f"{len(hechos)} cortes analizados hoy. No se envía ninguna orden a IOL." if hechos else "Sin cortes analizados hoy."),
         "close": ("ok", "Rueda cerrada: lo pendiente venció.") if HORA_CIERRE in hechos or cerrada else ("pending", "Al cierre vencen las propuestas pendientes."),
-        "calibration": ("ok", "Estrategias comparadas con los precios de hoy.") if revisada else ("pending", "Al terminar la rueda se comparan las estrategias."),
+        "calibration": (calibracion["status"], calibracion["detail"]),
     }
     pasos = [noticias]
     for key, label, planned in simulation.PHASES:
         if key == "news":
             continue
         status, detalle = valores[key]
-        siguiente = next((f"{x // 60:02d}:{x % 60:02d}" for x in ritmo.cortes(ritmo.cada(c)) if x > m), None) if key == "cycle" and hay and not cerrada else None
+        siguiente = next((f"{x // 60:02d}:{x % 60:02d}" for x in ritmo.cortes(ritmo.cada(c, account)) if x > m), None) if key == "cycle" and hay and not cerrada else None
         pasos.append({"key": key, "label": label, "planned": simulation.clock_label(planned), "actual": hechos[0] if key == "cycle" and hechos else None,
-                      "status": status, "detail": detalle, "next": siguiente})
+                      "status": status, "detail": detalle, "next": siguiente, **({k: calibracion[k] for k in ("note", "action") if k in calibracion} if key == "calibration" else {})})
     return pasos

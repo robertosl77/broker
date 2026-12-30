@@ -17,7 +17,7 @@ Para un instrumento, una intención (COMPRA o VENTA) y un corte: pide las técni
 ## Reglas
 1. No se inventan alternativas, horarios, probabilidades ni extremos; lo no sustentado va nulo.
 2. Evidencia insuficiente: INDETERMINADO. No es una incidencia del nivel 2; la causa queda como incidencia del nivel 1.
-3. Intérprete caído o salida inválida: ERROR + incidencia CRITICA. Se interrumpe el corte (nivel 4, I-040).
+3. Intérprete caído o salida inválida: ERROR + incidencia CRITICA. Se interrumpe el corte (nivel 5, I-040).
 4. Cada motor proyecta con las técnicas y las reglas de la estrategia vigente.
 
 ## Cómo probar

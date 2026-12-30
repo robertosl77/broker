@@ -1,14 +1,14 @@
 """Control común del resultado diario por empresa; cifras ficticias, en centavos."""
 import unittest
 
-from backend.nivel3 import controles
+from backend.nivel4 import controles, limites
 
 
 class DeltaDiario(unittest.TestCase):
     def config(self, limite):
         return {"nivel3.comision_compra_pct": 1, "nivel3.comision_venta_pct": 1,
                 "nivel3.comision_venta_intradia_pct": 1,
-                "nivel3.ganancia_minima_operacion": 50, "nivel3.cantidad_maxima_compra": 1, controles.CLAVE_PERDIDA: limite}
+                "nivel3.ganancia_minima_operacion": 50, "nivel3.cantidad_maxima_compra": 1, limites.CLAVE_PERDIDA: limite}
 
     def venta(self, balance, precio, limite=0, obligada="STOP"):
         return controles.controlar(
@@ -54,17 +54,38 @@ class DeltaDiario(unittest.TestCase):
         self.assertEqual(self.venta(0, 1030, 10)["validacion"], "APROBADA")
 
     def test_caso_gev_del_17_12(self):
-        """8 acciones de $ 7.745,01 a $ 7.815 dejaban $ 109,76: con $ 300 por acción hacen falta $ 2.400, aunque lo pida el stop."""
+        """8 acciones de $ 7.745,01 a $ 7.815 dejaban $ 109,76: no llega a los $ 300 de la venta completa, aunque lo pida el stop (decisión 254)."""
         config = self.config(0) | {"nivel3.comision_compra_pct": 0.6655, "nivel3.comision_venta_pct": 0.6655,
                                    "nivel3.comision_venta_intradia_pct": 0.0605, "nivel3.ganancia_minima_operacion": 30000}
         contexto = {"lotes": [{"id": "A", "cantidad": 8, "costo": 6237242, "abierto": "2026-12-17 15:15"}],
                     "dia": "2026-12-17", "balance_empresa_dia": 0}
         venta = {"accion": "VENDER", "precio": 781500, "cantidad": 8, "lote": "A", "salida_obligada": "STOP"}
         r = controles.controlar(venta, contexto, config)
-        self.assertEqual((r["vetos"][0]["codigo"], r["calculos"]["neto_esperado"], r["calculos"]["delta_minimo"]), ("DELTA_INSUFICIENTE", 10976, 240000))
-        r = controles.controlar({**venta, "precio": 810200}, contexto, config)
+        self.assertEqual((r["vetos"][0]["codigo"], r["calculos"]["neto_esperado"], r["calculos"]["delta_minimo"]), ("DELTA_INSUFICIENTE", 10976, 30000))
+        r = controles.controlar({**venta, "precio": 783900}, contexto, config)
         self.assertEqual(r["validacion"], "APROBADA")
-        self.assertGreater(r["calculos"]["precio_minimo"], 810000)  # la orden no se ejecuta por menos
+        minimo = r["calculos"]["precio_minimo"]  # la orden no se ejecuta por menos
+        self.assertGreaterEqual(controles.controlar({**venta, "precio": minimo}, contexto, config)["calculos"]["neto_esperado"], 30000)
+        self.assertEqual(controles.controlar({**venta, "precio": minimo - 1}, contexto, config)["validacion"], "VETADA")
+
+    def test_la_ganancia_minima_es_por_venta_sea_una_accion_o_muchas(self):
+        """Decisión 254, YPFD el 29/12: comprada a $ 6.565; con 10 acciones, $ 6.715 deja $ 616 y alcanza; con 1 deja $ 61 y no."""
+        config = self.config(0) | {"nivel3.comision_compra_pct": 0.6655, "nivel3.comision_venta_pct": 0.6655, "nivel3.ganancia_minima_operacion": 30000}
+        def vender(n, precio, de_mas=None, pide=None):
+            lote = {"id": "A", "cantidad": n, "costo": round(656500 * n * 1.006655), "abierto": "2026-12-28 15:00"} | ({"de_mas": de_mas} if de_mas else {})
+            return controles.controlar({"accion": "VENDER", "precio": precio, "cantidad": pide or n, "lote": "A"},
+                                       {"lotes": [lote], "dia": "2026-12-29", "balance_empresa_dia": 0}, config)
+        self.assertEqual(vender(10, 671500)["calculos"]["precio_minimo"], 668317)
+        self.assertEqual(vender(10, 668316)["vetos"][0]["codigo"], "DELTA_INSUFICIENTE")
+        self.assertIn("$ 300,00", vender(1, 671500)["vetos"][0]["motivo"])
+        self.assertEqual(vender(1, 695498)["validacion"], "APROBADA")
+        # si vende la mitad, esa mitad es una venta y tiene que llegar sola
+        self.assertEqual(vender(10, 668317, pide=5)["validacion"], "VETADA")
+        # Broker propuso 1 y el titular compró 10: se mide sobre las 10, y no se ejecuta por menos
+        r = vender(1, 668317, {"cantidad": 9, "costo": round(656500 * 9 * 1.006655)})
+        self.assertEqual((r["validacion"], r["cantidad_validada"], r["calculos"]["precio_minimo"]), ("APROBADA", 1, 668317))
+        self.assertIn("compraste en IOL", r["calculos"]["ajuste"])
+        self.assertEqual(vender(1, 668316, {"cantidad": 9, "costo": round(656500 * 9 * 1.006655)})["validacion"], "VETADA")
 
     def test_una_venta_comun_espera_la_ganancia_minima_aunque_haya_margen(self):  # decisión 229
         self.assertEqual(self.venta(5000, 990, 1000, obligada=None)["vetos"][0]["codigo"], "DELTA_INSUFICIENTE")
@@ -76,8 +97,8 @@ class DeltaDiario(unittest.TestCase):
         self.assertEqual(r["validacion"], "APROBADA")
 
     def test_legado_y_ilimitado(self):
-        self.assertEqual(controles.limite_perdida({"nivel3.permitir_perdida": False}), 0)
-        self.assertIsNone(controles.limite_perdida({"nivel3.permitir_perdida": True}))
+        self.assertEqual(limites.limite_perdida({"nivel3.permitir_perdida": False}), 0)
+        self.assertIsNone(limites.limite_perdida({"nivel3.permitir_perdida": True}))
         self.assertEqual(self.venta(None, 990, None)["validacion"], "APROBADA")
 
 

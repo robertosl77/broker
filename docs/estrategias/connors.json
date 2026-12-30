@@ -62,6 +62,13 @@
         "referencia": "C:VIII"
       }
     ],
+    "frecuencias": {
+      "decidir_min": 5,
+      "barras_min": null,
+      "origen": "POR_DEFECTO",
+      "motivo": "Connors mira el cierre de cada día: no dice cada cuánto mirar durante la rueda. Rige el valor por defecto que eligió el titular.",
+      "referencia": null
+    },
     "marcos_temporales": [
       "1D"
     ],

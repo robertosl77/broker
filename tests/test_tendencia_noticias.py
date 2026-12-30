@@ -7,8 +7,8 @@ from test_aziz import ABCD, AZIZ, CONFIG, DIA, MURPHY, datos, hora
 from test_nivel3_noticias import acc  # noqa: F401
 
 from backend import panel_simulado
-from backend.nivel3 import decisor
 from backend.nivel3 import tendencia_noticias as tn
+from backend.nivel4 import autorizador
 from backend.store import news_graph_versions, sim_runs
 
 CORTE = hora(len(ABCD) - 1)
@@ -94,7 +94,7 @@ def decidir(db, acc, estrategia=AZIZ, mode="real", run_id=None):  # noqa: F811
         settings_ok = {**CONFIG, "nivel3.ganancia_minima_operacion": 0}
         for k in ("nivel2.interprete", "nivel3.proponente"):
             c.execute(settings.table.insert().prefix_with("OR REPLACE").values(key=k, value="mecanico", updated_at=0, updated_by=acc))
-        return decisor.decidir(c, acc, intencion="COMPRA", instrumento={"simbolo": "EDN", "moneda": "ARS"}, corte=CORTE, datos=d,
+        return autorizador.autorizar(c, acc, intencion="COMPRA", instrumento={"simbolo": "EDN", "moneda": "ARS"}, corte=CORTE, datos=d,
                                cartera={"saldo_disponible": 10_000_000, "lotes": [], "mercado_abierto": True}, estrategia=estrategia,
                                config=settings_ok, day=DIA, mode=mode, run_id=run_id)
 

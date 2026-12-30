@@ -130,7 +130,7 @@ def test_ciclo_pide_ventas_antes_que_compras_y_se_interrumpe_ante_un_error_criti
     monkeypatch.setitem(INTERPRETES, "prueba", (roto, "x"))
     with db.begin() as c:
         out = cycle.run_cut(c, acc, "2026-12-18 11:30", snap, strategies.load("murphy"), run_id=run)
-        n4 = log.query(c, acc, level="4", kind="INCIDENCIA")
+        n4 = log.query(c, acc, level="5", kind="INCIDENCIA")
     assert len(out) == 1 and out[0]["estado"] == "INTERRUMPIDA"  # no se evaluó ninguna compra
     assert n4[0]["code"] == "CICLO_INTERRUMPIDO" and n4[0]["severity"] == "CRITICA"
     assert n4[0]["origin_id"] == out[0]["incidencia_id"] and len(n4[0]["detail"]["pendientes"]) == 5

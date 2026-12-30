@@ -22,11 +22,12 @@ from backend.nivel1 import registro
 from backend.nivel1.ejecutor import ejecutar, ejecutar_estrategia
 from backend.nivel2 import contrato
 from backend.nivel2.proyector import calcular
-from backend.nivel3 import controles, decisor, proponente_python, salidas, stop_elder
+from backend.nivel3 import decisor, proponente_python, stop_elder
+from backend.nivel4 import autorizador, limites
 from backend.simulation_inputs import datos_nivel1
 
 ELDER = strategies.load("elder")
-CONFIG = {d[0]: d[4] for d in settings.DEFINITIONS} | {"nivel2.interprete": "mecanico", "nivel3.proponente": "mecanico", controles.CLAVE_PERDIDA: None}
+CONFIG = {d[0]: d[4] for d in settings.DEFINITIONS} | {"nivel2.interprete": "mecanico", "nivel3.proponente": "mecanico", limites.CLAVE_PERDIDA: None}
 DIA = "2026-12-21"
 SUBE, BAJA = [9000 + 20 * i for i in range(40)], [11000 - 20 * i for i in range(40)]  # cierres de una hora
 
@@ -209,6 +210,13 @@ def test_la_orden_baja_con_el_precio_nunca_sube_y_se_cancela_si_la_hora_se_da_vu
     assert decidir(asset(), revision=orden, hora=f"{DIA}T17:30:00-03:00")["accion"] == "CANCELAR"
 
 
+def test_al_bajar_la_orden_cuenta_la_plata_que_ya_tenia_reservada():
+    orden = {"id": 7, "lado": "COMPRA", "tipo": "AL_SUBIR", "cantidad": 1, "limite": 9861, "reservado": 9927, "lote": None, "ejecutada": 0}
+    baja = decidir(asset(), saldo=100, revision=orden)
+    assert (baja["accion"], baja["precio"], baja["cantidad"]) == ("MODIFICAR", 9801, 1)
+    assert decidir(asset(), saldo=100, revision={**orden, "reservado": 5000})["accion"] == "CANCELAR"  # ni con lo reservado alcanza
+
+
 def test_agrega_solo_si_lo_que_tiene_ya_no_puede_perder():
     a = asset()
     assert "todavía pueden perder" in decidir(a, lotes=[lote(9800, 9700)])["motivo"]
@@ -220,6 +228,12 @@ def test_toma_la_ganancia_en_70_o_en_la_linea_de_arriba_y_si_no_conserva():
     v = decidir(sube, "VENTA", lotes=[lote(9800, 9700)])
     assert v["accion"] == "VENDER" and "Estocástico" in v["motivo"] and v["modalidad"] == "INMEDIATA"
     assert "Se conserva" in decidir(asset(), "VENTA", lotes=[lote(9800, 9700)])["motivo"]
+
+
+def test_sin_stop_guardado_no_dice_que_la_hora_sube_cuando_baja():
+    sin_stop = [{**lote(9800, 9700), "stop": None}]
+    assert "La hora baja" in decidir(asset(horas=BAJA), "VENTA", lotes=sin_stop)["motivo"]
+    assert "mientras la hora siga subiendo" in decidir(asset(), "VENTA", lotes=sin_stop)["motivo"]
 
 
 # --- el stop
@@ -240,7 +254,7 @@ def test_el_stop_solo_sube_y_protege_la_mitad_cuando_la_suba_pasa_el_recorrido_d
 
 def obligada(a, l, estrategia=ELDER, hora=None):
     datos, c = datos_de(a)
-    return salidas.obligada(estrategia, [l], a["prices"][-1], hora or c, datos, CONFIG)
+    return autorizador.salida_del_autor(estrategia, [l], a["prices"][-1], hora or c, datos, CONFIG)[0]
 
 
 def test_sale_con_solo_tocar_el_stop_aunque_el_precio_se_recupere():
@@ -252,13 +266,13 @@ def test_sale_con_solo_tocar_el_stop_aunque_el_precio_se_recupere():
 
 
 def test_con_limite_cero_conserva_la_accion_y_dice_por_que():  # decisión 216
-    a, l, no = asset([9800] * 4 + [9700]), lote(9800, 9750), CONFIG | {controles.CLAVE_PERDIDA: 0}
+    a, l, no = asset([9800] * 4 + [9700]), lote(9800, 9750), CONFIG | {limites.CLAVE_PERDIDA: 0}
     datos, c = datos_de(a)
-    assert salidas.obligada(ELDER, [l], 9700, c, datos, no, 0) is None
-    assert salidas.obligada(ELDER, [l], 9700, c, datos, no, 50000) is None  # decisión 229: ni con lo ganado hoy
-    margen = CONFIG | {controles.CLAVE_PERDIDA: 100}
-    assert salidas.obligada(ELDER, [l], 9700, c, datos, margen, 50000)["salida_obligada"] == "STOP"
-    assert "tocó su stop" in salidas.retenida(ELDER, [l], 9700, c, datos, no, 0)["motivo"]
+    assert autorizador.salida_del_autor(ELDER, [l], 9700, c, datos, no, 0)[0] is None
+    assert autorizador.salida_del_autor(ELDER, [l], 9700, c, datos, no, 50000)[0] is None  # decisión 229: ni con lo ganado hoy
+    margen = CONFIG | {limites.CLAVE_PERDIDA: 100}
+    assert autorizador.salida_del_autor(ELDER, [l], 9700, c, datos, margen, 50000)[0]["salida_obligada"] == "STOP"
+    assert "tocó su stop" in autorizador.salida_del_autor(ELDER, [l], 9700, c, datos, no, 0)[1]["motivo"]
 
 
 def test_sale_si_la_hora_se_da_vuelta_o_termina_la_rueda():
@@ -337,7 +351,7 @@ def jornada():
         run = repaso.nueva_rueda(c, "elder", "2026-12-14") | {"curve": 3, "source": "simulado"}
         c.execute(store.sim_runs.update().where(store.sim_runs.c.id == run["id"]).values(curve=3, source="simulado"))
         settings_sin_limite(c, run["account_id"])
-        for m in range(640, 1081, 10):
+        for m in range(640, 1081, 5):  # la frecuencia de Elder en simulación
             simulation.store_cut(c, run, datetime.combine(date(2026, 12, 14), time(m // 60, m % 60), simulation.ZONE), estrategia=ELDER)
         vista = c.scalar(sa.select(store.sim_cuts.c.data).where(store.sim_cuts.c.stamp == "2026-12-14 18:00"))
         ordenes = [dict(r) for r in c.execute(sa.select(store.sim_orders)).mappings()]
@@ -348,7 +362,7 @@ def jornada():
 
 def settings_sin_limite(c, cuenta):
     """El libro tal cual: sin el límite de pérdida diaria, que manda por encima (decisión 216)."""
-    c.execute(store.account_settings.insert().values(account_id=cuenta, key=controles.CLAVE_PERDIDA, value=None, updated_at=0))
+    c.execute(store.account_settings.insert().values(account_id=cuenta, key=limites.CLAVE_PERDIDA, value=None, updated_at=0))
 
 
 def _vacia():

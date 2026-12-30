@@ -12,6 +12,8 @@ Tendencia rota (`rota`): el último cierre perdió el último mínimo de una alc
 cruzó la línea de tendencia si esa línea es válida, es decir si tiene al menos tres toques (M:4). En los dos casos, por más de
 `tolerancia_pct` (se toma de soportes y resistencias; sin ella, cualquier cruce). Hace falta mirarlo aparte porque un máximo o un
 mínimo nuevo recién se confirma `ventana` barras después.
+`cambio_de_rol` (opcional, decisión 242): cada línea dice su papel (`rol`): la de los máximos es techo y la de los mínimos es piso hasta que
+un cierre las pasa por más de `tolerancia_pct`.
 """
 
 from datetime import date
@@ -62,6 +64,18 @@ def linea(puntos, hasta):
     return round(v1 + pendiente * (hasta - i1))
 
 
+def rol(cierres, nivel, desde, nace, margen):
+    """SOPORTE o RESISTENCIA (decisión 242). Un nivel nace como lo que fue y solo cambia de papel si un cierre posterior lo pasa por
+    más de `margen` (Murphy, cap. 4: «penetrated by a significant margin»). `nivel(i)`: su valor en la barra i."""
+    papel = nace
+    for i in range(desde + 1, len(cierres)):
+        if cierres[i] > nivel(i) * (1 + margen):
+            papel = "SOPORTE"
+        elif cierres[i] < nivel(i) * (1 - margen):
+            papel = "RESISTENCIA"
+    return papel
+
+
 def rota(cierres, puntos, cantidad, signo, margen):
     """`puntos`: todos los mínimos de una alcista (signo 1) o los máximos de una bajista (signo -1)."""
     def perdio(nivel):
@@ -105,6 +119,11 @@ def calcular(parametros, datos, corte, marco):
         "ultimo_cierre": {"valor": cierres[-1]},
         "hasta": barras[-1]["t"],
     }
+    if parametros.get("cambio_de_rol") is True:  # decisión 242
+        margen = (parametros.get("tolerancia_pct") or 0) / 100
+        for clave, indices, nace in (("soporte", bajos, "SOPORTE"), ("resistencia", altos, "RESISTENCIA")):
+            puntos = [(i, cierres[i]) for i in indices]
+            resultado[clave]["rol"] = rol(cierres, lambda i, puntos=puntos: linea(puntos, i), indices[-1], nace, margen)
     if tendencia == "ALCISTA":
         resultado["linea_tendencia"] = "soporte"
     elif tendencia == "BAJISTA":

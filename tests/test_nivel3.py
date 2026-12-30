@@ -6,8 +6,8 @@ from test_nivel1 import CORTE, INSTRUMENTO, datos
 from backend import central_log as log
 from backend import store, strategies
 from backend.nivel2.interprete import INTERPRETES
-from backend.nivel3 import decisor
 from backend.nivel3.proponente import PROPONENTES
+from backend.nivel4 import autorizador
 from backend.store import accounts
 
 CONFIG = {"nivel3.cantidad_maxima_compra": 1,
@@ -45,7 +45,7 @@ def nivel2(monkeypatch, direccion="ALCISTA", objetivo=1100, salida=None):
 
 def decidir(db, acc, intencion="COMPRA", config=None, cartera=None, d=None, proponente=None, estrategia=None):
     with db.begin() as c:
-        return decisor.decidir(
+        return autorizador.autorizar(
             c, acc, intencion=intencion, instrumento=INSTRUMENTO, corte=CORTE,
             datos=d or datos([100 + i for i in range(60)], ultimo=1000), cartera=cartera or CARTERA,
             estrategia=estrategia or strategies.load("murphy"), config=config or CONFIG, day="2026-12-18", mode="simulacion",
@@ -62,7 +62,7 @@ def test_compra_viable_se_aprueba_y_queda_registrada_con_su_proyeccion(db, acc, 
     r = decidir(db, acc, estrategia=con_delta())
     assert r["estado"] == "DECIDIDA" and r["accion"] == "COMPRAR" and r["validacion"] == "APROBADA"
     assert r["cantidad_validada"] == 1 and r["calculos"]["neto_esperado"] == 100 - 5 - 6 and r["vetos"] == []
-    (d,) = registro(db, acc, level="3", kind="DECISION")
+    (d,) = registro(db, acc, level="4", kind="DECISION")
     (n2,) = registro(db, acc, level="2", kind="RESULTADO")
     assert d["result"] == "DECIDIDA" and d["origin_id"] == n2["id"] and d["detail"]["propuesta_original"]["accion"] == "COMPRAR"
     assert d["detail"]["calculos"]["delta_minimo"] is None and d["strategy"] == "murphy"  # se exige al vender
@@ -89,7 +89,7 @@ def test_veto_por_delta_saldo_o_parametro_no_definido_deja_esperar_y_conserva_la
     assert r["vetos"][0]["codigo"] == "SALDO_INSUFICIENTE" and r["accion"] == "ESPERAR"
     r = decidir(db, acc, config={**CONFIG, "nivel3.comision_compra_pct": None})
     assert r["vetos"][0]["codigo"] == "PARAMETRO_NO_DEFINIDO" and "comision_compra_pct" in r["motivo"]
-    assert "VETADA" in registro(db, acc, level="3", kind="DECISION")[-1]["detail"]["validacion"]
+    assert "VETADA" in registro(db, acc, level="4", kind="DECISION")[-1]["detail"]["validacion"]
     assert registro(db, acc, level="3", kind="INCIDENCIA") == []  # un veto de negocio no es una incidencia técnica
 
 

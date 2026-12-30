@@ -21,8 +21,6 @@ def test_los_valores_iniciales_son_los_acordados_y_lo_no_definido_queda_vacio(se
     assert "nivel3.delta_minimo_neto" not in items  # el delta es de la estrategia (I-034), no un parámetro global
     assert items["nivel3.comision_compra_pct"]["value"] == 0.6655  # ESTIMADO con la tabla pública de IOL
     assert items["simulador.participacion_volumen_pct"]["value"] == 10
-    assert items["nivel4.frecuencia_datos_iol"]["value"] == "online"
-    assert items["nivel4.frecuencia_datos_iol"]["type"] == "choice:online|1|5|10"
 
 
 def test_solo_el_administrador_cambia_y_se_validan_los_tipos(setup, monkeypatch):
@@ -39,7 +37,7 @@ def test_solo_el_administrador_cambia_y_se_validan_los_tipos(setup, monkeypatch)
     assert api.post("/api/settings", json={"key": "grafico.ocultos", "value": ["medias"]}).status_code == 200
     assert by_key(api.get("/api/settings").json())["grafico.ocultos"]["value"] == ["medias"]
     # la proyección también se apaga desde la leyenda: si no se admite, no se recuerda ni eso ni lo que se apague después
-    assert api.post("/api/settings", json={"key": "grafico.ocultos", "value": ["medias", "proyeccion"]}).status_code == 200
+    assert api.post("/api/settings", json={"key": "grafico.ocultos", "value": ["medias", "proyeccion", "ganancias"]}).status_code == 200
     propio = api.post("/api/settings", json={"key": "nivel3.cantidad_maxima_compra", "value": 3}).json()
     assert by_key(propio)["nivel3.cantidad_maxima_compra"]["value"] == 3
     with db.connect() as c:

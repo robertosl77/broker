@@ -20,6 +20,7 @@ Con la estrategia Murphy el motor aplica **solo reglas de Murphy** (decisión 12
 | Objetivo de COMPRA | El soporte más cercano por debajo del precio: niveles del nivel 1, líneas de tendencia, medias móviles u objetivo de un patrón bajista confirmado. | PR1, PR2 |
 | Objetivo de VENTA | La resistencia más cercana por encima, u objetivo de un patrón alcista confirmado. | PR1, PR2 |
 | Salida prevista (compra) | La resistencia más cercana por encima del precio actual. Sin ella no hay salida. | PR1, PR2 |
+| Techo sin superar (decisión 242) | No sirve como lugar de compra hasta que un cierre lo pasa por más de 1 %. Si el precio está apenas por encima, no hay salida prevista y no se compra. | Cap. 4; el techo a prueba es criterio de Broker |
 | Sin nivel | INDETERMINADO: no se inventa un precio. | PR3 |
 | Stop | 1 % (la tolerancia de soportes y resistencias) del otro lado del nivel. Va en `precio_invalidacion`. | R2, I1; caps. 4 y 16 |
 
@@ -85,13 +86,14 @@ Alternativas en Parámetros: Elder-Ray, Williams %R, Índice de Fuerza (solo vol
 Prueba automática: `python -m pytest -q tests/test_elder.py tests/test_elder_n1_n2.py`. Prueba aislada del rango: `PYTHONPATH=. python tests/test_elder_alcance_direccional.py`. Para calibrar exportaciones: `python -m scripts.calibrar_alcance_elder informe.txt`. [Base de alcance direccional](../estrategias/elder_alcance_direccional.md).
 
 ## Roberto IA: esperar el menor precio
-**BORRADOR** (decisión 190). Código: `backend/nivel3/proponente_roberto.py`. Reglas del titular; los dos porcentajes son criterio propio.
+**BORRADOR** (decisiones 190 y 235). Código: `backend/nivel3/proponente_roberto.py`. Reglas del titular; los porcentajes y las semanas son criterio propio.
 
 - **Compra:** una acción cuando el precio está 5 % por debajo de lo más alto entre el cierre anterior y la rueda de hoy, y ya subió 0,5 % desde lo más bajo del día.
+- **Solo en los valles** (decisión 235): además, el precio tiene que estar en el tercio de abajo entre el menor y el mayor cierre semanal de las últimas 13 semanas. Rige también al volver a comprar. No cuenta el precio del día.
 - **Si sigue bajando:** vuelve a comprar cuando cae otro 5 % por debajo de la compra más barata sin vender. Sin tope por empresa: el límite es el saldo.
 - **Venta:** cada lote con su propia orden, en el máximo previsto o, si no alcanza, en el menor precio que deja $ 50 netos por acción (o la ganancia mínima de Parámetros, si es mayor). Nunca perdiendo. Se pone una venta nueva por empresa en cada corte, empezando por el lote más barato.
 - **No usa** stop, 3 a 1 ni tendencia. Si la acción no se recupera, el lote queda sin plazo y esa plata, trabada.
-- Se cambian en Parámetros › Roberto IA: «Caída para comprar» y «Suba que confirma el mínimo».
+- Se cambian en Parámetros › Roberto IA: «Caída para comprar», «Suba que confirma el mínimo», «Parte baja de la semana» (con 100 no mira la semana) y «Semanas que se miran».
 
 La proyección del nivel 2 sigue con `objetivo_por_volatilidad` (niveles alcanzables antes del cierre) y `senales_netas_minimas` (la dirección suma todas las técnicas).
 

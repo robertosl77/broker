@@ -681,3 +681,44 @@ def test_varias_claves_se_usan_en_orden_y_la_agotada_cede_a_la_siguiente(setup, 
     # la búsqueda de noticias también toma la primera clave libre
     news.ENFRIAMIENTO.clear()
     assert [r["priority"] for r in news.usable(rows)] == [1, 2]
+
+
+def test_cambiar_nombre_o_modelo_conserva_la_clave(setup, monkeypatch):
+    """Decisión 251: una clave ya cargada recibe nombre y otro modelo sin volver a escribirla."""
+    db, account, _, _ = setup
+    monkeypatch.setattr(news, "ENFRIAMIENTO", {})
+
+    def fila():
+        with db.connect() as c:
+            return news.list_connections(c)[0], news.candidates(c)[0]
+    # las cargadas antes guardaban el nombre del proveedor: se muestran sin nombre, con el final de la clave
+    with news.transaction(db) as c:
+        c.execute(news.news_connections.update().values(name="Google Gemini", status="quota", retry_at=9_999_999_999))
+    vista, antes = fila()
+    clave = news.cipher().decrypt(antes["secret"].encode()).decode()
+    assert vista["name"] == "" and vista["ending"] == clave[-4:] and clave not in str(vista)
+    datos = {"id": vista["id"], "revision": vista["revision"], "provider": "GEMINI", "model": vista["model"]}
+    # solo el nombre: también con una búsqueda en curso, y sigue en espera por cuota
+    with news.transaction(db) as c:
+        previo = dict(news.platform(c))
+        c.execute(news.news_platform.update().values(status="running", at=time.time_ns() // 1_000_000))
+    news.save_connection(db, account, dict(datos, name="  Proyecto   Uno "), "")
+    vista, fila_db = fila()
+    assert vista["name"] == "Proyecto Uno" and vista["status"] == "quota" and fila_db["secret"] == antes["secret"]
+    with pytest.raises(news.NewsBusy):
+        news.save_connection(db, account, dict(datos, model="gemini-2.5-flash-lite"), "")
+    with news.transaction(db) as c:
+        c.execute(news.news_platform.update().values(status=previo["status"], at=previo["at"]))
+    # otro modelo: misma clave y mismo nombre; vuelve a estar disponible
+    news.save_connection(db, account, dict(datos, model="gemini-2.5-flash-lite"), "")
+    vista, fila_db = fila()
+    assert (vista["name"], vista["model"], vista["retry_at"]) == ("Proyecto Uno", "gemini-2.5-flash-lite", 0)
+    assert fila_db["secret"] == antes["secret"]
+
+
+def test_modelo_sin_acceso_se_explica(monkeypatch):
+    from backend import news_providers
+    monkeypatch.setattr(news_providers.requests, "post", lambda *a, **k: type("R", (), {"status_code": 404})())
+    with pytest.raises(NewsError) as e:
+        news_providers.request_model("k", "p", True, "GEMINI", "gemini-2.5-flash-lite")
+    assert e.value.code == "model" and "no tiene acceso" in str(e.value)

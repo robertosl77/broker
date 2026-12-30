@@ -1,15 +1,18 @@
-"""Ventas obligadas de la estrategia (decisión 127): stop y fin de la rueda.
+"""Ventas obligadas de la estrategia (decisión 127): stop, cambio de tendencia y fin de la rueda.
 
 Solo existen si la estrategia las declara en `configuracion.parametros` (`salida_en_stop`, `cerrar_en_el_dia`); hoy, Aziz y
 Elder. Las demás siguen la decisión 108: los lotes esperan. Las decide Python antes de consultar a cualquier motor, así valen igual con
-el mecánico y con una IA, y no dependen de que haya proyección. La ganancia mínima solo las frena con el límite de pérdida en 0 (decisión 229).
-Por encima de la señal del autor está el límite de pérdida diaria por empresa (decisión 216): el lote que lo superaría se conserva."""
+el mecánico y con una IA, y no dependen de que haya proyección. Acá solo está lo que manda el libro; si el límite de dinero deja
+vender lo resuelve el nivel 4 (decisión 230)."""
 
+from datetime import datetime
+
+from .. import velas
 from ..nivel1.ejecutor import ejecutar
 from ..nivel1.ejecutor import parametros as parametros_tecnica
 from ..nivel2.aziz import zona
-from ..nivel2.python import barras_restantes
-from . import controles, stop_elder
+from ..simulation_inputs import CIERRE_DEL_DIA
+from . import stop_elder
 from .proponente import pesos
 
 ULTIMAS_BARRAS = 4  # desde el corte de las 17:40: quedan cuatro barras para que la venta se ejecute completa
@@ -23,7 +26,8 @@ def parametros(estrategia):
 
 
 def fin_de_rueda(corte, margen=ULTIMAS_BARRAS):
-    return barras_restantes(corte)[0] <= margen
+    fin, t = CIERRE_DEL_DIA.get(), datetime.fromisoformat(corte)
+    return fin - t.hour * 60 - t.minute <= margen * 5
 
 
 def _es_elder(estrategia):
@@ -47,7 +51,7 @@ def barras_del_recorrido(estrategia, config):
 
 def _de_elder(estrategia, lote, ultimo, corte, datos, config):
     """(motivo, código) si el precio tocó el stop o si la hora se dio vuelta (E:43)."""
-    stop = stop_elder.alcanzado(lote, datos, corte, barras_del_recorrido(estrategia, config), ultimo)
+    stop = stop_elder.alcanzado(lote, datos, corte, barras_del_recorrido(estrategia, config), ultimo, velas.del_autor(estrategia))
     if stop is not None:
         gana = lote.get("entrada") and stop >= lote["entrada"]
         return f"El precio tocó el stop {pesos(stop)}: se vende para {'cuidar lo ganado' if gana else 'cortar la pérdida'}.", "STOP"
@@ -81,63 +85,28 @@ def stop_vigente(lote, sosten=None, config=None):
     return lote["stop"]
 
 
-def _que_salen(estrategia, lotes, ultimo, corte, datos, config):
-    """(lote, motivo, código) de cada lote que la estrategia manda vender ahora."""
+def _cierre_de_barra(lote, ultimo, datos):
+    """El precio contra el que se mira un stop que se decide al cierre de una barra de 5 minutos (Aziz). Entre dos barras es el cierre de
+    la última, si terminó después de comprar; el precio suelto de un minuto no alcanza (decisión 261)."""
+    barras = ((datos or {}).get("intradiaria") or {}).get("barras") or []
+    if not barras or datos["ultimo"]["hora"] <= barras[-1]["t"]:
+        return ultimo
+    return barras[-1]["c"] if barras[-1]["t"][:16] >= (lote.get("abierto") or "").replace(" ", "T") else None
+
+
+def pedidas(estrategia, lotes, ultimo, corte, datos=None, config=None):
+    """Las ventas que el autor manda hacer ahora, una por lote y en orden. No mira cuánto se gana o se pierde: eso es del nivel 4."""
     p = parametros(estrategia)
     for lote in lotes or [] if ultimo is not None else []:
         de_elder = _de_elder(estrategia, lote, ultimo, corte, datos, config) if _es_elder(estrategia) and lote.get("stop") is not None else None
         stop = None if _es_elder(estrategia) else stop_vigente(lote, linea(estrategia, lote, corte, datos, config), config)
         if de_elder:
-            yield lote, *de_elder
-        elif p.get("salida_en_stop") and stop is not None and ultimo < stop:
-            yield lote, f"El precio {pesos(ultimo)} cayó por debajo del stop {pesos(stop)}: se vende para cortar la pérdida.", "STOP"
+            motivo, codigo = de_elder
+        elif p.get("salida_en_stop") and stop is not None and (cierre := _cierre_de_barra(lote, ultimo, datos)) is not None and cierre < stop:
+            motivo, codigo = f"El precio {pesos(cierre)} cayó por debajo del stop {pesos(stop)}: se vende para cortar la pérdida.", "STOP"
         elif p.get("cerrar_en_el_dia") and fin_de_rueda(corte):
-            yield lote, "Termina la rueda: se vende todo, no se dejan acciones para el día siguiente.", "FIN_DE_RUEDA"
-
-
-def _retiene(estrategia, lote, ultimo, corte, config, balance):
-    """El resultado neto que dejaría esa venta si supera la pérdida diaria permitida en la empresa o, con el límite en 0, si no llega a
-    la ganancia mínima (decisiones 216 y 229). None si se puede vender. Es el mismo cálculo del control común, que igual se vuelve a hacer al enviar y al ejecutar."""
-    neto = controles.neto_venta(lote, lote["cantidad"], ultimo, config or {}, corte[:10])[0]
-    if not controles.perdida_autorizada(balance, neto, config):
-        return neto
-    falta = controles.limite_perdida(config) == 0 and controles.CLAVE_PERDIDA in config and neto < _minimo(estrategia, config) * lote["cantidad"]
-    return neto if falta else None
-
-
-def _minimo(estrategia, config):
-    return controles.minimo_por_accion(config, parametros(estrategia).get("delta_minimo_neto_por_unidad"))
-
-
-def obligada(estrategia, lotes, ultimo, corte, datos=None, config=None, balance=None):
-    """La venta que no se discute, o None. Con varios lotes en esa situación, uno por corte: el primero que se puede vender. Uno
-    retenido por el límite de pérdida no tapa a los demás (decisión 227). `balance`: lo ganado o perdido hoy en la empresa."""
-    for lote, motivo, codigo in _que_salen(estrategia, lotes, ultimo, corte, datos, config):
-        if _retiene(estrategia, lote, ultimo, corte, config, balance) is None:
-            return {"evaluable": True, "accion": "VENDER", "modalidad": "INMEDIATA", "precio": ultimo, "cantidad": lote["cantidad"],
-                    "lote": lote["id"], "motivo": motivo, "fundamentos": [], "salida_obligada": codigo}
-    return None
-
-
-def retenida(estrategia, lotes, ultimo, corte, datos=None, config=None, balance=None):
-    """Lo que la estrategia vendería y el límite de pérdida diaria no deja, o None: la señal del autor y el freno de Broker quedan
-    escritos por separado."""
-    for lote, _, codigo in _que_salen(estrategia, lotes, ultimo, corte, datos, config):
-        neto = _retiene(estrategia, lote, ultimo, corte, config, balance)
-        if neto is not None:
-            causa = {"STOP": "el precio tocó su stop", "TENDENCIA": "la hora se dio vuelta"}.get(codigo, "termina la rueda")
-            limite = controles.limite_perdida(config)
-            if neto >= 0:  # decisión 229
-                return {"lote": lote["id"], "salida": codigo, "neto": neto, "balance": balance, "limite": limite, "codigo": "DELTA_INSUFICIENTE",
-                        "motivo": f"La estrategia vendería porque {causa}, pero quedarían {pesos(neto)} con las comisiones y tu ganancia "
-                                  f"mínima pide {pesos(_minimo(estrategia, config) * lote['cantidad'])} por {lote['cantidad']} acciones. Se conserva."}
-            if limite == 0:
-                return {"lote": lote["id"], "salida": codigo, "neto": neto, "balance": balance, "limite": limite,
-                        "motivo": f"La estrategia vendería porque {causa}, pero perdería {pesos(-neto)} con las comisiones y tu límite de "
-                                  "pérdida diaria es $ 0: no se vende perdiendo. Se conserva."}
-            hoy = "no se conoce el resultado de hoy en esta empresa" if balance is None else (
-                f"hoy esta empresa lleva {'ganados' if balance >= 0 else 'perdidos'} {pesos(abs(balance))}")
-            return {"lote": lote["id"], "salida": codigo, "neto": neto, "balance": balance, "limite": limite,
-                    "motivo": f"La estrategia vendería porque {causa}, pero perdería {pesos(-neto)} y {hoy}: pasaría tu límite de "
-                              f"pérdida diaria ({pesos(limite)}). Se conserva."}
-    return None
+            motivo, codigo = "Termina la rueda: se vende todo, no se dejan acciones para el día siguiente.", "FIN_DE_RUEDA"
+        else:
+            continue
+        yield {"evaluable": True, "accion": "VENDER", "modalidad": "INMEDIATA", "precio": ultimo, "cantidad": lote["cantidad"],
+               "lote": lote["id"], "motivo": motivo, "fundamentos": [], "salida_obligada": codigo}

@@ -46,7 +46,7 @@ def datos(c, run, stamp):
 def test_cada_corte_deja_su_resumen_en_el_log_y_en_el_panel(db, acc):
     with db.begin() as c:
         run = simulation.start(c, acc, time(10, 30), datetime(2026, 12, 18, 13, 0, tzinfo=ZONE), day=DIA)
-        resumenes = log.query(c, acc, level="4", kind="RESULTADO")
+        resumenes = log.query(c, acc, level="5", kind="RESULTADO")
         data = datos(c, run, "2026-12-18 10:30")
     assert len(resumenes) == 1 and resumenes[0]["result"] == "COMPLETO"
     # con el intérprete de prueba no hay objetivo: las compras quedan «no evaluables», sin órdenes
@@ -125,6 +125,38 @@ def test_resultado_neto_de_una_venta(db, acc):
     assert v["assets"][0]["realized"] == 356 and v["assets"][0]["openResult"] == 0  # resultado de la empresa
 
 
+def test_ganancia_prevista_de_una_venta_que_espera(db, acc):
+    """Decisión 245: lo que dejaría la venta, con las comisiones; si vendió una parte, las dos partes juntas."""
+    from backend.store import sim_runs
+    with db.begin() as c:
+        c.execute(sim_runs.insert().values(id="r", account_id=acc, real_anchor=0, virtual_anchor=0))
+        config = {**settings.values(c), "nivel3.comision_compra_pct": 1.0, "nivel3.comision_venta_pct": 2.0,
+                  "nivel3.comision_venta_intradia_pct": 1.0, "simulador.participacion_volumen_pct": 100}
+        precios, base = [1000, 1000, 1000, 1200, 1200], {"symbol": "AAA", "qty": 4, "decision_id": None, "precio_referencia": 1000}
+        aaa = {"prices": precios, "volume": [10, 10, 10, 1, 10]}
+
+        gana = []
+
+        def venta(hora):
+            sim.procesar(c, acc, "r", "2026-12-18 " + hora, {"AAA": aaa}, config)
+            v = panel_simulado.vista(c, "r", config, {"assets": [{"symbol": "AAA", "prices": precios[:3], "lots": []}]}, [], "2026-12-18")
+            gana.append(v["assets"][0]["gainFrom"])
+            assert all(o["expectedNet"] is None for o in v["orders"] if o["side"] == "Compra")
+            return next((o for o in v["orders"] if o["side"] == "Venta"), None)
+        sim.enviar(c, acc, "r", {**base, "side": "COMPRA", "kind": "INMEDIATA", "limit_price": None, "lot_id": None, "stamp": "2026-12-18 10:30"}, config)
+        venta("10:35")
+        lote = sim.resumen(c, "r", config)["lotes"][0]["id"]
+        sim.enviar(c, acc, "r", {**base, "side": "VENTA", "kind": "PROGRAMADA", "limit_price": 1200, "lot_id": lote, "stamp": "2026-12-18 10:35"}, config)
+        # compra 4 × 1000 + 40; venta en el día 4 × 1200 − 48 → 712
+        espera = venta("10:40")
+        assert (espera["state"], espera["net"], espera["expectedNet"]) == ("PENDIENTE", None, 712)
+        parcial = venta("10:45")
+        assert (parcial["state"], parcial["net"], parcial["expectedNet"]) == ("PARCIAL", 178, 712)
+        hecha = venta("10:50")
+        assert (hecha["state"], hecha["net"], hecha["expectedNet"]) == ("EJECUTADA", 712, None)
+        assert gana == [1021, 1021, 1021, None]  # decisión 250: 1010 / 0,99; vendido todo, no hay desde dónde ganar
+
+
 def test_el_historial_de_decisiones_se_acumula_por_corte(db, acc):
     real = datetime(2026, 12, 18, 13, 0, tzinfo=ZONE)
     with db.begin() as c:
@@ -138,12 +170,12 @@ def test_el_historial_de_decisiones_se_acumula_por_corte(db, acc):
 def test_tras_la_apertura_se_espera_historia_antes_de_decidir(db, acc):
     """Decisión 79: el corte de las 10:30 solo observa; con 10 minutos de espera el primero que decide es 10:40."""
     settings.save(db, acc, "nivel4.espera_apertura_min", 10, lambda *_: True)
-    from backend.simulation_inputs import decide
+    from backend.nivel4.horario import se_puede_operar
     with db.connect() as c:
         config = settings.values(c, acc)
-    assert not decide("2026-12-18 10:30", config)
-    assert decide("2026-12-18 10:40", config)
-    assert not decide("2026-12-18 18:00", config)
+    assert not se_puede_operar("2026-12-18 10:30", config)
+    assert se_puede_operar("2026-12-18 10:40", config)
+    assert not se_puede_operar("2026-12-18 18:00", config)
 
 
 def test_la_decision_del_corte_lleva_el_valor_estimado_del_nivel_2():

@@ -2,7 +2,7 @@
 
 [Mapa de ideas](../ideas.md) · [Motor de decisiones](motor_decisiones.md) · [Decisión 229](../decisiones.md)
 
-**Estado:** idea para analizar (titular, 28/12/2026). «No es que quiero que lo hagas ahora, quiero que lo pensemos y lo dejemos escrito para analizarlo después». No autoriza cambios.
+**Estado:** hecho el 28/12/2026 ([decisión 230](../decisiones.md), [manual del nivel 4](../manuales/nivel4.md)). El titular lo planteó primero para analizar y esa misma noche pidió hacerlo: «tratar de hacer esta separación a nivel 4 […] bien estructurado, bien separado. Ya no quiero tener mezclas de temas».
 
 ## Lo que planteó el titular
 
@@ -11,11 +11,11 @@ Cada capa es independiente:
 1. **Técnicas (nivel 1).** Cada técnica recibe parámetros y devuelve su resultado. No le importa nada más.
 2. **Interpretación (nivel 2).** Pide las técnicas que usa la estrategia, las analiza y dice el valor mínimo o máximo de la empresa en ese momento, según la intención. Las noticias quedan pendientes.
 3. **Decisión (nivel 3).** Con lo que devolvió el nivel 2 y las reglas del autor: comprar o no comprar, vender o no vender.
-4. **Cuidado del dinero (capa nueva).** Aplica las reglas generales de mínimos y máximos admitidos. Hoy vive dentro del nivel 3; si eso lo complica, se separa.
+4. **Cuidado del dinero (capa nueva).** Aplica las reglas generales de mínimos y máximos admitidos. Vivía dentro del nivel 3; si eso lo complicaba, se separaba.
 
-## Por qué surge
+## Por qué surgió
 
-En los casos de la decisión 229 (CSCO, QCOM y GEV) el autor decidió según su libro, pero los márgenes de dinero no se aplicaron a todas las ventas por igual. Las reglas de dinero estaban repartidas:
+En los casos de la decisión 229 (CSCO, QCOM y GEV) el autor decidió según su libro, pero los márgenes de dinero no se aplicaron a todas las ventas por igual. Las reglas de dinero estaban repartidas (así era antes):
 
 | Dónde | Qué controla |
 | --- | --- |
@@ -26,19 +26,16 @@ En los casos de la decisión 229 (CSCO, QCOM y GEV) el autor decidió según su 
 
 La excepción que dejó pasar a GEV nació de esa mezcla: el control común sabía si la venta era un stop y por eso la eximía.
 
-## Propuesta para discutir (criterio del asistente)
+## Cómo quedó
 
-- El nivel 3 entrega solo lo que pide el autor: acción, precio, cantidad, lote y motivo. No mira ganancia mínima ni pérdida máxima.
-- La capa de dinero recibe ese pedido y responde: aprobado, achicado o retenido, con el motivo y la cuenta (comisiones primero). Es la única que conoce esos límites y la misma función se usa al decidir y al ejecutar.
-- La pantalla muestra por separado «Elder quiso vender» y «tu límite lo retuvo».
-- Ventaja: una regla de dinero se escribe y se prueba una sola vez, para todos los autores. Costo: mover código que hoy funciona, sin que cambie ninguna decisión.
+- El nivel 3 entrega solo lo que pide el autor: acción, precio, cantidad, lote y motivo.
+- El nivel 4 recibe ese pedido y responde aprobado, achicado o retenido, con el motivo y la cuenta (comisiones primero). Es el único que conoce los límites.
+- El barrido de empresas en cada corte pasa a ser el nivel 5.
+- El motivo de una venta retenida dice las dos cosas: qué quería el autor y qué límite lo frenó.
+- `tests/test_capas.py` impide que los temas se vuelvan a mezclar.
 
-## Preguntas para el titular
+## Las tres preguntas
 
-1. **Número.** «Nivel 4» ya es el barrido de empresas en cada corte (I-015). ¿La capa nueva pasa a ser el 4 y el barrido el 5, o se la llama por su nombre sin número?
-2. **Reglas de riesgo del libro.** El 2 % por operación y el 6 % por mes son de Elder. ¿Siguen con el autor o pasan a la capa de dinero?
-3. **Margen mayor que $ 0.** ¿El stop puede dejar menos que la ganancia mínima, como quedó en la decisión 229 (c)?
-
-## Cómo se comprobaría
-
-Repetir las mismas jornadas antes y después de separar: las decisiones tienen que ser idénticas.
+1. **Número.** Resuelto por el titular: el cuidado del dinero es el nivel 4. En consecuencia, el barrido (I-015) pasa a ser el 5.
+2. **Reglas de riesgo del libro.** El 2 % por operación y el 6 % por mes de Elder siguen con el autor: están en su libro. Criterio del asistente, a confirmar.
+3. **Margen mayor que $ 0.** El stop puede dejar menos que la ganancia mínima, como en la decisión 229 (c). Criterio del asistente, a confirmar.

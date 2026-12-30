@@ -1,3 +1,4 @@
+import { DayCalendar } from "./DayCalendar";
 import { useEffect, useState } from "react";
 
 // Vista de lectura del log, no vuelve a calcular técnicas ni emite órdenes.
@@ -112,7 +113,8 @@ type Report = {
     saldo_final:{available:number; realized:number; openResult:number; fees:number; patrimonio_estimado:number}};
   dias:{day:string; evaluaciones:number; ejecuciones:number; patrimonio_variacion:number|null; cortes_originales:number;cortes_guardados:number}[];
 };
-export function RunAudit({api, money, saveFile, context, run}: {api:Api; money:Money; saveFile:(blob:Blob,name:string)=>void; context:string; run:string}) {
+const shown = (day: string) => day.split("-").reverse().join("/");
+export function RunAudit({api, money, saveFile, context, run, days}: {api:Api; money:Money; saveFile:(blob:Blob,name:string)=>void; context:string; run:string; days:string[]}) {
   const [desde,setDesde]=useState(""), [hasta,setHasta]=useState(""), [result,setResult]=useState<Report>(), [busy,setBusy]=useState(false), [error,setError]=useState("");
   async function load() {
     setBusy(true); setError(""); setResult(undefined);
@@ -123,10 +125,10 @@ export function RunAudit({api, money, saveFile, context, run}: {api:Api; money:M
   const r=result?.resumen;
   return <section className="audit-section">
     <b>Informe de la simulación</b>
-    <p className="sub">Todas las empresas y autores que realmente operaron. Si dejás ambas fechas vacías, abarca toda la corrida guardada.</p>
+    <p className="sub">Todas las empresas y autores que realmente operaron. Si no elegís fechas, abarca toda la corrida guardada.</p>
     <div className="audit-range">
-      <label>Desde <input type="date" value={desde} max={hasta||undefined} onChange={e=>{setDesde(e.target.value);setResult(undefined);}} disabled={busy}/></label>
-      <label>Hasta <input type="date" value={hasta} min={desde||undefined} onChange={e=>{setHasta(e.target.value);setResult(undefined);}} disabled={busy}/></label>
+      <div><label htmlFor="audit-from">Desde</label><DayCalendar id="audit-from" days={days.filter(d=>!hasta || d<=hasta)} selectedDay={desde} label={desde ? shown(desde) : "Primera jornada"} purpose="Informe desde" available="guardados de esta corrida" clear="Desde la primera jornada" selectDay={d=>{setDesde(d);setResult(undefined);}} disabled={busy}/></div>
+      <div><label htmlFor="audit-to">Hasta</label><DayCalendar id="audit-to" days={days.filter(d=>!desde || d>=desde)} selectedDay={hasta} label={hasta ? shown(hasta) : "Última jornada"} purpose="Informe hasta" available="guardados de esta corrida" clear="Hasta la última jornada" selectDay={d=>{setHasta(d);setResult(undefined);}} disabled={busy}/></div>
       <button type="button" className="btn-primary" disabled={busy || !!(desde && hasta && desde>hasta)} onClick={()=>void load()}>{busy?"Preparando…":"Preparar informe"}</button>
     </div>
     {error && <p className="sub neg">{error}</p>}

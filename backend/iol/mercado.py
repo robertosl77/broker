@@ -8,17 +8,25 @@ El calendario sale de IOL: si ninguna cotización es de hoy, no hay rueda. Impor
 
 from datetime import date, datetime, timedelta
 from functools import partial
+from itertools import pairwise
 from math import sqrt
 from statistics import median
+from threading import Lock
 from weakref import WeakKeyDictionary
 from zoneinfo import ZoneInfo
 
 import sqlalchemy as sa
 
-from .. import listas, velas
+from .. import listas, settings, velas
 from ..intermediario import simulado
 from ..scenario import indicators
-from ..simulation_inputs import APERTURA, BARRAS_POR_RUEDA, CIERRE, indice_barra
+from ..simulation_inputs import (
+    APERTURA,
+    BARRAS_POR_RUEDA,
+    CIERRE,
+    indice_barra,
+    minutos,
+)
 from ..store import (
     connect_insert,
     imported_days,
@@ -179,11 +187,11 @@ def barras(c, simbolo, stamp):
     return barras_de(cotizaciones(c, simbolo, stamp), stamp)
 
 
-def cotizaciones(c, simbolo, stamp):
-    """Las guardadas de esa empresa en la rueda, hasta el corte."""
+def cotizaciones(c, simbolo, stamp, tope=None):
+    """Las guardadas de esa empresa en la rueda, hasta el corte o hasta el segundo `tope`."""
     return c.execute(sa.select(market_ticks).where(
         market_ticks.c.symbol == simbolo, market_ticks.c.day == stamp[:10],
-        market_ticks.c.second <= hasta_segundo(stamp)).order_by(market_ticks.c.second)).mappings().all()
+        market_ticks.c.second <= (hasta_segundo(stamp) if tope is None else tope)).order_by(market_ticks.c.second)).mappings().all()
 
 
 def barra(segundo_):
@@ -199,16 +207,54 @@ def como_filas(ticks):
 
 
 def importadas(c, simbolo, dia):
-    """Las cotizaciones de ese día traídas de Yahoo (decisión 195), si son más completas que las de IOL. Si no, None."""
-    t, i = market_ticks.c, imported_days.c
-    fila = c.execute(sa.select(i.bars, i.ticks).where(i.symbol == simbolo, i.day == dia)).first()
-    propias = c.scalar(sa.select(sa.func.count(sa.distinct(barra(t.second)))).where(t.symbol == simbolo, t.day == dia)) if fila else 0
-    return como_filas(fila.ticks) if fila and fila.bars > propias else None
+    """Las cotizaciones de ese día traídas de Yahoo (decisión 195), marcadas con `yahoo`. Sin ellas, una lista vacía."""
+    i, leidas = imported_days.c, _IMPORTADAS.setdefault(c.engine, {})
+    version = c.execute(sa.select(i.fetched_at, i.step, i.bars).where(i.symbol == simbolo, i.day == dia)).first()
+    if version is None:
+        return []
+    clave = simbolo, dia, *version
+    filas = leidas.get(clave)
+    if filas is None:
+        filas = [f | {"yahoo": True} for f in como_filas(c.scalar(sa.select(i.ticks).where(i.symbol == simbolo, i.day == dia)) or ())]
+        _recordar(leidas, clave, filas, 60)
+    return list(filas)
 
 
 def guardadas(c, simbolo, dia):
-    """Las cotizaciones de una rueda pasada: las de IOL o, si ese día Broker no la seguía o estuvo apagado, las importadas."""
-    return importadas(c, simbolo, dia) or cotizaciones(c, simbolo, f"{dia} 23:59")
+    """Las cotizaciones de una rueda pasada: las que Broker tomó de IOL y, en los tramos en que no tomó ninguna, las de Yahoo."""
+    return completar(cotizaciones(c, simbolo, f"{dia} 23:59"), importadas(c, simbolo, dia))
+
+
+def completar(propias, traidas):
+    """Lo grabado con IOL, que nunca se cambia, más las barras de 5 minutos que le faltan y Yahoo tiene (decisión 268).
+
+    El volumen acumulado de Yahoo empieza a las 11:00 y no coincide con el de IOL: en cada hueco se suma lo que Yahoo vio operar en él,
+    sin pasar de lo que IOL informó después."""
+    if not propias or not traidas:
+        return list(propias or traidas)
+    if abs(_cerca(traidas, propias[-1]["second"]) / propias[-1]["price"] - 1) > SALTO_DUDOSO:
+        return list(propias)  # otra escala: un cambio de cantidad de acciones
+    tengo = {barra(f["second"]) for f in propias}
+    nuevas = [f for f in traidas if barra(f["second"]) not in tengo]
+    salida, previa, i = [], None, 0
+    acumulado = {f["second"]: a["volume"] for a, f in pairwise([traidas[0], *traidas])}  # lo que Yahoo llevaba justo antes
+    base = 0  # el volumen de Yahoo que corresponde a `previa`
+    for f in [*propias, None]:
+        while i < len(nuevas) and (f is None or nuevas[i]["second"] < f["second"]):
+            n = nuevas[i]
+            if not salida or not salida[-1].get("yahoo"):  # empieza un hueco
+                base = acumulado[n["second"]]
+            volumen = (previa["volume"] if previa else 0) + n["volume"] - base
+            salida.append(n | {"volume": volumen if f is None else min(volumen, f["volume"])})
+            i += 1
+        if f is not None:
+            salida.append(f)
+            previa = f
+    return salida
+
+
+def _cerca(filas, segundo_):
+    return min(filas, key=lambda f: abs(f["second"] - segundo_))["price"]
 
 
 def hasta_segundo(stamp):
@@ -278,6 +324,89 @@ def recorrido_de(filas, stamp):
         maximos[k] = max(x for x in (maximos[k], *vistos) if x)
         previa = f
     return curva, minimos, maximos
+
+
+VIVO_RECIENTE = 900  # segundos hacia atrás en que se leen las operaciones una por una; lo anterior ya está resumido en las cotizaciones
+
+
+def minutos_de(filas, vivos, n):
+    """Lo de cada minuto desde la apertura hasta `n` (decisión 261): último precio, mínimo y máximo vistos, volumen y, en `unseen`, los
+    extremos del día que IOL informó sin decir cuándo fueron: [precio, minuto de la consulta anterior].
+
+    El minuto de las 11:33 va de las 11:33:01 a las 11:34:00, la misma tolerancia de las barras: es lo que se conoce cuando se decide.
+    Un minuto sin ningún precio lleva None. `vivos`: [(segundo, precio)] de lo operado en vivo."""
+    def lugar(seg):
+        return max(0, -(-(seg - TOLERANCIA - DESDE) // 60))
+    vistos, volumen, ocultos = [[] for _ in range(n + 1)], [0] * (n + 1), [None] * (n + 1)
+    puntos = {(s, p) for f in filas for s, p in [(f["second"], f["price"]), *(f.get("path") or [])] if p}
+    referencia = filas[-1]["price"] if filas else None
+    puntos |= {(s, p) for s, p in vivos if referencia and abs(p / referencia - 1) <= SALTO_DUDOSO}
+    for s, p in sorted(puntos):
+        if lugar(s) <= n:
+            vistos[lugar(s)].append(p)
+    previa = None
+    for f in filas:
+        k = lugar(f["second"])
+        if k > n:
+            break
+        antes = lugar(previa["second"]) if previa else -1
+        volumen[k] += round(max(0, f["volume"] - (previa["volume"] if previa else 0)) / max(1, k - antes))
+        if previa:
+            tramo = [p for s, p in puntos if previa["second"] < s <= f["second"]]
+            nuevos = [f[c] for c, supera in (("low_price", min), ("high_price", max))
+                      if f[c] and previa[c] and f[c] != previa[c] and supera(f[c], previa[c], *tramo) == f[c] and f[c] not in tramo]
+            ocultos[k] = [*(ocultos[k] or ()), *([p, antes] for p in nuevos)] or None
+        previa = f
+    return {"prices": [v[-1] if v else None for v in vistos], "lows": [min(v) if v else None for v in vistos],
+            "highs": [max(v) if v else None for v in vistos], "volume": volumen, "unseen": ocultos}
+
+
+def _vivos(c, simbolo, dia, desde, hasta):
+    """[(segundo, precio)] de lo operado en vivo después de `desde` y hasta `hasta`."""
+    o = market_trades.c
+    return [tuple(x) for x in c.execute(sa.select(o.second, o.price).where(o.symbol == simbolo, o.day == dia, o.second > desde, o.second <= hasta)
+                                        .order_by(o.second, o.volume))]
+
+
+def por_minuto(c, simbolo, stamp, filas=None):
+    """`minutos_de` de esa empresa hasta el corte."""
+    tope = hasta_minuto(stamp)
+    filas = cotizaciones(c, simbolo, stamp, tope) if filas is None else filas
+    return minutos_de(filas, _vivos(c, simbolo, stamp[:10], tope - VIVO_RECIENTE, tope), minutos(stamp) - APERTURA)
+
+
+JUNTAS = 10  # segundos: para el dibujo, de lo operado en ese tramo alcanza con el último precio
+
+
+def despues_del_corte(c, simbolo, stamp, now):
+    """Lo que pasó desde ese corte hasta ahora (decisión 262): [[posición en barras, precio]], para que el dibujo no espere a la próxima
+    decisión. No lo mira ningún autor: cada uno lee los precios en su corte."""
+    desde, hasta, t = hasta_minuto(stamp), segundo(now), market_ticks.c
+    if stamp[:10] != now.date().isoformat() or hasta <= desde:
+        return []
+    filas = c.execute(sa.select(t.second, t.price, t.path).where(t.symbol == simbolo, t.day == stamp[:10], t.second > desde, t.second <= hasta)
+                      .order_by(t.second)).all()
+    puntos = {s: p for f in filas for s, p in [*(f.path or ()), (f.second, f.price)] if p and s > desde}
+    referencia = filas[-1].price if filas else c.scalar(sa.select(t.price).where(t.symbol == simbolo, t.day == stamp[:10]).order_by(t.second.desc()).limit(1))
+    juntas = {s // JUNTAS: (s, p) for s, p in _vivos(c, simbolo, stamp[:10], desde, hasta) if referencia and abs(p / referencia - 1) <= SALTO_DUDOSO}
+    puntos |= dict(juntas.values())
+    return [[_posicion(s, BARRAS_POR_RUEDA), p] for s, p in sorted(puntos.items())]
+
+
+def con_minutos(a, filas, stamp, por_minuto_):
+    """La empresa del corte con sus precios minuto a minuto y la curva hasta ese minuto. Las barras de 5 minutos no se tocan."""
+    n, tope = minutos(stamp) - APERTURA, hasta_minuto(stamp)
+    a = simulado.hasta_el_minuto({**a, "minutes": por_minuto_}, n)
+    if n % 5:
+        siguiente = min(CIERRE, APERTURA + (n // 5 + 1) * 5)
+        a["curve"] = [[min(i, round(n / 5, 2)), p] for i, p in recorrido_de(filas, f"{stamp[:10]} {siguiente // 60:02d}:{siguiente % 60:02d}")[0]]
+        a["stale"] = filas[-1]["second"] <= tope - 300
+    return a
+
+
+def hasta_minuto(stamp):
+    """Como `hasta_segundo`, para un corte que no cae en una barra."""
+    return min(CIERRE, minutos(stamp)) * 60 + TOLERANCIA
 
 
 def _posicion(seg, ultima):
@@ -350,14 +479,46 @@ def historia(c, simbolo, dia):
                      .order_by(market_daily.c.day)).mappings().all()
 
 
+_IMPORTADAS = WeakKeyDictionary()  # {base: {(símbolo, día, cuándo se trajo, detalle, barras): cotizaciones}}: leerlas en cada corte era de lo más lento
+_CANDADO = Lock()  # el motor y la comparación usan estas memorias a la vez
+
+
+def _recordar(leidas, clave, valor, tope):
+    with _CANDADO:
+        while len(leidas) >= tope:
+            leidas.pop(next(iter(leidas)))
+        leidas[clave] = valor
+
+
 _RUEDAS_LEIDAS = WeakKeyDictionary()  # {base: {(símbolo, día, cotizaciones, última): (precios, mínimos, máximos)}}: un día terminado no cambia
 
 
-def rueda_terminada(filas, dia):
-    """(precios, mínimos, máximos) de 5 minutos de una rueda entera; una barra sin dato va en None."""
-    cierre = f"{dia} {CIERRE // 60:02d}:{CIERRE % 60:02d}"
-    precios, _, _, faltan, _ = barras_de(filas, cierre)
-    return [None if i in faltan else p for i, p in enumerate(precios)], *recorrido_de(filas, cierre)[1:]
+_CIERRES_ANTICIPADOS = WeakKeyDictionary()  # {base: {(día, espera): segundo de la última operación o None}}: un día terminado no cambia
+
+
+def cierre_anticipado(c, dia):
+    """El segundo de la última operación si ese día, ya terminado, la bolsa cerró antes (decisión 236). None en una rueda completa.
+    Usa el mismo reconocimiento que en vivo (decisión 194), con todas las empresas grabadas ese día."""
+    t, espera = market_ticks.c, settings.get(c, cierre.CLAVE) * 60
+    vistos = _CIERRES_ANTICIPADOS.setdefault(c.engine, {})
+    if (dia, espera) not in vistos:
+        empresas = {}
+        for f in c.execute(sa.select(t.symbol, t.second, t.volume, t.path).where(t.day == dia).order_by(t.symbol, t.second)).mappings():
+            empresas.setdefault(f["symbol"], []).append(f)
+        vistos[dia, espera] = cierre.sin_operaciones_desde(list(empresas.values()), CIERRE * 60 + TOLERANCIA, espera)
+    return vistos[dia, espera]
+
+
+def rueda_terminada(filas, dia, ultima=None):
+    """(precios, mínimos, máximos) de 5 minutos de una rueda entera; una barra sin dato va en None. `ultima`: el segundo de la última
+    operación si la bolsa cerró antes. Lo que IOL siguió informando después repite el último precio: no son barras de la rueda."""
+    hora = f"{dia} {CIERRE // 60:02d}:{CIERRE % 60:02d}"
+    precios, _, _, faltan, _ = barras_de(filas, hora)
+    series = [None if i in faltan else p for i, p in enumerate(precios)], *recorrido_de(filas, hora)[1:]
+    if ultima is None:
+        return series
+    abiertas = max(0, barra(ultima)) + 1
+    return tuple([x if i < abiertas else None for i, x in enumerate(serie)] for serie in series)
 
 
 def ruedas_de(c, simbolo, dia, cuantas):
@@ -369,12 +530,14 @@ def ruedas_de(c, simbolo, dia, cuantas):
     for traido in c.execute(sa.select(i.day, i.fetched_at).where(i.symbol == simbolo, i.day >= desde, i.day < dia)):  # decisión 195
         versiones[traido.day] = (*versiones.get(traido.day, (simbolo, traido.day)), "importado", traido.fetched_at)
     leidas, ruedas = _RUEDAS_LEIDAS.setdefault(c.engine, {}), []
-    for clave in (versiones[d] for d in sorted(versiones)[-cuantas:]):
-        if clave not in leidas:
-            while len(leidas) >= 400:
-                leidas.pop(next(iter(leidas)))
-            leidas[clave] = rueda_terminada(guardadas(c, simbolo, clave[1]), clave[1])
-        ruedas.append(leidas[clave])
+    for version in (versiones[d] for d in sorted(versiones)[-cuantas:]):
+        ultima = cierre_anticipado(c, version[1])
+        clave = *version, ultima
+        rueda = leidas.get(clave)
+        if rueda is None:
+            rueda = rueda_terminada(guardadas(c, simbolo, clave[1]), clave[1], ultima)
+            _recordar(leidas, clave, rueda, 1200)  # la simulación y su comparación pueden ir por días distintos
+        ruedas.append(rueda)
     return ruedas
 
 
@@ -384,22 +547,25 @@ def anteriores(leer, stamp):
     return {"previas": velas.previas(leer(velas.RUEDAS)), "alcance": velas.alcance(leer(velas.RUEDAS_ALCANCE), indice_barra(stamp))}
 
 
-def snapshot(c, stamp, account=None, run_id=None):
+def snapshot(c, stamp, account=None, run_id=None, fino=False):
     """Mismo formato que `scenario.snapshot`, con precios de IOL. Solo las empresas con precio e historia. Con `run_id`, también las
-    archivadas que esa rueda tiene que cerrar, marcadas para que no se compren (decisión 159)."""
+    archivadas que esa rueda tiene que cerrar, marcadas para que no se compren (decisión 159). `fino`: además, los precios de cada
+    minuto (decisión 261); hace falta si `stamp` no cae en una barra de 5."""
     assets, vistas, archivadas = [], [], _archivadas_abiertas(c, account, run_id)
     for simbolo, nombre, tipo in [*seguidas(c, account), *archivadas]:
-        filas, diarias = cotizaciones(c, simbolo, stamp), historia(c, simbolo, stamp[:10])
-        vistas.append(filas)
+        todas, diarias = cotizaciones(c, simbolo, stamp, hasta_minuto(stamp) if fino else None), historia(c, simbolo, stamp[:10])
+        vistas.append(todas)
+        filas = [f for f in todas if f["second"] <= hasta_segundo(stamp)] if fino else todas
         if filas and diarias:
             archivada = {"archived": True} if (simbolo, nombre, tipo) in archivadas else {}
-            assets.append(archivada | empresa(simbolo, nombre, tipo, filas, diarias, stamp) | anteriores(partial(ruedas_de, c, simbolo, stamp[:10]), stamp))
+            propia = empresa(simbolo, nombre, tipo, filas, diarias, stamp)
+            assets.append(archivada | (con_minutos(propia, todas, stamp, por_minuto(c, simbolo, stamp, todas)) if fino else propia) | anteriores(partial(ruedas_de, c, simbolo, stamp[:10]), stamp))
     alertas = []
     atrasadas = [a["symbol"] for a in assets if a["stale"]]
     if atrasadas:
         alertas.append(f"IOL no dio precio a las {stamp[11:]} de {', '.join(atrasadas)}: en este corte no se decidió sobre eso.")
     data = {"assets": assets, "orders": [], "cash": 0, "reserved": 0, "available": 0, "realized": 0, "openResult": 0, "fees": 0, "alerts": alertas}
-    return cierre.marcar(c, data, vistas, stamp, hasta_segundo(stamp))
+    return cierre.marcar(c, data, vistas, stamp, hasta_minuto(stamp) if fino else hasta_segundo(stamp))
 
 
 def primero_las_atrasadas(c, simbolos, dia):

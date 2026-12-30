@@ -1,6 +1,8 @@
 """El último mes real de cada empresa, traído de Yahoo (decisión 195). Las pruebas no salen a internet."""
 
+import ssl
 from datetime import datetime, timedelta
+from itertools import pairwise
 
 import pytest
 import requests
@@ -8,8 +10,17 @@ import sqlalchemy as sa
 from test_broker import login
 from test_dia_real import AHORA, avanzar, empezar, grabar, marcha, ver  # noqa: F401
 from test_iol import base  # noqa: F401
+from urllib3.exceptions import MaxRetryError
 
-from backend import dia_real, empresas_sim, historial, listas, simulation, velas
+from backend import (
+    dia_real,
+    empresas_sim,
+    historial,
+    listas,
+    reposo,
+    simulation,
+    velas,
+)
 from backend.iol import mercado
 from backend.nivel2.python import barras_restantes
 from backend.nivel3.tendencia_noticias import precios_inventados
@@ -44,11 +55,12 @@ def yahoo(monkeypatch):
     respuestas = {"5m": [f for d in DIAS for f in rueda(d)], "1d": [barra(f"2026-{m:02d}-{d:02d}", "11:00", 900 + d) for m in range(6, 12) for d in range(1, 29)]}
 
     def consultar(simbolo, intervalo, rango):
-        r = respuestas[intervalo]
+        r = respuestas.get(intervalo, [])
         if isinstance(r, Exception):
             raise r
         return r
     monkeypatch.setattr(historial, "consultar", consultar)
+    monkeypatch.setattr(historial, "ENTRE_PEDIDOS", 0)
     monkeypatch.setattr(historial, "INTENTOS", (0, 0))
     return respuestas
 
@@ -90,7 +102,7 @@ def test_la_rueda_de_hoy_y_un_dia_en_otra_escala_no_se_guardan(base, yahoo):  # 
 
 
 @pytest.mark.parametrize("falla,estado,insiste", [(historial.SinDatos("Yahoo no tiene BMA."), "sin_datos", False), (requests.ConnectionError(), "error", True)])
-def test_si_yahoo_falla_la_empresa_se_sigue_igual_y_queda_el_aviso(base, yahoo, falla, estado, insiste):  # noqa: F811
+def test_si_yahoo_falla_la_empresa_se_sigue_igual_y_queda_el_aviso(base, yahoo, monkeypatch, falla, estado, insiste):  # noqa: F811
     yahoo["5m"] = falla
     empresas_sim.agregar(base, "acc1", "BMA")
     historial.una(base, "BMA", AHORA)
@@ -99,16 +111,27 @@ def test_si_yahoo_falla_la_empresa_se_sigue_igual_y_queda_el_aviso(base, yahoo, 
         assert r["status"] == estado and r["detail"] and r["days"] == 0
         assert "BMA" in [r["symbol"] for r in listas.leer(c, "acc1", "simulation")]
         assert "BMA" not in historial.pendientes(c, AHORA.timestamp() + 60)
+        assert "BMA" not in historial.pendientes(c, AHORA.timestamp() + 3600)  # sin una simulación andando no insiste (decisión 270)
+        monkeypatch.setattr(reposo, "simulando", lambda *_: True)
         assert ("BMA" in historial.pendientes(c, AHORA.timestamp() + 3600)) is insiste
 
 
-def test_cada_dia_se_vuelve_a_traer_por_si_broker_estuvo_apagado(base, yahoo):  # noqa: F811
+def test_cada_dia_se_vuelve_a_traer_por_si_broker_estuvo_apagado(base, yahoo, monkeypatch):  # noqa: F811
     empresas_sim.agregar(base, "acc1", "BMA")
     historial.una(base, "BMA", AHORA)
     manana = datetime.combine(AHORA.date() + timedelta(days=1), datetime.min.time(), AHORA.tzinfo).timestamp()
     with base.connect() as c:
+        assert "BMA" not in historial.pendientes(c, manana)  # es de la simulación y no hay ninguna andando (decisión 270)
+        monkeypatch.setattr(reposo, "simulando", lambda *_: True)
         assert "BMA" not in historial.pendientes(c, manana - 1)
         assert "BMA" in historial.pendientes(c, manana)
+    with base.begin() as c:
+        listas.anotar(c, "acc1", "real", "KO", True)
+        historial.pedir(c, "KO")
+    historial.una(base, "KO", AHORA)
+    monkeypatch.setattr(reposo, "simulando", lambda *_: False)
+    with base.connect() as c:  # las de Real, a las 8:00
+        assert "KO" not in historial.pendientes(c, manana + 7.9 * 3600) and "KO" in historial.pendientes(c, manana + 8 * 3600)
 
 
 def test_una_falla_suelta_no_demora_a_la_empresa(base, yahoo, monkeypatch):  # noqa: F811
@@ -132,14 +155,19 @@ def test_volver_a_seguirla_enseguida_no_la_pide_otra_vez_y_actualizar_si(base, y
         assert c.scalar(sa.select(history_imports.c.status)) == "pendiente"
 
 
-def test_si_el_dia_tambien_esta_en_iol_vale_el_mas_completo(base, yahoo):  # noqa: F811
+def test_si_el_dia_tambien_esta_en_iol_vale_iol_y_yahoo_completa_lo_que_falta(base, yahoo):  # noqa: F811
     grabar(base, DIAS[0])  # la rueda entera
     grabar(base, DIAS[1], desde=900)  # Broker se abrió a las 15:00
     for s in ("GGAL", "EDN"):
         historial.traer(base, s, AHORA)
     with base.connect() as c:
-        assert mercado.importadas(c, "GGAL", DIAS[0]) is None and mercado.importadas(c, "GGAL", DIAS[1])
-        assert historial.barras_por_dia(c, ["GGAL"]) == {("GGAL", DIAS[0]): 91, ("GGAL", DIAS[1]): 73, ("GGAL", DIAS[2]): 73}
+        propias = mercado.cotizaciones(c, "GGAL", f"{DIAS[1]} 23:59")
+        juntas = mercado.guardadas(c, "GGAL", DIAS[1])
+        assert mercado.guardadas(c, "GGAL", DIAS[0]) == mercado.cotizaciones(c, "GGAL", f"{DIAS[0]} 23:59")
+        assert [f for f in juntas if "yahoo" not in f] == propias and juntas[0]["second"] == 11 * 3600 and juntas[-1] == propias[-1]
+        assert all(a["volume"] <= b["volume"] and a["second"] < b["second"] for a, b in pairwise(juntas))
+        assert len({mercado.barra(f["second"]) for f in juntas}) == 85
+        assert historial.barras_por_dia(c, ["GGAL"]) == {("GGAL", DIAS[0]): 91, ("GGAL", DIAS[1]): 85, ("GGAL", DIAS[2]): 73}
         assert dia_real.dias(c, "acc1", AHORA) == DIAS
         assert {d["day"]: d["coverage"] for d in dia_real.disponibles(c, "acc1", AHORA)}[DIAS[2]] == 80
 
@@ -296,3 +324,17 @@ def test_el_panel_ve_los_dias_y_los_puede_pedir_de_nuevo(api, db, yahoo):
     assert api.post("/api/companies/history", json={"symbol": "GGAL"}).json()["status"] == "pendiente"
     assert api.post("/api/companies/history", json={"symbol": "ZZZ"}).status_code == 400
     assert api.get("/api/companies/history?symbol=../x").status_code == 400
+
+
+def test_la_consola_dice_por_que_fallo_yahoo():
+    """Decisión 231: «SSLError» solo no decía si era un certificado o un bloqueo."""
+    grupo = MaxRetryError(None, "/v8", ssl.SSLCertVerificationError(1, "unable to get local issuer certificate"))
+    assert "unable to get local issuer certificate" in historial._motivo(requests.exceptions.SSLError(grupo))
+    assert historial._motivo(requests.ConnectionError()) == "ConnectionError"
+    respuesta = requests.Response()
+    respuesta.status_code, respuesta._content = 429, b"Too Many Requests"
+    respuesta.headers["Server"] = "ATS"
+    assert historial._motivo(requests.HTTPError("no", response=respuesta)) == "429, servidor ATS"
+    filtro = requests.Response()
+    filtro.status_code, filtro._content = 503, b"<html><TITLE>\n Acceso  bloqueado </TITLE></html>"
+    assert historial._motivo(requests.HTTPError("no", response=filtro)) == "503, servidor sin nombre, página «Acceso bloqueado»"

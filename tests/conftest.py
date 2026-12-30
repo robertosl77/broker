@@ -23,3 +23,17 @@ def motor_fijo(monkeypatch):
     monkeypatch.setattr(settings, "DEFINITIONS", [con_prueba.get(d[0], d) for d in settings.DEFINITIONS])
     for k, d in con_prueba.items():
         monkeypatch.setitem(settings.BY_KEY, k, d)
+
+
+@pytest.fixture
+def cada_10(monkeypatch):
+    """Sin la frecuencia propia de cada autor (decisión 261): para lo que se prueba con un análisis cada 10 minutos."""
+    from backend import ritmo
+    monkeypatch.setattr(ritmo, "del_autor", lambda _: {"decidir_min": 10})
+
+
+@pytest.fixture(autouse=True)
+def sin_esperar_noticias(monkeypatch):
+    """Las pruebas no corren el hilo que busca noticias: el reloj acelerado no tiene a quién esperar (decisión 263)."""
+    from backend import news_free
+    monkeypatch.setattr(news_free, "espera", lambda *_: None)

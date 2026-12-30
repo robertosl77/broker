@@ -14,8 +14,9 @@ El log explica lo ocurrido. IOL sigue confirmando las ejecuciones y la conciliac
 | --- | --- |
 | Nivel 1 · Python | Técnica, parámetros, cobertura de datos, cálculo válido u omitido y motivo del fallo. |
 | Nivel 2 · Proyección | Insumos usados y ausentes, horizonte, escenario, objetivo, incertidumbre, fundamentos y validez de la respuesta de Ollama. |
-| Nivel 3 · Decisión | Intención, lote si corresponde, regla aplicada, alternativas consideradas, controles y motivo de comprar, vender, esperar o descartar. Si se ajustó la cantidad, conservar la solicitada, la admitida y el motivo. |
-| Nivel 4 · Orquestación | Inicio y fin del corte, fase de ventas o compras, alcance procesado, pendientes, confirmaciones y causa de una interrupción. |
+| Nivel 3 · Decisión | Intención, lote si corresponde, regla aplicada, alternativas consideradas y motivo de comprar, vender o esperar según el autor. |
+| Nivel 4 · Cuidado del dinero | Decisión final y orden: qué pidió el autor, qué se aprobó, se achicó o se retuvo, con la cuenta y el motivo (decisión 230). |
+| Nivel 5 · Orquestación | Inicio y fin del corte, fase de ventas o compras, alcance procesado, pendientes, confirmaciones y causa de una interrupción. |
 | Componentes transversales | Consultas a IOL, actualización del grafo, históricos, conciliación, persistencia y recuperación. Identificar la fuente y la antigüedad efectiva de los datos. |
 
 Registrar también los problemas que permiten continuar. Un dato ausente, una API inaccesible, un cálculo inválido o una etapa que no pudo terminar deben quedar localizables aunque nunca se haya generado una orden. Si un error impide varias etapas, enlazar las omisiones con el fallo original para distinguir una causa de sus consecuencias.

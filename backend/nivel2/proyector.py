@@ -7,7 +7,7 @@ usa la precalculada si coincide instrumento, intención y corte, y si no, interp
 import contextvars
 
 from .. import central_log as log
-from .. import settings
+from .. import settings, velas
 from ..nivel1.ejecutor import ejecutar_estrategia
 from ..nivel1.registro import registrada
 from ..strategies import label
@@ -28,7 +28,8 @@ PRECALCULADAS = contextvars.ContextVar("proyecciones_precalculadas", default=Non
 
 
 def clave(solicitud):
-    return (solicitud["instrumento"]["simbolo"], solicitud["intencion"], solicitud["corte"])
+    otro = solicitud.get("otro_autor")  # decisión 269: la venta de un lote que cuida un autor que no es el vigente
+    return (solicitud["instrumento"]["simbolo"], solicitud["intencion"], solicitud["corte"]) + ((("autor", otro),) if otro else ())
 
 
 def calcular(solicitud, config, nombre=None):
@@ -51,7 +52,7 @@ def calcular(solicitud, config, nombre=None):
                           "reglas": [r.get("descripcion") for r in (estrategia.get("nivel_2") or {}).get("reglas") or []],
                           "parametros": (estrategia.get("configuracion") or {}).get("parametros") or {},
                           "modulo": (estrategia.get("nivel_2") or {}).get("modulo_mecanico"),
-                          "datos": solicitud["datos"], "config": config,
+                          "datos": solicitud["datos"], "config": config, "barra_min": velas.del_autor(estrategia),
                           "noticias": solicitud.get("noticias")})
         motivo = contrato.validar_salida(salida, solicitud)
         # Con precálculo, conservar precisamente los resultados entregados al intérprete,

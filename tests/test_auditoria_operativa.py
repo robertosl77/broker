@@ -5,7 +5,7 @@ from test_elder import CONFIG, DIA, ELDER, asset, datos_de, decidir, lote, BAJA
 
 from backend import auditoria_operativa as audit, central_log, panel_simulado, settings, store
 from backend.nivel2.proyector import PRECALCULADAS, calcular, clave
-from backend.nivel3 import decisor
+from backend.nivel4 import autorizador
 
 
 def rueda(c, account, run):
@@ -53,7 +53,7 @@ def test_evidencia_original_del_precalculo_sobrevive_a_compactacion(db, monkeypa
         r = rueda(c,"a","r")
         token = PRECALCULADAS.set({clave(solicitud): (salida, error, codigo)})
         try:
-            d = decisor.decidir(c, "a", intencion="COMPRA", instrumento=solicitud["instrumento"], corte=corte, datos=datos,
+            d = autorizador.autorizar(c, "a", intencion="COMPRA", instrumento=solicitud["instrumento"], corte=corte, datos=datos,
                 cartera={"saldo_disponible": 100000, "lotes": [], "ordenes_pendientes": []}, estrategia=ELDER,
                 config=cambiado, day=DIA, mode="simulacion", run_id="r")
         finally:

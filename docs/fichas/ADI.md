@@ -8,7 +8,7 @@
 
 ## Aplicación V1 · I-032
 
-Un ADI corresponde a un instrumento y un corte. Puede solicitarlo el [nivel 4](orquestador.md) o el usuario para una sola empresa. El nivel 3 reúne el contexto y pide al 2 la proyección. El 2 usa técnicas del 1 y devuelve escenarios temporales y objetivos probables al 3. El 3 registra decisiones y fundamentos por intención y lote. Para compra interesa el mínimo restante y para venta el máximo restante. Ambos son estimaciones. Con tenencia se pueden evaluar ambas intenciones. Un pedido informativo individual no envía órdenes.
+Un ADI corresponde a un instrumento y un corte. Puede solicitarlo el [nivel 5](orquestador.md) o el usuario para una sola empresa. El nivel 3 reúne el contexto y pide al 2 la proyección. El 2 usa técnicas del 1 y devuelve escenarios temporales y objetivos probables al 3. El 3 registra decisiones y fundamentos por intención y lote. Para compra interesa el mínimo restante y para venta el máximo restante. Ambos son estimaciones. Con tenencia se pueden evaluar ambas intenciones. Un pedido informativo individual no envía órdenes.
 
 ## Propósito y alcance
 
@@ -87,7 +87,7 @@ Pendientes de definición con el titular. Esta ficha describe el procedimiento a
 
 ## Jerarquía aprobada I-015
 
-Jerarquía aprobada (I-015): nivel 2, proyector de precios; nivel 3, motor de decisiones (puede contener varios módulos Python especializados); nivel 4, barrido de empresas y coordinación de los niveles inferiores. Grafo de noticias y normalizador histórico permanecen transversales e independientes. El diseño interno del motor, contratos y ejecución de órdenes siguen pendientes.
+Jerarquía aprobada (I-015): nivel 2, proyector de precios; nivel 3, motor de decisiones (puede contener varios módulos Python especializados); nivel 5, barrido de empresas y coordinación de los niveles inferiores. Grafo de noticias y normalizador histórico permanecen transversales e independientes. El diseño interno del motor, contratos y ejecución de órdenes siguen pendientes.
 
 
 ## I-016 · Arranque intradiario y doble calibración
@@ -97,7 +97,7 @@ Ver [motor de decisiones](motor_decisiones.md). Horizonte intradiario inicialmen
 
 ## I-019 · 2026-12-19 · Organización física por niveles
 
-Requisito aprobado: la estructura de directorios y módulos Python debe reflejar explícitamente la jerarquía funcional. Nivel 1: módulos individuales de técnicas de análisis. Nivel 2: proyección de precios. Nivel 3: motor de decisiones y sus módulos especializados. Nivel 4: barrido de empresas y coordinación. Los componentes transversales (grafo de noticias, históricos/normalización, agenda y gestión de estrategias) se organizan separadamente, sin asignarles un nivel artificial. Propuesta ilustrativa de carpetas: nivel_1/, nivel_2/, nivel_3/, nivel_4/ y transversales/. Los nombres exactos, raíz y estructura interna se definirán al diseñar la aplicación. Mantener responsabilidades y dependencias explícitas; no duplicar componentes compartidos. Aplicar este requisito al generar las futuras Issues y durante la implementación. No se crean directorios de código todavía.
+Requisito aprobado: la estructura de directorios y módulos Python debe reflejar explícitamente la jerarquía funcional. Nivel 1: módulos individuales de técnicas de análisis. Nivel 2: proyección de precios. Nivel 3: motor de decisiones y sus módulos especializados. Nivel 5: barrido de empresas y coordinación. Los componentes transversales (grafo de noticias, históricos/normalización, agenda y gestión de estrategias) se organizan separadamente, sin asignarles un nivel artificial. Propuesta ilustrativa de carpetas: nivel_1/, nivel_2/, nivel_3/, nivel_4/ y transversales/. Los nombres exactos, raíz y estructura interna se definirán al diseñar la aplicación. Mantener responsabilidades y dependencias explícitas; no duplicar componentes compartidos. Aplicar este requisito al generar las futuras Issues y durante la implementación. No se crean directorios de código todavía.
 
 ## I-024 · 2026-12-19 · Diseño detallado de decisiones y lotes
 
@@ -105,8 +105,8 @@ Ver [especificación detallada](motor_decisiones_detalle.md). Acuerdos: lotes in
 
 ## I-026 · 2026-12-19 · Prioridad V1 y alcance V2
 
-Ver [detalle de acuerdos](motor_decisiones_detalle.md). V1 prioriza proyección intradiaria; nivel 2 separa proyección principal y atributo multihorizonte opcional, validado independientemente. Persistir estados consultables de calibración por proyección y decisión/operación, vencimientos y evidencia; no confundir ejecución con calibración. V2 aprobada para patrones de curvas I-023 (técnica nivel 1 consumida por nivel 2, extensibilidad y atribución propia explícita) y rentabilidad global I-025 (componente transversal, nivel 3 y segunda revisión nivel 4, antigüedad y tiempo en pérdida). No habilitar estas funciones V2 en V1. Permanencia y fallback aún pendientes; no se inicia implementación.
+Ver [detalle de acuerdos](motor_decisiones_detalle.md). V1 prioriza proyección intradiaria; nivel 2 separa proyección principal y atributo multihorizonte opcional, validado independientemente. Persistir estados consultables de calibración por proyección y decisión/operación, vencimientos y evidencia; no confundir ejecución con calibración. V2 aprobada para patrones de curvas I-023 (técnica nivel 1 consumida por nivel 2, extensibilidad y atribución propia explícita) y rentabilidad global I-025 (componente transversal, nivel 3 y segunda revisión nivel 5, antigüedad y tiempo en pérdida). No habilitar estas funciones V2 en V1. Permanencia y fallback aún pendientes; no se inicia implementación.
 
 ## I-037 · Minuta 02 — normalización de proyección temporal
 
-La definición funcional ya existente queda consolidada en [contrato vigente del nivel 2](contrato_nivel_2.md). Por intención y horizonte devolver escenario principal y alternativas sustentadas con recorrido cronológico, precios/rangos y tiempos estimados, objetivo destacado (mínimo COMPRA, máximo VENTA), incertidumbre, fundamentos, invalidación y estado. No reducir salida a un extremo aislado ni suprimir puntos relevantes del recorrido. No inventar alternativas ni tiempos; no confundir escenarios con estrategias ni combinar extremos incompatibles. Nivel 3 decide, nivel 1 aporta técnicas, nivel 4 coordina. V1 intradiaria; multihorizonte opcional condicionado. Persistir y calibrar por escenario y corte. Minuta 02 resuelta funcionalmente; contrato técnico definitivo y pruebas pendientes. Prevalece sobre formulaciones históricas incompatibles. No cambia operación actual ni minutas 03–05.
+La definición funcional ya existente queda consolidada en [contrato vigente del nivel 2](contrato_nivel_2.md). Por intención y horizonte devolver escenario principal y alternativas sustentadas con recorrido cronológico, precios/rangos y tiempos estimados, objetivo destacado (mínimo COMPRA, máximo VENTA), incertidumbre, fundamentos, invalidación y estado. No reducir salida a un extremo aislado ni suprimir puntos relevantes del recorrido. No inventar alternativas ni tiempos; no confundir escenarios con estrategias ni combinar extremos incompatibles. Nivel 3 decide, nivel 1 aporta técnicas, nivel 5 coordina. V1 intradiaria; multihorizonte opcional condicionado. Persistir y calibrar por escenario y corte. Minuta 02 resuelta funcionalmente; contrato técnico definitivo y pruebas pendientes. Prevalece sobre formulaciones históricas incompatibles. No cambia operación actual ni minutas 03–05.

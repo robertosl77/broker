@@ -20,9 +20,9 @@ from backend.store import central_log, connect
 
 def exportar(c, simbolo, hora, dia=None):
     t = central_log.c
-    dia = dia or c.scalar(sa.select(sa.func.max(t.day)).where(t.symbol == simbolo, t.level == "3"))
+    dia = dia or c.scalar(sa.select(sa.func.max(t.day)).where(t.symbol == simbolo, t.kind == "DECISION"))
     filas = [dict(r) for r in c.execute(sa.select(central_log).where(
-        t.symbol == simbolo, t.day == dia, t.level == "3", t.kind == "DECISION",
+        t.symbol == simbolo, t.day == dia, t.kind == "DECISION",
         t.cut.like(f"%T{hora}%")).order_by(t.id)).mappings()]
     ultimas = {}
     for f in filas:  # si hubo varias simulaciones ese día, queda la última de cada intención

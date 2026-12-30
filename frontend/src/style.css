@@ -460,11 +460,12 @@ body {
   border-radius: 0;
   min-height: 100vh;
 }
+/* decisión 246: la pantalla usa todo el ancho de la ventana; la barra de arriba queda alineada con el contenido */
 #bkr .wrap {
-  max-width: 1260px;
+  max-width: none;
 }
 #bkr .bar {
-  padding-inline: max(16px, calc((100% - 1228px) / 2));
+  padding-inline: 16px;
 }
 #bkr .login {
   max-width: 405px;
@@ -709,6 +710,7 @@ body {
 #bkr .agenda-step.error .agenda-dot { color: var(--red); border-color: var(--red); }
 #bkr .agenda-label { font-size: 12px; font-weight: 650; }
 #bkr .agenda-step small { font-size: 10px; }
+#bkr .agenda-now { display: block; margin: 2px auto 0; padding: 2px 9px; font-size: 11px; color: var(--gold); border: 1px solid var(--gold); border-radius: 6px; }
 #bkr .agenda-detail { padding: 8px 5px 0; font-size: 12px; }
 #bkr .real-status { display:flex; align-items:center; gap:10px; padding:8px 14px; margin-top:10px; min-height:46px; }
 #bkr .real-tables { display:grid; gap:12px; margin-top:12px; }
@@ -836,7 +838,8 @@ body {
 #bkr .clock-controls { padding:10px 6px 7px; }
 #bkr .clock-fields { display:flex; gap:1px; border:1px solid var(--edge); border-radius:10px; overflow:hidden; background:var(--edge); }
 #bkr .clock-field { flex:1 1 150px; display:grid; align-content:start; gap:6px; min-width:0; padding:10px 12px 12px; background:var(--paper); }
-#bkr .clock-field.wide { flex-basis:190px; } #bkr .clock-field.ending { flex-basis:278px; }
+#bkr .clock-field.wide { flex-basis:190px; } #bkr .clock-field.ending { flex-basis:278px; } #bkr .clock-field.from-day { flex-basis:194px; }
+#bkr .from-day ~ .clock-field:not(.ending, .clock-go) { flex-shrink:.2; } #bkr .from-day { flex-shrink:0; } #bkr .clock-field.wide:has(+ .from-day) { flex-shrink:.2; } #bkr .from-day ~ .clock-field.ending { flex-basis:240px; }
 #bkr .clock-go { flex:0 0 auto; display:flex; align-items:end; gap:8px; }
 #bkr .clock-go button { height:36px; white-space:nowrap; }
 #bkr .clock-file { display:grid; place-items:center; width:36px; padding:0; border:1px solid var(--edge); color:var(--mut); }
@@ -856,9 +859,9 @@ body {
 #bkr .start-hour button { flex:none; width:34px; padding:0; border-radius:0; background:var(--bg); text-align:center; font-size:10px; line-height:1; }
 #bkr .start-hour button:first-child { border-right:1px solid var(--edge); } #bkr .start-hour button:last-child { border-left:1px solid var(--edge); }
 #bkr .start-hour button:focus-visible { outline:2px solid var(--blue); outline-offset:-2px; }
-@container (max-width:1130px) { #bkr .clock-fields { flex-wrap:wrap; } #bkr .clock-field { flex-basis:30%; } #bkr .clock-field.wide, #bkr .clock-field.ending { flex-basis:30%; } #bkr .clock-go { flex:1 1 30%; } #bkr .clock-go .btn-primary { flex:1; text-align:center; justify-content:center; } }
+@container (max-width:1130px) { #bkr .clock-fields { flex-wrap:wrap; } #bkr .clock-field { flex-basis:30%; } #bkr .clock-field.wide, #bkr .clock-field.ending, #bkr .clock-field.from-day, #bkr .from-day ~ .clock-field.ending { flex-basis:30%; } #bkr .clock-go { flex:1 1 30%; } #bkr .clock-go .btn-primary { flex:1; text-align:center; justify-content:center; } }
 @container (max-width:520px) {
-  #bkr .clock-field, #bkr .clock-field.wide, #bkr .clock-field.ending { flex-basis:100%; grid-template-columns:minmax(0,2fr) minmax(0,3fr); align-items:center; padding:7px 10px; }
+  #bkr .clock-field, #bkr .clock-field.wide, #bkr .clock-field.ending, #bkr .clock-field.from-day, #bkr .from-day ~ .clock-field.ending { flex-basis:100%; grid-template-columns:minmax(0,2fr) minmax(0,3fr); align-items:center; padding:7px 10px; }
 }
 #bkr .day-agenda { margin:0; padding:0; }
 #bkr .agenda-step.ok .agenda-dot { background:var(--teal); color:white; }
@@ -969,7 +972,7 @@ body {
 #bkr .ai-connection-status { font-weight:600; }
 #bkr .ai-connection-status.ok { color:var(--teal); }
 #bkr .ai-connection-status.quota, #bkr .ai-connection-status.network { color:var(--gold); }
-#bkr .ai-connection-status.credentials, #bkr .ai-connection-status.error { color:var(--red); }
+#bkr .ai-connection-status.credentials, #bkr .ai-connection-status.model, #bkr .ai-connection-status.error { color:var(--red); }
 #bkr .ai-connection-actions { display:flex; flex-wrap:wrap; gap:4px; justify-content:flex-end; }
 #bkr .ai-connection-actions button { border:1px solid var(--edge); font-size:12px; }
 #bkr .ai-danger { color:var(--red); }
@@ -979,6 +982,10 @@ body {
 #bkr .ai-form-grid label { min-width:0; display:grid; gap:5px; font-size:12px; font-weight:600; }
 #bkr .ai-form-grid input, #bkr .ai-form-grid select { width:100%; padding:9px; margin:0; font-weight:400; }
 #bkr .ai-form-grid .ai-key { grid-column:1/-1; }
+#bkr .ai-saved-key { min-width:0; display:grid; gap:5px; font-size:12px; font-weight:600; align-content:start; }
+#bkr .ai-saved-key > div { display:flex; gap:10px; align-items:center; justify-content:space-between; border:1px solid var(--edge); border-radius:6px; padding:4px 4px 4px 9px; font-weight:400; background:var(--bg); }
+#bkr .ai-saved-key button, #bkr .ai-keep { border:1px solid var(--edge); font-size:12px; padding:5px 9px; }
+#bkr .ai-keep { justify-self:start; }
 #bkr .ai-form-actions { display:flex; gap:8px; justify-content:flex-end; align-items:center; }
 @media(max-width:650px) {
   #bkr .ai-form-grid { grid-template-columns: minmax(0,1fr); }
@@ -1048,6 +1055,8 @@ body {
 #bkr .graph-tools { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
 #bkr .graph-tools small { color:var(--mut); }
 
+#bkr .chart-waiting line { stroke:var(--mut); stroke-width:1.3; stroke-dasharray:5 5; opacity:.7; }
+#bkr .chart-waiting text { fill:var(--mut); font-size:13px; paint-order:stroke; stroke:var(--paper); stroke-width:6px; }
 #bkr .cut-line line { stroke:var(--mut); stroke-width:1; stroke-dasharray:2 4; opacity:.5; }
 #bkr .cut-line { cursor:pointer; outline:none; }
 #bkr .cut-line:hover line, #bkr .cut-line:focus line { opacity:1; stroke:var(--blue); }
@@ -1063,6 +1072,9 @@ body {
 
 /* Decisión del nivel 3 por corte en el gráfico (decisión 73) */
 #bkr .decision-glyph circle { fill:var(--paper); stroke:currentColor; stroke-width:1.5; }
+#bkr .decision-glyph[role=button] { cursor:pointer; outline:none; }
+#bkr .cut-note li > .btn-ghost { justify-self:start; width:auto; }
+#bkr .decision-glyph.on circle, #bkr .decision-glyph[role=button]:focus-visible circle { stroke-width:3; }
 #bkr .decision-glyph text { fill:currentColor; font-size:8px; font-weight:700; }
 #bkr .decision-glyph.buy, #bkr .decision-text.buy { color:var(--teal); }
 #bkr .decision-glyph.sell, #bkr .decision-text.sell { color:var(--blue); }
@@ -1322,6 +1334,15 @@ body {
 #bkr .fill-link circle { stroke:var(--paper); stroke-width:1.5; }
 #bkr .fill-link.buy line, #bkr .fill-link.buy polyline { stroke:var(--teal); } #bkr .fill-link.buy circle { fill:var(--teal); }
 #bkr .fill-link.sell line, #bkr .fill-link.sell polyline { stroke:var(--blue); } #bkr .fill-link.sell circle { fill:var(--blue); }
+/* decisión 245: la ganancia de cada venta */
+/* decisión 250: verde lima parejo, distinto del verde azulado del precio y de su relleno, que se esfuma hacia abajo */
+#bkr .plot .gain-band { fill:light-dark(#8ed12f, #b5e550); opacity:.16; }
+#bkr .plot .gain-band.target { opacity:.42; }
+#bkr .gain-swatch { display:inline-block; width:12px; height:10px; border-radius:2px; vertical-align:-1px; background:light-dark(#8ed12f, #b5e550); opacity:.35; }
+#bkr .gain-swatch.target { opacity:.9; }
+#bkr .plot text.sale-net { font-size:12px; font-weight:700; paint-order:stroke; stroke:var(--paper); stroke-width:4px; stroke-linejoin:round; }
+#bkr .plot text.sale-net.gain { fill:var(--blue); } #bkr .plot text.sale-net.loss { fill:var(--red); }
+#bkr .plot text.sale-net.waiting { font-weight:500; font-style:italic; }
 #bkr .icon-legend { display:inline-block; position:relative; margin-left:8px; }
 #bkr .icon-legend summary { cursor:pointer; list-style:none; color:var(--blue); }
 #bkr .icon-legend summary::-webkit-details-marker { display:none; }
@@ -1381,43 +1402,52 @@ body {
 .n1-oscillator b { text-transform:capitalize; }
 
 
-/* Calendario de jornadas guardadas: tamaño fijo, aunque crezca el historial. */
-#bkr .journey-calendar { min-width:0; }
-#bkr .journey-calendar-trigger {
+/* El calendario de todas las fechas (decisión 233): tamaño fijo, aunque crezca el historial. */
+#bkr .day-calendar { min-width:0; }
+#bkr .day-calendar-trigger {
   display:flex; align-items:center; gap:8px; max-width:100%;
   border:1px solid var(--edge); background:var(--paper); white-space:nowrap;
 }
-#bkr .journey-calendar-trigger[aria-expanded="true"] { border-color:var(--blue); }
-#bkr .journey-calendar-caret { color:var(--muted); }
-#bkr .journey-calendar-popover {
-  position:absolute; z-index:30; top:calc(100% + 5px); right:12px;
-  width:306px; max-width:calc(100% - 24px); padding:12px;
+#bkr .day-calendar-trigger[aria-expanded="true"] { border-color:var(--blue); }
+#bkr .day-calendar-caret { color:var(--muted); }
+#bkr .day-calendar-popover {
+  position:absolute; inset:auto; margin:0; box-sizing:border-box;
+  width:306px; max-width:calc(100vw - 16px); padding:12px;
   border:1px solid var(--edge); border-radius:12px; background:var(--paper);
   color:var(--ink); box-shadow:0 8px 26px rgb(15 30 50 / .17);
 }
-#bkr .journey-calendar-heading {
+#bkr .day-calendar-heading {
   display:grid; grid-template-columns:32px minmax(0,1fr) 32px;
   align-items:center; text-align:center; margin-bottom:8px;
 }
-#bkr .journey-calendar-heading b { text-transform:capitalize; }
-#bkr .journey-calendar-heading button { text-align:center; font-size:18px; padding:3px; }
-#bkr .journey-calendar-grid {
+#bkr .day-calendar-heading b::first-letter { text-transform:uppercase; }
+#bkr .day-calendar-heading button { text-align:center; font-size:18px; padding:3px; }
+#bkr .day-calendar-grid {
   display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:3px;
 }
-#bkr .journey-calendar-weekday { text-align:center; font-size:11px; color:var(--muted); padding:4px 0; }
-#bkr .journey-calendar-grid button {
+#bkr .day-calendar-weekday { text-align:center; font-size:11px; color:var(--muted); padding:4px 0; }
+#bkr .day-calendar-grid button {
   min-height:32px; padding:3px 0; text-align:center; font-size:13px; font-weight:600;
   color:var(--blue); background:var(--wash);
 }
-#bkr .journey-calendar-grid button:not(:disabled):hover { outline:1px solid var(--blue); }
-#bkr .journey-calendar-grid button[aria-current="date"]:not(:disabled) { border:1px solid var(--blue); }
-#bkr .journey-calendar-grid button[aria-pressed="true"]:not(:disabled) {
+#bkr .day-calendar-grid button:not(:disabled):hover { outline:1px solid var(--blue); }
+#bkr .day-calendar-grid button[aria-current="date"]:not(:disabled) { border:1px solid var(--blue); }
+#bkr .day-calendar-grid button[aria-pressed="true"]:not(:disabled) {
   background:var(--blue); color:var(--paper); font-weight:750;
 }
-#bkr .journey-calendar-grid button:disabled {
+#bkr .day-calendar-grid button:disabled {
   background:transparent; color:var(--muted); opacity:.45; cursor:not-allowed; font-weight:400;
 }
-#bkr .journey-calendar-note { display:block; margin-top:8px; font-size:11px; }
+#bkr .day-calendar-note { display:block; margin-top:8px; font-size:11px; }
+#bkr .day-calendar-clear { width:100%; margin-top:8px; text-align:center; font-size:12px; border:1px solid var(--edge); }
+/* «Desde» de Hora simulada: igual que «Hora inicial», con flechas a los costados */
+#bkr .day-step { display:flex; height:36px; border:1px solid var(--edge); border-radius:7px; }
+#bkr .day-step > button { flex:none; width:24px; padding:0; border-radius:0; background:var(--bg); text-align:center; font-size:10px; line-height:1; }
+#bkr .day-step > button:first-child { border-right:1px solid var(--edge); border-radius:6px 0 0 6px; }
+#bkr .day-step > button:last-child { border-left:1px solid var(--edge); border-radius:0 6px 6px 0; }
+#bkr .day-step > .day-calendar { flex:1; }
+#bkr .day-step .day-calendar-trigger { width:100%; height:34px; justify-content:center; gap:4px; padding:0; border:0; border-radius:0; font-size:13px; }
+#bkr .day-step .day-calendar-caret { display:none; }
 
 /* Evidencia original e informe de la corrida, integrados en corte/calibración. */
 .audit-section { margin-top: 12px; border-top: 1px solid var(--line, #dce2e8); padding-top: 12px; min-width: 0; }
@@ -1433,6 +1463,8 @@ body {
 .audit-fields > div { display: contents; }
 .audit-fields dt, .audit-fields dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 .audit-range { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin: 8px 0; }
-.audit-range label { display: grid; gap: 4px; font-size: .84rem; }
-.audit-range input { max-width: 100%; }
+.audit-range > div { display: grid; gap: 4px; }
+.audit-range label { font-size: .84rem; }
 .audit-day-list { max-height: 240px; overflow-y: auto; }
+#bkr .tech-ext { stroke-width:1.5; stroke-dasharray:1.5 3.5; }
+#bkr .line-tag text { paint-order:stroke; stroke:var(--paper); stroke-width:6px; stroke-linejoin:round; }

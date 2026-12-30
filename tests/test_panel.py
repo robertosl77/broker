@@ -300,6 +300,7 @@ def test_enrollment_panel(tmp_path, monkeypatch):
                     > provider.bounding_box()["width"] * 2
                 )
                 assert model.bounding_box()["width"] < 460
+                page.get_by_label("Nombre", exact=True).fill("Proyecto de prueba")
                 secret.fill("AQ.fake_invalid_key_for_panel_0123456789")
                 page.get_by_role("button", name="Buscar modelos").click()
                 page.get_by_role("alert").get_by_text(

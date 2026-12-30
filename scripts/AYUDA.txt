@@ -77,6 +77,25 @@ La clave queda cifrada en la base; la llave es el archivo .broker-secrets.key
 (o la variable BROKER_SECRETS_KEY): no lo copies ni lo compartas.
 Guía: docs\manuales\iol.md
 
+RECARGAR LOS DÍAS ANTERIORES CON MÁS DETALLE (decisión 268)
+Cerrá Broker y hacé doble clic en scripts\recargar_dias.bat. Trae de Yahoo los
+días de todas tus empresas: cada 1 minuto el último mes, cada 2 hasta unos 47
+días y cada 5 los demás. Para algunas nada más:
+    scripts\recargar_dias.bat GGAL CSCO
+Antes de cambiar nada prueba que Yahoo responda y copia la base (queda al lado,
+con «antes-de-recargar» en el nombre). No toca lo grabado con IOL ni los días
+que Yahoo ya no da. Si se corta, ejecutalo de nuevo: pide solo lo que falta.
+En una red que bloquea Yahoo avisa y no cambia nada.
+
+LLEVAR LOS DÍAS ANTERIORES EN UN ARCHIVO (decisión 234)
+Para una PC que no llega a Yahoo. Cerrá Broker y arrastrá el archivo
+dias-anteriores-....json.gz sobre scripts\dias_anteriores.bat. O a mano:
+    scripts\dias_anteriores.bat C:\ruta\al\archivo.json.gz
+No usa internet, no toca lo grabado con IOL ni tus simulaciones y se puede
+repetir. Para armar un archivo nuevo, en una PC que sí llega a Yahoo:
+    .venv\Scripts\python.exe -m scripts.dias_anteriores bajar dias.json.gz AAPL NVDA GGAL
+El archivo es para uso propio: no lo subas al repositorio.
+
 VER UNA JORNADA CORTE POR CORTE (decisión 123)
 Simula la jornada completa con el motor mecánico y abre un reporte con la
 curva, la proyección, la decisión y las cuentas de cada corte. La misma fecha
@@ -179,6 +198,10 @@ PROBLEMAS HABITUALES
 
 - "El puerto ... ya está en uso": comprobá si Broker ya está abierto. No inicies
   otro motor. Si es otro programa, ver CAMBIAR EL PUERTO DE BROKER.
+- "Yahoo no respondió (SSLError...)": suele pasar en una red de empresa que revisa
+  las conexiones. Broker usa los certificados de Windows; cerralo y volvé a abrir
+  scripts\iniciar.bat para que instale lo que falte. Si sigue, el texto entre
+  paréntesis dice el motivo. Si la empresa bloquea Yahoo, hay que pedirlo a sistemas.
 - Sin señal del motor: revisá la consola y la conexión a la base de datos.
 - Si el BAT se detiene con un error, leé el mensaje antes de cerrar la ventana.
 
@@ -193,6 +216,12 @@ scripts\probar_gemini.bat manda a Gemini la misma consulta de los niveles 2 y 3 
 la clave de Gemini ya cargada en Parámetros. No cambia nada de Broker. Gasta unas 10 consultas de
 la cuota de Gemini, que es por proyecto de Google (no por clave) y se comparte con las noticias.
 Para comparar con Ollama en la misma corrida: scripts\probar_gemini.bat 11:00 --ollama
+
+Prueba de noticias gratis (#20)
+scripts\probar_noticias.bat muestra que notas de los ultimos 7 dias trae cada fuente gratuita para las 17 empresas:
+GNews y Marketaux (piden una clave gratis), Yahoo y Ambito (sin clave). Las claves se pegan al empezar: se ve un * por letra,
+no se guardan y no salen en el reporte. Sin clave, esa fuente se saltea. No cambia nada de Broker ni usa ninguna IA.
+Deja reportes\noticias-AAAA-MM-DD-HHMM.txt. Gasta 17 de los 25 pedidos diarios de Marketaux: una vez por dia.
 
 scripts\exportar_corte.bat SIMBOLO HH:MM [AAAA-MM-DD] exporta, solo lectura, lo que decidio Broker para esa empresa
 en ese corte: proyeccion del nivel 2 (escenarios, recorrido, objetivo, fundamentos, noticias), propuesta del

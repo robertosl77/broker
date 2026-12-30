@@ -17,9 +17,8 @@ from datetime import datetime
 import sqlalchemy as sa
 
 from .. import central_log as log
-from .. import settings
 from ..store import market_trades
-from . import cuentas, mercado, ritmo_datos
+from . import cuentas, mercado
 from .cliente import PLAZO, IolError
 
 logger = logging.getLogger(__name__)
@@ -94,8 +93,6 @@ def _que_seguir(db):
     if not mercado.en_horario(datetime.now(mercado.ZONA)):
         return None, ()
     with db.connect() as c:
-        if not ritmo_datos.usa_stream(settings.get(c, ritmo_datos.CLAVE)):
-            return None, ()
         filas, simbolos = cuentas.conectadas(c), mercado.con_precio(c)
     row = next((r for r in filas if r["status"] in ("ok", "sin_probar")), None)
     return (row, tuple(sorted(simbolos))) if row and simbolos else (None, ())

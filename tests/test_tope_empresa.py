@@ -4,7 +4,7 @@ from test_intermediario import RUN, cfg, ctx, orden, procesar  # noqa: F401
 
 from backend import cycle, scenario, strategies
 from backend.intermediario import simulado as sim
-from backend.nivel3 import controles
+from backend.nivel4 import controles
 
 CONFIG = {"nivel3.cantidad_maxima_compra": 50, "nivel3.comision_compra_pct": 1.0, "nivel3.comision_venta_pct": 1.0}
 
@@ -65,7 +65,7 @@ def test_el_corte_reparte_entre_las_que_se_siguen_sin_contar_las_archivadas(ctx,
     def decidir(*_, intencion, cartera, instrumento, **__):
         vistos.append((instrumento["simbolo"], intencion, cartera["tope"]))
         return {"estado": "DECIDIDA", "accion": "ESPERAR"}
-    monkeypatch.setattr(cycle, "decidir", decidir)
+    monkeypatch.setattr(cycle, "autorizar", decidir)
     snap = scenario.snapshot("2026-12-18 12:30", scripted=False)
     snap["assets"][0]["archived"] = True
     with ctx.begin() as c:

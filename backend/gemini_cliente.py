@@ -136,6 +136,8 @@ def _consultar(config, sistema, usuario, esquema, post, key, modelo):
         raise _Rechazo(detalle_cuota(r), espera_segundos(r), "quota")
     if r.status_code in (401, 403):
         raise _Rechazo(f"Gemini rechazó la clave ({r.status_code}).", 3600, "credentials")
+    if r.status_code == 404:
+        raise GeminiError(f"Gemini respondió 404: la clave no tiene acceso al modelo {modelo}.")
     if r.status_code != 200:
         raise GeminiError(f"Gemini respondió {r.status_code}.")
     try:

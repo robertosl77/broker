@@ -23,35 +23,44 @@ from pydantic import BaseModel, Field, SecretStr, StrictBool
 from requests.exceptions import RequestException
 
 from . import (
+    alertas_datos,
+    config_corte,
     dia_real,
     empresas_sim,
     expertos_sim,
     historial,
+    huecos,
     news,
     news_external,
+    news_free,
     panel_simulado,
     periodos,
+    reposo,
     ritmo,
     settings,
     strategies,
     version,
 )
 from .config import ORIGEN
-from .iol import comparadas, cuentas, empresas, jornada, porcion, repaso
+from .iol import comparadas, cuentas, empresas, jornada, mercado, porcion, repaso
 from .iol.cliente import IolError
 from .news_providers import list_models
 from .simulation import (
     active_run,
     agenda,
     al_reanudar,
+    cada,
     curva_nueva,
     dia_terminado,
     en_dias_reales,
     espera_de_ia,
+    espera_de_noticias,
+    espera_del_motor,
     fijar_reloj,
+    hora_visible,
     in_window,
+    precios_cada,
     primer_dia,
-    reloj,
     seguir_al_azar,
     start,
 )
@@ -151,6 +160,12 @@ class NewsConnection(BaseModel):
     provider: str = Field(pattern=r"^(GEMINI|OPENAI|ANTHROPIC)$")
     model: str = Field(pattern=r"^[A-Za-z0-9_.-]{1,100}$")
     key: SecretStr | None = None
+    name: str | None = Field(default=None, max_length=60)  # sin enviar: se conserva el que tenía
+
+
+class FreeNewsKey(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+    key: SecretStr | None = None  # sin enviar: se conserva la guardada
 
 
 class NewsSettings(BaseModel):
@@ -216,6 +231,10 @@ class RecordedDay(BaseModel):
     fuente: str = Field(default="", max_length=40)
     dia: str = Field(default="", max_length=10)
     precios: list[dict] = Field(default_factory=list, max_length=100)
+
+
+# de cada decisión, lo que se ve recién al abrir su corte, que se pide aparte
+SOLO_DEL_CORTE = {"recorrido", "rango_informativo", "calculos", "alcance", "incertidumbre", "fundamentos", "noticias", "tendencia", "propuesta"}
 
 
 def create_app(db=None, verifier=verify):
@@ -370,24 +389,32 @@ def create_app(db=None, verifier=verify):
             )
             now = datetime.now(ZONE)
             run = active_run(c, account_id)
-            simulated = reloj(c, run, now) if run else None
-            limite = espera_de_ia(c, run) if run else None
+            simulated = hora_visible(c, run, now) if run else None
+            limite = min(filter(None, (espera_de_noticias(c, run, now), espera_de_ia(c, run), espera_del_motor(c, run))), default=None) if run else None
             day_done = bool(run) and dia_terminado(c, run)
             sin_mas_dias = day_done and al_reanudar(c, run, now) is None  # decisión 173: no quedan días reales grabados
             schedule = agenda(c, run, simulated)
+            schedule[-1] = expertos_sim.paso(c, run, schedule[-1])
             mode = news.selected_mode(c, account_id)
             news_state = news.public_state(c, account_id, now)
-            schedule[0] = news.news_step(c, account_id, now, view=news_state)
+            sim = (run, simulated)
+            schedule[:1] = news_free.linea(c, now, news.news_step(c, account_id, now, view=news_state), sim)  # decisión 260: el mismo grafo
             real_schedule = jornada.agenda(c, account_id, now, news.news_step(c, account_id, now, view=news_state))
-            real = jornada.estado(c, account_id, now)
+            real_schedule[:1] = news_free.linea(c, now, real_schedule[0])  # decisiones 255 y 256: las tres búsquedas y, después, el grafo
+            real = jornada.estado(c, account_id, now) | {"open": reposo.real(c, now)}
+            avisos = alertas_datos.vigentes(c, account_id, mode, real, news_state) + news_free.alertas(c, now, None if mode == "real" else sim)
+            news_state["graph"] = news_free.en_el_grafo(c, account_id, news_state["graph"], now)
+            news_state["otherDay"] = news_free.aclaracion(sim, now) if mode == "simulation" else ""
             ma_periods = settings.get(c, "tecnica.medias_moviles.periodos")
             trend = {k: settings.get(c, f"tecnica.tendencia.{k}") for k in ("ventana", "cantidad")}
             levels = {k: settings.get(c, f"tecnica.soporte_resistencia.{k}") for k in ("tolerancia_pct", "toques")}
             patterns = {k: settings.get(c, f"tecnica.{de}.{k}") for de, k in (
                 ("patrones_precio", "ruptura_pct"), ("patrones_precio", "cierres"), ("confirmacion_volumen", "dias"), ("confirmacion_volumen", "barras"))}
-            cut_minutes = ritmo.cada(c)
+            cut_minutes = cada(c, run, simulated.date().isoformat()) if run else ritmo.cada_simulada(c, account_id)
             visual_cut_minutes = settings.get(c, "nivel4.frecuencia_visual_cortes_min")
             chart_hidden = settings.get(c, "grafico.ocultos", account_id)
+            trabajando = (reposo.trabajando(c, now, account_id, mode, run["id"] if run else None)
+                          or "running" in (news_state["status"], news_state["activity"]["status"]))
             if run:
                 stamps = c.scalars(
                     sa.select(sim_cuts.c.stamp)
@@ -414,6 +441,7 @@ def create_app(db=None, verifier=verify):
             )
         return dict(
             **current,
+            working=trabajando,
             accountContext=account_id,
             email=email,
             stamps=stamps,
@@ -433,6 +461,7 @@ def create_app(db=None, verifier=verify):
             realAgenda=real_schedule,
             realEpoch=now.timestamp(),
             real=real,
+            dataAlerts=avisos,
             mode=mode,
             news=news_state,
             maPeriods=ma_periods,
@@ -473,6 +502,10 @@ def create_app(db=None, verifier=verify):
             news.save_connection(db, session[0], body.model_dump(exclude={"key"}), key)
         except PermissionError:
             raise HTTPException(403) from None
+        except news.NewsBusy:
+            raise HTTPException(
+                409, "Broker está buscando noticias en este momento. Probá de nuevo en un minuto."
+            ) from None
         except LookupError:
             raise HTTPException(409, "La conexión cambió") from None
         except (OSError, ValueError):
@@ -481,10 +514,43 @@ def create_app(db=None, verifier=verify):
             ) from None
         return {"ok": True}
 
+    @app.get("/api/news/free-key")
+    def free_news_key(session: Annotated[tuple[str, str], Depends(scoped_user)]):
+        with db.connect() as c:
+            if not news.is_admin(c, session[0]):
+                raise HTTPException(403)
+            return {"key": news_free.publica(c)}
+
+    @app.post("/api/news/free-key")
+    def save_free_news_key(body: FreeNewsKey, session: Annotated[tuple[str, str], Depends(scoped_user)]):
+        key = body.key.get_secret_value().strip() if body.key else ""
+        if not body.name.strip():
+            raise HTTPException(400, "Ponele un nombre a la clave.")
+        if key and not valid_provider_key(key):
+            raise HTTPException(400, "La clave está incompleta o tiene espacios. Copiala de nuevo.")
+        try:
+            return {"notice": news_free.guardar_clave(db, session[0], body.name, key)}
+        except PermissionError:
+            raise HTTPException(403) from None
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+        except OSError:
+            raise HTTPException(400, "No se pudo cifrar la clave en esta PC.") from None
+
+    @app.post("/api/news/free-key/delete")
+    def remove_free_news_key(session: Annotated[tuple[str, str], Depends(scoped_user)]):
+        try:
+            news_free.borrar_clave(db, session[0])
+        except PermissionError:
+            raise HTTPException(403) from None
+        return {"ok": True}
+
     @app.get("/api/news/export")
     def news_export(session: Annotated[tuple[str, str], Depends(scoped_user)]):
         with db.connect() as c:
             data = news.export_graph(c, session[0])
+            data["graph"] = news_free.en_el_grafo(c, session[0], data["graph"])
+            data["quality"] = news.graph_quality(data["graph"]) if data["graph"] else None
         return JSONResponse(
             data,
             headers={"Content-Disposition": 'attachment; filename="grafo-noticias.json"',
@@ -542,6 +608,8 @@ def create_app(db=None, verifier=verify):
             raise HTTPException(400, "Estrategia o plazo no disponible") from None
         except FileExistsError:
             raise HTTPException(409, "Esa estrategia ya está vigente") from None
+        except sa.exc.OperationalError:
+            raise HTTPException(503, "Broker está ocupado: la estrategia no se cambió") from None
         with db.connect() as c:
             return strategies.state(c, session[0])
 
@@ -591,7 +659,8 @@ def create_app(db=None, verifier=verify):
         except PermissionError:
             raise HTTPException(403) from None
         with db.connect() as c:
-            return news.public_state(c, session[0])
+            view = news.public_state(c, session[0])
+            return {**view, "graph": news_free.en_el_grafo(c, session[0], view["graph"])}
 
     @app.get("/api/news/external")
     def external_news_request(
@@ -604,7 +673,9 @@ def create_app(db=None, verifier=verify):
                 text = news_external.pedido(c, session[0], datetime.now(ZONE), days, elegidas)
             except ValueError as e:
                 raise HTTPException(400, str(e)) from None
-            return {"text": text, "companies": list(news_external.empresas(c, session[0])), "days": news_external.DIAS}
+            desde = news_external.pendiente(c, session[0])
+            return {"text": text, "companies": list(news_external.buscables(c, session[0])), "days": news_external.DIAS,
+                    "pendingSince": desde.isoformat() if desde else None}
 
     @app.post("/api/news/external")
     def external_news_receive(
@@ -654,6 +725,8 @@ def create_app(db=None, verifier=verify):
                         sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp == stamp
                     )
                 )
+                if data is None and run["source"] == "iol" and stamp == f"{datetime.now(ZONE).date()} 00:00":
+                    data = jornada.vista_preparada(c, run, stamp[:10])  # decisión 241: hoy, antes de su primer corte
             else:
                 data = c.scalar(
                     sa.select(snapshots.c.data).where(
@@ -665,9 +738,14 @@ def create_app(db=None, verifier=verify):
                 if run:
                     data = panel_simulado.completar_ejecuciones(c, run["id"], stamp, data)
                 data = periodos.agregar(data, stamp, settings.values(c, account_id))
+                if run and run["source"] == "iol":
+                    data = huecos.para_el_dibujo(c, data, stamp)
         if data is None:
             raise HTTPException(404)
-        return data
+        # la pantalla no usa `dayConfig` y tiene datos del dueño (decisión 78); de los cortes anteriores, solo lo que dibuja: con un análisis
+        # por minuto el resto serían megas en cada consulta (decisión 261)
+        liviano = {campo: [{k: v for k, v in x.items() if k not in SOLO_DEL_CORTE} for x in data[campo]] for campo in ("dayDecisions", "dayProjections") if data.get(campo)}
+        return {k: v for k, v in (data | liviano).items() if k != "dayConfig"}
 
     @app.post("/api/mode")
     def change_mode(
@@ -831,8 +909,21 @@ def create_app(db=None, verifier=verify):
             stamp, data = filas[0]
             # No completar con ejecuciones de hoy: el cierre guardado es la evidencia de ese día.
             data = periodos.agregar(data, stamp, data.get("graphConfig") or settings.values(c, session[0]))
-            return {"day": dia, "stamp": stamp, "data": data,
+            if run["source"] == "iol":
+                data = huecos.para_el_dibujo(c, data, stamp)
+            return {"day": dia, "stamp": stamp, "data": {k: v for k, v in data.items() if k != "dayConfig"},
                     "stamps": jornadas_vista.marcas(filas), "storedStamps": [f.stamp for f in filas]}
+
+    @app.get("/api/iol/now")
+    def iol_now(symbol: str, after: str, session: Annotated[tuple[str, str], Depends(scoped_user)]):
+        """El precio desde el último corte hasta ahora, solo para el dibujo (decisión 262)."""
+        with db.connect() as c:
+            if symbol not in {s for s, *_ in mercado.seguidas(c, session[0])}:
+                raise HTTPException(404)
+            try:
+                return {"curve": mercado.despues_del_corte(c, symbol, after, datetime.now(ZONE))}
+            except ValueError:
+                raise HTTPException(400, "Fecha inválida.") from None
 
     @app.get("/api/iol/chart-techniques")
     def chart_techniques(symbol: str, strategy: str, day: str, stamp: str,
@@ -843,6 +934,10 @@ def create_app(db=None, verifier=verify):
         if strategy not in cuentas.elegibles():
             raise HTTPException(404)
         with db.connect() as c:
+            if not runId and stamp == f"{day} 00:00" and day == datetime.now(ZONE).date().isoformat():
+                # decisión 241: todavía no hay precios de hoy. Solo qué técnicas usa el autor, para los gráficos semanal, mensual y anual
+                return {"techniques": grafico_tecnicas.declaradas(strategies.load(strategy), settings.values(c, session[0])),
+                        "overlays": [], "oscillators": [], "missing": [], "savedConfig": True, "stamp": stamp}
             run, dia, _ = jornada_vista(c, session[0], runId, day)
             filas = jornadas_vista.cortes(c, run["id"], dia)
             if stamp not in jornadas_vista.marcas(filas):
@@ -861,6 +956,10 @@ def create_app(db=None, verifier=verify):
                     config = None
             guardado = config is not None
             config = config if guardado else settings.values(c, session[0])
+            if run["source"] == "iol" and strategy == data.get("strategy"):  # decisión 262: las barras con que decidió
+                asset = {**asset, "minutes": mercado.por_minuto(c, symbol, stamp)}
+            elif run["source"] != "iol" and precios_cada(c, run, stamp[:10]) < 5:  # decisión 268
+                asset = {**asset, "minutes": dia_real.por_minuto(c, run["account_id"], symbol, stamp)}
         return {**grafico_tecnicas.preparar(strategies.load(strategy), config, asset, stamp),
                 "savedConfig": guardado, "stamp": stamp}
 
@@ -905,6 +1004,17 @@ def create_app(db=None, verifier=verify):
             return {"day": dia, "live": repaso.en_vivo(c, run, dia),
                     "comparison": expertos_sim.comparacion(c, simulada, dia) if simulada else repaso.leer(c, session[0], dia)}
 
+    @app.post("/api/calibration/now")
+    def calibration_now(session: Annotated[tuple[str, str], Depends(scoped_user)]):
+        """«Hacer ahora»: la calibración que faltó, en el modo que se está mirando. La hace el motor."""
+        with exclusive(db, session[0]) as (c, _):
+            que = (repaso.falta(c, session[0], datetime.now(ZONE)) if news.selected_mode(c, session[0]) == "real"
+                   else expertos_sim.falta(c, session[0]))
+            if not que:
+                raise HTTPException(409, "No falta ninguna calibración.")
+            reposo.pedir(c, session[0], que)
+        return {"ok": True}
+
     @app.get("/api/iol/strategies")
     def iol_strategies(session: Annotated[tuple[str, str], Depends(scoped_user)], runId: str = "", day: str = ""):
         with db.connect() as c:
@@ -942,10 +1052,13 @@ def create_app(db=None, verifier=verify):
                     fila = comparadas.ultima(c, strategy, dia, run["id"])
                     config = fila.data.get("graphConfig") if fila else None
                     datos["parametros_tecnicos_guardados"] = config is not None
-                    datos["parametros"] = {**{k:v for k,v in datos["parametros"].items() if not k.startswith("tecnica.")}, **(config or {k:v for k,v in settings.values(c, session[0]).items() if k.startswith("tecnica.") or k == "elder.oscilador"})}
+                    conf = config_corte.comparada(fila, visto["decisions"])
+                    datos.update(repaso.parametros_del_archivo(conf, conf.en(fila.stamp[11:], settings.values(c, session[0])), not simulada))
                     datos["motores"] = {"nivel2.interprete": "mecanico", "nivel3.proponente": "mecanico"}
-                    datos.update(decisiones=visto["decisions"], proyecciones=visto["projections"],
-                                 ordenes_simuladas=repaso.ordenes_sin_iol(visto["orders"], dia),
+                    decisiones, ordenes = visto["decisions"], repaso.ordenes_sin_iol(visto["orders"], dia)
+                    if not simulada:
+                        decisiones, ordenes = repaso.sin_montos(decisiones), repaso.sin_montos(ordenes)
+                    datos.update(decisiones=decisiones, proyecciones=visto["projections"], ordenes_simuladas=ordenes,
                                  estrategia_realizada=actual, en_vivo=None)
             if datos and simulada:
                 datos |= {"fuente": "simulación", "dia_real": en_dias_reales(run, dia), "curva": run["curve"], "comparacion": expertos_sim.comparacion(c, simulada, dia)}
@@ -1041,7 +1154,7 @@ def create_app(db=None, verifier=verify):
                 run = active_run(c, account_id)
                 if run and (body.paused or run.get("paused_at")):  # decisión 131: en pausa el reloj simulado también se detiene
                     real = datetime.now(ZONE)
-                    hora = reloj(c, run, real) if body.paused else al_reanudar(c, run, real)
+                    hora = hora_visible(c, run, real) if body.paused else al_reanudar(c, run, real)
                     if hora is None and body.random:
                         hora = seguir_al_azar(c, run, real)
                     if hora is None:

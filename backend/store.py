@@ -246,6 +246,7 @@ imported_days = sa.Table(
     sa.Column("bars", sa.Integer, nullable=False),  # barras de 5 minutos con precio
     sa.Column("ticks", sa.JSON().with_variant(JSONB, "postgresql"), nullable=False),  # el formato de `replay_days`
     sa.Column("fetched_at", sa.BigInteger, nullable=False),
+    sa.Column("step", sa.Integer, nullable=False, default=5, server_default="5"),  # decisión 268: cada cuántos minutos trae un precio
 )
 history_imports = sa.Table(
     "broker_history_imports",
@@ -254,6 +255,14 @@ history_imports = sa.Table(
     sa.Column("status", sa.String(12), nullable=False),  # pendiente, ok, sin_datos o error
     sa.Column("detail", sa.String(255), nullable=False, default=""),
     sa.Column("at", sa.BigInteger, nullable=False),  # último intento
+)
+# Calibraciones pedidas o en marcha: el día de Real o el número de la simulación (decisión 270)
+calibration_requests = sa.Table(
+    "broker_calibration_requests",
+    meta,
+    sa.Column("account_id", sa.ForeignKey(accounts.c.id), primary_key=True),
+    sa.Column("target", sa.String(40), primary_key=True),
+    sa.Column("at", sa.BigInteger, nullable=False),
 )
 # Comparación de cierre: la jornada real de una cuenta recorrida por cada estrategia (calibración, decisiones 136 y 168)
 account_reviews = sa.Table(
@@ -335,7 +344,9 @@ def initialize(db):
         # bases creadas antes de las decisiones 127 y 133: stop, meta y jugada de cada compra, y plazo de cada vigencia
         for tabla, columna, tipo in (("broker_sim_orders", "stop_price", "INTEGER"), ("broker_sim_lots", "stop_price", "INTEGER"),
                                      ("broker_sim_orders", "target_price", "INTEGER"), ("broker_sim_lots", "target_price", "INTEGER"),
-                                     ("broker_sim_orders", "play", "VARCHAR(8)"), ("broker_sim_lots", "play", "VARCHAR(8)"),
+                                     ("broker_sim_orders", "processed_minute", "INTEGER"), ("broker_sim_orders", "play", "VARCHAR(8)"), ("broker_sim_lots", "play", "VARCHAR(8)"),
+                                     ("broker_sim_orders", "strategy", "VARCHAR(64)"),  # decisión 269
+                                     ("broker_sim_orders", "switched", "INTEGER"),
                                      ("broker_market_ticks", "high_price", "INTEGER"), ("broker_market_ticks", "low_price", "INTEGER"),
                                      ("broker_market_ticks", "path", "JSON"),
                                      ("broker_strategy_terms", "horizon", "VARCHAR(16) NOT NULL DEFAULT 'INTRADIA'"),
@@ -348,6 +359,8 @@ def initialize(db):
                               ("source", "VARCHAR(12) NOT NULL DEFAULT 'simulado'")):  # decisión 135
             if columna not in columnas:
                 c.execute(sa.text(f"ALTER TABLE broker_sim_runs ADD COLUMN {columna} {tipo}"))
+        if "step" not in {col["name"] for col in sa.inspect(c).get_columns("broker_imported_days")}:  # decisión 268
+            c.execute(sa.text("ALTER TABLE broker_imported_days ADD COLUMN step INTEGER NOT NULL DEFAULT 5"))
         insert = sqlite_insert if c.dialect.name == "sqlite" else pg_insert
         c.execute(
             insert(news_platform)
@@ -456,6 +469,51 @@ news_attempts = sa.Table(
 )
 
 # Configuración administrativa y resultado de noticias común (el prompt no contiene datos de cuenta).
+# Noticias de fuentes gratuitas, sin IA (decisión 255). Son públicas: valen para todas las cuentas que sigan esa empresa
+free_news_notes = sa.Table(
+    "broker_free_news_notes",
+    meta,
+    sa.Column("symbol", sa.String(24), primary_key=True),
+    sa.Column("digest", sa.String(64), primary_key=True),
+    sa.Column("source", sa.String(12), nullable=False),
+    sa.Column("title", sa.String(300), nullable=False),
+    sa.Column("medium", sa.String(80), nullable=False),
+    sa.Column("url", sa.Text, nullable=False),
+    sa.Column("summary", sa.Text, nullable=False),
+    sa.Column("published_at", sa.BigInteger, nullable=False, index=True),
+    sa.Column("found_at", sa.BigInteger, nullable=False),
+)
+free_news_runs = sa.Table(
+    "broker_free_news_runs",
+    meta,
+    sa.Column("id", sa.Integer, primary_key=True, autoincrement=True),
+    sa.Column("day", sa.String(10), nullable=False),
+    sa.Column("source", sa.String(12), nullable=False),
+    sa.Column("slot", sa.Integer, nullable=False),
+    sa.Column("at", sa.BigInteger, nullable=False),
+    sa.Column("status", sa.String(12), nullable=False),
+    sa.Column("detail", sa.String(255), nullable=False),
+    sa.Column("found", sa.Integer, nullable=False),
+    sa.Column("new", sa.Integer, nullable=False),
+    sa.Index("broker_free_news_runs_day", "day", "source"),
+)
+# decisión 260: qué búsqueda real cubrió cada horario de una simulación, y a qué hora simulada. Varias simulaciones comparten una misma.
+free_news_sim_runs = sa.Table(
+    "broker_free_news_sim_runs",
+    meta,
+    sa.Column("run_id", sa.String(32), primary_key=True),
+    sa.Column("search_id", sa.Integer, primary_key=True),
+    sa.Column("slot", sa.Integer, primary_key=True),
+    sa.Column("minute", sa.Integer, nullable=False),
+)
+free_news_keys = sa.Table(
+    "broker_free_news_keys",
+    meta,
+    sa.Column("source", sa.String(12), primary_key=True),
+    sa.Column("name", sa.String(80), nullable=False),
+    sa.Column("secret", sa.Text, nullable=False),
+    sa.Column("updated_at", sa.BigInteger, nullable=False),
+)
 news_connections = sa.Table(
     "broker_news_connections",
     meta,
@@ -558,9 +616,12 @@ sim_orders = sa.Table(
     sa.Column("created_stamp", sa.String(16), nullable=False),
     sa.Column("created_index", sa.Integer, nullable=False),
     sa.Column("processed_index", sa.Integer, nullable=False),
+    sa.Column("processed_minute", sa.Integer, nullable=True),  # decisión 261: minutos desde la apertura, si se mira minuto a minuto
     sa.Column("stop_price", sa.Integer, nullable=True),  # decisión 127: solo estrategias que venden en el stop
     sa.Column("target_price", sa.Integer, nullable=True),  # decisión 133: meta fijada al comprar
     sa.Column("play", sa.String(8), nullable=True),  # decisión 133: con qué estrategia de Aziz se compró (E1, E5…)
+    sa.Column("strategy", sa.String(64), nullable=True),  # decisión 269: el autor que la decidió; el de una compra cuida ese lote
+    sa.Column("switched", sa.Integer, nullable=True),  # decisión 269: 1 si se canceló por cambiar de estrategia
 )
 sim_lots = sa.Table(
     "broker_sim_lots",

@@ -7,6 +7,7 @@ el nivel siguiente (D4). De rojo a verde (E8) vende todo en la meta; la de la me
 pierde la media (D6). El stop y el fin de
 rueda (D2, D3) no pasan por acá: son ventas obligadas (salidas.py)."""
 
+from .. import costos
 from ..nivel2.aziz import zona
 from .proponente import _esperar, _revision, entrada_revision, pesos, principal
 from .proponente_python import _lotes_abiertos, _parametros
@@ -21,7 +22,7 @@ def _cantidad(entrada, precio, stop):
     config, cantidad = entrada.get("config") or {}, (entrada.get("config") or {}).get("nivel3.cantidad_maxima_compra") or 1
     saldo = (entrada.get("cartera") or {}).get("saldo_disponible")
     if isinstance(saldo, int):
-        cantidad = min(cantidad, int(saldo // (precio * (1 + (config.get("nivel3.comision_compra_pct") or 0) / 100))))
+        cantidad = min(cantidad, costos.alcanzan(saldo, precio, config))
         riesgo = _parametros(entrada).get("riesgo_maximo_cuenta_pct")
         if riesgo:
             cuenta = saldo + sum(x["costo"] for x in _lotes_abiertos(entrada))
