@@ -94,3 +94,13 @@ La etiqueta se decide al comprar. No se pasa a «para mantener» una compra porq
 4. Roberto IA declara hoy solo el plazo intradiario; los plazos más largos están previstos para la versión 2 (127).
 
 Es distinta de la batalla de estrategias ([I-089](../ideas.md), [#93](https://github.com/robertosl77/broker/issues/93)), donde el nivel 3 compara a varios autores.
+
+### R-16 · Proyección que se inclina según la tendencia (26/12/2026)
+
+**Estado:** programada solo en la rama `laboratorio_roberto-proyeccion-direccional` (commit `f4b842e`), sin aprobar. No rige. Issues #104 y #123.
+
+- **Problema:** la proyección de Roberto IA abre lo mismo hacia arriba y hacia abajo, aunque la tendencia sea clara. Además, el cálculo cambia de golpe cuando se juntan 12 barras del día.
+- **Propuesta:** correr el mínimo y el máximo previstos hacia el lado de la tendencia, hasta un 50 %, y pasar de a poco de la volatilidad de los días anteriores a la del día. Suma la tendencia de 5 minutos.
+- **No cambia** las reglas de compra ni de venta, pero sí puede cambiar el precio de venta, que sale de la proyección.
+- **Medición:** solo siete cortes reconstruidos de una rueda, con menor error medio pero no en todos. No alcanza para aprobarla.
+- **Al retomarla:** rehacerla sobre `version-1`, que desde entonces cambió (198 y 235), y medirla con días reales. En la rama figura como decisión 201 y versión 0.3.0, números que en `version-1` ya son de otra cosa.
