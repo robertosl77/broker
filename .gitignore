@@ -13,3 +13,4 @@ dist/
 corte-*.json
 comparacion_*.json
 reportes/
+dias*.json.gz

@@ -82,7 +82,7 @@ echo.
 echo ============================================
 echo   Instalacion terminada.
 echo   Para arrancar Broker: scripts\iniciar.bat
-echo   y abrir http://localhost:8000
+echo   y abrir la direccion que muestra esa ventana
 echo ============================================
 echo.
 choice /c SN /m "Instalar tambien Ollama (opcional, para usar IA local)"

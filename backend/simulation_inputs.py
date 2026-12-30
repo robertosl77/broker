@@ -3,12 +3,30 @@
 El nivel 1 recibe exactamente este formato también con datos reales de IOL; no sabe cuál es el origen.
 """
 
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import date, datetime, timedelta
+
+from . import velas
 
 ZONA = "-03:00"
 APERTURA, CIERRE = 630, 1080  # minutos desde las 00:00: 10:30 y 18:00, el horario de BYMA desde el 2/11/2026 (decisión 137)
 HORA_CIERRE = f"{CIERRE // 60:02d}:{CIERRE % 60:02d}"
 BARRAS_POR_RUEDA = (CIERRE - APERTURA) // 5  # de 5 minutos
+
+
+CIERRE_DEL_DIA = ContextVar("cierre_del_dia", default=CIERRE)
+
+
+@contextmanager
+def hasta_el_cierre(asset):
+    """Mientras se decide sobre esa empresa, la rueda termina cuando terminan sus precios (`closes_at`, en minutos). Solo lo traen los
+    días importados, que llegan hasta las 17:00 (decisión 195): si no, lo que se cierra en el día quedaría sin vender."""
+    ficha = CIERRE_DEL_DIA.set(asset.get("closes_at") or CIERRE)
+    try:
+        yield
+    finally:
+        CIERRE_DEL_DIA.reset(ficha)
 
 
 def minutos(stamp):
@@ -20,14 +38,18 @@ def indice_barra(stamp):
     return max(0, (min(CIERRE, minutos(stamp)) - APERTURA) // 5)
 
 
+def barra_que_incluye(stamp):
+    """La barra de 5 minutos que contiene ese minuto: lo de las 11:33 está en la que cierra a las 11:35 (decisión 261)."""
+    return max(0, -(-(min(CIERRE, minutos(stamp)) - APERTURA) // 5))
+
+
+def precio_actual(asset):
+    """El último precio que se conocía en el corte. Entre dos barras de 5 minutos es más nuevo que el cierre de la última."""
+    return asset.get("last") or asset["prices"][-1]
+
+
 def mercado_abierto(stamp):
     return APERTURA <= minutos(stamp) < CIERRE
-
-
-def decide(stamp, config):
-    """Si el corte puede pedir decisiones: mercado abierto y pasada la espera de apertura (decisión 79)."""
-    espera = config.get("nivel4.espera_apertura_min")
-    return mercado_abierto(stamp) and minutos(stamp) >= APERTURA + int(espera or 0)
 
 
 def _dias_habiles_previos(day, cantidad):
@@ -61,9 +83,13 @@ def datos_nivel1(asset, stamp):
     anual = [{"t": d.isoformat(), "c": c, "v": volumenes[i] if i < len(volumenes) else None}
              for i, (d, c) in enumerate(zip(dias, cierres))]
     return {
-        "ultimo": {"precio": prices[-1], "hora": barras[-1]["t"] if barras else f"{day}T{clock}:00{ZONA}"},
+        "ultimo": {"precio": precio_actual(asset), "hora": barras[-1]["t"] if barras and not asset.get("last") else f"{day}T{clock}:00{ZONA}"},
         "intradiaria": {"marco": "5min", "barras": barras},
         "anual": {"marco": "1D", "normalizada": True, "version": asset.get("annual_version") or "escenario", "barras": anual},
+        # decisión 179: el año más lo anterior, resumido por semana y por mes; solo para la tendencia de esos dos marcos
+        "larga": {"marco": "1D", "barras": [*({"t": d, "c": c} for d, c in asset.get("older_closes") or ()), *anual]},
+        "velas": velas.de_empresa(asset),  # decisión 191: barras de 10 minutos y de una hora; solo las usa Elder
+        **({"alcance_historico": asset["alcance"]} if asset.get("alcance") is not None else {}),
         "grafo": None,
     }
 

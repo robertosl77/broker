@@ -71,13 +71,16 @@ def _aclarar(tecnica, resultado):
 
 def entrada_texto(entrada):
     """Lo que lee el modelo y la lista de evidencias que puede citar. Precios en pesos."""
-    from .interprete import a_pesos
+    from . import elder
+    from .interprete import resultado_a_pesos
+    es_elder = elder.es_elder(entrada)
+    tecnicas = elder.tecnicas_proyeccion(entrada) if es_elder else entrada["tecnicas"]
     lineas = [f"{entrada['instrumento']['simbolo']} · corte {entrada['corte'][11:16]} · último {entrada['ultimo']['precio'] / 100:.2f}", "Técnicas:"]
     evidencias = []
-    for t in entrada["tecnicas"]:
+    for t in tecnicas:
         clave = f"{t['tecnica']} {t['marco']}"
         evidencias.append(clave)
-        lineas.append(f"- {clave}: {_plano(_aclarar(t['tecnica'], a_pesos(t['resultado'])))}")
+        lineas.append(f"- {clave}: {_plano(_aclarar(t['tecnica'], resultado_a_pesos(t['tecnica'], t['resultado'], elder=es_elder)))}")
     barras = (((entrada.get("datos") or {}).get("intradiaria") or {}).get("barras") or [])[-36:]
     if barras:
         evidencias.append("curva")
@@ -232,19 +235,29 @@ _HECHAS, _CANDADO, _MAXIMO = OrderedDict(), threading.Lock(), 64
 
 
 def interpretar(entrada, *, chat=None):
-    from .. import ollama_cliente
+    from . import elder
+    es_elder = elder.es_elder(entrada)
+    if es_elder:
+        previo = elder.interpretar(entrada, proyectar=False)
+        if not previo["escenarios"]:
+            return previo
+    if chat is None:
+        from .. import ollama_cliente
+        chat = ollama_cliente.chat
     if (entrada.get("ultimo") or {}).get("precio") is None or not entrada["tecnicas"]:
         return {"estado": "INDETERMINADO", "motivo": "No hay precio o técnicas válidas que interpretar.",
                 "intencion": entrada["intencion"], "horizonte": entrada["horizonte"], "escenarios": []}
     reglas = [r for r in [*(entrada.get("reglas") or []), *(entrada.get("instrucciones") or [])] if r]
     sistema = SISTEMA + ("\nReglas de la estrategia vigente:\n" + "\n".join("- " + r for r in reglas) if reglas else "")
+    if es_elder:
+        sistema += "\nElder: Python calcula las tres pantallas; respondé solo el pronóstico, no decidas ni modifiques las señales operativas. K/D y %R conservan escala; Fuerza está etiquetada aparte."
     texto, evidencias = entrada_texto(entrada)
     config = entrada["config"]
     clave = (config.get("ollama.url"), config.get("ollama.modelo"), config.get("ollama.contexto"), entrada["corte"], sistema, texto)
     with _CANDADO:
         hecha = _HECHAS.get(clave)
     if hecha is None:
-        crudo, meta = (chat or ollama_cliente.chat)(config, sistema, texto, None)  # None: texto, sin esquema
+        crudo, meta = chat(config, sistema, texto, None)  # None: texto, sin esquema
         hecha = _armar(leer(crudo), evidencias, entrada), meta
         with _CANDADO:
             _HECHAS[clave] = hecha
@@ -252,4 +265,5 @@ def interpretar(entrada, *, chat=None):
                 _HECHAS.popitem(last=False)
     else:
         hecha = hecha[0], {**hecha[1], "segundos": 0, "reutilizada": True}
-    return {**deepcopy(hecha[0][entrada["intencion"]]), "ollama": hecha[1]}
+    resultado = {**deepcopy(hecha[0][entrada["intencion"]]), "ollama": hecha[1]}
+    return elder.integrar_proyeccion_ia(entrada, resultado, NOMBRE) if es_elder else resultado

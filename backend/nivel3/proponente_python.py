@@ -1,6 +1,6 @@
 """Proponente Python del nivel 3 (decisión 120): decide sin IA con las reglas de la estrategia vigente.
 
-Misma entrada y misma salida que los demás proponentes; los controles de Python (controles.py) siguen después y
+Misma entrada y misma salida que los demás proponentes; los controles de Python (nivel 4) siguen después y
 pueden ajustar o vetar. Por defecto aplica SOLO reglas de la estrategia de Murphy (decisión 124):
 - P1 / D1 / D3: se compra en tendencia alcista, en el retroceso, es decir en el soporte previsto por el nivel 2
   (inmediata si el precio ya está ahí, programada si no). En tendencia bajista o lateral se espera (cap. 4: con el
@@ -14,11 +14,13 @@ pueden ajustar o vetar. Por defecto aplica SOLO reglas de la estrategia de Murph
 - Revisión de una orden pendiente (común a todas las estrategias, decisión 106): se mantiene si el precio nuevo está
   dentro de la tolerancia de soportes y resistencias (no se cambia por diferencias insignificantes).
 
-Agregados que NO son de Murphy: solo si la estrategia los declara en `configuracion.parametros` («Roberto IA»):
+Agregados que NO son de Murphy: solo si la estrategia los declara en `configuracion.parametros` (hoy ninguna: «Roberto IA» tiene
+sus propias reglas en proponente_roberto.py, decisión 190):
 - `comisiones_en_beneficio_riesgo`: beneficio y riesgo con las comisiones, y espera si la suba no las cubre.
 - `compra_en_lateral`: también compra con dirección neutra.
 - `agregado_maximo_del_ultimo_lote`: tope de lo que se agrega, como fracción del último lote (0,5 = la mitad)."""
 
+from .. import costos
 from .proponente import _esperar, _revision, entrada_revision, pesos, principal
 
 NOMBRE, VERSION = "mecanico", "2"
@@ -50,8 +52,7 @@ def _cantidad_compra(entrada, precio):
         cantidad = min(cantidad, ultimo - 1 if fraccion is None else int(ultimo * fraccion))
     saldo = (entrada.get("cartera") or {}).get("saldo_disponible")
     if isinstance(saldo, int):
-        unitario = precio * (1 + (config.get("nivel3.comision_compra_pct") or 0) / 100)
-        cantidad = min(cantidad, int(saldo // unitario))
+        cantidad = min(cantidad, costos.alcanzan(saldo, precio, config))
     return cantidad
 
 
@@ -137,8 +138,13 @@ def vender(entrada, escenario):
 def proponer(entrada):
     modulo = ((entrada.get("estrategia") or {}).get("nivel_3") or {}).get("modulo_mecanico")
     if modulo:  # un autor con otra forma de operar trae sus propias reglas (decisión 127)
-        from . import proponente_aziz, proponente_connors
-        autor = {"aziz": proponente_aziz, "connors": proponente_connors}.get(modulo)
+        from . import (
+            proponente_aziz,
+            proponente_connors,
+            proponente_elder,
+            proponente_roberto,
+        )
+        autor = {"aziz": proponente_aziz, "connors": proponente_connors, "elder": proponente_elder, "roberto": proponente_roberto}.get(modulo)
         if autor is None:
             raise ValueError(f"El motor mecánico no conoce las reglas «{modulo}».")
         return autor.proponer(entrada)

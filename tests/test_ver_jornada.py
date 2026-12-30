@@ -8,7 +8,7 @@ import pytest
 
 from scripts.ver_jornada import que_paso, reporte, simular
 
-DIA = date(2026, 12, 21)
+DIA = date(2026, 10, 14)
 
 
 @pytest.fixture(scope="module", params=["murphy", "roberto_ia"])
@@ -59,11 +59,26 @@ def test_las_cuentas_coinciden_con_el_motivo_de_la_decision(datos):
             ganaria, arriesgaria = (int(re.sub(r"[.,]", "", x)) for x in m.groups())
             assert (c["cuentas"]["beneficio"], c["cuentas"]["riesgo"]) == (ganaria, arriesgaria)
             vistos += 1
-    assert vistos > 50
+    assert vistos > 50 or "Murphy" not in datos["estrategia"]  # Roberto IA no compara ganancia y riesgo (decisión 190)
 
 
-def test_las_ordenes_dicen_cuando_se_pusieron_y_como_terminaron():
+def _sin_cambio_de_rol(cargar):
+    """La estrategia sin la decisión 242: con ella Murphy compra menos y ese día no habría órdenes para revisar en el reporte."""
+    def cargada(*args, **kwargs):
+        estrategia = cargar(*args, **kwargs)
+        for t in estrategia["nivel_1"]["tecnicas"]:
+            t["parametros"].pop("cambio_de_rol", None)
+        return estrategia
+    return cargada
+
+
+def test_las_ordenes_dicen_cuando_se_pusieron_y_como_terminaron(monkeypatch):
     """18/12: Murphy pone compras y ventas programadas; unas se ejecutan, otras se cancelan y una cambia de precio."""
+    import backend.api  # noqa: F401  (carga los módulos en el orden de la aplicación)
+    from backend import strategies
+
+    for nombre in ("active", "load"):
+        monkeypatch.setattr(strategies, nombre, _sin_cambio_de_rol(getattr(strategies, nombre)))
     e = next(e for e in simular(date(2026, 12, 18))["empresas"] if e["simbolo"] == "YPFD")
     ordenes = e["ordenes"]
     assert {o["lado"] for o in ordenes} == {"Compra", "Venta"}

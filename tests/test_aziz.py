@@ -8,16 +8,23 @@ import pytest
 import sqlalchemy as sa
 from test_news_cycle import setup as news_setup  # noqa: F401
 
-from backend import scenario, settings, store, strategies
+from backend import costos, scenario, settings, store, strategies
 from backend.nivel1.contrato import MARCO_DATOS
 from backend.nivel1.ejecutor import ejecutar, ejecutar_estrategia
 from backend.nivel2 import aziz, contrato
 from backend.nivel2.proyector import calcular
-from backend.nivel3 import controles, proponente_aziz, proponente_python, salidas
+from backend.nivel3 import (
+    proponente_aziz,
+    proponente_python,
+    salidas,
+)
+from backend.nivel4 import autorizador, controles, limites
 from scripts.ver_jornada import simular
 
 AZIZ, MURPHY = strategies.load("aziz"), strategies.load("murphy")
-CONFIG = {d[0]: d[4] for d in settings.DEFINITIONS} | {"nivel2.interprete": "mecanico", "nivel3.proponente": "mecanico"}
+# sin límite de pérdida diaria: las reglas del libro tal cual. El límite, que manda por encima (decisión 216), se prueba con `CERO`
+CONFIG = {d[0]: d[4] for d in settings.DEFINITIONS} | {"nivel2.interprete": "mecanico", "nivel3.proponente": "mecanico", limites.CLAVE_PERDIDA: None}
+CERO = CONFIG | {limites.CLAVE_PERDIDA: 0}
 DIA = "2026-12-21"
 
 
@@ -257,24 +264,24 @@ def test_el_stop_sigue_al_vwap_o_a_la_media_y_en_un_soporte_queda_fijo():
     vwap = tecnica("vwap", cierres)["valor"]
     media = tecnica("medias_intradia", cierres, {"exponenciales": [9, 20], "simples": [50, 200]})["medias"][0]["valor"]
     def sale(jugada, ultimo, **k):
-        r = salidas.obligada(AZIZ, [lote(jugada=jugada, **k)], ultimo, corte, d, CONFIG)
+        r = autorizador.salida_del_autor(AZIZ, [lote(jugada=jugada, **k)], ultimo, corte, d, CONFIG)[0]
         return bool(r) and r["salida_obligada"] == "STOP"
     for jugada, linea in (("E6", vwap), ("E8", vwap), ("E9", vwap), ("E5", media)):
         piso = round(linea * .996)
         assert sale(jugada, piso - 1) and not sale(jugada, piso), jugada
     assert not sale("E7", 9800) and sale("E7", 9799) and not sale("E1", 9800)
     assert not sale(None, 9800)
-    assert salidas.obligada(AZIZ, [lote(jugada="E6")], 9799, corte, {}, CONFIG)["salida_obligada"] == "STOP"  # sin datos, el de la compra
+    assert autorizador.salida_del_autor(AZIZ, [lote(jugada="E6")], 9799, corte, {}, CONFIG)[0]["salida_obligada"] == "STOP"  # sin datos, el de la compra
 
 
 # --- fin de la rueda
 
 def test_salida_obligada_por_stop_y_por_fin_de_rueda_solo_en_aziz():
     doce, tarde = f"{DIA}T12:00:00-03:00", f"{DIA}T17:40:00-03:00"
-    assert salidas.obligada(AZIZ, [lote()], 9799, doce)["salida_obligada"] == "STOP"
-    assert salidas.obligada(AZIZ, [lote()], 9800, doce) is None
-    assert salidas.obligada(AZIZ, [lote()], 9900, tarde)["salida_obligada"] == "FIN_DE_RUEDA"
-    assert salidas.obligada(MURPHY, [lote()], 100, tarde) is None  # los lotes esperan (decisión 108)
+    assert autorizador.salida_del_autor(AZIZ, [lote()], 9799, doce)[0]["salida_obligada"] == "STOP"
+    assert autorizador.salida_del_autor(AZIZ, [lote()], 9800, doce)[0] is None
+    assert autorizador.salida_del_autor(AZIZ, [lote()], 9900, tarde)[0]["salida_obligada"] == "FIN_DE_RUEDA"
+    assert autorizador.salida_del_autor(MURPHY, [lote()], 100, tarde)[0] is None  # los lotes esperan (decisión 108)
 
 
 def test_vendida_la_mitad_el_stop_sube_al_precio_de_entrada():
@@ -289,6 +296,81 @@ def test_la_ganancia_minima_no_frena_el_stop_pero_si_una_venta_comun():
     assert controles.controlar({**venta, "salida_obligada": "STOP"}, contexto, CONFIG)["validacion"] == "APROBADA"
 
 
+def test_con_limite_cero_ni_el_stop_ni_el_fin_de_rueda_venden_perdiendo():  # decisiones 216 y 229
+    doce, tarde = f"{DIA}T12:00:00-03:00", f"{DIA}T17:40:00-03:00"
+    pierde = -costos.neto_venta(lote(), 1, 9700, CERO, DIA)[0]
+    assert pierde > 0
+    for corte in (doce, tarde):
+        for balance in (None, 0, pierde, 100 * pierde):
+            assert autorizador.salida_del_autor(AZIZ, [lote()], 9700, corte, config=CERO, balance=balance)[0] is None
+    r = autorizador.salida_del_autor(AZIZ, [lote()], 9700, doce, config=CERO, balance=100 * pierde)[1]
+    assert (r["lote"], r["salida"], r["neto"], r["limite"]) == (1, "STOP", -pierde, 0) and "tocó su stop" in r["motivo"]
+    con_limite = CONFIG | {limites.CLAVE_PERDIDA: pierde}
+    assert autorizador.salida_del_autor(AZIZ, [lote()], 9700, doce, config=con_limite)[0] is None  # sin resultado confirmado no se arriesga
+    assert autorizador.salida_del_autor(AZIZ, [lote()], 9700, doce, config=con_limite, balance=0)[0]["salida_obligada"] == "STOP"
+    assert autorizador.salida_del_autor(AZIZ, [lote()], 9700, doce, config=con_limite, balance=0)[1] is None
+    assert autorizador.salida_del_autor(AZIZ, [lote()], 9700, tarde, config=con_limite, balance=0)[0] and not autorizador.salida_del_autor(
+        AZIZ, [lote()], 9700, tarde, config=con_limite, balance=-1)[0]
+    assert autorizador.salida_del_autor(AZIZ, [lote()], 9700, doce, config=CONFIG)[1] is None  # sin límite, vende como dice el libro
+
+
+@pytest.mark.parametrize("al_reves", [False, True])
+def test_un_lote_que_pierde_no_traba_la_venta_de_otro_que_gana(al_reves):  # decisión 227
+    db = sa.create_engine("sqlite://", poolclass=sa.pool.StaticPool, connect_args={"check_same_thread": False})
+    store.initialize(db)
+    pierde, gana = lote(), lote(2, costo=4000)
+    enviadas = []
+
+    class Intermediario:
+        enviar = staticmethod(lambda c, a, r, orden, config: enviadas.append(orden["lot_id"]) or 1)
+
+    def decidir(c, lotes, balance=0):
+        return autorizador.autorizar(c, "a", intencion="VENTA", instrumento={"simbolo": "EDN", "moneda": "ARS"}, corte=f"{DIA}T17:40:00-03:00",
+                               datos=datos([10000, 9900]), cartera={"lotes": lotes, "saldo_disponible": 10**7, "ordenes_pendientes": [],
+                                                                   "balance_empresa_dia": balance},
+                               estrategia=AZIZ, config=CERO, day=DIA, mode="simulacion", intermediario=Intermediario)
+    with db.begin() as c:
+        c.execute(store.accounts.insert().values(id="a", google_sub="a", email="a@example.test"))
+        d = decidir(c, [gana, pierde] if al_reves else [pierde, gana])
+        assert d["accion"] == "VENDER" and enviadas == [2]
+        solo = decidir(c, [pierde])  # el que pierde se conserva, y queda escrito qué quería el autor y qué lo frenó
+        assert solo["accion"] != "VENDER" and enviadas == [2] and solo["salida_retenida"]["salida"] == "FIN_DE_RUEDA"
+        assert "límite de pérdida diaria" in solo["motivo"]
+        assert "DELTA_PERDIDA_DIARIA" in c.scalars(sa.select(store.central_log.c.code)).all()
+        assert decidir(c, [pierde], balance=10**6)["accion"] != "VENDER" and enviadas == [2]  # decisión 229
+
+
+@pytest.mark.parametrize("ganancia", [None, 0, 10000])
+def test_con_limite_cero_los_controles_no_dejan_pasar_una_venta_que_deja_el_dia_en_rojo(ganancia):
+    config, contexto = CERO | {"nivel3.ganancia_minima_operacion": ganancia}, {"lotes": [lote()], "dia": DIA, "balance_empresa_dia": 0}
+    empate = costos.precio_minimo(lote(), CERO, DIA, 0)
+    justo = costos.precio_minimo(lote(), config, DIA, costos.ganancia_minima(config))
+    venta = {"accion": "VENDER", "precio": justo, "cantidad": 1, "lote": 1, "salida_obligada": "STOP"}
+    assert controles.controlar(venta, contexto, config)["validacion"] == "APROBADA"
+    if ganancia:  # decisión 229: con límite 0 el stop también espera la ganancia mínima
+        assert controles.controlar({**venta, "precio": empate}, contexto, config)["vetos"][0]["codigo"] == "DELTA_INSUFICIENTE"
+    assert controles.controlar({**venta, "precio": empate - 2}, contexto, config)["vetos"][0]["codigo"] == "DELTA_PERDIDA_DIARIA"
+
+
+def con_valores(monkeypatch, **valores):
+    """`simular` arma su propia base con los valores iniciales de Parámetros: se cambian ahí."""
+    cambios = {f"nivel3.{k}": v for k, v in valores.items()}
+    monkeypatch.setattr(settings, "DEFINITIONS", [(*d[:4], cambios.get(d[0], d[4]), d[5]) for d in settings.DEFINITIONS])
+
+
+def test_con_limite_cero_una_jornada_nunca_deja_una_empresa_en_rojo_y_puede_dejar_acciones(monkeypatch):
+    con_valores(monkeypatch, delta_perdida_diaria_empresa=0)
+    abiertas = 0
+    for curva in range(1, 7):
+        for e in simular(date.fromisoformat(DIA), "aziz", curva=curva)["empresas"]:
+            compras, ventas = ([f for o in e["ordenes"] if o["lado"] == lado for f in o["ejecuciones"]] for lado in ("Compra", "Venta"))
+            sin_vender = sum(f["cantidad"] for f in compras) - sum(f["cantidad"] for f in ventas)
+            abiertas += sin_vender
+            if ventas and not sin_vender:
+                assert sum(f["precio"] * f["cantidad"] for f in ventas) > sum(f["precio"] * f["cantidad"] for f in compras)
+    assert abiertas
+
+
 def test_sin_stop_no_compra_si_la_estrategia_lo_exige():
     compra = {"accion": "COMPRAR", "precio": 10000, "cantidad": 1}
     contexto = {"saldo": 10_000_000, "exige_stop": True, "objetivo": 10300}
@@ -298,8 +380,7 @@ def test_sin_stop_no_compra_si_la_estrategia_lo_exige():
 
 @pytest.mark.parametrize("cantidad", [1, 7])
 def test_jornadas_completas_compra_corta_perdidas_y_no_deja_nada_abierto(monkeypatch, cantidad):
-    monkeypatch.setattr(settings, "DEFINITIONS", [(*d[:4], cantidad, d[5]) if d[0] == "nivel3.cantidad_maxima_compra" else d
-                                                  for d in settings.DEFINITIONS])
+    con_valores(monkeypatch, cantidad_maxima_compra=cantidad, delta_perdida_diaria_empresa=None)  # el libro tal cual
     compradas = perdidas = 0
     for curva in range(1, 7):
         movidas = scenario.en_juego(DIA, curva)
@@ -366,7 +447,7 @@ def test_la_estrategia_solo_declara_tecnicas_registradas_en_marcos_validos():
 # --- decisión 134: el stop se mira en cada barra de 5 minutos
 
 @pytest.mark.parametrize("programada", [False, True])
-def test_el_stop_se_mira_tambien_en_la_barra_entre_dos_cortes(programada):
+def test_el_stop_se_mira_tambien_en_la_barra_entre_dos_cortes(programada, cada_10):
     from backend import cycle
     from backend.intermediario import simulado
     db = sa.create_engine("sqlite://", poolclass=sa.pool.StaticPool, connect_args={"check_same_thread": False})
@@ -377,7 +458,7 @@ def test_el_stop_se_mira_tambien_en_la_barra_entre_dos_cortes(programada):
     with db.begin() as c:
         c.execute(store.accounts.insert().values(id="a", google_sub="a", email="a@example.test"))
         c.execute(store.sim_runs.insert().values(id="r", account_id="a", real_anchor=0, virtual_anchor=0))
-        config = settings.values(c, "a")
+        config = settings.values(c, "a") | {limites.CLAVE_PERDIDA: None}
         orden = {"symbol": "EDN", "side": "COMPRA", "kind": "INMEDIATA", "limit_price": 10000, "qty": 1, "stamp": f"{DIA} 10:40",
                  "precio_referencia": 10000, "stop": 9800, "meta": 10900, "jugada": "E7"}
         simulado.enviar(c, "a", "r", orden, config)

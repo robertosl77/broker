@@ -8,8 +8,9 @@ import re
 
 import sqlalchemy as sa
 
+from . import costos
 from .intermediario import simulado
-from .simulation_inputs import APERTURA
+from .simulation_inputs import APERTURA, precio_actual
 from .store import (
     central_log,
     iol_links,
@@ -20,12 +21,17 @@ from .store import (
 )
 
 LADO = {"COMPRA": "Compra", "VENTA": "Venta"}
-MODALIDAD = {"INMEDIATA": "Inmediata", "PROGRAMADA": "Programada"}
+MODALIDAD = {"INMEDIATA": "Inmediata", "PROGRAMADA": "Programada", simulado.AL_SUBIR: "Programada"}
 
 
 def _hora_barra(bar):
     m = APERTURA + 5 * bar
     return f"{m // 60:02d}:{m % 60:02d}"
+
+
+def _hora_ejecucion(f):
+    """La de la barra o, si se cumplió minuto a minuto, ese minuto (decisión 261)."""
+    return f["stamp"][11:16] or _hora_barra(f["bar"])
 
 
 def _motivos(c, ids):
@@ -51,21 +57,34 @@ def _noticias(proyeccion):
                                "version": n.get("version_grafo")}
 
 
+def _tendencia(t):
+    """Decisión 187: hacia dónde van las noticias de la empresa y cuál es la última."""
+    if not t:
+        return None
+    u = t.get("ultima") or {}
+    return {"estado": t["estado"], "titulo": u.get("titulo"), "fecha": u.get("fecha"), "sin_comprobar": bool(u.get("sin_comprobar"))}
+
+
 def resumen_decisiones(decisiones):
     """Lo mínimo de cada decisión del nivel 3 para verla en el gráfico y en la evidencia del corte."""
     return [{"symbol": d["instrumento"], "intencion": d["intencion"], "estado": d["estado"], "accion": d["accion"],
+             "autor": (d.get("estrategia") or {}).get("id"),  # decisión 269: puede ser el que compró el lote y no el vigente
              "motivo": d["motivo"], "limite": d.get("precio_limite"), "cantidad": d.get("cantidad_validada"),
              "veto": d["vetos"][0]["codigo"] if d.get("vetos") else None, "orden": d.get("orden_id"),
              "estimado": (d.get("proyeccion") or {}).get("objetivo"),
              **{k: (d.get("proyeccion") or {}).get(k) for k in ("direccion", "momento", "incertidumbre")},
              "fundamentos": _con_titulos(d.get("proyeccion") or {}),
              "noticias": _noticias(d.get("proyeccion") or {}),
+             "tendencia": _tendencia(d.get("tendencia_noticias")),
              # decisión 92: qué propuso el nivel 3 y con qué números lo frenó Python, para verlo en el corte
              "salida": (d.get("proyeccion") or {}).get("salida_prevista"),
-             "corte": d.get("corte"), "recorrido": (d.get("proyeccion") or {}).get("recorrido"),
+             "registro_id": d.get("registro_id"), "corte": d.get("corte"), "recorrido": (d.get("proyeccion") or {}).get("recorrido"),
              "interprete": (d.get("proyeccion") or {}).get("interprete_nombre"),
              "motivos": (d.get("proyeccion") or {}).get("motivos"),
+             **({"rango_informativo": d["proyeccion"]["rango_informativo"]}
+                if "rango_informativo" in (d.get("proyeccion") or {}) else {}),
              "propuesta": _propuesta(d.get("propuesta_original")),
+             **({"alcance": d["alcance_compra"]} if d.get("alcance_compra") else {}),
              "calculos": {k: (d.get("calculos") or {}).get(k) for k in
                           ("neto_esperado", "costo_compra", "costo_venta_previsto", "costo_venta", "delta_minimo")}}
             for d in decisiones]
@@ -91,7 +110,7 @@ def completar_ejecuciones(c, run_id, stamp, data):
             sim_orders.c.created_stamp.like("% " + o["at"])).order_by(sim_orders.c.id.desc())).scalar()
         ejec = [] if orden is None else c.execute(sa.select(sim_fills).where(
             sim_fills.c.order_id == orden, sim_fills.c.stamp <= stamp).order_by(sim_fills.c.id)).mappings().all()
-        o["fills"] = [{"bar": f["bar"], "at": _hora_barra(f["bar"]), "price": f["price"], "qty": f["qty"]} for f in ejec]
+        o["fills"] = [{"bar": f["bar"], "at": _hora_ejecucion(f), "price": f["price"], "qty": f["qty"]} for f in ejec]
     return data
 
 
@@ -119,7 +138,7 @@ def completar_estimados(c, account_id, stamp, data):
     return data
 
 
-def vista(c, run_id, config, data, decisiones):
+def vista(c, run_id, config, data, decisiones, dia=""):
     """Devuelve `data` (snapshot del corte) con cartera, órdenes y decisiones del simulador."""
     efectivo, reservado, disponible = simulado.saldo(c, run_id, config)
     ordenes = [dict(r) for r in c.execute(sa.select(sim_orders).where(sim_orders.c.run_id == run_id)
@@ -140,6 +159,7 @@ def vista(c, run_id, config, data, decisiones):
             return {k: unidas[o["id"]][k] for k in ("qty", "price", "at")} if o["id"] in unidas else None
         return {"qty": o["qty"]} if unidas and o["decision_id"] is None else None
     motivos = _motivos(c, [o["decision_id"] for o in ordenes])
+    autores = simulado.autores(c, [o["id"] for o in ordenes])
     por_orden = {}
     for f in fills:
         por_orden.setdefault(f["order_id"], []).append(f)
@@ -176,28 +196,43 @@ def vista(c, run_id, config, data, decisiones):
                 continue
             por_simbolo[o["symbol"]] = por_simbolo.get(o["symbol"], 0) + 1
             numero[o["id"]] = por_simbolo[o["symbol"]]
+    ultimo = {a["symbol"]: precio_actual(a) for a in data["assets"] if a["prices"]}
+    por_id = {lot["id"]: lot for lot in lotes}
+
+    def previsto(o):
+        """Decisión 245: lo que dejaría una venta que espera, con lo que ya vendió. Una inmediata no tiene precio propio: se usa el último."""
+        lot, faltan = por_id.get(o["lot_id"]), o["qty"] - o["filled_qty"]
+        precio = o["limit_price"] if o["kind"] != "INMEDIATA" else max(ultimo.get(o["symbol"]) or 0, o["limit_price"] or 0)
+        if o["side"] != "VENTA" or o["state"] not in simulado.PENDIENTES or not lot or not precio or not 0 < faltan <= lot["qty_remaining"]:
+            return None
+        propio = {"costo": lot["cost_remaining"], "cantidad": lot["qty_remaining"], "abierto": lot["opened_stamp"]}
+        return neto_orden.get(o["id"], 0) + costos.neto_venta(propio, faltan, precio, config, o["created_stamp"][:10])[0]
+
     hora_orden = {o["id"]: o["created_stamp"][11:16] for o in ordenes}
     orden_de_lote = {lot["id"]: lot["order_id"] for lot in lotes}
     filas = []
     for o in ordenes:
         ejec = por_orden.get(o["id"], [])
         filas.append({
-            "symbol": o["symbol"], "day": o["created_stamp"][:10], "at": o["created_stamp"][11:16], "side": LADO[o["side"]],
+            "orderId": o["id"], "symbol": o["symbol"], "day": o["created_stamp"][:10], "at": o["created_stamp"][11:16], "side": LADO[o["side"]],
             "kind": MODALIDAD.get(o["kind"], o["kind"]),
-            "target": o["limit_price"] if o["limit_price"] is not None else (ejec[0]["price"] if ejec else None),
+            "target": o["limit_price"] if o["limit_price"] is not None and o["kind"] != "INMEDIATA" else (ejec[0]["price"] if ejec else None),
+            **({"rising": True} if o["kind"] == simulado.AL_SUBIR else {}),  # decisión 191: espera a que el precio suba hasta ahí
             "lot": f"L{o['lot_id']}" if o["lot_id"] else "—",  # id interno; el panel muestra el número del par
-            "fill": _hora_barra(ejec[-1]["bar"]) if o["state"] == "EJECUTADA" and ejec else None,
+            "fill": _hora_ejecucion(ejec[-1]) if o["state"] == "EJECUTADA" and ejec else None,
             # decisión 104: dónde se ejecutó, para unir en el gráfico el envío con la ejecución
             # cada ejecución, también las parciales: barra, hora, precio y cantidad
-            "fills": [{"bar": f["bar"], "at": _hora_barra(f["bar"]), "price": f["price"], "qty": f["qty"]} for f in ejec],
+            "fills": [{"bar": f["bar"], "at": _hora_ejecucion(f), "price": f["price"], "qty": f["qty"]} for f in ejec],
             "reason": motivos.get(o["decision_id"]) or ("La vendiste a mano en IOL." if a_mano(o) else "Sin motivo registrado."),
             **({"iol": a_mano(o)} if a_mano(o) else {}),
             "net": neto_orden.get(o["id"]),
+            "expectedNet": previsto(o),
+            "author": autores.get(o["id"]),
+            **({"switched": True} if o["switched"] else {}),
             "state": o["state"], "qty": o["qty"], "filled": o["filled_qty"],
             "replaces": hora_orden.get(reemplaza.get(o["id"])),  # hora de envío de la orden que reemplaza
             "pair": numero.get(o["id"]) if o["side"] == "COMPRA" else numero.get(orden_de_lote.get(o["lot_id"])),
         })
-    ultimo = {a["symbol"]: a["prices"][-1] for a in data["assets"] if a["prices"]}
     abierto = 0
     assets = []
     for a in data["assets"]:
@@ -208,8 +243,13 @@ def vista(c, run_id, config, data, decisiones):
         abierto_simbolo = sum((ultimo.get(a["symbol"], 0) - x["cost"]) * x["qty"] for x in held)
         abierto += abierto_simbolo
         # resultado de la empresa: lo ya realizado (neto de costos) y lo abierto (antes de los costos de salida)
-        assets.append({**a, "lots": held, "realized": realizado_simbolo.get(a["symbol"], 0), "openResult": abierto_simbolo})
+        # decisión 250: desde qué precio se gana vendiendo todo lo que hay, con las comisiones de ese día
+        propios = [{"costo": x["cost_remaining"], "cantidad": x["qty_remaining"], "abierto": x["opened_stamp"]}
+                   for x in lotes if x["symbol"] == a["symbol"] and x["qty_remaining"] > 0]
+        held = [{**h, **costos.franjas([p], config, dia)} for h, p in zip(held, propios, strict=True)]
+        assets.append({**a, **costos.franjas(propios, config, dia), "lots": held, "realized": realizado_simbolo.get(a["symbol"], 0), "openResult": abierto_simbolo})
     return {**data, "assets": assets, "orders": filas, "cash": efectivo, "reserved": reservado,
             "available": disponible, "realized": realizado, "openResult": abierto, "fees": gastos,
             "decisions": resumen_decisiones(decisiones), "source": "simulador",
-            "initial": config["simulador.capital_inicial"]}
+            "initial": config["simulador.capital_inicial"],
+            "graphConfig": {k: v for k, v in config.items() if k.startswith("tecnica.") or k == "elder.oscilador"}}

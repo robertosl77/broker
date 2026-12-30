@@ -43,8 +43,8 @@ backend/simulation_inputs.py   traduce el escenario simulado al formato de entra
 | rsi | 1D, 5min | `periodo` (entero); `sobreventa` y `sobrecompra` (opcionales, juntos) | `rsi` (0 a 100, dos decimales), `rsi_anterior`, `sentido` (SUBE, BAJA, IGUAL), `zona` (SOBREVENTA, NEUTRAL, SOBRECOMPRA; nula sin umbrales), `umbrales`, `hasta` |
 | macd | 1D | `rapida`, `lenta`, `senal` (enteros, rapida < lenta) | `macd`, `macd_senal`, `histograma` y `histograma_anterior` (centavos), `histograma_sentido` (AMPLIA, REDUCE, IGUAL), `posicion` respecto de la señal, `linea_cero`, `cruce_senal` y `cruce_cero` (ALCISTA, BAJISTA o nulo), `hasta` |
 | confirmacion_volumen | 1D, 5min | `dias` (1D) y `barras` (5min) | `volumen`, `volumen_promedio`, `relacion`, `sobre_promedio`, `precio` (SUBE, BAJA, IGUAL), `confirmacion` (CONFIRMA_SUBA, CONFIRMA_BAJA, SIN_CONFIRMACION), `hasta` |
-| tendencia | 1D, 1W, 1M (y 5min para el gráfico) | `ventana`, `cantidad` | `tendencia` (ALCISTA, BAJISTA, LATERAL), `maximos_sentido` y `minimos_sentido` (SUBEN, BAJAN, MIXTOS), `maximos` y `minimos` usados, `soporte` y `resistencia` (valor de cada línea en la última barra), `linea_tendencia`, `ultimo_cierre`, `hasta` |
-| soporte_resistencia | 1D, 5min | `ventana` (de la técnica de tendencia), `tolerancia_pct`, `toques` | `niveles` (valor, toques, último toque), `soporte` y `resistencia` más cercanos al último precio con `distancia_pct`, `ultimo`, `hasta` |
+| tendencia | 1D, 1W, 1M (y 5min para el gráfico) | `ventana`, `cantidad` | `tendencia` (ALCISTA, BAJISTA, LATERAL), `maximos_sentido` y `minimos_sentido` (SUBEN, BAJAN, MIXTOS), `maximos` y `minimos` usados, `soporte` y `resistencia` (valor de cada línea en la última barra), `linea_tendencia`, `ultimo_cierre`, `hasta`; con `cambio_de_rol` (opcional, decisión 242), `rol` de cada línea: SOPORTE o RESISTENCIA |
+| soporte_resistencia | 1D, 5min | `ventana` (de la técnica de tendencia), `tolerancia_pct`, `toques` | `niveles` (valor, toques, último toque), `soporte` y `resistencia` más cercanos al último precio con `distancia_pct`, `ultimo`, `hasta`; con `cambio_de_rol` (opcional, decisión 242), `rol` de cada nivel |
 | patrones_precio | 1D, 5min | `ruptura_pct`, `cierres`; `ventana` (de Tendencia), `tolerancia_pct` (de Soportes y resistencias), `dias` y `barras` (de Confirmación por volumen) | `patrones` (tipo, dirección, `estado`, `apto`, `motivos`, puntos, `ruptura`, `confirmacion`, `tendencia_previa`, `volumen`, `cuello`, `altura`, `objetivo` o nulo, `objetivo_alcanzado`) y `activo` (el que manda) |
 | vwap | 5min | – | `valor` (precio medio del día según el volumen), `posicion` |
 | medias_intradia | 5min | `exponenciales`, `simples` (listas) | `medias` con barras suficientes, `faltan`, `tendencia` |
@@ -54,11 +54,20 @@ backend/simulation_inputs.py   traduce el escenario simulado al formato de entra
 | accion_en_juego | 5min | `brecha_pct`, `volumen_relativo`, `dias` | `brecha_apertura_pct`, `volumen_relativo`, `en_juego` (con Aziz es obligatorio para comprar, decisión 129) |
 | caida_dia | 1D | `dias`, `caida_pct` | `cierre_anterior`, `en_minimo`, `limite`, `alcanzada` (Connors, decisión 130) |
 | media_salida | 1D | `dias` | `nivel`, `valor`, `posicion`; el precio de ahora cuenta como cierre de hoy (Connors, decisión 130) |
+| marea | 60min | `media`, `indicador`, períodos MACD | Pendientes de EMA e histograma MACD; `marea` elegida (Elder) |
+| estocastico | 10min | `periodo`, `suavizado`, umbrales, ventana de divergencia | K y D lentos, zona y divergencias (Elder) |
+| elder_ray | 10min | EMA, ventana de divergencia | Bull/Bear Power, retroceso y divergencias |
+| williams_r | 10min | período, umbrales, ventana de divergencia | %R invertido 0–100, zona y divergencias |
+| indice_fuerza | 10min | EMA corta/larga, ventanas de extremo y divergencia | Fuerza ponderada por volumen fiable, retroceso y divergencias |
+| barra_previa | 10min | `barras` | `maximo`, `minimo`, `gatillo`, `stop`, `recorrido` promedio (Elder) |
+| canal | 10min | `media`, `barras`, `contiene_pct` | `abajo`, `media`, `arriba`, `ancho_pct` (Elder) |
 
-Las seis anteriores a esas dos son de la estrategia de Aziz (decisión 127). Como la curva trae un solo precio por barra, el VWAP usa ese precio; con máximo y mínimo usa el precio típico.
+Las siete de Elder leen el bloque `velas`: barras cerradas de 10 minutos y de una hora, con las de las 5 ruedas anteriores. `barra_previa` usa la de 2 minutos cuando hay precios minuto a minuto (`velas.minuto`, decisión 262).
+
+Las seis anteriores a las dos de Connors son de la estrategia de Aziz (decisión 127). Como la curva trae un solo precio por barra, el VWAP usa ese precio; con máximo y mínimo usa el precio típico.
 
 ### Tendencia (Murphy, M:4)
-Un cierre es máximo si supera a los `ventana` cierres anteriores y ninguno de los `ventana` siguientes lo supera (mínimo, al revés). Solo cuenta si ya tiene esas barras posteriores, así que la técnica reacciona con retraso: una suba fuerte sin retrocesos no cambia la tendencia hasta que se confirma un máximo o un mínimo nuevo. Se comparan los últimos `cantidad`: alcista si máximos y mínimos suben, bajista si bajan, lateral en otro caso. La línea de tendencia une los mínimos en una alcista y los máximos en una bajista, prolongada hasta la última barra. En el gráfico se corta en el borde del área de precios (decisión 160). Semanal y mensual agrupan los días cerrados (cierre del último día de cada semana o mes); con un año de datos el mensual casi nunca alcanza y se omite. El gráfico de la empresa dibuja la línea con esta misma regla sobre lo que se ve (intradiario o anual) y marca los puntos usados; en lateral dibuja los dos bordes. Con Murphy, ventana 5 y cantidad 2 (aprobados por el titular, ajustables).
+Un cierre es máximo si supera a los `ventana` cierres anteriores y ninguno de los `ventana` siguientes lo supera (mínimo, al revés). Solo cuenta si ya tiene esas barras posteriores, así que la técnica reacciona con retraso: una suba fuerte sin retrocesos no cambia la tendencia hasta que se confirma un máximo o un mínimo nuevo. Se comparan los últimos `cantidad`: alcista si máximos y mínimos suben, bajista si bajan, lateral en otro caso. La línea de tendencia une los mínimos en una alcista y los máximos en una bajista, prolongada hasta la última barra. En el gráfico se corta en el borde del área de precios (decisión 160). Semanal y mensual agrupan los días cerrados (cierre del último día de cada semana o mes); con un año de datos el mensual casi nunca alcanza y se omite. El gráfico de la empresa dibuja la línea con esta misma regla sobre lo que se ve (intradiario o anual) y marca los puntos usados; en lateral dibuja los dos bordes. En «Semanal» y «Mensual» no la recalcula: muestra el resultado 1W o 1M de esta técnica (decisiones 180 y 181). Con Murphy, ventana 5 y cantidad 2 (aprobados por el titular, ajustables).
 
 `rota` avisa que el último cierre perdió el último mínimo de una alcista (o superó el último máximo de una bajista), o cruzó su línea si tiene al menos tres toques, por más de la tolerancia de soportes y resistencias (decisión 134).
 
@@ -105,3 +114,5 @@ Pendientes: más patrones (I-071, V2), marcos 1W, 1M y 5min (#44), persistencia 
 
 ## Registro en el log central
 `central_log.record_level1(c, cuenta, resultados, day, mode, cut, strategy, strategy_version)` guarda por cada técnica un RESULTADO (con parámetros, cobertura y lo calculado, para la calibración) y, si no fue VALIDO, una INCIDENCIA enlazada. `central_log.follow(...)` cambia el seguimiento (ABIERTA, EN_REVISION, RESUELTA) sin borrar la causa. `central_log.query(...)` filtra por jornada, nivel, componente, tipo, código, instrumento y técnica; `pending=True` oculta las resueltas sin perderlas. Prueba: `python3 -m pytest -q tests/test_central_log.py`.
+
+Ver [base Elder](../estrategias/elder.md) para parámetros, cobertura y origen del volumen.

@@ -5,7 +5,7 @@
 - `ollama_express`: lo mismo con consulta y respuesta cortas (decisión 155). `gemini`: la misma consulta en la nube.
 
 Ninguno inventa proyecciones ni objetivos: solo actúan con lo que entregó el nivel 2. Ninguno calcula dinero
-ni autoriza: Python controla, ajusta o veta después (controles.py).
+ni autoriza: Python controla, ajusta o veta después (nivel 4).
 
 Semántica del objetivo del nivel 2 (contrato del nivel 2, ADI): para COMPRA es el MÍNIMO defendible de lo que
 queda de la rueda; para VENTA, el MÁXIMO defendible. Por eso una compra se hace en el mínimo (o cerca, si el
@@ -18,13 +18,9 @@ salida:  {evaluable, motivo, accion, modalidad, precio, cantidad, lote, [fundame
 Revisión de una orden pendiente (I-029, decisión 106): con `entrada["revision"]` (la orden pendiente de esa
 intención) la acción es MANTENER, MODIFICAR (nuevo precio o modalidad, por el remanente) o CANCELAR."""
 
+from ..costos import pesos  # noqa: F401 - la usan los proponentes de cada autor
+
 NOMBRE_OLLAMA, VERSION_OLLAMA = "ollama", "1"
-
-
-def pesos(centavos):
-    """Importe legible para el motivo: 122500 → «$ 1.225,00» (los motivos se muestran tal cual en el panel)."""
-    entero, resto = divmod(round(centavos), 100)
-    return "$ " + f"{entero:,}".replace(",", ".") + f",{resto:02d}"
 
 
 def principal(proyeccion):
@@ -48,10 +44,13 @@ def _esperar(motivo):
 
 def entrada_revision(entrada):
     """La entrada de una propuesta nueva equivalente a la orden en revisión: una venta solo mira el lote de esa
-    orden; una compra, lo mismo que una compra nueva (sin la orden pendiente, que es la que se revisa)."""
+    orden; una compra, lo mismo que una compra nueva (sin la orden pendiente, que es la que se revisa, y con la plata
+    que esa misma orden tiene reservada: si no, la orden se cancelaría por falta de saldo; decisión 175)."""
     orden = entrada["revision"]
     cartera = dict(entrada.get("cartera") or {})
     cartera["ordenes_pendientes"] = [o for o in cartera.get("ordenes_pendientes") or [] if o.get("id") != orden["id"]]
+    if orden["lado"] == "COMPRA" and isinstance(cartera.get("saldo_disponible"), int):
+        cartera["saldo_disponible"] += orden.get("reservado") or 0
     lotes = [orden["lote"]] if orden["lado"] == "VENTA" and orden.get("lote") else entrada.get("lotes") or []
     return {**entrada, "revision": None, "cartera": cartera, "lotes": lotes}
 

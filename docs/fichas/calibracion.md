@@ -37,7 +37,7 @@ Hay tres motores, cuatro estrategias, noticias sí o no y muchos parámetros: pr
 | Etapa | Qué se prueba | Qué queda fijo | Qué se mira | Cuándo se pasa a la siguiente |
 |---|---|---|---|---|
 | 0. Datos | Conexión con IOL, precios, historia y sincronización | Todo | Cortes completos, barras faltantes, acciones iguales a las de IOL | Una rueda entera sin huecos |
-| 1. Proyección (nivel 2) | El motor: la IA elegida contra el mecánico | La estrategia: cada autor tiene su proyección (decisión 153) | Error de precio contra «no cambia» y dirección | El titular elige el motor con esos números |
+| 1. Proyección (nivel 2) | El motor: la IA elegida contra el mecánico | La estrategia: cada autor tiene su proyección (decisión 153) | Error de precio contra «no cambia» y dirección; con Murphy, error del mínimo y del máximo (decisión 183) | El titular elige el motor con esos números |
 | 2. Estrategia | Murphy, Aziz, Connors, Roberto IA | Motor | Compras, ventas y resultado neto; se miran durante la rueda en el gráfico y se miden en el repaso de cierre (decisión 144) | El titular elige la estrategia |
 | 3. Decisión (nivel 3) | Si compró y vendió a tiempo | Motor y estrategia | Momento de compra y venta; qué frenó cada operación | Las esperas y los vetos tienen explicación |
 | 4. Noticias (I-069) | Con y sin grafo | Todo lo anterior | Diferencia en error y dirección, mismos cortes | Se sabe si aportan |
@@ -79,11 +79,11 @@ Ver [especificación detallada](motor_decisiones_detalle.md). Acuerdos: lotes in
 
 ## I-025 · 2026-12-19 · Rentabilidad global y liberación de capital
 
-El usuario requiere evaluar ventas individuales en pérdida considerando ganancias netas realizadas de la jornada, resultado global positivo, proyección y capital liberado. No fusionar lotes ni obligar a vender. Propuesta: cálculo transversal consumido por nivel 3 y segunda revisión solicitada por nivel 4 tras barrido. Excepción al delta, controles y pendientes en [diseño detallado](motor_decisiones_detalle.md). Permanencia máxima aún abierta; no se implementa ni se autorizan órdenes.
+El usuario requiere evaluar ventas individuales en pérdida considerando ganancias netas realizadas de la jornada, resultado global positivo, proyección y capital liberado. No fusionar lotes ni obligar a vender. Propuesta: cálculo transversal consumido por nivel 3 y segunda revisión solicitada por nivel 5 tras barrido. Excepción al delta, controles y pendientes en [diseño detallado](motor_decisiones_detalle.md). Permanencia máxima aún abierta; no se implementa ni se autorizan órdenes.
 
 ## I-026 · 2026-12-19 · Prioridad V1 y alcance V2
 
-Ver [detalle de acuerdos](motor_decisiones_detalle.md). V1 prioriza proyección intradiaria; nivel 2 separa proyección principal y atributo multihorizonte opcional, validado independientemente. Persistir estados consultables de calibración por proyección y decisión/operación, vencimientos y evidencia; no confundir ejecución con calibración. V2 aprobada para patrones de curvas I-023 (técnica nivel 1 consumida por nivel 2, extensibilidad y atribución propia explícita) y rentabilidad global I-025 (componente transversal, nivel 3 y segunda revisión nivel 4, antigüedad y tiempo en pérdida). No habilitar estas funciones V2 en V1. Permanencia y fallback aún pendientes; no se inicia implementación.
+Ver [detalle de acuerdos](motor_decisiones_detalle.md). V1 prioriza proyección intradiaria; nivel 2 separa proyección principal y atributo multihorizonte opcional, validado independientemente. Persistir estados consultables de calibración por proyección y decisión/operación, vencimientos y evidencia; no confundir ejecución con calibración. V2 aprobada para patrones de curvas I-023 (técnica nivel 1 consumida por nivel 2, extensibilidad y atribución propia explícita) y rentabilidad global I-025 (componente transversal, nivel 3 y segunda revisión nivel 5, antigüedad y tiempo en pérdida). No habilitar estas funciones V2 en V1. Permanencia y fallback aún pendientes; no se inicia implementación.
 
 ## I-027 · 2026-12-19 · Calibración, capital y lotes
 
@@ -99,7 +99,7 @@ Aprobado por Roberto el 19/12/2026. El máximo de unidades por operación de com
 
 ## I-037 · Minuta 02 — normalización de proyección temporal
 
-La definición funcional ya existente queda consolidada en [contrato vigente del nivel 2](contrato_nivel_2.md). Por intención y horizonte devolver escenario principal y alternativas sustentadas con recorrido cronológico, precios/rangos y tiempos estimados, objetivo destacado (mínimo COMPRA, máximo VENTA), incertidumbre, fundamentos, invalidación y estado. No reducir salida a un extremo aislado ni suprimir puntos relevantes del recorrido. No inventar alternativas ni tiempos; no confundir escenarios con estrategias ni combinar extremos incompatibles. Nivel 3 decide, nivel 1 aporta técnicas, nivel 4 coordina. V1 intradiaria; multihorizonte opcional condicionado. Persistir y calibrar por escenario y corte. Minuta 02 resuelta funcionalmente; contrato técnico definitivo y pruebas pendientes. Prevalece sobre formulaciones históricas incompatibles. No cambia operación actual ni minutas 03–05.
+La definición funcional ya existente queda consolidada en [contrato vigente del nivel 2](contrato_nivel_2.md). Por intención y horizonte devolver escenario principal y alternativas sustentadas con recorrido cronológico, precios/rangos y tiempos estimados, objetivo destacado (mínimo COMPRA, máximo VENTA), incertidumbre, fundamentos, invalidación y estado. No reducir salida a un extremo aislado ni suprimir puntos relevantes del recorrido. No inventar alternativas ni tiempos; no confundir escenarios con estrategias ni combinar extremos incompatibles. Nivel 3 decide, nivel 1 aporta técnicas, nivel 5 coordina. V1 intradiaria; multihorizonte opcional condicionado. Persistir y calibrar por escenario y corte. Minuta 02 resuelta funcionalmente; contrato técnico definitivo y pruebas pendientes. Prevalece sobre formulaciones históricas incompatibles. No cambia operación actual ni minutas 03–05.
 
 
 ## I-039 · Minuta 04 cerrada — estrategia global

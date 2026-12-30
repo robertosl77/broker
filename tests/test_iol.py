@@ -1,13 +1,14 @@
 """Conexión con IOL y jornada con precios reales sin órdenes (decisiones 135 y 136). IOL es ficticio: nunca sale a la red."""
 
 import json
+import math
 import re
 from datetime import date, datetime, timedelta
 
 import pytest
 import sqlalchemy as sa
 
-from backend import central_log, news, settings, store, strategies
+from backend import central_log, costos, news, settings, store, strategies
 from backend.intermediario import simulado
 from backend.iol import (
     cliente,
@@ -18,10 +19,12 @@ from backend.iol import (
     enlaces,
     jornada,
     mercado,
+    porcion,
     repaso,
 )
 from backend.iol.cliente import Cliente, IolError
-from backend.nivel1.tecnicas import accion_en_juego
+from backend.nivel1.contrato import Omitida
+from backend.nivel1.tecnicas import accion_en_juego, tendencia
 from backend.scenario import ASSETS, snapshot
 from backend.simulation_inputs import datos_nivel1
 from backend.store import (
@@ -208,7 +211,8 @@ def test_dos_cuentas_con_la_misma_de_iol_y_cada_una_con_su_estrategia(base, iol)
     for cuenta in ("acc1", "acc2"):
         cuentas.conectar(base, cuenta, "usuario", CLAVE, art("10:00:00"))
     hechos = jornada_hasta(iol, base, "10:52:05", ("acc1", "acc2"))
-    assert hechos == [f"{DIA} {h}" for h in ("10:30", "10:30", "10:40", "10:40", "10:50", "10:50")]
+    # cada una con la frecuencia de su autor (decisión 261): Aziz cada minuto, Murphy cada 10
+    assert sorted(hechos) == sorted([f"{DIA} 10:{m}" for m in range(30, 52)] + [f"{DIA} {h}" for h in ("10:30", "10:40", "10:50")])
     with base.connect() as c:
         usadas = {r.account_id: r.data["strategy"] for r in c.execute(sa.select(sim_runs.c.account_id, sim_cuts.c.data)
                   .join(sim_cuts, sim_cuts.c.run_id == sim_runs.c.id))}
@@ -269,6 +273,66 @@ def test_historia_dudosa_se_recorta():
     assert [x[1] for x in serie] == [3100, 3200] and desde == "2026-12-16"  # posible split; hoy no entra
 
 
+@pytest.mark.parametrize("antes, espera", [((81400, 83000), [814000, 830000]), ((8140, 8300), [814000, 830000])])
+def test_split_comprobado_no_corta_la_historia(antes, espera):
+    """Decisión 177: lo anterior se pasa a acciones de hoy. Si IOL ya lo trae ajustado, no se divide otra vez."""
+    dias = ("2026-07-30", "2026-07-31", "2026-08-03", "2026-08-04")
+    barras = [{"datetime": f"{d} 17:00:00", "close": p, "volume": 5} for d, p in zip(dias, (*antes, 8105, 7855))]
+    serie, desde = mercado.cierres(barras, art("12:00:00").date(), "YPFD")
+    assert [x[1] for x in serie] == [*espera, 810500, 785500] and desde is None
+    if antes[0] > 10000:  # el mismo salto en otra empresa, sin fuente que lo confirme, se sigue recortando
+        assert mercado.cierres(barras, art("12:00:00").date(), "GGAL")[1] == "2026-08-03"
+
+
+def _diarias(precios, hasta="2026-12-22"):
+    """Barras de lunes a viernes que terminan ese día."""
+    dias, d = [], date.fromisoformat(hasta)
+    while len(dias) < len(precios):
+        if d.weekday() < 5:
+            dias.insert(0, d.isoformat())
+        d -= timedelta(days=1)
+    return [{"datetime": f"{d} 17:00:00", "close": p, "volume": 5} for d, p in zip(dias, precios)]
+
+
+def test_una_suba_fuerte_o_un_dato_suelto_no_cortan_la_historia():
+    """Decisión 179: +40 % en un día fue real en 2023; un día a mitad de precio que se recupera es un dato roto y se saltea."""
+    serie, desde = mercado.cierres(_diarias([100, 101, 141, 140, 70, 142, 143], "2026-12-21"), art("12:00:00").date())
+    assert [x[1] for x in serie] == [10000, 10100, 14100, 14000, 14200, 14300] and desde is None
+
+
+def test_cinco_anios_solo_cambian_la_tendencia_semanal_y_la_mensual(base):
+    """Decisión 179: el año que ven las demás técnicas es el mismo; lo anterior viaja resumido y agrupa igual que la historia entera."""
+    precios = [round(1000 + i * .5 + 150 * math.sin(i / 60) + 25 * math.sin(i / 7), 2) for i in range(1200)]
+    with base.begin() as c:
+        mercado.guardar_historia(c, "GGAL", _diarias(precios), date(2026, 12, 23))
+        diarias = mercado.historia(c, "GGAL", "2026-12-23")
+    curva = mercado.curva_anual(diarias, 160000)
+    assert len(diarias) == 1200 and len(curva["annual_dates"]) == mercado.RUEDAS and 200 < len(curva["older_closes"]) < 260
+    datos = datos_nivel1({**curva, "annual_volume": [1] * 249, "prices": [160000], "volume": [1]}, "2026-12-23 10:30")
+    corte, p = "2026-12-23T10:30:00-03:00", {"ventana": 5, "cantidad": 2, "tolerancia_pct": 1.0}
+    entera = {"anual": {"marco": "1D", "barras": [{"t": d["day"], "c": d["close"]} for d in diarias]}}
+    for marco in ("1W", "1M"):
+        assert tendencia.calcular(p, datos, corte, marco) == tendencia.calcular(p, entera, corte, marco)
+    un_anio = {k: v for k, v in datos.items() if k != "larga"}
+    assert tendencia.calcular(p, datos, corte, "1D") == tendencia.calcular(p, un_anio, corte, "1D")
+    with pytest.raises(Omitida):
+        tendencia.calcular(p, un_anio, corte, "1M")
+
+
+@pytest.mark.parametrize("falla", ["rechaza", "corta", None])
+def test_si_iol_no_da_cinco_anios_se_pide_uno(falla):
+    pedidos = []
+
+    class Cli:
+        def historia(self, simbolo, desde, hasta):
+            pedidos.append(desde[:4])
+            if len(pedidos) == 1 and falla == "rechaza":
+                raise IolError("NO_EXISTE", "x")
+            return _diarias([100, 101], "2023-01-10" if len(pedidos) == 1 and falla == "corta" else "2026-12-22")
+    assert mercado.pedir_historia(Cli(), "GGAL", date(2026, 12, 23)) == _diarias([100, 101])
+    assert pedidos == (["2021", "2025"] if falla else ["2021"])
+
+
 def test_feriado_no_analiza_nada(base, iol):
     cuentas.conectar(base, "acc1", "usuario", CLAVE, art("10:00:00"))
     iol.feriado = True
@@ -290,7 +354,7 @@ def test_iol_caido_omite_el_corte_y_lo_registra_una_vez(base, iol):
     assert jornada_hasta(iol, base, "10:52:05", desde="10:46:05") == [f"{DIA} 10:50"]
 
 
-def test_cada_autor_calcula_su_propia_proyeccion(iol, tmp_path, monkeypatch):
+def test_cada_autor_calcula_su_propia_proyeccion(iol, tmp_path, monkeypatch, cada_10):
     """Decisión 153: el nivel 2 proyecta con las reglas del autor; el mínimo y el máximo son los suyos."""
     monkeypatch.setattr(settings, "values", lambda c, account_id=None, _v=settings.values: {
         **_v(c, account_id), "nivel2.interprete": "mecanico", "nivel3.proponente": "mecanico"})
@@ -316,19 +380,18 @@ def test_cada_autor_calcula_su_propia_proyeccion(iol, tmp_path, monkeypatch):
     precios = {i: [(p["minimo"], p["maximo"]) for p in ps] for i, ps in lineas.items()}
     assert precios["murphy"] != precios["aziz"]
     assert set(precios["connors"]) == {(None, None)} and all(not p["linea"] and "no calcula" in p["falta"] for p in lineas["connors"])
-    for p in lineas["murphy"] + lineas["aziz"]:  # los dos precios están en la línea; el que falta dice por qué
-        assert all(x in p["linea"] for x in (p["minimo"], p["maximo"]) if x) and (p["minimo"] and p["maximo"] or p["falta"])
+    assert all(p["rango"] and not p["puntos"] and (p["minimo"] and p["maximo"] or p["falta"]) for i in ("murphy", "aziz") for p in lineas[i])  # decisiones 183 y 211
     assert decisiones["murphy"] != decisiones["aziz"] != decisiones["connors"]
 
 
-def test_sin_niveles_no_se_inventa_ni_se_pide_prestada_otra_proyeccion(base, iol, monkeypatch):
+def test_sin_niveles_no_se_inventa_ni_se_pide_prestada_otra_proyeccion(base, iol, monkeypatch, cada_10):
     """Decisión 153: con Aziz y el precio en su mínimo del año no hay soporte debajo: queda el máximo y se dice qué falta."""
     elegir(base, "aziz")
     cuentas.conectar(base, "acc1", "usuario", CLAVE, art("10:00:00"))
     original = mercado.snapshot
 
-    def en_el_minimo(c, stamp, account=None, run_id=None):
-        data = original(c, stamp, account, run_id)
+    def en_el_minimo(c, stamp, account=None, run_id=None, fino=False):
+        data = original(c, stamp, account, run_id)  # sin minutos: la curva de esta prueba es de barras
         for a in data["assets"]:
             piso = min(a["annual"][:-1])
             a["prices"] = [round(piso * 0.95) - 50 * i for i in range(len(a["prices"]))]
@@ -343,7 +406,7 @@ def test_sin_niveles_no_se_inventa_ni_se_pide_prestada_otra_proyeccion(base, iol
 
 
 # --- jornada completa --------------------------------------------------------------------------------
-def test_jornada_completa_sin_enviar_nada_y_repaso(base, iol):
+def test_jornada_completa_sin_enviar_nada_y_repaso(base, iol, cada_10):
     cuentas.conectar(base, "acc1", "usuario", CLAVE, art("10:00:00"))
     elegir(base, "aziz")
     hechos = jornada_hasta(iol, base, "18:06:05")
@@ -354,22 +417,47 @@ def test_jornada_completa_sin_enviar_nada_y_repaso(base, iol):
         ordenes = c.execute(sa.select(sim_orders)).mappings().all()
         assert set(c.scalars(sa.select(registro.c.mode).distinct())) == {"real"}
         assert run["source"] == "iol" and all(o["run_id"] == run["id"] for o in ordenes)
-    assert cierre["projectionSummary"] and not [o for o in ordenes if o["state"] in ("PENDIENTE", "PARCIAL")]
+    assert all(p["extremos"]["completa"] for p in cierre["dayProjections"] if p["stamp"] < "18:00" and p["minimo"])  # decisión 211: el rango se mide
+    assert not [o for o in ordenes if o["state"] in ("PENDIENTE", "PARCIAL")]
     # a IOL solo le llegaron el acceso y consultas
     assert {u.rsplit("/", 1)[1] for m, u in iol.pedidos if m == "POST"} == {"token"}
     assert all(any(p.fullmatch(u.removeprefix(cliente.BASE)) for p in cliente.PERMITIDAS) for m, u in iol.pedidos if m == "GET")
 
-    assert repaso.pendientes(base, art("18:04:00")) is None  # todavía no
-    assert repaso.pendientes(base, art("18:06:05")) == DIA and repaso.pendientes(base, art("18:07:05")) is None
+    assert repaso.pendientes(base, art("18:09:00")) is None  # todavía no
+    assert repaso.pendientes(base, art("18:10:05")) == DIA and repaso.pendientes(base, art("18:11:05")) is None
     with base.connect() as c:
         r, vivo = repaso.leer(c, "acc1", DIA), repaso.en_vivo(c, run, DIA)
         datos = repaso.archivo(c, "acc1", run, DIA)
     assert {f["estrategia"] for f in r["estrategias"]} == set(cuentas.elegibles()) and r["faltantes"] == {}
     aziz = next(f for f in r["estrategias"] if f["estrategia"] == "aziz")
     assert {k: vivo[k] for k in aziz} == aziz  # misma estrategia, mismo motor y mismos precios: mismo resultado
-    assert aziz["proyecciones"] and aziz["error_sin_cambio_pct"] is not None
+    assert aziz["proyecciones"] and aziz["error_minimo_pct"] is not None
+    assert datos["noticias_gratuitas"] == {"busquedas": [], "notas": []}  # decisión 258
     texto = json.dumps(datos)
     assert not any(x in texto for x in ("holdings", "saldo", "available", "example.test", CLAVE)) and datos["comparacion"] == r
+    # decisión 176: «Copiar», una sola empresa según la estrategia que se mira, en texto. La que solo se compara necesita su recorrido (#124)
+    with base.connect() as c:
+        assert porcion.texto(c, "acc1", run, DIA, "AAPL", "murphy", real=True) is None and porcion.todas(c, "acc1", run, DIA, "murphy", real=True) is None
+    mirador = comparadas.Comparadas(base, "acc1")
+    while mirador.paso():
+        pass
+    for estrategia in ("aziz", "murphy"):
+        with base.connect() as c:
+            copia = porcion.texto(c, "acc1", run, DIA, "AAPL", estrategia, real=True)
+        # decisión 182: alcanza para explicar un caso: reglas con su cita y lo que dio cada técnica, también en los cortes anteriores
+        assert ("- G1 (M:16): " in copia) == (estrategia == "murphy") and "LO QUE DIO CADA TÉCNICA A LAS 18:00" in copia
+        assert "- soporte resistencia 1D: " in copia and copia.count("  En 5 minutos: ") > 20
+        assert "CIERRES POR SEMANA" in copia and "CIERRES POR MES" in copia and copia.count("\nTendencia: ") == 2
+        assert "(AAPL)" in copia and f"Estrategia: {estrategia}" in copia and "precios reales de IOL" in copia and len(copia) < 60_000
+        assert ("Broker opera con aziz" in copia) == (estrategia == "murphy")
+        assert not any(x in copia for x in ("(GGAL)", "(EDN)", "example.test", CLAVE, "Capital inicial")) and copia.count("Previsto:") > 20
+    with base.connect() as c:
+        assert porcion.texto(c, "acc1", run, DIA, "ZZZ", "aziz", real=True) is None
+        # decisión 188: todas juntas, con lo de cada una igual que al copiarla sola y lo común una sola vez
+        junto, cuantas = porcion.todas(c, "acc1", run, DIA, "murphy", real=True)
+        sola = porcion.texto(c, "acc1", run, DIA, "AAPL", "murphy", real=True)
+    assert cuantas == len(ASSETS) == junto.count("========== EMPRESA ") and junto.count("\nPARÁMETROS Y LÍMITES") == junto.count("\nREGLAS DE LA ESTRATEGIA") == junto.count("\nNOTICIAS GRATUITAS") == 1
+    assert sola[sola.index("\nCIERRES ANTERIORES"):] in junto and not any(x in junto for x in ("example.test", CLAVE, "Capital inicial"))
 
 
 def test_sigue_al_dia_siguiente_y_vence_lo_que_quedo(base, iol):
@@ -384,6 +472,65 @@ def test_sigue_al_dia_siguiente_y_vence_lo_que_quedo(base, iol):
         assert c.scalars(sa.select(sim_orders.c.state).where(sim_orders.c.limit_price == 1)).all() == ["VENCIDA"]
         assert jornada.rueda(c, "acc1")["id"] == run["id"]
         assert jornada.estado(c, "acc1", art("10:32:00", "2026-12-23"))["stamps"] == ["2026-12-23 10:30"]
+
+
+def test_desde_las_doce_el_dia_nuevo_empieza_vacio(base, iol):
+    """Decisión 241: a las 00:00 de un día de semana se prepara el gráfico de hoy; sin rueda sigue la última jornada."""
+    cuentas.conectar(base, "acc1", "usuario", CLAVE, art("10:00:00"))
+    with base.connect() as c:
+        assert jornada.estado(c, "acc1", art("10:05:00"))["preparing"] is None  # nunca hubo una jornada
+    jornada_hasta(iol, base, "10:41:05")
+    ver = lambda c, hora, dia: jornada.estado(c, "acc1", art(hora, dia))["preparing"]
+    with base.connect() as c:
+        assert ver(c, "23:59:59", DIA) is None and ver(c, "00:00:00", "2026-12-23") == "2026-12-23"
+        assert ver(c, "10:44:00", "2026-12-23") == "2026-12-23"
+        assert ver(c, "10:46:00", "2026-12-23") is None  # sin precios de IOL: feriado
+        assert ver(c, "00:00:00", "2026-12-26") is None and ver(c, "12:00:00", "2026-12-27") is None  # fin de semana
+        assert ver(c, "00:00:00", "2026-12-28") == "2026-12-28"
+        run = jornada.rueda(c, "acc1")
+        antes = c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp == f"{DIA} 10:40"))
+        hoy = jornada.vista_preparada(c, run, "2026-12-23")
+        assert jornada.vista_preparada(c, run, DIA) is None
+        assert {s[:10] for s in c.scalars(sa.select(sim_cuts.c.stamp).where(sim_cuts.c.run_id == run["id"]))} == {DIA}  # no se guarda
+    assert hoy["orders"] == antes["orders"] and not (hoy["dayCuts"] or hoy["dayDecisions"] or hoy["dayProjections"] or hoy["alerts"])
+    for a, b in zip(hoy["assets"], antes["assets"], strict=True):
+        assert a["prices"] == [b["prices"][-1]] and a["waiting"] == DIA and a["lots"] == b["lots"]
+        assert not a.get("curve") and not a["stale"]
+        assert a["annual"][-2:] == [b["prices"][-1]] * 2 and a["annual_dates"][-1] == DIA
+        assert len(a["annual"]) == len(a["annual_dates"]) + 1 == len(a["annual_volume"]) + 1
+    with base.begin() as c:
+        c.execute(market_ticks.insert().values(symbol="GGAL", day="2026-12-23", second=11 * 3600, price=100, volume=1))
+        assert ver(c, "11:00:30", "2026-12-23") == "2026-12-23"  # hay precios y todavía no salió el primer corte
+        assert ver(c, "18:30:00", "2026-12-23") is None  # terminó sin nada guardado: no es un día con datos
+    assert jornada_hasta(iol, base, "10:31:05", dia="2026-12-23") == ["2026-12-23 10:30"]
+    with base.connect() as c:
+        assert ver(c, "10:32:00", "2026-12-23") is None
+
+
+def test_el_dia_preparado_se_ve_por_la_api_y_no_figura_en_el_calendario(api, db, iol, monkeypatch, tmp_path):
+    from test_broker import login
+
+    import backend.api as modulo
+    monkeypatch.delenv("BROKER_SECRETS_KEY", raising=False)
+    monkeypatch.setattr(news, "KEY_FILE", tmp_path / "llave")
+    login(api)
+    api.post("/api/iol/connect", json={"user": "usuario", "password": CLAVE})
+    jornada_hasta(iol, db, "10:31:05", (api.headers["X-Broker-Account"],))
+
+    class Reloj(modulo.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return art("00:00:30", "2026-12-23")
+    monkeypatch.setattr(modulo, "datetime", Reloj)
+    real = api.get("/api/status").json()["real"]
+    assert real["preparing"] == "2026-12-23" and real["stamps"] == [f"{DIA} 10:30"]
+    pedido = {"stamp": "2026-12-23 00:00", "runId": real["runId"]}
+    corte = api.get("/api/cut", params=pedido).json()
+    assert all(a["waiting"] == DIA and a["weekly"] for a in corte["assets"])
+    assert api.get("/api/cut", params={**pedido, "stamp": "2026-12-24 00:00"}).status_code == 404
+    tecnicas = api.get("/api/iol/chart-techniques", params={"symbol": "GGAL", "strategy": "murphy", "day": "2026-12-23", "stamp": "2026-12-23 00:00"}).json()
+    assert tecnicas["techniques"] and not tecnicas["overlays"]
+    assert [x["day"] for x in api.get("/api/iol/journeys").json()] == [DIA]
 
 
 def test_en_pausa_no_analiza_pero_guarda_precios(base, iol):
@@ -419,6 +566,41 @@ def test_la_venta_a_mano_sale_del_lote_que_menos_gana_sin_perder():
     assert [x[0] for x in lotes([*iguales, operacion(4, "Venta", 1, 70, "12:00:00")], 1)[1]] == ["IOL-2"]
 
 
+def test_cada_lote_lleva_el_precio_que_se_pago():
+    """Decisión 244: el gráfico muestra el precio de compra, sin las comisiones, y no cambia al vender una parte."""
+    ops = [operacion(1, "Compra", 3, 100, "11:00:00"), operacion(2, "Venta", 1, 110, "12:00:00")]
+    p = conciliacion.conciliar(ops, [posicion(5, 50)], {**CONFIG, "nivel3.comision_compra_pct": 1, "nivel3.comision_venta_pct": 1})["positions"][0]
+    assert [(x["cantidad"], x["precio"], x["costo"]) for x in p["lots"]] == [(3, 5000, 15000), (2, 10000, 20200)]
+
+
+def test_desde_que_precio_se_gana_con_lo_que_hay_en_iol(base, iol):
+    """Decisión 250: con las dos comisiones; lo comprado hoy tiene la venta bonificada y mañana deja de tenerla."""
+    hoy = datetime.now(mercado.ZONA).date()
+    ayer = (hoy - timedelta(days=1)).isoformat()
+    iol.operaciones = [operacion(1, "Compra", 2, 6565, "11:00:00", dia=ayer), operacion(2, "Compra", 2, 6565, "00:00:00", "EDN", hoy.isoformat()),
+                       operacion(3, "Compra", 1, 100, "11:00:00", "PAMP", ayer), operacion(4, "Compra", 3, 200, "11:30:00", "PAMP", ayer)]
+    iol.posiciones = [posicion(2, 6565), posicion(2, 6565, "EDN"), posicion(4, 175, "PAMP"), posicion(1, None, "BMA")]
+    cuentas.conectar(base, "acc1", "usuario", CLAVE, datetime.now(mercado.ZONA))
+    with base.connect() as c:
+        p = {x["symbol"]: x for x in cuentas.publico(c, "acc1")["positions"]}
+    assert p["GGAL"]["gainFrom"] == 665297  # YPFD el 29/12/2026: comprada a $ 6.565, gana desde $ 6.652,97
+    assert p["EDN"]["gainFrom"] == 661270  # 6.565 × 1,006655 / (1 − 0,000605)
+    # varias compras: el precio desde el que gana el conjunto, y el de cada una aparte
+    assert [x["gainFrom"] for x in p["PAMP"]["lots"]] == [10135, 20268] and p["PAMP"]["gainFrom"] == 17735
+    assert (p["BMA"]["state"], p["BMA"]["gainFrom"]) == ("SIN_CONCILIAR", None)
+    # decisión 252: desde dónde se llega a la ganancia mínima, que sigue lo que diga Parámetros
+    def con(minimo):
+        settings.save(base, "acc1", "nivel3.ganancia_minima_operacion", minimo, lambda *_: True)
+        with base.connect() as c:
+            return {x["symbol"]: x for x in cuentas.publico(c, "acc1")["positions"]}
+    p = con(30000)
+    assert (p["GGAL"]["targetFrom"], p["GGAL"]["minGain"], p["GGAL"]["gainFrom"]) == (680398, 30000, 665297)
+    lote = p["GGAL"]["lots"][0]
+    assert lote["targetFrom"] == costos.precio_minimo(lote, {"nivel3.comision_venta_pct": 0.6655}, hoy.isoformat(), 30000)  # 2 acciones: 300 en total; el que exige el nivel 4
+    assert p["PAMP"]["targetFrom"] == 25285 and p["BMA"]["targetFrom"] is None
+    assert con(0)["GGAL"]["targetFrom"] is None  # sin mínimo, una sola franja
+
+
 def test_posicion_previa_y_diferencia_sin_explicar():
     ops = [operacion(1, "Compra", 1, 100, "11:00:00")]
     assert lotes(ops, 5, costo=50) == ("OK", [("IOL-PREVIO-GGAL", 4, 20000), ("IOL-1", 1, 10000)])
@@ -449,7 +631,8 @@ def test_con_ia_todo_se_consulta_antes_de_bloquear_la_base(base, iol, monkeypatc
     monkeypatch.setitem(proyector.INTERPRETES, "ollama", (lambda *a, **k: (llamadas.append(bool(dentro)), python.interpretar(*a, **k))[1], "x"))
     monkeypatch.setitem(proponente.PROPONENTES, "ollama", (lambda e: (llamadas.append(bool(dentro)), proponente_python.proponer(e))[1], "x"))
     previo = settings.values
-    monkeypatch.setattr(settings, "values", lambda c, a=None: {**previo(c, a), "nivel2.interprete": "ollama", "nivel3.proponente": "ollama"})
+    monkeypatch.setattr(settings, "values", lambda c, a=None: {**previo(c, a), "nivel2.interprete": "ollama", "nivel3.proponente": "ollama",
+                                                                        "iol.empresas_maximo": 2})  # con más, Ollama no llega en 10 minutos (decisión 217)
     original = jornada.simulation.store_cut
     monkeypatch.setattr(jornada.simulation, "store_cut", lambda *a, **k: (dentro.append(1), original(*a, **k))[1])
     iol.operaciones, iol.posiciones = [operacion(7, "Compra", 3, 100, "10:20:00")], [posicion(3, 100)]
@@ -542,14 +725,17 @@ def test_la_jornada_segun_cada_estrategia_coincide_con_el_repaso(base, iol):
         assert c.execute(sa.select(sim_cuts.c.stamp, sim_cuts.c.data)).all() == vivos  # no toca lo que Broker hizo en vivo
         for ident in cuentas.elegibles():
             dia[ident] = comparadas.leer(c, ident, DIA, jornada.rueda(c, "acc1")["id"])
+            copia = porcion.texto(c, "acc1", jornada.rueda(c, "acc1"), DIA, "AAPL", ident, real=True)  # decisión 176
+            assert copia.count("Previsto:") == len([p for p in dia[ident]["projections"] if p["symbol"] == "AAPL"])
+            assert "\n11:30\n- COMPRA: " in copia
             assert dia[ident]["stamp"] == f"{DIA} 11:30" and {d["stamp"] for d in dia[ident]["decisions"]} >= {"10:40", "11:00", "11:10", "11:30"}
         # corte a corte da lo mismo que recorrerla de una vez
         memoria = repaso.base_aparte(base, [DIA], "acc1")
     for ident, visto in dia.items():
         with memoria.begin() as c:
             run, estrategia = repaso.nueva_rueda(c, ident, DIA), strategies.load(ident)
-            for hora in ("10:30", "10:40", "10:50", "11:00", "11:10", "11:20", "11:30"):
-                repaso.un_corte(c, run, f"{DIA} {hora}", estrategia, 10_000_000)
+            for m in range(630, 691, 10 if ident == "murphy" else 5):  # la frecuencia de cada autor
+                repaso.un_corte(c, run, f"{DIA} {m // 60}:{m % 60:02d}", estrategia, 10_000_000)
             entera = c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp == f"{DIA} 11:30"))
         assert [(d["stamp"], d["symbol"], d["motivo"]) for d in visto["decisions"]] == [(d["stamp"], d["symbol"], d["motivo"]) for d in entera["dayDecisions"]]
         assert visto["projections"] == entera["dayProjections"] and {p["autor"] for p in visto["projections"]} == {ident}
@@ -689,7 +875,7 @@ def test_cada_cuenta_sigue_sus_empresas(base, iol, monkeypatch):
             assert [a["symbol"] for a in vista["assets"]] == siguen
             for fila in comparadas.resumen(c, run, DIA, "murphy"):
                 assert set(fila["companies"]) == set(siguen) and fila["stamp"][-5:] == "10:50"
-    assert repaso.pendientes(base, art("18:06:05")) == DIA
+    assert repaso.pendientes(base, art("18:10:05")) == DIA
     with base.connect() as c:
         assert all(repaso.leer(c, a, DIA)["dia"] == DIA for a in suyas)
     # la que no es dueña trae sus propios favoritos, y con la lista llena no se le habla de un parámetro que no ve
@@ -832,7 +1018,7 @@ def _corte(base, hora):
 
 
 def _sin_propuestas_nuevas(monkeypatch):
-    monkeypatch.setattr("backend.cycle.decide", lambda *_: False)
+    monkeypatch.setattr("backend.cycle.se_puede_operar", lambda *_: False)
 
 
 def test_comprar_a_mano_lo_propuesto_no_descuenta_dos_veces(base, iol, monkeypatch):
@@ -851,6 +1037,10 @@ def test_comprar_a_mano_lo_propuesto_no_descuenta_dos_veces(base, iol, monkeypat
     assert lote["price"] == 500_000 and lote["iol"]
     assert vista["available"] == 3_500_000 and vista["iol_cash_free"] == 3_500_000 + lote["cost"]
     with base.connect() as c:
+        # decisión 254: las 2 que compró de más siguen siendo suyas, pero la ganancia mínima se mide sobre las 3
+        config = simulado.con_saldo_real(settings.values(c, "acc1"), vista)
+        propio = simulado.cartera(c, jornada.rueda(c, "acc1")["id"], "GGAL", config, True)["lotes"][0]
+        assert propio["cantidad"] == 1 and propio["de_mas"]["cantidad"] == 2 and abs(propio["de_mas"]["costo"] - 2 * propio["costo"]) <= 2
         salidas = enlaces.salidas(c, jornada.rueda(c, "acc1"))
         assert salidas["IOL-1"]["stop"] == 490_000 and repaso.saldos_de_iol(c, "acc1")[-1][1] == vista["iol_cash_free"]
     jornada_hasta(iol, base, "11:01:05", desde="10:52:05")  # leerla otra vez no la duplica
@@ -866,7 +1056,10 @@ def test_comprar_a_mano_lo_propuesto_no_descuenta_dos_veces(base, iol, monkeypat
     with base.connect() as c:
         assert c.scalar(sa.select(sim_orders.c.state).where(sim_orders.c.id == orden)) == "EJECUTADA"
         archivo = json.dumps(repaso.archivo(c, "acc1", jornada.rueda(c, "acc1"), DIA)["ordenes_simuladas"])
-    assert '"iol"' not in archivo and "520000" not in archivo and "500000" not in archivo
+        # «Copiar»: tampoco al día siguiente, cuando lo abierto antes se nombra
+        copia = porcion.texto(c, "acc1", jornada.rueda(c, "acc1"), DIA, venta[0]["symbol"], strategies.label(strategies.active(c, "acc1"))[0], real=True)
+    assert '"iol"' not in archivo and "a mano" not in archivo and "520000" not in archivo and "500000" not in archivo
+    assert "PROPUESTAS DE HOY" in copia and "a mano" not in copia and " a 5.200" not in copia and "Venta" not in copia.split("PROPUESTAS DE HOY")[1]
 
 
 def test_que_compras_a_mano_no_cumplen_una_propuesta(base, iol, monkeypatch):

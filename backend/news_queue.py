@@ -105,6 +105,52 @@ def plan_incremental(db, account, scopes, start, end, window_ms):
     return plan_windows(db, account, "incremental", scopes, start, end, window_ms)
 
 
+def pending_since(c, account, scopes):
+    """Desde cuándo falta la incremental: su ventana sin completar más vieja o, si no hay, el último corte buscado."""
+    starts = []
+    for kind, key in sorted(set(scopes)):
+        start = c.scalar(sa.select(sa.func.min(tasks.c.window_start)).where(
+            tasks.c.account_id == account, tasks.c.flow == "incremental", tasks.c.status != "completed",
+            tasks.c.scope_kind == kind, tasks.c.scope_key == key))
+        start = start if start is not None else frontier(c, account, kind, key)
+        if start is not None:
+            starts.append(start)
+    return min(starts) if starts else None
+
+
+def cover_by_hand(c, account, scope, start, end, now, lease_ms, version=None):
+    """Una búsqueda hecha a mano sobre [start, end) cumple la incremental de ese ámbito (decisión 272).
+
+    Devuelve (ventanas que cumple, ventanas que siguen faltando). Sin versión solo calcula. No toca el histórico ni una
+    consulta en curso. La ventana que siguió abierta después del pedido se corta ahí: el resto entra en la ronda siguiente,
+    que arranca en la última frontera.
+    """
+    kind, key = scope
+    mine = sa.and_(tasks.c.account_id == account, tasks.c.scope_kind == kind, tasks.c.scope_key == key)
+    done = dict(status="completed", completed_at=now, graph_version=version, claim=None, claimed_at=None,
+                retry_at=None, error=None)
+    covered = missing = 0
+    last = frontier(c, account, kind, key)
+    for row in c.execute(tasks.select().where(
+            mine, tasks.c.flow == "incremental", tasks.c.status != "completed",
+    ).order_by(tasks.c.window_start)).mappings().all():
+        live = row["status"] == "running" and row["claimed_at"] is not None and row["claimed_at"] > now - lease_ms
+        whole = row["window_end"] <= end
+        if live or row["window_start"] < start or row["window_start"] >= end or not (whole or row["window_end"] == last):
+            missing += 1
+            continue
+        covered += 1
+        if version is not None:
+            c.execute(tasks.update().where(predicate(row)).values(**done, window_end=min(row["window_end"], end)))
+    historical = c.scalars(sa.select(tasks.c.status).where(mine, tasks.c.flow == "historical")).all()
+    if last is not None and start <= last < end and historical and set(historical) == {"completed"}:
+        covered += 1
+        if version is not None:
+            c.execute(tasks.insert().values(account_id=account, flow="incremental", scope_kind=kind, scope_key=key,
+                                            window_start=last, window_end=end, **done))
+    return covered, missing
+
+
 def plan_windows(db, account, flow, scopes, start, end, window_ms):
     """Intervalos semiabiertos; una tarea registrada no certifica cobertura."""
     if flow not in ("historical", "incremental"):

@@ -26,8 +26,10 @@ from time import monotonic
 
 import requests
 import sqlalchemy as sa
+from dotenv import dotenv_values
 
 from backend import ollama_cliente, scenario, seguimiento, settings, store, strategies
+from backend.config import puerto_local
 from backend.iol import mercado
 from backend.nivel2 import express, proyector
 from backend.nivel3 import decisor
@@ -120,7 +122,7 @@ def leer_jornadas(archivos):
     def foto(stamp):
         """Los precios hasta ese corte, sin nada posterior."""
         n = indice_barra(stamp) + 1
-        return {"assets": [{**a, **{k: (a.get(k) or [])[:n] for k in ("prices", "volume", "volume_day")}, "annual_version": "iol",
+        return {"assets": [{**a, **{k: (a.get(k) or [])[:n] for k in ("prices", "volume", "volume_day", "lows", "highs")}, "annual_version": "iol",
                             "missing": [i for i in a.get("missing") or () if i < n], "stale": n - 1 in (a.get("missing") or ())}
                            for a in jornadas[stamp[:10]]["precios"] if a.get("prices") and a.get("annual")]}
     completas = sorted(d for d, j in jornadas.items() if any(len(a.get("prices") or ()) >= BARRAS_POR_RUEDA - 2 for a in j["precios"]))
@@ -297,13 +299,22 @@ def informe(filas):
 
 # --- Corrida -------------------------------------------------------------------------------------------------------
 
-def broker_usa_ollama(config):
+def puerto_de_broker(carpeta):
+    """El puerto de esa instalación, según su .env (decisión 178)."""
+    env = carpeta / ".env"
+    try:
+        return puerto_local(dotenv_values(env, encoding="utf-8-sig").get("BROKER_ORIGIN") if env.exists() else None)
+    except ValueError:  # Broker tampoco abre con esa dirección
+        return puerto_local()
+
+
+def broker_usa_ollama(config, puerto):
     """Broker abierto y con Ollama elegido: competirían por el mismo modelo."""
     if not any(str(config.get(k)).startswith("ollama") for k in ("nivel2.interprete", "nivel3.proponente")):
         return False
     with socket.socket() as s:
         s.settimeout(1)
-        return s.connect_ex(("127.0.0.1", 8000)) == 0
+        return s.connect_ex(("127.0.0.1", puerto)) == 0
 
 
 def comprobar_ollama(config):
@@ -349,7 +360,7 @@ def main(lista=None):
         raise SystemExit("No hay casos con precios suficientes en esos días y horas.")
     config = {**config, "ollama.modelo": a.modelo or config["ollama.modelo"] or "granite4.2:8b"}
     if any(m != "mecanico" for m in motores):
-        if broker_usa_ollama(config):
+        if broker_usa_ollama(config, puerto_de_broker(a.broker.resolve())):
             raise SystemExit("Broker está abierto y usando Ollama: se estorbarían. Cerralo, o elegí otro motor en Parámetros, y volvé a correr.")
         comprobar_ollama(config)
     config["ollama.tiempo_maximo_s"] = max(600, config["ollama.tiempo_maximo_s"] or 0)  # acá interesa la calidad: no cortar al más lento

@@ -8,7 +8,8 @@ from test_nivel3 import nivel2
 
 from backend import cycle, ollama_cliente, panel_simulado, settings, store, strategies
 from backend.intermediario import simulado as sim
-from backend.nivel3 import decisor
+from backend.nivel2.interprete import INTERPRETES
+from backend.nivel4 import autorizador
 from backend.store import accounts, sim_replacements, sim_runs
 
 RUN = "run1"
@@ -49,7 +50,7 @@ def revisar(c, config, intencion="COMPRA"):
     cartera = sim.cartera(c, RUN, "EDN", config, True)
     lado = "COMPRA" if intencion == "COMPRA" else "VENTA"
     (orden,) = [o for o in cartera["ordenes_pendientes"] if o["lado"] == lado]
-    return decisor.decidir(c, "acc1", intencion=intencion, instrumento=INSTRUMENTO, corte=CORTE,
+    return autorizador.autorizar(c, "acc1", intencion=intencion, instrumento=INSTRUMENTO, corte=CORTE,
                            datos=datos([100 + i for i in range(60)], ultimo=1000), cartera=cartera,
                            estrategia=strategies.load("murphy"), config=config, day="2026-12-18", mode="simulacion",
                            intermediario=cycle._Simulado, run_id=RUN, revision=orden)
@@ -77,6 +78,26 @@ def test_modificar_cancela_y_envia_otra_solo_por_el_remanente(ctx, monkeypatch):
         f_vieja, f_nueva = v["orders"]
         assert f_vieja["state"] == "CANCELADA" and f_nueva["pair"] == f_vieja["pair"] == 1  # mismo objetivo: C1
         assert f_nueva["replaces"] == "10:30" and f_vieja["replaces"] is None
+
+
+def test_no_se_cancela_por_la_plata_que_la_propia_orden_reservo(ctx, monkeypatch):
+    """Decisión 175: la orden ocupa casi todo el saldo. En los cortes siguientes, con todo igual, se mantiene."""
+    nivel2(monkeypatch, objetivo=980, salida=1100)
+    base, _ = INTERPRETES["prueba"]
+
+    def con_stop(entrada):
+        r = base(entrada)
+        r["escenarios"][0]["precio_invalidacion"] = 970
+        return r
+    monkeypatch.setitem(INTERPRETES, "prueba", (con_stop, "t"))
+    with ctx.begin() as c:
+        config = cfg(c, **{"nivel3.proponente": "mecanico", "simulador.capital_inicial": 4000})
+        orden = enviar(c, config, limite=980, qty=4)  # 4 x 980 más la comisión: no queda ni para una más
+        assert sim.saldo(c, RUN, config)[2] < 980
+        for _ in range(2):
+            r = revisar(c, config)
+            assert r["accion"] == "MANTENER", r["motivo"]
+        assert [(o["id"], o["state"], o["qty"]) for o in ordenes(c)] == [(orden, "PENDIENTE", 4)]
 
 
 def test_cancelar_libera_lo_reservado_y_no_envia_nada(ctx, monkeypatch):
@@ -111,7 +132,7 @@ def test_cambio_que_no_pasa_los_controles_mantiene_la_orden_original(ctx, monkey
         lote = sim.resumen(c, RUN, config)["lotes"][0]["id"]
         enviar(c, config, side="VENTA", limite=1100, qty=1, lot_id=lote)
         r = revisar(c, config, "VENTA")
-        assert (r["accion"], r["validacion"], r["vetos"][0]["codigo"]) == ("MANTENER", "VETADA", "DELTA_INSUFICIENTE")
+        assert (r["accion"], r["validacion"], r["vetos"][0]["codigo"]) == ("MANTENER", "VETADA", "DELTA_PERDIDA_DIARIA")
         assert r["motivo"].startswith("Se mantiene la orden") and [o["state"] for o in ordenes(c)] == ["EJECUTADA", "PENDIENTE"]
 
 

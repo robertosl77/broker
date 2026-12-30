@@ -1,39 +1,87 @@
-# Nivel 4 · Barrido del corte y panel de la simulación
+# Nivel 4 · Cuidado del dinero
 
-[Decisión 73](../decisiones.md) · [Orquestador](../fichas/orquestador.md) · [Issue #54](https://github.com/robertosl77/broker/issues/54) · [Simulador de operaciones](intermediario.md)
+[Decisión 230](../decisiones.md) · [Ficha I-086](../fichas/capa_cuidado_dinero.md) · [Issue #117](https://github.com/robertosl77/broker/issues/117)
 
 ## Qué hace
 
-En cada corte de 10 minutos el nivel 4 (`backend/cycle.py`):
+El nivel 3 dice qué quiere hacer el autor. El nivel 4 (`backend/nivel4/`) decide si tus límites de dinero lo permiten: aprueba el pedido, lo achica o lo retiene. Es el único lugar donde existen esos límites, y valen igual para todos los autores.
 
-1. Le pide al intermediario simulado que ejecute lo que el mercado permitió desde el corte anterior.
-2. Recorre primero las ventas (empresas con lotes libres) y después las compras de las empresas en seguimiento (en la simulación, las cinco de ejemplo). Por cada una el nivel 3 decide.
-3. Si falla algo crítico, interrumpe el corte y anota lo que quedó sin evaluar (I-040).
-4. Al cierre vence lo pendiente.
-5. Registra el **resumen del corte** en el log central (nivel 4, tipo RESULTADO).
+## Los cinco niveles
 
-Si el motor estuvo detenido y se saltearon cortes, no los reproduce: anota una incidencia `CORTES_OMITIDOS` con la lista y sigue con el corte vigente.
+| Nivel | Pregunta que responde | Dónde está |
+| --- | --- | --- |
+| 1 · Técnicas | ¿Qué da cada cálculo? | `backend/nivel1/` |
+| 2 · Proyección | ¿Hasta dónde puede bajar o subir el precio? | `backend/nivel2/` |
+| 3 · Autor | ¿Compraría o vendería según su libro? | `backend/nivel3/` |
+| 4 · Dinero | ¿Tus límites lo permiten? | `backend/nivel4/` |
+| 5 · Barrido | ¿A qué empresa le toca y cuándo? | `backend/cycle.py` |
 
-## Qué se ve en el panel
+Cada nivel le pide al de abajo: el 5 llama al 4, el 4 al 3, el 3 al 2 y el 2 al 1.
 
-Con una rueda simulada iniciada, el panel ya no usa el escenario escrito a mano:
+Hay un sexto acordado y **todavía sin programar**: el [nivel 6 · Compensación](../fichas/nivel6_compensacion.md), que mirará todas las empresas juntas cerca del cierre y le propondrá ventas al 4 (decisión 276).
 
-- **Saldo, reservado, neto realizado, resultado abierto y gastos** salen del simulador. «Inicio» es el parámetro `simulador.capital_inicial`.
-- **Órdenes**: cada orden enviada, con su estado real (Pendiente, Parcial «x de y», Ejecutada, Vencida), su lote y el motivo del nivel 3.
-- **Resultado de la empresa**: debajo del nombre, el neto realizado (ventas ejecutadas, ya descontados los costos), el resultado abierto (lotes en cartera al último precio, antes de los costos de salida) y el total.
-- **Objetivos**: debajo del gráfico hay un objetivo por cada orden pendiente, con su lote («Objetivo V3 · $ …»): una compra pendiente como máximo por empresa y una venta por lote abierto. Al elegir uno (o la orden en la lista) se resalta su línea y las demás quedan tenues.
-- **Lotes numerados**: cada compra se marca C1, C2… dentro de la empresa y la venta de ese lote lleva el mismo número (V1…). Una línea punteada une la compra con su venta: verde con ganancia neta, roja con pérdida, gris si la venta no se ejecutó todavía (decisión 74).
-- **Gráfico**: sobre cada línea de corte aparece la decisión para la empresa elegida: **C** compra enviada, **V** venta enviada, **E** esperar, **?** no evaluable, **!** interrumpido. Al pasar el mouse se ven las dos intenciones del corte.
-- **Evidencia del corte** (tocar una línea): además de precio y variaciones, las decisiones del nivel 3 con su motivo y el resumen del barrido.
-- **Agenda**: el ciclo de análisis muestra el resumen del barrido.
+## Qué hay en cada archivo
 
-## Cómo probarlo
+| Archivo | Tema |
+| --- | --- |
+| `nivel4/limites.py` | Ganancia mínima y pérdida máxima. Una sola función (`freno`) dice si una venta se retiene. |
+| `nivel4/horario.py` | Desde cuándo se puede operar tras la apertura, sea quien sea el autor. |
+| `nivel4/controles.py` | Todos los controles de una operación, incluidos los límites. |
+| `nivel4/ordenes.py` | Envía, reemplaza o cancela la orden aprobada. |
+| `nivel4/autorizador.py` | El recorrido completo: pide al nivel 3, controla, registra y manda la orden. |
+| `backend/costos.py` | Las cuentas (comisiones, resultado de una venta, cuántas acciones alcanzan). Las usan todos y no decide nada. |
 
-1. Actualizar `version-1`, recompilar con `npm.cmd --prefix frontend run build` y arrancar con `scripts/iniciar.bat`.
-2. Entrar en **Simulación**, iniciar una rueda a las 10:30 y pulsar **Reanudar Broker**. El corte de las 10:30 solo observa: las decisiones empiezan a las 10:40 (parámetro «Espera tras la apertura antes de decidir», ESTIMADO 10 minutos, decisión 79).
-3. Esperar dos o tres cortes y tocar uno para ver la decisión y sus motivos.
-4. En la consola del servidor aparece una línea `N4 RESULTADO` por corte.
+## Controles
 
-## Pruebas automáticas
+1. Mercado abierto y comisiones definidas en «Parámetros». Sin ellas no se opera.
+2. **Compra:** una sola orden pendiente por empresa; cantidad máxima por compra; máximo de plata por empresa (decisión 207); saldo para la compra y su comisión. Con Aziz y Elder, además, un stop debajo del precio.
+3. **Venta:** el lote tiene que existir y pasar los límites de la tabla. El resultado siempre se calcula con las dos comisiones ya descontadas.
 
-`tests/test_nivel4.py`: resumen en log y panel, cortes omitidos sin reproducción, panel con órdenes, lotes y saldo del simulador (con un nivel 2 falso que da objetivos), neto de una venta y acumulación del historial de decisiones.
+| Límite de pérdida | Salidas que ordena el autor (stop, cambio de tendencia, fin de la rueda) | Las demás ventas |
+| --- | --- | --- |
+| $ 0 | Nunca pierden y esperan la ganancia mínima | Nunca pierden y esperan la ganancia mínima |
+| Mayor que $ 0 | Pueden perder hasta ese importe; lo ganado hoy en la empresa suma margen | Esperan la ganancia mínima |
+| Vacío | Venden siempre | Esperan la ganancia mínima |
+
+La ganancia mínima es el total neto de cada venta, sea de 1 acción o de varias (decisión 254). Con $ 300 y YPFD comprada a $ 6.565, en otra rueda: con 10 acciones alcanza vender a $ 6.683,17; con 1 hace falta llegar a $ 6.954,98. Si la estrategia pide un mínimo por acción (hoy, solo Roberto IA, $ 50) y da más, rige ese.
+
+- Cada compra se vende por separado, así que cada una tiene que llegar sola. Si se vende la mitad, esa mitad también.
+- Si una venta se ejecuta por partes, el precio mínimo es el mismo para todas las partes: juntas llegan. Lo que quede sin vender al cierre es otra venta.
+- En Real, si compraste en IOL más de lo que propuso Broker, se cuenta todo lo de esa compra.
+
+4. Si el autor manda vender varios lotes y el límite retiene uno, se vende el siguiente permitido (decisión 227).
+5. Al ejecutar se vuelve a comprobar la pérdida con el precio y la comisión reales, y nunca por debajo del menor precio aprobado.
+6. Al cambiar una orden pendiente, el cambio se controla antes de cancelar la orden. Si no pasa, la orden sigue como estaba (decisión 106).
+
+## En «Parámetros»
+
+Los límites están juntos en **Nivel 4 · Cuidado del dinero** (decisión 240): cantidad máxima por compra, ganancia mínima, límite de pérdida diaria por empresa, comisiones de IOL y espera tras la apertura. Los tres primeros son de cada cuenta. Las comisiones y la espera son del sistema: las ve y las cambia solo el dueño y valen para todas las cuentas. Si se agrega un límite nuevo, va en ese grupo.
+
+## Espera tras la apertura
+
+| | Espera general | Espera del autor |
+| --- | --- | --- |
+| Nivel | 4, marco común | 3, regla de cada estrategia |
+| Dónde se define | Parámetros › Nivel 4 · Cuidado del dinero › «Espera tras la apertura antes de decidir», 10 minutos | `espera_compra_min` en la ficha de la estrategia, en minutos desde la apertura |
+| Qué frena | Compras y ventas de todos los autores: el corte solo observa | Solo las compras nuevas de ese autor |
+| Hoy | Activa | Ninguna estrategia la usa |
+
+Para comprar rige la más larga. Ejemplo: con 10 minutos generales, un autor que declare 60 compra desde las 11:30 y uno que no declare nada, desde las 10:40.
+
+La vigilancia de stops entre un corte y otro no usa la espera general: ya era así y no cambió.
+
+## Qué queda del lado del autor
+
+Las reglas de riesgo de cada libro siguen en el nivel 3: el 2 % por operación, el 6 % de pérdida en el mes de Elder, el 3 a 1 de Murphy. También el tamaño que pide el autor, que mira el saldo para no pedir lo que no se puede pagar.
+
+## Cómo verlo
+
+- En la evidencia del corte y en la auditoría, `propuesta_original` es lo que pidió el autor, y `validacion`, `vetos` y `calculos` lo que resolvió el dinero. Una venta obligada que se retuvo queda en `salida_retenida` con las dos cosas: «La estrategia vendería porque el precio tocó su stop, pero…».
+- En la consola del servidor, la decisión y la orden salen como `N4` y el resumen del corte como `N5`. Lo guardado antes de la decisión 230 conserva `N3` y `N4`, y se sigue leyendo.
+- Las claves guardadas de «Parámetros» no cambiaron de nombre (`nivel3.ganancia_minima_operacion`, `nivel4.frecuencia_cortes_min`): cambiarlas borraría lo que ya configuraste.
+
+## Cómo probar
+
+`python -m pytest -q tests/test_capas.py tests/test_espera.py tests/test_delta_perdida_diaria.py tests/test_tope_empresa.py tests/test_revision.py`
+
+`test_capas.py` falla si el nivel 3 vuelve a usar algo del nivel 4.

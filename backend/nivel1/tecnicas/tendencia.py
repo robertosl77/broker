@@ -5,19 +5,21 @@ Lateral: cualquier otro caso. La línea de tendencia une los mínimos en una alc
 bajista (en lateral se informan los dos bordes). Parámetros (sin valores por defecto):
   ventana: un cierre es máximo (mínimo) si es el más alto (bajo) de las `ventana` barras de cada lado.
   cantidad: cuántos máximos y cuántos mínimos confirmados se comparan.
-1D usa días cerrados; 1W y 1M agrupan esos mismos días por semana y por mes (cierre del último día);
+1D usa días cerrados; 1W y 1M agrupan esos mismos días por semana y por mes (cierre del último día), con varios años si los hay;
 5min usa las barras hasta el corte. Un punto solo cuenta si ya tiene `ventana` barras después: nada se
 confirma con información posterior al corte.
 Tendencia rota (`rota`): el último cierre perdió el último mínimo de una alcista (o superó el último máximo de una bajista), o
 cruzó la línea de tendencia si esa línea es válida, es decir si tiene al menos tres toques (M:4). En los dos casos, por más de
 `tolerancia_pct` (se toma de soportes y resistencias; sin ella, cualquier cruce). Hace falta mirarlo aparte porque un máximo o un
 mínimo nuevo recién se confirma `ventana` barras después.
+`cambio_de_rol` (opcional, decisión 242): cada línea dice su papel (`rol`): la de los máximos es techo y la de los mínimos es piso hasta que
+un cierre las pasa por más de `tolerancia_pct`.
 """
 
 from datetime import date
 from itertools import pairwise
 
-from ..contrato import Omitida, cobertura, serie
+from ..contrato import Omitida, cobertura, serie, serie_larga
 
 NOMBRE, VERSION, MARCOS = "tendencia", "1", ("1D", "1W", "1M", "5min")
 COMPARTIDOS = {"tolerancia_pct": ("soporte_resistencia", "tolerancia_pct")}
@@ -62,6 +64,18 @@ def linea(puntos, hasta):
     return round(v1 + pendiente * (hasta - i1))
 
 
+def rol(cierres, nivel, desde, nace, margen):
+    """SOPORTE o RESISTENCIA (decisión 242). Un nivel nace como lo que fue y solo cambia de papel si un cierre posterior lo pasa por
+    más de `margen` (Murphy, cap. 4: «penetrated by a significant margin»). `nivel(i)`: su valor en la barra i."""
+    papel = nace
+    for i in range(desde + 1, len(cierres)):
+        if cierres[i] > nivel(i) * (1 + margen):
+            papel = "SOPORTE"
+        elif cierres[i] < nivel(i) * (1 - margen):
+            papel = "RESISTENCIA"
+    return papel
+
+
 def rota(cierres, puntos, cantidad, signo, margen):
     """`puntos`: todos los mínimos de una alcista (signo 1) o los máximos de una bajista (signo -1)."""
     def perdio(nivel):
@@ -78,7 +92,7 @@ def calcular(parametros, datos, corte, marco):
     ventana, cantidad = parametros.get("ventana"), parametros.get("cantidad")
     if not all(isinstance(x, int) and not isinstance(x, bool) for x in (ventana, cantidad)) or ventana < 1 or cantidad < 2:
         raise Omitida("Faltan 'ventana' (entero ≥ 1) o 'cantidad' (entero ≥ 2).", codigo="PARAMETRO_AUSENTE")
-    base = serie(datos, "5min" if marco == "5min" else "1D", corte)
+    base = serie_larga(datos, corte) if marco in ("1W", "1M") else serie(datos, marco, corte)
     barras = agrupar(base, marco)
     minimo = 2 * ventana + 1 + 2 * (cantidad - 1)
     cob = cobertura(marco, minimo, barras)
@@ -105,6 +119,11 @@ def calcular(parametros, datos, corte, marco):
         "ultimo_cierre": {"valor": cierres[-1]},
         "hasta": barras[-1]["t"],
     }
+    if parametros.get("cambio_de_rol") is True:  # decisión 242
+        margen = (parametros.get("tolerancia_pct") or 0) / 100
+        for clave, indices, nace in (("soporte", bajos, "SOPORTE"), ("resistencia", altos, "RESISTENCIA")):
+            puntos = [(i, cierres[i]) for i in indices]
+            resultado[clave]["rol"] = rol(cierres, lambda i, puntos=puntos: linea(puntos, i), indices[-1], nace, margen)
     if tendencia == "ALCISTA":
         resultado["linea_tendencia"] = "soporte"
     elif tendencia == "BAJISTA":

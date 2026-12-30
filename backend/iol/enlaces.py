@@ -93,6 +93,34 @@ def en_espera(portafolio):
             if o["side"] == "Compra" and o["state"] == "Pendiente" and not o["done"] and o["qty"]]
 
 
+def de_mas(c, run, portafolio):
+    """{orden de compra: cantidad y costo} de lo que el titular compró de más en IOL al cumplir esa propuesta y todavía tiene (150 b).
+    Sigue siendo solo suyo; sirve para medir la ganancia mínima sobre todo lo que va a vender (decisión 254)."""
+    lotes = {x["id"]: x for p in (portafolio or {}).get("positions") or [] if p["state"] == "OK" for x in p["lots"]}
+    unidas, orden = {}, {}
+    for e in _enlaces(c, run):
+        clave, quedan = "IOL-" + e["iol_id"], e["qty"] - e["sold"]
+        unidas[clave] = unidas.get(clave, 0) + quedan
+        if quedan:
+            orden[clave] = e["order_id"]
+    salida = {}
+    for clave, order_id in orden.items():
+        lote = lotes.get(clave)
+        n = lote["cantidad"] - unidas[clave] if lote else 0
+        if n > 0:
+            previo = salida.setdefault(str(order_id), {"cantidad": 0, "costo": 0})
+            previo["cantidad"] += n
+            previo["costo"] += round(lote["costo"] * n / lote["cantidad"])
+    return salida
+
+
+def autores(c, run):
+    """{lote de IOL: el autor de la propuesta que cumplió} (decisión 269). Lo comprado por cuenta del titular no figura."""
+    enlazadas = _enlaces(c, run) if run else []
+    de = simulado.autores(c, [e["order_id"] for e in enlazadas])
+    return {"IOL-" + e["iol_id"]: de[e["order_id"]] for e in enlazadas if e["order_id"] in de}
+
+
 def salidas(c, run):
     """{lote de IOL: stop, meta y jugada de la propuesta que cumplió}, para que la opinión de venta sea la misma que con el lote de Broker."""
     salida = {}

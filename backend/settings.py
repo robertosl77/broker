@@ -17,25 +17,33 @@ from .store import settings as table
 DEFINITIONS = [
     ("nivel3.cantidad_maxima_compra", "Cantidad máxima por compra", "unidades", "int", 1,
      "Cuántas acciones compra Broker como máximo en cada operación (por corte y empresa)."),
+    ("nivel3.ganancia_minima_operacion", "Ganancia mínima por operación", "centavos por venta", "int", 5000,
+     "Lo mínimo que te tiene que quedar en total en cada venta, ya descontadas las comisiones de comprar y de vender. Si ponés 300, la venta tiene que dejar 300, sea de 1 acción o de 10. Con el delta de pérdida en 0 lo espera toda venta, también el stop y el fin de la rueda."),
+    ("nivel3.delta_perdida_diaria_empresa", "Delta de pérdida diaria por empresa", "centavos por empresa y día", "int", 0,
+     "Pérdida neta máxima acumulada de ventas confirmadas por empresa y jornada, con las dos comisiones. Con 0 nunca se vende perdiendo ni por debajo de la ganancia mínima. Con un valor mayor, solo las salidas que ordena la estrategia pueden perder, y lo ganado hoy en la empresa suma margen. Si supera el límite, el lote espera; no impide comprar si la estrategia lo autoriza. Vacío conserva el régimen sin límite anterior."),
     ("nivel3.comision_compra_pct", "Costo de compra", "% del monto", "float", 0.6655,
      "Tarifa de IOL para acciones y CEDEARs: comisión 0,5 % + derechos de mercado 0,05 %, ambos más IVA. ESTIMADO solo en el tramo: se supone Gold (operado el mes anterior hasta $7,5 M); Platinum sería 0,4235 % y Black 0,1815 %."),
     ("nivel3.comision_venta_pct", "Costo de venta", "% del monto", "float", 0.6655,
      "Igual que la compra. Se usa al vender acciones compradas en una rueda anterior."),
     ("nivel3.comision_venta_intradia_pct", "Costo de venta en el día", "% del monto", "float", 0.0605,
      "Vender en el día lo comprado ese mismo día: IOL bonifica la comisión. ESTIMADO: se supone que los derechos de mercado se pagan igual (0,05 % + IVA). Con 0 se supone todo bonificado."),
-    ("nivel3.ganancia_minima_operacion", "Ganancia mínima por operación", "centavos por acción", "int", 5000,
-     "Lo mínimo que te tiene que quedar por acción en cada compra-venta, ya descontadas las comisiones. Broker no vende por debajo de esto."),
     ("simulador.capital_inicial", "Capital inicial de la simulación", "centavos", "int", 10_000_000,
      "Saldo con el que arranca cada rueda simulada."),
+    ("nivel4.frecuencia_cortes_min", "Cada cuánto decide si comprar o vender", "minutos", "minutos:1|2|5|10|15|20|30|60|75|90|120|180|240", 5,
+     "Cambia sola al elegir otro autor en «Estrategia y plazo». Si la cambiás acá, vale hasta que elijas otro. Los precios se reciben en línea y, con cada uno, Broker mira si se cumple una orden o un stop: eso es igual para todos los autores y no depende de este valor. En Simulación nunca va más rápido que los precios de ese día: 1, 2 o 5 minutos en un día real, 5 en uno al azar."),
+    ("nivel4.frecuencia_visual_cortes_min", "Frecuencia visual de cortes", "minutos", "minutos:5|10|15|20|30|60", 10,
+     "Agrupa las marcas de análisis en el gráfico, independientemente del ritmo operativo. Todas las decisiones y órdenes conservan su hora y se pueden consultar dentro del grupo."),
     ("simulador.participacion_volumen_pct", "Parte del volumen de una barra que se puede ejecutar", "% del volumen", "float", 10,
-     "ESTIMADO. Limita cuánto de una orden se ejecuta en cada barra de 5 minutos; con una unidad por orden casi nunca hay ejecución parcial."),
+     "ESTIMADO. Limita cuántas unidades de las solicitadas pueden ejecutarse en cada barra de 5 minutos. No decide cuántas se solicitan. Si hubo 4 unidades y elegís 10 %, se ejecutan 0 al redondear hacia abajo."),
     ("nivel4.espera_apertura_min", "Espera tras la apertura antes de decidir", "minutos", "int", 10,
-     "ESTIMADO (decisión 79). Al abrir el mercado no hay historia del día: hasta que pase este tiempo los cortes solo observan. Con 10 minutos el primer corte con decisiones es el de las 10:40."),
+     "ESTIMADO (decisión 79). Al abrir el mercado no hay historia del día: hasta que pase este tiempo los cortes solo observan. Con 10 minutos, y un corte cada 10, el primer corte con decisiones es el de las 10:40. Vale para todas las estrategias. Si el autor espera más para comprar, rige la espera más larga."),
+    ("nivel4.cierre_sin_operaciones_min", "Dar la rueda por cerrada si nadie opera durante", "minutos", "range:15:120", 15,
+     "ESTIMADO (decisión 194). Hay días en que la bolsa cierra antes e IOL no lo avisa. Si en este tiempo no hay ninguna operación en ninguna empresa, Broker deja de analizar y vence lo pendiente. Si vuelven a operar, sigue solo. Hace falta seguir al menos 5 empresas que operen seguido."),
     # Noticias (decisión 81): antes se configuraban dentro del grafo de noticias
     ("noticias.frecuencia_incremental_min", "Frecuencia de la actualización incremental", "minutos", "range:5:1440", 60,
-     "Cada cuánto se buscan noticias nuevas, una vez terminado el histórico y dentro del horario configurado (todos los días; entre 5 y 1440)."),
+     "Cada cuánto se buscan noticias nuevas, una vez terminado el histórico y dentro del horario configurado (entre 5 y 1440)."),
     ("noticias.hora_inicio_incremental", "Desde", "hora ART", "time", "09:30",
-     "Inicio diario de la actualización incremental según el reloj simulado o real seleccionado, incluidos fines de semana y feriados. Si ambas horas son iguales, funciona las 24 horas."),
+     "Inicio diario de la actualización incremental según el reloj simulado o real seleccionado. En Real, además, solo los días de bolsa de 8:00 a 18:30."),
     ("noticias.hora_fin_incremental", "Hasta", "hora ART", "time", "18:00",
      "Fin diario de la actualización incremental según el reloj seleccionado (no inicia consultas nuevas a partir de esta hora). Si es anterior al inicio, el rango atraviesa la medianoche."),
     ("noticias.si_faltan", "Si faltan noticias del día anterior", "preguntar / esperar / operar", "choice:preguntar|esperar|operar", "preguntar",
@@ -58,7 +66,7 @@ DEFINITIONS = [
     ("iol.empresas_maximo", "Máximo de empresas en seguimiento", "empresas", "range:1:50", 20,
      "Broker consulta a IOL una vez por minuto por cada empresa. Con muchas, IOL puede pedir esperar y faltar precios. Si lo bajás, no se archiva ninguna: no se agregan más hasta que haya lugar."),
     # decisión 116: lo que cada usuario ocultó del gráfico de la empresa; de entrada se ve todo. No va en la pantalla.
-    ("grafico.ocultos", "Elementos ocultos del gráfico", "lista", "strlist:tendencia|niveles|patrones|medias|operaciones|ejecuciones|volumen|proyeccion", [],
+    ("grafico.ocultos", "Elementos ocultos del gráfico", "lista", "strlist:tendencia|niveles|patrones|medias|operaciones|ejecuciones|volumen|proyeccion|compras|ganancias|franja|franja_minima", [],
      "Lo que el usuario apagó en la leyenda del gráfico; se recuerda entre sesiones."),
     # Técnicas del nivel 1 (decisión 113): valores iniciales de la estrategia de Murphy; el dueño los ajusta
     ("tecnica.medias_moviles.periodos", "Períodos", "días", "intlist:1:250", [20, 50],
@@ -121,11 +129,61 @@ DEFINITIONS = [
      "Solo se compran acciones que cerraron por encima de este promedio."),
     ("tecnica.media_salida.dias", "Promedio corto", "días", "range:2:60", 5,
      "Se vende cuando la acción cierra por encima de este promedio."),
+    # Roberto IA (decisión 190): criterio propio, elegido midiendo con precios reales de 2025 y 2026
+    ("roberto.caida_pct", "Caída para comprar", "%", "range:1:50", 5,
+     "Criterio propio, no sale de un libro. Cuánto tiene que caer la acción para la primera compra y, después, cuánto por debajo de la compra más barata sin vender para volver a comprar. Con menos compra más seguido y el saldo se agota antes."),
+    ("roberto.rebote_pct", "Suba que confirma el mínimo", "%", "float", 0.5,
+     "Criterio propio. Cuánto tiene que subir desde lo más bajo del día para creer que dejó de caer. Con 0 compra apenas llega a la caída, aunque siga bajando."),
+    ("roberto.valle_pct", "Parte baja de la semana", "% del recorrido semanal", "range:1:100", 33,
+     "Criterio propio. Solo compra si el precio está en esta parte de abajo, entre el cierre semanal más bajo y el más alto. Con 33, en el tercio de abajo; con 50, en la mitad. Con 100 no mira la semana."),
+    ("roberto.valle_semanas", "Semanas que se miran", "semanas", "range:4:52", 13,
+     "Criterio propio. Cuántas semanas hacia atrás cuentan para saber si el precio está alto o bajo."),
+    # Técnicas de Elder (decisión 191)
+    ("elder.oscilador", "Oscilador de la segunda pantalla", "alternativa exclusiva", "choice:estocastico|elder_ray|williams_r|indice_fuerza", "estocastico",
+     "Se elige una sola alternativa de Elder; las demás aportan contexto. Si faltan datos para la elegida no se abre compra."),
+    ("tecnica.marea.indicador", "Indicador de marea", "EMA / MACD", "choice:ema|macd", "ema",
+     "EMA de 13 barras o pendiente del histograma MACD horario: alternativas del autor. Requiere más historia con MACD."),
+    ("tecnica.marea.macd_rapida", "MACD rápido", "barras de una hora", "range:1:50", 12, "Período de EMA rápida del histograma horario."),
+    ("tecnica.marea.macd_lenta", "MACD lento", "barras de una hora", "range:2:80", 26, "Período de EMA lenta del histograma horario."),
+    ("tecnica.marea.macd_senal", "MACD señal", "barras de una hora", "range:1:30", 9, "Período de media exponencial de señal."),
+    ("tecnica.marea.media", "Promedio", "barras de una hora", "range:2:30", 13,
+     "Elder solo compra si este promedio sube. Con más barras cambia menos seguido y hace falta más historia."),
+    ("tecnica.estocastico.periodo", "Período", "barras de 10 min", "range:2:30", 5,
+     "Con cuántas barras se compara el último precio. Elder usa 5 para giros cortos."),
+    ("tecnica.estocastico.suavizado", "Suavizado", "barras de 10 min", "range:1:10", 3,
+     "Cuántas barras se promedian para que no dé señales por cualquier movimiento."),
+    ("tecnica.estocastico.sobreventa", "Caída para comprar", "de 0 a 100", "range:1:99", 30,
+     "Por debajo de este valor hubo una caída y Broker pone la orden de compra."),
+    ("tecnica.estocastico.sobrecompra", "Suba para vender", "de 0 a 100", "range:1:99", 70,
+     "Desde este valor Broker toma la ganancia, si alcanza la ganancia mínima."),
+    ("tecnica.estocastico.ventana_divergencia", "Pivotes confirmados", "barras a cada lado", "range:1:10", 2,
+     "ADAPTACIÓN. Confirma los extremos sin leer barras futuras; detecta divergencias de la línea D lenta."),
+    ("tecnica.elder_ray.media", "Media exponencial", "barras de 10 min", "range:2:45", 13, "EMA que sirve de referencia a Bull y Bear Power."),
+    ("tecnica.elder_ray.ventana_divergencia", "Pivotes confirmados", "barras a cada lado", "range:1:10", 2, "ADAPTACIÓN. Extremos locales confirmados."),
+    ("tecnica.williams_r.periodo", "Período", "barras de 10 min", "range:2:30", 5, "Elder usa 4 o 5 barras en la triple pantalla."),
+    ("tecnica.williams_r.sobreventa", "Sobreventa", "0-100 (100 abajo)", "range:1:99", 90, "Escala invertida del libro: cerca de 100 hay sobreventa."),
+    ("tecnica.williams_r.sobrecompra", "Sobrecompra", "0-100 (0 arriba)", "range:1:99", 10, "Escala invertida del libro: cerca de 0 hay sobrecompra."),
+    ("tecnica.williams_r.ventana_divergencia", "Pivotes confirmados", "barras a cada lado", "range:1:10", 2, "ADAPTACIÓN. Extremos locales confirmados."),
+    ("tecnica.indice_fuerza.corta", "EMA corta", "barras de 10 min", "range:2:15", 2, "Índice de Fuerza sensible; requiere volumen fiable."),
+    ("tecnica.indice_fuerza.larga", "EMA de contexto", "barras de 10 min", "range:3:45", 13, "Fuerza de contexto; se informa al completar la historia."),
+    ("tecnica.indice_fuerza.ventana_extremo", "Ventana de nuevo mínimo", "barras previas de 10 min", "range:2:40", 10, "ADAPTACIÓN de la referencia multisemanal: no comprar en un nuevo mínimo de Fuerza."),
+    ("tecnica.indice_fuerza.ventana_divergencia", "Pivotes confirmados", "barras a cada lado", "range:1:10", 2, "ADAPTACIÓN. Extremos locales confirmados."),
+    ("tecnica.barra_previa.barras", "Barras que se promedian", "barras de 10 min", "range:5:60", 45,
+     "ESTIMADO. Para saber cuánto mide una barra: cuando la suba lo supera, el stop pasa a cuidar lo ganado. 45 barras son una rueda."),
+    ("tecnica.canal.media", "Promedio", "barras de 10 min", "range:2:15", 13,
+     "La línea del medio del canal."),
+    ("tecnica.canal.barras", "Barras que se miran", "barras de 10 min", "range:10:45", 45,
+     "ESTIMADO. Con cuántas barras se ajusta el ancho del canal. 45 son una rueda."),
+    ("tecnica.canal.contiene_pct", "Precios adentro", "%", "range:50:100", 95,
+     "Qué parte de los precios tiene que quedar dentro del canal. Elder pide entre 90 y 95."),
 ]
 BY_KEY = {d[0]: d for d in DEFINITIONS}
 # decisión 78: lo que cada usuario decide para su operación. El resto es del sistema: solo el dueño
 # (administrador) lo ve y lo cambia, y rige para todos.
-USUARIO = ("grafico.ocultos", "nivel3.cantidad_maxima_compra", "nivel3.ganancia_minima_operacion", "simulador.capital_inicial", "noticias.si_faltan")
+USUARIO = ("grafico.ocultos", "nivel3.cantidad_maxima_compra", "nivel3.ganancia_minima_operacion", "nivel3.delta_perdida_diaria_empresa", "simulador.capital_inicial", "noticias.si_faltan")
+
+# decisión 265: la trae el autor. Un cambio a mano es de la cuenta y se borra al elegir otra estrategia
+DE_LA_ESTRATEGIA = ("nivel4.frecuencia_cortes_min",)
 
 
 def scope(key):
@@ -171,6 +229,10 @@ def _coerce(kind, value):
         if value not in kind[7:].split("|"):
             raise ValueError("Opción inválida.")
         return value
+    if kind.startswith("minutos:"):
+        if isinstance(value, bool) or not isinstance(value, int) or str(value) not in kind[8:].split("|"):
+            raise ValueError("Opción inválida.")
+        return value
     if kind == "url":
         if not isinstance(value, str) or not re.fullmatch(r"https?://[A-Za-z0-9.\-]+(:\d{1,5})?/?", value.strip()):
             raise ValueError("Se esperaba una dirección como http://127.0.0.1:11434.")
@@ -185,9 +247,15 @@ def _coerce(kind, value):
 def values(c, account_id=None):
     """Parámetros vigentes. Con `account_id`, las preferencias de ese usuario reemplazan a las generales."""
     saved = {r.key: r.value for r in c.execute(sa.select(table.c.key, table.c.value))}
+    perdida, legado = "nivel3.delta_perdida_diaria_empresa", "nivel3.permitir_perdida"
+    if perdida not in saved and legado in saved:
+        saved[perdida] = None if saved[legado] is True else 0
     if account_id:
-        saved.update({r.key: r.value for r in c.execute(sa.select(account_settings.c.key, account_settings.c.value).where(
-            account_settings.c.account_id == account_id, account_settings.c.key.in_(USUARIO)))})
+        personales = {r.key: r.value for r in c.execute(sa.select(account_settings.c.key, account_settings.c.value).where(
+            account_settings.c.account_id == account_id, account_settings.c.key.in_((*USUARIO, legado))))}
+        if perdida not in personales and legado in personales:
+            personales[perdida] = None if personales[legado] is True else 0
+        saved.update(personales)
     # una opción guardada que ya no existe (el motor «prueba», decisión 139) vuelve al valor de Broker
     return {key: saved[key] if key in saved and not _retirada(kind, saved[key]) else default for key, _, _, kind, default, _ in DEFINITIONS}
 
@@ -205,13 +273,17 @@ def get(c, key, account_id=None):
 def state(c, account_id=None, admin=False):
     """Lo que ve cada uno: el dueño, todo; un usuario común, solo sus preferencias."""
     current = values(c, account_id)
+    from . import ritmo
+    reglas = ritmo.de(c, account_id)
+    current |= {k: reglas[k] for k in DE_LA_ESTRATEGIA}
     # decisión 103: un valor guardado desde la pantalla ya es del usuario; deja de mostrarse como estimado
     guardados = set(c.scalars(sa.select(table.c.key)))
     if account_id:
         guardados |= {k for k in c.scalars(sa.select(account_settings.c.key).where(
             account_settings.c.account_id == account_id)) if k in USUARIO}
     return [{"key": k, "label": label, "unit": unit, "type": kind, "value": current[k], "scope": scope(k),
-             "default": default, "help": help_, "confirmed": k in guardados}
+             "default": default, "help": help_, "confirmed": k in guardados,
+             **({"effective": ritmo.efectiva(reglas), "reason": ritmo.motivo(reglas)} if k == ritmo.CLAVE else {})}
             for k, label, unit, kind, default, help_ in DEFINITIONS if admin or scope(k) == "usuario"]
 
 
@@ -220,8 +292,14 @@ def save(db, account, key, value, is_admin):
     if key not in BY_KEY:
         raise KeyError(key)
     value = _coerce(BY_KEY[key][3], value)
+    if key in ("nivel4.frecuencia_cortes_min", "nivel4.frecuencia_visual_cortes_min") and value is None:
+        raise ValueError("Elegí una frecuencia.")
     now = time.time_ns() // 1_000_000
-    if scope(key) == "usuario":
+    if key in DE_LA_ESTRATEGIA:
+        with db.connect() as c:
+            if not is_admin(c, account):
+                raise PermissionError
+    if scope(key) == "usuario" or key in DE_LA_ESTRATEGIA:
         with transaction(db) as c:
             updated = c.execute(account_settings.update().where(
                 account_settings.c.account_id == account, account_settings.c.key == key).values(

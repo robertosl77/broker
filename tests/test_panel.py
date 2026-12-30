@@ -26,11 +26,13 @@ def test_panel(tmp_path, monkeypatch):
         monkeypatch.setenv("BROKER_ORIGIN", origin)
         db = connect()
         initialize(db)
+        # Una cuenta por ancho: la simulación que inicia una no cambia lo que ve la siguiente.
+        cuenta = {"width": 0}
         app = create_app(
             db,
             lambda *_: {
-                "sub": "test",
-                "email": "test@example.test",
+                "sub": f"test-{cuenta['width']}",
+                "email": f"test-{cuenta['width']}@example.test",
                 "email_verified": True,
             },
         )
@@ -48,6 +50,7 @@ def test_panel(tmp_path, monkeypatch):
             with playwright.sync_playwright() as p:
                 browser = p.chromium.launch(executable_path=os.getenv("CHROMIUM_BIN"))
                 for width in [1150, 390, 320]:
+                    cuenta["width"] = width
                     page = browser.new_page(viewport={"width": width, "height": 900})
                     errors = []
                     page.on(
@@ -66,7 +69,8 @@ def test_panel(tmp_path, monkeypatch):
                     )
                     page.goto(origin)
                     page.get_by_text("Ingreso de prueba").click()
-                    page.get_by_text("Decisiones del día").wait_for()
+                    page.get_by_role("button", name="Jornada", exact=True).wait_for()
+                    page.locator(".marker").first.wait_for()
                     assert page.evaluate("document.body.scrollWidth") <= width
                     assert page.locator(".marker").count() == 3
                     page.locator(".marker").first.click()
@@ -80,10 +84,12 @@ def test_panel(tmp_path, monkeypatch):
                     # muestra una línea por corte y al tocarla se abre su evidencia.
                     assert page.locator('select[aria-label="Consultar corte"]').count() == 0
                     page.get_by_text("Jornada", exact=True).first.click()
-                    page.get_by_text("Decisiones del día").wait_for()
+                    page.get_by_role("button", name="Intradiaria", exact=True).click()
                     assert page.locator(".cut-line").count() >= 1
                     page.locator(".cut-line").first.dispatch_event("click")
-                    page.get_by_text("Evidencia con las herramientas disponibles hoy", exact=False).wait_for()
+                    page.get_by_role("region", name="Corte de las", exact=False).get_by_text(
+                        "según Murphy", exact=False
+                    ).wait_for()
                     native_dialogs = []
                     page.on(
                         "dialog",
@@ -136,7 +142,7 @@ def test_panel(tmp_path, monkeypatch):
                     )
                     assert "En pausa" in page.locator(".broker-control").inner_text()
                     page.get_by_role("button", name="Real", exact=True).click()
-                    page.get_by_text("Modo real", exact=True).wait_for()
+                    page.get_by_role("button", name="Conectar mi cuenta").wait_for()
                     assert page.get_by_text("Saldo disponible").count() == 0
                     assert page.locator(".broker-control").count() == 0
                     page.get_by_role("button", name="Simulación", exact=True).click()
@@ -144,12 +150,10 @@ def test_panel(tmp_path, monkeypatch):
                         "button", name="Hora simulada", exact=False
                     ).click()
                     page.get_by_role("button", name="Iniciar simulación").click()
-                    page.get_by_role("button", name="Nueva simulación").wait_for()
-                    assert (
-                        page.get_by_label("Hora simulada")
-                        .inner_text()
-                        .startswith("10:00")
-                    )
+                    # Arranca a la hora elegida; sin noticias queda en pausa hasta que el usuario decida.
+                    page.locator(".sim-clock").get_by_text(
+                        "10:30", exact=False
+                    ).wait_for()
                     page.get_by_role(
                         "button", name="Línea de tiempo ", exact=False
                     ).click()
@@ -161,7 +165,7 @@ def test_panel(tmp_path, monkeypatch):
                         "IA de noticias sin configurar", exact=False
                     ).wait_for()
                     opening = page.get_by_role(
-                        "button", name="Inicio de rueda · Pendiente"
+                        "button", name="Inicio de rueda · Completado", exact=True
                     )
                     opening.wait_for()
                     opening.hover()
@@ -278,16 +282,16 @@ def test_enrollment_panel(tmp_path, monkeypatch):
                 assert page.get_by_label("Correo del titular").count() == 0
                 assert page.get_by_label("Código de alta de la consola").count() == 0
                 page.get_by_text("Ingreso de prueba").click()
-                page.get_by_text("Decisiones del día").wait_for()
+                page.locator(".marker").first.wait_for()
                 assert not errors
                 assert page.evaluate("document.body.scrollWidth") <= 390
                 page.get_by_role(
-                    "button", name="Grafo de noticias", exact=False
+                    "button", name="Noticias", exact=False
                 ).first.click()
-                page.get_by_role("button", name="Configurar IA", exact=True).click()
-                provider = page.get_by_label("Proveedor", exact=True)
-                secret = page.get_by_label("API key", exact=True)
-                model = page.get_by_label("Modelo", exact=True)
+                page.get_by_role("button", name="Ir a Parámetros", exact=True).click()
+                provider = page.locator(".ai-form select").first
+                secret = page.locator(".ai-form input[type=password]")
+                model = page.locator(".ai-model-field select")
                 provider.wait_for()
                 page.set_viewport_size({"width": 1150, "height": 850})
                 assert provider.bounding_box()["width"] <= 205
@@ -296,6 +300,7 @@ def test_enrollment_panel(tmp_path, monkeypatch):
                     > provider.bounding_box()["width"] * 2
                 )
                 assert model.bounding_box()["width"] < 460
+                page.get_by_label("Nombre", exact=True).fill("Proyecto de prueba")
                 secret.fill("AQ.fake_invalid_key_for_panel_0123456789")
                 page.get_by_role("button", name="Buscar modelos").click()
                 page.get_by_role("alert").get_by_text(
@@ -310,8 +315,12 @@ def test_enrollment_panel(tmp_path, monkeypatch):
                 for width in (390, 320):
                     page.set_viewport_size({"width": width, "height": 900})
                     assert page.evaluate("document.body.scrollWidth") <= width
-                page.get_by_role("button", name="Guardar", exact=True).click()
-                page.get_by_role("button", name="Generar grafo", exact=True).wait_for()
+                page.locator(".ai-form").get_by_role(
+                    "button", name="Guardar", exact=True
+                ).click()
+                page.get_by_text("Gemini de prueba", exact=False).or_(
+                    page.get_by_text("gemini-test")
+                ).first.wait_for()
                 page.get_by_text("Cerrar sesión").click()
                 page.get_by_text("Ingreso de prueba").wait_for()
                 assert page.get_by_text("Configurá tu acceso").count() == 0

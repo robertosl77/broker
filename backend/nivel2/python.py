@@ -33,7 +33,7 @@ from math import ceil, exp, log, pi, sqrt
 from statistics import pstdev
 
 from ..nivel1.contrato import Omitida, serie
-from ..simulation_inputs import BARRAS_POR_RUEDA, CIERRE
+from ..simulation_inputs import BARRAS_POR_RUEDA, CIERRE_DEL_DIA
 
 NOMBRE, VERSION = "mecanico", "2"  # «mecánico» en Parámetros (titular, 21/12/2026)
 MIN_BARRAS_INTRADIA = 12  # con menos retornos de 5 minutos la volatilidad del día no es confiable
@@ -167,7 +167,8 @@ def volatilidad(datos, corte):
 
 def barras_restantes(corte):
     t = datetime.fromisoformat(corte)
-    fin = t.replace(hour=CIERRE // 60, minute=CIERRE % 60, second=0, microsecond=0)
+    cierre = CIERRE_DEL_DIA.get()
+    fin = t.replace(hour=cierre // 60, minute=cierre % 60, second=0, microsecond=0)
     return max(0, int((fin - t).total_seconds() // 300)), t
 
 
@@ -176,33 +177,61 @@ def _barras_para(distancia_log, sigma, disponibles):
     return max(1, min(disponibles, ceil((abs(distancia_log) / sigma) ** 2)))
 
 
+def al_alcance(estrategia, datos, corte, ultimo, habitual=None):
+    """(piso, techo) de lo que el precio suele recorrer desde el corte hasta el cierre, para limitar el mínimo y el máximo que se
+    muestran (decisiones 183 y 197). None si no corresponde: rige con las reglas de este módulo y con Elder; los demás autores con módulo
+    propio traen las suyas, y con `objetivo_por_volatilidad` los niveles ya vienen limitados. `habitual`: lo que se alejó el
+    precio desde esta hora hasta el cierre en las últimas ruedas (`velas.alcance`, decisión 198). No interviene en ninguna decisión."""
+    parametros = (estrategia.get("configuracion") or {}).get("parametros") or {}
+    if (estrategia.get("nivel_2") or {}).get("modulo_mecanico") not in (None, "elder") or parametros.get("objetivo_por_volatilidad"):
+        return None
+    n, _ = barras_restantes(corte)
+    if n < 1:
+        return None
+    if habitual is None:  # sin ruedas anteriores que mirar a esta hora: precios inventados, o los primeros minutos del día
+        sigma, _ = volatilidad(datos, corte)
+        if sigma is None:
+            return None
+        habitual = sigma * FACTOR
+    alcance = habitual * sqrt(n)
+    return round(ultimo * exp(-alcance)), round(ultimo * exp(alcance))
+
+
 # ---------------------------------------------------------------------------------------------------------
 # 3. Niveles
 
 def niveles(tecnicas):
-    """[(precio, descripción, es_patron)] de todo lo que el nivel 1 marca como piso o techo."""
+    """[(precio, descripción, es_patron, papel)] de todo lo que el nivel 1 marca como piso o techo. Papel: None si no lo informa."""
     out = []
     for marco in ("5min", "1D"):
         sr = _resultado(tecnicas, "soporte_resistencia", marco)
         for n in (sr or {}).get("niveles") or []:
-            out.append((n["valor"], f"nivel {marco} de {pesos(n['valor'])} ({n.get('toques')} toques)", False))
+            out.append((n["valor"], f"nivel {marco} de {pesos(n['valor'])} ({n.get('toques')} toques)", False, n.get("rol")))
     for marco in ("5min",) + MARCOS_MAYORES:
         t = _resultado(tecnicas, "tendencia", marco)
         for clave in ("soporte", "resistencia"):
-            v = ((t or {}).get(clave) or {}).get("valor")
+            punto = (t or {}).get(clave) or {}
+            v = punto.get("valor")
             if isinstance(v, int):
-                out.append((v, f"línea de tendencia {marco} en {pesos(v)}", False))
+                out.append((v, f"línea de tendencia {marco} en {pesos(v)}", False, punto.get("rol")))
     mm = _resultado(tecnicas, "medias_moviles", "1D")
     for m in (mm or {}).get("medias") or []:
         if isinstance(m.get("valor"), (int, float)):
-            out.append((round(m["valor"]), f"media móvil de {m.get('periodo')} días en {pesos(m['valor'])}", False))
+            out.append((round(m["valor"]), f"media móvil de {m.get('periodo')} días en {pesos(m['valor'])}", False, None))
     for marco in ("5min", "1D"):
         pat = (_resultado(tecnicas, "patrones_precio", marco) or {}).get("activo")
         if pat and pat.get("apto") and not pat.get("objetivo_alcanzado"):  # decisión 164
             v = (pat.get("objetivo") or {}).get("valor")
             if isinstance(v, int):
-                out.append((v, f"objetivo del {_nombre_patron(pat)} {marco} en {pesos(v)} (altura del patrón, PR1)", True))
+                out.append((v, f"objetivo del {_nombre_patron(pat)} {marco} en {pesos(v)} (altura del patrón, PR1)", True, None))
     return out
+
+
+def techo_a_prueba(candidatos, precio, tolerancia):
+    """El techo que el precio acaba de pasar sin superarlo con claridad (decisión 242), o None. Mientras no lo supere, la resistencia
+    que sigue más arriba no es un objetivo defendible."""
+    validos = [c for c in candidatos if c[3] == "RESISTENCIA" and precio / (1 + tolerancia) <= c[0] <= precio]
+    return max(validos, key=lambda c: c[0]) if validos else None
 
 
 def _mas_cercano(candidatos, precio, limite, abajo):
@@ -210,7 +239,7 @@ def _mas_cercano(candidatos, precio, limite, abajo):
     if limite is None:
         limite = 0 if abajo else float("inf")
     if abajo:
-        validos = [c for c in candidatos if limite <= c[0] < precio]
+        validos = [c for c in candidatos if limite <= c[0] < precio and c[3] != "RESISTENCIA"]
         return max(validos, key=lambda c: c[0]) if validos else None
     validos = [c for c in candidatos if precio < c[0] <= limite]
     return min(validos, key=lambda c: c[0]) if validos else None
@@ -234,8 +263,8 @@ def interpretar(entrada):
     `modulo` es `nivel_2.modulo_mecanico` de la estrategia: un autor con otra forma de operar trae sus propias reglas
     (decisión 127). Sin él rigen las de acá."""
     if entrada.get("modulo"):
-        from . import aziz, connors
-        autor = {"aziz": aziz, "connors": connors}.get(entrada["modulo"])
+        from . import aziz, connors, elder
+        autor = {"aziz": aziz, "connors": connors, "elder": elder}.get(entrada["modulo"])
         if autor is None:
             raise ValueError(f"El motor mecánico no conoce las reglas «{entrada['modulo']}».")
         return autor.interpretar(entrada)
@@ -283,6 +312,9 @@ def interpretar(entrada):
     if compra:
         resto = n - b_obj
         salida, de_donde = _salida(candidatos, ultimo, objetivo, sigma, resto, tolerancia, por_volatilidad)
+        if salida is not None and (techo_cerca := techo_a_prueba(candidatos, ultimo, tolerancia)):
+            salida, de_donde = None, (f"El precio está probando un techo que todavía no superó con claridad (más de {100 * tolerancia:g} %): "
+                                      f"{techo_cerca[1]}. Hasta entonces no hay hasta dónde prever la suba (Murphy, cap. 4).")
         if salida is None:
             sin_salida = de_donde
             fundamentos.append(de_donde)

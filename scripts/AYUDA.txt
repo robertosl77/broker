@@ -2,7 +2,8 @@ BROKER V1 | Windows 11
 
 ARRANQUE DIARIO
 1. Hacé doble clic en scripts\iniciar.bat.
-2. Cuando aparezca "Panel y API", abrí http://localhost:8000 en el navegador.
+2. Cuando aparezca "Panel y API", abrí en el navegador la dirección que muestra
+   (http://localhost:8000, salvo que hayas cambiado el puerto).
 3. Dejá la consola abierta. En la primera instalación el motor está en pausa.
    Usá "Reanudar Broker" para habilitar la agenda de prueba si corresponde.
 
@@ -76,6 +77,25 @@ La clave queda cifrada en la base; la llave es el archivo .broker-secrets.key
 (o la variable BROKER_SECRETS_KEY): no lo copies ni lo compartas.
 Guía: docs\manuales\iol.md
 
+RECARGAR LOS DÍAS ANTERIORES CON MÁS DETALLE (decisión 268)
+Cerrá Broker y hacé doble clic en scripts\recargar_dias.bat. Trae de Yahoo los
+días de todas tus empresas: cada 1 minuto el último mes, cada 2 hasta unos 47
+días y cada 5 los demás. Para algunas nada más:
+    scripts\recargar_dias.bat GGAL CSCO
+Antes de cambiar nada prueba que Yahoo responda y copia la base (queda al lado,
+con «antes-de-recargar» en el nombre). No toca lo grabado con IOL ni los días
+que Yahoo ya no da. Si se corta, ejecutalo de nuevo: pide solo lo que falta.
+En una red que bloquea Yahoo avisa y no cambia nada.
+
+LLEVAR LOS DÍAS ANTERIORES EN UN ARCHIVO (decisión 234)
+Para una PC que no llega a Yahoo. Cerrá Broker y arrastrá el archivo
+dias-anteriores-....json.gz sobre scripts\dias_anteriores.bat. O a mano:
+    scripts\dias_anteriores.bat C:\ruta\al\archivo.json.gz
+No usa internet, no toca lo grabado con IOL ni tus simulaciones y se puede
+repetir. Para armar un archivo nuevo, en una PC que sí llega a Yahoo:
+    .venv\Scripts\python.exe -m scripts.dias_anteriores bajar dias.json.gz AAPL NVDA GGAL
+El archivo es para uso propio: no lo subas al repositorio.
+
 VER UNA JORNADA CORTE POR CORTE (decisión 123)
 Simula la jornada completa con el motor mecánico y abre un reporte con la
 curva, la proyección, la decisión y las cuentas de cada corte. La misma fecha
@@ -85,6 +105,7 @@ Sin ESTRATEGIA usa murphy (solo reglas de Murphy). Con aziz usa la de Andrew Azi
 (comprar y vender en el día, decisión 127). Con roberto_ia usa Murphy
 más los agregados propios (borrador; no queda activa en Broker).
 Con connors usa la de Larry Connors (borrador, decisión 130).
+Con elder usa la de Alexander Elder (triple pantalla, decisión 191).
 CURVA es el número que muestra Broker en «Hora simulada»: genera el reporte de
 esa simulación. Sin número usa la curva propia de la fecha.
 
@@ -98,11 +119,25 @@ Para usar PostgreSQL en vez de la base SQLite local, configurá BROKER_DEMO_DB
 antes de instalar y usá el mismo valor al arrancar. Consultá el manual
 docs\manuales\version-1.md para instalación manual y acceso con Google.
 
+CAMBIAR EL PUERTO DE BROKER
+Sirve si otra aplicación usa el 8000. Respetá el orden: si falta el paso 1,
+Google no deja entrar por la dirección nueva.
+1. En https://console.cloud.google.com/auth/clients abrí el cliente de Broker y,
+   en "Orígenes autorizados de JavaScript", agregá http://localhost:8010.
+   No borres los que ya están. Google puede demorar en aplicarlo.
+2. Cerrá Broker (Ctrl+C). En el archivo .env de la raíz dejá esta línea:
+       BROKER_ORIGIN=http://localhost:8010
+3. Abrí scripts\iniciar.bat y entrá a http://localhost:8010.
+Se repite el paso 2 en cada PC donde quieras el cambio. No se pierde nada de lo
+guardado. Para volver atrás, poné otra vez 8000. Sirve cualquier puerto libre
+entre 1024 y 65535, siempre que sea el mismo en Google y en .env.
+
 ACCESO PRIVADO | CONFIGURACIÓN ADMINISTRATIVA UNA SOLA VEZ
 
 1. El administrador crea un cliente OAuth Web exclusivo de Broker.
    https://console.cloud.google.com/auth/clients
-   Orígenes JavaScript: http://localhost y http://localhost:8000.
+   Orígenes JavaScript: http://localhost y http://localhost:8000
+   (o el puerto elegido en BROKER_ORIGIN).
    En modo de prueba de Google, habilitar los usuarios que correspondan.
 2. En .env, respecto de Google, completar solo BROKER_GOOGLE_CLIENT_ID.
    Eliminar BROKER_GOOGLE_OWNER_EMAIL y BROKER_GOOGLE_SUB si existían.
@@ -111,6 +146,9 @@ ACCESO PRIVADO | CONFIGURACIÓN ADMINISTRATIVA UNA SOLA VEZ
 4. Ejecutá scripts\iniciar.bat y abrí http://localhost:8000.
 5. Pulsá Acceder con Google y elegí tu cuenta. El alta y el ingreso
    son automáticos. No hay formulario ni código de alta.
+
+Si no deja ingresar, la pantalla dice el motivo. Lo más común es la hora de la
+PC: Configuración, Hora e idioma, Fecha y hora, "Sincronizar ahora".
 
 Cada usuario tiene su propia cuenta y agenda, historial y pausa.
 La base anterior se conserva; solo migra datos a su titular verificado
@@ -142,6 +180,8 @@ Consola 1, backend y frontend compilado:
 
     .\.venv\Scripts\python.exe -m uvicorn backend.api:create_app --factory --host 127.0.0.1 --port 8000
 
+    (si cambiaste BROKER_ORIGIN, el mismo puerto)
+
 Consola 2, motor independiente:
 
     .\.venv\Scripts\python.exe -m backend.worker
@@ -156,8 +196,12 @@ PROBLEMAS HABITUALES
     npm.cmd --prefix frontend ci
     npm.cmd --prefix frontend run build
 
-- Puerto 8000 ocupado: comprobá si Broker ya está abierto. No inicies otro
-  motor. Si hay otro programa en ese puerto, resolvé el conflicto primero.
+- "El puerto ... ya está en uso": comprobá si Broker ya está abierto. No inicies
+  otro motor. Si es otro programa, ver CAMBIAR EL PUERTO DE BROKER.
+- "Yahoo no respondió (SSLError...)": suele pasar en una red de empresa que revisa
+  las conexiones. Broker usa los certificados de Windows; cerralo y volvé a abrir
+  scripts\iniciar.bat para que instale lo que falte. Si sigue, el texto entre
+  paréntesis dice el motivo. Si la empresa bloquea Yahoo, hay que pedirlo a sistemas.
 - Sin señal del motor: revisá la consola y la conexión a la base de datos.
 - Si el BAT se detiene con un error, leé el mensaje antes de cerrar la ventana.
 
@@ -169,9 +213,15 @@ BROKER_LOG_CONSOLE=0 en el archivo .env.
 Prueba de Gemini como alternativa a Ollama (idea I-065, para la versión 2)
 scripts\probar_gemini.bat manda a Gemini la misma consulta de los niveles 2 y 3 que recibe Ollama, para las
 5 empresas de un corte simulado (por defecto 11:00), y muestra la respuesta y los segundos de cada una. Usa
-la clave de Gemini ya cargada en «Grafo de noticias». No cambia nada de Broker. Gasta unas 10 consultas de
+la clave de Gemini ya cargada en Parámetros. No cambia nada de Broker. Gasta unas 10 consultas de
 la cuota de Gemini, que es por proyecto de Google (no por clave) y se comparte con las noticias.
 Para comparar con Ollama en la misma corrida: scripts\probar_gemini.bat 11:00 --ollama
+
+Prueba de noticias gratis (#20)
+scripts\probar_noticias.bat muestra que notas de los ultimos 7 dias trae cada fuente gratuita para las 17 empresas:
+GNews y Marketaux (piden una clave gratis), Yahoo y Ambito (sin clave). Las claves se pegan al empezar: se ve un * por letra,
+no se guardan y no salen en el reporte. Sin clave, esa fuente se saltea. No cambia nada de Broker ni usa ninguna IA.
+Deja reportes\noticias-AAAA-MM-DD-HHMM.txt. Gasta 17 de los 25 pedidos diarios de Marketaux: una vez por dia.
 
 scripts\exportar_corte.bat SIMBOLO HH:MM [AAAA-MM-DD] exporta, solo lectura, lo que decidio Broker para esa empresa
 en ese corte: proyeccion del nivel 2 (escenarios, recorrido, objetivo, fundamentos, noticias), propuesta del
