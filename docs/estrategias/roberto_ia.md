@@ -50,7 +50,7 @@ El titular aprueba como «trabajo preciso y correcto» esta conducta de Elder en
 
 ### R-14 · Vender al final del día lo que ya gana, aunque no llegue al mínimo (30/12/2026)
 
-I-087. Regla propuesta por el titular para Roberto IA. **Solo anotada: no está programada** y no cambia a los demás autores.
+I-087. Regla propuesta por el titular para Roberto IA. **Solo anotada: no está programada** y no cambia a los demás autores. Empieza a regir cuando se trabaje en la estrategia propia (titular, 30/12/2026); hasta entonces queda en espera.
 
 **Qué pide.** Llegando al final de la rueda, si una compra de ese día ya está en ganancia (franja verde clara, comisiones descontadas) pero no alcanza la ganancia mínima, aprovechar un pico y venderla igual. Busca dos cosas: que la acción no quede «mal comprada» para la jornada siguiente y pagar menos comisión, porque la venta en el día está bonificada (decisión 102).
 
