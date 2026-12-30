@@ -42,7 +42,8 @@ def _de_la_barra_fina(t, asset, stamp):
     for k in sorted({*range(0, n + 1, t["params"]["barra_min"]), n}):
         m = APERTURA + k
         corte = f"{stamp[:10]}T{m // 60:02d}:{m % 60:02d}:00{ZONA}"
-        yield k / 5, ejecutar({"tecnica": t["module"], "parametros": t["params"], "datos": datos, "corte": corte,
+        # antes de abrir (Simulación empieza a las 7:00) la lectura va al comienzo del gráfico, como en las demás técnicas
+        yield max(0, k) / 5, ejecutar({"tecnica": t["module"], "parametros": t["params"], "datos": datos, "corte": corte,
                                "instrumento": {"simbolo": asset["symbol"]}}, "10min")
 
 

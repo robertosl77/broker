@@ -178,6 +178,13 @@ def test_las_lineas_del_grafico_son_las_de_la_barra_que_uso_y_no_miran_el_futuro
     assert any(x["label"].endswith("Gatillo barra previa · 10min") for x in grafico_tecnicas.preparar(strategies.load("elder"), CONFIG, a, f"{DIA} 11:00")["overlays"])
 
 
+def test_antes_de_abrir_las_lineas_empiezan_en_el_comienzo_del_grafico():
+    a = con_minutos([10000]) | {"minutes": {"prices": [], "lows": [], "highs": [], "volume": [], "unseen": []}}  # Simulación a las 7:00
+    r = grafico_tecnicas.preparar(strategies.load("elder"), CONFIG, a, f"{DIA} 07:00")
+    assert {x["label"].split(" barra")[0] for x in r["overlays"]} >= {"Gatillo", "Stop"}
+    assert {i for x in r["overlays"] for i, _ in x["points"]} == {0}  # a la izquierda del 0 está la lista de empresas
+
+
 def test_el_dibujo_sigue_el_precio_sin_esperar_a_la_proxima_decision(base):  # noqa: F811
     with base.begin() as c:
         for n in range(30, 46):
