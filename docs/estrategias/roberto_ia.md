@@ -47,3 +47,28 @@ El titular quiere que la estrategia personal aprenda en paralelo de sus observac
 ### R-13 · Venta que espera una ganancia que valga la pena (28/12/2026)
 
 El titular aprueba como «trabajo preciso y correcto» esta conducta de Elder en la simulación del 18/12: AAPL, 2 acciones, ganancia mínima de $ 300 por acción y límite de pérdida en $ 0. La señal de venta estaba desde las 12:20, pero el neto era de $ 190, $ 349 y $ 388 en total, menos que los $ 600 pedidos; vendió a las 12:35 a $ 29.400, con unos $ 627. El máximo hasta las 12:55 fue $ 29.440. A las 11:40 el stop habría perdido $ 883 y el límite en $ 0 lo retuvo. Rechaza las ventas que dejan pérdida o menos que el mínimo (CSCO, QCOM y GEV; decisión 229). Preferencia para la estrategia propia: vender cerca de un pico y solo con la ganancia mínima. Es un caso ganador: no demuestra que retener el stop convenga en general.
+
+### R-14 · Vender al final del día lo que ya gana, aunque no llegue al mínimo (30/12/2026)
+
+I-087. Regla propuesta por el titular para Roberto IA. **Solo anotada: no está programada** y no cambia a los demás autores.
+
+**Qué pide.** Llegando al final de la rueda, si una compra de ese día ya está en ganancia (franja verde clara, comisiones descontadas) pero no alcanza la ganancia mínima, aprovechar un pico y venderla igual. Busca dos cosas: que la acción no quede «mal comprada» para la jornada siguiente y pagar menos comisión, porque la venta en el día está bonificada (decisión 102).
+
+**La contra, señalada por él mismo.** Al otro día podría abrir más arriba y dejar una venta mucho mejor.
+
+**Ejemplo,** simulación del 14/12/2026 con Elder y ganancia mínima de $ 500: GGAL, 12 acciones, orden de compra a $ 5.015,01. A las 13:20 el precio era $ 5.045 y poco antes había entrado en la franja clara sin llegar a la intensa. Muestra la situación de precio; todavía no era el final de la rueda.
+
+| Se vende | Gana desde | Llega a $ 500 desde |
+| --- | --- | --- |
+| En el día | $ 5.051,45 | $ 5.093,14 |
+| Otro día, con la comisión común | $ 5.082,21 | $ 5.124,15 |
+
+Las cuentas usan 0,6655 % para comprar y para vender otro día, y 0,0605 % (ESTIMADO) para vender en el día. Al pasar de jornada, el precio desde el que se gana sube unos $ 31 por acción.
+
+**A definir por el titular, sin elegir todavía:**
+
+1. Desde qué hora se considera «final del día».
+2. Si alcanza cualquier ganancia, por chica que sea, o hay un piso.
+3. Cómo convive con la ganancia mínima por venta, que hoy rige en el nivel 4 por encima de todos los autores (decisiones 229 y 254), y con los $ 50 por acción propios de Roberto IA (190 b). Tal como están, las dos frenarían esta venta. También sería una excepción a esperar sin plazo (decisión 108) y a R-13, donde prefirió vender solo con la ganancia mínima.
+
+Antes de programarla conviene medirla con días reales, contando también las veces en que esperar al día siguiente habría dejado más.
