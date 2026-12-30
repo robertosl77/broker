@@ -192,6 +192,8 @@ def retirar_compras(c, account_id, run_id, stamp, vigente, motivo):
     ajenas = {o["id"]: o for o in compras if de.get(o["id"], vigente) != vigente}
     for i in ajenas:
         cancelar(c, account_id, run_id, i, stamp, motivo)
+    if ajenas:
+        c.execute(sim_orders.update().where(sim_orders.c.id.in_(ajenas)).values(switched=1))
     return ajenas
 
 

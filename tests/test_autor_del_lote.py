@@ -62,12 +62,15 @@ def test_el_ejemplo_de_roberto(cuenta, monkeypatch):
     """Con Elder: 1 CSCO con stop y una compra de YPFD que espera. A las 11:30 pasa a Murphy."""
     con_perdida(monkeypatch)
     with cuenta.begin() as c:
+        reemplazada = espera(c, "elder")
+        simulado.cancelar(c, "acc1", "r", reemplazada, f"{DIA} 11:25", "La reemplaza otra.")
         lote, orden = comprar(c, "elder"), espera(c, "elder")
         c.execute(store.sim_cuts.insert().values(run_id="r", stamp=f"{DIA} 11:30", data={
             "orders": [{"orderId": orden, "state": "PENDIENTE"}], "reserved": 7_000, "available": 1_000}))
     strategies.activate(cuenta, "acc1", "murphy")
     with cuenta.begin() as c:
         assert dict(c.execute(sa.select(store.sim_orders.c.id, store.sim_orders.c.state)).all())[orden] == "CANCELADA"
+        assert c.scalars(sa.select(store.sim_orders.c.id).where(store.sim_orders.c.switched == 1)).all() == [orden]  # no la que ya había reemplazado Elder
         visto = c.scalar(sa.select(store.sim_cuts.c.data))  # se ve sin esperar el corte siguiente
         assert visto["orders"][0]["state"] == "CANCELADA" and visto["available"] > 1_000
         murphy, config = strategies.active(c, "acc1"), settings.values(c, "acc1")

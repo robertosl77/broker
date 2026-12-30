@@ -345,6 +345,7 @@ def initialize(db):
                                      ("broker_sim_orders", "target_price", "INTEGER"), ("broker_sim_lots", "target_price", "INTEGER"),
                                      ("broker_sim_orders", "processed_minute", "INTEGER"), ("broker_sim_orders", "play", "VARCHAR(8)"), ("broker_sim_lots", "play", "VARCHAR(8)"),
                                      ("broker_sim_orders", "strategy", "VARCHAR(64)"),  # decisión 269
+                                     ("broker_sim_orders", "switched", "INTEGER"),
                                      ("broker_market_ticks", "high_price", "INTEGER"), ("broker_market_ticks", "low_price", "INTEGER"),
                                      ("broker_market_ticks", "path", "JSON"),
                                      ("broker_strategy_terms", "horizon", "VARCHAR(16) NOT NULL DEFAULT 'INTRADIA'"),
@@ -619,6 +620,7 @@ sim_orders = sa.Table(
     sa.Column("target_price", sa.Integer, nullable=True),  # decisión 133: meta fijada al comprar
     sa.Column("play", sa.String(8), nullable=True),  # decisión 133: con qué estrategia de Aziz se compró (E1, E5…)
     sa.Column("strategy", sa.String(64), nullable=True),  # decisión 269: el autor que la decidió; el de una compra cuida ese lote
+    sa.Column("switched", sa.Integer, nullable=True),  # decisión 269: 1 si se canceló por cambiar de estrategia
 )
 sim_lots = sa.Table(
     "broker_sim_lots",

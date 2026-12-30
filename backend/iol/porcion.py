@@ -211,7 +211,7 @@ def _decision(d, previos):
     return lineas
 
 
-def _cancelada(o, suyas, propias, en_uso=None):
+def _cancelada(o, suyas, propias):
     """Por qué se canceló una orden (decisión 214): la que la reemplazó o el motivo del corte que la canceló. None si no se canceló."""
     if o.get("state") != "CANCELADA":
         return None
@@ -221,7 +221,7 @@ def _cancelada(o, suyas, propias, en_uso=None):
     d = next((d for d in propias if d.get("accion") == "CANCELAR" and d["stamp"] > o["at"] and d["intencion"] == o["side"].upper()), None)
     if d and d.get("motivo"):
         return f"Se canceló a las {d['stamp']}: {d['motivo'].rstrip('.')}"
-    return f"Era de {o['author']}: se canceló al cambiar de estrategia" if en_uso and o["side"] == "Compra" and o.get("author") not in (None, en_uso) else None
+    return f"Era de {o['author']}: se canceló al cambiar de estrategia" if o.get("switched") else None
 
 
 def _orden(o, cancelada=None):
@@ -315,7 +315,7 @@ def _empresa(j, a, real):
         lineas += ["", "PROPUESTAS DE DÍAS ANTERIORES TODAVÍA ABIERTAS" if real else "COMPRADO EN DÍAS ANTERIORES Y TODAVÍA ABIERTO",
                    *(f"- {x['day']}: {x['qty']} a {_precio(x['price'])}, costo con comisión {_precio(x['cost'])} por acción" for x in viejos)]
     suyas = [o for o in j["ordenes"] if o["symbol"] == simbolo]
-    lineas += ["", "PROPUESTAS DE HOY" if real else "ÓRDENES DE HOY", *([_orden(o, _cancelada(o, suyas, propias, j["en_uso"] if j["opera"] else None)) for o in suyas] or ["Ninguna."])]
+    lineas += ["", "PROPUESTAS DE HOY" if real else "ÓRDENES DE HOY", *([_orden(o, _cancelada(o, suyas, propias)) for o in suyas] or ["Ninguna."])]
     return lineas
 
 

@@ -52,6 +52,7 @@ type Order = {
   expectedNet?: number | null;  // decisión 245: lo que dejaría una venta que todavía espera, ya con las comisiones
   state?: string;
   author?: string | null;  // decisión 269: el autor que la decidió
+  switched?: boolean;  // se canceló por cambiar de estrategia
   qty?: number;
   filled?: number;
   pair?: number | null;
@@ -1600,7 +1601,7 @@ function Panel({ data, status, loaded, iol, page, go, onView, archived, savedSta
             <span className="detail">
               {o.reason}
               <small>
-                Lote {o.pair ?? o.lot}{o.author ? " · " + quien(o.author) : ""}{o.state === "CANCELADA" && o.side === "Compra" && !expert && o.author && o.author !== inUse ? " · se canceló al cambiar de estrategia" : ""}{(() => { const l = a.lots.find((x) => x.id === o.lot); return l ? " · costo " + money(l.cost) : ""; })()} · {o.qty ?? 1} {(o.qty ?? 1) === 1 ? "unidad" : "unidades"} ·{" "}
+                Lote {o.pair ?? o.lot}{o.author ? " · " + quien(o.author) : ""}{o.switched ? " · se canceló al cambiar de estrategia" : ""}{(() => { const l = a.lots.find((x) => x.id === o.lot); return l ? " · costo " + money(l.cost) : ""; })()} · {o.qty ?? 1} {(o.qty ?? 1) === 1 ? "unidad" : "unidades"} ·{" "}
                 {o.iol ? (o.iol.price ? "En IOL: " + o.iol.qty + " a " + money(o.iol.price) + " a las " + o.iol.at : "En IOL") : (o.fills || []).length > 1 ? (o.fill ? (would ? "Se habría hecho en partes: " : "Ejecutada en partes: ") : orderState(o, would) + ": ") + o.fills!.map((f) => f.at + " " + f.qty + " a " + money(f.price)).join(" · ") : o.fill ? (would ? "Se habría hecho " : "Ejecución simulada ") + o.fill + (o.fills?.[0] ? " a " + money(o.fills[0].price) : "") : o.filled ? orderState(o, would) : isReal ? "No se envía a IOL" : "Sin ejecución"}{" "}
                 {isPending(o) && o.expectedNet != null ? "· Dejaría " + money(o.expectedNet) : o.net !== null ? (would ? "· Habría dejado " : "· Neto ") + money(o.net) : ""}
               </small>

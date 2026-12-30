@@ -107,7 +107,7 @@ def _retirar_compras(c, account, meta):
             continue
         data = c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.run_id == run_id, sim_cuts.c.stamp == ultimo))
         liberado = sum(o["reserved"] for o in retiradas.values())  # que se vea ya, sin esperar el corte siguiente
-        ordenes = [{**o, "state": "CANCELADA"} if o.get("orderId") in retiradas else o for o in data.get("orders") or []]
+        ordenes = [{**o, "state": "CANCELADA", "switched": True} if o.get("orderId") in retiradas else o for o in data.get("orders") or []]
         if {"reserved", "available"} <= data.keys():
             data = {**data, "reserved": max(0, data["reserved"] - liberado), "available": data["available"] + liberado}
         c.execute(sim_cuts.update().where(sim_cuts.c.run_id == run_id, sim_cuts.c.stamp == ultimo).values(data={**data, "orders": ordenes}))
