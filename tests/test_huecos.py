@@ -47,10 +47,10 @@ def corte(db, hora):
 
 def test_la_manana_que_quedo_en_otra_pc_se_completa_solo_en_el_dibujo(base, yahoo):  # noqa: F811
     grabadas = grabar(base, ("15:00:00", "18:00:00"))
-    assert huecos.uno(base, art("18:47:00")) == "GGAL" and yahoo["pedidos"] == [("GGAL", "5m", "1d")]
+    assert huecos.uno(base, art("18:47:00")) == "GGAL" and yahoo["pedidos"] == [("GGAL", "1m", "1d")]
     antes, despues = corte(base, "18:00")
     assert despues["filled"]["bars"] == list(range(6, 54))  # de 11:00 a 14:55; antes de las 11:00 Yahoo no tiene
-    assert all(5 < i <= 53 for i, _ in despues["filled"]["curve"])
+    assert all(5 < i <= 53.2 for i, _ in despues["filled"]["curve"])
     assert {k: v for k, v in despues.items() if k != "filled"} == antes  # lo que vio Broker queda igual
     with base.connect() as c:
         assert c.scalar(sa.select(sa.func.count()).select_from(market_ticks)) == len(grabadas)
@@ -67,10 +67,10 @@ def test_broker_apagado_un_rato_y_nada_posterior_al_corte(base, yahoo):  # noqa:
 
 def test_en_la_rueda_no_se_usa_lo_reciente_ni_se_inventa_lo_que_no_llego(base, yahoo):  # noqa: F811
     grabar(base, ("10:30:00", "12:00:00"))
-    yahoo["filas"] = [*rueda(DIA, hasta=18), barra(DIA, "12:55", 1010.0)]  # 12:55 todavía puede estar incompleta
+    yahoo["filas"] = [*rueda(DIA, hasta=18), barra(DIA, "12:45", 1010.0)]  # 12:45 todavía puede estar incompleta
     huecos.uno(base, art("13:10:00"))
     with base.connect() as c:
-        assert c.scalar(sa.select(imported_days.c.ticks))[-1][0] == mercado.segundo(art("12:30:00"))
+        assert c.scalar(sa.select(imported_days.c.ticks))[-1][0] == mercado.segundo(art("12:26:00"))  # la última es la del minuto 12:25
 
 
 def test_no_insiste_a_cada_rato_y_al_final_pide_una_vez_mas(base, yahoo):  # noqa: F811

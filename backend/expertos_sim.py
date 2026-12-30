@@ -36,10 +36,10 @@ class Expertos:
             self.memoria.dispose()
         self.memoria = repaso.base_aparte(self.db, [], run["account_id"])
         with self.db.connect() as c:
-            self.cadas = {i: ritmo.cada_simulada(c, None, strategies.load(i)) for i in elegibles()}  # cada autor, a la suya
-            self.propia = ritmo.cada_simulada(c, run["account_id"])
+            self.relojes = {}  # {día: (cada cuánto hay precio, {autor: cada cuánto decide})}
             guardados = set(c.scalars(sa.select(sim_cuts.c.stamp).where(sim_cuts.c.run_id == run["id"])))
             dias = simulation.dias_recorridos(c, run, simulation.primer_dia(run), objetivo[:10])
+            cortes = [x for d in dias[-RUEDAS:] for x in self._cortes(c, run, d, guardados)]
         self.dias = len(dias[-RUEDAS:])
         self.ruedas = {}
         with self.memoria.begin() as c:
@@ -49,12 +49,17 @@ class Expertos:
                 self.ruedas[i] = (strategies.load(i), rueda)
         self.cierres = {}
         primero = min((s for s in guardados if s[:10] == dias[-1]), default="") if len(dias) == 1 else ""
-        self.cola = iter([x for d in dias[-RUEDAS:] for x in self._cortes(d, guardados) if primero <= x[1] <= objetivo])
+        self.cola = iter([x for x in cortes if primero <= x[1] <= objetivo])
         self.hasta = objetivo
 
-    def _cortes(self, dia, guardados):
-        """Los de la frecuencia de cada autor y los que hizo la simulación fuera de la suya (el primero, a la hora en que empezó)."""
-        return comparadas.por_autor(dia, self.cadas, {s for s in guardados if s[:10] == dia} - set(comparadas.cortes(dia, self.propia)))
+    def _cortes(self, c, run, dia, guardados):
+        """Los de la frecuencia de cada autor ese día (decisión 268) y los que hizo la simulación fuera de la suya (el primero, a la hora en
+        que empezó)."""
+        precios = simulation.precios_cada(c, run, dia)
+        cadas = {i: ritmo.cada_simulada(c, None, strategies.load(i), precios) for i in elegibles()}
+        propia = ritmo.cada_simulada(c, run["account_id"], precios=precios)
+        self.relojes[dia] = precios, cadas
+        return comparadas.por_autor(dia, cadas, {s for s in guardados if s[:10] == dia} - set(comparadas.cortes(dia, propia)))
 
     def _que_seguia(self, c, run, stamp):
         """Las empresas que seguía la simulación en ese corte (o en el siguiente que se conserve), sin las archivadas que solo está cerrando."""
@@ -81,8 +86,9 @@ class Expertos:
             with self.db.connect() as c:
                 guardados = set(c.scalars(sa.select(sim_cuts.c.stamp).where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp > self.hasta)))
                 dias = simulation.dias_recorridos(c, run, self.hasta[:10], objetivo[:10])
+                cortes = [x for d in dias for x in self._cortes(c, run, d, guardados)]
             self.dias += len(dias) - 1
-            self.cola = iter([x for d in dias for x in self._cortes(d, guardados) if self.hasta < x[1] <= objetivo])
+            self.cola = iter([x for x in cortes if self.hasta < x[1] <= objetivo])
             self.hasta = objetivo
             siguiente = next(self.cola, None)
         if siguiente is None:
@@ -97,12 +103,14 @@ class Expertos:
             empresas = self._que_seguia(c, run, stamp)
             # los días reales grabados están en la base de Broker, no en la que se usa para comparar (decisión 173)
             data = simulation.datos_del_corte(c, run, stamp, empresas) if run.get("replay") else None
+        precios, cadas = self.relojes[stamp[:10]]
         if getattr(self, "corte", None) != stamp:
             self.corte, self.tecnicas = stamp, {}
         token = RECORDADAS.set(self.tecnicas)
         try:
             with leer_de(self.db, run["account_id"]), self.memoria.begin() as c:
-                if not simulation.store_cut(c, rueda, datetime.strptime(stamp, "%Y-%m-%d %H:%M"), data=data, estrategia=estrategia, empresas=empresas):
+                if not simulation.store_cut(c, rueda, datetime.strptime(stamp, "%Y-%m-%d %H:%M"), data=data, estrategia=estrategia, empresas=empresas,
+                                            relojes=(cadas[ident], precios)):
                     return True
                 vista = c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.run_id == rueda["id"], sim_cuts.c.stamp == stamp))
                 c.execute(sim_cuts.delete().where(sim_cuts.c.run_id == rueda["id"], sim_cuts.c.stamp < stamp))
@@ -119,7 +127,8 @@ class Expertos:
 
     @staticmethod
     def _completas(c, run, objetivo):
-        hechas = [(comparadas.ultima(c, i, objetivo[:10], run["id"]), ritmo.cada_simulada(c, None, strategies.load(i))) for i in elegibles()]
+        precios = simulation.precios_cada(c, run, objetivo[:10])
+        hechas = [(comparadas.ultima(c, i, objetivo[:10], run["id"]), ritmo.cada_simulada(c, None, strategies.load(i), precios)) for i in elegibles()]
         # lo guardado antes de la decisión 158 no tiene el resultado de cada empresa: se rehace
         return all(f and f.stamp >= comparadas.ultimo_corte(objetivo, cada) and "companies" in f.data for f, cada in hechas)
 

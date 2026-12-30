@@ -1,7 +1,8 @@
 """Simular con un día real ya grabado, en lugar de una curva inventada (decisión 173).
 
 Los días salen de tres lugares: las cotizaciones que este Broker tomó de IOL, el último mes que trae de Yahoo (decisión 195) y lo que la
-cuenta trajo de otra PC con el archivo de «Descargar jornada». Si un día está en varios vale el archivo y, sin él, el más completo. En cada corte se ve lo que se sabía a esa hora: ni una cotización
+cuenta trajo de otra PC con el archivo de «Descargar jornada». Si un día está en varios vale el archivo y, sin él, lo de IOL con los
+tramos que falten completados con Yahoo (decisión 268). En cada corte se ve lo que se sabía a esa hora: ni una cotización
 posterior ni un cierre diario de ese día en adelante. Las cuentas con los precios son las mismas de Real (`iol/mercado.py`)."""
 
 import re
@@ -56,18 +57,40 @@ def proximo(c, account, dia, now=None):
     return next((d for d in dias(c, account, now, dia) if d > dia), None)
 
 
+def _paso(cotizaciones, barras):
+    """Cada cuántos minutos hay un precio, según cuántos entran en promedio en una barra de 5."""
+    por_barra = cotizaciones / barras
+    return 1 if por_barra >= 3.5 else 2 if por_barra >= 2 else 5
+
+
+def detalle(c, account, dia, simbolos=None):
+    """Cada cuántos minutos hay precio ese día (decisión 268): 1, 2 o 5. Si las empresas no coinciden, el más lento: nadie decide más
+    rápido que los precios. 5 si no hay nada grabado."""
+    siguen = simbolos if simbolos is not None else [s for s, *_ in empresas_sim.seguidas(c, account)]
+    r, t, i = replay_days.c, market_ticks.c, imported_days.c
+    pasos = {}
+    for s, bars, paso in c.execute(sa.select(i.symbol, i.bars, i.step).where(i.day == dia, i.symbol.in_(siguen))):
+        pasos[s] = paso, bars
+    for s, n, barras in c.execute(sa.select(t.symbol, sa.func.count(), sa.func.count(sa.distinct(mercado.barra(t.second)))).where(
+            t.day == dia, t.symbol.in_(siguen), t.second <= mercado.HASTA + mercado.TOLERANCIA).group_by(t.symbol)):
+        completa = s in pasos and historial.barras_por_dia(c, [s], dia).get((s, dia), 0) > barras  # Yahoo cubre algún tramo
+        pasos[s] = max(_paso(n, barras), pasos[s][0] if completa else 1), barras
+    for s, ticks in c.execute(sa.select(r.symbol, r.ticks).where(r.account_id == account, r.day == dia, r.symbol.in_(siguen))):
+        pasos[s] = _paso(len(ticks), len({mercado.barra(x[0]) for x in ticks})), 0
+    return max((p for p, _ in pasos.values()), default=5)
+
+
 def _guardado(c, account, simbolo, dia, azar=None):
-    """(cotizaciones, historia diaria, si se importaron de Yahoo) de esa empresa ese día. Sin datos, dos listas vacías. Con `azar`, los
-    días posteriores a los reales son inventados."""
+    """(cotizaciones, historia diaria, si terminan con las de Yahoo) de esa empresa ese día. Sin datos, dos listas vacías. Con `azar`,
+    los días posteriores a los reales son inventados."""
     if azar and dia >= azar[0]:
         return *_inventado(c, account, simbolo, dia, azar), False
     r = replay_days.c
     traido = c.execute(sa.select(r.ticks, r.daily).where(r.account_id == account, r.day == dia, r.symbol == simbolo)).first()
     if traido:
         return mercado.como_filas(traido.ticks), [dict(zip(("day", "close", "volume"), x)) for x in traido.daily], False
-    traidas = mercado.importadas(c, simbolo, dia)
-    filas = traidas or mercado.cotizaciones(c, simbolo, f"{dia} 18:00")
-    return filas, mercado.historia(c, simbolo, dia) if filas else [], bool(traidas)
+    filas = mercado.completar(mercado.cotizaciones(c, simbolo, f"{dia} 18:00"), mercado.importadas(c, simbolo, dia))
+    return filas, mercado.historia(c, simbolo, dia) if filas else [], bool(filas) and "yahoo" in filas[-1]
 
 
 def _ruedas(c, account, simbolo, dia, azar, cuantas):
@@ -174,20 +197,31 @@ def _terminar(assets, importadas, stamp):
     return [f"Ese día hay precios hasta las {fin // 60}:{fin % 60:02d} de {', '.join(terminadas)}."] if terminadas else []
 
 
-def snapshot(c, account, stamp, empresas, azar=None):
+def por_minuto(c, account, simbolo, stamp):
+    """Los precios de cada minuto de esa empresa hasta el corte, en un día real."""
+    filas = [f for f in _guardado(c, account, simbolo, stamp[:10])[0] if f["second"] <= mercado.hasta_minuto(stamp)]
+    return mercado.minutos_de(filas, (), minutos(stamp) - APERTURA)
+
+
+def snapshot(c, account, stamp, empresas, azar=None, fino=False):
     """Mismo formato que `scenario.snapshot`. Una empresa sin precios de ese día no aparece. `azar`: (día desde el que los precios son
-    inventados, número de curva), si la simulación siguió después del último día real (decisión 209)."""
-    assets, vistas, importadas, limite = [], [], {}, mercado.hasta_segundo(stamp) if minutos(stamp) >= APERTURA else 0
+    inventados, número de curva), si la simulación siguió después del último día real (decisión 209). `fino`: además, los precios de cada minuto, como en Real (decisión 268); hace falta
+    si `stamp` no cae en una barra de 5."""
+    abierta = minutos(stamp) >= APERTURA
+    assets, vistas, importadas, limite = [], [], {}, (mercado.hasta_minuto if fino else mercado.hasta_segundo)(stamp) if abierta else 0
     for simbolo, nombre, tipo, *_ in empresas:
         todas, diarias, importada = _guardado(c, account, simbolo, stamp[:10], azar)
         if not todas or not diarias:
             continue
         if importada:
             importadas[simbolo] = todas
-        filas = [f for f in todas if f["second"] <= limite]
-        vistas.append(filas)
+        conocidas = [f for f in todas if f["second"] <= limite]
+        filas = [f for f in conocidas if f["second"] <= mercado.hasta_segundo(stamp)] if abierta else []
+        vistas.append(conocidas)
         asset = mercado.empresa(simbolo, nombre, tipo, filas, diarias, stamp) if filas else _sin_precio(simbolo, nombre, tipo, diarias, stamp)
-        if importada and not filas:  # Yahoo empieza a las 11:00 (decisión 195): no es una falla
+        if fino and filas:
+            asset = mercado.con_minutos(asset, conocidas, stamp, mercado.minutos_de(conocidas, (), minutos(stamp) - APERTURA))  # lo vivo ya está resumido en cada cotización
+        if not filas and "yahoo" in todas[0]:  # Yahoo empieza a las 11:00 (decisión 195): no es una falla
             asset["preopen"] = True
         assets.append(asset | mercado.anteriores(partial(_ruedas, c, account, simbolo, stamp[:10], azar), stamp))
     alertas = _terminar(assets, importadas, stamp)

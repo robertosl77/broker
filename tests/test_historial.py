@@ -2,6 +2,7 @@
 
 import ssl
 from datetime import datetime, timedelta
+from itertools import pairwise
 
 import pytest
 import requests
@@ -46,11 +47,12 @@ def yahoo(monkeypatch):
     respuestas = {"5m": [f for d in DIAS for f in rueda(d)], "1d": [barra(f"2026-{m:02d}-{d:02d}", "11:00", 900 + d) for m in range(6, 12) for d in range(1, 29)]}
 
     def consultar(simbolo, intervalo, rango):
-        r = respuestas[intervalo]
+        r = respuestas.get(intervalo, [])
         if isinstance(r, Exception):
             raise r
         return r
     monkeypatch.setattr(historial, "consultar", consultar)
+    monkeypatch.setattr(historial, "ENTRE_PEDIDOS", 0)
     monkeypatch.setattr(historial, "INTENTOS", (0, 0))
     return respuestas
 
@@ -134,14 +136,19 @@ def test_volver_a_seguirla_enseguida_no_la_pide_otra_vez_y_actualizar_si(base, y
         assert c.scalar(sa.select(history_imports.c.status)) == "pendiente"
 
 
-def test_si_el_dia_tambien_esta_en_iol_vale_el_mas_completo(base, yahoo):  # noqa: F811
+def test_si_el_dia_tambien_esta_en_iol_vale_iol_y_yahoo_completa_lo_que_falta(base, yahoo):  # noqa: F811
     grabar(base, DIAS[0])  # la rueda entera
     grabar(base, DIAS[1], desde=900)  # Broker se abrió a las 15:00
     for s in ("GGAL", "EDN"):
         historial.traer(base, s, AHORA)
     with base.connect() as c:
-        assert mercado.importadas(c, "GGAL", DIAS[0]) is None and mercado.importadas(c, "GGAL", DIAS[1])
-        assert historial.barras_por_dia(c, ["GGAL"]) == {("GGAL", DIAS[0]): 91, ("GGAL", DIAS[1]): 73, ("GGAL", DIAS[2]): 73}
+        propias = mercado.cotizaciones(c, "GGAL", f"{DIAS[1]} 23:59")
+        juntas = mercado.guardadas(c, "GGAL", DIAS[1])
+        assert mercado.guardadas(c, "GGAL", DIAS[0]) == mercado.cotizaciones(c, "GGAL", f"{DIAS[0]} 23:59")
+        assert [f for f in juntas if "yahoo" not in f] == propias and juntas[0]["second"] == 11 * 3600 and juntas[-1] == propias[-1]
+        assert all(a["volume"] <= b["volume"] and a["second"] < b["second"] for a, b in pairwise(juntas))
+        assert len({mercado.barra(f["second"]) for f in juntas}) == 85
+        assert historial.barras_por_dia(c, ["GGAL"]) == {("GGAL", DIAS[0]): 91, ("GGAL", DIAS[1]): 85, ("GGAL", DIAS[2]): 73}
         assert dia_real.dias(c, "acc1", AHORA) == DIAS
         assert {d["day"]: d["coverage"] for d in dia_real.disponibles(c, "acc1", AHORA)}[DIAS[2]] == 80
 

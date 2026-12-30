@@ -77,6 +77,16 @@ La clave queda cifrada en la base; la llave es el archivo .broker-secrets.key
 (o la variable BROKER_SECRETS_KEY): no lo copies ni lo compartas.
 Guía: docs\manuales\iol.md
 
+RECARGAR LOS DÍAS ANTERIORES CON MÁS DETALLE (decisión 268)
+Cerrá Broker y hacé doble clic en scripts\recargar_dias.bat. Trae de Yahoo los
+días de todas tus empresas: cada 1 minuto el último mes, cada 2 hasta unos 47
+días y cada 5 los demás. Para algunas nada más:
+    scripts\recargar_dias.bat GGAL CSCO
+Antes de cambiar nada prueba que Yahoo responda y copia la base (queda al lado,
+con «antes-de-recargar» en el nombre). No toca lo grabado con IOL ni los días
+que Yahoo ya no da. Si se corta, ejecutalo de nuevo: pide solo lo que falta.
+En una red que bloquea Yahoo avisa y no cambia nada.
+
 LLEVAR LOS DÍAS ANTERIORES EN UN ARCHIVO (decisión 234)
 Para una PC que no llega a Yahoo. Cerrá Broker y arrastrá el archivo
 dias-anteriores-....json.gz sobre scripts\dias_anteriores.bat. O a mano:

@@ -1,10 +1,10 @@
 """Los últimos meses reales de cada empresa, para no tener que esperar días hasta poder analizarla (decisión 195).
 
 IOL solo da un precio por día de los días pasados. Yahoo da barras de 5 minutos de los últimos 60 días (decisión 209), de 11:00 a 17:00, de acciones argentinas y
-CEDEARs. Se piden una vez, al empezar a seguir la empresa, y otra solo si alguien lo pide. No es un servicio oficial y sus condiciones no
+CEDEARs. De los días más nuevos da también barras de 2 y de 1 minuto: de cada día se guarda la más fina (decisión 268). Se piden una vez, al empezar a seguir la empresa, y otra solo si alguien lo pide. No es un servicio oficial y sus condiciones no
 permiten bajar datos en forma automática: el titular lo aprobó sabiéndolo. Si falla, la empresa se sigue igual y queda el aviso.
 
-Los días se guardan aparte de los de IOL. Cuando un día está en los dos, vale el que tenga más barras con precio."""
+Los días se guardan aparte de los de IOL. Cuando un día está en los dos vale lo de IOL, y lo de Yahoo completa los tramos que falten."""
 
 import logging
 import re
@@ -33,9 +33,14 @@ logger = logging.getLogger(__name__)
 URL = "https://query1.finance.yahoo.com/v8/finance/chart/{}.BA"
 HASTA = 17 * 60  # Yahoo no trae la última hora
 RANGO = "60d"  # días de bolsa: lo máximo que Yahoo da con barras de 5 minutos
+FINOS = {1: 29, 2: 48}  # días corridos en que Yahoo todavía da ese detalle. Medido el 30/12/2026: 30 y 47
+TRAMO = 7  # días corridos por pedido de barras de 1 minuto: Yahoo acepta hasta 8
+SIN_DETALLE = 0.1  # ESTIMADO: si a más de esta parte de las barras de 5 minutos le falta el detalle fino, ese día se deja cada 5
+DEMORA = 25 * 60  # ESTIMADO, segundos: Yahoo informa Buenos Aires con demora; lo más nuevo puede estar incompleto
 DIAS = 366  # corridos: la ventana que se cuenta y se muestra. Lo que Yahoo deja de dar se conserva
 AMPLIADO = 1798300382  # lo pedido antes de la decisión 209 trajo un solo mes: se vuelve a pedir sin esperar al otro día
 PAUSA = 2  # segundos entre una empresa y la siguiente
+ENTRE_PEDIDOS = 0.5  # segundos entre dos pedidos de la misma empresa
 INTENTOS = (0, 3, 10)  # segundos de espera antes de cada intento: una falla suelta no demora a la empresa
 REINTENTO = 300  # segundos antes de volver a probar si Yahoo sigue sin responder
 NO_RESPONDE = "Yahoo no respondió. Broker vuelve a probar en cinco minutos."
@@ -48,9 +53,12 @@ class SinDatos(Exception):
 
 # --- Yahoo ---------------------------------------------------------------------------------------------
 def consultar(simbolo, intervalo, rango):
-    """La respuesta de Yahoo para ese símbolo en Buenos Aires. Lanza SinDatos o RequestException."""
-    r = requests.get(URL.format(simbolo.replace(".", "-")), params={"interval": intervalo, "range": rango}, timeout=20,
+    """La respuesta de Yahoo para ese símbolo en Buenos Aires. `rango`: «60d» o (desde, hasta) en segundos. Lanza SinDatos o RequestException."""
+    cuando = {"range": rango} if isinstance(rango, str) else {"period1": int(rango[0]), "period2": int(rango[1])}
+    r = requests.get(URL.format(simbolo.replace(".", "-")), params={"interval": intervalo, **cuando}, timeout=20,
                      headers={"User-Agent": "Broker/1.0"})
+    if r.status_code == 422:
+        raise SinDatos(f"Yahoo ya no da ese detalle de {simbolo} para esas fechas.")
     if r.status_code == 404:
         raise SinDatos(f"Yahoo no tiene {simbolo} en la bolsa de Buenos Aires.")
     r.raise_for_status()
@@ -67,34 +75,61 @@ def consultar(simbolo, intervalo, rango):
     return filas
 
 
-def por_dia(filas):
-    """{día: cotizaciones} en el formato de `replay_days`, una por barra de 5 minutos, con el precio al terminar la barra.
-
-    Yahoo omite las barras sin operaciones. Ahí el precio sigue siendo el último, igual que en la cotización de IOL. Antes de la primera
-    operación del día no se inventa nada."""
+def _separar(filas, paso=5):
+    """{día: {minuto: barra}} de las que tienen precio."""
     dias = {}
     for f in filas:
         cuando = datetime.fromtimestamp(f["t"], mercado.ZONA)
         minuto = cuando.hour * 60 + cuando.minute
-        if f["close"] and f["close"] > 0 and cuando.second == 0 and minuto % 5 == 0 and APERTURA <= minuto < HASTA:
+        if f["close"] and f["close"] > 0 and cuando.second == 0 and minuto % paso == 0 and APERTURA <= minuto < HASTA:
             dias.setdefault(cuando.date().isoformat(), {})[minuto] = f
-    salida = {}
-    for dia, barras in dias.items():
-        primera = min(barras)
-        ticks, volumen, precio = [], 0, None
-        for minuto in range(primera, HASTA, 5):
-            f, fin, camino = barras.get(minuto), (minuto + 5) * 60, None
-            if f:
-                precio, volumen = mercado._centavos(f["close"]), volumen + int(f["volume"] or 0)
-                abre, bajo, alto = (mercado._centavos(f[k]) or precio for k in ("open", "low", "high"))
-                if minuto == primera:
-                    ticks.append([minuto * 60, abre, 0, None, None, None, None])
-                bajo, alto = min(bajo, abre, precio), max(alto, abre, precio)
-                # el orden dentro de la barra no se conoce: si cerró arriba, se supone primero el mínimo
-                puntos = [bajo, alto] if precio >= abre else [alto, bajo]
-                camino = [[fin - 200, puntos[0]], [fin - 100, puntos[1]]]
-            ticks.append([fin, precio, volumen, None, None, None, camino])
-        salida[dia] = ticks
+    return dias
+
+
+def _con_respaldo(finas, gruesas, paso):
+    """Las barras finas de un día y, donde Yahoo solo tiene la de 5 minutos, esa, con el precio al terminarla. None si falta demasiado."""
+    faltan = [m for m in gruesas if not any(m - paso < x < m + 5 for x in finas)]
+    if len(faltan) > SIN_DETALLE * len(gruesas):
+        return None
+    return finas | {min(HASTA - paso, -(-(m + 5) // paso) * paso - paso): gruesas[m] for m in faltan}
+
+
+def _en_ticks(barras, paso=5):
+    """Las barras de un día en el formato de `replay_days`: una cotización por barra, con el precio al terminarla.
+
+    Yahoo omite las barras sin operaciones. Ahí el precio sigue siendo el último, igual que en la cotización de IOL. Antes de la primera
+    operación del día no se inventa nada."""
+    primera, tercio = min(barras), paso * 20
+    ticks, volumen, precio = [], 0, None
+    for minuto in range(primera, HASTA, paso):
+        f, fin, camino = barras.get(minuto), (minuto + paso) * 60, None
+        if f:
+            precio, volumen = mercado._centavos(f["close"]), volumen + int(f["volume"] or 0)
+            abre, bajo, alto = (mercado._centavos(f[k]) or precio for k in ("open", "low", "high"))
+            if minuto == primera:
+                ticks.append([minuto * 60, abre, 0, None, None, None, None])
+            bajo, alto = min(bajo, abre, precio), max(alto, abre, precio)
+            # el orden dentro de la barra no se conoce: si cerró arriba, se supone primero el mínimo
+            puntos = [bajo, alto] if precio >= abre else [alto, bajo]
+            camino = [[fin - 2 * tercio, puntos[0]], [fin - tercio, puntos[1]]]
+        ticks.append([fin, precio, volumen, None, None, None, camino])
+    return ticks
+
+
+def por_dia(filas, paso=5):
+    """{día: cotizaciones}, una por barra de `paso` minutos."""
+    return {dia: _en_ticks(barras, paso) for dia, barras in _separar(filas, paso).items()}
+
+
+def _mas_finos(series):
+    """{día: (cada cuántos minutos, cotizaciones)}, cada día con el detalle más fino que haya. `series`: {minutos por barra: filas}."""
+    gruesas = _separar(series.get(5) or ())
+    salida = {dia: (5, _en_ticks(barras)) for dia, barras in gruesas.items()}
+    for paso in sorted(set(series) - {5}, reverse=True):
+        for dia, barras in _separar(series[paso], paso).items():
+            completas = _con_respaldo(barras, gruesas.get(dia, {}), paso)
+            if completas:
+                salida[dia] = paso, _en_ticks(completas, paso)
     return salida
 
 
@@ -102,15 +137,67 @@ def _barras(ticks):
     return len({mercado.barra(x[0]) for x in ticks})
 
 
+def _medianoche(dia):
+    return int(datetime.fromisoformat(dia).replace(tzinfo=mercado.ZONA).timestamp())
+
+
+def completo(dia, traido):
+    """Si a esa hora Yahoo ya tenía toda la rueda de ese día."""
+    return traido >= _medianoche(dia) + HASTA * 60 + DEMORA
+
+
+def _guardados(db, simbolo):
+    """{día: cada cuántos minutos} de los días de Yahoo que ya están completos."""
+    i = imported_days.c
+    with db.connect() as c:
+        return {r.day: r.step for r in c.execute(sa.select(i.day, i.step, i.fetched_at).where(i.symbol == simbolo)) if completo(r.day, r.fetched_at)}
+
+
+def _pedir_finas(simbolo, paso, dias, filas):
+    """Suma a `filas` las barras de `paso` minutos de esos días, en los pedidos que hagan falta. Las que Yahoo ya no da, faltan y nada más."""
+    dias = sorted(dias)
+    while dias:
+        desde = _medianoche(dias[0])
+        hasta = desde + (TRAMO if paso == 1 else 60) * 86400
+        tanda, dias = [d for d in dias if _medianoche(d) < hasta], [d for d in dias if _medianoche(d) >= hasta]
+        hasta = _medianoche(tanda[-1]) + 86400
+        time.sleep(ENTRE_PEDIDOS)
+        try:  # Yahoo agrega al final la última barra de hoy aunque no esté en lo pedido
+            filas += [f for f in consultar(simbolo, f"{paso}m", (desde, hasta)) if desde <= f["t"] < hasta]
+        except SinDatos:
+            pass
+
+
+def bajar(simbolo, now, guardados=None):
+    """({minutos por barra: filas}, falla) con los días de esa empresa. De los días que ya están con el mejor detalle no lo pide de nuevo.
+    Si Yahoo deja de responder a mitad de camino, devuelve lo que llegó y la falla."""
+    series, guardados, hoy = {5: consultar(simbolo, "5m", RANGO)}, guardados or {}, now.date()
+    dias = {d for d in _separar(series[5]) if d < hoy.isoformat()}
+    try:
+        for paso, corridos in sorted(FINOS.items()):
+            limite = (hoy - timedelta(days=corridos)).isoformat()
+            ya = {d for p in series if p < 5 for d, (de, _) in _mas_finos({5: series[5], p: series[p]}).items() if de == p}
+            series[paso] = []
+            _pedir_finas(simbolo, paso, {d for d in dias - ya if d >= limite and guardados.get(d, 5) > paso}, series[paso])
+    except requests.RequestException as e:
+        return series, e
+    return series, None
+
+
 def traer(db, simbolo, now):
     """Descarga y guarda los días de esa empresa. Devuelve cuántos días quedaron. Los que Yahoo ya no da se conservan."""
-    return guardar(db, simbolo, consultar(simbolo, "5m", RANGO), lambda: _diarias(simbolo, consultar(simbolo, "1d", f"{mercado.ANIOS}y"), now), now)
+    series, falla = bajar(simbolo, now, _guardados(db, simbolo))
+    n = guardar(db, simbolo, series, lambda: _diarias(simbolo, consultar(simbolo, "1d", f"{mercado.ANIOS}y"), now), now)
+    if falla:
+        raise falla  # lo que llegó ya está guardado; lo demás se vuelve a pedir
+    return n
 
 
-def guardar(db, simbolo, filas, pedir_diarias, now):
-    """Guarda las barras de 5 minutos, vengan de Yahoo o de un archivo (decisión 234). Lo grabado con IOL está aparte y no se toca.
-    `pedir_diarias` solo se usa si Broker no tiene ningún cierre de esa empresa."""
-    dias = {d: t for d, t in por_dia(filas).items() if d < now.date().isoformat()}
+def guardar(db, simbolo, series, pedir_diarias, now):
+    """Guarda cada día con el detalle más fino de `series`, venga de Yahoo o de un archivo (decisión 234). Lo grabado con IOL está aparte
+    y no se toca. Un día que ya estaba completo y más fino queda como está. `pedir_diarias` solo se usa si Broker no tiene ningún cierre
+    de esa empresa."""
+    dias = {d: x for d, x in _mas_finos(series).items() if d < now.date().isoformat()}
     if not dias:
         raise SinDatos(f"Yahoo no tiene precios de {simbolo} de los últimos meses.")
     with db.connect() as c:
@@ -122,13 +209,16 @@ def guardar(db, simbolo, filas, pedir_diarias, now):
         except SinDatos:
             pass
     # un precio que no se parece al cierre de ese día está en otra escala (un cambio de cantidad de acciones): ese día no sirve
-    dias = {d: t for d, t in dias.items() if d not in cierres or abs(t[-1][1] / cierres[d] - 1) <= mercado.SALTO_DUDOSO}
+    dias = {d: x for d, x in dias.items() if d not in cierres or abs(x[1][-1][1] / cierres[d] - 1) <= mercado.SALTO_DUDOSO}
     if not dias:
         raise SinDatos(f"Los precios de {simbolo} en Yahoo no coinciden con los de IOL.")
-    ahora = int(now.timestamp())
+    ahora, guardados = int(now.timestamp()), _guardados(db, simbolo)
+    nuevos = {d: x for d, x in dias.items() if x[0] <= guardados.get(d, 5)}
     with db.begin() as c:
-        c.execute(imported_days.delete().where(imported_days.c.symbol == simbolo, imported_days.c.day.in_(list(dias))))
-        c.execute(imported_days.insert(), [{"symbol": simbolo, "day": d, "bars": _barras(t), "ticks": t, "fetched_at": ahora} for d, t in dias.items()])
+        c.execute(imported_days.delete().where(imported_days.c.symbol == simbolo, imported_days.c.day.in_(list(nuevos))))
+        if nuevos:
+            c.execute(imported_days.insert(), [{"symbol": simbolo, "day": d, "bars": _barras(t), "ticks": t, "fetched_at": ahora, "step": paso}
+                                               for d, (paso, t) in nuevos.items()])
         if diarias:  # sin IOL conectado no hay cierres anteriores; cuando IOL los dé, los reemplaza
             c.execute(connect_insert(c)(market_daily).on_conflict_do_nothing(), diarias)
     return len(dias)
@@ -168,12 +258,18 @@ def anotar_carga(c, simbolo, bajado):
         _anotar(c, simbolo, "ok", "", bajado)
 
 
-def pendientes(c, ahora):
-    """Las empresas seguidas por alguna cuenta, en Real o en la simulación, a las que todavía hay que traerles el mes. Una vez por día se
-    vuelve a pedir: así no falta la rueda anterior si Broker estuvo apagado (decisión 196)."""
+def seguidas(c):
+    """Las empresas que sigue alguna cuenta, en Real o en la simulación."""
     siguen = {*c.scalars(sa.select(account_companies.c.symbol).where(account_companies.c.active).distinct())}
     for cat in (watchlist, sim_companies):
         siguen |= {*c.scalars(sa.select(cat.c.symbol).where(cat.c.active, cat.c.position >= 0))}
+    return siguen
+
+
+def pendientes(c, ahora):
+    """Las empresas seguidas por alguna cuenta, en Real o en la simulación, a las que todavía hay que traerles el mes. Una vez por día se
+    vuelve a pedir: así no falta la rueda anterior si Broker estuvo apagado (decisión 196)."""
+    siguen = seguidas(c)
     t = history_imports.c
     hechas = {r.symbol: r for r in c.execute(sa.select(t.symbol, t.status, t.at))}
     hoy = datetime.fromtimestamp(ahora, mercado.ZONA).date()
@@ -254,13 +350,16 @@ def _desde(now):
 
 
 def barras_por_dia(c, simbolos, desde=""):
-    """{(símbolo, día): barras con precio}, lo mejor entre IOL y Yahoo."""
-    t, i, salida = market_ticks.c, imported_days.c, {}
-    for s, d, n in c.execute(sa.select(t.symbol, t.day, sa.func.count(sa.distinct(mercado.barra(t.second)))).where(
+    """{(símbolo, día): barras con precio}: las de IOL y las que completa Yahoo (decisión 268)."""
+    t, i = market_ticks.c, imported_days.c
+    salida = {(s, d): n for s, d, n in c.execute(sa.select(i.symbol, i.day, i.bars).where(i.symbol.in_(simbolos), i.day >= desde))}
+    # las de Yahoo van seguidas hasta las 17:00: de las de IOL se suman las que quedan antes o después
+    ultima, k = mercado.barra(HASTA * 60), mercado.barra(t.second)
+    fuera = sa.case((sa.or_(i.bars.is_(None), k > ultima, k <= ultima - i.bars), k))
+    for s, d, n in c.execute(sa.select(t.symbol, t.day, sa.func.count(sa.distinct(fuera))).select_from(
+            market_ticks.outerjoin(imported_days, sa.and_(i.symbol == t.symbol, i.day == t.day))).where(
             t.symbol.in_(simbolos), t.day >= desde).group_by(t.symbol, t.day)):
-        salida[s, d] = n
-    for s, d, n in c.execute(sa.select(i.symbol, i.day, i.bars).where(i.symbol.in_(simbolos), i.day >= desde)):
-        salida[s, d] = max(n, salida.get((s, d), 0))
+        salida[s, d] = salida.get((s, d), 0) + n
     return salida
 
 

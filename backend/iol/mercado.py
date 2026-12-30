@@ -8,6 +8,7 @@ El calendario sale de IOL: si ninguna cotización es de hoy, no hay rueda. Impor
 
 from datetime import date, datetime, timedelta
 from functools import partial
+from itertools import pairwise
 from math import sqrt
 from statistics import median
 from weakref import WeakKeyDictionary
@@ -205,16 +206,46 @@ def como_filas(ticks):
 
 
 def importadas(c, simbolo, dia):
-    """Las cotizaciones de ese día traídas de Yahoo (decisión 195), si son más completas que las de IOL. Si no, None."""
-    t, i = market_ticks.c, imported_days.c
-    fila = c.execute(sa.select(i.bars, i.ticks).where(i.symbol == simbolo, i.day == dia)).first()
-    propias = c.scalar(sa.select(sa.func.count(sa.distinct(barra(t.second)))).where(t.symbol == simbolo, t.day == dia)) if fila else 0
-    return como_filas(fila.ticks) if fila and fila.bars > propias else None
+    """Las cotizaciones de ese día traídas de Yahoo (decisión 195), marcadas con `yahoo`. Sin ellas, una lista vacía."""
+    i = imported_days.c
+    return [f | {"yahoo": True} for f in como_filas(c.scalar(sa.select(i.ticks).where(i.symbol == simbolo, i.day == dia)) or ())]
 
 
 def guardadas(c, simbolo, dia):
-    """Las cotizaciones de una rueda pasada: las de IOL o, si ese día Broker no la seguía o estuvo apagado, las importadas."""
-    return importadas(c, simbolo, dia) or cotizaciones(c, simbolo, f"{dia} 23:59")
+    """Las cotizaciones de una rueda pasada: las que Broker tomó de IOL y, en los tramos en que no tomó ninguna, las de Yahoo."""
+    return completar(cotizaciones(c, simbolo, f"{dia} 23:59"), importadas(c, simbolo, dia))
+
+
+def completar(propias, traidas):
+    """Lo grabado con IOL, que nunca se cambia, más las barras de 5 minutos que le faltan y Yahoo tiene (decisión 268).
+
+    El volumen acumulado de Yahoo empieza a las 11:00 y no coincide con el de IOL: en cada hueco se suma lo que Yahoo vio operar en él,
+    sin pasar de lo que IOL informó después."""
+    if not propias or not traidas:
+        return list(propias or traidas)
+    if abs(_cerca(traidas, propias[-1]["second"]) / propias[-1]["price"] - 1) > SALTO_DUDOSO:
+        return list(propias)  # otra escala: un cambio de cantidad de acciones
+    tengo = {barra(f["second"]) for f in propias}
+    nuevas = [f for f in traidas if barra(f["second"]) not in tengo]
+    salida, previa, i = [], None, 0
+    acumulado = {f["second"]: a["volume"] for a, f in pairwise([traidas[0], *traidas])}  # lo que Yahoo llevaba justo antes
+    base = 0  # el volumen de Yahoo que corresponde a `previa`
+    for f in [*propias, None]:
+        while i < len(nuevas) and (f is None or nuevas[i]["second"] < f["second"]):
+            n = nuevas[i]
+            if not salida or not salida[-1].get("yahoo"):  # empieza un hueco
+                base = acumulado[n["second"]]
+            volumen = (previa["volume"] if previa else 0) + n["volume"] - base
+            salida.append(n | {"volume": volumen if f is None else min(volumen, f["volume"])})
+            i += 1
+        if f is not None:
+            salida.append(f)
+            previa = f
+    return salida
+
+
+def _cerca(filas, segundo_):
+    return min(filas, key=lambda f: abs(f["second"] - segundo_))["price"]
 
 
 def hasta_segundo(stamp):
@@ -353,10 +384,10 @@ def despues_del_corte(c, simbolo, stamp, now):
     return [[_posicion(s, BARRAS_POR_RUEDA), p] for s, p in sorted(puntos.items())]
 
 
-def _con_minutos(c, a, filas, stamp):
+def con_minutos(a, filas, stamp, por_minuto_):
     """La empresa del corte con sus precios minuto a minuto y la curva hasta ese minuto. Las barras de 5 minutos no se tocan."""
     n, tope = minutos(stamp) - APERTURA, hasta_minuto(stamp)
-    a = simulado.hasta_el_minuto({**a, "minutes": por_minuto(c, a["symbol"], stamp, filas)}, n)
+    a = simulado.hasta_el_minuto({**a, "minutes": por_minuto_}, n)
     if n % 5:
         siguiente = min(CIERRE, APERTURA + (n // 5 + 1) * 5)
         a["curve"] = [[min(i, round(n / 5, 2)), p] for i, p in recorrido_de(filas, f"{stamp[:10]} {siguiente // 60:02d}:{siguiente % 60:02d}")[0]]
@@ -508,7 +539,7 @@ def snapshot(c, stamp, account=None, run_id=None, fino=False):
         if filas and diarias:
             archivada = {"archived": True} if (simbolo, nombre, tipo) in archivadas else {}
             propia = empresa(simbolo, nombre, tipo, filas, diarias, stamp)
-            assets.append(archivada | (_con_minutos(c, propia, todas, stamp) if fino else propia) | anteriores(partial(ruedas_de, c, simbolo, stamp[:10]), stamp))
+            assets.append(archivada | (con_minutos(propia, todas, stamp, por_minuto(c, simbolo, stamp, todas)) if fino else propia) | anteriores(partial(ruedas_de, c, simbolo, stamp[:10]), stamp))
     alertas = []
     atrasadas = [a["symbol"] for a in assets if a["stale"]]
     if atrasadas:

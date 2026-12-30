@@ -62,12 +62,14 @@ Pruebas: `python -m pytest -q tests/test_curva.py tests/test_vivo.py`.
 2. Tocar el ícono del **calendario** («Ver días anteriores»): se ve la curva de cada día, su precio final y cuánto cambió contra el día anterior. Se elige con las flechas, tocando la fecha para abrir el calendario (decisión 233) o tocando una curva chica.
 3. En «Real» se ven además las compras y ventas que esa cuenta hizo en IOL ese día (decisión 209): verde compra, azul venta. En «Simulación» solo se ve la curva. La ventana es para mirar: las simulaciones se inician en «Hora simulada».
 
-Broker trae de Yahoo los últimos 59 o 60 días de bolsa al agregar la empresa, que es todo lo que Yahoo da cada 5 minutos. A las que ya estaban se los trae solo, y conserva los que Yahoo deja de dar. Yahoo cubre de 11:00 a 17:00, por eso el máximo es 80 %. A las 17:00 el día se da por terminado y lo que se vende en el día se vende antes. Lo vuelve a pedir una vez por día, por si Broker estuvo apagado (decisión 196); si algo falló, «Reintentar» lo pide en el momento.
+Broker trae de Yahoo los últimos 59 o 60 días de bolsa al agregar la empresa, cada uno con el detalle más fino que Yahoo todavía tenga: cada 1 minuto el último mes, cada 2 hasta unos 47 días corridos y cada 5 los demás (decisión 268). A las que ya estaban se los trae solo, y conserva los que Yahoo deja de dar. Yahoo cubre de 11:00 a 17:00, por eso el máximo es 80 %. A las 17:00 el día se da por terminado y lo que se vende en el día se vende antes. Lo vuelve a pedir una vez por día, por si Broker estuvo apagado (decisión 196); si algo falló, «Reintentar» lo pide en el momento.
 
 Si dice «Yahoo no respondió», Broker prueba solo cada cinco minutos. Yahoo no es un servicio oficial y puede cortarse: lo ya traído queda. Mientras falle, la pestaña «Alertas» lo avisa (decisión 232). La consola dice el motivo; si es `SSLError`, ver «Problemas habituales» en `scripts/AYUDA.txt` (decisión 231).
 Si la red de esa PC no permite entrar a Yahoo, los días se pueden cargar desde un archivo con `scripts/dias_anteriores.bat` (decisión 234; pasos en `scripts/AYUDA.txt`).
 
-Código: `backend/historial.py`. Pruebas: `python -m pytest -q tests/test_historial.py`.
+**Volver a cargar todo de una vez:** cerrar Broker y hacer doble clic en `scripts\recargar_dias.bat` (decisión 268). Prueba Yahoo, copia la base y recarga cada empresa que se sigue; al final dice cuántos días quedaron cada 1, 2 y 5 minutos. No toca lo grabado con IOL ni borra los días que Yahoo ya no da. Si se corta, se ejecuta de nuevo y pide solo lo que falta. La copia queda al lado de la base, con «antes-de-recargar» en el nombre: se puede borrar cuando todo esté bien.
+
+Código: `backend/historial.py` y `scripts/recargar_dias.py`. Pruebas: `python -m pytest -q tests/test_historial.py tests/test_recargar_dias.py`.
 
 ## Un día real en lugar de la curva al azar (decisión 173)
 1. Abrir «Hora simulada». Está todo en una línea (decisión 210) y debajo una frase dice qué va a hacer. En **Precios**:
@@ -90,7 +92,7 @@ Vale para todas las empresas en seguimiento, con un solo saldo; la que no tiene 
 
 Los precios al azar muestran cómo se comporta Broker y cuánto puede variar la cuenta. No dicen cuánto se va a ganar ni qué estrategia es mejor. No conocen feriados. Una empresa sin ningún día real no se opera.
 
-Los días salen de lo que trae de Yahoo (sección anterior) y de lo que Broker graba: uno por cada rueda en la que esté abierto, con IOL conectado. Si hay de los dos, usa el más completo. Las horas en las que estuvo cerrado quedan en blanco. La rueda de hoy aparece cuando termina.
+Los días salen de lo que trae de Yahoo (sección anterior) y de lo que Broker graba: uno por cada rueda en la que esté abierto, con IOL conectado. Lo grabado por Broker vale siempre, y Yahoo completa las horas en las que estuvo cerrado, de 11:00 a 17:00 (decisión 268). Cada autor opera a su ritmo, nunca más rápido que los precios de ese día; con Elder y Aziz los días de 1 y 2 minutos tardan bastante más en simularse. La rueda de hoy aparece cuando termina.
 
 **Para usar en esta PC un día grabado en otra:** en la otra, en «Real», tocar «Descargar jornada» después de las 18:05; en esta, abrir «Hora simulada», tocar el ícono de la flecha hacia abajo («Traer un día de un archivo») y elegirlo. Si la simulación no sigue alguna de esas empresas, lo avisa: hay que agregarla en Empresas.
 
