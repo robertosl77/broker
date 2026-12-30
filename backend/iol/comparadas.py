@@ -246,9 +246,9 @@ def mirar(db):
                     logger.error("Comparación de la simulación: pasada interrumpida (%s)", type(exc).__name__)
                     simuladas = Expertos(db)
                     time.sleep(10)
-            if hubo:
+            if hubo or simula:  # a media máquina: ni la rueda real ni la simulación esperan a la comparación (decisión 273)
                 time.sleep(time.monotonic() - inicio)
-            elif not simula:
+            else:
                 reposo.dormir(1)
     hilo = threading.Thread(target=ciclo, daemon=True, name="comparadas")
     hilo.start()

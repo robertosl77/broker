@@ -32,7 +32,6 @@ from .store import (
     sim_events,
     sim_orders,
     sim_runs,
-    sim_strategy_cuts,
     state,
 )
 
@@ -170,38 +169,39 @@ def primer_dia(run):
 
 
 def reloj(c, run, real_now):
-    """`virtual_now`, sin saltearse días: si el motor estuvo apagado o no dio abasto, sigue desde el último corte que hizo. Acelerado,
-    tampoco se adelanta más de una hora a las estrategias que se están comparando (decisión 156)."""
+    """`virtual_now`, sin saltearse días: si el motor estuvo apagado o no dio abasto, sigue desde el último corte que hizo. A las
+    estrategias que se comparan no las espera (decisión 273)."""
     noticias = espera_de_noticias(c, run, real_now)
     if noticias and virtual_now(run, real_now) >= noticias:
         return noticias
     ia = espera_de_ia(c, run)
     if ia:
         return min(virtual_now(run, real_now), ia)
-    now = _sin_saltear_dias(c, run, real_now)
-    espera = _espera_de_expertos(c, run, real_now)
-    return min(now, espera) if espera else now
+    return _sin_saltear_dias(c, run, real_now)
 
 
-VENTAJA = timedelta(hours=1)  # lo que la simulación puede adelantarse a las estrategias comparadas
-AL_TANTO = 20  # segundos sin noticias de las comparadas para dejar de esperarlas
+def hora_visible(c, run, real_now):
+    """La hora que se muestra, y en la que queda al pausar: la del reloj, sin despegarse del último corte hecho (decisión 273)."""
+    return min(filter(None, (reloj(c, run, real_now), espera_del_motor(c, run))))
 
 
-def _espera_de_expertos(c, run, real_now):
-    """Hasta qué hora simulada puede avanzar el reloj, o None. Solo espera mientras se estén calculando: si ese hilo no corre o ya
-    terminó, no frena nada."""
-    if run.get("paused_at") or (run.get("speed") or 1) <= 1:
+ADELANTO = 30  # minutos simulados que el reloj puede ir delante del último corte hecho
+
+
+def espera_del_motor(c, run):
+    """Hasta qué hora simulada se muestra el reloj acelerado con un motor que analiza todos los cortes: un poco más que el último hecho,
+    para que no diga las 14:40 con el gráfico todavía en el día anterior. No frena al motor. None si no hay límite."""
+    if run.get("paused_at") or not analiza_todo(c, run):
         return None
-    filas = c.execute(sa.select(sa.func.max(sim_strategy_cuts.c.stamp), sa.func.max(sim_strategy_cuts.c.made_at)).where(
-        sim_strategy_cuts.c.run_id == run["id"]).group_by(sim_strategy_cuts.c.strategy_id)).all()
-    if not filas or abs(real_now.timestamp() - max(f[1] for f in filas)) > AL_TANTO or not analiza_todo(c, run):
-        return None
-    atrasada = datetime.strptime(min(f[0] for f in filas), "%Y-%m-%d %H:%M").replace(tzinfo=ZONE)
-    if minute(atrasada) >= CLOSE:
-        atrasada = datetime.combine(_proximo_dia(c, run, atrasada.date()) or _dia_siguiente(atrasada.date()), time(OPEN // 60, OPEN % 60), ZONE)
     hecho = c.scalar(sa.select(sa.func.max(sim_cuts.c.stamp)).where(sim_cuts.c.run_id == run["id"]))
-    ultimo = datetime.strptime(hecho, "%Y-%m-%d %H:%M").replace(tzinfo=ZONE) if hecho else atrasada
-    return max(atrasada + VENTAJA, ultimo)
+    if not hecho:
+        return None
+    ultimo = datetime.strptime(hecho, "%Y-%m-%d %H:%M").replace(tzinfo=ZONE)
+    if minute(ultimo) >= CLOSE:
+        ultimo = _a_las(datetime.combine(_proximo_dia(c, run, ultimo.date()) or _dia_siguiente(ultimo.date()), time(0), ZONE), OPEN)
+    elif minute(ultimo) < OPEN:
+        ultimo = _a_las(ultimo, OPEN)
+    return ultimo + timedelta(minutes=max(ADELANTO, 2 * run["speed"] / 60))  # al menos dos segundos reales: el ciclo mira cada uno
 
 
 def espera_de_noticias(c, run, real_now):
@@ -300,7 +300,7 @@ def pausar_al_abrir(db):
                 continue
             if not run["paused_at"]:
                 cierre = datetime.fromtimestamp(max(cuenta["heartbeat"] or 0, run["real_anchor"]), ZONE)
-                hora = reloj(c, run, cierre)
+                hora = hora_visible(c, run, cierre)
                 ultimo = c.scalar(sa.select(sa.func.max(sim_cuts.c.stamp)).where(sim_cuts.c.run_id == run["id"]))
                 if ultimo:
                     hora = max(hora, datetime.strptime(ultimo, "%Y-%m-%d %H:%M").replace(tzinfo=ZONE))

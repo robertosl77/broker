@@ -1,8 +1,7 @@
 """La simulación en curso según cada estrategia, corte a corte (decisión 156): lo mismo que se ve en Real (decisión 144).
 
 Recorre la misma curva inventada, con el mismo capital y las mismas comisiones, siempre con el motor mecánico y en una base en
-memoria. No toca lo que decidió la simulación. Sigue el ritmo del reloj acelerado; si no da abasto, el reloj la espera
-(`simulation.reloj`). Si Broker se reinicia, retoma desde los últimos días simulados, no desde el principio."""
+memoria. No toca lo que decidió la simulación ni la frena (decisión 273): si no da abasto queda atrás y termina después. Si Broker se reinicia, retoma desde los últimos días simulados, no desde el principio."""
 
 from datetime import datetime
 
@@ -31,6 +30,7 @@ def elegida(c, vistas=()):
 class Expertos:
     def __init__(self, db):
         self.db, self.memoria, self.firma, self.cola, self.empresas = db, None, None, iter(()), ({}, None)
+        self.precios = (None, None)  # (corte, sus precios), en días reales
         self.cierres = {}  # el último corte del día anterior de cada estrategia, para saber lo ganado hoy
         self.pedida = None  # (cuenta, simulación) si se está haciendo a pedido
         self.vistas = set()  # las simulaciones que anduvieron desde que se abrió Broker
@@ -119,7 +119,9 @@ class Expertos:
         with self.db.connect() as c:
             empresas = self._que_seguia(c, run, stamp)
             # los días reales grabados están en la base de Broker, no en la que se usa para comparar (decisión 173)
-            data = simulation.datos_del_corte(c, run, stamp, empresas) if run.get("replay") else None
+            if run.get("replay") and self.precios[0] != (run["id"], stamp, run["random_from"], empresas):  # los mismos para todas en ese corte
+                self.precios = (run["id"], stamp, run["random_from"], empresas), simulation.datos_del_corte(c, run, stamp, empresas)
+            data = {**self.precios[1], "assets": [dict(a) for a in self.precios[1]["assets"]]} if run.get("replay") else None
         precios, cadas = self.relojes[stamp[:10]]
         if getattr(self, "corte", None) != stamp:
             self.corte, self.tecnicas = stamp, {}

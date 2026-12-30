@@ -11,6 +11,7 @@ from functools import partial
 from itertools import pairwise
 from math import sqrt
 from statistics import median
+from threading import Lock
 from weakref import WeakKeyDictionary
 from zoneinfo import ZoneInfo
 
@@ -207,8 +208,16 @@ def como_filas(ticks):
 
 def importadas(c, simbolo, dia):
     """Las cotizaciones de ese día traídas de Yahoo (decisión 195), marcadas con `yahoo`. Sin ellas, una lista vacía."""
-    i = imported_days.c
-    return [f | {"yahoo": True} for f in como_filas(c.scalar(sa.select(i.ticks).where(i.symbol == simbolo, i.day == dia)) or ())]
+    i, leidas = imported_days.c, _IMPORTADAS.setdefault(c.engine, {})
+    version = c.execute(sa.select(i.fetched_at, i.step, i.bars).where(i.symbol == simbolo, i.day == dia)).first()
+    if version is None:
+        return []
+    clave = simbolo, dia, *version
+    filas = leidas.get(clave)
+    if filas is None:
+        filas = [f | {"yahoo": True} for f in como_filas(c.scalar(sa.select(i.ticks).where(i.symbol == simbolo, i.day == dia)) or ())]
+        _recordar(leidas, clave, filas, 60)
+    return list(filas)
 
 
 def guardadas(c, simbolo, dia):
@@ -470,6 +479,17 @@ def historia(c, simbolo, dia):
                      .order_by(market_daily.c.day)).mappings().all()
 
 
+_IMPORTADAS = WeakKeyDictionary()  # {base: {(símbolo, día, cuándo se trajo, detalle, barras): cotizaciones}}: leerlas en cada corte era de lo más lento
+_CANDADO = Lock()  # el motor y la comparación usan estas memorias a la vez
+
+
+def _recordar(leidas, clave, valor, tope):
+    with _CANDADO:
+        while len(leidas) >= tope:
+            leidas.pop(next(iter(leidas)))
+        leidas[clave] = valor
+
+
 _RUEDAS_LEIDAS = WeakKeyDictionary()  # {base: {(símbolo, día, cotizaciones, última): (precios, mínimos, máximos)}}: un día terminado no cambia
 
 
@@ -513,11 +533,11 @@ def ruedas_de(c, simbolo, dia, cuantas):
     for version in (versiones[d] for d in sorted(versiones)[-cuantas:]):
         ultima = cierre_anticipado(c, version[1])
         clave = *version, ultima
-        if clave not in leidas:
-            while len(leidas) >= 400:
-                leidas.pop(next(iter(leidas)))
-            leidas[clave] = rueda_terminada(guardadas(c, simbolo, clave[1]), clave[1], ultima)
-        ruedas.append(leidas[clave])
+        rueda = leidas.get(clave)
+        if rueda is None:
+            rueda = rueda_terminada(guardadas(c, simbolo, clave[1]), clave[1], ultima)
+            _recordar(leidas, clave, rueda, 1200)  # la simulación y su comparación pueden ir por días distintos
+        ruedas.append(rueda)
     return ruedas
 
 

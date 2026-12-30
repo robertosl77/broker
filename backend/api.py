@@ -55,11 +55,12 @@ from .simulation import (
     en_dias_reales,
     espera_de_ia,
     espera_de_noticias,
+    espera_del_motor,
     fijar_reloj,
+    hora_visible,
     in_window,
     precios_cada,
     primer_dia,
-    reloj,
     seguir_al_azar,
     start,
 )
@@ -388,8 +389,8 @@ def create_app(db=None, verifier=verify):
             )
             now = datetime.now(ZONE)
             run = active_run(c, account_id)
-            simulated = reloj(c, run, now) if run else None
-            limite = min(filter(None, (espera_de_noticias(c, run, now), espera_de_ia(c, run))), default=None) if run else None
+            simulated = hora_visible(c, run, now) if run else None
+            limite = min(filter(None, (espera_de_noticias(c, run, now), espera_de_ia(c, run), espera_del_motor(c, run))), default=None) if run else None
             day_done = bool(run) and dia_terminado(c, run)
             sin_mas_dias = day_done and al_reanudar(c, run, now) is None  # decisión 173: no quedan días reales grabados
             schedule = agenda(c, run, simulated)
@@ -1153,7 +1154,7 @@ def create_app(db=None, verifier=verify):
                 run = active_run(c, account_id)
                 if run and (body.paused or run.get("paused_at")):  # decisión 131: en pausa el reloj simulado también se detiene
                     real = datetime.now(ZONE)
-                    hora = reloj(c, run, real) if body.paused else al_reanudar(c, run, real)
+                    hora = hora_visible(c, run, real) if body.paused else al_reanudar(c, run, real)
                     if hora is None and body.random:
                         hora = seguir_al_azar(c, run, real)
                     if hora is None:

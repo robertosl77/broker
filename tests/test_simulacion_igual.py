@@ -160,18 +160,37 @@ def test_en_real_no_se_calcula_la_simulacion_y_una_nueva_borra_la_anterior(db):
         assert set(c.scalars(sa.select(sim_strategy_cuts.c.run_id))) == {nueva["id"]} != {run["id"]}
 
 
-def test_el_reloj_acelerado_espera_a_las_estrategias(db):
+def test_el_reloj_acelerado_no_espera_a_las_estrategias(db):
+    """Decisión 273: la comparación queda atrás sin frenar; la hora que se muestra no se despega del último corte."""
     run, real = simular(db, INICIO.replace(hour=11, minute=5))
     comparar(db)
     lejos = real + timedelta(seconds=15)  # 15 segundos a 10 minutos cada uno: las 13:35
     with db.begin() as c:
         c.execute(sim_strategy_cuts.update().values(made_at=int(lejos.timestamp())))
-        espera = simulation.reloj(c, run, lejos)
-        sin_noticias = simulation.reloj(c, run, lejos + timedelta(seconds=60))
-        normal = simulation.reloj(c, {**run, "speed": 1}, lejos)
-    assert espera.strftime("%H:%M") == "12:00"  # una hora después del corte de las 11:00
-    assert sin_noticias.strftime("%H:%M") > "14:00"  # si nadie calcula, no frena
+        reloj, visible = simulation.reloj(c, run, lejos), simulation.hora_visible(c, run, lejos)
+        normal = simulation.hora_visible(c, {**run, "speed": 1}, lejos)
+        ultimo = c.scalar(sa.select(sa.func.max(sim_cuts.c.stamp)))
+    assert reloj == simulation.virtual_now(run, lejos)
+    assert (visible - datetime.strptime(ultimo, "%Y-%m-%d %H:%M").replace(tzinfo=simulation.ZONE)) == timedelta(minutes=simulation.ADELANTO)
     assert normal == simulation.virtual_now({**run, "speed": 1}, lejos)
+
+
+def test_pasa_de_dia_aunque_la_comparacion_no_haya_terminado(db, cada_10):
+    """El caso de Roberto (30/12/2026): quedaba en las 18:10 hasta que las demás estrategias llegaran al cierre."""
+    run, real = simular(db, INICIO.replace(hour=11, minute=5))
+    comparar(db)
+    for s in range(1, 120):
+        ahora = real + timedelta(seconds=s)
+        with db.begin() as c:
+            c.execute(sim_strategy_cuts.update().values(made_at=int(ahora.timestamp())))  # siguen calculando, en el día anterior
+            simulation.advance(c, simulation.active_run(c, "a"), ahora)
+            reloj, ultimo = simulation.hora_visible(c, simulation.active_run(c, "a"), ahora), c.scalar(sa.select(sa.func.max(sim_cuts.c.stamp)))
+        if ultimo > "2026-12-22 10:30":
+            break
+    assert ultimo[:10] == reloj.date().isoformat() == "2026-12-22"
+    assert comparar(db)[1] > 0  # lo que faltaba comparar se completa después
+    with db.connect() as c:
+        assert all(comparadas.ultima(c, i, "2026-12-21", run["id"]).stamp.endswith("18:00") for i in elegibles())
 
 
 def test_las_consultas_con_la_simulacion(api, db, monkeypatch):
