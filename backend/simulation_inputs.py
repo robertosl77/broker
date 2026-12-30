@@ -82,6 +82,7 @@ def datos_nivel1(asset, stamp):
     dias = [date.fromisoformat(d) for d in dias] if dias else _dias_habiles_previos(day, len(cierres))
     anual = [{"t": d.isoformat(), "c": c, "v": volumenes[i] if i < len(volumenes) else None}
              for i, (d, c) in enumerate(zip(dias, cierres))]
+    rango = asset.get("annual_range") or []  # decisión 285: mínimo y máximo de cada rueda anterior; solo los mira Murphy en su plazo
     return {
         "ultimo": {"precio": precio_actual(asset), "hora": barras[-1]["t"] if barras and not asset.get("last") else f"{day}T{clock}:00{ZONA}"},
         "intradiaria": {"marco": "5min", "barras": barras},
@@ -90,6 +91,7 @@ def datos_nivel1(asset, stamp):
         "larga": {"marco": "1D", "barras": [*({"t": d, "c": c} for d, c in asset.get("older_closes") or ()), *anual]},
         "velas": velas.de_empresa(asset),  # decisión 191: barras de 10 minutos y de una hora; solo las usa Elder
         **({"alcance_historico": asset["alcance"]} if asset.get("alcance") is not None else {}),
+        **({"extremos": {anual[i]["t"]: r for i, r in enumerate(rango) if r}} if len(rango) == len(anual) else {}),
         "grafo": None,
     }
 

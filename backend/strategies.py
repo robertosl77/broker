@@ -32,6 +32,11 @@ PLAZOS = {"INTRADIA": "Intradiaria", "CORTO": "Corto plazo", "MEDIANO": "Mediano
 PLAZOS_OPERATIVOS = ("INTRADIA",)
 
 
+def _solo_simulacion(estrategia):
+    """Decisión 285: el titular aprobó esta estrategia solo para la Simulación. En Real sigue la última que eligió para Real."""
+    return (estrategia.get("configuracion") or {}).get("solo_simulacion") is True
+
+
 def _plazos(estrategia):
     declarados = (estrategia.get("configuracion") or {}).get("plazos") or [{"id": "INTRADIA"}]
     return [{"id": p["id"], "nombre": PLAZOS[p["id"]], "recomendado": p.get("ajuste") == "RECOMENDADO",
@@ -48,6 +53,7 @@ def available():
         ident = estrategia.get("identificacion") or {}
         out.append({"id": f.stem, "nombre": ident.get("nombre"), "autor": ident.get("autor"),
                     "version": ident.get("version"), "estado": ident.get("estado"), "plazos": _plazos(estrategia),
+                    "solo_simulacion": _solo_simulacion(estrategia),
                     "frecuencias": (estrategia.get("configuracion") or {}).get("frecuencias"),  # decisión 261
                     "tecnicas": [t["id"] for t in (estrategia.get("nivel_1") or {}).get("tecnicas") or []]})
     return out
@@ -59,8 +65,18 @@ def load(strategy_id=POR_DEFECTO):
     return json.loads((CARPETA / f"{strategy_id}.json").read_text(encoding="utf-8"))
 
 
-def current_term(c, account=None, at_ms=None):
+def current_term(c, account=None, at_ms=None, real=False):
+    """La vigencia de esa cuenta. `real`: la que rige en Real, que es la misma salvo que sea una estrategia solo para simular: entonces,
+    la última anterior que no lo era (decisión 285)."""
     at_ms = at_ms if at_ms is not None else time.time_ns() // 1_000_000
+    if real:
+        solo = [s["id"] for s in available() if s["solo_simulacion"]]
+        term = current_term(c, account, at_ms)
+        if not term or term["strategy_id"] not in solo:
+            return term
+        t = strategy_terms.c
+        return c.execute(sa.select(strategy_terms).where(t.start_at <= at_ms, t.strategy_id.not_in(solo), sa.or_(t.account_id.is_(None), t.account_id == account))
+                         .order_by(t.account_id.is_(None), t.start_at.desc(), t.id.desc())).mappings().first()
     return c.execute(sa.select(strategy_terms).where(
         strategy_terms.c.start_at <= at_ms,
         sa.or_(strategy_terms.c.end_at.is_(None), strategy_terms.c.end_at > at_ms),
@@ -68,8 +84,8 @@ def current_term(c, account=None, at_ms=None):
     ).order_by(strategy_terms.c.account_id.is_(None), strategy_terms.c.start_at.desc(), strategy_terms.c.id.desc())).mappings().first()
 
 
-def active(c, account=None, at_ms=None):
-    term = current_term(c, account, at_ms)
+def active(c, account=None, at_ms=None, real=False):
+    term = current_term(c, account, at_ms, real)
     return load(term["strategy_id"] if term else POR_DEFECTO)
 
 
@@ -98,12 +114,13 @@ def repartir(lotes, vigente):
     return list(grupos.values())
 
 
-def _retirar_compras(c, account, meta):
-    """Al cambiar de autor se cancela lo que el anterior todavía no había comprado, en Real y en Simulación (decisión 269)."""
+def _retirar_compras(c, account, meta, cambia_real=True):
+    """Al cambiar de autor se cancela lo que el anterior todavía no había comprado, en Real y en Simulación (decisión 269). Real no se
+    toca si ahí sigue el mismo autor (decisión 285)."""
     from .intermediario import simulado
     real = c.scalar(sa.select(iol_accounts.c.run_id).where(iol_accounts.c.account_id == account))
     simulada = c.scalar(sa.select(sim_active.c.run_id).where(sim_active.c.account_id == account))
-    for run_id in filter(None, (real, simulada)):
+    for run_id in filter(None, (real if cambia_real else None, simulada)):
         # en la simulación, la hora de su último corte: es hasta donde se cumplieron las órdenes
         ultimo = c.scalar(sa.select(sa.func.max(sim_cuts.c.stamp)).where(sim_cuts.c.run_id == run_id))
         stamp = datetime.now(ZONA).strftime("%Y-%m-%d %H:%M") if run_id == real or not ultimo else ultimo
@@ -130,14 +147,27 @@ def activate(db, account, strategy_id, horizon="INTRADIA"):
         term = current_term(c, account, now)
         if term and (term["strategy_id"], term["horizon"]) == (strategy_id, horizon):
             raise FileExistsError
+        antes = _en_real(c, account, now)
         if term and term["account_id"]:  # la de todas sigue abierta para las demás
             c.execute(strategy_terms.update().where(strategy_terms.c.id == term["id"]).values(end_at=now))
         c.execute(strategy_terms.insert().values(strategy_id=strategy_id, version=meta["version"], horizon=horizon,
                                                  start_at=now, end_at=None, changed_by=account, account_id=account))
-        # decisión 265: con el autor cambia la frecuencia; lo que se hubiera puesto a mano era para el anterior
-        c.execute(account_settings.delete().where(account_settings.c.account_id == account, account_settings.c.key.in_(DE_LA_ESTRATEGIA)))
-        _retirar_compras(c, account, meta)
+        solo = {s["id"] for s in available() if s["solo_simulacion"]}
+        real_igual = bool(solo & {strategy_id, term and term["strategy_id"]}) and _en_real(c, account, now) == antes
+        if not real_igual:  # decisión 265: con el autor cambia la frecuencia; lo que se hubiera puesto a mano era para el anterior
+            c.execute(account_settings.delete().where(account_settings.c.account_id == account, account_settings.c.key.in_(DE_LA_ESTRATEGIA)))
+        _retirar_compras(c, account, meta, not real_igual)
     return meta
+
+
+def solo_para_simular(c, account):
+    """Si la estrategia elegida rige nada más que en la Simulación."""
+    return _solo_simulacion(active(c, account))
+
+
+def _en_real(c, account, at_ms):
+    term = current_term(c, account, at_ms, real=True)
+    return term["strategy_id"] if term else POR_DEFECTO
 
 
 def _historial(c, account):
@@ -167,7 +197,8 @@ def state(c, account):
                    "horizon": term["horizon"] if term else "INTRADIA",
                    "since": term["start_at"] if term else None,
                    "default": term is None,
-                   "decide": reglas[ritmo.CLAVE]},
+                   "decide": reglas[ritmo.CLAVE],
+                   "real": _en_real(c, account, None)},  # distinta de `id` solo con una estrategia que es solo para simular
         "history": _historial(c, account),
     }
 

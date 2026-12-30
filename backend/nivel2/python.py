@@ -284,8 +284,8 @@ def interpretar(entrada):
     `modulo` es `nivel_2.modulo_mecanico` de la estrategia: un autor con otra forma de operar trae sus propias reglas
     (decisión 127). Sin él rigen las de acá."""
     if entrada.get("modulo"):
-        from . import aziz, connors, elder
-        autor = {"aziz": aziz, "connors": connors, "elder": elder}.get(entrada["modulo"])
+        from . import aziz, connors, elder, murphy_plazo
+        autor = {"aziz": aziz, "connors": connors, "elder": elder, "murphy_plazo": murphy_plazo}.get(entrada["modulo"])
         if autor is None:
             raise ValueError(f"El motor mecánico no conoce las reglas «{entrada['modulo']}».")
         return autor.interpretar(entrada)

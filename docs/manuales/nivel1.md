@@ -54,6 +54,9 @@ backend/simulation_inputs.py   traduce el escenario simulado al formato de entra
 | accion_en_juego | 5min | `brecha_pct`, `volumen_relativo`, `dias` | `brecha_apertura_pct`, `volumen_relativo`, `en_juego` (con Aziz es obligatorio para comprar, decisión 129) |
 | caida_dia | 1D | `dias`, `caida_pct` | `cierre_anterior`, `en_minimo`, `limite`, `alcanzada` (Connors, decisión 130) |
 | media_salida | 1D | `dias` | `nivel`, `valor`, `posicion`; el precio de ahora cuenta como cierre de hoy (Connors, decisión 130) |
+| tendencia_semanal | 1D | `semanas` | `tendencia`, dos `picos`, dos `valles`, `perforo_el_valle`; solo semanas terminadas (Murphy en su plazo, decisión 285) |
+| retroceso | 1D | `dias`, `compra_pct`, `espera_pct`, `limite_pct` | `minimo` importante, `maximo` desde entonces, `nivel` de compra, `limite` y todos los `minimos` confirmados (ídem) |
+| ruptura_semanas | 1D | `dias`, `dias_recorrido` | `maximo` y `minimo` de las cuatro semanas previas, `rompio`, `recorrido` (ídem) |
 | marea | 60min | `media`, `indicador`, períodos MACD | Pendientes de EMA e histograma MACD; `marea` elegida (Elder) |
 | estocastico | 10min | `periodo`, `suavizado`, umbrales, ventana de divergencia | K y D lentos, zona y divergencias (Elder) |
 | elder_ray | 10min | EMA, ventana de divergencia | Bull/Bear Power, retroceso y divergencias |
@@ -61,6 +64,8 @@ backend/simulation_inputs.py   traduce el escenario simulado al formato de entra
 | indice_fuerza | 10min | EMA corta/larga, ventanas de extremo y divergencia | Fuerza ponderada por volumen fiable, retroceso y divergencias |
 | barra_previa | 10min | `barras` | `maximo`, `minimo`, `gatillo`, `stop`, `recorrido` promedio (Elder) |
 | canal | 10min | `media`, `barras`, `contiene_pct` | `abajo`, `media`, `arriba`, `ancho_pct` (Elder) |
+
+Las tres de Murphy en su plazo usan el mínimo y el máximo de cada rueda (bloque `extremos`) y, si faltan, el cierre.
 
 Las siete de Elder leen el bloque `velas`: barras cerradas de 10 minutos y de una hora, con las de las 5 ruedas anteriores. `barra_previa` usa la de 2 minutos cuando hay precios minuto a minuto (`velas.minuto`, decisión 262).
 

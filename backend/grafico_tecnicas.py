@@ -15,6 +15,8 @@ PRECIOS = {
     "rango_apertura": {"maximo": "Rango apertura · máximo", "minimo": "Rango apertura · mínimo"},
     "caida_dia": {"limite": "Caída del día · umbral"},
     "media_salida": {"nivel": "Media de salida"},
+    "retroceso": {"minimo": "Último mínimo importante", "nivel": "Retroceso del 40 %"},
+    "ruptura_semanas": {"maximo": "Máximo de cuatro semanas"},
 }
 OSC = {
     "estocastico": {"k": "%K", "d": "%D"},

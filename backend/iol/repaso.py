@@ -196,7 +196,7 @@ def base_aparte(db, dias, account):
                 c.execute(tabla.insert(), filas)
         c.execute(store.watchlist.delete())
         c.execute(store.watchlist.insert(), empresas)
-        for ident in elegibles():  # la cuenta de cada estrategia (`nueva_rueda`), con las preferencias de esta
+        for ident in elegibles(simulacion=True):  # la cuenta de cada estrategia (`nueva_rueda`), con las preferencias de esta
             c.execute(store.accounts.insert().values(id=f"{CUENTA}-{ident}", google_sub=f"{CUENTA}-{ident}", email="repaso@example.test"))
             if propios:
                 c.execute(store.account_settings.insert(), [{**p, "account_id": f"{CUENTA}-{ident}"} for p in propios])

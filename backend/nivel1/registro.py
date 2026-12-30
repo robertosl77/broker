@@ -19,9 +19,12 @@ from .tecnicas import (
     patron_abcd,
     patrones_precio,
     rango_apertura,
+    retroceso,
     rsi,
+    ruptura_semanas,
     soporte_resistencia,
     tendencia,
+    tendencia_semanal,
     vwap,
 )
 
@@ -30,6 +33,7 @@ TECNICAS = {m.NOMBRE: m for m in (
     vwap, medias_intradia, cierre_anterior, accion_en_juego, rango_apertura, patron_abcd,  # Aziz (decisión 127)
     caida_dia, media_salida,  # Connors (decisión 130)
     marea, estocastico, elder_ray, williams_r, indice_fuerza, barra_previa, canal,  # Elder (decisión 191)
+    tendencia_semanal, retroceso, ruptura_semanas,  # Murphy en su plazo (decisión 285)
 )}
 
 

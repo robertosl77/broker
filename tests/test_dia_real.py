@@ -180,7 +180,7 @@ def test_todas_las_estrategias_se_comparan_sobre_el_mismo_dia(marcha):
         pass
     with db.connect() as c:
         r = expertos_sim.comparacion(c, run, DIA)
-    assert r["cierre"] == "18:00" and {e["estrategia"] for e in r["estrategias"]} == set(cuentas.elegibles())
+    assert r["cierre"] == "18:00" and {e["estrategia"] for e in r["estrategias"]} == set(cuentas.elegibles(simulacion=True))
 
 
 def test_la_rueda_de_hoy_se_ofrece_cuando_termina(base):  # noqa: F811

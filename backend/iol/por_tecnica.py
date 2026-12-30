@@ -31,7 +31,7 @@ def _precio_en(a, stamp, corte):
 def autores(c, run, j, real):
     """Lo de cada autor hasta el día de la calibración: {id, hasta, opera, ordenes, decisiones, lotes}. `hasta` None: no hay datos."""
     salida = []
-    for ident in elegibles():
+    for ident in elegibles(not real):
         if ident == j["en_uso"]:
             propias, a_mano = j["ultima"], {(o["symbol"], o.get("pair")) for o in j["ultima"]["orders"] if o.get("iol")}
             uno = {"hasta": j["corte"], "ordenes": propias["orders"], "decisiones": propias.get("dayDecisions") or [], "assets": propias["assets"]}

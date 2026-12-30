@@ -137,7 +137,7 @@ def _cadena(c, account, simbolo, dia, azar):
             cierre, operado = filas[-1]["price"], round(median(f[-1]["volume"] for _, f, _ in leidos))
             # la historia puede venir en pesos (decisión 143): lo inventado se anota en la misma unidad
             unidad = cierre / 100 if mercado.historia_en_pesos(diarias, operado, cierre, f"{ultimo} 18:00") else 1
-            base = [{k: d[k] for k in ("day", "close", "volume")} for d in diarias] + [{"day": ultimo, "close": cierre, "volume": round(filas[-1]["volume"] * unidad)}]
+            base = [{k: d.get(k) for k in ("day", "close", "volume", "low", "high")} for d in diarias] + [{"day": ultimo, "close": cierre, "volume": round(filas[-1]["volume"] * unidad), **_vistos(filas)}]
             while len(cadenas) >= 100:
                 cadenas.pop(next(iter(cadenas)))
             cadena = cadenas[clave] = {"base": base, "cierre": cierre, "operado": operado, "unidad": unidad, "ruedas": {}, "diarias": {}}
@@ -148,8 +148,14 @@ def _cadena(c, account, simbolo, dia, azar):
             precios, volumen = scenario.continuar(d, simbolo, previo, curva)
             # `continuar` da de 100 a 2.400 acciones por barra: se lleva a lo que esa empresa opera de verdad
             ruedas[d] = tuple(precios), tuple(round(v * cadena["operado"] / 1250 / len(volumen)) for v in volumen)
-            cadena["diarias"][d] = {"day": d, "close": precios[-1], "volume": round(sum(ruedas[d][1]) * cadena["unidad"])}
+            cadena["diarias"][d] = {"day": d, "close": precios[-1], "volume": round(sum(ruedas[d][1]) * cadena["unidad"]), "low": min(precios), "high": max(precios)}
     return cadena
+
+
+def _vistos(filas):
+    """El mínimo y el máximo de esas cotizaciones."""
+    precios = [p for f in filas for p in (f["price"], *(x[1] for x in f.get("path") or ())) if p]
+    return {"low": min(precios), "high": max(precios)}
 
 
 @lru_cache(maxsize=256)
@@ -223,7 +229,7 @@ def snapshot(c, account, stamp, empresas, azar=None, fino=False):
             asset = mercado.con_minutos(asset, conocidas, stamp, mercado.minutos_de(conocidas, (), minutos(stamp) - APERTURA))  # lo vivo ya está resumido en cada cotización
         if not filas and "yahoo" in todas[0]:  # Yahoo empieza a las 11:00 (decisión 195): no es una falla
             asset["preopen"] = True
-        assets.append(asset | mercado.anteriores(partial(_ruedas, c, account, simbolo, stamp[:10], azar), stamp))
+        assets.append(asset | mercado.rango_anual(diarias) | mercado.anteriores(partial(_ruedas, c, account, simbolo, stamp[:10], azar), stamp))
     alertas = _terminar(assets, importadas, stamp)
     atrasadas = [a["symbol"] for a in assets if a["stale"] and not a.get("ended") and not a["preopen"]]
     alertas += [f"No hay precio grabado a las {stamp[11:]} de {', '.join(atrasadas)}: en este corte no se decidió sobre eso."] if atrasadas else []

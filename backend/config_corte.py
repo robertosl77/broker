@@ -35,6 +35,8 @@ DEL_AUTOR = {  # `configuracion.parametros` de cada estrategia
     "ratio_beneficio_riesgo_minimo": ("Ganancia mínima frente a lo que se arriesga", "a 1"),
     "riesgo_maximo_cuenta_pct": ("Riesgo máximo por operación", "% de la cuenta"),
     "perdida_maxima_mes_pct": ("Pérdida en el mes desde la que no compra más", "% de la cuenta"),
+    "capital_maximo_operacion_pct": ("Plata máxima por operación", "% de la cuenta"),
+    "stop_margen_pct": ("Stop debajo del último mínimo", "%"),
     "espera_compra_min": ("Espera propia para comprar", "minutos desde la apertura"),
     "salida_en_stop": ("Vende si el precio toca el stop", ""),
     "cerrar_en_el_dia": ("Vende todo antes del cierre", ""),

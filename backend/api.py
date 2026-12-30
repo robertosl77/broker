@@ -401,6 +401,7 @@ def create_app(db=None, verifier=verify):
             schedule[:1] = news_free.linea(c, now, news.news_step(c, account_id, now, view=news_state), sim)  # decisión 260: el mismo grafo
             real_schedule = jornada.agenda(c, account_id, now, news.news_step(c, account_id, now, view=news_state))
             real_schedule[:1] = news_free.linea(c, now, real_schedule[0])  # decisiones 255 y 256: las tres búsquedas y, después, el grafo
+            simulada = strategies.label(strategies.active(c, account_id))[0]  # decisión 285: puede no ser la de Real
             real = jornada.estado(c, account_id, now) | {"open": reposo.real(c, now)}
             avisos = alertas_datos.vigentes(c, account_id, mode, real, news_state) + news_free.alertas(c, now, None if mode == "real" else sim)
             news_state["graph"] = news_free.en_el_grafo(c, account_id, news_state["graph"], now)
@@ -461,6 +462,7 @@ def create_app(db=None, verifier=verify):
             realAgenda=real_schedule,
             realEpoch=now.timestamp(),
             real=real,
+            simStrategy=simulada,
             dataAlerts=avisos,
             mode=mode,
             news=news_state,
@@ -931,7 +933,7 @@ def create_app(db=None, verifier=verify):
         from . import grafico_tecnicas, jornadas_vista
         if not day:
             raise HTTPException(400, "Indicá una jornada.")
-        if strategy not in cuentas.elegibles():
+        if strategy not in cuentas.elegibles(simulacion=True):
             raise HTTPException(404)
         with db.connect() as c:
             if not runId and stamp == f"{day} 00:00" and day == datetime.now(ZONE).date().isoformat():
@@ -968,7 +970,7 @@ def create_app(db=None, verifier=verify):
                        session: Annotated[tuple[str, str], Depends(scoped_user)], runId: str = ""):
         """Evidencia original asociada exclusivamente a la rueda y cuenta solicitadas."""
         from . import auditoria_operativa
-        if strategy not in cuentas.elegibles():
+        if strategy not in cuentas.elegibles(simulacion=True):
             raise HTTPException(404, "Estrategia no disponible.")
         with db.connect() as c:
             run, dia, _ = jornada_vista(c, session[0], runId, day)
@@ -1023,13 +1025,13 @@ def create_app(db=None, verifier=verify):
                 return []
             from . import jornadas_vista
             fila = jornadas_vista.ultimo(c, run["id"], dia)
-            en_uso = fila.data.get("strategy") or strategies.label(strategies.active(c, session[0]))[0]
+            en_uso = fila.data.get("strategy") or strategies.label(strategies.active(c, session[0], real=run["source"] == "iol"))[0]
             return comparadas.resumen(c, run, dia, en_uso)
 
     @app.get("/api/iol/strategy")
     def iol_strategy(id: str, session: Annotated[tuple[str, str], Depends(scoped_user)], runId: str = "", day: str = ""):
         """La jornada según otra estrategia, solo para mirarla (decisión 144)."""
-        if id not in cuentas.elegibles():
+        if id not in cuentas.elegibles(simulacion=True):
             raise HTTPException(404, "Esa estrategia no está disponible.")
         with db.connect() as c:
             run, dia, _ = jornada_vista(c, session[0], runId, day)
@@ -1041,7 +1043,7 @@ def create_app(db=None, verifier=verify):
             run, dia, simulada = jornada_vista(c, session[0], runId, day)
             datos = repaso.archivo(c, session[0], run, dia, incluye_mercado=not simulada) if dia else None
             if datos and strategy:
-                if strategy not in cuentas.elegibles():
+                if strategy not in cuentas.elegibles(simulacion=True):
                     raise HTTPException(404, "Esa estrategia no está disponible.")
                 datos["estrategia_visualizada"] = strategy
                 actual = (datos.get("en_vivo") or {}).get("estrategia")
@@ -1070,7 +1072,7 @@ def create_app(db=None, verifier=verify):
     @app.get("/api/iol/excerpt")
     def iol_excerpt(symbol: str, strategy: str, session: Annotated[tuple[str, str], Depends(scoped_user)], runId: str = "", day: str = ""):
         """La jornada de una empresa según una estrategia, en texto para copiar (decisión 176)."""
-        if strategy not in cuentas.elegibles():
+        if strategy not in cuentas.elegibles(simulacion=True):
             raise HTTPException(404, "Esa estrategia no está disponible.")
         with db.connect() as c:
             run, dia, simulada = jornada_vista(c, session[0], runId, day)
@@ -1082,7 +1084,7 @@ def create_app(db=None, verifier=verify):
     @app.get("/api/iol/calibration")
     def iol_calibration(strategy: str, session: Annotated[tuple[str, str], Depends(scoped_user)], runId: str = "", day: str = ""):
         """Lo mismo que «Copiar», de todas las empresas juntas (decisión 188)."""
-        if strategy not in cuentas.elegibles():
+        if strategy not in cuentas.elegibles(simulacion=True):
             raise HTTPException(404, "Esa estrategia no está disponible.")
         with db.connect() as c:
             run, dia, simulada = jornada_vista(c, session[0], runId, day)

@@ -1,0 +1,333 @@
+{
+  "schema_version": "0.1.0",
+  "identificacion": {
+    "id": "murphy_plazo",
+    "nombre": "En su plazo, de semanas a meses (solo Simulación)",
+    "autor": "John J. Murphy",
+    "version": "0.1.0",
+    "estado": "BORRADOR",
+    "habilitada": false
+  },
+  "fuentes": [
+    {
+      "id": "M",
+      "titulo": "Technical Analysis of the Financial Markets",
+      "edicion": 1999,
+      "isbn": "9781101659199"
+    }
+  ],
+  "principios": [
+    {
+      "id": "P1",
+      "descripcion": "Operar a favor de la tendencia intermedia, que dura de semanas a meses.",
+      "origen": "AUTOR",
+      "referencia": "M:4"
+    },
+    {
+      "id": "P2",
+      "descripcion": "Definir antes de comprar dónde se sale si la idea falla, y cumplirlo.",
+      "origen": "AUTOR",
+      "referencia": "M:16"
+    },
+    {
+      "id": "P3",
+      "descripcion": "Cortar las pérdidas pronto y dejar correr las ganancias.",
+      "origen": "AUTOR",
+      "referencia": "M:16"
+    }
+  ],
+  "configuracion": {
+    "horizontes_habilitados": [
+      "MEDIANO"
+    ],
+    "solo_simulacion": true,
+    "plazos": [
+      {
+        "id": "MEDIANO",
+        "ajuste": "RECOMENDADO",
+        "operativo": true,
+        "motivo": "Solo funciona en Simulación: en Real sigue tu estrategia anterior. Decide con el cierre de ayer, compra a favor de la tendencia semanal, cumple su stop y vende cuando la tendencia termina.",
+        "referencia": "M:4"
+      }
+    ],
+    "frecuencias": {
+      "decidir_min": 10,
+      "barras_min": null,
+      "origen": "POR_DEFECTO",
+      "motivo": "Decide con ruedas cerradas. Durante el día solo mira si el precio llegó a la compra o a la meta; el stop se mira con cada precio.",
+      "referencia": null
+    },
+    "marcos_temporales": [
+      "1W",
+      "1D"
+    ],
+    "mercados": [
+      "ACCIONES",
+      "CEDEARS"
+    ],
+    "parametros": {
+      "salida_en_stop": true,
+      "lotes_maximos": 1,
+      "ratio_beneficio_riesgo_minimo": 3,
+      "stop_margen_pct": 3,
+      "capital_maximo_operacion_pct": 10,
+      "riesgo_maximo_cuenta_pct": 5
+    },
+    "modo": "HIBRIDO"
+  },
+  "datos_requeridos": [
+    {
+      "id": "ohlcv_normalizado_multimarco",
+      "obligatorio": true
+    },
+    {
+      "id": "cotizacion_actual",
+      "obligatorio": true
+    },
+    {
+      "id": "grafo_noticias",
+      "obligatorio": true
+    },
+    {
+      "id": "posiciones_y_lotes",
+      "obligatorio": true
+    },
+    {
+      "id": "capital",
+      "obligatorio": true
+    },
+    {
+      "id": "ordenes_pendientes",
+      "obligatorio": true
+    },
+    {
+      "id": "costos",
+      "obligatorio": true
+    }
+  ],
+  "nivel_1": {
+    "tecnicas": [
+      {
+        "id": "tendencia_semanal",
+        "modulo_ref": "tendencia_semanal",
+        "marcos": [
+          "1D"
+        ],
+        "parametros": {
+          "semanas": 1
+        },
+        "referencia": "M:4",
+        "registro_verificado": true
+      },
+      {
+        "id": "retroceso",
+        "modulo_ref": "retroceso",
+        "marcos": [
+          "1D"
+        ],
+        "parametros": {
+          "dias": 3,
+          "compra_pct": 40,
+          "espera_pct": 60,
+          "limite_pct": 67
+        },
+        "referencia": "M:4",
+        "registro_verificado": true
+      },
+      {
+        "id": "ruptura_semanas",
+        "modulo_ref": "ruptura_semanas",
+        "marcos": [
+          "1D"
+        ],
+        "parametros": {
+          "dias": 20,
+          "dias_recorrido": 100
+        },
+        "referencia": "M:9",
+        "registro_verificado": true
+      }
+    ]
+  },
+  "nivel_2": {
+    "modulo_mecanico": "murphy_plazo",
+    "secuencia": [
+      "tendencia_semanal",
+      "ruptura_semanas",
+      "retroceso",
+      "interpretacion"
+    ],
+    "reglas": [
+      {
+        "id": "E1",
+        "descripcion": "La tendencia sube si el último pico y el último valle semanales son más altos que los anteriores y la semana no cerró debajo de ese valle.",
+        "origen": "AUTOR",
+        "referencia": "M:4"
+      },
+      {
+        "id": "E2",
+        "descripcion": "Comprar cuando el cierre supera el máximo de las cuatro semanas anteriores.",
+        "origen": "AUTOR",
+        "referencia": "M:9"
+      },
+      {
+        "id": "E3",
+        "descripcion": "Comprar cuando el precio devuelve entre 40 y 60 % de la última suba; si pasa los dos tercios, puede ser un cambio de tendencia.",
+        "origen": "AUTOR",
+        "referencia": "M:4"
+      },
+      {
+        "id": "E4",
+        "descripcion": "El mínimo importante es el más bajo entre las tres ruedas de cada lado.",
+        "origen": "ADAPTACION",
+        "referencia": "decisión 285"
+      }
+    ],
+    "instrucciones_ollama": [
+      "Aplicar las reglas de Murphy para la tendencia intermedia, de semanas a meses. El objetivo de compra es el precio de hoy si ayer cerró por encima del máximo de cuatro semanas, o el precio donde devuelve el 40 % de la última suba; solo si la tendencia semanal sube. Si no, decir qué falta. No inventar indicadores, objetivos ni horarios. No emitir órdenes."
+    ],
+    "salida": [
+      "direccion",
+      "objetivo_precio",
+      "horizonte",
+      "incertidumbre",
+      "fundamentos",
+      "invalidacion",
+      "estado",
+      "intencion",
+      "escenarios",
+      "recorrido_temporal",
+      "momento_objetivo",
+      "referencias_evidencia"
+    ]
+  },
+  "nivel_3": {
+    "modulo_mecanico": "murphy_plazo",
+    "secuencia": [
+      "validar_datos",
+      "evaluar_proyeccion",
+      "evaluar_riesgo",
+      "evaluar_posiciones",
+      "decidir",
+      "validar_politica_global",
+      "persistir"
+    ],
+    "reglas": [
+      {
+        "id": "D1",
+        "descripcion": "Comprar la ruptura apenas se pueda operar, y el retroceso con una orden que espera todo el día.",
+        "origen": "AUTOR",
+        "referencia": "M:16",
+        "accion": "COMPRAR",
+        "condicion_ref": "tendencia_semanal_alcista"
+      },
+      {
+        "id": "D2",
+        "descripcion": "Vender la mitad al llegar a la meta y dejar que el resto siga la tendencia.",
+        "origen": "AUTOR",
+        "referencia": "M:16",
+        "accion": "VENDER",
+        "condicion_ref": "meta_alcanzada"
+      },
+      {
+        "id": "D3",
+        "descripcion": "Vender todo si el precio toca el stop. El stop sube con cada mínimo más alto y nunca baja.",
+        "origen": "AUTOR",
+        "referencia": "M:16",
+        "accion": "VENDER",
+        "condicion_ref": "stop_tocado"
+      },
+      {
+        "id": "D4",
+        "descripcion": "Vender todo cuando la tendencia semanal deja de subir.",
+        "origen": "AUTOR",
+        "referencia": "M:4",
+        "accion": "VENDER",
+        "condicion_ref": "fin_de_tendencia"
+      },
+      {
+        "id": "D5",
+        "descripcion": "Esperar si no hay ruptura ni retroceso, y no volver a comprar el mismo día en que se vendió.",
+        "origen": "ADAPTACION",
+        "referencia": "decisión 285",
+        "accion": "ESPERAR",
+        "condicion_ref": "sin_senal_valida"
+      }
+    ],
+    "instrucciones_ollama": [
+      "Comprar solo a favor de la tendencia semanal y en el precio que informa el nivel 2. Conservar mientras la tendencia siga. Justificar la decisión con evidencia; no eludir restricciones Python."
+    ],
+    "acciones": [
+      "COMPRAR",
+      "VENDER",
+      "ESPERAR"
+    ],
+    "modalidades": [
+      "INMEDIATA",
+      "PROGRAMADA"
+    ],
+    "gestion_posiciones": [
+      {
+        "id": "G1",
+        "descripcion": "Una sola compra abierta por empresa.",
+        "origen": "ADAPTACION",
+        "referencia": "decisión 285"
+      }
+    ]
+  },
+  "riesgo": {
+    "reglas": [
+      {
+        "id": "R1",
+        "descripcion": "Lo que puede dar la suba tiene que ser al menos tres veces lo que se arriesga. Se mide con el recorrido de las últimas 20 semanas.",
+        "origen": "AUTOR",
+        "referencia": "M:16"
+      },
+      {
+        "id": "R2",
+        "descripcion": "Hasta 10 % de la cuenta en una operación y hasta 5 % en riesgo.",
+        "origen": "AUTOR",
+        "referencia": "M:16"
+      },
+      {
+        "id": "R3",
+        "descripcion": "El stop va 3 % debajo del último mínimo importante.",
+        "origen": "AUTOR",
+        "referencia": "M:4"
+      }
+    ],
+    "parametros": {
+      "riesgo_maximo_por_operacion": 5,
+      "exposicion_maxima": 10
+    },
+    "politica_global_obligatoria": true
+  },
+  "invalidacion": [],
+  "calibracion": {
+    "metricas_proyeccion": [
+      "error_absoluto",
+      "acierto_direccion",
+      "objetivo_alcanzado_en_horizonte"
+    ],
+    "metricas_decision": [
+      "resultado_neto",
+      "drawdown",
+      "comparacion_con_plazo_fijo"
+    ],
+    "comparacion_retrospectiva": true,
+    "control_sobreajuste": [
+      "separar_datos_temporalmente",
+      "registrar_versiones",
+      "evitar_datos_futuros"
+    ]
+  },
+  "validacion": {
+    "pendientes": [
+      "Medida antes de programarla (murphy.md, ficha M-T10): no le ganó al plazo fijo en 61 ruedas ni en cinco años",
+      "Los límites de dinero de Broker mandan: con límite de pérdida $ 0 el stop no vende perdiendo",
+      "Sin aplicar: la fuerza del mercado, del sector y del ADX; se midieron y no están aprobadas",
+      "No usarla en Real sin una decisión nueva del titular"
+    ],
+    "aprobacion_requerida": true
+  }
+}

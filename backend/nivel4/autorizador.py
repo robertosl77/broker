@@ -15,7 +15,7 @@ from ..nivel3 import salidas
 from ..nivel3.proponente import MOTORES_IA
 from . import controles, juntas, limites, ordenes
 
-CAUSA = {"STOP": "el precio tocó su stop", "TENDENCIA": "la hora se dio vuelta", "FIN_DE_RUEDA": "termina la rueda"}
+CAUSA = {"STOP": "el precio tocó su stop", "TENDENCIA": "la hora se dio vuelta", "TENDENCIA_SEMANAL": "terminó la tendencia semanal", "FIN_DE_RUEDA": "termina la rueda"}
 
 
 def autorizar(c, account_id, *, intencion, instrumento, corte, datos, cartera, estrategia, config, day, mode, proponente=None,

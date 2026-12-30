@@ -12,7 +12,7 @@ from ..nivel1.ejecutor import ejecutar
 from ..nivel1.ejecutor import parametros as parametros_tecnica
 from ..nivel2.aziz import JUGADAS, NIVEL_1, zona
 from ..simulation_inputs import CIERRE_DEL_DIA
-from . import stop_elder
+from . import stop_elder, stop_murphy
 from .proponente import pesos
 
 ULTIMAS_BARRAS = 4  # desde el corte de las 17:40: quedan cuatro barras para que la venta se ejecute completa
@@ -60,6 +60,28 @@ def _de_elder(estrategia, lote, ultimo, corte, datos, config):
     return None
 
 
+def _es_murphy(estrategia):
+    return ((estrategia or {}).get("nivel_3") or {}).get("modulo_mecanico") == "murphy_plazo"
+
+
+def stop_de_murphy(estrategia, lote, corte, datos, config):
+    """El stop de ahora, con los mínimos confirmados desde la compra (decisión 285)."""
+    minimos = (_tecnica(estrategia, "retroceso", "1D", corte, datos, config) or {}).get("minimos")
+    return stop_murphy.vigente(lote, minimos, parametros(estrategia)["stop_margen_pct"])
+
+
+def _de_murphy(estrategia, lote, ultimo, corte, datos, config):
+    """(motivo, código) si el precio tocó el stop o si la tendencia semanal dejó de subir."""
+    semanal = _tecnica(estrategia, "tendencia_semanal", "1D", corte, datos, config)
+    if semanal and semanal["tendencia"] != "ALCISTA":
+        return "La tendencia semanal dejó de subir: se vende todo.", "TENDENCIA_SEMANAL"
+    stop = stop_de_murphy(estrategia, lote, corte, datos, config)
+    if stop_murphy.tocado(lote, stop, datos, corte, ultimo):
+        gana = lote.get("entrada") and stop >= lote["entrada"]
+        return f"El precio tocó el stop {pesos(stop)}: se vende para {'cuidar lo ganado' if gana else 'cortar la pérdida'}.", "STOP"
+    return None
+
+
 def linea(estrategia, lote, corte, datos, config):
     """Valor actual del VWAP o de la media que sostiene la compra; None si su stop es fijo o no se puede calcular."""
     ident = SIGUE.get(lote.get("jugada"))
@@ -99,6 +121,10 @@ def _tecnica_de(codigo, estrategia, lote):
         return tecnica.es("Marea de 60 minutos", "marea 60min")
     if codigo == "FIN_DE_RUEDA":
         return tecnica.regla("Fin de la rueda")
+    if codigo == "TENDENCIA_SEMANAL":
+        return tecnica.es("Tendencia semanal", "tendencia_semanal 1D")
+    if _es_murphy(estrategia):
+        return tecnica.es("Stop debajo del último mínimo", "retroceso 1D")
     jugada = JUGADAS.get(lote.get("jugada"))
     if _es_elder(estrategia):
         return tecnica.es("Stop de la barra de 10 minutos", "barra_previa 10min")
@@ -109,10 +135,11 @@ def pedidas(estrategia, lotes, ultimo, corte, datos=None, config=None):
     """Las ventas que el autor manda hacer ahora, una por lote y en orden. No mira cuánto se gana o se pierde: eso es del nivel 4."""
     p = parametros(estrategia)
     for lote in lotes or [] if ultimo is not None else []:
-        de_elder = _de_elder(estrategia, lote, ultimo, corte, datos, config) if _es_elder(estrategia) and lote.get("stop") is not None else None
-        stop = None if _es_elder(estrategia) else stop_vigente(lote, linea(estrategia, lote, corte, datos, config), config)
-        if de_elder:
-            motivo, codigo = de_elder
+        propia = _de_elder if _es_elder(estrategia) else _de_murphy if _es_murphy(estrategia) else None  # las que calculan su stop en cada corte
+        del_autor = propia(estrategia, lote, ultimo, corte, datos, config) if propia and lote.get("stop") is not None else None
+        stop = None if propia else stop_vigente(lote, linea(estrategia, lote, corte, datos, config), config)
+        if del_autor:
+            motivo, codigo = del_autor
         elif p.get("salida_en_stop") and stop is not None and (cierre := _cierre_de_barra(lote, ultimo, datos)) is not None and cierre < stop:
             motivo, codigo = f"El precio {pesos(cierre)} cayó por debajo del stop {pesos(stop)}: se vende para cortar la pérdida.", "STOP"
         elif p.get("cerrar_en_el_dia") and fin_de_rueda(corte):

@@ -242,7 +242,7 @@ def _leer(c, account, run, dia, estrategia):
     ultima = c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp == cortes[-1])) if cortes else None
     if not ultima:
         return None
-    config, en_uso = settings.values(c, account), ultima.get("strategy") or strategies.label(strategies.active(c, account))[0]
+    config, en_uso = settings.values(c, account), ultima.get("strategy") or strategies.label(strategies.active(c, account, real=run.get("source") == "iol"))[0]
     opera = estrategia == en_uso
     if opera:
         lotes = {x["symbol"]: x.get("lots") or [] for x in ultima["assets"]}

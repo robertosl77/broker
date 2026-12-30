@@ -66,7 +66,7 @@ class Expertos:
     pide `comparar_sim`; sin él, la que diga `elegida`."""
 
     def __init__(self, db, idents=None, run_id=None):
-        self.db, self.idents, self.run_id = db, list(idents or elegibles()), run_id
+        self.db, self.idents, self.run_id = db, list(idents or elegibles(simulacion=True)), run_id
         self.recorridos, self.firma, self.empresas = None, None, ({}, None)
         self.precios = (None, None)  # (corte, sus precios), en días reales
         self.relojes = {}  # {día: (cada cuánto hay precio, {autor: cada cuánto decide})}
@@ -274,7 +274,7 @@ def olvidar_otras(c, account):
 
 def comparacion(c, run_id, dia):
     """Las medidas de cada estrategia al último corte, en el formato del repaso de cierre de Real. None hasta que estén todas."""
-    filas = [comparadas.ultima(c, i, dia, run_id) for i in elegibles()]
+    filas = [comparadas.ultima(c, i, dia, run_id) for i in elegibles(simulacion=True)]
     if not all(filas):
         return None
     return {"dia": dia, "cierre": min(f.stamp for f in filas)[11:], "ruedas": list(range(min(f.data["ruedas"] for f in filas))),
@@ -296,7 +296,7 @@ def al_dia(c, run):
     if not objetivo:
         return True
     precios = simulation.precios_cada(c, run, objetivo[:10])
-    return all((hechas.get(i) or "") >= comparadas.ultimo_corte(objetivo, ritmo.cada_simulada(c, None, strategies.load(i), precios)) for i in elegibles())
+    return all((hechas.get(i) or "") >= comparadas.ultimo_corte(objetivo, ritmo.cada_simulada(c, None, strategies.load(i), precios)) for i in elegibles(simulacion=True))
 
 
 def paso(c, run, previsto):

@@ -152,8 +152,7 @@ def cierres(barras, hoy, simbolo=None):
     un split, se descarta lo anterior: las bases piden no usar una serie que no se pudo verificar."""
     por_dia = {}
     for b in barras:
-        cierre, sello = _centavos(b.get("close")), b.get("timestamp")
-        t = datetime.fromtimestamp(sello, ZONA) if isinstance(sello, (int, float)) and sello > 0 else momento(b.get("datetime"))
+        cierre, t = _centavos(b.get("close")), _dia_de(b)
         if cierre is None or t is None or t.date() >= hoy:
             continue
         previa = por_dia.get(t.date())
@@ -163,6 +162,25 @@ def cierres(barras, hoy, simbolo=None):
     serie = _pasar_a_acciones_de_hoy(_sin_precios_sueltos(serie), SPLITS.get(simbolo, ()))
     corte = max((i for i in range(1, len(serie)) if _salto(serie[i - 1][1], serie[i][1])), default=0)
     return serie[corte:], serie[corte][0] if corte else None
+
+
+ALCANCE_DEL_DIA = 0.15  # ESTIMADO: cuánto puede alejarse el mínimo o el máximo del día de su apertura y su cierre; más allá es un dato roto
+
+
+def extremos(barra_diaria, cierre_):
+    """(mínimo, máximo) de ese día en la misma escala que `cierre_`, que ya tiene ajustados los cambios de cantidad de acciones
+    (decisión 285). (None, None) si no vienen."""
+    abre, bajo, alto, cierra = (_centavos(barra_diaria.get(k)) for k in ("open", "low", "high", "close"))
+    if not bajo or not alto or not cierra:
+        return None, None
+    abre = abre or cierra
+    bajo, alto = max(min(bajo, abre, cierra), (1 - ALCANCE_DEL_DIA) * min(abre, cierra)), min(max(alto, abre, cierra), (1 + ALCANCE_DEL_DIA) * max(abre, cierra))
+    return round(bajo * cierre_ / cierra), round(alto * cierre_ / cierra)
+
+
+def _dia_de(b):
+    sello = b.get("timestamp")
+    return datetime.fromtimestamp(sello, ZONA) if isinstance(sello, (int, float)) and sello > 0 else momento(b.get("datetime"))
 
 
 def falta_historia(c, simbolos, hoy):
@@ -176,7 +194,10 @@ def guardar_historia(c, simbolo, barras, hoy):
     if not serie:
         raise IolError("RESPUESTA", f"IOL no devolvió la historia de {simbolo}.")
     c.execute(market_daily.delete().where(market_daily.c.symbol == simbolo))
-    c.execute(market_daily.insert(), [{"symbol": simbolo, "day": d, "close": p, "volume": v, "fetched": hoy.isoformat()} for d, p, v in serie])
+    validas = [(t, b) for b in barras if (t := _dia_de(b)) and _centavos(b.get("close"))]
+    de_cada_dia = {t.date().isoformat(): b for t, b in sorted(validas, key=lambda x: x[0])}  # la última de cada día, la misma de la que sale el cierre
+    c.execute(market_daily.insert(), [{"symbol": simbolo, "day": d, "close": p, "volume": v, "fetched": hoy.isoformat(),
+                                       **dict(zip(("low", "high"), extremos(de_cada_dia[d], p), strict=True))} for d, p, v in serie])
     return desde
 
 
@@ -468,6 +489,12 @@ def curva_anual(diarias, precio):
     anio = diarias[-RUEDAS:]
     return {"annual": [*(d["close"] for d in anio), precio], "annual_dates": [d["day"] for d in anio], "annual_version": "iol",
             "older_closes": _fin_de_semana_y_de_mes(diarias[:-RUEDAS])}
+
+
+def rango_anual(diarias):
+    """[[mínimo, máximo]] de cada rueda de `curva_anual`, None en la que no se conocen. Vacío si no hay ninguno (decisión 285)."""
+    rango = [[d["low"], d["high"]] if d.get("low") and d.get("high") else None for d in diarias[-RUEDAS:]]
+    return {"annual_range": rango} if any(rango) else {}
 
 
 def empresa(simbolo, nombre, tipo, filas, diarias, stamp):

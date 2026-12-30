@@ -103,6 +103,12 @@ def patrimonio(c, run_id, config):
         sim_lots.c.run_id == run_id, sim_lots.c.qty_remaining > 0)) or 0)
 
 
+def vendio_hoy(c, run_id, symbol, dia):
+    """Si ese día ya se vendió algo de la empresa."""
+    return c.scalar(sa.select(sim_fills.c.id).join(sim_orders, sim_orders.c.id == sim_fills.c.order_id).where(
+        sim_fills.c.run_id == run_id, sim_orders.c.symbol == symbol, sim_fills.c.side == "VENTA", sim_fills.c.stamp >= dia).limit(1)) is not None
+
+
 def tope_por_empresa(c, run_id, symbol, config, empresas):
     """(máximo que puede haber puesto en una empresa, lo que ya hay) en centavos, al costo (decisión 207): partes iguales entre las
     empresas que se siguen, así que cambia solo al agregar o archivar una. Al costo, una acción que cae no libera plata para comprar

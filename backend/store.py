@@ -224,6 +224,8 @@ market_daily = sa.Table(
     sa.Column("close", sa.Integer, nullable=False),
     sa.Column("volume", sa.BigInteger, nullable=False),
     sa.Column("fetched", sa.String(10), nullable=False),  # día en que se pidió a IOL
+    sa.Column("low", sa.Integer),  # decisión 285: el mínimo y el máximo del día; vacíos en lo guardado antes
+    sa.Column("high", sa.Integer),
 )
 # Días reales que una cuenta trajo de otra PC con el archivo de «Descargar jornada», solo para simular (decisión 173). Van aparte de
 # los precios que tomó este Broker: no entran en la jornada real ni en su calibración.
@@ -358,6 +360,7 @@ def initialize(db):
                                      ("broker_sim_orders", "switched", "INTEGER"),
                                      ("broker_market_ticks", "high_price", "INTEGER"), ("broker_market_ticks", "low_price", "INTEGER"),
                                      ("broker_market_ticks", "path", "JSON"),
+                                     ("broker_market_daily", "low", "INTEGER"), ("broker_market_daily", "high", "INTEGER"),
                                      ("broker_strategy_terms", "horizon", "VARCHAR(16) NOT NULL DEFAULT 'INTRADIA'"),
                                      ("broker_strategy_terms", "account_id", "VARCHAR(32)")):
             if columna not in {col["name"] for col in sa.inspect(c).get_columns(tabla)}:

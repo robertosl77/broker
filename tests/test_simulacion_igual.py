@@ -140,17 +140,17 @@ def test_cada_estrategia_recorre_la_misma_simulacion(db):
         cortes = c.scalars(sa.select(sim_cuts.c.stamp).where(sim_cuts.c.run_id == run["id"])).all()
         en_uso = c.scalar(sa.select(sim_strategy_cuts.c.strategy_id).where(sim_strategy_cuts.c.strategy_id == vivo["strategy"]).limit(1))
         igual = comparadas.leer(c, en_uso, "2026-12-21", run["id"])
-        otras = {i: comparadas.leer(c, i, "2026-12-21", run["id"]) for i in elegibles()}
+        otras = {i: comparadas.leer(c, i, "2026-12-21", run["id"]) for i in elegibles(simulacion=True)}
         assert expertos_sim.comparacion(c, run["id"], "2026-12-21")["ruedas"] == [0]
         assert set(c.scalars(sa.select(sim_strategy_cuts.c.run_id))) == {run["id"]}  # Real queda como estaba
     # cada autor con su frecuencia (decisiones 261) y 265): Murphy, con los mismos cortes que la simulación; los demás, cada 5
-    assert {i: len({p["stamp"] for p in o["projections"]}) for i, o in otras.items()} == {i: len(cortes) if i == "murphy" else 31 for i in otras}
-    assert n == sum(len(cortes) if i == "murphy" else 31 for i in otras) and all(o["stamp"] >= max(cortes) for o in otras.values())
+    assert {i: len({p["stamp"] for p in o["projections"]}) for i, o in otras.items()} == {i: len(cortes) if i.startswith("murphy") else 31 for i in otras}
+    assert n == sum(len(cortes) if i.startswith("murphy") else 31 for i in otras) and all(o["stamp"] >= max(cortes) for o in otras.values())
     # la que opera, recorrida aparte, decide lo mismo que la simulación
     assert [(d["symbol"], d["intencion"], d["accion"]) for d in igual["decisions"]] == [(d["symbol"], d["intencion"], d["accion"]) for d in vivo["dayDecisions"]]
     with db.connect() as c:  # decisión 158: cada botón muestra lo de la empresa elegida; sumadas dan el total
         filas = comparadas.resumen(c, run, "2026-12-21", en_uso)
-    assert len(filas) == len(elegibles()) and all(set(f["companies"]) == {a["symbol"] for a in vivo["assets"]} for f in filas)
+    assert len(filas) == len(elegibles(simulacion=True)) and all(set(f["companies"]) == {a["symbol"] for a in vivo["assets"]} for f in filas)
     assert all(sum(x["result"] for x in f["companies"].values()) == f["result"] for f in filas)
     assert igual["projections"] and {p["autor"] for p in otras["murphy"]["projections"]} == {"murphy"}
 
@@ -206,7 +206,7 @@ def test_pasa_de_dia_aunque_la_comparacion_no_haya_terminado(db, cada_10):
     assert ultimo[:10] == reloj.date().isoformat() == "2026-12-22"
     assert comparar(db)[1] > 0  # lo que faltaba comparar se completa después
     with db.connect() as c:
-        assert all(comparadas.ultima(c, i, "2026-12-21", run["id"]).stamp.endswith("18:00") for i in elegibles())
+        assert all(comparadas.ultima(c, i, "2026-12-21", run["id"]).stamp.endswith("18:00") for i in elegibles(simulacion=True))
 
 
 def _comparado(db):
@@ -233,9 +233,10 @@ def test_al_reabrir_broker_la_comparacion_retoma_donde_quedo(db, cada_10):
 def test_cada_estrategia_en_un_solo_grupo():
     for n in range(1, 9):
         grupos = comparar_sim.repartir(n)
-        assert len(grupos) == min(n, len(elegibles())) and all(grupos)
-        assert sorted(i for g in grupos for i in g) == sorted(elegibles())
-    assert ["aziz"] in comparar_sim.repartir(2)  # decide cada minuto: va solo
+        assert len(grupos) == min(n, len(elegibles(simulacion=True))) and all(grupos)
+        assert sorted(i for g in grupos for i in g) == sorted(elegibles(simulacion=True))
+    # decide cada minuto: pesa tanto como los demás juntos, así que a lo sumo lo acompaña el más liviano
+    assert ["aziz", "murphy_plazo"] in comparar_sim.repartir(2)
 
 
 def test_la_comparacion_corre_en_procesos_aparte_y_se_cierra_al_pausar(tmp_path, monkeypatch, cada_10):
@@ -252,15 +253,15 @@ def test_la_comparacion_corre_en_procesos_aparte_y_se_cierra_al_pausar(tmp_path,
     try:
         assert equipo.revisar() and len(equipo.procesos) == 2
         limite = time.monotonic() + 60
-        while time.monotonic() < limite and {i for i, *_ in _comparado(propia)} != set(elegibles()):
+        while time.monotonic() < limite and {i for i, *_ in _comparado(propia)} != set(elegibles(simulacion=True)):
             time.sleep(0.5)
-        assert {i for i, *_ in _comparado(propia)} == set(elegibles())
+        assert {i for i, *_ in _comparado(propia)} == set(elegibles(simulacion=True))
         procesos = [p for _, p, _ in equipo.procesos]
         with propia.begin() as c:
             c.execute(state.update().values(paused=True))
         assert not equipo.revisar() and not any(p.is_alive() for p in procesos)
         with propia.connect() as c:
-            assert set(c.scalars(sa.select(store.sim_strategy_states.c.strategy_id))) == set(elegibles())
+            assert set(c.scalars(sa.select(store.sim_strategy_states.c.strategy_id))) == set(elegibles(simulacion=True))
     finally:
         equipo.cerrar()
         propia.dispose()
@@ -285,9 +286,9 @@ def test_las_consultas_con_la_simulacion(api, db, monkeypatch):
     run, _ = simular(db, INICIO.replace(hour=11, minute=5))
     comparar(db)
     suya = {"runId": run["id"]}
-    assert {x["id"] for x in api.get("/api/iol/strategies", params=suya).json()} == set(elegibles())
+    assert {x["id"] for x in api.get("/api/iol/strategies", params=suya).json()} == set(elegibles(simulacion=True))
     assert api.get("/api/iol/strategy", params={"id": "murphy", **suya}).json()["stamp"].endswith("11:00")
-    assert len(api.get("/api/iol/review", params=suya).json()["comparison"]["estrategias"]) == len(elegibles())
+    assert len(api.get("/api/iol/review", params=suya).json()["comparison"]["estrategias"]) == len(elegibles(simulacion=True))
     r = api.get("/api/iol/export", params=suya)
     assert r.json()["fuente"] == "simulación" and r.json()["curva"] == 7 and "broker-simulacion-" in r.headers["content-disposition"]
     assert api.get("/api/iol/strategies", params={"runId": "otra"}).status_code == 404

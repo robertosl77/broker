@@ -29,11 +29,14 @@ def con_autor(config, estrategia):
     return {**config, CLAVE: f["decidir_min"]} if f else config
 
 
-def de(c, account=None, estrategia=None):
+def de(c, account=None, estrategia=None, real=False):
     """Los parámetros con que se calculan los relojes de esa cuenta: los del autor elegido y, si el titular lo cambió a mano después de
     elegirlo, el suyo (decisión 265). Sin `account`, solo los del autor."""
-    config = con_autor(settings.values(c), estrategia or strategies.active(c, account))
-    if account is None or estrategia and strategies.label(estrategia)[0] != strategies.label(strategies.active(c, account))[0]:
+    # decisión 285: lo puesto a mano es de la estrategia que rige en Real; una que es solo para simular va siempre con la suya
+    propia = strategies.active(c, account, real=True)
+    estrategia = estrategia or (propia if real else strategies.active(c, account))
+    config = con_autor(settings.values(c), estrategia)
+    if account is None or strategies.label(estrategia)[0] != strategies.label(propia)[0]:
         return config
     t = account_settings.c
     return {**config, **dict(c.execute(sa.select(t.key, t.value).where(t.account_id == account, t.key.in_(settings.DE_LA_ESTRATEGIA))).all())}
@@ -70,7 +73,7 @@ def texto(minutos):
 
 def cada(c, account, estrategia=None):
     """Minutos efectivos entre ciclos decisorios en Real; no controla el resumen visual."""
-    return efectiva(de(c, account, estrategia))
+    return efectiva(de(c, account, estrategia, real=True))
 
 
 def cada_simulada(c, account, estrategia=None, precios=5):

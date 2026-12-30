@@ -230,7 +230,8 @@ def _diarias(simbolo, barras, now):
     for f in barras:
         dia = datetime.fromtimestamp(f["t"], mercado.ZONA).date().isoformat()
         if f["close"] and f["close"] > 0 and dia < hoy:
-            filas[dia] = {"symbol": simbolo, "day": dia, "close": mercado._centavos(f["close"]), "volume": int(f["volume"] or 0), "fetched": "yahoo"}
+            filas[dia] = {"symbol": simbolo, "day": dia, "close": mercado._centavos(f["close"]), "volume": int(f["volume"] or 0), "fetched": "yahoo",
+                          **dict(zip(("low", "high"), mercado.extremos(f, mercado._centavos(f["close"])), strict=True))}
     return list(filas.values())
 
 

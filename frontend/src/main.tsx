@@ -230,6 +230,7 @@ type Status = {
   realEpoch:number;
   realAgenda:AgendaStep[];
   real:RealState;
+  simStrategy:string;
   dataAlerts?: DataAlert[];
   news:NewsState;
   simulation: {runId: string; virtualEpoch: number; speed?: number; curve?: number; stopped?: boolean; oneDay?: boolean; thenRandom?: boolean; dayDone?: boolean; replay?: string|null; noMoreDays?: boolean; randomFrom?: string|null; realResult?: number|null; waitAt?: number|null} | null;
@@ -2110,12 +2111,13 @@ function ScheduleInfo({schedule}: {schedule:NewsSchedule}) {
 
 const LOSS_DELTA_KEY = "nivel3.delta_perdida_diaria_empresa";
 type SettingValue = number|boolean|string|number[]|null;
-type SettingItem = {key:string;label:string;unit:string;type:string;scope?:"sistema"|"usuario";value:SettingValue;default:SettingValue;help:string;confirmed?:boolean;effective?:number;reason?:string|null};
+type SettingItem = {key:string;label:string;unit:string;type:string;scope?:"sistema"|"usuario";value:SettingValue;default:SettingValue;help:string;confirmed?:boolean;effective?:number;reason?:string|null;locked?:string};
 // decisión 103 (revisada): la pantalla no marca valores «estimados»; solo avisa si un parámetro quedó vacío.
 function Spinner({label}: {label?:string}) {
   return <span className="spinner-wrap" role="status"><span className="spinner" aria-hidden="true"/>{label && <span>{label}</span>}</span>;
 }
-function SettingRow({item, admin, context, onSaved, bare=false, decide=5}: {item:SettingItem; decide?:number; admin:boolean; context:string; onSaved:(items:SettingItem[])=>void; bare?:boolean}) {
+function SettingRow({item, admin: puede, context, onSaved, bare=false, decide=5}: {item:SettingItem; decide?:number; admin:boolean; context:string; onSaved:(items:SettingItem[])=>void; bare?:boolean}) {
+  const admin = puede && !item.locked;  // decisión 285: la frecuencia de una estrategia que es solo para simular no se cambia
   // decisión 101: los importes se guardan en centavos pero se muestran y se cargan en pesos
   const pesos = item.unit.startsWith("centavos");
   const unit = item.key===LOSS_DELTA_KEY ? "pesos" : pesos ? item.unit.replace(/^centavos/, "pesos") : item.unit;
@@ -2162,6 +2164,7 @@ function SettingRow({item, admin, context, onSaved, bare=false, decide=5}: {item
     </div>
     <small className="setting-help">{(h=>h.charAt(0).toUpperCase()+h.slice(1))(help.replace(/^ESTIMADO\s*(\((decisión \d+)\))?[.,:]?\s*/,"").replace(/\s*\(decisi[oó]n(es)? [\d y,]+\)/g,""))}</small>
     {error && <small className="warning">{error}</small>}
+    {item.locked && <small className="setting-help">{item.locked}</small>}
     {item.reason && <small className="warning">Ahora va cada {minutesText(item.effective!)}. {item.reason}</small>}
     {item.key==="nivel4.frecuencia_visual_cortes_min" ? <VisualFrequencyExample every={Number(text)} decide={decide}/> : minutes ? <FrequencyExample every={Number(text)} options={item.type.slice(8).split("|").map(Number)} context={context}/> : <SettingExample item={item}/>}
   </Tag>;
@@ -2269,6 +2272,9 @@ const TECHNIQUES: Record<string, {name:string; what:string; note?:string; shared
   accion_en_juego: {name:"Acción en juego", what:"Si ese día se mueve más que lo habitual"},
   caida_dia: {name:"Caída en el día", what:"Cerró ayer en su precio más bajo y hoy cae más"},
   media_tendencia: {name:"Promedio largo", what:"Si la acción viene subiendo a largo plazo"},
+  tendencia_semanal: {name:"Tendencia semanal", what:"Si los picos y los valles de cada semana suben"},
+  retroceso: {name:"Retroceso de la suba", what:"Cuánto devolvió la acción de su última suba, y dónde va el stop"},
+  ruptura_semanas: {name:"Ruptura de cuatro semanas", what:"Si ayer cerró por encima del máximo de las cuatro semanas anteriores"},
   media_salida: {name:"Promedio corto de salida", what:"Si la acción ya rebotó"},
   marea: {name:"Dirección de la hora", what:"Si el gráfico de una hora sube o baja"},
   estocastico: {name:"Estocástico", what:"Si la acción cayó o subió de más en el gráfico de 10 minutos"},
@@ -2440,7 +2446,7 @@ type StrategyTerm = {id:string;nombre:string;recomendado:boolean;motivo:string|n
 type StrategyInfo = {id:string;nombre:string|null;autor:string|null;version:string|null;estado:string|null;plazos:StrategyTerm[];tecnicas:string[];frecuencias?:{decidir_min:number|null;barras_min?:number|null;motivo?:string|null}|null};
 type StrategyState = {
   available: StrategyInfo[];
-  active: {id:string;version:string|null;horizon:string;since:number|null;default:boolean;decide:number};
+  active: {id:string;version:string|null;horizon:string;since:number|null;default:boolean;decide:number;real:string};
   history: {id:number;strategy_id:string;version:string|null;horizon:string;start_at:number;end_at:number|null}[];
 };
 // decisión 127: la estrategia y el plazo se eligen juntos, dentro de Parámetros
@@ -2474,6 +2480,7 @@ function StrategyPanel({data, context, onChange}: {data:StrategyState; context:s
         <dl className="facts">
           <dt>Estrategia</dt><dd>{info(data.active.id)?.nombre || "s/d"}</dd>
           <dt>Plazo</dt><dd>{term(data.active.id, data.active.horizon)?.nombre || data.active.horizon}</dd>
+          {data.active.real!==data.active.id && <><dt>Dónde</dt><dd>Solo en Simulación. En Real sigue {info(data.active.real)?.autor || data.active.real}</dd></>}
           <dt>Desde</dt><dd>{data.active.since ? artDate(data.active.since)+" ART" : "Por defecto (todavía no se eligió)"}</dd>
           <dt>Frecuencia</dt><dd title={info(data.active.id)?.frecuencias?.motivo || undefined}>{"Decide cada "+minutesText(data.active.decide)+". Mira órdenes y stops con cada precio"+(info(data.active.id)?.frecuencias?.barras_min ? ". Entra mirando barras de "+minutesText(info(data.active.id)!.frecuencias!.barras_min!) : "")}</dd>
         </dl>
@@ -2747,9 +2754,10 @@ function NewsPanel({status, refresh, openSettings}: {status:Status; refresh:()=>
 
 // La rueda que se está mirando: la simulada o la de precios reales
 // decisión 241: hoy, antes de su primer corte, va con la hora 00:00
-const vista = (s: Status): Status => s.mode === "real" ? {...s, stamps: s.real.preparing ? [s.real.preparing + " 00:00"] : s.real.stamps, simulation: s.real.runId ? {runId: s.real.runId, virtualEpoch: s.realEpoch} : null} : s;
+const vista = (s: Status): Status => s.mode === "real" ? {...s, stamps: s.real.preparing ? [s.real.preparing + " 00:00"] : s.real.stamps, simulation: s.real.runId ? {runId: s.real.runId, virtualEpoch: s.realEpoch} : null}
+  : {...s, real: {...s.real, strategy: s.simStrategy}};  // decisión 285: la que se simula puede no ser la de Real
 const PHASE_DOT = {idle:"", running:"working", ok:"connected", warning:"incident", error:"error"};
-const quien = (id: string) => ({murphy:"Murphy", aziz:"Aziz", connors:"Connors", elder:"Elder", roberto_ia:"Roberto IA"} as Record<string,string>)[id] || id;
+const quien = (id: string) => ({murphy:"Murphy", aziz:"Aziz", connors:"Connors", elder:"Elder", murphy_plazo:"Murphy en su plazo", roberto_ia:"Roberto IA"} as Record<string,string>)[id] || id;
 // decisión 135: cada cuenta de Broker conecta su propia cuenta de IOL, solo para consultar
 function IolCard({context, refresh, open, data, setData}: {context:string; refresh:()=>Promise<void>; open:boolean; data?:IolState; setData:(d:IolState)=>void}) {
   const [user, setUser] = useState(""), [password, setPassword] = useState("");

@@ -148,9 +148,11 @@ def proponer(entrada):
             proponente_aziz,
             proponente_connors,
             proponente_elder,
+            proponente_murphy_plazo,
             proponente_roberto,
         )
-        autor = {"aziz": proponente_aziz, "connors": proponente_connors, "elder": proponente_elder, "roberto": proponente_roberto}.get(modulo)
+        autor = {"aziz": proponente_aziz, "connors": proponente_connors, "elder": proponente_elder, "roberto": proponente_roberto,
+                 "murphy_plazo": proponente_murphy_plazo}.get(modulo)
         if autor is None:
             raise ValueError(f"El motor mecánico no conoce las reglas «{modulo}».")
         return autor.proponer(entrada)

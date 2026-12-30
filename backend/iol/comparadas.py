@@ -195,10 +195,10 @@ def leer(c, ident, dia, run_id):
 
 def resumen(c, run, dia, en_uso):
     """El resultado de hoy de cada estrategia, para compararlas de un vistazo, en total y por empresa (`companies`, decisión 158). La que opera muestra lo que Broker hizo en vivo."""
-    filas = {i: ultima(c, i, dia, run["id"]) for i in elegibles()}
+    filas = {i: ultima(c, i, dia, run["id"]) for i in elegibles(run.get("source") != "iol")}
     vivo = repaso.en_vivo(c, run, dia)
     salida = []
-    for ident in elegibles():
+    for ident in elegibles(run.get("source") != "iol"):
         fila = filas.get(ident)
         if ident == en_uso and vivo:
             salida.append({"id": ident, "stamp": vivo["hasta"], "result": vivo["del_dia"], "buys": vivo["compras"], "sells": vivo["ventas"],

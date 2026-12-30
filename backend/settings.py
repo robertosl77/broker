@@ -186,6 +186,7 @@ USUARIO = ("grafico.ocultos", "nivel3.cantidad_maxima_compra", "nivel3.ganancia_
 
 # decisión 265: la trae el autor. Un cambio a mano es de la cuenta y se borra al elegir otra estrategia
 DE_LA_ESTRATEGIA = ("nivel4.frecuencia_cortes_min",)
+SOLO_SIMULACION = "Es la frecuencia de la estrategia que estás simulando. En Real sigue la tuya: se cambia cuando vuelvas a esa estrategia."
 
 
 def scope(key):
@@ -275,7 +276,7 @@ def get(c, key, account_id=None):
 def state(c, account_id=None, admin=False):
     """Lo que ve cada uno: el dueño, todo; un usuario común, solo sus preferencias."""
     current = values(c, account_id)
-    from . import ritmo
+    from . import ritmo, strategies
     reglas = ritmo.de(c, account_id)
     current |= {k: reglas[k] for k in DE_LA_ESTRATEGIA}
     # decisión 103: un valor guardado desde la pantalla ya es del usuario; deja de mostrarse como estimado
@@ -285,7 +286,8 @@ def state(c, account_id=None, admin=False):
             account_settings.c.account_id == account_id)) if k in USUARIO}
     return [{"key": k, "label": label, "unit": unit, "type": kind, "value": current[k], "scope": scope(k),
              "default": default, "help": help_, "confirmed": k in guardados,
-             **({"effective": ritmo.efectiva(reglas), "reason": ritmo.motivo(reglas)} if k == ritmo.CLAVE else {})}
+             **({"locked": SOLO_SIMULACION} if k in DE_LA_ESTRATEGIA and strategies.solo_para_simular(c, account_id) else {}),
+            **({"effective": ritmo.efectiva(reglas), "reason": ritmo.motivo(reglas)} if k == ritmo.CLAVE else {})}
             for k, label, unit, kind, default, help_ in DEFINITIONS if admin or scope(k) == "usuario"]
 
 
@@ -301,6 +303,9 @@ def save(db, account, key, value, is_admin):
         with db.connect() as c:
             if not is_admin(c, account):
                 raise PermissionError
+            from . import strategies
+            if strategies.solo_para_simular(c, account):
+                raise ValueError(SOLO_SIMULACION)
     if scope(key) == "usuario" or key in DE_LA_ESTRATEGIA:
         with transaction(db) as c:
             updated = c.execute(account_settings.update().where(

@@ -22,8 +22,8 @@ SALIDA = 20  # segundos para que un proceso guarde por dónde va antes de cortar
 
 def repartir(cuantos=None):
     """Las estrategias en grupos parejos según cuántas veces por hora decide cada una: la mitad de los núcleos, uno por estrategia como mucho."""
-    cuantos = max(1, min(len(elegibles()), cuantos or (os.cpu_count() or 2) // 2))
-    carga = {i: 60 / ((ritmo.del_autor(strategies.load(i)) or {}).get("decidir_min") or 10) for i in elegibles()}
+    cuantos = max(1, min(len(elegibles(simulacion=True)), cuantos or (os.cpu_count() or 2) // 2))
+    carga = {i: 60 / ((ritmo.del_autor(strategies.load(i)) or {}).get("decidir_min") or 10) for i in elegibles(simulacion=True)}
     grupos = [[] for _ in range(cuantos)]
     for i in sorted(carga, key=carga.get, reverse=True):
         min(grupos, key=lambda g: sum(carga[x] for x in g)).append(i)

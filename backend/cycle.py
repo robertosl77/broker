@@ -145,6 +145,8 @@ def run_cut(c, account_id, stamp, snapshot, strategy, mode="simulacion", run_id=
                 continue
         if intencion == "COMPRA" and run_id:  # se vuelve a calcular en cada compra, como el saldo
             cartera["tope"] = simulado.tope_por_empresa(c, run_id, asset["symbol"], config, empresas)
+            if salidas.parametros(cuida).get("capital_maximo_operacion_pct"):  # decisión 285: el autor calcula el tamaño sobre toda la cuenta
+                cartera |= {"patrimonio": simulado.patrimonio(c, run_id, config), "vendio_hoy": simulado.vendio_hoy(c, run_id, asset["symbol"], day)}
         if otro:
             cartera = {**cartera, "otro_autor": otro}
         with hasta_el_cierre(asset):

@@ -116,7 +116,7 @@ def avanzar(db, account, now):
     if not row or _SIN_OPERACIONES.get(account) == (row["run_id"], stamp):
         return None
     with db.connect() as c:
-        reglas = ritmo.de(c, account)
+        reglas = ritmo.de(c, account, real=True)
         data = mercado.snapshot(c, stamp, account, row["run_id"], True)
     if data.get("closed_early"):
         with db.connect() as c:
@@ -135,7 +135,7 @@ def avanzar(db, account, now):
     error = None if leido else cuentas.sincronizar(db, account, now)
     with db.connect() as c:
         row, config = dict(cuentas.fila(c, account)), settings.values(c, account)
-        estrategia, run = strategies.active(c, account), rueda(c, account)
+        estrategia, run = strategies.active(c, account, real=True), rueda(c, account)
     if run is None:
         with exclusive(db, account) as (c, _):
             run = _crear(c, account, now)
@@ -339,7 +339,7 @@ def vigilar(db, account, now):
         if not row or not row["secret"] or row["paused"] or not run:
             return None
         anterior = _ultimo(c, run)
-        reglas = ritmo.de(c, account)
+        reglas = ritmo.de(c, account, real=True)
         reloj = ritmo.efectiva(reglas), ritmo.PRECIOS
         stamp = _barra_vigilable(now, anterior, run["watched_stamp"], *reloj)
         if not stamp or not simulado.en_curso(c, [run["id"]]):
@@ -361,7 +361,7 @@ def vigilar(db, account, now):
                               for p in portfolio.get("positions") or []}
         data["iol_extra"] = enlaces.de_mas(c, run, portfolio)
         config = simulado.con_saldo_real(config, data)
-        estrategia = strategies.active(c, account)
+        estrategia = strategies.active(c, account, real=True)
         cycle._stops_en(c, account, stamp, minutos(stamp), data["assets"], estrategia, config, "real", run["id"])
         c.execute(sim_runs.update().where(sim_runs.c.id == run["id"]).values(watched_stamp=stamp))
     return stamp
@@ -431,7 +431,7 @@ def estado(c, account, now):
     cortes = c.scalars(sa.select(sim_cuts.c.stamp).where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp >= ultimo[:10])
                        .order_by(sim_cuts.c.stamp.desc())).all() if ultimo else []
     base = {"connected": bool(row and row["secret"]), "paused": bool(row and row["paused"]), "runId": run["id"] if run else None,
-            "stamps": cortes, "preparing": preparado(c, row, ultimo, now), "strategy": strategies.label(strategies.active(c, account))[0]}
+            "stamps": cortes, "preparing": preparado(c, row, ultimo, now), "strategy": strategies.label(strategies.active(c, account, real=True))[0]}
     return {**base, **dict(zip(("phase", "text"), _situacion(c, row, cortes, now), strict=True))}
 
 

@@ -91,8 +91,9 @@ def pausar(db, account, pausada):
         audit(c, account, "IOL", "Análisis con precios reales " + ("en pausa" if pausada else "en marcha"))
 
 
-def elegibles():
-    return [s["id"] for s in strategies.available() if any(p["disponible"] for p in s["plazos"])]
+def elegibles(simulacion=False):
+    """Las estrategias que se comparan. Las que son solo para simular (decisión 285) no entran en las comparaciones de Real."""
+    return [s["id"] for s in strategies.available() if any(p["disponible"] for p in s["plazos"]) and (simulacion or not s["solo_simulacion"])]
 
 
 def anotar(c, row, estado, detalle=""):
@@ -140,7 +141,7 @@ def publico(c, account):
     conectada, portafolio = bool(row and row["secret"]), (row["portfolio"] if row else None) or {}
     # decisión 250: se calcula al mirar y no al leer IOL, porque la venta de lo comprado hoy deja de estar bonificada mañana
     config, hoy = settings.values(c, account), datetime.now(ZONA).date().isoformat()
-    delta = strategies.delta_minimo(strategies.active(c, account))
+    delta = strategies.delta_minimo(strategies.active(c, account, real=True))
     posiciones = [{**p, **costos.franjas([{**x, "delta_unidad": delta} for x in p["lots"]], config, hoy),
                    "lots": [{**x, **costos.franjas([{**x, "delta_unidad": delta}], config, hoy)} for x in p["lots"]]} for p in portafolio.get("positions") or []]
     return {"connected": conectada, "user": _usuario(row) if conectada else "", "paused": bool(row and row["paused"]),

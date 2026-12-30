@@ -1,6 +1,6 @@
 # Murphy — auditoría bibliográfica y bases para evolución de la estrategia
 
-**Versión documental:** 0.9.0 · **Fecha:** 30/12/2026 (ART) · **Estado:** auditoría abierta; especificación candidata, no implementada.  
+**Versión documental:** 0.10.0 · **Fecha:** 30/12/2026 (ART) · **Estado:** auditoría abierta; especificación candidata, no implementada.  
 **Estrategia de referencia:** [murphy.json](murphy.json), identificación 0.3.0, schema 0.1.0, borrador deshabilitado. La versión de este documento no cambia la versión del JSON.  
 **Tareas relacionadas:** [#96 · Grafo técnico](https://github.com/robertosl77/broker/issues/96), [#94 · Contexto de mercado/sector/instrumento](https://github.com/robertosl77/broker/issues/94), [#95 · Consumo del grafo de noticias por motor mecánico](https://github.com/robertosl77/broker/issues/95). I-022, I-037, I-039 e I-040.
 
@@ -475,7 +475,7 @@ Las prioridades 1 y 2 van juntas en `patrones_precio`. «Roberto IA» sí suma s
 
 ### M-T10 · Simulación de la propuesta (30/12/2026)
 
-Medida aparte, sin cambiar código ni `murphy.json`. Informe: «Murphy en su plazo: la simulación» (https://claude.ai/artifact/S9z6sesJazxJQkU1UqLo6C). Sin aprobar: espera que elija el titular.
+Medida aparte, sin cambiar código ni `murphy.json`. Informe: «Murphy en su plazo: la simulación» (https://claude.ai/artifact/S9z6sesJazxJQkU1UqLo6C). **Aprobada por el titular solo para Simulación y programada el mismo día:** ver «Programado» al final de esta ficha.
 
 | Neto sobre $ 1.000.000 | 61 ruedas (28/09–29/12/2026), 16 empresas | 2022–2024, 27 empresas | 2025–2026, 27 empresas |
 |---|---|---|---|
@@ -491,6 +491,8 @@ Medida aparte, sin cambiar código ni `murphy.json`. Informe: «Murphy en su pla
 - **Límite $ 0:** ayuda en los cinco años, con sesgo a favor (empresas elegidas hoy, inflación); sin ventaja clara en las 61 ruedas. En el Murphy de hoy no cambia nada, porque no ejecuta el stop.
 - **Vigencia del libro:** 4 semanas, 10/50, 5/20 y 40 semanas no superan a comprar y esperar en el S&P 500 desde 2013; reducen la peor caída.
 - **3 a 1:** con stop bajo el último mínimo y objetivo del último tramo rechaza todas las compras; se midió con el recorrido de 20 semanas (criterio propio).
+
+**Programado (decisión 285):** [murphy_plazo.json](murphy_plazo.json) 0.1.0, aparte de `murphy.json`, que no cambia. Son las reglas medidas, salvo dos diferencias: Broker reparte la plata en partes iguales entre las empresas (1/16) además del 10 %, y el 3 a 1 del retroceso se mira al precio del momento. Con el Broker verdadero, 61 ruedas y 16 empresas: +11.268 sin límites de dinero y −6.272 con límite $ 0 y mínimos de $ 500 y $ 5.000; la medición aparte, con el mismo tope, dio +9.525. Cierra en Simulación los puntos críticos de M-T09 (plazo, stop que se ejecuta y sube, venta por mitades) y las rupturas. Quedan sin programar ADX, mercado, rubro y plata quieta.
 
 ### M-PLAN · Etapas de una implementación futura en issue #96
 
@@ -521,6 +523,8 @@ Orden sugerido, cada etapa dependiente de revisión, sin habilitación actual:
 La documentación se irá actualizando en este archivo antes de programar. La única modificación de código es la de M-T04-R, ya en `version-1`; el JSON ejecutable y la operación real no cambian. Las nuevas propuestas requieren revisión del titular.
 
 ## Historial documental
+
+- 0.10.0 · 30/12/2026: M-T10 aprobada solo para Simulación y programada (decisión 285).
 
 - 0.9.0 · 30/12/2026: M-T10, simulación de Murphy en su plazo contra el plazo fijo. No se modifica código.
 
