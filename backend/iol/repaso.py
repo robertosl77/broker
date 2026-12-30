@@ -47,6 +47,7 @@ from .cuentas import elegibles
 logger = logging.getLogger(__name__)
 RUEDAS = 10  # las que se recorren seguidas, con los lotes pasando de un día al otro
 CUENTA = "repaso"
+QUIETA = 60  # segundos sin que la comparación del día avance para dejar de esperarla
 MUESTRA = ("second", "price", "volume", "open_price", "high_price", "low_price", "path")  # cada cotización, para simular ese día en otra PC (decisión 173)
 
 
@@ -223,9 +224,32 @@ def comparar(db, account, dia, respiro=False):
     finally:
         log.EN_SILENCIO.reset(token)
         memoria.dispose()
+    return _completa(db, account, dia, dias, filas)
+
+
+def _completa(db, account, dia, dias, filas):
     with db.connect() as c:
         faltan = {a["symbol"]: len(a["missing"]) for a in mercado.snapshot(c, f"{dia} {HORA_CIERRE}", account)["assets"] if a["missing"]}
     return {"dia": dia, "cierre": HORA_CIERRE, "ruedas": dias, "estrategias": filas, "faltantes": faltan}
+
+
+def del_dia(db, account, dia):
+    """La calibración de `dia` con lo que cada estrategia fue haciendo durante la rueda (`comparadas`), que es el mismo recorrido
+    (decisión 282). Si falta algo y se está haciendo, lo espera. None si no se va a completar: hay que recorrer todo."""
+    from . import comparadas
+    inicio = monotonic() if comparadas.andando() else -QUIETA
+    while True:
+        with db.connect() as c:
+            run_id = (cuentas.fila(c, account) or {}).get("run_id")
+            hechas = [comparadas.ultima(c, i, dia, run_id) for i in elegibles()]
+            if all(f and f.stamp[11:] == HORA_CIERRE and f.data.get("measure") for f in hechas):
+                dias = mercado.dias_guardados(c, dia, RUEDAS)
+                break
+            va = c.scalar(sa.select(sa.func.max(sim_cuts.c.stamp)).where(sim_cuts.c.run_id == run_id)) == f"{dia} {HORA_CIERRE}"
+        if not va or monotonic() - max(inicio, comparadas.AVANCES.get(account, -QUIETA)) > QUIETA:
+            return None
+        sleep(1)
+    return _completa(db, account, dia, dias, [f.data["measure"] for f in hechas])
 
 
 def leer(c, account, dia):
@@ -253,7 +277,7 @@ def hacer(db, account, dia):
     with db.begin() as c:
         reposo.pedir(c, account, dia)
     try:
-        datos = comparar(db, account, dia, respiro=True)
+        datos = del_dia(db, account, dia) or comparar(db, account, dia, respiro=True)
         with db.begin() as c:
             c.execute(account_reviews.delete().where(account_reviews.c.account_id == account, account_reviews.c.day == dia))
             c.execute(account_reviews.insert().values(account_id=account, day=dia, created_at=int(time()), data=datos))

@@ -439,8 +439,10 @@ def test_jornada_completa_sin_enviar_nada_y_repaso(base, iol, cada_10):
     with base.connect() as c:
         assert porcion.texto(c, "acc1", run, DIA, "AAPL", "murphy", real=True) is None and porcion.todas(c, "acc1", run, DIA, "murphy", real=True) is None
     mirador = comparadas.Comparadas(base, "acc1")
+    assert repaso.del_dia(base, "acc1", DIA) is None  # la jornada no se recorrió: la calibración fue la entera
     while mirador.paso():
         pass
+    assert json.loads(json.dumps(repaso.del_dia(base, "acc1", DIA))) == r  # decisión 282: con lo hecho en la rueda da las mismas medidas
     for estrategia in ("aziz", "murphy"):
         with base.connect() as c:
             copia = porcion.texto(c, "acc1", run, DIA, "AAPL", estrategia, real=True)

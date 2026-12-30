@@ -33,6 +33,9 @@ from backend.store import (
     history_imports,
     iol_accounts,
     market_ticks,
+    sim_cuts,
+    sim_runs,
+    sim_strategy_cuts,
     state,
 )
 
@@ -180,6 +183,30 @@ def test_la_calibracion_se_hace_sola_a_las_18_10_si_broker_estaba_abierto(db, co
     assert repaso.pendientes(db, a_las("18:10")) == HOY and repaso.pendientes(db, a_las("18:11")) is None
     assert comparaciones == [(HOY, True)]
     assert circulo(db, a_las("18:12"))["status"] == "ok"
+
+
+def test_la_calibracion_usa_lo_del_dia_y_espera_lo_que_falta(monkeypatch, db, comparaciones):  # noqa: F811
+    """Decisión 282: solo recorre todo de nuevo si la comparación de la rueda no se va a completar."""
+    conectar(db, HOY)
+    autores, esperas = repaso.elegibles(), []
+    with db.begin() as c:
+        simulation.start(c, "a", NOCHE.time(), NOCHE)
+        run = c.scalar(sa.select(sim_runs.c.id))
+        c.execute(sim_cuts.delete())
+        c.execute(iol_accounts.update().values(run_id=run))
+        c.execute(sim_cuts.insert().values(run_id=run, stamp=f"{HOY} 18:00", data={}))
+
+    def termina(ident):
+        with db.begin() as c:
+            c.execute(sim_strategy_cuts.insert().values(run_id=run, strategy_id=ident, stamp=f"{HOY} 18:00", data={"measure": {"estrategia": ident}}, made_at=0))
+    for ident in autores[1:]:
+        termina(ident)
+    assert repaso.del_dia(db, "a", HOY) is None  # falta uno y nadie lo está haciendo
+    monkeypatch.setattr(comparadas, "andando", lambda: True)
+    monkeypatch.setattr(repaso, "sleep", lambda s: esperas.append(s) or (termina(autores[0]) if len(esperas) == 3 else None))
+    assert repaso.pendientes(db, a_las("18:10")) == HOY and len(esperas) == 3 and not comparaciones
+    with db.connect() as c:
+        assert [f["estrategia"] for f in repaso.leer(c, "a", HOY)["estrategias"]] == list(autores)
 
 
 def test_si_broker_se_abrio_despues_se_ofrece_y_no_arranca_sola(monkeypatch, db, comparaciones):  # noqa: F811

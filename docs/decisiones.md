@@ -1649,3 +1649,8 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
     (c) **Se conserva** la comparación de la simulación anterior al empezar otra; se borran las más viejas (criterio de Broker). Está guardada, pero todavía no hay una pantalla para verla.
     (d) **Se retoma** al reabrir Broker, por cada autor, sin repetir días ni saltearse ninguno. Se vuelve a los últimos tres días solo si se cambió un parámetro con la simulación en marcha, o si la simulación empezó con una versión anterior de Broker.
     (e) **«Ciclo de análisis»** queda marcado al terminar el día, y «Cierre de rueda» y «Calibración» no se marcan hasta que se hicieron todos los cortes. Era solo la marca: no cambia compras ni ventas.
+282. **En Real, la calibración usa lo que cada estrategia fue haciendo durante la rueda.** Idea de Roberto (30/12/2026, #86): que cada una vaya «actualizando lo que hubiese hecho», a su frecuencia, y «cuando termine el día, no tiene que esperar un cálculo enorme todo junto». Elegir esta forma de hacerlo, y no una pasada por hora, fue del asistente.
+    (a) **Causa.** Las estrategias ya se recorrían corte a corte durante la rueda (144), pero a las 18:10 se volvía a calcular todo desde cero: hasta 10 ruedas con cada una.
+    (b) **Ahora** a las 18:10 se toman las medidas ya hechas. Si alguna estrategia viene atrasada, se espera solo lo que le falta.
+    (c) Se recorre todo, como antes, si lo del día no se va a completar: Broker se cerró antes de las 18:00, la comparación se cortó o pasó un minuto sin avanzar.
+    (d) **Medido** con dos ruedas ficticias y las cinco estrategias, en la máquina de pruebas: de 61 segundos a menos de uno, con las mismas medidas.

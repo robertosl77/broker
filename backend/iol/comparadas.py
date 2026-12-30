@@ -25,6 +25,8 @@ from . import cuentas, mercado, repaso
 from .cuentas import elegibles
 
 logger = logging.getLogger(__name__)
+AVANCES = {}  # {cuenta: cuándo avanzó un paso su jornada de Real}, para que la calibración sepa si vale la pena esperarla
+HILO = []
 DE_LA_EMPRESA = ("symbol", "lots", "realized", "openResult")
 
 
@@ -219,8 +221,16 @@ def una_vuelta(db, vivas, now=None):
         conectadas = {f["account_id"]: now is None or puede_empezar(c, f["account_id"], now) for f in cuentas.conectadas(c)}
     for account in [a for a in vivas if a not in conectadas]:
         vivas.pop(account)
-    hechos = [vivas.setdefault(a, Comparadas(db, a)).paso(empezar) for a, empezar in conectadas.items()]
-    return any(hechos)
+    hubo = False
+    for account, empezar in conectadas.items():
+        if vivas.setdefault(account, Comparadas(db, account)).paso(empezar):
+            AVANCES[account], hubo = time.monotonic(), True
+    return hubo
+
+
+def andando():
+    """Si el hilo que recorre la jornada está vivo en este programa."""
+    return any(h.is_alive() for h in HILO)
 
 
 def mirar(db):
@@ -252,4 +262,5 @@ def mirar(db):
                 reposo.dormir(1)
     hilo = threading.Thread(target=ciclo, daemon=True, name="comparadas")
     hilo.start()
+    HILO[:] = [hilo]
     return hilo
