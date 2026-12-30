@@ -11,7 +11,7 @@ import time
 import sqlalchemy as sa
 
 from .. import central_log as log
-from .. import ritmo, store, strategies
+from .. import ritmo, settings, store, strategies
 from ..nivel3.tendencia_noticias import leer_de
 from ..simulation_inputs import HORA_CIERRE
 from ..store import (
@@ -49,7 +49,7 @@ class Comparadas:
         if self.memoria is not None:
             self.memoria.dispose()
         with self.db.connect() as c:
-            self.cadas = {i: ritmo.cada_simulada(c, self.account, strategies.load(i)) for i in elegibles()}  # cada autor, a la suya
+            self.cadas = {i: ritmo.cada_simulada(c, None, strategies.load(i)) for i in elegibles()}  # cada autor, a la suya
             dias, self.saldos = mercado.dias_guardados(c, dia, repaso.RUEDAS), repaso.saldos_de_iol(c, self.account)
         self.memoria = repaso.base_aparte(self.db, dias, self.account)
         with self.memoria.begin() as c:
@@ -67,7 +67,7 @@ class Comparadas:
             if self.memoria is None:  # al abrir Broker: si ya está todo guardado, no se recorre de nuevo
                 hechos = {i: leer(c, i, objetivo[:10], self.run_id) for i in elegibles()}
                 # lo guardado antes de la decisión 153 no tiene la proyección de cada autor: se rehace; ídem el resultado por empresa (158)
-                if all((h["stamp"] or "") >= ultimo_corte(objetivo, ritmo.cada_simulada(c, self.account, strategies.load(i))) and h["projections"] and h["companies"] is not None for i, h in hechos.items()):
+                if all((h["stamp"] or "") >= ultimo_corte(objetivo, ritmo.cada_simulada(c, None, strategies.load(i))) and h["projections"] and h["companies"] is not None for i, h in hechos.items()):
                     return False
             firma = self._firma(c, objetivo[:10])
         if firma != self.firma:
@@ -114,7 +114,7 @@ def parametros_de(c, account):
     """Los que cambian lo que decide una estrategia, del sistema y de esa cuenta."""
     filas = [(t.name, r.key, r.value) for t in (store.settings, store.account_settings)
              for r in c.execute(sa.select(t.c.key, t.c.value).where(t.c.account_id == account if t is store.account_settings else sa.true()))]
-    return sorted((a, k, str(v)) for a, k, v in filas if not k.startswith(("grafico.", "iol.", "ollama.", "noticias.")))
+    return sorted((a, k, str(v)) for a, k, v in filas if not k.startswith(("grafico.", "iol.", "ollama.", "noticias.")) and k not in settings.DE_LA_ESTRATEGIA)
 
 
 def guardar(c, ident, stamp, vista, medida, run_id, **mas):

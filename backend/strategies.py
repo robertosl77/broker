@@ -10,7 +10,8 @@ from pathlib import Path
 
 import sqlalchemy as sa
 
-from .store import strategy_terms, transaction
+from .settings import DE_LA_ESTRATEGIA
+from .store import account_settings, strategy_terms, transaction
 
 CARPETA = Path(__file__).resolve().parents[1] / "docs" / "estrategias"
 POR_DEFECTO = "murphy"  # se usa mientras nadie haya elegido otra
@@ -78,6 +79,8 @@ def activate(db, account, strategy_id, horizon="INTRADIA"):
             c.execute(strategy_terms.update().where(strategy_terms.c.id == term["id"]).values(end_at=now))
         c.execute(strategy_terms.insert().values(strategy_id=strategy_id, version=meta["version"], horizon=horizon,
                                                  start_at=now, end_at=None, changed_by=account, account_id=account))
+        # decisión 265: con el autor cambia la frecuencia; lo que se hubiera puesto a mano era para el anterior
+        c.execute(account_settings.delete().where(account_settings.c.account_id == account, account_settings.c.key.in_(DE_LA_ESTRATEGIA)))
     return meta
 
 
@@ -99,14 +102,16 @@ def _historial(c, account):
 
 
 def state(c, account):
-    term = current_term(c, account)
+    from . import ritmo
+    term, reglas = current_term(c, account), ritmo.de(c, account)
     return {
         "available": available(),
         "active": {"id": term["strategy_id"] if term else POR_DEFECTO,
                    "version": term["version"] if term else load()["identificacion"]["version"],
                    "horizon": term["horizon"] if term else "INTRADIA",
                    "since": term["start_at"] if term else None,
-                   "default": term is None},
+                   "default": term is None,
+                   "decide": reglas[ritmo.CLAVE], "fulfil": reglas[ritmo.CLAVE_ORDENES]},
         "history": _historial(c, account),
     }
 

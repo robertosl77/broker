@@ -36,7 +36,7 @@ class Expertos:
             self.memoria.dispose()
         self.memoria = repaso.base_aparte(self.db, [], run["account_id"])
         with self.db.connect() as c:
-            self.cadas = {i: ritmo.cada_simulada(c, run["account_id"], strategies.load(i)) for i in elegibles()}  # cada autor, a la suya
+            self.cadas = {i: ritmo.cada_simulada(c, None, strategies.load(i)) for i in elegibles()}  # cada autor, a la suya
             self.propia = ritmo.cada_simulada(c, run["account_id"])
             guardados = set(c.scalars(sa.select(sim_cuts.c.stamp).where(sim_cuts.c.run_id == run["id"])))
             dias = simulation.dias_recorridos(c, run, simulation.primer_dia(run), objetivo[:10])
@@ -119,7 +119,7 @@ class Expertos:
 
     @staticmethod
     def _completas(c, run, objetivo):
-        hechas = [(comparadas.ultima(c, i, objetivo[:10], run["id"]), ritmo.cada_simulada(c, run["account_id"], strategies.load(i))) for i in elegibles()]
+        hechas = [(comparadas.ultima(c, i, objetivo[:10], run["id"]), ritmo.cada_simulada(c, None, strategies.load(i))) for i in elegibles()]
         # lo guardado antes de la decisión 158 no tiene el resultado de cada empresa: se rehace
         return all(f and f.stamp >= comparadas.ultimo_corte(objetivo, cada) and "companies" in f.data for f, cada in hechas)
 

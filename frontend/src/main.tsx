@@ -2061,12 +2061,12 @@ function ScheduleInfo({schedule}: {schedule:NewsSchedule}) {
 
 const LOSS_DELTA_KEY = "nivel3.delta_perdida_diaria_empresa";
 type SettingValue = number|boolean|string|number[]|null;
-type SettingItem = {key:string;label:string;unit:string;type:string;scope?:"sistema"|"usuario";value:SettingValue;default:SettingValue;help:string;confirmed?:boolean;effective?:number;reason?:string|null;author?:{name:string;minutes:number|null;why?:string|null}};
+type SettingItem = {key:string;label:string;unit:string;type:string;scope?:"sistema"|"usuario";value:SettingValue;default:SettingValue;help:string;confirmed?:boolean;effective?:number;reason?:string|null};
 // decisión 103 (revisada): la pantalla no marca valores «estimados»; solo avisa si un parámetro quedó vacío.
 function Spinner({label}: {label?:string}) {
   return <span className="spinner-wrap" role="status"><span className="spinner" aria-hidden="true"/>{label && <span>{label}</span>}</span>;
 }
-function SettingRow({item, admin, context, onSaved, bare=false}: {item:SettingItem; admin:boolean; context:string; onSaved:(items:SettingItem[])=>void; bare?:boolean}) {
+function SettingRow({item, admin, context, onSaved, bare=false, decide=5}: {item:SettingItem; decide?:number; admin:boolean; context:string; onSaved:(items:SettingItem[])=>void; bare?:boolean}) {
   // decisión 101: los importes se guardan en centavos pero se muestran y se cargan en pesos
   const pesos = item.unit.startsWith("centavos");
   const unit = item.key===LOSS_DELTA_KEY ? "pesos" : pesos ? item.unit.replace(/^centavos/, "pesos") : item.unit;
@@ -2113,18 +2113,14 @@ function SettingRow({item, admin, context, onSaved, bare=false}: {item:SettingIt
     </div>
     <small className="setting-help">{(h=>h.charAt(0).toUpperCase()+h.slice(1))(help.replace(/^ESTIMADO\s*(\((decisión \d+)\))?[.,:]?\s*/,"").replace(/\s*\(decisi[oó]n(es)? [\d y,]+\)/g,""))}</small>
     {error && <small className="warning">{error}</small>}
-    {item.author && <AuthorClock item={item}/>}
-    {item.key===ORDERS_KEY ? null : item.key===DATA_REFRESH_KEY ? <DataRefreshExample selected={text} saved={String(item.value)}/> : item.key==="nivel4.frecuencia_visual_cortes_min" ? <VisualFrequencyExample every={Number(text)}/> : minutes ? <FrequencyExample every={Number(text)} options={item.type.slice(8).split("|").map(Number)} context={context}/> : <SettingExample item={item}/>}
+    {item.reason && <small className="warning">Ahora va cada {minutesText(item.effective!)}. {item.reason}</small>}
+    {item.key===ORDERS_KEY ? null : item.key===DATA_REFRESH_KEY ? <DataRefreshExample selected={text} saved={String(item.value)} decide={decide}/> : item.key==="nivel4.frecuencia_visual_cortes_min" ? <VisualFrequencyExample every={Number(text)} decide={decide}/> : minutes ? <FrequencyExample every={Number(text)} options={item.type.slice(8).split("|").map(Number)} context={context}/> : <SettingExample item={item}/>}
   </Tag>;
 }
-// decisión 261: la frecuencia la trae el autor elegido. Lo que se carga acá es para los que no traen la suya
+// decisión 265: estas dos las cambia sola la estrategia; la tarjeta siempre muestra la que rige
+const DECIDE_KEY = "nivel4.frecuencia_cortes_min";
 const ORDERS_KEY = "nivel4.frecuencia_ordenes_min";
 const minutesText = (n:number) => n===1 ? "1 minuto" : n+" minutos";
-function AuthorClock({item}: {item:SettingItem}) {
-  const {name, minutes, why} = item.author!;
-  return <div className="author-clock" role="status"><b>Con {name}, cada {minutesText(item.effective!)}</b>
-    <span>{minutes && item.key===ORDERS_KEY ? "También la trae su estrategia." : minutes ? why+" No hay que cambiar nada acá: se ajusta solo al elegir el autor." : why ? why+" Por eso usa el valor de esta tarjeta." : "Usa el valor de esta tarjeta."}{item.reason ? " "+(minutes && item.effective!>minutes ? "Ahora no llega a "+minutesText(minutes)+". " : "")+item.reason : ""}</span></div>;
-}
 // decisión 185: cuánto tarda cada motor en un corte con las empresas de la cuenta, y desde qué frecuencia entra. Sigue al valor
 // que se está eligiendo, aunque todavía no se haya guardado. Los segundos por empresa vienen de `backend/ritmo.py`
 const HOLGURA = .75;  // un corte puede demorar más que lo medido: tiene que entrar en tres cuartos del tiempo
@@ -2158,34 +2154,35 @@ function FrequencyExample({every, options, context}: {every:number; options:numb
 const RHYTHM_TITLE = "Ritmo y ejecución", MONEY_TITLE = "Nivel 4 · Cuidado del dinero", WAIT_KEY = "nivel4.espera_apertura_min";
 const DATA_REFRESH_KEY = "nivel4.frecuencia_datos_iol";
 const DATA_REFRESH_LABELS: Record<string,string> = {online:"Online (tiempo real)", "1":"1 minuto", "5":"5 minutos", "10":"10 minutos"};
+const clockOf = (m:number) => String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0");
 // Comparación ilustrativa: el reloj de recepción de datos es independiente del corte.
-function DataRefreshExample({selected,saved}: {selected:string; saved:string}) {
+function DataRefreshExample({selected,saved,decide}: {selected:string; saved:string; decide:number}) {
   const timeline = (step:number, tone:string) => <div className="example-bar" style={{position:"relative"}} aria-hidden="true">
     <span className="none" style={{width:"100%"}}/>
-    {Array.from({length:20/step+1},(_,i)=><span key={i} className={tone} style={{position:"absolute",left:`calc(${i*step/20*100}% - 1px)`,width:3,height:"100%",padding:0}}/>)}
+    {Array.from({length:Math.floor(20/step)+1},(_,i)=><span key={i} className={tone} style={{position:"absolute",left:`calc(${i*step/20*100}% - 1px)`,width:3,height:"100%",padding:0}}/>)}
   </div>;
   return <div className="setting-example">
-    <p>Ejemplo de 20 minutos: <b>los datos llegan a su ritmo</b>; las operaciones se analizan cada 10 minutos en este dibujo.</p>
+    <p>Ejemplo de 20 minutos: <b>los datos llegan a su ritmo</b>; las operaciones se analizan cada {minutesText(decide)}.</p>
     {["online","1","5","10"].map(m=><div key={m} className="example-row">
       <b>{DATA_REFRESH_LABELS[m]}{m===saved && <span className="pill">En uso</span>}{m===selected && m!==saved && <span className="pill">Seleccionado</span>}</b>
       {m==="online" ? <div className="example-bar" aria-hidden="true"><span className="got" style={{width:"100%"}}>operaciones en vivo</span></div> : timeline(Number(m),"got")}
       <span>{m==="online" ? <>Cada operación<small>consulta de respaldo: 1 minuto</small></> : <>Consulta cada {m} min<small>{20/Number(m)+1} lecturas contando el inicio</small></>}</span>
     </div>)}
     <div className="example-row">
-      <b>Cortes de análisis</b>{timeline(10,"wait")}<span><b>10 minutos</b><small>ejemplo: 11:00, 11:10, 11:20</small></span>
+      <b>Cortes de análisis</b>{timeline(decide,"wait")}<span><b>{minutesText(decide)}</b><small>ejemplo: {[0,1,2].map(i=>clockOf(660+i*decide)).join(", ")}</small></span>
     </div>
     <small className="example-axis">11:00 ————— 11:10 ————— 11:20</small>
     <p className="example-end">Actualizar cotizaciones <b>no vuelve a ejecutar los niveles 1, 2 ni 3</b>. La frecuencia de operaciones se define en la otra tarjeta y no puede ser menor a la recepción de datos. Las simulaciones históricas conservan la resolución de sus datos; consultar cada 10 minutos puede dejar huecos en las barras de 5 minutos.</p>
   </div>;
 }
 
-function VisualFrequencyExample({every}: {every:number}) {
+function VisualFrequencyExample({every, decide}: {every:number; decide:number}) {
   const duration = 30, step = Math.max(5, every || 10), marks = (n:number, tone:string) => <div className="example-bar" style={{position:"relative"}}>
     <span className="none" style={{width:"100%"}}/>
     {Array.from({length:Math.floor(duration/n)+1},(_,i)=><span key={i} className={tone} style={{position:"absolute",left:`calc(${i*n/duration*100}% - 1px)`,width:3,height:"100%"}}/>)}
   </div>;
   return <div className="setting-example">
-    <div className="example-row"><b>Operaciones (ejemplo)</b>{marks(5,"wait")}<span>Cada 5 min</span></div>
+    <div className="example-row"><b>Operaciones (ejemplo)</b>{marks(decide,"wait")}<span>Cada {decide} min</span></div>
     <div className="example-row"><b>Marcas visibles</b>{marks(step,"got")}<span>Cada {step} min</span></div>
     <small className="example-axis">11:00 ————— 11:15 ————— 11:30</small>
     <p className="example-end">Un grupo reúne todos los análisis de ese intervalo. Tocá la marca y elegí la hora exacta. No cambia cuándo se opera.</p>
@@ -2371,7 +2368,7 @@ function SettingGroup({title, hint, items: all, context, onSaved, open, owner=fa
       {connection && <div className="engine-box"><b>Conexión de IA · noticias{ai.gemini?" y Gemini en "+ai.levels("gemini"):""}</b><span>Clave y modelo del dueño. La cuota es por proyecto de Google y la comparten todos sus usos.</span></div>}
       {connection && <div className="engine-connection"><ConnectionsManager context={context} refresh={connection}/></div>}
     </> : title === TECH_TITLE ? <TechniqueCards items={items} context={context} onSaved={onSaved} active={techniques}/>
-    : <ul className={"card-grid"+(title===RHYTHM_TITLE?" wide":"")}>{items.map(i=><SettingRow key={i.key} item={i} admin={true} context={context} onSaved={onSaved}/>)}{title===COMPANIES_TITLE && <FavoritesCard context={context}/>}</ul>}
+    : <ul className={"card-grid"+(title===RHYTHM_TITLE?" wide":"")}>{items.map(i=><SettingRow key={i.key} item={i} decide={items.find(x=>x.key===DECIDE_KEY)?.effective} admin={true} context={context} onSaved={onSaved}/>)}{title===COMPANIES_TITLE && <FavoritesCard context={context}/>}</ul>}
     {title==="Noticias" && owner && <FreeNewsKey context={context}/>}
     {title===RHYTHM_TITLE && <small className="example-source">El ejemplo de la ejecución se midió en una simulación, con precios inventados y un corte cada 10 minutos. No cambia con el valor que cargues.</small>}
     {title===MONEY_TITLE && items.some(i=>i.key===WAIT_KEY) && <small className="example-source">Las comisiones y la espera valen para todas las cuentas; los demás límites son solo de la tuya. El ejemplo de la espera se midió en una simulación, con precios inventados y un corte cada 10 minutos.</small>}
@@ -2390,7 +2387,7 @@ function SettingsPanel({context, refresh, focusAI=false, focusIol=false}: {conte
   useEffect(()=>{void loadSettings();},[context]);
   if (!data || !strategy) return error ? <p className="warning">{error}</p> : <Spinner label="Cargando parámetros…"/>;
   const inUse = strategy.available.find(x=>x.id===strategy.active.id);
-  const onSaved = (items:SettingItem[]) => { setData({...data, items}); window.dispatchEvent(new Event("broker:settings")); };
+  const onSaved = (items:SettingItem[]) => { setData({...data, items}); void loadStrategy(); window.dispatchEvent(new Event("broker:settings")); };
   const groups = (scope:"usuario"|"sistema") => {
     // un tema nunca se parte en dos (decisión 167): para el dueño, todo lo de noticias va en el sistema; los demás solo tienen su preferencia
     const mine = (i:SettingItem) => (i.scope==="usuario" && !(data.admin && i.key.startsWith("noticias."))) || SETTING_GROUPS.some(g=>g.personal&&g.match(i.key));
@@ -2419,7 +2416,7 @@ type StrategyTerm = {id:string;nombre:string;recomendado:boolean;motivo:string|n
 type StrategyInfo = {id:string;nombre:string|null;autor:string|null;version:string|null;estado:string|null;plazos:StrategyTerm[];tecnicas:string[];frecuencias?:{decidir_min:number|null;cumplir_min:number|null;barras_min?:number|null;motivo?:string|null}|null};
 type StrategyState = {
   available: StrategyInfo[];
-  active: {id:string;version:string|null;horizon:string;since:number|null;default:boolean};
+  active: {id:string;version:string|null;horizon:string;since:number|null;default:boolean;decide:number;fulfil:number};
   history: {id:number;strategy_id:string;version:string|null;horizon:string;start_at:number;end_at:number|null}[];
 };
 // decisión 127: la estrategia y el plazo se eligen juntos, dentro de Parámetros
@@ -2454,7 +2451,7 @@ function StrategyPanel({data, context, onChange}: {data:StrategyState; context:s
           <dt>Estrategia</dt><dd>{info(data.active.id)?.nombre || "s/d"}</dd>
           <dt>Plazo</dt><dd>{term(data.active.id, data.active.horizon)?.nombre || data.active.horizon}</dd>
           <dt>Desde</dt><dd>{data.active.since ? artDate(data.active.since)+" ART" : "Por defecto (todavía no se eligió)"}</dd>
-          <dt>Frecuencia</dt><dd title={info(data.active.id)?.frecuencias?.motivo || undefined}>{(f=>f?.decidir_min ? "Decide cada "+minutesText(f.decidir_min)+" y cumple órdenes cada "+minutesText(f.cumplir_min || f.decidir_min)+(f.barras_min ? ". Entra mirando barras de "+minutesText(f.barras_min) : "") : "No trae una propia: usa la de Ritmo y ejecución")(info(data.active.id)?.frecuencias)}</dd>
+          <dt>Frecuencia</dt><dd title={info(data.active.id)?.frecuencias?.motivo || undefined}>{"Decide cada "+minutesText(data.active.decide)+" y cumple órdenes cada "+minutesText(data.active.fulfil)+(info(data.active.id)?.frecuencias?.barras_min ? ". Entra mirando barras de "+minutesText(info(data.active.id)!.frecuencias!.barras_min!) : "")}</dd>
         </dl>
       </section>
       <section className="card">

@@ -1545,3 +1545,9 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
     (b) **Primero, los precios reales.** Una simulación atrasada ocupa como mucho 5 segundos seguidos antes de que el motor vuelva a mirar los cortes de Real.
     (c) **Si aun así no se puede guardar,** la tarjeta dice que sigue la estrategia anterior.
     (d) **Medido** con 16 empresas en un equipo ocupado: antes, error a los 187 segundos; ahora, 0,7. Los tiempos son criterio de Broker.
+265. **Al cambiar de estrategia cambia la frecuencia.** Pedido de Roberto (29 y 30/12/2026, #116 y #118): «cuando yo cambio la estrategia, la estrategia cambia la frecuencia». La 261 ya la aplicaba, pero Parámetros seguía mostrando el valor general y la explicaba en un cartel. Reemplaza la 261 (a) en lo que toca a esos valores.
+    (a) **Se ve cambiada.** «Cada cuánto decide» y «Cada cuánto cumple» muestran la del autor apenas se lo elige, sin cartel. También la siguen la tarjeta de la estrategia y los dibujos.
+    (b) **Todos los autores la traen.** Decidir y cumplir: Elder 2 y 1; Aziz 1 y 1; Murphy 10 y 10; Connors y Roberto IA 5 y 5. En estos tres es un valor por defecto que fijó Roberto, no del libro (`origen: POR_DEFECTO`).
+    (c) **Un cambio a mano** es de esa cuenta y vale hasta elegir otro autor (criterio de Broker). El valor general que hubiera guardado deja de usarse.
+    (d) **Los precios son otra capa.** Se reciben en línea y se guardan igual para todos los autores, con base de un minuto: pasar de Elder a Aziz y volver no mezcla los datos. La estrategia solo fija cada cuánto opera. En las comparaciones, cada autor va con la suya.
+    (e) **Pendiente de Roberto:** si cumplir órdenes y stops va a 1 minuto con todos los autores.

@@ -60,7 +60,6 @@ def _del_autor(ident, version, parametros, config):
 
 def valores(config, estrategia, empresas, con_iol, relojes=None):
     """Todo lo que influye en ese corte."""
-    config = ritmo.con_autor(config, estrategia)  # decisión 261: las frecuencias que rigieron son las del autor
     fijos = {f"{t['id']}.{k}": v for t in (estrategia.get("nivel_1") or {}).get("tecnicas") or [] for k, v in (t.get("parametros") or {}).items()
              if f"tecnica.{t['id']}.{k}" not in settings.BY_KEY}
     return {**{k: config.get(k) for k in settings.BY_KEY if k not in NO_DECIDEN and not (con_iol and k == CAPITAL)},

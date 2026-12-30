@@ -4,8 +4,11 @@ Los cortes se cuentan desde la apertura; el del cierre se hace siempre, aunque n
 
 from math import ceil
 
+import sqlalchemy as sa
+
 from . import settings, strategies
 from .simulation_inputs import APERTURA, CIERRE
+from .store import account_settings
 
 CLAVE = "nivel4.frecuencia_cortes_min"
 CLAVE_ORDENES = "nivel4.frecuencia_ordenes_min"
@@ -15,7 +18,7 @@ SEGUNDOS_POR_EMPRESA = {"mecanico": 0.025, "ollama_express": 13, "gemini": 5, "o
 
 
 def del_autor(estrategia):
-    """Las frecuencias que trae la ficha del autor (decisión 261): {"decidir_min", "cumplir_min", …}, o None si no fija ninguna."""
+    """Las frecuencias que trae la ficha del autor (decisiones 261 y 265): {"decidir_min", "cumplir_min", …}, o None si no fija ninguna."""
     f = ((estrategia or {}).get("configuracion") or {}).get("frecuencias") or {}
     return f if f.get("decidir_min") else None
 
@@ -26,9 +29,14 @@ def con_autor(config, estrategia):
     return {**config, CLAVE: f["decidir_min"], CLAVE_ORDENES: f.get("cumplir_min") or f["decidir_min"]} if f else config
 
 
-def de(c, account, estrategia=None):
-    """Los parámetros con que se calculan los relojes de esa cuenta: manda la estrategia que tiene elegida."""
-    return con_autor(settings.values(c), estrategia or strategies.active(c, account))
+def de(c, account=None, estrategia=None):
+    """Los parámetros con que se calculan los relojes de esa cuenta: los del autor elegido y, si el titular los cambió a mano después de
+    elegirlo, los suyos (decisión 265). Sin `account`, solo los del autor."""
+    config = con_autor(settings.values(c), estrategia or strategies.active(c, account))
+    if account is None or estrategia and strategies.label(estrategia)[0] != strategies.label(strategies.active(c, account))[0]:
+        return config
+    t = account_settings.c
+    return {**config, **dict(c.execute(sa.select(t.key, t.value).where(t.account_id == account, t.key.in_(settings.DE_LA_ESTRATEGIA))).all())}
 
 
 def datos(config):
@@ -52,7 +60,7 @@ def efectiva(config):
     """
     empresas = config.get("iol.empresas_maximo") or 20
     segundos = empresas * sum(SEGUNDOS_POR_EMPRESA.get(m, 0) for m in _motores(config))
-    return _al_reloj(max(config.get(CLAVE) or 10, segundos / (60 * .75)), config)
+    return _al_reloj(max(config.get(CLAVE) or 5, segundos / (60 * .75)), config)
 
 
 def ordenes(config):
@@ -72,7 +80,7 @@ def simulada(config):
 
 def motivo(config, clave):
     """Por qué una capa no va a la frecuencia pedida, o None si va."""
-    pedida, real = config.get(clave) or (10 if clave == CLAVE else 5), (efectiva if clave == CLAVE else ordenes)(config)
+    pedida, real = config.get(clave) or 5, (efectiva if clave == CLAVE else ordenes)(config)
     if real == pedida:
         return None
     if real < pedida:
@@ -115,7 +123,7 @@ def _motores(config):
 
 def no_alcanza(config, empresas):
     """Si el motor elegido tarda, con esa cantidad de empresas, más que lo que hay entre dos cortes."""
-    return empresas * max((SEGUNDOS_POR_EMPRESA.get(m, 0) for m in _motores(config)), default=0) > (config.get(CLAVE) or 10) * 60
+    return empresas * max((SEGUNDOS_POR_EMPRESA.get(m, 0) for m in _motores(config)), default=0) > (config.get(CLAVE) or 5) * 60
 
 
 def publico(config):

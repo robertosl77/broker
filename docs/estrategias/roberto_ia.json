@@ -49,11 +49,11 @@
       }
     ],
     "frecuencias": {
-      "decidir_min": null,
-      "cumplir_min": null,
+      "decidir_min": 5,
+      "cumplir_min": 5,
       "barras_min": null,
-      "origen": "SIN_DEFINIR",
-      "motivo": "Todavía no tiene una frecuencia propia.",
+      "origen": "POR_DEFECTO",
+      "motivo": "Todavía no tiene una frecuencia propia. Rige el valor por defecto que eligió el titular.",
       "referencia": null
     },
     "marcos_temporales": [

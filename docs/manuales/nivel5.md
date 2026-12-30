@@ -4,7 +4,7 @@
 
 ## Qué hace
 
-En cada corte (la frecuencia la trae el autor elegido o, si no trae una, Parámetros › «Ritmo y ejecución», decisiones 185 y 261) el nivel 5 (`backend/cycle.py`):
+En cada corte (la frecuencia la trae el autor elegido y se ve en Parámetros › «Ritmo y ejecución», decisiones 185, 261 y 265) el nivel 5 (`backend/cycle.py`):
 
 1. Le pide al intermediario simulado que ejecute lo que el mercado permitió desde el corte anterior.
 2. Recorre primero las ventas (empresas con lotes libres) y después las compras de las empresas en seguimiento (en la simulación, las cinco de ejemplo). Por cada una el [nivel 4](nivel4.md) pide la decisión del autor al nivel 3 y le aplica los límites de dinero.

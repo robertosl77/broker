@@ -134,9 +134,9 @@ def test_cada_estrategia_recorre_la_misma_simulacion(db):
         otras = {i: comparadas.leer(c, i, "2026-12-21", run["id"]) for i in elegibles()}
         assert expertos_sim.comparacion(c, run["id"], "2026-12-21")["ruedas"] == [0]
         assert set(c.scalars(sa.select(sim_strategy_cuts.c.run_id))) == {run["id"]}  # Real queda como estaba
-    # cada autor con su frecuencia (decisión 261): Elder y Aziz, cada 5; los demás, con los mismos cortes que la simulación
-    assert {i: len({p["stamp"] for p in o["projections"]}) for i, o in otras.items()} == {i: 31 if i in ("aziz", "elder") else len(cortes) for i in otras}
-    assert n == sum(31 if i in ("aziz", "elder") else len(cortes) for i in otras) and all(o["stamp"] >= max(cortes) for o in otras.values())
+    # cada autor con su frecuencia (decisiones 261) y 265): Murphy, con los mismos cortes que la simulación; los demás, cada 5
+    assert {i: len({p["stamp"] for p in o["projections"]}) for i, o in otras.items()} == {i: len(cortes) if i == "murphy" else 31 for i in otras}
+    assert n == sum(len(cortes) if i == "murphy" else 31 for i in otras) and all(o["stamp"] >= max(cortes) for o in otras.values())
     # la que opera, recorrida aparte, decide lo mismo que la simulación
     assert [(d["symbol"], d["intencion"], d["accion"]) for d in igual["decisions"]] == [(d["symbol"], d["intencion"], d["accion"]) for d in vivo["dayDecisions"]]
     with db.connect() as c:  # decisión 158: cada botón muestra lo de la empresa elegida; sumadas dan el total

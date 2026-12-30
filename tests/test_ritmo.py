@@ -99,6 +99,7 @@ def test_avisa_cuando_las_empresas_no_entran_en_el_corte(db, acc):
     with db.connect() as c:
         base = settings.values(c)
     assert not ritmo.no_alcanza(base, 50)
+    base[ritmo.CLAVE] = 10
     assert not ritmo.no_alcanza({**base, "nivel2.interprete": "ollama"}, 3)
     assert ritmo.no_alcanza({**base, "nivel2.interprete": "ollama"}, 5)
     assert ritmo.no_alcanza({**base, "nivel2.interprete": "ollama_express", ritmo.CLAVE: 5}, 24)
@@ -138,19 +139,44 @@ def test_ninguna_capa_va_mas_rapido_que_los_precios(datos, decidir, cumplir, da)
     assert (ritmo.motivo(config, ritmo.CLAVE) is None) == (da[0] == decidir)
 
 
-@pytest.mark.parametrize(("autor", "da"), [("elder", (2, 1)), ("aziz", (1, 1)), ("murphy", (10, 5)), ("connors", (10, 5)), ("roberto_ia", (10, 5))])
-def test_la_frecuencia_se_ajusta_sola_al_elegir_el_autor(db, acc, autor, da):
-    if autor != "murphy":
-        strategies.activate(db, acc, autor, next(p["id"] for s in strategies.available() if s["id"] == autor for p in s["plazos"] if p["disponible"]))
+def elegir(db, acc, autor):
+    strategies.activate(db, acc, autor, next(p["id"] for s in strategies.available() if s["id"] == autor for p in s["plazos"] if p["disponible"]))
+
+
+def en_pantalla(db, acc):
+    """Lo que muestran las dos tarjetas de Parámetros y la de la estrategia."""
     with db.connect() as c:
-        reglas = ritmo.de(c, acc)
-        assert (ritmo.efectiva(reglas), ritmo.ordenes(reglas)) == da
+        filas, activa = {x["key"]: x for x in settings.state(c, acc, True)}, strategies.state(c, acc)["active"]
+        rige = ritmo.de(c, acc)
+    vistas = filas[ritmo.CLAVE]["value"], filas[ritmo.CLAVE_ORDENES]["value"]
+    assert vistas == (activa["decide"], activa["fulfil"]) == (ritmo.efectiva(rige), ritmo.ordenes(rige))
+    return vistas
+
+
+@pytest.mark.parametrize(("autor", "da"), [("elder", (2, 1)), ("aziz", (1, 1)), ("murphy", (10, 10)), ("connors", (5, 5)), ("roberto_ia", (5, 5))])
+def test_al_elegir_el_autor_cambian_los_valores_de_parametros(db, acc, autor, da):
+    """Decisión 265: no se avisa la frecuencia, se cambia. Aunque quede guardado un valor general de antes."""
+    with db.begin() as c:
+        c.execute(store.settings.insert().values(key=ritmo.CLAVE, value=20, updated_at=0, updated_by=acc))
+    elegir(db, acc, "elder" if autor != "elder" else "aziz")
+    elegir(db, acc, autor)
+    assert en_pantalla(db, acc) == da
+    with db.connect() as c:
         assert ritmo.cada_simulada(c, acc) == max(5, da[0])
         assert ritmo.cada(c, "otra") == 10  # cada cuenta, la de su autor
-        filas = {x["key"]: x for x in settings.state(c, acc, True)}
-    assert (filas[ritmo.CLAVE]["effective"], filas[ritmo.CLAVE_ORDENES]["effective"]) == da
-    assert filas[ritmo.CLAVE]["value"] == 10 and filas[ritmo.CLAVE]["author"]["why"]  # el valor general no se toca
-    assert (filas[ritmo.CLAVE]["author"]["minutes"] is None) == (autor not in ("elder", "aziz"))
+
+
+def test_lo_cambiado_a_mano_vale_hasta_elegir_otro_autor(db, acc):
+    elegir(db, acc, "aziz")
+    poner(db, acc, 15)
+    assert en_pantalla(db, acc) == (15, 1)
+    with db.connect() as c:
+        assert ritmo.cada(c, "otra") == 10  # es de esa cuenta
+        assert ritmo.cada_simulada(c, None, strategies.load("aziz")) == 5  # al comparar, la del autor
+    elegir(db, acc, "elder")
+    assert en_pantalla(db, acc) == (2, 1)
+    with pytest.raises(PermissionError):
+        settings.save(db, acc, ritmo.CLAVE, 10, lambda *_: False)
 
 
 def test_los_datos_lentos_frenan_tambien_al_autor(db, acc):

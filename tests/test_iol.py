@@ -211,7 +211,7 @@ def test_dos_cuentas_con_la_misma_de_iol_y_cada_una_con_su_estrategia(base, iol)
     for cuenta in ("acc1", "acc2"):
         cuentas.conectar(base, cuenta, "usuario", CLAVE, art("10:00:00"))
     hechos = jornada_hasta(iol, base, "10:52:05", ("acc1", "acc2"))
-    # cada una con la frecuencia de su autor (decisión 261): Aziz cada minuto, Murphy con la general
+    # cada una con la frecuencia de su autor (decisión 261): Aziz cada minuto, Murphy cada 10
     assert sorted(hechos) == sorted([f"{DIA} 10:{m}" for m in range(30, 52)] + [f"{DIA} {h}" for h in ("10:30", "10:40", "10:50")])
     with base.connect() as c:
         usadas = {r.account_id: r.data["strategy"] for r in c.execute(sa.select(sim_runs.c.account_id, sim_cuts.c.data)
@@ -734,7 +734,7 @@ def test_la_jornada_segun_cada_estrategia_coincide_con_el_repaso(base, iol):
     for ident, visto in dia.items():
         with memoria.begin() as c:
             run, estrategia = repaso.nueva_rueda(c, ident, DIA), strategies.load(ident)
-            for m in range(630, 691, 5 if ident in ("aziz", "elder") else 10):  # la frecuencia de cada autor
+            for m in range(630, 691, 10 if ident == "murphy" else 5):  # la frecuencia de cada autor
                 repaso.un_corte(c, run, f"{DIA} {m // 60}:{m % 60:02d}", estrategia, 10_000_000)
             entera = c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp == f"{DIA} 11:30"))
         assert [(d["stamp"], d["symbol"], d["motivo"]) for d in visto["decisions"]] == [(d["stamp"], d["symbol"], d["motivo"]) for d in entera["dayDecisions"]]
