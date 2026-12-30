@@ -56,10 +56,9 @@
     ],
     "frecuencias": {
       "decidir_min": 1,
-      "cumplir_min": 1,
       "barras_min": 1,
       "origen": "AUTOR",
-      "motivo": "Aziz opera solo con los gráficos de 5 minutos y de 1. Broker arma los niveles con el de 5 y mira en el de 1 si el precio frenó. Decide y cumple sus órdenes cada 1 minuto.",
+      "motivo": "Aziz opera solo con los gráficos de 5 minutos y de 1. Broker arma los niveles con el de 5 y mira en el de 1 si el precio frenó. Decide cada 1 minuto.",
       "referencia": "A:7"
     },
     "marcos_temporales": [

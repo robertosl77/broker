@@ -21,8 +21,6 @@ def test_los_valores_iniciales_son_los_acordados_y_lo_no_definido_queda_vacio(se
     assert "nivel3.delta_minimo_neto" not in items  # el delta es de la estrategia (I-034), no un parámetro global
     assert items["nivel3.comision_compra_pct"]["value"] == 0.6655  # ESTIMADO con la tabla pública de IOL
     assert items["simulador.participacion_volumen_pct"]["value"] == 10
-    assert items["nivel4.frecuencia_datos_iol"]["value"] == "online"
-    assert items["nivel4.frecuencia_datos_iol"]["type"] == "choice:online|1|5|10"
 
 
 def test_solo_el_administrador_cambia_y_se_validan_los_tipos(setup, monkeypatch):

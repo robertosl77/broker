@@ -192,9 +192,14 @@ function decisionLabel(d: Decision) {
   return { glyph: "E", tone: "wait", text: "Esperar" + (d.veto ? " (" + d.veto.toLowerCase().replace(/_/g, " ") + ")" : "") };
 }
 const DECISION_RANK = ["!", "C", "V", "E", "?"];
-function cutGlyph(ds: Decision[]) {
-  const labels = ds.map(decisionLabel);
-  return labels.sort((a, b) => DECISION_RANK.indexOf(a.glyph) - DECISION_RANK.indexOf(b.glyph))[0];
+// decisión 267: la marca resume su tramo. Una espera no tapa una operación, y si hubo compras y ventas van los dos íconos
+type Side = "Compra" | "Venta";
+const sideOf = (d: Decision): Side => d.intencion === "VENTA" ? "Venta" : "Compra";
+const isOperation = (d: Decision) => ["C", "V"].includes(decisionLabel(d).glyph);
+function cutGlyphs(ds: Decision[]) {
+  const labels = ds.map(decisionLabel).sort((a, b) => DECISION_RANK.indexOf(a.glyph) - DECISION_RANK.indexOf(b.glyph));
+  const main = ["!", "C", "V"].flatMap((g) => labels.find((l) => l.glyph === g) || []);
+  return main.length ? main : labels.slice(0, 1);
 }
 declare const __BROKER_BUILD__: {commit:string; dirty:boolean; builtAt:string};
 type CodeInfo = {commit:string; branch?:string; date?:string|null; dirty:boolean};
@@ -363,7 +368,7 @@ function IconLegend({proposals = false}: {proposals?: boolean}) {
       <div><Marker o={ej("Compra","Programada","VENCIDA",null)}/> {proposals ? "Propuesta que no se dio (tachada)" : "Vencida o cancelada sin ejecutar (tachada)"}</div>
       <div><svg width="34" height="16" className="fill-link buy"><polyline fill="none" points="4,1 4,12 26,12"/><circle cx="28" cy="12" r="3.5"/></svg> Línea en ángulo: de la marca (corte en que se envió) al punto donde se ejecutó, a su precio y su hora; si IOL la ejecutó en partes, un punto por parte</div>
       <div><b style={{color:"var(--blue)"}}>+$</b> Lo que deja cada venta, con las comisiones de comprar y de vender ya descontadas (rojo si pierde). Con «≈», todavía no se vendió: es lo que dejaría</div>
-      <div><span className="legend-glyph">C V E ? !</span> Arriba de cada corte: compra, venta, esperar, no evaluable, interrumpido</div>
+      <div><span className="legend-glyph">C V E ? !</span> Arriba de cada corte: compra, venta, esperar, no evaluable, interrumpido. «E» solo si no hubo operaciones; si hubo compras y ventas, van las dos. Tocá una para ver el detalle abajo</div>
     </div>
   </details>;
 }
@@ -505,6 +510,7 @@ function Chart({
   pick,
   cuts = [],
   cutStamp,
+  cutSide,
   onCut,
   decisions = [],
   projections = [],
@@ -531,7 +537,8 @@ function Chart({
   pick: (o: Order) => void;
   cuts?: CutMark[];
   cutStamp?: string;
-  onCut?: (stamp: string) => void;
+  cutSide?: Side;
+  onCut?: (stamp: string, side?: Side) => void;
   decisions?: Decision[];
   projections?: Projection[];
   author: string;  // la estrategia que se mira
@@ -874,26 +881,31 @@ function Chart({
             r="3"
             fill="var(--teal)"
           />}
-          {!wide && cuts.filter((c) => c.i <= now).map((c) => (
-            <g key={c.stamp} className={"cut-line " + (cutStamp && c.members.includes(cutStamp) ? "chosen" : "")}
-              role="button" tabIndex={0} aria-label={c.members.length + " análisis hasta las " + c.stamp.slice(11)}
-              onClick={() => onCut?.(c.stamp)}
-              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onCut?.(c.stamp); } }}>
+          {!wide && cuts.filter((c) => c.i <= now).map((c) => {
+            // una marca por tramo; tocar un ícono abre abajo esas operaciones
+            const ds = decisions.filter((d) => c.members.some((t) => t.slice(11) === d.stamp)), ops = ds.filter(isOperation), first = ops.length ? sideOf(ops.find((d) => sideOf(d) === "Compra") || ops[0]) : undefined;
+            const from = c.members[0].slice(11), to = c.stamp.slice(11), span = from === to ? "a las " + to : "de " + from + " a " + to;
+            const press = (side?: Side) => ({onClick: (e: React.MouseEvent) => { e.stopPropagation(); onCut?.(c.stamp, side); },
+              onKeyDown: (e: React.KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); onCut?.(c.stamp, side); } }});
+            const count = (side: Side) => { const n = ops.filter((d) => sideOf(d) === side).length; return n + (side === "Compra" ? (n === 1 ? " compra" : " compras") : n === 1 ? " venta" : " ventas"); };
+            return <g key={c.stamp} className={"cut-line " + (cutStamp && c.members.includes(cutStamp) ? "chosen" : "")}
+              role="button" tabIndex={0} aria-label={"Corte de las " + to} {...press(first)}>
               <rect x={x(c.i) - 6} y={18} width={12} height={floor - 18} fill="transparent" />
               <line x1={x(c.i)} x2={x(c.i)} y1={18} y2={floor} />
-              {cutStamp && c.members.includes(cutStamp) && <text x={x(c.i)} y={12} textAnchor="middle">{c.stamp.slice(11)}</text>}
-              {(() => {
-                const ds = decisions.filter((d) => c.members.some(t => t.slice(11) === d.stamp));
-                if (!ds.length) return null;
-                const g = cutGlyph(ds), row = twoRows && Math.round(c.i / 2) % 2 ? 16 : 0;
-                return <g className={"decision-glyph " + g.tone}>
-                  <circle cx={x(c.i)} cy={30 + row} r={glyphR} />
-                  {glyphR >= 6 && <text x={x(c.i)} y={33.2 + row} textAnchor="middle">{g.glyph}</text>}
+              {cutStamp && c.members.includes(cutStamp) && <text x={x(c.i)} y={12} textAnchor="middle">{to}</text>}
+              {cutGlyphs(ds).map((g, k) => {
+                const side: Side | undefined = g.glyph === "C" ? "Compra" : g.glyph === "V" ? "Venta" : undefined;
+                const cy = 30 + (twoRows ? (Math.round(c.i / 2) % 2 ? 16 : 0) + 32 * k : 17 * k);
+                return <g key={g.glyph} className={"decision-glyph " + g.tone + (side && side === cutSide && cutStamp && c.members.includes(cutStamp) ? " on" : "")}
+                  {...(side ? {role: "button", tabIndex: 0, "aria-label": count(side) + " " + span, ...press(side)} : {})}>
+                  <circle cx={x(c.i)} cy={cy} r={glyphR} />
+                  {glyphR >= 6 && <text x={x(c.i)} y={cy + 3.2} textAnchor="middle">{g.glyph}</text>}
+                  {side && <title>{count(side) + " " + span + ops.filter((d) => sideOf(d) === side).map((d) => "\n" + d.stamp + " · " + decisionLabel(d).text).join("")}</title>}
                 </g>;
-              })()}
-              <title>{c.members.length + " análisis hasta " + c.stamp.slice(11) + decisions.filter((d) => c.members.some(t => t.slice(11) === d.stamp)).map((d) => "\n" + d.stamp + " · " + d.intencion.toLowerCase() + ": " + decisionLabel(d).text).join("")}</title>
-            </g>
-          ))}
+              })}
+              <title>{ops.length ? "Operaciones " + span : (ds.length ? cutGlyphs(ds)[0].text + " " : "Corte ") + span}</title>
+            </g>;
+          })}
           {projPaths.length > 0 && (
             <g className="projection">
               {projPaths.map((path, k) => <polyline key={k} points={path.map((p) => x(p.i) + "," + y(p.precio)).join(" ")} />)}
@@ -1073,6 +1085,24 @@ function NewsTrend({trend}: {trend: NonNullable<Decision["tendencia"]>}) {
     {trend.titulo && trend.fecha ? " · «" + trend.titulo + "» (" + trend.fecha.slice(8) + "/" + trend.fecha.slice(5, 7) + ")" : ""}{trend.sin_comprobar ? " · enlace sin comprobar" : ""}</div>;
 }
 const levelText = (f: string) => f.replace(/^Mínimo previsto/, "Soporte para comprar").replace(/^Máximo previsto/, "Resistencia para vender").replace(/^Después del mínimo, suba prevista hasta/, "Resistencia para vender");
+function CutOperations({side, from, to, who, decisions, orders, close, exact}: {side: Side; from: string; to: string; who: string; decisions: Decision[]; orders: Order[]; close: () => void; exact: (hour: string) => void}) {
+  const proposal = useContext(Proposals), title = (side === "Compra" ? "Compras" : "Ventas") + (from === to ? " de las " + to : " de " + from + " a " + to);
+  return <section className="cut-note" aria-label={title}>
+    <div className="cut-note-head"><b>{title} según {who}</b><button type="button" className="btn-ghost" onClick={close}>Cerrar</button></div>
+    <ul>{decisions.map((d, i) => {
+      // en un mismo corte puede salir más de una venta: van en el orden en que se enviaron
+      const l = decisionLabel(d), o = orders.filter((x) => x.at === d.stamp).reverse()[decisions.slice(0, i).filter((x) => x.stamp === d.stamp).length];
+      return <li key={d.stamp! + i}>
+        <div className="cut-line-head"><b className={"decision-text " + l.tone}>{d.stamp} · {l.text}</b>
+          {(o?.qty ?? d.cantidad) != null && <span className="chip">{o?.qty ?? d.cantidad} {(o?.qty ?? d.cantidad) === 1 ? "acción" : "acciones"}</span>}
+          {o && <span className="chip">{orderState(o, proposal)}{o.fills?.length ? ": " + o.fills.map((f) => f.at + (o.fills!.length > 1 ? ", " + f.qty : "") + " a " + money(f.price)).join(" · ") : ""}</span>}
+          {o && saleResult(o) && <span className="chip">{isPending(o) ? "Dejaría " : proposal ? "Habría dejado " : "Dejó "}{saleResult(o)!.text}</span>}</div>
+        <div className="sub">{d.motivo || "Sin motivo registrado."}</div>
+        <button type="button" className="btn-ghost" onClick={() => exact(d.stamp!)}>Ver el análisis de las {d.stamp}</button>
+      </li>;
+    })}</ul>
+  </section>;
+}
 function CutEvidence({ stamp, symbol, cut, close, projection, who, audit }: { stamp: string; symbol: string; cut?: Cut; close: () => void; projection?: Projection; who: string; audit?: ReactNode }) {
   // Solo lo que decidió el nivel 3 en ese corte; las órdenes ya están en la lista de abajo.
   // Mientras carga otro corte se deja visible el anterior (atenuado) para que la caja no se achique y crezca.
@@ -1456,6 +1486,7 @@ function Panel({ data, status, loaded, iol, page, go, onView, archived, savedSta
     [orderFilter, of] = useState(0),
     [selection, pick] = useState<Order>(),
     [chosenCut, chooseCut] = useState<string>(),
+    [cutSide, setCutSide] = useState<Side>(),
     [cache, setCache] = useState<Record<string, Cut>>({});
   // decisión 142: se ven las empresas en seguimiento; una archivada desaparece enseguida
   const store = useCompanies(status.accountContext, status.mode === "real", loaded, status.simulation?.runId), items = store.list?.items;
@@ -1492,8 +1523,12 @@ function Panel({ data, status, loaded, iol, page, go, onView, archived, savedSta
     const stamp = members[members.length - 1];
     return {stamp, members, i: Math.max(0, Math.min(Math.max(0, a.prices.length - 1, a.curve?.at(-1)?.[0] ?? 0), (stampMinutes(stamp) - 630) / 5))};
   });
+  const decided = ((expert ? seen?.decisions : data.dayDecisions) || []).filter((d) => d.symbol === symbol);
   const chosenGroup = cuts.find(c => chosenCut && c.members.includes(chosenCut));
   const cutStamp = chosenCut && stampsOfDay.includes(chosenCut) ? chosenCut : stampsOfDay.at(-1);
+  // decisión 267: las compras o las ventas del tramo elegido, con el estado de la orden de cada una
+  const chosenOps = !chosenGroup || !cutSide ? [] : decided.filter((d) => isOperation(d) && sideOf(d) === cutSide && chosenGroup.members.some((t) => t.slice(11) === d.stamp))
+    .sort((p, q) => p.stamp!.localeCompare(q.stamp!));
   const graph = useTechniqueGraph(status.accountContext,run,day,(ofExpert.length ? [...live].sort().reverse().find((t) => t <= (cutStamp || loaded)) : cutStamp) || loaded,symbol,mine,isReal || !!run);
   useEffect(()=>{chooseCut(undefined);pick(undefined);setCache({});},[day]);
   useEffect(() => {
@@ -1513,6 +1548,7 @@ function Panel({ data, status, loaded, iol, page, go, onView, archived, savedSta
   // órdenes enviadas en el corte elegido (entre el corte anterior y este)
   const inCut = (o: Order) => {
     if (!chosenCut || (o.day && o.day !== day)) return false;
+    if (chosenOps.length) return o.side === cutSide && chosenOps.some((d) => d.stamp === o.at);
     const k = stampsOfDay.indexOf(chosenCut), t = Number(o.at.slice(0, 2)) * 60 + Number(o.at.slice(3));
     return t > (k > 0 ? stampMinutes(stampsOfDay[k - 1]) : -1) && t <= stampMinutes(chosenCut);
   };
@@ -1604,8 +1640,9 @@ function Panel({ data, status, loaded, iol, page, go, onView, archived, savedSta
                 pick={pick}
                 cuts={waiting ? [] : cuts}
                 cutStamp={chosenCut}
-                onCut={(t) => { pick(undefined); chooseCut((c) => (c === t ? undefined : t)); }}
-                decisions={((expert ? seen?.decisions : data.dayDecisions) || []).filter((d) => d.symbol === symbol)}
+                cutSide={cutSide}
+                onCut={(t, side) => { pick(undefined); chooseCut(chosenGroup?.stamp === t && cutSide === side ? undefined : t); setCutSide(side); }}
+                decisions={decided}
                 projections={projected}
                 summary={projected.some((p) => p.rango) ? undefined : projectionScore(projected)}
                 range={rangeScore(projected)}
@@ -1616,14 +1653,16 @@ function Panel({ data, status, loaded, iol, page, go, onView, archived, savedSta
                 chartHidden={status.chartHidden}
                 context={status.accountContext}
               />
-              {chosenGroup && chosenGroup.members.length > 1 && <div className="sep">
+              {chosenGroup && chosenOps.length > 0 && <CutOperations key={chosenGroup.stamp + cutSide} side={cutSide!} from={chosenGroup.members[0].slice(11)} to={chosenGroup.stamp.slice(11)} who={quien(expert || inUse)}
+                decisions={chosenOps} orders={today.filter((o) => o.side === cutSide)} close={() => chooseCut(undefined)} exact={(t) => { chooseCut(day + " " + t); setCutSide(undefined); }}/>}
+              {chosenGroup && !chosenOps.length && chosenGroup.members.length > 1 && <div className="sep">
                 <label>Resumen visual · {chosenGroup.members.length} análisis desde {chosenGroup.members[0].slice(11)} hasta {chosenGroup.stamp.slice(11)}
-                  <select value={chosenCut} onChange={e=>chooseCut(e.target.value)}>
+                  <select value={chosenCut} onChange={e=>{chooseCut(e.target.value);setCutSide(undefined);}}>
                     {chosenGroup.members.map(t=><option key={t} value={t}>{t.slice(11)} · ver decisión exacta</option>)}
                   </select>
                 </label>
               </div>}
-              {chosenCut && cutStamp === chosenCut && <CutEvidence key={expert || inUse} who={quien(expert || (cache[cutStamp] ?? (cutStamp === loaded ? data : undefined))?.strategy || inUse)} stamp={cutStamp} symbol={symbol} cut={expert ? seen && (seen.stamp || "") >= cutStamp ? {...data, decisions: seen.decisions.filter((d) => d.stamp === cutStamp.slice(11))} : undefined : cache[cutStamp] ?? (cutStamp === loaded ? data : archived ? {...data,decisions:(data.dayDecisions||[]).filter(d=>d.stamp===cutStamp.slice(11))} : undefined)} close={() => chooseCut(undefined)}
+              {chosenCut && !chosenOps.length && cutStamp === chosenCut && <CutEvidence key={expert || inUse} who={quien(expert || (cache[cutStamp] ?? (cutStamp === loaded ? data : undefined))?.strategy || inUse)} stamp={cutStamp} symbol={symbol} cut={expert ? seen && (seen.stamp || "") >= cutStamp ? {...data, decisions: seen.decisions.filter((d) => d.stamp === cutStamp.slice(11))} : undefined : cache[cutStamp] ?? (cutStamp === loaded ? data : archived ? {...data,decisions:(data.dayDecisions||[]).filter(d=>d.stamp===cutStamp.slice(11))} : undefined)} close={() => chooseCut(undefined)}
                 projection={projected.find((p) => p.stamp === cutStamp.slice(11))}
                 audit={(isReal || run) && <AuditCut api={api} money={money} context={status.accountContext} run={run} symbol={symbol} stamp={cutStamp}
                   strategy={expert || (data.dayDecisions || []).find(d => d.stamp === cutStamp.slice(11) && d.symbol === symbol)?.autor || (cache[cutStamp] ?? data).strategy || inUse}/>} />}
@@ -2096,7 +2135,7 @@ function SettingRow({item, admin, context, onSaved, bare=false, decide=5}: {item
   const control = item.type==="bool"
     ? <select value={text} disabled={!admin} onChange={e=>setText(e.target.value)}><option value="si">Sí</option><option value="no">No</option></select>
     : item.type.startsWith("choice:")
-    ? <select id={"set-"+item.key} value={text} disabled={!admin} onChange={e=>setText(e.target.value)}>{item.type.slice(7).split("|").map(o=><option key={o} value={o}>{item.key===DATA_REFRESH_KEY ? DATA_REFRESH_LABELS[o] : ETIQUETA_OPCION[o] ?? o}</option>)}</select>
+    ? <select id={"set-"+item.key} value={text} disabled={!admin} onChange={e=>setText(e.target.value)}>{item.type.slice(7).split("|").map(o=><option key={o} value={o}>{ETIQUETA_OPCION[o] ?? o}</option>)}</select>
     : minutes
     ? <select id={"set-"+item.key} value={text} disabled={!admin} onChange={e=>setText(e.target.value)}>{item.type.slice(8).split("|").map(o=><option key={o} value={o}>{minutesText(Number(o))}</option>)}</select>
     : <input id={"set-"+item.key} type={item.type==="time"?"time":"text"} className={textual||list?"wide":""} value={text} inputMode={textual||list ? "text" : "decimal"} disabled={!admin} placeholder={item.key===LOSS_DELTA_KEY?"Sin límite":"sin definir"} onChange={e=>setText(e.target.value)}/>;
@@ -2114,12 +2153,11 @@ function SettingRow({item, admin, context, onSaved, bare=false, decide=5}: {item
     <small className="setting-help">{(h=>h.charAt(0).toUpperCase()+h.slice(1))(help.replace(/^ESTIMADO\s*(\((decisión \d+)\))?[.,:]?\s*/,"").replace(/\s*\(decisi[oó]n(es)? [\d y,]+\)/g,""))}</small>
     {error && <small className="warning">{error}</small>}
     {item.reason && <small className="warning">Ahora va cada {minutesText(item.effective!)}. {item.reason}</small>}
-    {item.key===ORDERS_KEY ? null : item.key===DATA_REFRESH_KEY ? <DataRefreshExample selected={text} saved={String(item.value)} decide={decide}/> : item.key==="nivel4.frecuencia_visual_cortes_min" ? <VisualFrequencyExample every={Number(text)} decide={decide}/> : minutes ? <FrequencyExample every={Number(text)} options={item.type.slice(8).split("|").map(Number)} context={context}/> : <SettingExample item={item}/>}
+    {item.key==="nivel4.frecuencia_visual_cortes_min" ? <VisualFrequencyExample every={Number(text)} decide={decide}/> : minutes ? <FrequencyExample every={Number(text)} options={item.type.slice(8).split("|").map(Number)} context={context}/> : <SettingExample item={item}/>}
   </Tag>;
 }
-// decisión 265: estas dos las cambia sola la estrategia; la tarjeta siempre muestra la que rige
+// decisión 265: la cambia sola la estrategia; la tarjeta siempre muestra la que rige
 const DECIDE_KEY = "nivel4.frecuencia_cortes_min";
-const ORDERS_KEY = "nivel4.frecuencia_ordenes_min";
 const minutesText = (n:number) => n===1 ? "1 minuto" : n+" minutos";
 // decisión 185: cuánto tarda cada motor en un corte con las empresas de la cuenta, y desde qué frecuencia entra. Sigue al valor
 // que se está eligiendo, aunque todavía no se haya guardado. Los segundos por empresa vienen de `backend/ritmo.py`
@@ -2152,30 +2190,6 @@ function FrequencyExample({every, options, context}: {every:number; options:numb
 // Ejemplo dibujado de los otros dos valores de «Ritmo y ejecución» (decisión 169). Medido con el motor en una simulación del 21/12: es fijo, no
 // se recalcula con el valor cargado. Cada tramo: ancho en %, clase y texto.
 const RHYTHM_TITLE = "Ritmo y ejecución", MONEY_TITLE = "Nivel 4 · Cuidado del dinero", WAIT_KEY = "nivel4.espera_apertura_min";
-const DATA_REFRESH_KEY = "nivel4.frecuencia_datos_iol";
-const DATA_REFRESH_LABELS: Record<string,string> = {online:"Online (tiempo real)", "1":"1 minuto", "5":"5 minutos", "10":"10 minutos"};
-const clockOf = (m:number) => String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0");
-// Comparación ilustrativa: el reloj de recepción de datos es independiente del corte.
-function DataRefreshExample({selected,saved,decide}: {selected:string; saved:string; decide:number}) {
-  const timeline = (step:number, tone:string) => <div className="example-bar" style={{position:"relative"}} aria-hidden="true">
-    <span className="none" style={{width:"100%"}}/>
-    {Array.from({length:Math.floor(20/step)+1},(_,i)=><span key={i} className={tone} style={{position:"absolute",left:`calc(${i*step/20*100}% - 1px)`,width:3,height:"100%",padding:0}}/>)}
-  </div>;
-  return <div className="setting-example">
-    <p>Ejemplo de 20 minutos: <b>los datos llegan a su ritmo</b>; las operaciones se analizan cada {minutesText(decide)}.</p>
-    {["online","1","5","10"].map(m=><div key={m} className="example-row">
-      <b>{DATA_REFRESH_LABELS[m]}{m===saved && <span className="pill">En uso</span>}{m===selected && m!==saved && <span className="pill">Seleccionado</span>}</b>
-      {m==="online" ? <div className="example-bar" aria-hidden="true"><span className="got" style={{width:"100%"}}>operaciones en vivo</span></div> : timeline(Number(m),"got")}
-      <span>{m==="online" ? <>Cada operación<small>consulta de respaldo: 1 minuto</small></> : <>Consulta cada {m} min<small>{20/Number(m)+1} lecturas contando el inicio</small></>}</span>
-    </div>)}
-    <div className="example-row">
-      <b>Cortes de análisis</b>{timeline(decide,"wait")}<span><b>{minutesText(decide)}</b><small>ejemplo: {[0,1,2].map(i=>clockOf(660+i*decide)).join(", ")}</small></span>
-    </div>
-    <small className="example-axis">11:00 ————— 11:10 ————— 11:20</small>
-    <p className="example-end">Actualizar cotizaciones <b>no vuelve a ejecutar los niveles 1, 2 ni 3</b>. La frecuencia de operaciones se define en la otra tarjeta y no puede ser menor a la recepción de datos. Las simulaciones históricas conservan la resolución de sus datos; consultar cada 10 minutos puede dejar huecos en las barras de 5 minutos.</p>
-  </div>;
-}
-
 function VisualFrequencyExample({every, decide}: {every:number; decide:number}) {
   const duration = 30, step = Math.max(5, every || 10), marks = (n:number, tone:string) => <div className="example-bar" style={{position:"relative"}}>
     <span className="none" style={{width:"100%"}}/>
@@ -2270,7 +2284,7 @@ const SETTING_GROUPS: {title:string; hint:string; match:(k:string)=>boolean; per
   {title:MONEY_TITLE, hint:"Tus límites, por encima de cualquier autor: cuánto comprar, cuánto ganar, cuánto perder, las comisiones de IOL y desde cuándo operar", match:k=>k.startsWith("nivel3.cantidad")||k.startsWith("nivel3.ganancia")||k===LOSS_DELTA_KEY||k.startsWith("nivel3.comision")||k===WAIT_KEY, personal:true},
   {title:"Mi simulación", hint:"Con qué saldo arranca cada rueda ficticia", match:k=>k.startsWith("simulador.capital")},
   {title:COMPANIES_TITLE, hint:"Tu lista de empresas: si suma tus favoritos de IOL y cuántas puede tener", match:k=>k==="iol.empresas_maximo", personal:true},
-  {title:RHYTHM_TITLE, hint:"Nivel 5 · Recepción de datos, vigilancia automática, operaciones bursátiles y cortes visuales", match:k=>k.startsWith("nivel4.")||k.startsWith("simulador.participacion")},
+  {title:RHYTHM_TITLE, hint:"Nivel 5 · Cada cuánto opera el autor, marcas del gráfico y cuidados de la rueda", match:k=>k.startsWith("nivel4.")||k.startsWith("simulador.participacion")},
   {title:"Noticias", hint:"Noticias del día anterior, búsqueda de novedades y fuentes gratuitas", match:k=>k.startsWith("noticias.")},
   {title:"Elder", hint:"Oscilador alternativo para la segunda pantalla", match:k=>k.startsWith("elder.")},
   {title:"Roberto IA", hint:"Cuánto tiene que caer una acción para comprar y en qué parte de la semana", match:k=>k.startsWith("roberto.")},
@@ -2413,10 +2427,10 @@ function SettingsPanel({context, refresh, focusAI=false, focusIol=false}: {conte
 }
 
 type StrategyTerm = {id:string;nombre:string;recomendado:boolean;motivo:string|null;disponible:boolean};
-type StrategyInfo = {id:string;nombre:string|null;autor:string|null;version:string|null;estado:string|null;plazos:StrategyTerm[];tecnicas:string[];frecuencias?:{decidir_min:number|null;cumplir_min:number|null;barras_min?:number|null;motivo?:string|null}|null};
+type StrategyInfo = {id:string;nombre:string|null;autor:string|null;version:string|null;estado:string|null;plazos:StrategyTerm[];tecnicas:string[];frecuencias?:{decidir_min:number|null;barras_min?:number|null;motivo?:string|null}|null};
 type StrategyState = {
   available: StrategyInfo[];
-  active: {id:string;version:string|null;horizon:string;since:number|null;default:boolean;decide:number;fulfil:number};
+  active: {id:string;version:string|null;horizon:string;since:number|null;default:boolean;decide:number};
   history: {id:number;strategy_id:string;version:string|null;horizon:string;start_at:number;end_at:number|null}[];
 };
 // decisión 127: la estrategia y el plazo se eligen juntos, dentro de Parámetros
@@ -2451,7 +2465,7 @@ function StrategyPanel({data, context, onChange}: {data:StrategyState; context:s
           <dt>Estrategia</dt><dd>{info(data.active.id)?.nombre || "s/d"}</dd>
           <dt>Plazo</dt><dd>{term(data.active.id, data.active.horizon)?.nombre || data.active.horizon}</dd>
           <dt>Desde</dt><dd>{data.active.since ? artDate(data.active.since)+" ART" : "Por defecto (todavía no se eligió)"}</dd>
-          <dt>Frecuencia</dt><dd title={info(data.active.id)?.frecuencias?.motivo || undefined}>{"Decide cada "+minutesText(data.active.decide)+" y cumple órdenes cada "+minutesText(data.active.fulfil)+(info(data.active.id)?.frecuencias?.barras_min ? ". Entra mirando barras de "+minutesText(info(data.active.id)!.frecuencias!.barras_min!) : "")}</dd>
+          <dt>Frecuencia</dt><dd title={info(data.active.id)?.frecuencias?.motivo || undefined}>{"Decide cada "+minutesText(data.active.decide)+". Mira órdenes y stops con cada precio"+(info(data.active.id)?.frecuencias?.barras_min ? ". Entra mirando barras de "+minutesText(info(data.active.id)!.frecuencias!.barras_min!) : "")}</dd>
         </dl>
       </section>
       <section className="card">

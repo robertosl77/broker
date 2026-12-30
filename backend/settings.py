@@ -29,12 +29,8 @@ DEFINITIONS = [
      "Vender en el día lo comprado ese mismo día: IOL bonifica la comisión. ESTIMADO: se supone que los derechos de mercado se pagan igual (0,05 % + IVA). Con 0 se supone todo bonificado."),
     ("simulador.capital_inicial", "Capital inicial de la simulación", "centavos", "int", 10_000_000,
      "Saldo con el que arranca cada rueda simulada."),
-    ("nivel4.frecuencia_datos_iol", "Actualización de datos de IOL", "frecuencia", "choice:online|1|5|10", "online",
-     "Online recibe cada operación por WebSocket y conserva la consulta de respaldo por minuto. Las otras opciones consultan IOL cada 1, 5 o 10 minutos. No ejecuta otro análisis por cada cotización; sí establece el mínimo del reloj operativo. No modifica las barras guardadas de simulaciones anteriores. Seleccionar 10 minutos puede dejar barras de 5 minutos sin datos."),
     ("nivel4.frecuencia_cortes_min", "Cada cuánto decide si comprar o vender", "minutos", "minutos:1|2|5|10|15|20|30|60|75|90|120|180|240", 5,
-     "Cambia sola al elegir otro autor en «Estrategia y plazo». Si la cambiás acá, vale hasta que elijas otro. No puede ir más rápido que los precios. Las simulaciones y las comparaciones entre autores no bajan de 5 minutos, porque sus precios vienen cada 5."),
-    ("nivel4.frecuencia_ordenes_min", "Cada cuánto cumple las órdenes y los stops", "minutos", "minutos:1|2|5|10", 5,
-     "Cambia sola al elegir otro autor en «Estrategia y plazo». Si la cambiás acá, vale hasta que elijas otro. Es cada cuánto mira, entre una decisión y otra, si el precio llegó a una orden programada o a un stop. No puede ir más rápido que los precios. Rige con precios reales y no envía nada a IOL."),
+     "Cambia sola al elegir otro autor en «Estrategia y plazo». Si la cambiás acá, vale hasta que elijas otro. Los precios se reciben en línea y, con cada uno, Broker mira si se cumple una orden o un stop: eso es igual para todos los autores y no depende de este valor. Las simulaciones y las comparaciones entre autores no bajan de 5 minutos, porque sus precios vienen cada 5."),
     ("nivel4.frecuencia_visual_cortes_min", "Frecuencia visual de cortes", "minutos", "minutos:5|10|15|20|30|60", 10,
      "Agrupa las marcas de análisis en el gráfico, independientemente del ritmo operativo. Todas las decisiones y órdenes conservan su hora y se pueden consultar dentro del grupo."),
     ("simulador.participacion_volumen_pct", "Parte del volumen de una barra que se puede ejecutar", "% del volumen", "float", 10,
@@ -188,8 +184,8 @@ BY_KEY = {d[0]: d for d in DEFINITIONS}
 # (administrador) lo ve y lo cambia, y rige para todos.
 USUARIO = ("grafico.ocultos", "nivel3.cantidad_maxima_compra", "nivel3.ganancia_minima_operacion", "nivel3.delta_perdida_diaria_empresa", "simulador.capital_inicial", "noticias.si_faltan")
 
-# decisión 265: los trae el autor. Un cambio a mano es de la cuenta y se borra al elegir otra estrategia
-DE_LA_ESTRATEGIA = ("nivel4.frecuencia_cortes_min", "nivel4.frecuencia_ordenes_min")
+# decisión 265: la trae el autor. Un cambio a mano es de la cuenta y se borra al elegir otra estrategia
+DE_LA_ESTRATEGIA = ("nivel4.frecuencia_cortes_min",)
 
 
 def scope(key):
@@ -282,7 +278,6 @@ def state(c, account_id=None, admin=False):
     from . import ritmo
     reglas = ritmo.de(c, account_id)
     current |= {k: reglas[k] for k in DE_LA_ESTRATEGIA}
-    relojes = {ritmo.CLAVE: ritmo.efectiva, ritmo.CLAVE_ORDENES: ritmo.ordenes}
     # decisión 103: un valor guardado desde la pantalla ya es del usuario; deja de mostrarse como estimado
     guardados = set(c.scalars(sa.select(table.c.key)))
     if account_id:
@@ -290,7 +285,7 @@ def state(c, account_id=None, admin=False):
             account_settings.c.account_id == account_id)) if k in USUARIO}
     return [{"key": k, "label": label, "unit": unit, "type": kind, "value": current[k], "scope": scope(k),
              "default": default, "help": help_, "confirmed": k in guardados,
-             **({"effective": relojes[k](reglas), "reason": ritmo.motivo(reglas, k)} if k in relojes else {})}
+             **({"effective": ritmo.efectiva(reglas), "reason": ritmo.motivo(reglas)} if k == ritmo.CLAVE else {})}
             for k, label, unit, kind, default, help_ in DEFINITIONS if admin or scope(k) == "usuario"]
 
 
@@ -299,7 +294,7 @@ def save(db, account, key, value, is_admin):
     if key not in BY_KEY:
         raise KeyError(key)
     value = _coerce(BY_KEY[key][3], value)
-    if key in ("nivel4.frecuencia_cortes_min", "nivel4.frecuencia_visual_cortes_min", "nivel4.frecuencia_ordenes_min") and value is None:
+    if key in ("nivel4.frecuencia_cortes_min", "nivel4.frecuencia_visual_cortes_min") and value is None:
         raise ValueError("Elegí una frecuencia.")
     now = time.time_ns() // 1_000_000
     if key in DE_LA_ESTRATEGIA:

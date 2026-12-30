@@ -111,7 +111,7 @@ def state(c, account):
                    "horizon": term["horizon"] if term else "INTRADIA",
                    "since": term["start_at"] if term else None,
                    "default": term is None,
-                   "decide": reglas[ritmo.CLAVE], "fulfil": reglas[ritmo.CLAVE_ORDENES]},
+                   "decide": reglas[ritmo.CLAVE]},
         "history": _historial(c, account),
     }
 

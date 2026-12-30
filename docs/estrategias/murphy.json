@@ -68,7 +68,6 @@
     ],
     "frecuencias": {
       "decidir_min": 10,
-      "cumplir_min": 10,
       "barras_min": null,
       "origen": "POR_DEFECTO",
       "motivo": "Murphy trabaja con días, semanas y meses: no dice cada cuánto mirar durante el día. Rige el valor por defecto que eligió el titular.",

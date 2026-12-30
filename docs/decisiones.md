@@ -1550,4 +1550,14 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
     (b) **Todos los autores la traen.** Decidir y cumplir: Elder 2 y 1; Aziz 1 y 1; Murphy 10 y 10; Connors y Roberto IA 5 y 5. En estos tres es un valor por defecto que fijó Roberto, no del libro (`origen: POR_DEFECTO`).
     (c) **Un cambio a mano** es de esa cuenta y vale hasta elegir otro autor (criterio de Broker). El valor general que hubiera guardado deja de usarse.
     (d) **Los precios son otra capa.** Se reciben en línea y se guardan igual para todos los autores, con base de un minuto: pasar de Elder a Aziz y volver no mezcla los datos. La estrategia solo fija cada cuánto opera. En las comparaciones, cada autor va con la suya.
-    (e) **Pendiente de Roberto:** si cumplir órdenes y stops va a 1 minuto con todos los autores.
+    (e) **Cumplir órdenes y stops** quedó resuelto en la 266: va con los precios, igual para todos.
+266. **Tres capas y una sola frecuencia para elegir.** Definido con Roberto (30/12/2026, #116 y #118). Cierra la 265 (e) y reemplaza las frecuencias de «cumplir» de la 261 y la 265.
+    (a) **Precios.** En línea, con base de un minuto, iguales para todos los autores. Con cada precio se mira si se cumple una orden o un stop: verificar no es pensar, la decisión ya está tomada. Con Murphy, una orden no espera 10 minutos para cumplirse.
+    (b) **Operaciones.** Comprar, vender o esperar: la frecuencia de la estrategia, o la que se ponga a mano hasta elegir otro autor.
+    (c) **Marcas del gráfico.** Cada 10 minutos. No cambian cuándo se opera.
+    (d) **Parámetros.** Dejan de existir «Cada cuánto cumple las órdenes y los stops» y «Actualización de datos de IOL». Lo que hubiera guardado de esas dos ya no cuenta. En la estrategia ya no va `cumplir_min`.
+    (e) **No cambia:** en Simulación los precios vienen cada 5 minutos, así que ahí se mira cada 5. El stop de Aziz sigue siendo el cierre de una barra de 5 minutos. No se envía nada a IOL.
+267. **La marca de cada tramo resume sus operaciones.** Pedido de Roberto (30/12/2026, #37). Con Elder hay 5 decisiones entre dos marcas.
+    (a) **«E» solo si no hubo operaciones.** Las esperas no se detallan. Si hubo compras y también ventas van los dos íconos, uno debajo del otro; antes la compra tapaba la venta.
+    (b) **Al tocar un ícono,** abajo del gráfico se listan todas las compras o todas las ventas de ese tramo, con hora, precio, cantidad, estado y motivo. Desde cada una se abre el análisis completo de esa hora (criterio de Broker).
+    (c) **Orden programada sin cumplir:** como hasta ahora. La «C» o la «V» va en el tramo en que se envió o cambió de precio, y el detalle dice si se cumplió, a qué hora y a cuánto, o si todavía espera. Si se mantiene o se cancela, el tramo queda en «E».

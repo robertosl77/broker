@@ -24,7 +24,7 @@ GRUPOS = (
     ("Nivel 4 · Cuidado del dinero", ("nivel3.cantidad_maxima_compra", "nivel3.ganancia_minima_operacion", "nivel3.delta_perdida_diaria_empresa",
                                       "nivel3.comision_compra_pct", "nivel3.comision_venta_pct", "nivel3.comision_venta_intradia_pct",
                                       "nivel4.espera_apertura_min", CAPITAL, EMPRESAS)),
-    ("Nivel 5 · Ritmo y ejecución", ("nivel4.frecuencia_datos_iol", "nivel4.frecuencia_cortes_min", RITMO, "nivel4.frecuencia_ordenes_min", RITMO_ORDENES, "nivel4.cierre_sin_operaciones_min",
+    ("Nivel 5 · Ritmo y ejecución", ("nivel4.frecuencia_cortes_min", RITMO, RITMO_ORDENES, "nivel4.cierre_sin_operaciones_min",
                                      "simulador.participacion_volumen_pct", "iol.empresas_maximo")),
     ("Niveles 2 y 3 · Motores", ("nivel2.interprete", "nivel3.proponente", "ollama.modelo", "ollama.contexto", "ollama.tiempo_maximo_s")),
     ("Noticias", ("noticias.si_faltan", "noticias.elementos_por_empresa", "noticias.frecuencia_incremental_min", "noticias.hora_inicio_incremental",
@@ -172,8 +172,6 @@ def _valor(clave, unidad, v):
         return MOTORES.get(v, v)
     if clave == EMPRESAS:
         return f"partes iguales entre {v}: 1/{v} del saldo más lo invertido (el importe no se escribe porque deja ver el saldo; en cada corte dice cuántas acciones entraban)"
-    if clave == "nivel4.frecuencia_datos_iol":
-        return "online" if v == "online" else f"cada {v} minutos"
     if clave.startswith("noticias.") and isinstance(v, str):
         return v
     if unidad.startswith("centavos"):

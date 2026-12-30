@@ -5,7 +5,7 @@ y desaparecen solas cuando la fuente vuelve a contestar. Una por fuente, con tod
 
 import sqlalchemy as sa
 
-from . import listas, ritmo, strategies
+from . import listas
 from .store import history_imports
 
 NOMBRADAS = 3  # empresas que se nombran; el resto se cuenta
@@ -22,12 +22,6 @@ def vigentes(c, account, modo, real, noticias):
     salida = []
     if modo == "real" and real["connected"] and real["phase"] == "error":
         salida.append({"source": "IOL", "text": real["text"]})
-    autor = strategies.active(c, account)
-    reglas, fija = ritmo.de(c, account, autor), ritmo.del_autor(autor)
-    if modo == "real" and fija and fija.get("origen") == "AUTOR" and ritmo.datos(reglas) > fija["decidir_min"]:  # decisión 261: lo que el autor pide y Broker no le está dando
-        salida.append({"source": "Precios", "text": (
-            f"{autor['identificacion']['autor']} necesita precios cada {ritmo.texto(fija['decidir_min'])} y hoy llegan cada {ritmo.texto(ritmo.datos(reglas))}. "
-            "Se cambia en Parámetros › Ritmo y ejecución › Actualización de datos de IOL.")})
     t, siguen = history_imports.c, [r["symbol"] for r in listas.leer(c, account, modo)]
     fallan = set(c.scalars(sa.select(t.symbol).where(t.symbol.in_(siguen), t.status == "error")))
     if fallan:

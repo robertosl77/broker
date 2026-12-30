@@ -2,13 +2,12 @@
 
 import pytest
 import sqlalchemy as sa
-from test_alertas_datos import ver
 from test_broker import api, db, login  # noqa: F401
 from test_elder import CONFIG
 from test_iol import CLAVE, DIA, art, base, elegir, iol, jornada_hasta  # noqa: F401
 from test_vivo import cotizar
 
-from backend import grafico_tecnicas, settings, store, strategies, velas
+from backend import grafico_tecnicas, store, strategies, velas
 from backend.intermediario import simulado
 from backend.iol import cuentas, jornada, mercado
 from backend.nivel1.ejecutor import ejecutar_estrategia
@@ -115,15 +114,20 @@ def test_en_real_cada_minuto_y_lo_acumulado_queda_solo_en_el_ultimo_corte(base, 
     assert tenencias < len(hechos)  # las tenencias no se piden en cada corte
 
 
-def test_avisa_si_los_precios_llegan_mas_lento_de_lo_que_pide_el_autor(base):  # noqa: F811
-    settings.save(base, "acc1", "nivel4.frecuencia_datos_iol", "5", lambda *_: True)
-    with base.connect() as c:
-        assert ver(c, "real") == []  # Murphy no pide una
-    strategies.activate(base, "acc1", "elder")
-    with base.connect() as c:
-        aviso, = ver(c, "real")
-        assert aviso["source"] == "Precios" and "cada 2 minutos" in aviso["text"] and "cada 5 minutos" in aviso["text"]
-        assert ver(c) == []  # en Simulación los precios vienen de a 5: no hay nada que cambiar
+@pytest.mark.parametrize(("autor", "mirados"), [("murphy", [41, 42, 43, 44, 45, 46]), ("roberto_ia", [46])])
+def test_con_cada_precio_se_miran_ordenes_y_stops_sea_quien_sea_el_autor(base, iol, autor, mirados):  # noqa: F811
+    """Decisión 266: Murphy decide cada 10 minutos, pero una orden suya no espera 10 minutos para cumplirse."""
+    if autor != "murphy":
+        elegir(base, autor)
+    cuentas.conectar(base, "acc1", "usuario", CLAVE, art("10:00:00"))
+    jornada_hasta(iol, base, "10:47:05")
+    with base.begin() as c:  # sin nada pendiente no hay qué mirar
+        simulado.enviar(c, "acc1", jornada.rueda(c, "acc1")["id"], {"symbol": "GGAL", "side": "COMPRA", "kind": "PROGRAMADA", "limit_price": 1, "qty": 1,
+                        "stamp": f"{DIA} 10:40", "precio_referencia": 1, "stop": None}, CONFIG)
+    vistos = []
+    while visto := jornada.vigilar(base, "acc1", art("10:47:05")):
+        vistos.append(int(visto[-2:]))
+    assert vistos == mirados
 
 
 # --- decisión 262: cada autor entra con la barra que pide su libro

@@ -953,7 +953,7 @@ def create_app(db=None, verifier=verify):
                     config = None
             guardado = config is not None
             config = config if guardado else settings.values(c, session[0])
-            if run["source"] == "iol" and strategy == data.get("strategy") and ritmo.fina(config):  # decisión 262: las barras con que decidió
+            if run["source"] == "iol" and strategy == data.get("strategy"):  # decisión 262: las barras con que decidió
                 asset = {**asset, "minutes": mercado.por_minuto(c, symbol, stamp)}
         return {**grafico_tecnicas.preparar(strategies.load(strategy), config, asset, stamp),
                 "savedConfig": guardado, "stamp": stamp}

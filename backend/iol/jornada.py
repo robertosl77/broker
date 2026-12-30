@@ -36,7 +36,7 @@ from ..simulation_inputs import (
 )
 from ..store import central_log, exclusive, iol_accounts, sim_cuts, sim_runs
 from . import cierre as cierre_antes
-from . import cuentas, empresas, enlaces, mercado, repaso, ritmo_datos, vivo
+from . import cuentas, empresas, enlaces, mercado, repaso, vivo
 from .cliente import IolError
 
 logger = logging.getLogger(__name__)
@@ -117,7 +117,7 @@ def avanzar(db, account, now):
         return None
     with db.connect() as c:
         reglas = ritmo.de(c, account)
-        data = mercado.snapshot(c, stamp, account, row["run_id"], ritmo.fina(reglas))
+        data = mercado.snapshot(c, stamp, account, row["run_id"], True)
     if data.get("closed_early"):
         with db.connect() as c:
             run = rueda(c, account)
@@ -175,7 +175,7 @@ def avanzar(db, account, now):
             anterior = _ultimo(c, run)
             if anterior and anterior[:10] < stamp[:10]:
                 simulado.cerrar_rueda(c, account, run["id"], f"{anterior[:10]} {HORA_CIERRE}")  # Broker se apagó antes del cierre
-            if not simulation.store_cut(c, run, datetime.strptime(stamp, "%Y-%m-%d %H:%M"), data=data, estrategia=estrategia, relojes=(ritmo.efectiva(reglas), ritmo.ordenes(reglas))):
+            if not simulation.store_cut(c, run, datetime.strptime(stamp, "%Y-%m-%d %H:%M"), data=data, estrategia=estrategia, relojes=(ritmo.efectiva(reglas), ritmo.PRECIOS)):
                 return None
             vista = c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp == stamp))
             vista["holdings"] = _opinar(c, account, stamp, data, row, carteras, estrategia, config, cache)
@@ -282,7 +282,7 @@ def favoritos(db, now):
 
 
 def mirar_mercado(db):
-    """Consultas de precios con cadencia independiente del análisis. Online conserva el respaldo por minuto."""
+    """Consulta de precios de cada minuto, independiente del análisis: el respaldo de lo que llega en línea (decisión 266)."""
     def ciclo():
         ultima = None
         while True:
@@ -290,9 +290,7 @@ def mirar_mercado(db):
             try:
                 now = datetime.now(mercado.ZONA)
                 if mercado.en_horario(now):
-                    with db.connect() as c:
-                        modo = settings.get(c, ritmo_datos.CLAVE)
-                    actual = ritmo_datos.turno(now, modo)
+                    actual = now.date(), now.hour, now.minute
                     if actual != ultima:
                         espera = recolectar(db, now)
                         ultima = actual
@@ -303,7 +301,7 @@ def mirar_mercado(db):
                     repaso.pendientes(db, now)
             except Exception as exc:  # noqa: BLE001 - el mercado sigue aunque falle una pasada
                 logger.error("Precios de IOL: pasada interrumpida (%s)", type(exc).__name__)
-            time.sleep(espera or 60 - time.time() % 60 + 5)  # reconsiderar la cadencia a los :05 de cada minuto
+            time.sleep(espera or 60 - time.time() % 60 + 5)  # a los :05 de cada minuto
     hilo = threading.Thread(target=ciclo, daemon=True, name="iol")
     hilo.start()
     return hilo
@@ -336,11 +334,11 @@ def vigilar(db, account, now):
             return None
         anterior = _ultimo(c, run)
         reglas = ritmo.de(c, account)
-        reloj = ritmo.efectiva(reglas), ritmo.ordenes(reglas)
+        reloj = ritmo.efectiva(reglas), ritmo.PRECIOS
         stamp = _barra_vigilable(now, anterior, run["watched_stamp"], *reloj)
         if not stamp or not simulado.en_curso(c, [run["id"]]):
             return None
-        data = mercado.snapshot(c, stamp, account, run["id"], ritmo.fina(reglas))
+        data = mercado.snapshot(c, stamp, account, run["id"], True)
         if data.get("closed_early") or not data["assets"] or all(a["stale"] for a in data["assets"]):
             return None
     with exclusive(db, account) as (c, _):
@@ -364,7 +362,7 @@ def vigilar(db, account, now):
 
 
 def mirar_pendientes(db):
-    """Reloj de vigilancia separado del motor. Mira cada `ritmo.ordenes` minutos."""
+    """Reloj de vigilancia separado del motor. Con cualquier autor, mira cada minuto (decisión 266)."""
     from .. import reposo
 
     def pasar():
@@ -454,8 +452,7 @@ def _situacion(c, row, cortes, now):
     if cortes and cortes[0][:10] == hoy and (hora := simulation.cerro_antes(c, rueda(c, row["account_id"]), cortes[0])):
         return "warning", cierre_antes.texto(hora)
     if cortes and cortes[0][:10] == hoy:
-        modo = settings.get(c, ritmo_datos.CLAVE)
-        datos = ("online" if vivo.llegan(c, now) else "consulta por minuto (respaldo online)") if ritmo_datos.usa_stream(modo) else f"consulta cada {modo} min"
+        datos = "online" if vivo.llegan(c, now) else "consulta por minuto (respaldo online)"
         return "running", f"Datos de IOL: {datos}. Último corte de análisis: {cortes[0][11:]}."
     return "running", "Recibiendo precios de IOL. El primer corte sale en minutos."
 

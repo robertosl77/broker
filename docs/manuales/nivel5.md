@@ -44,16 +44,15 @@ Con una rueda simulada iniciada, el panel ya no usa el escenario escrito a mano:
 
 ## Ritmo y ejecución (I-078 / I-079, #116 / #118)
 
-Cuatro capas, cada una con su reloj (decisión 261):
+Tres capas (decisión 266):
 
-1. **Precios.** Online, o cada 1, 5 o 10 minutos.
-2. **Decidir.** La frecuencia la trae el autor elegido: Elder, 2 minutos; Aziz, 1. Los que no la traen usan «Cada cuánto decide si comprar o vender».
-3. **Cumplir órdenes y stops,** entre una decisión y otra, sin volver a analizar. Elder y Aziz, cada minuto; los demás, «Cada cuánto cumple las órdenes y los stops».
-4. **Marcas del gráfico.** Cada 10 minutos, o lo que se elija. No cambia cuándo se opera: tocando la marca se elige la hora exacta.
+1. **Precios.** En línea, con base de un minuto, iguales para todos los autores. Con cada precio se mira si se cumple una orden o un stop, sin volver a analizar.
+2. **Operaciones.** Comprar, vender o esperar. La frecuencia la trae el autor: Elder 2 minutos, Aziz 1, Murphy 10, Connors y Roberto IA 5. Se ve en «Cada cuánto decide si comprar o vender»; un cambio a mano vale hasta elegir otro autor.
+3. **Marcas del gráfico.** Cada 10 minutos. No cambian cuándo se opera. La marca resume su tramo: «E» si no hubo operaciones; «C», «V» o las dos si las hubo. Al tocar un ícono, abajo se listan todas esas compras o ventas (decisión 267).
 
-- **Jerarquía.** Ninguna capa va más rápido que los precios, y cumplir nunca es más lento que decidir. Con precios cada 5 minutos, Elder decide cada 5. La tarjeta muestra la frecuencia que rige y por qué. Un motor lento (Ollama) también la estira.
+- **Motor lento.** Con Ollama se puede decidir más espaciado; la tarjeta lo dice.
 - **Qué cambia al ir cada 1 o 2 minutos.** El precio que se mira y el momento en que se compra o se vende. El stop de Aziz sigue siendo el cierre de una barra de 5 minutos.
-- **Barras del autor** (decisión 262). Cada estrategia dice en `barras_min` con qué barra entra. Elder pone la compra y el stop con la de 2 minutos; Aziz mira en la de 1 si el precio frenó en un nivel. La hora, los 10 minutos y los niveles de 5 minutos siguen igual. Sin precios minuto a minuto (Simulación, o precios de IOL cada 5), se usan las de siempre.
+- **Barras del autor** (decisión 262). Cada estrategia dice en `barras_min` con qué barra entra. Elder pone la compra y el stop con la de 2 minutos; Aziz mira en la de 1 si el precio frenó en un nivel. La hora, los 10 minutos y los niveles de 5 minutos siguen igual. Sin precios minuto a minuto (Simulación), se usan las de siempre.
 - **Volumen.** La parte que se puede tomar es por barra de 5 minutos: mirar más seguido no consigue más acciones.
 - **Simulación, comparación entre autores y repaso de cierre:** cada autor con su frecuencia, pero nunca menos de 5 minutos. Por eso en Real lo que hizo el autor elegido puede no coincidir con lo que muestra la comparación.
 - **Gráfico.** Sigue el precio de IOL cada 5 segundos, con cualquier autor y sin esperar a su próxima decisión. Ese tramo es solo dibujo: cada autor decide en su corte. Las órdenes se dibujan en el minuto en que se cumplieron.

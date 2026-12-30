@@ -62,10 +62,9 @@
     ],
     "frecuencias": {
       "decidir_min": 2,
-      "cumplir_min": 1,
       "barras_min": 2,
       "origen": "AUTOR",
-      "motivo": "Para operar en el día, Elder usa un gráfico de una hora, uno de 10 minutos y uno de 2 para entrar: así los usa Broker. Decide cada 2 minutos y cumple sus órdenes cada 1.",
+      "motivo": "Para operar en el día, Elder usa un gráfico de una hora, uno de 10 minutos y uno de 2 para entrar: así los usa Broker. Decide cada 2 minutos.",
       "referencia": "E:43 (pág. 237)"
     },
     "marcos_temporales": [

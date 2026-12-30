@@ -105,12 +105,10 @@ def test_avisa_cuando_las_empresas_no_entran_en_el_corte(db, acc):
     assert ritmo.no_alcanza({**base, "nivel2.interprete": "ollama_express", ritmo.CLAVE: 5}, 24)
 
 
-def test_ritmo_efectivo_respeta_datos_y_capacidad():
-    base = {ritmo.CLAVE: 5, "nivel4.frecuencia_datos_iol": "10", "iol.empresas_maximo": 20,
-            "nivel2.interprete": "mecanico", "nivel3.proponente": "mecanico"}
-    assert ritmo.efectiva(base) == 10
-    assert ritmo.efectiva({**base, "nivel4.frecuencia_datos_iol": "online"}) == 5
-    assert ritmo.efectiva({**base, "nivel2.interprete": "ollama", "nivel4.frecuencia_datos_iol": "online"}) >= 70
+def test_ritmo_efectivo_respeta_la_capacidad_del_motor():
+    base = {ritmo.CLAVE: 5, "iol.empresas_maximo": 20, "nivel2.interprete": "mecanico", "nivel3.proponente": "mecanico"}
+    assert ritmo.efectiva(base) == 5
+    assert ritmo.efectiva({**base, "nivel2.interprete": "ollama"}) >= 70
 
 
 def test_vigilancia_no_anticipa_corte_ni_repite_barra():
@@ -124,19 +122,29 @@ def test_vigilancia_no_anticipa_corte_ni_repite_barra():
     assert _barra_vigilable(now, "2026-12-17 11:00", None, 10) is None
 
 
-# --- decisión 261: cada autor trae su frecuencia y ninguna capa va más rápido que los precios -----------
-MECANICO = {ritmo.CLAVE: 10, ritmo.CLAVE_ORDENES: 5, "nivel4.frecuencia_datos_iol": "online", "iol.empresas_maximo": 20,
-            "nivel2.interprete": "mecanico", "nivel3.proponente": "mecanico"}
+# --- decisión 261: cada autor trae su frecuencia -----------
+MECANICO = {ritmo.CLAVE: 10, "iol.empresas_maximo": 20, "nivel2.interprete": "mecanico", "nivel3.proponente": "mecanico"}
 
 
-@pytest.mark.parametrize(("datos", "decidir", "cumplir", "da"), [
-    ("online", 1, 1, (1, 1)), ("online", 2, 1, (2, 1)), ("1", 2, 1, (2, 1)), ("5", 2, 1, (5, 5)), ("5", 1, 1, (5, 5)),
-    ("10", 2, 1, (10, 10)), ("10", 15, 5, (20, 10)), ("online", 10, 5, (10, 5)), ("online", 1, 5, (1, 1))])
-def test_ninguna_capa_va_mas_rapido_que_los_precios(datos, decidir, cumplir, da):
-    config = {**MECANICO, "nivel4.frecuencia_datos_iol": datos, ritmo.CLAVE: decidir, ritmo.CLAVE_ORDENES: cumplir}
-    assert (ritmo.efectiva(config), ritmo.ordenes(config)) == da
-    assert ritmo.simulada(config) == max(5, da[0])
-    assert (ritmo.motivo(config, ritmo.CLAVE) is None) == (da[0] == decidir)
+@pytest.mark.parametrize(("decidir", "da"), [(1, 1), (2, 2), (5, 5), (10, 10), (15, 15)])
+def test_decide_a_la_frecuencia_pedida(decidir, da):
+    config = {**MECANICO, ritmo.CLAVE: decidir}
+    assert ritmo.efectiva(config) == da and ritmo.simulada(config) == max(5, da)
+    assert ritmo.motivo(config) is None
+
+
+def test_los_precios_y_las_ordenes_no_se_eligen(db, acc):
+    """Decisión 266: base de un minuto para todos. Lo que hubiera quedado guardado de antes no cuenta."""
+    viejas = "nivel4.frecuencia_datos_iol", "nivel4.frecuencia_ordenes_min"
+    with db.begin() as c:
+        for k, v in zip(viejas, ("10", 10), strict=True):
+            c.execute(store.settings.insert().values(key=k, value=v, updated_at=0, updated_by=acc))
+    elegir(db, acc, "aziz")
+    assert en_pantalla(db, acc) == 1 == ritmo.PRECIOS
+    with db.connect() as c:
+        assert not {x["key"] for x in settings.state(c, acc, True)} & set(viejas)
+    with pytest.raises(KeyError):
+        settings.save(db, acc, viejas[1], 10, lambda *_: True)
 
 
 def elegir(db, acc, autor):
@@ -144,16 +152,15 @@ def elegir(db, acc, autor):
 
 
 def en_pantalla(db, acc):
-    """Lo que muestran las dos tarjetas de Parámetros y la de la estrategia."""
+    """Lo que muestran la tarjeta de Parámetros y la de la estrategia."""
     with db.connect() as c:
         filas, activa = {x["key"]: x for x in settings.state(c, acc, True)}, strategies.state(c, acc)["active"]
         rige = ritmo.de(c, acc)
-    vistas = filas[ritmo.CLAVE]["value"], filas[ritmo.CLAVE_ORDENES]["value"]
-    assert vistas == (activa["decide"], activa["fulfil"]) == (ritmo.efectiva(rige), ritmo.ordenes(rige))
-    return vistas
+    assert filas[ritmo.CLAVE]["value"] == activa["decide"] == ritmo.efectiva(rige)
+    return activa["decide"]
 
 
-@pytest.mark.parametrize(("autor", "da"), [("elder", (2, 1)), ("aziz", (1, 1)), ("murphy", (10, 10)), ("connors", (5, 5)), ("roberto_ia", (5, 5))])
+@pytest.mark.parametrize(("autor", "da"), [("elder", 2), ("aziz", 1), ("murphy", 10), ("connors", 5), ("roberto_ia", 5)])
 def test_al_elegir_el_autor_cambian_los_valores_de_parametros(db, acc, autor, da):
     """Decisión 265: no se avisa la frecuencia, se cambia. Aunque quede guardado un valor general de antes."""
     with db.begin() as c:
@@ -162,29 +169,21 @@ def test_al_elegir_el_autor_cambian_los_valores_de_parametros(db, acc, autor, da
     elegir(db, acc, autor)
     assert en_pantalla(db, acc) == da
     with db.connect() as c:
-        assert ritmo.cada_simulada(c, acc) == max(5, da[0])
+        assert ritmo.cada_simulada(c, acc) == max(5, da)
         assert ritmo.cada(c, "otra") == 10  # cada cuenta, la de su autor
 
 
 def test_lo_cambiado_a_mano_vale_hasta_elegir_otro_autor(db, acc):
     elegir(db, acc, "aziz")
     poner(db, acc, 15)
-    assert en_pantalla(db, acc) == (15, 1)
+    assert en_pantalla(db, acc) == 15
     with db.connect() as c:
         assert ritmo.cada(c, "otra") == 10  # es de esa cuenta
         assert ritmo.cada_simulada(c, None, strategies.load("aziz")) == 5  # al comparar, la del autor
     elegir(db, acc, "elder")
-    assert en_pantalla(db, acc) == (2, 1)
+    assert en_pantalla(db, acc) == 2
     with pytest.raises(PermissionError):
         settings.save(db, acc, ritmo.CLAVE, 10, lambda *_: False)
-
-
-def test_los_datos_lentos_frenan_tambien_al_autor(db, acc):
-    strategies.activate(db, acc, "elder")
-    settings.save(db, acc, "nivel4.frecuencia_datos_iol", "5", lambda *_: True)
-    with db.connect() as c:
-        fila = next(x for x in settings.state(c, acc, True) if x["key"] == ritmo.CLAVE)
-    assert fila["effective"] == 5 and "Los precios llegan cada 5 minutos" in fila["reason"]
 
 
 def test_al_comparar_cada_autor_va_con_la_suya():
