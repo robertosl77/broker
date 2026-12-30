@@ -25,6 +25,7 @@ Hay un sexto acordado y **todavía sin programar**: el [nivel 6 · Compensación
 | Archivo | Tema |
 | --- | --- |
 | `nivel4/limites.py` | Ganancia mínima y pérdida máxima. Una sola función (`freno`) dice si una venta se retiene. |
+| `nivel4/juntas.py` | Compara vender una compra sola, algunas o todas (decisión 284). |
 | `nivel4/horario.py` | Desde cuándo se puede operar tras la apertura, sea quien sea el autor. |
 | `nivel4/controles.py` | Todos los controles de una operación, incluidos los límites. |
 | `nivel4/ordenes.py` | Envía, reemplaza o cancela la orden aprobada. |
@@ -43,20 +44,23 @@ Hay un sexto acordado y **todavía sin programar**: el [nivel 6 · Compensación
 | Mayor que $ 0 | Pueden perder hasta ese importe; lo ganado hoy en la empresa suma margen | Esperan la ganancia mínima |
 | Vacío | Venden siempre | Esperan la ganancia mínima |
 
-La ganancia mínima es el total neto de cada venta, sea de 1 acción o de varias (decisión 254). Con $ 300 y YPFD comprada a $ 6.565, en otra rueda: con 10 acciones alcanza vender a $ 6.683,17; con 1 hace falta llegar a $ 6.954,98. Si la estrategia pide un mínimo por acción (hoy, solo Roberto IA, $ 50) y da más, rige ese.
+Hay dos ganancias mínimas (decisión 284): **$ 500** si se vende el mismo día de la compra y **$ 5.000** si se compró en otra rueda. Si la segunda queda vacía, rige la primera.
 
-- Cada compra se vende por separado, así que cada una tiene que llegar sola. Si se vende la mitad, esa mitad también.
+La ganancia mínima es el total neto de cada venta, sea de 1 acción o de varias (decisión 254). Ejemplo con un mínimo de $ 300 y YPFD comprada a $ 6.565, en otra rueda: con 10 acciones alcanza vender a $ 6.683,17; con 1 hace falta llegar a $ 6.954,98. Si la estrategia pide un mínimo por acción (hoy, solo Roberto IA, $ 50) y da más, rige ese.
+
+- Varias compras de una empresa pueden venderse juntas para llegar, si ninguna pierde (decisión 284). Se prueba, en este orden: todas; las de hoy entre sí y las de otros días entre sí; una sola. Si se mezclan días, el total tiene que llegar al mínimo de lo que pasó de día. Ejemplo: lo de hoy gana $ 3.500 y lo de ayer $ 2.000; suman $ 5.500 y sale todo. Con $ 600 y $ 2.000, sale solo lo de hoy.
+- Cada una sale con su orden, en el mismo corte. Una venta programada sigue sola, como las de Roberto IA. Si se vende la mitad de una compra, esa mitad cuenta como una venta.
 - Si una venta se ejecuta por partes, el precio mínimo es el mismo para todas las partes: juntas llegan. Lo que quede sin vender al cierre es otra venta.
 - En Real, si compraste en IOL más de lo que propuso Broker, se cuenta todo lo de esa compra.
 
 4. Si el autor manda vender varios lotes y el límite retiene uno, se vende el siguiente permitido (decisión 227).
-   En las demás ventas el autor pide el lote más barato. Si ese no llega a la ganancia mínima o pierde de más, se prueba con los otros, de a uno (decisión 279).
+   En las demás ventas el autor pide el lote más barato. Si las compras no llegan juntas, se prueba de a una y sale la primera que llegue sola (decisión 279).
 5. Al ejecutar se vuelve a comprobar la pérdida con el precio y la comisión reales, y nunca por debajo del menor precio aprobado.
 6. Al cambiar una orden pendiente, el cambio se controla antes de cancelar la orden. Si no pasa, la orden sigue como estaba (decisión 106).
 
 ## En «Parámetros»
 
-Los límites están juntos en **Nivel 4 · Cuidado del dinero** (decisión 240): cantidad máxima por compra, ganancia mínima, límite de pérdida diaria por empresa, comisiones de IOL y espera tras la apertura. Los tres primeros son de cada cuenta. Las comisiones y la espera son del sistema: las ve y las cambia solo el dueño y valen para todas las cuentas. Si se agrega un límite nuevo, va en ese grupo.
+Los límites están juntos en **Nivel 4 · Cuidado del dinero** (decisión 240): cantidad máxima por compra, ganancia mínima en el día, ganancia mínima si pasó de día, límite de pérdida diaria por empresa, comisiones de IOL y espera tras la apertura. Los cuatro primeros son de cada cuenta. Las comisiones y la espera son del sistema: las ve y las cambia solo el dueño y valen para todas las cuentas. Si se agrega un límite nuevo, va en ese grupo.
 
 ## Espera tras la apertura
 
@@ -85,6 +89,6 @@ Las reglas de riesgo de cada libro siguen en el nivel 3: el 2 % por operación, 
 
 ## Cómo probar
 
-`python -m pytest -q tests/test_capas.py tests/test_espera.py tests/test_delta_perdida_diaria.py tests/test_tope_empresa.py tests/test_revision.py`
+`python -m pytest -q tests/test_capas.py tests/test_espera.py tests/test_delta_perdida_diaria.py tests/test_tope_empresa.py tests/test_revision.py tests/test_ganancia_por_plazo.py`
 
 `test_capas.py` falla si el nivel 3 vuelve a usar algo del nivel 4.

@@ -10,7 +10,7 @@ from backend.nivel4 import controles
 from scripts import ver_semanas
 
 RIA = strategies.load("roberto_ia")
-CONFIG = {d[0]: d[4] for d in settings.DEFINITIONS}
+CONFIG = {d[0]: d[4] for d in settings.DEFINITIONS} | {"nivel3.ganancia_minima_operacion": 5000, "nivel3.ganancia_minima_otro_dia": None}  # una sola ganancia mínima
 DIA = "2026-12-23"
 AYER = 1_000_000  # $ 10.000
 SEMANAS = (("2026-12-11", 1_600_000), ("2026-12-18", 800_000))  # el valle llega hasta $ 10.640
@@ -148,7 +148,7 @@ def test_respeta_una_ganancia_minima_mayor_y_nunca_baja_de_50_pesos():
 
 # --- varias ruedas con el corte completo de Broker
 
-def test_una_semana_compra_de_a_una_y_nunca_venden_perdiendo():
+def test_una_semana_compra_de_a_una_y_nunca_venden_perdiendo(minimo_unico):
     r = ver_semanas.simular(1, "roberto_ia", 3, date(2026, 1, 5))
     vendidas = [o for o in r["operaciones"] if not o["abierta"]]
     assert vendidas and all(o["resultado"] >= 5000 for o in vendidas)

@@ -37,3 +37,12 @@ def sin_esperar_noticias(monkeypatch):
     """Las pruebas no corren el hilo que busca noticias: el reloj acelerado no tiene a quién esperar (decisión 263)."""
     from backend import news_free
     monkeypatch.setattr(news_free, "espera", lambda *_: None)
+
+
+MINIMO_UNICO = {"nivel3.ganancia_minima_operacion": 5000, "nivel3.ganancia_minima_otro_dia": None}
+
+
+@pytest.fixture
+def minimo_unico(monkeypatch):
+    """Una sola ganancia mínima, de $ 50, sin la propia de lo comprado otro día (decisión 284): para lo que se prueba con posiciones chicas."""
+    monkeypatch.setattr(settings, "DEFINITIONS", [(*d[:4], MINIMO_UNICO.get(d[0], d[4]), d[5]) for d in settings.DEFINITIONS])

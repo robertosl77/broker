@@ -23,7 +23,7 @@ from scripts.ver_jornada import simular
 
 AZIZ, MURPHY = strategies.load("aziz"), strategies.load("murphy")
 # sin límite de pérdida diaria: las reglas del libro tal cual. El límite, que manda por encima (decisión 216), se prueba con `CERO`
-CONFIG = {d[0]: d[4] for d in settings.DEFINITIONS} | {"nivel2.interprete": "mecanico", "nivel3.proponente": "mecanico", limites.CLAVE_PERDIDA: None}
+CONFIG = {d[0]: d[4] for d in settings.DEFINITIONS} | {"nivel2.interprete": "mecanico", "nivel3.proponente": "mecanico", limites.CLAVE_PERDIDA: None} | {"nivel3.ganancia_minima_operacion": 5000, "nivel3.ganancia_minima_otro_dia": None}  # una sola ganancia mínima
 CERO = CONFIG | {limites.CLAVE_PERDIDA: 0}
 DIA = "2026-12-21"
 

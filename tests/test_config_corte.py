@@ -45,8 +45,8 @@ def media_rueda(base, iol):  # noqa: F811
 def test_dice_desde_que_corte_rigio_cada_valor_y_no_el_de_ahora(media_rueda):
     una, todas, archivo = copia(media_rueda)
     for texto in (una, todas):
-        assert "- Ganancia mínima por operación: 10 pesos por venta desde las 10:30; 300 pesos por venta desde las 11:10\n" in texto
-        assert "Cambiaron durante la rueda: Ganancia mínima por operación (11:10)." in texto
+        assert "- Ganancia mínima en el día: 10 pesos por venta desde las 10:30; 300 pesos por venta desde las 11:10\n" in texto
+        assert "Cambiaron durante la rueda: Ganancia mínima en el día (11:10)." in texto
         assert "777 pesos" not in texto and "- Espera tras la apertura antes de decidir: 10 minutos\n" in texto
         assert "NO QUEDÓ GUARDADO" not in texto and "[1]" not in texto
     guardado = archivo["configuracion"]
@@ -74,7 +74,7 @@ def test_una_jornada_vieja_dice_lo_que_no_quedo_guardado(media_rueda):
         for stamp, data in c.execute(sa.select(sim_cuts.c.stamp, sim_cuts.c.data)).all():
             c.execute(sim_cuts.update().where(sim_cuts.c.stamp == stamp).values(data={k: v for k, v in data.items() if k != "dayConfig"}))
     texto, _, archivo = copia(media_rueda)
-    assert "- Ganancia mínima por operación: 10 pesos por venta desde las 10:40; 300 pesos por venta desde las 11:10\n" in texto
+    assert "- Ganancia mínima en el día: 10 pesos por venta desde las 10:40; 300 pesos por venta desde las 11:10\n" in texto
     antes, faltan = texto[:texto.index("REGLAS DE LA ESTRATEGIA")].split("NO QUEDÓ GUARDADO")
     assert "Espera tras la apertura" not in antes and "- Espera tras la apertura antes de decidir: hoy 45 minutos" in faltan
     assert "- Máximo de plata por empresa\n" in faltan
@@ -99,7 +99,7 @@ def test_la_que_solo_se_compara_lleva_la_de_su_recorrido(media_rueda):
     with media_rueda.connect() as c:
         otra = next(i for i in cuentas.elegibles() if i != strategies.label(strategies.active(c, "acc1"))[0])
     texto, *_ = copia(media_rueda, otra)
-    assert "Esta estrategia no opera" in texto and "- Ganancia mínima por operación: 777 pesos por venta\n" in texto
+    assert "Esta estrategia no opera" in texto and "- Ganancia mínima en el día: 777 pesos por venta\n" in texto
     assert f"Números propios de {otra} " in texto and "- Intérprete del nivel 2: mecánico" in texto
 
 

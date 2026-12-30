@@ -17,8 +17,10 @@ from .store import settings as table
 DEFINITIONS = [
     ("nivel3.cantidad_maxima_compra", "Cantidad máxima por compra", "unidades", "int", 1,
      "Cuántas acciones compra Broker como máximo en cada operación (por corte y empresa)."),
-    ("nivel3.ganancia_minima_operacion", "Ganancia mínima por operación", "centavos por venta", "int", 5000,
-     "Lo mínimo que te tiene que quedar en total en cada venta, ya descontadas las comisiones de comprar y de vender. Si ponés 300, la venta tiene que dejar 300, sea de 1 acción o de 10. Con el delta de pérdida en 0 lo espera toda venta, también el stop y el fin de la rueda."),
+    ("nivel3.ganancia_minima_operacion", "Ganancia mínima en el día", "centavos por venta", "int", 50_000,
+     "Para lo que se compra y se vende el mismo día. Lo mínimo que te tiene que quedar en total en cada venta, ya descontadas las comisiones de comprar y de vender. Si ponés 300, la venta tiene que dejar 300, sea de 1 acción o de 10. Varias compras de una empresa pueden venderse juntas para llegar, si ninguna pierde. Con el delta de pérdida en 0 lo espera toda venta, también el stop y el fin de la rueda."),
+    ("nivel3.ganancia_minima_otro_dia", "Ganancia mínima si pasó de día", "centavos por venta", "int", 500_000,
+     "Lo mismo, para lo que compraste en una rueda anterior: esa venta ya paga la comisión completa. Vacío: rige la ganancia mínima en el día."),
     ("nivel3.delta_perdida_diaria_empresa", "Delta de pérdida diaria por empresa", "centavos por empresa y día", "int", 0,
      "Pérdida neta máxima acumulada de ventas confirmadas por empresa y jornada, con las dos comisiones. Con 0 nunca se vende perdiendo ni por debajo de la ganancia mínima. Con un valor mayor, solo las salidas que ordena la estrategia pueden perder, y lo ganado hoy en la empresa suma margen. Si supera el límite, el lote espera; no impide comprar si la estrategia lo autoriza. Vacío conserva el régimen sin límite anterior."),
     ("nivel3.comision_compra_pct", "Costo de compra", "% del monto", "float", 0.6655,
@@ -180,7 +182,7 @@ DEFINITIONS = [
 BY_KEY = {d[0]: d for d in DEFINITIONS}
 # decisión 78: lo que cada usuario decide para su operación. El resto es del sistema: solo el dueño
 # (administrador) lo ve y lo cambia, y rige para todos.
-USUARIO = ("grafico.ocultos", "nivel3.cantidad_maxima_compra", "nivel3.ganancia_minima_operacion", "nivel3.delta_perdida_diaria_empresa", "simulador.capital_inicial", "noticias.si_faltan")
+USUARIO = ("grafico.ocultos", "nivel3.cantidad_maxima_compra", "nivel3.ganancia_minima_operacion", "nivel3.ganancia_minima_otro_dia", "nivel3.delta_perdida_diaria_empresa", "simulador.capital_inicial", "noticias.si_faltan")
 
 # decisión 265: la trae el autor. Un cambio a mano es de la cuenta y se borra al elegir otra estrategia
 DE_LA_ESTRATEGIA = ("nivel4.frecuencia_cortes_min",)

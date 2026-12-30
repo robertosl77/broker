@@ -29,20 +29,21 @@ def perdida_autorizada(balance, neto, config):
     return neto >= 0 or limite is None or (limite > 0 and balance is not None and balance + neto >= -limite)
 
 
-def minimo_exigido(config, cantidad, delta_unidad, obligada):
-    """Centavos netos que tiene que dejar esa venta en total (decisión 254), o None si no se le exige un mínimo."""
+def minimo_exigido(config, cantidad, delta_unidad, obligada, de_hoy=True):
+    """Centavos netos que tiene que dejar esa venta en total (decisión 254), o None si no se le exige un mínimo. `de_hoy`: si lo que se
+    vende se compró en esta misma rueda (decisión 284)."""
     limite = limite_perdida(config)
     if obligada and limite != 0:
         return None
-    if limite is None and (config or {}).get("nivel3.ganancia_minima_operacion") is None and delta_unidad is None:
+    if limite is None and costos.preferencia(config, de_hoy) is None and delta_unidad is None:
         return None
-    return costos.ganancia_minima(config, delta_unidad, cantidad)
+    return costos.ganancia_minima(config, delta_unidad, cantidad, de_hoy)
 
 
-def freno(neto, cantidad, config, balance, delta_unidad=None, obligada=False, neto_completo=None):
+def freno(neto, cantidad, config, balance, delta_unidad=None, obligada=False, neto_completo=None, de_hoy=True):
     """Qué límite frena esa venta (PIERDE o GANA_POCO), o None si se puede vender. `neto_completo`: lo que deja contando también lo que
     el titular compró de más en IOL; la ganancia mínima se mide con eso y la pérdida, solo con lo que vende Broker."""
     if not perdida_autorizada(balance, neto, config):
         return PIERDE
-    minimo = minimo_exigido(config, cantidad, delta_unidad, obligada)
+    minimo = minimo_exigido(config, cantidad, delta_unidad, obligada, de_hoy)
     return GANA_POCO if minimo is not None and max(neto, neto if neto_completo is None else neto_completo) < minimo else None

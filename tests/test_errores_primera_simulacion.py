@@ -14,6 +14,7 @@ from backend.nivel4 import autorizador, limites
 from backend.nivel4.horario import CLAVE_ESPERA, primer_precio, se_puede_operar
 
 GANANCIA = "nivel3.ganancia_minima_operacion"
+OTRO_DIA = "nivel3.ganancia_minima_otro_dia"
 
 
 # --- 278: el volumen de un día mezclado
@@ -52,7 +53,7 @@ def test_al_volver_iol_no_se_le_carga_lo_de_todo_el_hueco():
 @pytest.fixture
 def eden(cuenta, monkeypatch):  # noqa: F811
     """El caso de EDN del 23/12: 2 acciones baratas que dejan poco, 44 más caras que sí llegan al mínimo, y otra suelta."""
-    for clave, valor in ((GANANCIA, 50_000), (limites.CLAVE_PERDIDA, 0), ("nivel3.comision_compra_pct", .6655), ("nivel3.comision_venta_pct", .6655)):
+    for clave, valor in ((GANANCIA, 50_000), (OTRO_DIA, None), (limites.CLAVE_PERDIDA, 0), ("nivel3.comision_compra_pct", .6655), ("nivel3.comision_venta_pct", .6655)):
         settings.save(cuenta, "acc1", clave, valor, lambda *_: True)
     with cuenta.begin() as c:
         for i, (cantidad, costo) in enumerate(((2, 125_200), (44, 135_800), (1, 134_500)), 1):
@@ -86,8 +87,17 @@ def vender(db, monkeypatch, precio, nombre="mecanico"):
 @pytest.mark.parametrize("motor", ["mecanico", "ollama"])
 def test_el_lote_chico_no_tapa_al_grande(eden, monkeypatch, motor):
     d, lotes = vender(eden, monkeypatch, 139_000, motor)
+    assert {x["propuesta_original"]["lote"] for x in (d, *d["otras"])} == {x["id"] for x in lotes}  # decisión 284: salen las tres juntas
+
+
+@pytest.mark.parametrize("motor", ["mecanico", "ollama"])
+def test_si_juntas_no_llegan_sale_la_que_llega_sola(eden, monkeypatch, motor):
+    settings.save(eden, "acc1", OTRO_DIA, 500_000, lambda *_: True)
+    with eden.begin() as c:  # la grande es de hoy y pasa los $ 500; con las otras, de otro día, harían falta $ 5.000
+        c.execute(store.sim_lots.update().where(store.sim_lots.c.qty_remaining == 44).values(opened_stamp=f"{DIA} 10:45"))
+    d, lotes = vender(eden, monkeypatch, 139_000, motor)
     chico, grande = (next(x["id"] for x in lotes if x["cantidad"] == n) for n in (2, 44))
-    assert (d["accion"], d["cantidad_validada"], d["propuesta_original"]["lote"]) == ("VENDER", 44, grande)
+    assert (d["accion"], d["cantidad_validada"], d["propuesta_original"]["lote"]) == ("VENDER", 44, grande) and "otras" not in d
     assert d["lotes_frenados"][0] == {"lote": chico, "codigo": limites.GANA_POCO} and d["orden_id"]
 
 

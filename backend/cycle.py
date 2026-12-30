@@ -152,7 +152,8 @@ def run_cut(c, account_id, stamp, snapshot, strategy, mode="simulacion", run_id=
                 c, account_id, intencion=intencion, instrumento={"simbolo": asset["symbol"], "moneda": "ARS"},
                 corte=corte, datos=datos[asset["symbol"]], cartera=cartera, estrategia=cuida, config=config,
                 day=day, mode=mode, intermediario=_Simulado if run_id else None, run_id=run_id, revision=orden)
-        decisiones.append(decision)
+        otras = decision.pop("otras", [])  # decisión 284: compras vendidas juntas
+        decisiones += [decision, *otras]
         if (decision.get("propuesta_original") or {}).get("salida_obligada") and decision.get("orden_id") and not orden:
             pasos.insert(pos + 1, (intencion, asset, None, cuida, otro))  # decisión 127: puede haber otro lote que también tenga que salir
         if decision["estado"] == "INTERRUMPIDA":

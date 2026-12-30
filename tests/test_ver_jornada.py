@@ -72,7 +72,7 @@ def _sin_cambio_de_rol(cargar):
     return cargada
 
 
-def test_las_ordenes_dicen_cuando_se_pusieron_y_como_terminaron(monkeypatch):
+def test_las_ordenes_dicen_cuando_se_pusieron_y_como_terminaron(minimo_unico, monkeypatch):
     """18/12: Murphy pone compras y ventas programadas; unas se ejecutan, otras se cancelan y una cambia de precio."""
     import backend.api  # noqa: F401  (carga los módulos en el orden de la aplicación)
     from backend import strategies

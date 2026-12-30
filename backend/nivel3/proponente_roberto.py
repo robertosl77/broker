@@ -88,7 +88,8 @@ def comprar(entrada):
 def precio_minimo(entrada, lote):
     """El menor precio de venta que deja la ganancia mínima de la venta, con la misma cuenta que el nivel 4."""
     config = entrada.get("config") or {}
-    ganancia = costos.ganancia_minima(config, _parametros(entrada).get("delta_minimo_neto_por_unidad"), lote["cantidad"])
+    ganancia = costos.ganancia_minima(config, _parametros(entrada).get("delta_minimo_neto_por_unidad"), lote["cantidad"],
+                                      costos.comprado_hoy(lote, entrada["corte"][:10]))
     return costos.precio_minimo(lote, config, entrada["corte"][:10], ganancia)
 
 

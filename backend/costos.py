@@ -48,15 +48,27 @@ def desde_que_gana(lotes, config, dia, ganancia=0):
 
 def franjas(lotes, config, dia):
     """Decisión 252: desde qué precio se gana y desde cuál se llega a la ganancia mínima del usuario; sin mínimo, solo lo primero."""
-    minimo = ganancia_minima(config)
+    minimo = ganancia_minima(config, de_hoy=all(comprado_hoy(x, dia) for x in lotes))
     return {"gainFrom": desde_que_gana(lotes, config, dia), "minGain": minimo,
             "targetFrom": desde_que_gana(lotes, config, dia, minimo) if minimo else None}
 
 
-def ganancia_minima(config, delta_unidad=None, cantidad=1):
+def comprado_hoy(lote, dia):
+    return (lote.get("abierto") or "")[:10] == dia
+
+
+def preferencia(config, de_hoy=True):
+    """La ganancia mínima que puso el usuario: una para lo que se vende el mismo día y otra para lo comprado antes (decisión 284). Sin la
+    segunda rige la primera. None si no puso ninguna."""
+    config = config or {}
+    otra = None if de_hoy else config.get("nivel3.ganancia_minima_otro_dia")
+    return config.get("nivel3.ganancia_minima_operacion") if otra is None else otra
+
+
+def ganancia_minima(config, delta_unidad=None, cantidad=1, de_hoy=True):
     """Centavos netos que tiene que dejar una venta completa, sea de una acción o de muchas (decisión 254): el mayor entre la preferencia
     del usuario, que es por venta, y lo que pide la estrategia, que es por acción (I-034)."""
-    return max((config or {}).get("nivel3.ganancia_minima_operacion") or 0, (delta_unidad or 0) * cantidad)
+    return max(preferencia(config, de_hoy) or 0, (delta_unidad or 0) * cantidad)
 
 
 def alcanzan(saldo, precio, config):
@@ -66,6 +78,6 @@ def alcanzan(saldo, precio, config):
 
 def _pct_venta(lote, config, dia):
     # decisión 102: vender en el día lo comprado ese mismo día tiene la comisión bonificada por IOL
-    if (lote.get("abierto") or "")[:10] == dia and config.get("nivel3.comision_venta_intradia_pct") is not None:
+    if comprado_hoy(lote, dia) and config.get("nivel3.comision_venta_intradia_pct") is not None:
         return config["nivel3.comision_venta_intradia_pct"]
     return config.get("nivel3.comision_venta_pct") or 0

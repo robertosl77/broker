@@ -18,7 +18,7 @@ from scripts import ver_semanas
 from scripts.ver_jornada import simular as jornada
 
 CONNORS = strategies.load("connors")
-CONFIG = {d[0]: d[4] for d in settings.DEFINITIONS} | {"nivel2.interprete": "mecanico", "nivel3.proponente": "mecanico"}
+CONFIG = {d[0]: d[4] for d in settings.DEFINITIONS} | {"nivel2.interprete": "mecanico", "nivel3.proponente": "mecanico"} | {"nivel3.ganancia_minima_operacion": 5000, "nivel3.ganancia_minima_otro_dia": None}  # una sola ganancia mínima
 DIA = "2026-12-21"
 # 210 cierres que suben de 8.000 a 10.090 y un retroceso de cinco días: ayer cerró en 10.000, su mínimo de 10 días
 SUBE = [8000 + 10 * i for i in range(210)]
@@ -166,7 +166,7 @@ def test_jornadas_compra_la_caida_y_la_conserva():
     assert compradas
 
 
-def test_varias_ruedas_compra_conserva_y_vende_otro_dia_sin_perder():
+def test_varias_ruedas_compra_conserva_y_vende_otro_dia_sin_perder(minimo_unico):
     r = ver_semanas.simular(3, curva=2)
     assert r == ver_semanas.simular(3, curva=2)  # misma curva, mismos precios
     vendidas = [o for o in r["operaciones"] if not o["abierta"]]

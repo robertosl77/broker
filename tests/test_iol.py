@@ -599,6 +599,8 @@ def test_desde_que_precio_se_gana_con_lo_que_hay_en_iol(base, iol):
         settings.save(base, "acc1", "nivel3.ganancia_minima_operacion", minimo, lambda *_: True)
         with base.connect() as c:
             return {x["symbol"]: x for x in cuentas.publico(c, "acc1")["positions"]}
+    assert con(30000)["GGAL"]["minGain"] == 500000 and con(30000)["EDN"]["minGain"] == 30000  # decisión 284: comprada otro día y comprada hoy
+    settings.save(base, "acc1", "nivel3.ganancia_minima_otro_dia", None, lambda *_: True)
     p = con(30000)
     assert (p["GGAL"]["targetFrom"], p["GGAL"]["minGain"], p["GGAL"]["gainFrom"]) == (680398, 30000, 665297)
     lote = p["GGAL"]["lots"][0]
