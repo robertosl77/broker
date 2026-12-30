@@ -12,6 +12,7 @@ from weakref import WeakKeyDictionary
 
 import sqlalchemy as sa
 
+from .. import tecnica
 from ..store import news_graph_versions, sim_runs
 
 ANTIGUEDAD = timedelta(days=365)  # I-011: 12 meses de referencia, igual que noticias.py
@@ -163,5 +164,6 @@ def exigir(propuesta, tendencia, datos, corte, inventados):
     else:
         falta = "no hay ninguna de esta empresa"
     return {"evaluable": True, "accion": "ESPERAR", "modalidad": None, "precio": None, "cantidad": 0, "lote": None, "fundamentos": [],
+            "tecnica": tecnica.regla("Noticia propia de la empresa (regla 7)"),
             "motivo": f"No compra porque falta la noticia: {falta}. Aziz pide una noticia propia de la empresa, de hoy o de la rueda "
                       "anterior, que explique el movimiento (regla 7)."}

@@ -20,10 +20,12 @@ sus propias reglas en proponente_roberto.py, decisión 190):
 - `compra_en_lateral`: también compra con dirección neutra.
 - `agregado_maximo_del_ultimo_lote`: tope de lo que se agrega, como fracción del último lote (0,5 = la mitad)."""
 
-from .. import costos
+from .. import costos, tecnica
 from .proponente import _esperar, _revision, entrada_revision, pesos, principal
 
 NOMBRE, VERSION = "mecanico", "2"
+TENDENCIA = tecnica.es("Tendencia del marco mayor", "tendencia")
+NIVELES = ("soporte_resistencia", "tendencia", "medias_moviles", "patrones_precio")  # las que marcan pisos y techos
 
 
 def _parametros(entrada):
@@ -78,43 +80,47 @@ def comprar(entrada, escenario):
     config = entrada.get("config") or {}
     cartera = entrada.get("cartera") or {}
     if any(o.get("lado") == "COMPRA" for o in cartera.get("ordenes_pendientes") or []):
-        return _esperar("Ya hay una compra pendiente de esta empresa.")
+        return _esperar("Ya hay una compra pendiente de esta empresa.", tecnica.PENDIENTE)
+    tendencia = escenario.get("tecnica_tendencia") or TENDENCIA
     if escenario.get("direccion") == "BAJISTA":
-        return _esperar("La dirección prevista es bajista: no se compra contra la tendencia (Murphy).")
+        return _esperar("La dirección prevista es bajista: no se compra contra la tendencia (Murphy).", tendencia)
     parametros = _parametros(entrada)
     if escenario.get("aviso") and not parametros.get("compra_en_lateral"):
-        return _esperar(escenario["aviso"] + " No se compra (D1).")
+        return _esperar(escenario["aviso"] + " No se compra (D1).", tendencia)
     if escenario.get("direccion") != "ALCISTA" and not parametros.get("compra_en_lateral"):
         return _esperar("No hay una tendencia alcista: Murphy compra retrocesos en tendencia alcista y, si no la hay, "
-                        "se queda afuera (D1).")
+                        "se queda afuera (D1).", tendencia)
     # contra el precio al que se compraría: con una compra programada más abajo, el lote puede quedar en pérdida (decisión 134)
     perdedores = [x for x in _lotes_abiertos(entrada) if x["costo"] / x["cantidad"] > min(precio, objetivo)]
     if perdedores:
-        return _esperar("Hay un lote de esta empresa que está o quedaría en pérdida al comprar: solo se agrega a posiciones ganadoras (G1).")
+        return _esperar("Hay un lote de esta empresa que está o quedaría en pérdida al comprar: solo se agrega a posiciones ganadoras (G1).",
+                        tecnica.regla("Agregar solo si viene ganando (G1)"))
     salida = entrada.get("salida_prevista")
     compra = min(precio, objetivo)
     if salida is None or salida <= compra:
-        return _esperar(f"No hay una venta prevista por encima de {pesos(compra)}: sin objetivo de ganancia no se compra (R1).")
+        return _esperar(f"No hay una venta prevista por encima de {pesos(compra)}: sin objetivo de ganancia no se compra (R1).", tecnica.es("Resistencia que marque la suba", *NIVELES))
     stop = escenario.get("precio_invalidacion")
     if not isinstance(stop, int) or stop >= compra:
-        return _esperar("No hay un stop protector definido debajo de la compra (R2): no se opera.")
+        return _esperar("No hay un stop protector definido debajo de la compra (R2): no se opera.", tecnica.regla("Stop debajo de la compra (R2)", *tecnica.usa(escenario.get("tecnica"))))
     beneficio, riesgo = beneficio_y_riesgo(compra, salida, stop, config, bool(parametros.get("comisiones_en_beneficio_riesgo")))
     minimo = parametros.get("ratio_beneficio_riesgo_minimo")
     ratio = beneficio / riesgo if riesgo > 0 else 0
     texto_ratio = f"{ratio:.1f}".replace(".", ",")
     if beneficio <= 0:
-        return _esperar(f"La suba prevista hasta {pesos(salida)} no cubre las comisiones de comprar a {pesos(compra)}.")
+        return _esperar(f"La suba prevista hasta {pesos(salida)} no cubre las comisiones de comprar a {pesos(compra)}.", tecnica.regla("Cubrir las comisiones", *tecnica.usa(escenario.get("tecnica_salida"))))
     if isinstance(minimo, (int, float)) and ratio < minimo:
         return _esperar(f"Ganaría {pesos(beneficio)} y arriesgaría {pesos(riesgo)} por acción (stop {pesos(stop)}): "
-                        f"{texto_ratio} a 1, menos que {minimo:g} a 1 (R1).")
+                        f"{texto_ratio} a 1, menos que {minimo:g} a 1 (R1).",
+                        tecnica.regla(f"Ganar {minimo:g} por cada 1 en riesgo (R1)",
+                                      *dict.fromkeys([*tecnica.usa(escenario.get("tecnica")), *tecnica.usa(escenario.get("tecnica_salida"))])))
     cantidad = _cantidad_compra(entrada, compra)
     if cantidad < 1:
-        return _esperar("No alcanza el saldo, o el tamaño decreciente (G1) ya no permite agregar.")
+        return _esperar("No alcanza el saldo, o el tamaño decreciente (G1) ya no permite agregar.", tecnica.regla("Saldo o tamaño decreciente (G1)"))
     modalidad = "INMEDIATA" if precio <= objetivo else "PROGRAMADA"
     inicio = (f"El precio {pesos(precio)} ya está en el mínimo previsto" if modalidad == "INMEDIATA"
               else f"Compra programada en el mínimo previsto {pesos(objetivo)} (hoy {pesos(precio)})")
     return {"evaluable": True, "accion": "COMPRAR", "modalidad": modalidad, "precio": compra, "cantidad": cantidad,
-            "lote": None, "motivo": f"{inicio}; salida prevista {pesos(salida)}, stop {pesos(stop)} ({texto_ratio} a 1).",
+            "lote": None, "tecnica": tecnica.con(escenario.get("tecnica"), tendencia), "motivo": f"{inicio}; salida prevista {pesos(salida)}, stop {pesos(stop)} ({texto_ratio} a 1).",
             "fundamentos": (escenario.get("fundamentos") or [])[:3]}
 
 
@@ -122,7 +128,7 @@ def vender(entrada, escenario):
     precio, objetivo = entrada["ultimo"], escenario["objetivo_precio"]
     lotes = entrada.get("lotes") or []
     if not lotes:
-        return _esperar("No hay lote para vender.")
+        return _esperar("No hay lote para vender.", tecnica.SIN_LOTE)
     lote = min(lotes, key=lambda x: x["costo"] / x["cantidad"])
     if precio >= objetivo:
         modalidad, limite = "INMEDIATA", precio
@@ -131,7 +137,7 @@ def vender(entrada, escenario):
         modalidad, limite = "PROGRAMADA", objetivo
         motivo = f"Venta programada en el máximo previsto {pesos(objetivo)} (hoy {pesos(precio)})."
     return {"evaluable": True, "accion": "VENDER", "modalidad": modalidad, "precio": limite,
-            "cantidad": lote["cantidad"], "lote": lote["id"], "motivo": motivo,
+            "cantidad": lote["cantidad"], "lote": lote["id"], "motivo": motivo, "tecnica": escenario.get("tecnica"),
             "fundamentos": (escenario.get("fundamentos") or [])[:3]}
 
 
@@ -163,13 +169,13 @@ def revisar(entrada):
     if not nueva.get("evaluable"):
         return nueva
     if nueva["accion"] == "ESPERAR":
-        return {**_revision("CANCELAR"), "motivo": "Ya no conviene: " + nueva["motivo"]}
+        return {**_revision("CANCELAR", nueva.get("tecnica")), "motivo": "Ya no conviene: " + nueva["motivo"]}
     tolerancia = ((entrada.get("config") or {}).get("tecnica.soporte_resistencia.tolerancia_pct") or 0) / 100
     igual = nueva["modalidad"] == orden["tipo"] and (
         nueva["modalidad"] == "INMEDIATA"
         or (orden.get("limite") and abs(nueva["precio"] - orden["limite"]) <= orden["limite"] * tolerancia))
     if igual:
-        return {**_revision("MANTENER"), "motivo": "Se mantiene la orden: el precio previsto prácticamente no cambió."}
+        return {**_revision("MANTENER", nueva.get("tecnica")), "motivo": "Se mantiene la orden: el precio previsto prácticamente no cambió."}
     return {**nueva, "accion": "MODIFICAR", "cantidad": min(nueva["cantidad"], orden["cantidad"]),
             "lote": (orden.get("lote") or {}).get("id"),
             "motivo": f"Se cambia la orden{' de ' + pesos(orden['limite']) if orden.get('limite') else ''} a "

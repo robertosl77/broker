@@ -7,10 +7,10 @@ vender lo resuelve el nivel 4 (decisión 230)."""
 
 from datetime import datetime
 
-from .. import velas
+from .. import tecnica, velas
 from ..nivel1.ejecutor import ejecutar
 from ..nivel1.ejecutor import parametros as parametros_tecnica
-from ..nivel2.aziz import zona
+from ..nivel2.aziz import JUGADAS, NIVEL_1, zona
 from ..simulation_inputs import CIERRE_DEL_DIA
 from . import stop_elder
 from .proponente import pesos
@@ -94,6 +94,17 @@ def _cierre_de_barra(lote, ultimo, datos):
     return barras[-1]["c"] if barras[-1]["t"][:16] >= (lote.get("abierto") or "").replace(" ", "T") else None
 
 
+def _tecnica_de(codigo, estrategia, lote):
+    if codigo == "TENDENCIA":
+        return tecnica.es("Marea de 60 minutos", "marea 60min")
+    if codigo == "FIN_DE_RUEDA":
+        return tecnica.regla("Fin de la rueda")
+    jugada = JUGADAS.get(lote.get("jugada"))
+    if _es_elder(estrategia):
+        return tecnica.es("Stop de la barra de 10 minutos", "barra_previa 10min")
+    return tecnica.es(f"Stop de la jugada {jugada}", *NIVEL_1[lote["jugada"]]) if jugada else tecnica.es("Stop")
+
+
 def pedidas(estrategia, lotes, ultimo, corte, datos=None, config=None):
     """Las ventas que el autor manda hacer ahora, una por lote y en orden. No mira cuánto se gana o se pierde: eso es del nivel 4."""
     p = parametros(estrategia)
@@ -109,4 +120,5 @@ def pedidas(estrategia, lotes, ultimo, corte, datos=None, config=None):
         else:
             continue
         yield {"evaluable": True, "accion": "VENDER", "modalidad": "INMEDIATA", "precio": ultimo, "cantidad": lote["cantidad"],
-               "lote": lote["id"], "motivo": motivo, "fundamentos": [], "salida_obligada": codigo}
+               "lote": lote["id"], "motivo": motivo, "fundamentos": [], "salida_obligada": codigo,
+               "tecnica": _tecnica_de(codigo, estrategia, lote)}

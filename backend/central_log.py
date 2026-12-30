@@ -60,7 +60,8 @@ def _line(r):
         vetos = ",".join(v["codigo"] for v in detail.get("vetos", []))
         extra = (f"{detail.get('intencion')} accion={detail.get('accion')} validacion={detail.get('validacion')} "
                  f"cantidad {detail.get('cantidad_propuesta')}->{detail.get('cantidad_validada')} "
-                 f"precio={detail.get('precio_limite')}" + (f" vetos={vetos}" if vetos else ""))
+                 f"precio={detail.get('precio_limite')}" + (f" vetos={vetos}" if vetos else "")
+                 + (f" nivel1={','.join(n1)}" if (n1 := (detail.get("tecnica") or {}).get("nivel1")) else ""))
     elif r["kind"] in ("ORDEN", "EJECUCION") and detail:
         extra = json.dumps(detail, ensure_ascii=False, separators=(",", ":"))
     elif r["level"] in ("3", "4", "5") and detail:

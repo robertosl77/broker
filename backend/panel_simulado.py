@@ -38,7 +38,7 @@ def _motivos(c, ids):
     ids = [i for i in ids if i]
     if not ids:
         return {}
-    return dict(c.execute(sa.select(central_log.c.id, central_log.c.reason).where(central_log.c.id.in_(ids))).all())
+    return {r.id: r for r in c.execute(sa.select(central_log.c.id, central_log.c.reason, central_log.c.technique).where(central_log.c.id.in_(ids)))}
 
 
 def _con_titulos(proyeccion):
@@ -69,7 +69,7 @@ def resumen_decisiones(decisiones):
     """Lo mínimo de cada decisión del nivel 3 para verla en el gráfico y en la evidencia del corte."""
     return [{"symbol": d["instrumento"], "intencion": d["intencion"], "estado": d["estado"], "accion": d["accion"],
              "autor": (d.get("estrategia") or {}).get("id"),  # decisión 269: puede ser el que compró el lote y no el vigente
-             "motivo": d["motivo"], "limite": d.get("precio_limite"), "cantidad": d.get("cantidad_validada"),
+             "motivo": d["motivo"], "tecnica": d.get("tecnica"), "limite": d.get("precio_limite"), "cantidad": d.get("cantidad_validada"),
              "veto": d["vetos"][0]["codigo"] if d.get("vetos") else None, "orden": d.get("orden_id"),
              "estimado": (d.get("proyeccion") or {}).get("objetivo"),
              **{k: (d.get("proyeccion") or {}).get(k) for k in ("direccion", "momento", "incertidumbre")},
@@ -223,8 +223,9 @@ def vista(c, run_id, config, data, decisiones, dia=""):
             # decisión 104: dónde se ejecutó, para unir en el gráfico el envío con la ejecución
             # cada ejecución, también las parciales: barra, hora, precio y cantidad
             "fills": [{"bar": f["bar"], "at": _hora_ejecucion(f), "price": f["price"], "qty": f["qty"]} for f in ejec],
-            "reason": motivos.get(o["decision_id"]) or ("La vendiste a mano en IOL." if a_mano(o) else "Sin motivo registrado."),
+            "reason": getattr(motivos.get(o["decision_id"]), "reason", None) or ("La vendiste a mano en IOL." if a_mano(o) else "Sin motivo registrado."),
             **({"iol": a_mano(o)} if a_mano(o) else {}),
+            "technique": getattr(motivos.get(o["decision_id"]), "technique", None),  # decisión 282
             "net": neto_orden.get(o["id"]),
             "expectedNet": previsto(o),
             "author": autores.get(o["id"]),

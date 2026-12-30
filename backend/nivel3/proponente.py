@@ -37,9 +37,9 @@ def salida_prevista(escenario):
     return max(precios) if precios else None
 
 
-def _esperar(motivo):
+def _esperar(motivo, tecnica=None):
     return {"evaluable": True, "accion": "ESPERAR", "modalidad": None, "precio": None, "cantidad": 0,
-            "lote": None, "motivo": motivo}
+            "lote": None, "motivo": motivo, **({"tecnica": tecnica} if tecnica else {})}
 
 
 def entrada_revision(entrada):
@@ -55,8 +55,9 @@ def entrada_revision(entrada):
     return {**entrada, "revision": None, "cartera": cartera, "lotes": lotes}
 
 
-def _revision(accion):
-    return {"evaluable": True, "accion": accion, "modalidad": None, "precio": None, "cantidad": 0, "lote": None}
+def _revision(accion, tecnica=None):
+    return {"evaluable": True, "accion": accion, "modalidad": None, "precio": None, "cantidad": 0, "lote": None,
+            **({"tecnica": tecnica} if tecnica else {})}
 
 
 # ---------------------------------------------------------------------------------------------------------

@@ -9,6 +9,7 @@ VENTA (C:XIII): el objetivo es el precio desde el que cierra por encima de su me
 
 Connors no da un precio de venta al comprar, ni un horario, ni un stop: el recorrido queda solo con el corte y no se inventa nada."""
 
+from .. import tecnica
 from . import python as base
 
 NOMBRE = "connors"
@@ -31,16 +32,20 @@ def interpretar(entrada):
     objetivo, extra = None, {}
     if compra:
         if not sobre_la_media:
+            extra["tecnica"] = tecnica.es(f"Media móvil de {larga['periodo']} días", "medias_moviles 1D")
             extra["espera"] = fundamentos[0] + " Connors solo compra acciones que vienen subiendo a largo plazo."
         elif not caida["en_minimo"]:
+            extra["tecnica"] = tecnica.es(f"Mínimo de {caida['dias']} días", "caida_dia 1D")
             extra["espera"] = (f"Ayer no cerró en su mínimo de {caida['dias']} días: cerró en {base.pesos(previo)} y el mínimo es "
                                f"{base.pesos(caida['minimo'])}. Connors compra después de una caída.")
         else:
             objetivo = caida["limite"]
+            extra["tecnica"] = tecnica.es(f"Caída tras un mínimo de {caida['dias']} días", "caida_dia 1D", "medias_moviles 1D")
             fundamentos.append(f"Ese cierre es el más bajo de los últimos {caida['dias']} días.")
             fundamentos.append(f"Hoy varía {caida['variacion_pct']:+.1f} %; la compra es en {base.pesos(objetivo)}.".replace(".", ",", 1))
     else:
         objetivo = corta["nivel"]
+        extra["tecnica"] = tecnica.es(f"Media móvil de {corta['dias']} días", "media_salida 1D")
         fundamentos.append(f"Se vende si cierra por encima de su media de {corta['dias']} días: hoy, arriba de {base.pesos(objetivo)}.")
     escenario = {"id": "principal", "principal": True, "direccion": "ALCISTA" if sobre_la_media else "BAJISTA",
                  "recorrido_temporal": [{"hora": entrada["corte"], "precio": ultimo, "tipo": "CORTE"}],

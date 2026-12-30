@@ -301,7 +301,8 @@ def _evento(c, account_id, order, stamp, kind, result, reason, detail):
     origen = c.scalar(sa.select(sim_runs.c.source).where(sim_runs.c.id == order["run_id"]))
     log.record(c, account_id, day=stamp[:10], mode="real" if origen == "iol" else "simulacion", level="T", component="intermediario_simulado",
                cut=f"{stamp[:10]}T{stamp[11:16]}:00-03:00", symbol=order["symbol"], kind=kind, result=result,
-               reason=reason, origin_id=order["decision_id"], detail=detail)
+               reason=reason, origin_id=order["decision_id"], detail=detail,
+               technique=c.scalar(sa.select(central_log.c.technique).where(central_log.c.id == order["decision_id"])) if order["decision_id"] else None)
 
 
 def procesar(c, account_id, run_id, stamp, assets, config):

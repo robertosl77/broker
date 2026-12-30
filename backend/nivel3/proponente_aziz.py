@@ -7,14 +7,19 @@ el nivel siguiente (D4). De rojo a verde (E8) vende todo en la meta; la de la me
 pierde la media (D6). El stop y el fin de
 rueda (D2, D3) no pasan por acá: son ventas obligadas (salidas.py)."""
 
-from .. import costos
-from ..nivel2.aziz import zona
+from .. import costos, tecnica
+from ..nivel2.aziz import JUGADAS, NIVEL_1, PROXIMO_NIVEL, zona
 from .proponente import _esperar, _revision, entrada_revision, pesos, principal
 from .proponente_python import _lotes_abiertos, _parametros
 from .salidas import fin_de_rueda
 
 LOTES_MAXIMOS = 2  # la entrada y un solo agregado (A:7: 400 acciones y otras 400 si va a favor)
 SIN_TIEMPO = 6  # barras: desde las 17:30 no se compra; a las 17:40 ya se vende todo
+
+
+def _meta_de(lote):
+    nombre = JUGADAS.get(lote.get("jugada"))
+    return tecnica.es(f"Meta de la jugada {nombre}", *NIVEL_1[lote["jugada"]]) if nombre and lote.get("meta") is not None else PROXIMO_NIVEL
 
 
 def _cantidad(entrada, precio, stop):
@@ -33,31 +38,33 @@ def _cantidad(entrada, precio, stop):
 def comprar(entrada, escenario):
     precio, p = entrada["ultimo"], _parametros(entrada)
     if any(o.get("lado") == "COMPRA" for o in (entrada.get("cartera") or {}).get("ordenes_pendientes") or []):
-        return _esperar("Ya hay una compra pendiente de esta empresa.")
+        return _esperar("Ya hay una compra pendiente de esta empresa.", tecnica.PENDIENTE)
     jugada = escenario.get("jugada")
     if not jugada:
-        return _esperar(escenario.get("espera") or "No se cumple ninguna estrategia de Aziz (D5).")
+        return _esperar(escenario.get("espera") or "No se cumple ninguna estrategia de Aziz (D5).", escenario.get("tecnica"))
+    suya = tecnica.es(f"Jugada {jugada['nombre']}", "accion_en_juego 5min", *NIVEL_1[jugada["id"]])
     if p.get("cerrar_en_el_dia") and fin_de_rueda(entrada["corte"], SIN_TIEMPO):
-        return _esperar("Queda muy poca rueda: no alcanza el tiempo para comprar y vender en el día (P1).")
+        return _esperar("Queda muy poca rueda: no alcanza el tiempo para comprar y vender en el día (P1).", tecnica.HORARIO)
     lotes = _lotes_abiertos(entrada)
     if any(x["costo"] / x["cantidad"] > precio for x in lotes):
-        return _esperar("Hay un lote de esta empresa en pérdida: no se promedia a la baja (G1).")
+        return _esperar("Hay un lote de esta empresa en pérdida: no se promedia a la baja (G1).", tecnica.regla("No promediar a la baja (G1)"))
     if len(lotes) >= LOTES_MAXIMOS:
-        return _esperar("Ya se agregó una vez a esta posición (G1).")
+        return _esperar("Ya se agregó una vez a esta posición (G1).", tecnica.regla("Un solo agregado (G1)"))
     meta, stop = jugada["meta"], jugada["stop"]
     if stop >= precio or meta <= precio:
-        return _esperar("La meta o el stop no dejan lugar para operar (R2).")
+        return _esperar("La meta o el stop no dejan lugar para operar (R2).", tecnica.regla("Meta y stop válidos (R2)", *suya["nivel1"]))
     beneficio, riesgo = meta - precio, precio - stop
     ratio, minimo = beneficio / riesgo, p.get("ratio_beneficio_riesgo_minimo")
     texto = f"{ratio:.1f}".replace(".", ",")
     if isinstance(minimo, (int, float)) and ratio < minimo:
         return _esperar(f"Se cumple {jugada['nombre']}, pero ganaría {pesos(beneficio)} y arriesgaría {pesos(riesgo)} por acción "
-                        f"(meta {pesos(meta)}, stop {pesos(stop)}): {texto} a 1, menos que {minimo:g} a 1 (R1).")
+                        f"(meta {pesos(meta)}, stop {pesos(stop)}): {texto} a 1, menos que {minimo:g} a 1 (R1).",
+                        tecnica.regla(f"Ganar {minimo:g} por cada 1 en riesgo (R1)", *suya["nivel1"]))
     cantidad = _cantidad(entrada, precio, stop)
     if cantidad < 1:
-        return _esperar("No alcanza el saldo, o se arriesgaría más de lo permitido en una operación (R3).")
+        return _esperar("No alcanza el saldo, o se arriesgaría más de lo permitido en una operación (R3).", tecnica.regla("Saldo o riesgo por operación (R3)"))
     return {"evaluable": True, "accion": "COMPRAR", "modalidad": "INMEDIATA", "precio": precio, "cantidad": cantidad, "lote": None,
-            "stop": stop, "meta": meta, "jugada": jugada["id"], "motivo": f"Estrategia {jugada['nombre']}: compra a {pesos(precio)}, meta {pesos(meta)}, stop {pesos(stop)} "
+            "stop": stop, "meta": meta, "jugada": jugada["id"], "tecnica": suya, "motivo": f"Estrategia {jugada['nombre']}: compra a {pesos(precio)}, meta {pesos(meta)}, stop {pesos(stop)} "
                                     f"({texto} a 1).",
             "fundamentos": (escenario.get("fundamentos") or [])[:3]}
 
@@ -74,7 +81,7 @@ def _metas(escenario, lote, ancho):
 
 def _venta(precio, cantidad, lote, motivo, escenario):
     return {"evaluable": True, "accion": "VENDER", "modalidad": "PROGRAMADA", "precio": precio, "cantidad": cantidad,
-            "lote": lote["id"], "motivo": motivo, "fundamentos": (escenario.get("fundamentos") or [])[:3]}
+            "lote": lote["id"], "motivo": motivo, "tecnica": _meta_de(lote), "fundamentos": (escenario.get("fundamentos") or [])[:3]}
 
 
 def _otra_venta(entrada, lote, menos=None):
@@ -87,23 +94,23 @@ def _otra_venta(entrada, lote, menos=None):
 def vender(entrada, escenario):
     lotes = entrada.get("lotes") or []
     if not lotes:
-        return _esperar("No hay lote para vender.")
+        return _esperar("No hay lote para vender.", tecnica.SIN_LOTE)
     lotes = [x for x in lotes if x.get("jugada") != "E5"]
     if not lotes:
-        return _esperar("Se deja correr la suba: se vende cuando pierda la media que la sostiene (D6).")
+        return _esperar("Se deja correr la suba: se vende cuando pierda la media que la sostiene (D6).", tecnica.es("Jugada media móvil", *NIVEL_1["E5"]))
     lote = min(lotes, key=lambda x: x["costo"] / x["cantidad"])
     metas, primera = _metas(escenario, lote, zona(entrada.get("config"))), _otra_venta(entrada, lote)
     if primera is not None:  # la mitad ya espera en el primer nivel: el resto va al siguiente
         metas = [v for v in metas if v > primera]
     if not metas:
-        return _esperar("No hay un nivel por encima que marque dónde vender: se espera, con el stop puesto.")
+        return _esperar("No hay un nivel por encima que marque dónde vender: se espera, con el stop puesto.", PROXIMO_NIVEL)
     entero = lote.get("comprada") or lote["cantidad"]
     mitad = (_parametros(entrada).get("vender_mitad_en_el_primer_nivel") and entero > 1 and lote.get("jugada") != "E8")
     faltan_primera = (entero + 1) // 2 - (entero - (lote.get("restante") or lote["cantidad"]))
     if primera is None and mitad and faltan_primera <= 0 and metas[0] == lote.get("meta"):
         metas = metas[1:]  # la primera mitad ya se vendió: no repetir la meta si falta el segundo nivel
         if not metas:
-            return _esperar("La primera mitad ya se vendió: falta el siguiente nivel; se espera con el stop puesto (D4).")
+            return _esperar("La primera mitad ya se vendió: falta el siguiente nivel; se espera con el stop puesto (D4).", PROXIMO_NIVEL)
     cantidad, motivo = lote["cantidad"], f"Vende en el próximo nivel, {pesos(metas[0])}."
     if mitad and primera is None and faltan_primera > 0:
         cantidad = min(cantidad, faltan_primera)
@@ -120,18 +127,18 @@ def revisar(entrada):
     if orden["lado"] == "COMPRA":
         nueva = proponer(entrada_revision(entrada))
         if nueva.get("evaluable") and nueva["accion"] == "ESPERAR":
-            return {**_revision("CANCELAR"), "motivo": "Ya no conviene: " + nueva["motivo"]}
-        return nueva if not nueva.get("evaluable") else {**_revision("MANTENER"), "motivo": "Se mantiene la compra: la estrategia se sigue cumpliendo."}
+            return {**_revision("CANCELAR", nueva.get("tecnica")), "motivo": "Ya no conviene: " + nueva["motivo"]}
+        return nueva if not nueva.get("evaluable") else {**_revision("MANTENER", nueva.get("tecnica")), "motivo": "Se mantiene la compra: la estrategia se sigue cumpliendo."}
     lote, limite = orden.get("lote"), orden.get("limite")
     if not lote or not limite:
-        return {**_revision("MANTENER"), "motivo": "Se mantiene la venta: ya está en camino."}
+        return {**_revision("MANTENER", tecnica.EN_CAMINO), "motivo": "Se mantiene la venta: ya está en camino."}
     if lote.get("meta") is not None:
-        return {**_revision("MANTENER"), "motivo": "Se mantiene la venta: la meta se fijó al comprar."}
+        return {**_revision("MANTENER", _meta_de(lote)), "motivo": "Se mantiene la venta: la meta se fijó al comprar."}
     metas, otra = _metas(escenario, lote, zona(entrada.get("config"))), _otra_venta(entrada, lote, orden["id"])
     if otra is not None and otra < limite:
         metas = [v for v in metas if v > otra]
     if not metas or abs(metas[0] - limite) <= limite * zona(entrada.get("config")):
-        return {**_revision("MANTENER"), "motivo": "Se mantiene la venta: su nivel prácticamente no cambió."}
+        return {**_revision("MANTENER", _meta_de(lote)), "motivo": "Se mantiene la venta: su nivel prácticamente no cambió."}
     return {**_venta(metas[0], orden["cantidad"], lote, f"El nivel se movió: la venta pasa de {pesos(limite)} a {pesos(metas[0])}.",
                      escenario), "accion": "MODIFICAR"}
 
@@ -148,8 +155,8 @@ def venta_sin_objetivo(entrada):
         if orden.get("lado") != "VENTA":
             return {"evaluable": False, "motivo": "La orden en revisión no es una venta."}
         if (orden.get("lote") or {}).get("meta") is not None:
-            return {**_revision("MANTENER"), "motivo": "Se mantiene la venta: la meta se fijó al comprar. Falta un máximo nuevo, no la meta."}
-        return {**_revision("MANTENER"), "motivo": "Se mantiene la venta pendiente: no hay evidencia de un nuevo nivel para modificarla."}
+            return {**_revision("MANTENER", _meta_de(orden["lote"])), "motivo": "Se mantiene la venta: la meta se fijó al comprar. Falta un máximo nuevo, no la meta."}
+        return {**_revision("MANTENER", PROXIMO_NIVEL), "motivo": "Se mantiene la venta pendiente: no hay evidencia de un nuevo nivel para modificarla."}
     # Sin máximo nuevo se evalúan solo las metas ya fijadas; E5 conserva su salida por la media.
     # Si un lote no tiene meta usable, no debe tapar a otro que sí la tenga.
     lotes = entrada.get("lotes") or []
@@ -165,8 +172,8 @@ def venta_sin_objetivo(entrada):
     if espera:
         return espera
     if lotes and all(x.get("jugada") == "E5" for x in lotes):
-        return _esperar("Se deja correr la suba: se vende cuando pierda la media que la sostiene (D6).")
-    return _esperar("No hay un nuevo nivel ni una meta guardada aplicable para vender: se espera, con el stop puesto.")
+        return _esperar("Se deja correr la suba: se vende cuando pierda la media que la sostiene (D6).", tecnica.es("Jugada media móvil", *NIVEL_1["E5"]))
+    return _esperar("No hay un nuevo nivel ni una meta guardada aplicable para vender: se espera, con el stop puesto.", PROXIMO_NIVEL)
 
 
 def proponer(entrada):

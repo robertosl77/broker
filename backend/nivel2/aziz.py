@@ -19,7 +19,7 @@ mide con los últimos `TOQUE` cierres; el horario solo sirve para dibujar."""
 
 from math import exp, isfinite, log, sqrt
 
-from .. import velas
+from .. import tecnica, velas
 from ..simulation_inputs import APERTURA, minutos
 from . import python as base
 
@@ -28,6 +28,13 @@ ZONA_INICIAL = 0.4  # % del precio, si falta el parámetro
 TOQUE = 3  # barras (3 minutos en el gráfico de 1; 15 en el de 5) en las que el precio tuvo que tocar el nivel
 JUGADAS = {"E1": "ABCD", "E5": "media móvil", "E6": "VWAP", "E7": "soporte", "E8": "de rojo a verde",
            "E9": "ruptura de apertura"}
+
+# decisión 282: las técnicas del nivel 1 que sostienen cada una
+NIVEL_1 = {"E1": ("patron_abcd 5min",), "E5": ("medias_intradia 5min",), "E6": ("vwap 5min",), "E7": ("soporte_resistencia 5min y 1D",),
+           "E8": ("vwap 5min", "cierre_anterior 1D", "confirmacion_volumen 5min"), "E9": ("rango_apertura 5min", "vwap 5min")}
+PROXIMO_NIVEL = tecnica.es("Próximo nivel por encima", "soporte_resistencia 5min y 1D", "vwap 5min", "cierre_anterior 1D", "medias_moviles 1D",
+                           "patron_abcd 5min")
+NINGUNA = tecnica.es("Ninguna jugada cumplida", *dict.fromkeys(t for todas in NIVEL_1.values() for t in todas))
 
 
 def zona(config):
@@ -180,6 +187,8 @@ def _interpretar_operativo(entrada):
             objetivo, texto = debajo[-1]
             salida, stop = siguientes[0][0] if siguientes else None, round(objetivo * (1 - ancho))
             fundamentos.append(f"Soporte más cercano: {texto}.")
+            extra["tecnica"] = (tecnica.regla("Acción en juego (regla 7)", "accion_en_juego 5min") if not permitida else
+                                PROXIMO_NIVEL if cumplidas else NINGUNA)
             extra["espera"] = (f"No es una acción en juego hoy: {medida}. Aziz solo opera las que se mueven mucho ese día (regla 7)."
                                if not permitida else "Se cumple una estrategia, pero no hay un nivel por encima que marque hasta dónde puede subir."
                                if cumplidas else "No se cumple ninguna estrategia de Aziz: falta que el precio frene en un nivel, "

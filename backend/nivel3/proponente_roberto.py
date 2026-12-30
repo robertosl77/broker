@@ -11,7 +11,7 @@ proponente_python.py deriva acá cuando la estrategia declara `nivel_3.modulo_me
   comisiones y la ganancia mínima. Perdiendo no se vende.
 Los porcentajes y las semanas son criterio propio, medido con precios reales; se cambian en Parámetros."""
 
-from .. import costos
+from .. import costos, tecnica
 from ..nivel1 import contrato
 from ..nivel1.tecnicas.tendencia import agrupar
 from .proponente import _esperar, pesos, principal
@@ -57,31 +57,32 @@ def _fuera_del_valle(entrada):
 def comprar(entrada):
     precio, config, cartera = entrada["ultimo"], entrada.get("config") or {}, entrada.get("cartera") or {}
     if any(o.get("lado") == "COMPRA" for o in cartera.get("ordenes_pendientes") or []):
-        return _esperar("Ya hay una compra pendiente de esta empresa.")
+        return _esperar("Ya hay una compra pendiente de esta empresa.", tecnica.PENDIENTE)
     caida, rebote = config.get("roberto.caida_pct"), config.get("roberto.rebote_pct")
     if not caida or rebote is None:
-        return _esperar("Falta definir en Parámetros cuánto tiene que caer o rebotar la acción para comprar.")
+        return _esperar("Falta definir en Parámetros cuánto tiene que caer o rebotar la acción para comprar.", tecnica.regla("Falta un parámetro"))
     referencia = _referencia(entrada)
     if referencia is None:
-        return _esperar("Todavía no hay precios para medir la caída.")
+        return _esperar("Todavía no hay precios para medir la caída.", tecnica.es("Caída"))
     desde, nombre = referencia
     limite = int(desde * (1 - caida / 100))
     if precio > limite:
-        return _esperar(f"Se espera un precio más bajo: hasta {pesos(limite)}, {_pct(caida)} menos que {nombre} ({pesos(desde)}).")
+        return _esperar(f"Se espera un precio más bajo: hasta {pesos(limite)}, {_pct(caida)} menos que {nombre} ({pesos(desde)}).", tecnica.es(f"Caída de {_pct(caida)}"))
     minimo = min([precio, *(b["c"] for b in entrada["datos"]["intradiaria"]["barras"])])
     if precio < minimo * (1 + rebote / 100):
-        return _esperar(f"Cayó lo suficiente, pero todavía no rebotó {_pct(rebote)} desde lo más bajo del día ({pesos(minimo)}): puede seguir bajando.")
+        return _esperar(f"Cayó lo suficiente, pero todavía no rebotó {_pct(rebote)} desde lo más bajo del día ({pesos(minimo)}): puede seguir bajando.",
+                        tecnica.es(f"Rebote de {_pct(rebote)}"))
     if motivo := _fuera_del_valle(entrada):
-        return _esperar(motivo)
+        return _esperar(motivo, tecnica.es("Valle semanal"))
     cantidad = _parametros(entrada).get("acciones_por_compra") or 1
     saldo = cartera.get("saldo_disponible")
     if isinstance(saldo, int):
         cantidad = min(cantidad, costos.alcanzan(saldo, precio, config))
     if cantidad < 1:
-        return _esperar("Es momento de comprar, pero no alcanza el saldo.")
+        return _esperar("Es momento de comprar, pero no alcanza el saldo.", tecnica.SALDO)
     return {"evaluable": True, "accion": "COMPRAR", "modalidad": "INMEDIATA", "precio": precio, "cantidad": cantidad, "lote": None,
             "motivo": f"Cayó más de {_pct(caida)} desde {nombre} ({pesos(desde)}), tocó {pesos(minimo)} y empezó a subir.",
-            "fundamentos": []}
+            "tecnica": tecnica.es(f"Caída de {_pct(caida)} y rebote de {_pct(rebote)}"), "fundamentos": []}
 
 
 def precio_minimo(entrada, lote):
@@ -94,7 +95,7 @@ def precio_minimo(entrada, lote):
 def vender(entrada, escenario):
     precio, lotes = entrada["ultimo"], entrada.get("lotes") or []
     if not lotes:
-        return _esperar("No hay lote para vender.")
+        return _esperar("No hay lote para vender.", tecnica.SIN_LOTE)
     lote = min(lotes, key=lambda x: x["costo"] / x["cantidad"])
     minimo, previsto = precio_minimo(entrada, lote), escenario["objetivo_precio"]
     limite = max(minimo, previsto)
@@ -106,7 +107,8 @@ def vender(entrada, escenario):
         motivo = f"Venta programada en {pesos(limite)}, el menor precio que deja la ganancia mínima (hoy {pesos(precio)})."
     # siempre con límite: si el precio baja antes de ejecutarse, no se vende por menos
     return {"evaluable": True, "accion": "VENDER", "modalidad": "PROGRAMADA", "precio": limite, "cantidad": lote["cantidad"],
-            "lote": lote["id"], "motivo": motivo, "fundamentos": (escenario.get("fundamentos") or [])[:3]}
+            "lote": lote["id"], "motivo": motivo, "tecnica": escenario.get("tecnica") if previsto >= minimo else tecnica.regla("Ganancia mínima de la venta"),
+            "fundamentos": (escenario.get("fundamentos") or [])[:3]}
 
 
 def proponer(entrada):

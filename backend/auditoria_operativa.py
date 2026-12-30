@@ -60,7 +60,7 @@ def guardar_decision(c, run_id, d, proy, datos, cartera, estrategia):
     payload = {k: d.get(k) for k in ("intencion", "estado", "accion", "motivo", "estrategia", "proponente",
                                      "propuesta_original", "cantidad_propuesta", "cantidad_validada", "precio_limite",
                                      "validacion", "vetos", "calculos", "proyeccion", "revision",
-                                     "salida_retenida")}
+                                     "salida_retenida", "tecnica")}
     payload.update(
         registro_id=d["registro_id"], precio_observado=(datos or {}).get("ultimo"),
         parametros=configuracion(d.get("configuracion")),
@@ -103,7 +103,7 @@ def _resumen_antiguo(d, day, autor):
     """Solo la evidencia propia del snapshot; nunca mezclar otro run por coincidencia horaria."""
     return {"origen": "resumen_guardado", "registro_id": d.get("registro_id"),
             "stamp": day + " " + d["stamp"], "symbol": d["symbol"], "intencion": d.get("intencion"),
-            "estado": d.get("estado"), "accion": d.get("accion"), "motivo": d.get("motivo"),
+            "estado": d.get("estado"), "accion": d.get("accion"), "motivo": d.get("motivo"), "tecnica": d.get("tecnica"),
             "estrategia": {"id": d.get("autor") or autor, "version": None},
             "propuesta_original": d.get("propuesta"), "cantidad_validada": d.get("cantidad"),
             "precio_limite": d.get("limite"), "vetos": [{"codigo": d["veto"]}] if d.get("veto") else [],
@@ -245,7 +245,7 @@ def _compacta(d):
     e = (d.get("nivel2") or {}).get("escenario") or {}
     p = d.get("propuesta_original") or {}
     return ({k: d.get(k) for k in ("origen", "registro_id", "stamp", "symbol", "intencion", "estado", "accion",
-                                    "motivo", "estrategia", "precio_limite", "cantidad_validada", "vetos")}
+                                    "motivo", "tecnica", "estrategia", "precio_limite", "cantidad_validada", "vetos")}
             | {"regla": _motivo(d), "propuesta": p.get("accion"),
                "precio_observado": (d.get("precio_observado") or {}).get("precio"),
                "neto_esperado": (d.get("calculos") or {}).get("neto_esperado"),

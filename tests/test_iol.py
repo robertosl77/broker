@@ -459,6 +459,10 @@ def test_jornada_completa_sin_enviar_nada_y_repaso(base, iol, cada_10):
         junto, cuantas = porcion.todas(c, "acc1", run, DIA, "murphy", real=True)
         sola = porcion.texto(c, "acc1", run, DIA, "AAPL", "murphy", real=True)
     assert cuantas == len(ASSETS) == junto.count("========== EMPRESA ") and junto.count("\nPARÁMETROS Y LÍMITES") == junto.count("\nREGLAS DE LA ESTRATEGIA") == junto.count("\nNOTICIAS GRATUITAS") == 1
+    # decisión 282: la técnica de cada decisión y orden, y lo que hizo cada autor
+    assert junto.count("Técnica: ") + junto.count("Regla: ") > 20 * len(ASSETS) and "no informada por el motor" not in junto
+    assert junto.count("\nTODOS LOS AUTORES, POR TÉCNICA") == 1 and junto.count("\nLO QUE HIZO CADA AUTOR HOY") == len(ASSETS)
+    assert all(junto.count(f"\n- {strategies.load(i)['identificacion']['autor']} (") == 1 + len(ASSETS) for i in cuentas.elegibles())
     assert sola[sola.index("\nCIERRES ANTERIORES"):] in junto and not any(x in junto for x in ("example.test", CLAVE, "Capital inicial"))
 
 

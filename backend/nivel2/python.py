@@ -27,11 +27,13 @@ Además del contrato, cada escenario trae `precio_invalidacion` (centavos): el p
 El proponente Python del nivel 3 lo usa como stop protector (R2) para medir beneficio/riesgo (R1).
 Noticias: todavía no las usa (el grafo trae texto; ver decisión 120)."""
 
+import re
 from datetime import datetime, timedelta
 from itertools import pairwise
 from math import ceil, exp, log, pi, sqrt
 from statistics import pstdev
 
+from .. import tecnica
 from ..nivel1.contrato import Omitida, serie
 from ..simulation_inputs import BARRAS_POR_RUEDA, CIERRE_DEL_DIA
 
@@ -227,6 +229,25 @@ def niveles(tecnicas):
     return out
 
 
+def _tecnica_del_nivel(origen, compra):
+    """Qué técnica puso el precio previsto, sin el número (decisión 282): «Soporte 1D», «Línea de tendencia 1W»."""
+    nombre = re.split(r" (?:de|en) \$", origen)[0]
+    if nombre.startswith("nivel "):
+        return tecnica.es(("Soporte " if compra else "Resistencia ") + nombre[6:], f"soporte_resistencia {nombre[6:]}")
+    if nombre.startswith("sin "):
+        return tecnica.es("Volatilidad")
+    marco = nombre.rsplit(" ", 1)[1]
+    usa = f"tendencia {marco}" if nombre.startswith("línea") else "medias_moviles 1D" if nombre.startswith("media") else f"patrones_precio {marco}"
+    return tecnica.es(nombre[0].upper() + nombre[1:], usa)
+
+
+def _tecnica_de_la_tendencia(tecnicas):
+    """La del marco mayor, que en Murphy habilita la compra, con el RSI si fue el que avisó del giro."""
+    mayor = next(((m, r) for m in MARCOS_MAYORES if (r := _resultado(tecnicas, "tendencia", m))), None)
+    rsi = _aviso(tecnicas) and not mayor[1].get("rota")
+    return tecnica.es("Tendencia del marco mayor", *([f"tendencia {mayor[0]}"] if mayor else ["tendencia 1M, 1W y 1D"]), *(["rsi 1D"] if rsi else []))
+
+
 def techo_a_prueba(candidatos, precio, tolerancia):
     """El techo que el precio acaba de pasar sin superarlo con claridad (decisión 242), o None. Mientras no lo supere, la resistencia
     que sigue más arriba no es un objetivo defendible."""
@@ -338,7 +359,8 @@ def interpretar(entrada):
                  "objetivo_precio": objetivo, "momento_objetivo": recorrido[1]["hora"],
                  "incertidumbre": incertidumbre, "fundamentos": fundamentos, "invalidacion": invalidacion,
                  "referencias_evidencia": [{"tecnica": t["tecnica"], "marco": t["marco"]} for t in tecnicas],
-                 "precio_invalidacion": stop, **({"aviso": aviso} if (aviso := _aviso(tecnicas)) else {})}
+                 "precio_invalidacion": stop, "tecnica": _tecnica_del_nivel(origen, compra),
+                 "tecnica_tendencia": _tecnica_de_la_tendencia(tecnicas), "tecnica_salida": None if sin_salida or not compra else _tecnica_del_nivel(de_donde, False), **({"aviso": aviso} if (aviso := _aviso(tecnicas)) else {})}
     return {"estado": "PARCIAL" if sin_salida else "COMPLETO", "motivo": sin_salida,
             "intencion": entrada["intencion"], "horizonte": entrada["horizonte"], "escenarios": [escenario]}
 

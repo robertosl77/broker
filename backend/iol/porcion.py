@@ -8,12 +8,12 @@ import re
 
 import sqlalchemy as sa
 
-from .. import config_corte, news_free, periodos, settings, strategies
+from .. import config_corte, news_free, periodos, settings, strategies, tecnica
 from ..nivel1.ejecutor import ejecutar_estrategia
 from ..simulation import en_dias_reales
 from ..simulation_inputs import APERTURA, HORA_CIERRE, ZONA, datos_nivel1, indice_barra
 from ..store import sim_cuts
-from . import comparadas
+from . import comparadas, por_tecnica
 from .repaso import ordenes_sin_iol, sin_montos
 
 CIERRES = 60  # ruedas anteriores: alcanza para las medias de 20 y 50 días sin llevar el año entero
@@ -182,7 +182,8 @@ def _decision(d, previos):
     detalle = [f"{t} {v}" for t, v in (
         ("límite", _precio(d["limite"]) if d.get("limite") else None), ("cantidad", d.get("cantidad") or None),
         ("ganancia neta esperada", _precio(neto) if neto is not None else None)) if v]
-    lineas = [f"- {d['intencion']}: {d.get('accion') or d['estado']}" + (f" ({', '.join(detalle)})" if detalle else "") + f". {d.get('motivo') or 'Sin motivo'}"]
+    lineas = [f"- {d['intencion']}: {d.get('accion') or d['estado']}" + (f" ({', '.join(detalle)})" if detalle else "")
+              + (f". {marca}" if (marca := tecnica.texto(d.get("tecnica"))) else "") + f". {d.get('motivo') or 'Sin motivo'}"]
     if d["intencion"] == "COMPRA" and (alcanza := _alcance(d.get("alcance"))) != previos.get("alcance"):
         previos["alcance"] = alcanza
         lineas.append(f"  {alcanza}")
@@ -230,7 +231,8 @@ def _orden(o, cancelada=None):
         motivo = f"{cancelada}." + (f" Cuando se creó: {motivo}" if motivo else "")
     hechas = ", ".join(f"{f.get('qty', '')} a {_precio(f['price'])}" for f in o.get("fills") or ())
     return (f"- {o['at']} {o['side']} {o['kind'].lower()} de {o.get('qty') or 1}" + (f" a {_precio(o['target'])}" if o.get("target") else "")
-            + (f": {o['state']}" if o.get("state") else "") + (f" ({hechas})" if hechas else "") + (f". {motivo}" if motivo else ""))
+            + (f": {o['state']}" if o.get("state") else "") + (f" ({hechas})" if hechas else "")
+            + (f". Técnica: {o['technique']}" if o.get("technique") else "") + (f". {motivo}" if motivo else ""))
 
 
 def _leer(c, account, run, dia, estrategia):
@@ -257,7 +259,7 @@ def _leer(c, account, run, dia, estrategia):
         decisiones, ordenes = sin_montos(decisiones), sin_montos(ordenes)
     # lo operado a mano no sale (decisión 150)
     a_mano = {o.get("pair") for o in (ultima["orders"] if opera else ()) if o.get("iol")}
-    return {"dia": dia, "corte": cortes[-1], "assets": ultima["assets"], "config": config, "conf": conf, "estrategia": estrategia, "en_uso": en_uso, "opera": opera,
+    return {"dia": dia, "corte": cortes[-1], "ultima": ultima, "assets": ultima["assets"], "config": config, "conf": conf, "estrategia": estrategia, "en_uso": en_uso, "opera": opera,
             "ficha": strategies.load(estrategia), "lotes": lotes, "a_mano": a_mano, "decisiones": decisiones, "proyecciones": proyecciones, "ordenes": ordenes}
 
 
@@ -276,7 +278,7 @@ def _general(j, run, real):
               *([f"Estas reglas son las de la versión {version}, la de ahora; el último corte se decidió con la {guardado.get('version')}."] if otra else [])]
 
 
-def _empresa(j, a, real):
+def _empresa(j, a, real, autores):
     """Lo propio de una empresa: precios, técnicas, decisiones de cada corte y órdenes."""
     simbolo, dia, corte, ficha = a["symbol"], j["dia"], j["corte"], j["ficha"]
     config = j["conf"].en(corte[11:], j["config"])
@@ -291,9 +293,12 @@ def _empresa(j, a, real):
                    f"En las {len(cierres)} ruedas guardadas: mínimo {_precio(min(cierres))}, máximo {_precio(max(cierres))}."]
     vista = periodos.agregar({"assets": [a]}, corte, config)["assets"][0]
     lineas += _periodo("CIERRES POR SEMANA", vista.get("weekly")) + _periodo("CIERRES POR MES", vista.get("monthly"))
+    lineas += por_tecnica.empresa(autores, j, simbolo, _orden)
     lineas += ["", "PRECIOS DE HOY (hora | precio | mínimo | máximo | acciones operadas; barras de 5 minutos)", *_barras(a),
                "", f"LO QUE DIO CADA TÉCNICA A LAS {corte[11:]} (lo de 1D usa días cerrados y no cambia durante el día)", *_todas(_tecnicas(ficha, a, corte, config)),
-               "", "DECISIONES POR CORTE (las técnicas se recalculan con los parámetros guardados en cada corte, o con los más cercanos si faltan; si no coinciden con el motivo, vale el motivo. «Podía comprar» se escribe la primera vez y cuando cambia, y cuenta hasta la cantidad máxima por compra)",
+               "", "DECISIONES POR CORTE (las técnicas se recalculan con los parámetros guardados en cada corte, o con los más cercanos si faltan; si no coinciden con el motivo, vale el motivo. «Podía comprar» se escribe la primera vez y cuando cambia, y cuenta hasta la cantidad máxima por compra. "
+               "«Técnica» es la lectura del gráfico que decidió; «Regla», una norma del autor o de Broker. Entre corchetes, las técnicas del nivel 1 que la sostienen"
+               + (")" if any(d.get("tecnica") for d in propias) or not propias else "; en esta jornada no quedaron guardadas)"),
                *([("En los motivos de una decisión, «mínimo previsto» es el soporte donde compraría y «máximo previsto», la resistencia donde vendería: "
                   "no son lo que se estima para el día.")] if any(p.get("rango") and p.get("autor") != "elder" for p in previstas.values()) else [])]
     previos = {}
@@ -330,7 +335,8 @@ def texto(c, account, run, dia, simbolo, estrategia, real):
     if not a:
         return None
     return "\n".join([f"Broker · {_titulo(a)} · {dia}, hasta las {j['corte'][11:]}", *_general(j, run, real),
-                      *(news_free.en_texto(c, dia, [], news_free.rubros(c, account, [x["symbol"] for x in j["assets"]]), sola=simbolo) if real else []), *_empresa(j, a, real)])
+                      *(news_free.en_texto(c, dia, [], news_free.rubros(c, account, [x["symbol"] for x in j["assets"]]), sola=simbolo) if real else []),
+                      *_empresa(j, a, real, por_tecnica.autores(c, run, j, real))])
 
 
 def todas(c, account, run, dia, estrategia, real):
@@ -338,9 +344,11 @@ def todas(c, account, run, dia, estrategia, real):
     j = _leer(c, account, run, dia, estrategia)
     if not j or not j["assets"]:
         return None
+    autores = por_tecnica.autores(c, run, j, real)
     empresas, n = sorted(j["assets"], key=lambda a: a["symbol"]), len(j["assets"])
     lineas = [f"Broker · Calibración de {n} empresa{'s' if n > 1 else ''} · {dia}, hasta las {j['corte'][11:]}", f"Empresas: {', '.join(a['symbol'] for a in empresas)}.",
-              *_general(j, run, real), *(news_free.en_texto(c, dia, todos := [a["symbol"] for a in empresas], news_free.rubros(c, account, todos)) if real else [])]  # decisión 258
+              *_general(j, run, real), *(news_free.en_texto(c, dia, todos := [a["symbol"] for a in empresas], news_free.rubros(c, account, todos)) if real else []),  # decisión 258
+              *por_tecnica.general(autores, j)]
     for i, a in enumerate(empresas, 1):
-        lineas += ["", f"========== EMPRESA {i} DE {n}: {_titulo(a)} ==========", *_empresa(j, a, real)]
+        lineas += ["", f"========== EMPRESA {i} DE {n}: {_titulo(a)} ==========", *_empresa(j, a, real, autores)]
     return "\n".join(lineas), n

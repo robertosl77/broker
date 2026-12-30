@@ -10,6 +10,7 @@ Estado del pedido (se registran por separado, como piden las bases):
 Con `revision` el pedido es sobre una orden pendiente (I-029, decisión 106): MANTENER, MODIFICAR o CANCELAR."""
 
 from .. import central_log as log
+from .. import tecnica
 from ..intermediario import simulado
 from ..nivel2.proyector import PRECALCULADAS, calcular, proyectar
 from ..strategies import label
@@ -183,7 +184,7 @@ def _mes_perdido(c, run_id, dia, limite, config, propuesta):
     if perdida <= 0 or perdida < limite / 100 * (simulado.patrimonio(c, run_id, config) + perdida):
         return None
     return {**propuesta, "accion": "ESPERAR" if propuesta["accion"] == "COMPRAR" else "CANCELAR", "cantidad": 0,
-            "regla_determinante": "R2",
+            "regla_determinante": "R2", "tecnica": tecnica.regla("Pérdida máxima del mes (R2)"),
             "motivo": f"Este mes ya perdió el {limite:g} % de la cuenta: Elder no compra más hasta el mes que viene (R2)."}
 
 

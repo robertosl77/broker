@@ -6,7 +6,7 @@ que resolvió este nivel (`validacion`, `vetos`, `calculos`, `cantidad_validada`
 
 Estado: DECIDIDA (COMPRAR, VENDER o ESPERAR; al revisar una orden, MANTENER, MODIFICAR o CANCELAR), NO_EVALUABLE o INTERRUMPIDA."""
 
-from .. import auditoria_operativa, costos
+from .. import auditoria_operativa, costos, tecnica
 from .. import central_log as log
 from ..costos import pesos
 from ..intermediario import simulado
@@ -35,10 +35,12 @@ def autorizar(c, account_id, *, intencion, instrumento, corte, datos, cartera, e
             saldo = cartera["saldo_disponible"] + ((revision or {}).get("reservado") or 0)
             base["alcance_compra"] = controles.alcance(saldo, cartera.get("tope"), (base["propuesta_original"] or {}).get("precio") or ultimo, config)
         frenos = [v["codigo"] for v in base["vetos"]] or [r["codigo"] for r in [base.get("salida_retenida")] if r]
+        base["tecnica"] = tecnica.de(base, proy)  # decisión 282
         base["registro_id"] = log.record(
             c, account_id, day=day, mode=mode, level="4", component="nivel4", kind=log.DECISION, cut=corte, symbol=base["instrumento"],
             result=base["estado"], code=frenos[0] if frenos else None, reason=base["motivo"], strategy=base["estrategia"]["id"],
-            strategy_version=base["estrategia"]["version"], origin_id=proy.get("registro_id") if proy else None, detail=base)
+            strategy_version=base["estrategia"]["version"], origin_id=proy.get("registro_id") if proy else None, detail=base,
+            technique=tecnica.para_log(base["tecnica"]))
         if run_id and not log.EN_SILENCIO.get():
             auditoria_operativa.guardar_decision(c, run_id, base, proy, datos, cartera, estrategia)
 
@@ -63,7 +65,8 @@ def autorizar(c, account_id, *, intencion, instrumento, corte, datos, cartera, e
         if obligada:
             if revision:
                 en_camino = revision["tipo"] == "INMEDIATA"
-                obligada = {**obligada, **({"accion": "MANTENER", "motivo": "Se mantiene la venta inmediata: ya está en camino."}
+                obligada = {**obligada, **({"accion": "MANTENER", "motivo": "Se mantiene la venta inmediata: ya está en camino.",
+                                            "tecnica": tecnica.EN_CAMINO}
                                            if en_camino else {"accion": "MODIFICAR"})}
             base["propuesta_original"] = obligada
             return resolver(obligada)
@@ -117,7 +120,7 @@ def salida_del_autor(estrategia, lotes, ultimo, corte, datos=None, config=None, 
         if not freno:
             return pedido, None
         retenida = retenida or {"lote": pedido["lote"], "salida": pedido["salida_obligada"], "neto": neto, "balance": balance,
-                                "limite": limites.limite_perdida(config), "codigo": freno,
+                                "limite": limites.limite_perdida(config), "codigo": freno, "tecnica": pedido.get("tecnica"),
                                 "motivo": _por_que_se_retiene(pedido, neto, freno, config, balance, delta)}
     return None, retenida
 

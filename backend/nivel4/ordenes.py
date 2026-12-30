@@ -1,6 +1,7 @@
 """Lo que sale hacia el intermediario: solo con una decisión que los controles aprobaron. Queda en el log central."""
 
 from .. import central_log as log
+from .. import tecnica
 
 
 def enviar(c, account_id, intermediario, run_id, decision, ultimo, config, day, mode, reemplaza=None, lado=None):
@@ -31,4 +32,5 @@ def cancelar(c, account_id, intermediario, run_id, decision, orden, day, mode):
 def _registrar(c, account_id, decision, day, mode, resultado, motivo, detalle):
     log.record(c, account_id, day=day, mode=mode, level="4", component="nivel4", kind=log.ORDEN, cut=decision["corte"],
                symbol=decision["instrumento"], result=resultado, origin_id=decision["registro_id"], strategy=decision["estrategia"]["id"],
-               strategy_version=decision["estrategia"]["version"], reason=motivo, detail=detalle)
+               strategy_version=decision["estrategia"]["version"], reason=motivo, detail=detalle,
+               technique=tecnica.para_log(decision.get("tecnica")))
