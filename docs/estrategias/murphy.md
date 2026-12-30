@@ -1,6 +1,6 @@
 # Murphy — auditoría bibliográfica y bases para evolución de la estrategia
 
-**Versión documental:** 0.7.0 · **Fecha:** 29/12/2026 (ART) · **Estado:** auditoría abierta; especificación candidata, no implementada.  
+**Versión documental:** 0.8.0 · **Fecha:** 30/12/2026 (ART) · **Estado:** auditoría abierta; especificación candidata, no implementada.  
 **Estrategia de referencia:** [murphy.json](murphy.json), identificación 0.3.0, schema 0.1.0, borrador deshabilitado. La versión de este documento no cambia la versión del JSON.  
 **Tareas relacionadas:** [#96 · Grafo técnico](https://github.com/robertosl77/broker/issues/96), [#94 · Contexto de mercado/sector/instrumento](https://github.com/robertosl77/broker/issues/94), [#95 · Consumo del grafo de noticias por motor mecánico](https://github.com/robertosl77/broker/issues/95). I-022, I-037, I-039 e I-040.
 
@@ -452,6 +452,27 @@ Los cálculos básicos están bien: RSI, MACD, medias y la proyección de los pa
 
 Las prioridades 1 y 2 van juntas en `patrones_precio`. «Roberto IA» sí suma señales: la prioridad 3 puede cambiar sus decisiones y hay que medirla aparte. Esta tabla reemplaza el «Orden sugerido» de la entrega anterior.
 
+## Etapa 5 — plazo, entradas, salidas y dinero contra el libro (M-T09)
+
+**30/12/2026, pedido de Roberto: auditar a Murphy «con su libro como ley» antes de simularlo.** Solo revisión: no cambia el código ni `murphy.json`. Páginas de la edición inglesa de 1999. Conclusión: Broker adaptó a Murphy a la aplicación (contra el principio de la decisión 275).
+
+| ID | Regla del libro | Broker hoy | Evaluación |
+| --- | --- | --- | --- |
+| M-T09a | En acciones, tendencia intermedia a larga, con poco gráfico del día (p. 409); decide el gráfico diario (p. 405), con el mercado cerrado (p. 409) | Solo `INTRADIA` (`strategies.PLAZOS_OPERATIVOS`, `decisor.pedir`), cada 10 minutos y con niveles de 5 minutos | **No conforme, crítico** |
+| M-T09b | Stops protectores (p. 397); cerrar las perdedoras antes que las ganadoras (p. 409) | D2 está declarada, pero `salidas.pedidas` no la ejecuta: `murphy.json` no trae `salida_en_stop`. Rige la decisión 108 | **No conforme, crítico** |
+| M-T09c | Dejar correr las ganancias; una parte sigue la tendencia y otra toma ganancia (pp. 398–399); el stop sube con el precio (p. 404) y pasa al costo al agregar (p. 408) | Vende el lote entero en la resistencia más cercana | **No conforme, crítico** |
+| M-T09d | Stop debajo de un soporte válido (p. 403), más holgado cuanto más se mueve el papel (p. 397) | 1 % fijo bajo el soporte más cercano | **No conforme, alto** |
+| M-T09e | Comprar en la ruptura, antes o en la vuelta (pp. 400–401); regla de 4 semanas (pp. 215–219) | Solo compra programada en el soporte; sin resistencia arriba no compra | **Faltante, alto** |
+| M-T09f | Retroceso de 40 a 60 % (p. 402); más de dos tercios avisa cambio (p. 86) | No se mide (M-T03i) | **Faltante, alto** |
+| M-T09g | Operar a favor de la tendencia intermedia (pp. 52, 54, 408); lo mensual no sirve para el momento de entrar (p. 188) | Manda 1M si existe, aunque 1W diga otra cosa | **No conforme, alto** |
+| M-T09h | ADX para reconocer el mercado sin tendencia (pp. 384–386) | No existe (M-T02) | **Faltante** |
+| M-T09i | Mercado, rubro y fuerza relativa antes que la empresa (pp. 427, 454) | Cada empresa sola | **Faltante** |
+| M-T09j | 50 % invertido, 10–15 % por mercado, 5 % de riesgo (pp. 395–396; sobre todo para futuros, adaptables) | Partes iguales (decisión 207); no mide el riesgo hasta el stop | **Parcial** |
+
+**Evidencia.** El código real del nivel 1, el 2 y la regla de compra del 3, sobre precios de Yahoo; no simula plata. 14 empresas del titular (sin AVGO ni GEV por falta de historia), una decisión por rueda, 2025–2026: 252 de 388 compras cumplidas llegaron al stop en la misma rueda y 336 dentro de cinco; 140 de esas 336 cerraron la quinta rueda sobre la compra. Recorrido diario habitual: 3,7 %. 1.360 de 2.938 propuestas tenían la tendencia semanal lateral o bajista. No propuso comprar en 296 de 533 rupturas de 4 semanas. Dentro del día (59 ruedas, barras de 5 minutos, primera compra por empresa y día): 64 de 140 tocaron el stop y 2 llegaron a la salida; la salida estaba a 8,6 % (mediana) y la resistencia más cercana al precio, a 0,5 %. Muestra que las piezas no encajan entre sí; no mide rentabilidad.
+
+**Propuesta para simular, sin aprobar:** decisión diaria al cierre, tendencia semanal, compra en retroceso o en ruptura, stop bajo el último mínimo que se cumple y sube, venta por fin de tendencia (entera o en mitades), 3 a 1 con ese stop. El límite de pérdida de $ 0 impide cumplir M-T09b: medir con y sin él. **Orden del titular:** primero se repite la simulación de Elder y después va la de Murphy; recién entonces se elige qué programar. Informe: «Murphy: el libro contra Broker» (https://claude.ai/artifact/2BBrKj8T5vogri7vqqtVjc).
+
 ### M-PLAN · Etapas de una implementación futura en issue #96
 
 Orden sugerido, cada etapa dependiente de revisión, sin habilitación actual:
@@ -481,6 +502,8 @@ Orden sugerido, cada etapa dependiente de revisión, sin habilitación actual:
 La documentación se irá actualizando en este archivo antes de programar. La única modificación de código es la de M-T04-R, ya en `version-1`; el JSON ejecutable y la operación real no cambian. Las nuevas propuestas requieren revisión del titular.
 
 ## Historial documental
+
+- 0.8.0 · 30/12/2026: M-T09, plazo, entradas, salidas y dinero contra el libro, con evidencia sobre precios reales. No se modifica código.
 
 - 0.7.0 · 29/12/2026: M-T03b corregida con aprobación del titular (decisión 242): un nivel o una línea cambia de papel recién con un cierre más de 1 % del otro lado. `murphy.json` 0.3.0.
 
