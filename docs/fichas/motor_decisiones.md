@@ -138,3 +138,7 @@ Aprobada por Roberto el 19/12/2026. Fuente normativa: [contrato funcional de est
 **Cambio del titular (28/12/2026, decisión 229):** delta cero prohíbe toda venta neta negativa, aunque haya ganancias del día. Reemplaza la confirmación anterior para el valor cero.
 
 **Autorización de desarrollo (27/12/2026; [#117](https://github.com/robertosl77/broker/issues/117)).** El titular confirmó el balance neto realizado por empresa y ordenó avanzar. Primera implementación en `debate-ritmo-y-riesgo`: control común previo y al ejecutar cada parcial, usando costo residual reconstruido de las ejecuciones (también legadas); no compromete utilidades previstas. El orden de procesamiento de barras es cronológico. Las ventas pendientes se revalidan contra el resultado efectivo, no reciben una reserva de ganancia futura. Una venta retenida mantiene el lote. Compra según autor y controles existentes. La migración respeta el Sí explícito como ilimitado y el No como cero; sin valor legado explícito, cero es el valor inicial propuesto. No se envían órdenes reales.
+
+## I-089 · Batalla de estrategias (30/12/2026)
+
+Idea del titular, solo anotada: que el nivel 3 compare autores del día y de más plazo para decidir, por empresa y por lote, si se mantiene o se opera en el día. Ver la [ficha](batalla_estrategias.md).

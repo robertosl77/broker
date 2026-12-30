@@ -1615,3 +1615,7 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
     (a) **Causa.** El minuto de las 11:35 termina a las 11:36 (261). El punto se dibujaba a las 11:35 con el precio de las 11:36, y la línea recién llega ahí un minuto después.
     (b) **Ahora** el punto va donde la línea llega al precio en que se hizo la operación, dentro de ese minuto; si no llega justo, en el lugar más cercano de la línea. Vale para compras, ventas, ejecuciones en partes y las marcas «C1» y «V1».
     (c) **Solo cambia el dibujo.** La hora, el precio y las decisiones son los mismos.
+275. **La aplicación se adapta a la estrategia, no la estrategia a la aplicación.** Principio de Roberto (30/12/2026, #51 y #93): «Nunca tuve la intención de adaptar la estrategia a mi aplicación. La aplicación se tiene que adaptar a la estrategia». Solo documentada: no cambia código.
+    (a) **Orden de trabajo:** primero dejar bien configurado a Elder, después de algunas calibraciones; luego Murphy.
+    (b) **Murphy en su plazo natural.** Si se determina que Murphy no es intradiario sino de mediano y largo plazo, Broker le da las condiciones para operar así. Hoy su estrategia declara mediano como recomendado e intradiaria solo como posible (127).
+    (c) **A definir:** operar a mediano y largo plazo está previsto para la versión 2 (127). Al llegar a Murphy hay que decidir si se adelanta.

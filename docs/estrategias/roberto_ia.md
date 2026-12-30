@@ -72,3 +72,25 @@ Las cuentas usan 0,6655 % para comprar y para vender otro día, y 0,0605 % (ESTI
 3. Cómo convive con la ganancia mínima por venta, que hoy rige en el nivel 4 por encima de todos los autores (decisiones 229 y 254), y con los $ 50 por acción propios de Roberto IA (190 b). Tal como están, las dos frenarían esta venta. También sería una excepción a esperar sin plazo (decisión 108) y a R-13, donde prefirió vender solo con la ganancia mínima.
 
 Antes de programarla conviene medirla con días reales, contando también las veces en que esperar al día siguiente habría dejado más.
+
+### R-15 · Etiquetar cada compra: «del día» o «para mantener» (30/12/2026)
+
+I-088. **Solo anotada: no está programada** y no cambia a los demás autores.
+
+**Qué planteó el titular.** «Una herramienta mix que logre detectar cuándo una acción es buena para el corto plazo y cuándo es buena para mantenerla.»
+
+**Propuesta del asistente, que el titular aceptó anotar.** Cada compra nace con una etiqueta y se vende con las reglas de esa etiqueta:
+
+- «Del día»: toma la ganancia corta y sale.
+- «Para mantener»: no se vende por la primera ganancia; se la deja correr hasta que se dé vuelta la tendencia semanal.
+
+La etiqueta se decide al comprar. No se pasa a «para mantener» una compra porque quedó perdiendo.
+
+**A definir, sin elegir todavía:**
+
+1. Con qué señales se decide cada etiqueta. No está medido que Broker las distinga bien.
+2. Qué pasa con una compra «del día» que llega al cierre perdiendo. Hoy espera sin plazo (decisión 108) y con límite de pérdida en $ 0 no se vende (229).
+3. Cómo convive con R-14, que también trata las compras del día al final de la rueda, y con la ganancia mínima por venta (254).
+4. Roberto IA declara hoy solo el plazo intradiario; los plazos más largos están previstos para la versión 2 (127).
+
+Es distinta de la batalla de estrategias ([I-089](../ideas.md), [#93](https://github.com/robertosl77/broker/issues/93)), donde el nivel 3 compara a varios autores.

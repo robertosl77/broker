@@ -123,6 +123,8 @@ El REA también necesita datos de cuenta y ejecuciones verificadas. Una recomend
 | I-083 · 2026-12-27 | Construir en paralelo Roberto IA a partir de los comportamientos aprobados/rechazados por el titular al comparar estrategias. | [Bitácora Roberto IA](estrategias/roberto_ia.md) | Registro continuo · diseño, no programación de reglas nuevas | [Issue #123](https://github.com/robertosl77/broker/issues/123). Vincular I-076, decisiones 190 y 216; evaluar entradas más bajas, ejecución, rentabilidad neta y riesgo sin modificar autores. |
 | I-086 · 2026-12-28 | Separar en capas la decisión del autor y el cuidado del dinero (mínimos y máximos admitidos). | [Cuidado del dinero](fichas/capa_cuidado_dinero.md) | Hecho (decisión 230) | Confirmar los dos criterios anotados en la ficha. |
 | I-087 · 2026-12-30 | En Roberto IA, cerca del final de la rueda, vender en un pico lo comprado ese día si ya deja ganancia con las comisiones descontadas, aunque no llegue a la ganancia mínima, para no pasarlo a la jornada siguiente y usar la venta bonificada del día. | [Bitácora Roberto IA, R-14](estrategias/roberto_ia.md#r-14--vender-al-final-del-día-lo-que-ya-gana-aunque-no-llegue-al-mínimo-30122026) | Propuesta del titular, solo anotada: no programar todavía | [Issue #123](https://github.com/robertosl77/broker/issues/123) · A definir por el titular: desde qué hora, si alcanza cualquier ganancia o hay un piso, y cómo convive con la ganancia mínima por venta (decisiones 190, 229 y 254). |
+| I-088 · 2026-12-30 | En Roberto IA, etiquetar cada compra en el momento de comprar, «del día» o «para mantener», y venderla con las reglas de su etiqueta. | [Bitácora de Roberto IA, R-15](estrategias/roberto_ia.md) | Solo anotada · sin programar | Medir si Broker distingue bien una de otra. Seguimiento en #123. |
+| I-089 · 2026-12-30 | Batalla de estrategias: el nivel 3 compara las proyecciones de estrategias intradiarias y de mediano y largo plazo, decide cuál conviene y si la acción se mantiene o se opera en el día. | [Batalla de estrategias](fichas/batalla_estrategias.md) | Solo anotada · sin programar | Que el titular resuelva las preguntas abiertas de la ficha. Seguimiento en #93. |
 
 Agregá las ideas nuevas acá aunque todavía no tengan bloque. Conservá su identificador al agruparlas. La prioridad de trabajo se acuerda por separado del horario de los controles.
 
@@ -195,3 +197,11 @@ Aprobado por Roberto el 27/12/2026. Un solo selector de jornada, compartido por 
 ## I-085 / #125 · Técnicas visibles según la estrategia que se mira
 
 Aprobado el 27/12/2026. El Nivel 1 es un catálogo reutilizable; la declaración de la estrategia visualizada determina las técnicas y marcos gráficos. No confundir autor visualizado con estrategia operativa. Elder: marea seleccionada, oscilador exclusivo, canal y niveles de barra previa; Murphy: medias diarias, tendencia, soportes, patrones y restantes técnicas declaradas. Reutilizar adaptadores por módulo, no duplicar técnica por autor. Decisión 223 y [manual N4](manuales/nivel5.md). Implementación directa en version-1, pendiente prueba integral local.
+
+## I-088 / #123 · Etiqueta de cada compra en Roberto IA: «del día» o «para mantener»
+
+30/12/2026. **Solo anotada, sin programar.** El titular planteó «una herramienta mix que logre detectar cuándo una acción es buena para el corto plazo y cuándo es buena para mantenerla». La etiqueta es la propuesta del asistente a ese planteo; el titular aceptó anotarla para Roberto IA y aclaró que lo que busca es la I-089. Detalle en la [bitácora, R-15](estrategias/roberto_ia.md).
+
+## I-089 / #93 · Batalla de estrategias en el nivel 3
+
+30/12/2026. **Solo anotada, sin programar.** El nivel 3 compara dos grupos de autores, los del día y los de más plazo, lleva la ganancia de cada uno a un valor por día y decide, por empresa y por lote, si se mantiene o se opera en el día. Lo pedido por el titular, lo que respalda Kaufman, los choques con las bases y las preguntas abiertas están en la [ficha](fichas/batalla_estrategias.md).
