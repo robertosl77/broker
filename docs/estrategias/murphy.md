@@ -480,7 +480,7 @@ Medida aparte, sin cambiar código ni `murphy.json`. Informe: «Murphy en su pla
 | Neto sobre $ 1.000.000 | 61 ruedas (28/09–29/12/2026), 16 empresas | 2022–2024, 27 empresas | 2025–2026, 27 empresas |
 |---|---|---|---|
 | Plazo fijo | +46.630 | 609 % | 78 % |
-| Comprar y esperar | −80.924 | 1.655 % | 128 % |
+| Comprar y esperar | −80.924 | 1.641 % | 90 % |
 | Murphy de hoy (Broker verdadero) | −136.011 | sin medir | sin medir |
 | Murphy del libro | +15.597 | 241 % | −12 % |
 | Murphy del libro, límite de pérdida $ 0 | +7.175 | 443 % | 49 % |
