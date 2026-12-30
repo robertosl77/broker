@@ -283,7 +283,7 @@ def test_al_terminar_se_completa_la_comparacion(monkeypatch, db):  # noqa: F811
     monkeypatch.setattr(reposo, "INICIADO", INICIO - timedelta(minutes=1))
     assert comparar(db)[1] > 0 and paso_simulado(db)["status"] == "ok"
     e = expertos_sim.Expertos(db)  # cambiar un parámetro después no la recorre de nuevo
-    e.memoria, e.firma, e.hasta = object(), (run["id"], "otros"), "9999"
+    e.recorridos, e.firma = [], (run["id"], "otros")
     assert not e.paso()
 
 

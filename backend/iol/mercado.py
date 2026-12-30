@@ -6,6 +6,7 @@ cotización (Broker apagado, IOL caído) queda marcada como faltante: las técni
 
 El calendario sale de IOL: si ninguna cotización es de hoy, no hay rueda. Importes en centavos."""
 
+from bisect import bisect_right
 from datetime import date, datetime, timedelta
 from functools import partial
 from itertools import pairwise
@@ -346,7 +347,9 @@ def minutos_de(filas, vivos, n):
     puntos = {(s, p) for f in filas for s, p in [(f["second"], f["price"]), *(f.get("path") or [])] if p}
     referencia = filas[-1]["price"] if filas else None
     puntos |= {(s, p) for s, p in vivos if referencia and abs(p / referencia - 1) <= SALTO_DUDOSO}
-    for s, p in sorted(puntos):
+    ordenados = sorted(puntos)
+    segundos = [s for s, _ in ordenados]
+    for s, p in ordenados:
         if lugar(s) <= n:
             vistos[lugar(s)].append(p)
     previa = None
@@ -357,7 +360,7 @@ def minutos_de(filas, vivos, n):
         antes = lugar(previa["second"]) if previa else -1
         volumen[k] += round(max(0, f["volume"] - (previa["volume"] if previa else 0)) / max(1, k - antes))
         if previa:
-            tramo = [p for s, p in puntos if previa["second"] < s <= f["second"]]
+            tramo = [p for _, p in ordenados[bisect_right(segundos, previa["second"]):bisect_right(segundos, f["second"])]]
             nuevos = [f[c] for c, supera in (("low_price", min), ("high_price", max))
                       if f[c] and previa[c] and f[c] != previa[c] and supera(f[c], previa[c], *tramo) == f[c] and f[c] not in tramo]
             ocultos[k] = [*(ocultos[k] or ()), *([p, antes] for p in nuevos)] or None

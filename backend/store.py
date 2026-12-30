@@ -257,6 +257,15 @@ history_imports = sa.Table(
     sa.Column("at", sa.BigInteger, nullable=False),  # último intento
 )
 # Calibraciones pedidas o en marcha: el día de Real o el número de la simulación (decisión 270)
+sim_strategy_states = sa.Table(  # decisión 281: por dónde va la comparación de cada estrategia, para retomarla al reabrir Broker
+    "broker_sim_strategy_states",
+    meta,
+    sa.Column("run_id", sa.ForeignKey(sim_runs.c.id), primary_key=True),
+    sa.Column("strategy_id", sa.String(64), primary_key=True),
+    sa.Column("stamp", sa.String(16), nullable=False),
+    sa.Column("data", sa.JSON().with_variant(JSONB, "postgresql"), nullable=False),
+    sa.Column("memory", sa.LargeBinary, nullable=False),  # su base en memoria, comprimida
+)
 calibration_requests = sa.Table(
     "broker_calibration_requests",
     meta,

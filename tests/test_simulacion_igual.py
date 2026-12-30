@@ -1,5 +1,6 @@
 """Decisión 156: la simulación tiene lo mismo que Real. Cambia la fuente, no la operatoria."""
 
+import time
 from datetime import datetime, timedelta
 
 import pytest
@@ -7,6 +8,7 @@ import sqlalchemy as sa
 from test_broker import browser, identity, login
 
 from backend import (
+    comparar_sim,
     empresas_sim,
     expertos_sim,
     listas,
@@ -19,7 +21,14 @@ from backend import (
 from backend.api import create_app
 from backend.iol import comparadas, empresas
 from backend.iol.cuentas import elegibles
-from backend.store import accounts, sim_cuts, sim_lots, sim_strategy_cuts, state
+from backend.store import (
+    accounts,
+    sim_cuts,
+    sim_lots,
+    sim_runs,
+    sim_strategy_cuts,
+    state,
+)
 
 INICIO = datetime(2026, 12, 21, 10, 33, tzinfo=simulation.ZONE)
 CINCO = ["EDN", "GGAL", "YPFD", "PAMP", "AAPL"]
@@ -146,7 +155,7 @@ def test_cada_estrategia_recorre_la_misma_simulacion(db):
     assert igual["projections"] and {p["autor"] for p in otras["murphy"]["projections"]} == {"murphy"}
 
 
-def test_en_real_no_se_calcula_la_simulacion_y_una_nueva_borra_la_anterior(db):
+def test_en_real_no_se_calcula_la_simulacion_y_se_conserva_la_anterior(db):
     run, _ = simular(db, INICIO.replace(hour=10, minute=45))
     with db.begin() as c:
         news.select_mode(c, "a", "real")
@@ -157,7 +166,14 @@ def test_en_real_no_se_calcula_la_simulacion_y_una_nueva_borra_la_anterior(db):
     nueva, _ = simular(db, INICIO.replace(hour=10, minute=45), curva=8)
     comparar(db)
     with db.connect() as c:
-        assert set(c.scalars(sa.select(sim_strategy_cuts.c.run_id))) == {nueva["id"]} != {run["id"]}
+        assert set(c.scalars(sa.select(sim_strategy_cuts.c.run_id))) == {nueva["id"], run["id"]}
+        c.commit()
+        c.execute(sim_runs.update().where(sim_runs.c.id == run["id"]).values(started_at=0))  # la más vieja
+        c.commit()
+    otra, _ = simular(db, INICIO.replace(hour=10, minute=45), curva=9)
+    comparar(db)
+    with db.connect() as c:  # solo la anterior (decisión 281)
+        assert set(c.scalars(sa.select(sim_strategy_cuts.c.run_id))) == {otra["id"], nueva["id"]}
 
 
 def test_el_reloj_acelerado_no_espera_a_las_estrategias(db):
@@ -191,6 +207,76 @@ def test_pasa_de_dia_aunque_la_comparacion_no_haya_terminado(db, cada_10):
     assert comparar(db)[1] > 0  # lo que faltaba comparar se completa después
     with db.connect() as c:
         assert all(comparadas.ultima(c, i, "2026-12-21", run["id"]).stamp.endswith("18:00") for i in elegibles())
+
+
+def _comparado(db):
+    t = sim_strategy_cuts.c
+    with db.connect() as c:
+        return c.execute(sa.select(t.strategy_id, t.stamp, t.data).order_by(t.strategy_id, t.stamp)).all()
+
+
+def test_al_reabrir_broker_la_comparacion_retoma_donde_quedo(db, cada_10):
+    """Decisión 281: cortada a la mitad y retomada da lo mismo que de corrido, sin repetir lo hecho."""
+    simular(db, INICIO.replace(hour=12, minute=5))
+    _, todos = comparar(db)
+    de_corrido = _comparado(db)
+    with db.begin() as c:
+        c.execute(sim_strategy_cuts.delete())
+    e = expertos_sim.Expertos(db)
+    for _ in range(todos // 2):
+        assert e.paso()
+    e.cerrar()
+    assert comparar(db)[1] == todos - todos // 2
+    assert _comparado(db) == de_corrido
+
+
+def test_cada_estrategia_en_un_solo_grupo():
+    for n in range(1, 9):
+        grupos = comparar_sim.repartir(n)
+        assert len(grupos) == min(n, len(elegibles())) and all(grupos)
+        assert sorted(i for g in grupos for i in g) == sorted(elegibles())
+    assert ["aziz"] in comparar_sim.repartir(2)  # decide cada minuto: va solo
+
+
+def test_la_comparacion_corre_en_procesos_aparte_y_se_cierra_al_pausar(tmp_path, monkeypatch, cada_10):
+    ruta = f"sqlite:///{(tmp_path / 'b.db').as_posix()}"
+    monkeypatch.setenv("BROKER_DEMO_DB", ruta)
+    propia = store.connect()
+    store.initialize(propia)
+    with propia.begin() as c:
+        c.execute(accounts.insert().values(id="a", google_sub="a", email="a@example.test"))
+        c.execute(state.insert().values(account_id="a", paused=False, revision=0))
+        c.execute(store.settings.insert(), [{"key": k, "value": "mecanico", "updated_at": 0, "updated_by": "a"} for k in ("nivel2.interprete", "nivel3.proponente")])
+    simular(propia, INICIO.replace(hour=10, minute=45))
+    equipo = comparar_sim.Equipo(propia, 2)
+    try:
+        assert equipo.revisar() and len(equipo.procesos) == 2
+        limite = time.monotonic() + 60
+        while time.monotonic() < limite and {i for i, *_ in _comparado(propia)} != set(elegibles()):
+            time.sleep(0.5)
+        assert {i for i, *_ in _comparado(propia)} == set(elegibles())
+        procesos = [p for _, p, _ in equipo.procesos]
+        with propia.begin() as c:
+            c.execute(state.update().values(paused=True))
+        assert not equipo.revisar() and not any(p.is_alive() for p in procesos)
+        with propia.connect() as c:
+            assert set(c.scalars(sa.select(store.sim_strategy_states.c.strategy_id))) == set(elegibles())
+    finally:
+        equipo.cerrar()
+        propia.dispose()
+
+
+def test_el_ciclo_de_analisis_queda_marcado_aunque_los_cortes_se_hagan_de_corrido(db):
+    """El reloj llegó a las 18:10 con cortes atrasados: antes el paso quedaba sin marcar (#135)."""
+    run, real = simular(db, INICIO.replace(hour=10, minute=45))
+    with db.begin() as c:
+        ahora = real + timedelta(minutes=2)
+        c.execute(sim_runs.update().values(one_day=1))
+        assert simulation.advance(c, simulation.active_run(c, "a"), ahora, 0) is None  # solo hizo un corte
+        agenda = {x["key"]: x["status"] for x in simulation.agenda(c, run, INICIO)}
+        assert agenda["open"] == "ok" and agenda["close"] == agenda["calibration"] == "pending"  # todavía faltan cortes
+        simulation.advance(c, simulation.active_run(c, "a"), real + timedelta(minutes=3))
+        assert {x["key"]: x["status"] for x in simulation.agenda(c, run, INICIO)}.items() >= {"cycle": "ok", "close": "ok", "calibration": "ok"}.items()
 
 
 def test_las_consultas_con_la_simulacion(api, db, monkeypatch):

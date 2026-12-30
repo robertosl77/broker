@@ -749,16 +749,20 @@ def advance(c, run, real_now, hasta_cuando=None):
     now = reloj(c, run, real_now)
     if run.get("paused_at") or now != virtual_now(run, real_now):
         run = fijar_reloj(c, run, real_now, now)
-    prepare(c, run, now)
     cut = _a_las(now, ritmo.corte(minute(now), cada(c, run, now.date().isoformat())))
     if analiza_todo(c, run):
+        prepare(c, run, _hasta_lo_hecho(c, run, now))
         if not _cortes_hasta(c, run, cut.strftime("%Y-%m-%d %H:%M"), hasta_cuando):
             return None
+    prepare(c, run, now)
     if not in_window(now):
         if minute(now) >= CLOSE:
             created = store_cut(
                 c, run, now.replace(hour=CLOSE // 60, minute=CLOSE % 60, second=0, microsecond=0)
             )
+            # con el reloj acelerado se puede llegar acá con todos los cortes hechos de corrido (decisión 281)
+            stamp = f"{now.date().isoformat()} {HORA_CIERRE}"
+            event(c, run, f"cycle-{CLOSE}", "cycle", CLOSE, _a_las(now, CLOSE), *_detalle_ciclo(c, run, stamp))
             if (run.get("one_day") or en_dias_reales(run)) and minute(now) >= CALIBRATION:
                 siguiente = None if run.get("one_day") else _proximo_dia(c, run, now.date(), real_now)
                 if siguiente:
@@ -787,6 +791,15 @@ def advance(c, run, real_now, hasta_cuando=None):
         *_detalle_ciclo(c, run, cut.strftime("%Y-%m-%d %H:%M")),
     )
     return created
+
+
+def _hasta_lo_hecho(c, run, now):
+    """La hora que ya se puede marcar en la línea de tiempo mientras quedan cortes atrasados: la del último hecho ese día."""
+    if minute(now) < OPEN:
+        return now
+    hecho = c.scalar(sa.select(sa.func.max(sim_cuts.c.stamp)).where(sim_cuts.c.run_id == run["id"])) or ""
+    ultimo = datetime.strptime(hecho, "%Y-%m-%d %H:%M").replace(tzinfo=ZONE) if hecho[:10] == now.date().isoformat() else _a_las(now, OPEN)
+    return min(now, max(ultimo, _a_las(now, OPEN)))
 
 
 def _detalle_ciclo(c, run, stamp):
