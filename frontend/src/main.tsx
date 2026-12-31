@@ -1907,7 +1907,7 @@ function pendingCutClock(status: Status): string | null {
   if (status.stamps.some(t => t >= stamp)) return null;
   return clock;
 }
-function Agenda({ steps, real, busy, calibrate }: {steps: AgendaStep[]; real:boolean; busy:boolean; calibrate:()=>void}) {
+function Agenda({ steps, real, busy, calibrate, updateGraphs }: {steps: AgendaStep[]; real:boolean; busy:boolean; calibrate:()=>void; updateGraphs:()=>void}) {
   const [selected, select] = useState<string>();
   const current = steps.find(s => s.key === selected);
   return <section className="day-agenda" aria-label="Línea de tiempo de la jornada">
@@ -1920,7 +1920,7 @@ function Agenda({ steps, real, busy, calibrate }: {steps: AgendaStep[]; real:boo
         <span className="agenda-label">{step.label}</span>
         <small>{step.note || (step.key === "open" ? step.planned : step.actual || step.planned)}</small>
       </button>
-      {step.action && <button type="button" className="agenda-now" disabled={busy} title={step.detail} onClick={calibrate}>Hacer ahora</button>}
+      {step.action && <button type="button" className="agenda-now" disabled={busy} title={step.detail} onClick={step.key==="company_graphs"?updateGraphs:calibrate}>{step.key==="company_graphs"?"Actualizar todo":"Hacer ahora"}</button>}
     </li>)}</ol>
     {current && <p className="agenda-detail" role="status"><b>{current.label}:</b> {current.key === "open" && !real && current.status === "ok" ? "Apertura de referencia de la rueda simulada; no implica haber recibido datos de IOL." : current.detail} Horario previsto: {current.planned}.{current.actual && " Registrado: " + current.actual + "."}{current.next && " Próximo: " + current.next + "."}</p>}
   </section>;
@@ -3147,12 +3147,13 @@ function App() {
       window.removeEventListener("focus", refresh);
     };
   }, []);
+  const viewingGraphWork = expanded==="agenda" && (mode==="real"?status?.realAgenda:status?.agenda)?.some(s=>s.key==="company_graphs"&&s.status==="running");
   useEffect(() => {
     if (status) {
-      const i = setInterval(refresh, resting ? 60000 : (status.simulation?.speed || 1) > 1 ? 1000 : 5000);  // decisiones 122 y 270
+      const i = setInterval(refresh, resting && !viewingGraphWork ? 60000 : (status.simulation?.speed || 1) > 1 ? 1000 : 5000);  // decisiones 122, 270 y 290
       return () => clearInterval(i);
     }
-  }, [!!status, (status?.simulation?.speed || 1) > 1, resting]);
+  }, [!!status, (status?.simulation?.speed || 1) > 1, resting, viewingGraphWork]);
   useEffect(() => {
     if (!stamp || !status) return;
     let live = true;
@@ -3188,6 +3189,16 @@ function App() {
     lock(true);
     try { await api("iol/pause", {paused: !status.real.paused}, status.accountContext); await refresh(); }
     catch (e) { msg((e as Error).message); }
+    finally { lock(false); }
+  }
+  async function updateGraphs() {
+    if (!status || busy) return;
+    lock(true);
+    try {
+      const result=await api<{queued:number;scope:number}>("companies/graph/batch?mode="+mode,{},status.accountContext);
+      await refresh();
+      msg(result.queued ? result.queued+" grafos de empresas encolados. Se procesan en segundo plano." : "No hay otros grafos para encolar.");
+    } catch (e) { msg((e as Error).message); }
     finally { lock(false); }
   }
   async function calibrate() {
@@ -3329,7 +3340,7 @@ function App() {
                 </div>
                 <small className="clock-note" role="status">{recorded.note || planText(recorded.days, precios, elDia, final)}</small>
               </form>}
-              {expanded==="agenda" && <div className="toolbar-content"><Agenda key={mode} steps={agendaSteps} real={mode==="real"} busy={busy} calibrate={()=>void calibrate()}/></div>}
+              {expanded==="agenda" && <div className="toolbar-content"><Agenda key={mode} steps={agendaSteps} real={mode==="real"} busy={busy} calibrate={()=>void calibrate()} updateGraphs={()=>void updateGraphs()}/></div>}
               {expanded==="settings" && <div className="toolbar-content"><SettingsPanel key={status.accountContext+(focusAI?":ia":focusIol?":iol":"")} context={status.accountContext} refresh={refresh} focusAI={focusAI} focusIol={focusIol}/></div>}
               {expanded==="calibration" && calibrable && <div className="toolbar-content"><CalibrationPanel key={status.accountContext+":"+mode+(status.simulation?.runId||"")+":"+selectedDay} context={status.accountContext} stamp={viewStamp} run={mode==="simulation"?status.simulation?.runId:undefined} days={savedDays} strategy={view?.strategy||viewStatus?.real.strategy||status.real.strategy}/></div>}
               {expanded==="news" && <div className="toolbar-content"><NewsPanel key={status.accountContext} status={status} refresh={refresh} openSettings={()=>{setFocusIol(false);setFocusAI(true);setExpanded("settings");}}/></div>}

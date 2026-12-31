@@ -1486,6 +1486,8 @@ body {
 #bkr .cg-node-name { fill:var(--ink); font-size:12px; font-weight:600; }
 #bkr .cg-node-kind { fill:var(--mut); font-size:10px; }
 #bkr .cg-detail { border:1px solid var(--edge); border-radius:8px; padding:12px; }
+#bkr .cg-node-action { margin-bottom:12px; flex-wrap:wrap; }
+#bkr .cg-node-actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
 #bkr .cg-detail h3 { margin:0 0 8px; }
 #bkr .cg-detail h3 small { font-weight:400; color:var(--mut); }
 #bkr .cg-detail ul, #bkr .cg-sources { list-style:none; padding:0; margin:0; }

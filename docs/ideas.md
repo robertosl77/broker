@@ -218,3 +218,5 @@ Aprobado el 27/12/2026. El Nivel 1 es un catálogo reutilizable; la declaración
 **31/12/2026 — devoluciones aprobadas:** [#141](https://github.com/robertosl77/broker/issues/141) visor navegable y leyenda; [#143](https://github.com/robertosl77/broker/issues/143) renovación de perfiles vencidos desde la agenda; [#142](https://github.com/robertosl77/broker/issues/142) diagnóstico diferido de SEC si vuelve a ocurrir. Decisión 288 y ficha I-095.
 
 **31/12/2026 — ampliación del conocimiento:** [#144](https://github.com/robertosl77/broker/issues/144), decisión 289: incluir empresas archivadas en los grafos, renovación, reparación y exploración sin reactivación. Pendiente integrar novedades de archivadas con Nivel 7 y ampliación por tipo de entidad.
+
+**31/12/2026 — completar grafos desde el visor y la agenda:** [#145](https://github.com/robertosl77/broker/issues/145), decisión 290. Acción contextual para empresa conocida sin grafo y actualización masiva de ausentes/vencidos/errores, con la misma lógica del batch; agenda de 08:50 también completa faltantes. Mantener identidades contrastadas y cola asíncrona, sin afectar operaciones.

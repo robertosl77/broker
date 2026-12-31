@@ -53,9 +53,25 @@ def universo(c):
     return seen
 
 
-def pedir_lista(c, *, force=False):
-    """Reparación: perfiles propios activos y archivados, sin reactivar ni tocar cuentas."""
-    return sum(pedir(c, r["symbol"], r["name"], r["kind"], force=force) for r in universo(c).values())
+def pedir_lista(c, *, force=False, catalogo=None, now=None, since=None):
+    """Mismo lote para reparación, agenda y acción de la cuenta. Sin consultas externas.
+    since limita la agenda a un intento diario; la acción explícita permite reintentar errores.
+    """
+    now = int(time.time() if now is None else now)
+    catalogo = universo(c) if catalogo is None else catalogo
+    existing = {r["symbol"]: r for r in c.execute(sa.select(
+        graphs.c.symbol, graphs.c.status, graphs.c.updated_at, graphs.c.requested_at
+    ).where(graphs.c.symbol.in_(catalogo))).mappings()}
+    queued = 0
+    for symbol, row in catalogo.items():
+        old = existing.get(symbol)
+        if old:
+            if old["status"] in ("pending", "running") or since is not None and old["requested_at"] >= since:
+                continue
+            if not force and old["status"] != "error" and old["updated_at"] is not None and now - old["updated_at"] < MAX_AGE:
+                continue
+        queued += pedir(c, symbol, row["name"], row["kind"], force=force or bool(old and old["status"] == "error"), now=now)
+    return queued
 
 
 def publico(c, symbol, now=None):
@@ -68,16 +84,16 @@ def publico(c, symbol, now=None):
             "detail": row["detail"], "data": row["data"]}
 
 
-def neighborhood(c, symbol, node_id, allowed, *, archived=()):
+def neighborhood(c, symbol, node_id, allowed, *, archived=(), catalogo=None, now=None):
     """Vecindad de un salto, de las últimas versiones del conocimiento autorizado (seguimiento y archivo).
     Solo lectura local; no revela perfiles de otras cuentas, no consulta proveedores ni altera evidencia.
     """
     if symbol not in allowed:
         return None
-    rows = c.execute(sa.select(graphs.c.symbol, graphs.c.data, graphs.c.version, graphs.c.updated_at)
-                     .where(graphs.c.symbol.in_(allowed), graphs.c.data.is_not(None))
+    all_rows = c.execute(sa.select(graphs.c.symbol, graphs.c.data, graphs.c.version, graphs.c.updated_at, graphs.c.status)
+                     .where(graphs.c.symbol.in_(allowed))
                      .order_by(graphs.c.symbol)).mappings().all()
-    rows = [r for r in rows if isinstance(r["data"], dict)]
+    rows = [r for r in all_rows if isinstance(r["data"], dict)]
     if not any(row["symbol"] == symbol for row in rows):
         return None
     # Preferir las etiquetas del perfil abierto; reconciliar CIK/QID solo con identidad contrastada.
@@ -124,9 +140,41 @@ def neighborhood(c, symbol, node_id, allowed, *, archived=()):
                     item["evidence"].append(evidence)
     edges = list(merged.values())
     connected = {focus, *(e["from"] for e in edges), *(e["to"] for e in edges)}
+    target = None
+    if catalogo is not None and nodes[focus]["kind"] == "empresa":
+        # Solo ofrecer una solicitud al catálogo propio. Una coincidencia de nombre
+        # NO cambia identidades, ni crea aristas, ni sirve para fusionar perfiles.
+        own = {r["symbol"]: r for r in all_rows}
+        identified = [r["symbol"] for r in rows if canonical(r["data"]["entity"]) == focus]
+        if symbol in identified:
+            identified = [symbol]
+        named = []
+        label = company_profiles.normalized(nodes[focus]["label"])
+        if label and not identified:
+            for ticker, item in catalogo.items():
+                names = [item["name"]]
+                mapped = company_profiles.ARGENTINAS.get(ticker)
+                if mapped and any(company_profiles.compatible(item["name"], n) for n in mapped[1]):
+                    names.extend(mapped[1])
+                # La coincidencia debe ser exacta tras quitar sufijos societarios.
+                if label in {company_profiles.normalized(n) for n in names}:
+                    named.append(ticker)
+        candidates = identified or named
+        if len(candidates) == 1:
+            ticker = candidates[0]
+            item, saved = catalogo[ticker], own.get(ticker)
+            data = saved["data"] if saved else None
+            stamp = int(time.time() if now is None else now)
+            updated = saved["updated_at"] if saved else None
+            target = {"symbol": ticker, "name": item["name"], "archived": item["archived"],
+                      "status": saved["status"] if saved else "missing",
+                      "version": saved["version"] if saved else 0,
+                      "stale": updated is not None and stamp - updated >= MAX_AGE,
+                      "linked": bool(identified), "root": canonical(data["entity"]) if data else None,
+                      "match": "identifier" if identified else "name"}
     return {"focus": focus, "nodes": [nodes[k] for k in sorted(connected)], "edges": edges,
             "profiles": len(rows), "scope": len(allowed), "archivedScope": sum(s in archived for s in allowed),
-            "archivedProfiles": sum(r["symbol"] in archived for r in rows)}
+            "archivedProfiles": sum(r["symbol"] in archived for r in rows), "target": target}
 
 
 def claim(db, now=None):
@@ -172,7 +220,7 @@ def process_one(db, build=None):
 
 
 def renovar_vencidos(db, now):
-    """Paso real de agenda. Una verificación durable al día desde 08:50; no crea perfiles ausentes.
+    """Paso real de agenda. Una verificación durable al día desde 08:50; completa faltantes y vencidos.
     Respeta trabajos pedidos hoy (incluidos fallidos), la cola y las versiones existentes.
     Devuelve None si todavía no corresponde; de lo contrario el número de perfiles encolados.
     """
@@ -190,11 +238,7 @@ def renovar_vencidos(db, now):
         if not c.execute(connect_insert(c)(renewals).values(day=day, checked_at=stamp, queued=0)
                          .on_conflict_do_nothing(index_elements=[renewals.c.day])).rowcount:
             return 0
-        followed = universo(c)
-        eligible = c.execute(sa.select(graphs.c.symbol).where(
-            graphs.c.symbol.in_(followed), graphs.c.updated_at <= stamp-MAX_AGE,
-            graphs.c.requested_at < midnight, graphs.c.status.not_in(("pending", "running")))).scalars().all()
-        queued = sum(pedir(c,s,followed[s]["name"],followed[s]["kind"],now=stamp) for s in eligible)
+        queued = pedir_lista(c, now=stamp, since=midnight)
         c.execute(renewals.update().where(renewals.c.day == day).values(queued=queued))
         return queued
 
@@ -245,7 +289,7 @@ def paso(c, account, mode, now, market_clock=None):
         checked = c.scalar(sa.select(renewals.c.checked_at).where(renewals.c.day == now.date().isoformat()))
         if checked is not None:
             actual = datetime.fromtimestamp(checked, mercado.ZONA).strftime("%H:%M")
-    status = "pending" if not due else "running" if pending else "warning" if missing or errors or stale or not symbols or mode == "real" and not actual else "ok"
+    status = "running" if pending else "pending" if not due else "warning" if missing or errors or stale or not symbols or mode == "real" and not actual else "ok"
     detail = f"{len(fresh)}/{len(symbols)} perfiles iniciales vigentes (cobertura parcial, no validación económica completa)."
     archived = {s for s,r in own.items() if r["archived"]}
     if archived:
@@ -255,9 +299,10 @@ def paso(c, account, mode, now, market_clock=None):
         if subset:
             detail += f" {name}: {', '.join(sorted(subset))}."
     if mode == "real":
-        detail += (" Verificación real a las " + actual + "; vencidos encolados cuando corresponde." if actual else " Verificación automática pendiente.")
+        detail += (" Verificación real a las " + actual + "; faltantes y vencidos encolados cuando corresponde." if actual else " Verificación automática pendiente.")
     else:
         detail += " Perfiles actuales reales; no se usan como conocimiento histórico. La renovación sigue la agenda Real."
     detail += " No modifica ni frena el análisis bursátil."
     return {"key": "company_graphs", "label": "Grafos de empresas", "planned": "08:50", "actual": actual, "status": status,
-            "detail": detail, "next": None}
+            "detail": detail, "next": None,
+            "action": bool(missing or set(errors + stale).difference(pending))}

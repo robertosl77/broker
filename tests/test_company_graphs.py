@@ -224,25 +224,30 @@ def test_renovacion_agenda_una_vez_al_dia_sin_borrar_version(api,db):
         _saved(c,fresh,stamp-100,profile)
         _saved(c,attempted,old,profile,status="error",requested=stamp-60)
         _saved(c,"OUTSIDE",old,profile)
+        missing=set(graphs.universo(c))-{expired,fresh,attempted}
+        queued=1+len(missing)
     assert graphs.renovar_vencidos(db,now-timedelta(minutes=1)) is None
-    assert graphs.renovar_vencidos(db,now)==1
-    assert graphs.renovar_vencidos(db,now+timedelta(minutes=1))==1
+    assert graphs.renovar_vencidos(db,now)==queued
+    assert graphs.renovar_vencidos(db,now+timedelta(minutes=1))==queued
     with db.connect() as c:
         assert c.scalar(sa.select(sa.func.count()).select_from(company_graph_renewals))==1
         assert graphs.publico(c,expired)["status"]=="pending"
+        assert all(graphs.publico(c,s)["status"]=="pending" for s in missing)
+        assert graphs.paso(c,account,"real",now)["action"] is True  # fallido reintentable manualmente
         assert graphs.publico(c,fresh)["status"]=="partial"
         assert graphs.publico(c,attempted)["status"]=="error"
         assert graphs.publico(c,"OUTSIDE")["status"]=="partial"
         assert graphs.paso(c,account,"real",now)["actual"]=="08:50"
         assert graphs.paso(c,account,"simulation",now,now)["actual"] is None
         assert graphs.publico(c,expired)["data"]==profile
-    assert graphs.process_one(db,lambda *_: (_ for _ in ()).throw(RuntimeError("offline")))
-    assert graphs.renovar_vencidos(db,now+timedelta(minutes=2))==1
+    for _ in range(queued):
+        assert graphs.process_one(db,lambda *_: (_ for _ in ()).throw(RuntimeError("offline")))
+    assert graphs.renovar_vencidos(db,now+timedelta(minutes=2))==queued
     with db.connect() as c:
         assert graphs.publico(c,expired)["status"]=="error"
         assert graphs.publico(c,expired)["data"]==profile
     assert graphs.renovar_vencidos(db,now+timedelta(days=2)) is None  # sábado
-    assert graphs.renovar_vencidos(db,now+timedelta(days=4))==2
+    assert graphs.renovar_vencidos(db,now+timedelta(days=4))==queued+1
 
 
 def test_archivadas_se_renuevan_y_aportan_vecindad_sin_reactivar(api, db):
@@ -262,9 +267,10 @@ def test_archivadas_se_renuevan_y_aportan_vecindad_sin_reactivar(api, db):
         _saved(c,"EDN",stamp-100,active)
         _saved(c,"GGAL",stamp-graphs.MAX_AGE-1,archived)
         _saved(c,"OUTSIDE",stamp-graphs.MAX_AGE-1,archived)
+        queued=len(graphs.universo(c))-1
     assert graphs.renovar_vencidos(db,now-timedelta(minutes=1)) is None
-    assert graphs.renovar_vencidos(db,now)==1
-    assert graphs.renovar_vencidos(db,now+timedelta(minutes=1))==1
+    assert graphs.renovar_vencidos(db,now)==queued
+    assert graphs.renovar_vencidos(db,now+timedelta(minutes=1))==queued
     with db.connect() as c:
         assert graphs.publico(c,"GGAL")["status"]=="pending"
         assert graphs.publico(c,"EDN")["status"]=="partial"
@@ -302,3 +308,91 @@ def test_reparacion_y_creacion_manual_archivada_sin_simbolo_ficticio(api,db):
         assert graphs.pedir_lista(c)==0
         assert {"EDN","GGAL"}.issubset({r["symbol"] for r in listas.leer(c,account,"real",activas=False)})
     assert api.post(endpoint+"?mode=simulation",json={"symbol":"ZZZZ"}).status_code==400
+
+def test_batch_manual_completa_ausentes_vencidos_y_errores_sin_repetir(api, db):
+    import time
+    from backend import listas
+    url="/api/companies/graph/batch"
+    assert api.post(url).status_code==401
+    account=login(api)
+    stamp=int(time.time())
+    profile=_profile("company:a",[("company:a","Empresa A")],[])
+    with transaction(db) as c:
+        symbols=list(graphs.catalog(c,account,"real"))
+        fresh,expired,failed,running,missing=symbols
+        listas.anotar(c,account,"real",missing,False)
+        _saved(c,fresh,stamp-1,profile)
+        _saved(c,expired,stamp-graphs.MAX_AGE,profile)
+        _saved(c,failed,stamp-1,profile,status="error")
+        graphs.pedir(c,running,running,"Acción",now=stamp)
+        _saved(c,"OUTSIDE",stamp-graphs.MAX_AGE,profile)
+        assert graphs.paso(c,account,"real",datetime.now(ZONE))["action"] is True
+    assert api.post(url).json()=={"queued":3,"scope":5}
+    assert api.post(url).json()=={"queued":0,"scope":5}
+    with db.connect() as c:
+        assert graphs.publico(c,fresh)["status"]=="partial"
+        assert graphs.publico(c,"OUTSIDE")["status"]=="partial"
+        assert all(graphs.publico(c,s)["status"]=="pending" for s in (expired,failed,running,missing))
+        assert graphs.publico(c,expired)["data"]==profile
+        assert missing in {r["symbol"] for r in listas.leer(c,account,"real",activas=False)}
+        assert graphs.paso(c,account,"real",datetime.now(ZONE))["action"] is False
+    assert api.post("/api/companies/add?mode=simulation",json={"symbol":"ZZZZ"}).status_code==200
+    assert api.post(url+"?mode=simulation").status_code==200
+    with db.connect() as c:
+        assert graphs.publico(c,"ZZZZ")["status"]=="missing"
+
+
+def test_obtener_grafo_desde_nodo_pampa_y_ampliar_solo_por_identidad(api,db):
+    from backend import listas
+    from backend.store import watchlist
+    account=login(api)
+    endpoint="/api/companies/graph"
+    params={"symbol":"EDN","node":"wikidata:Q123"}
+    a=_profile("company:a",[("company:a","Edenor"),("wikidata:Q123","Pampa Energía"),
+               ("regulator:demo","Pampa Energía"),("wikidata:Q999","Empresa desconocida")],
+               [("company:a","parent","wikidata:Q123","2021-00-00","candidate","A"),
+                ("company:a","regulated_by","regulator:demo",None,"candidate","regulador"),
+                ("company:a","depends_on","wikidata:Q999",None,"candidate","otra")])
+    for n in a["nodes"]:
+        n["kind"]="organismo" if n["id"]=="regulator:demo" else "empresa"
+    with transaction(db) as c:
+        c.execute(watchlist.update().where(watchlist.c.symbol=="PAMP").values(name="Pampa Energia SA"))
+        listas.anotar(c,account,"real","PAMP",False)
+        _saved(c,"EDN",100,a)
+    view=api.get(endpoint+"/neighbors",params=params).json()
+    assert view["target"]=={"symbol":"PAMP","name":"Pampa Energia SA","archived":True,
+                            "status":"missing","version":0,"stale":False,"linked":False,"root":None,"match":"name"}
+    assert api.get(endpoint+"/neighbors",params={**params,"node":"regulator:demo"}).json()["target"] is None
+    assert api.get(endpoint+"/neighbors",params={**params,"node":"wikidata:Q999"}).json()["target"] is None
+    assert api.post(endpoint,json={"symbol":"PAMP"}).json()["status"]=="pending"
+    assert api.get(endpoint+"/neighbors",params=params).json()["target"]["status"]=="pending"
+    b=_profile("candidate:byma:PAMP",[("candidate:byma:PAMP","Pampa Energía"),("activity:demo","Generación")],
+               [("candidate:byma:PAMP","operates","activity:demo",None,"candidate","B")])
+    b["detail"]="Perfil candidato"; b["identityVerified"]=False
+    # Un perfil por nombre jamás renominaliza el nodo original.
+    with transaction(db) as c:
+        c.execute(company_graphs.update().where(company_graphs.c.symbol=="PAMP").values(
+            status="partial",data=b,version=1,updated_at=100))
+    v=api.get(endpoint+"/neighbors",params=params).json()
+    assert not v["target"]["linked"] and v["target"]["root"]=="candidate:byma:PAMP"
+    assert len(v["edges"])==1
+    p=api.get(endpoint+"/neighbors",params={**params,"node":"candidate:byma:PAMP"}).json()
+    assert any(n["id"]=="activity:demo" for n in p["nodes"])
+    # Cuando coinciden los identificadores contrastados, la vecindad sí se amplía.
+    b=_profile("cik:0000000001",[("cik:0000000001","Pampa Energía"),("activity:demo","Generación")],
+               [("cik:0000000001","operates","activity:demo",None,"documented","B")],
+               {"cik":"0000000001","wikidata":"Q123"})
+    b["nodes"][0]["kind"]="empresa"; b["detail"]="Perfil contrastado"
+    with transaction(db) as c:
+        c.execute(company_graphs.update().where(company_graphs.c.symbol=="PAMP").values(
+            status="partial",data=b,version=2,updated_at=200))
+    v=api.get(endpoint+"/neighbors",params=params).json()
+    assert v["target"]["linked"] and v["target"]["symbol"]=="PAMP" and v["target"]["version"]==2
+    assert v["focus"]=="cik:0000000001" and len(v["edges"])==2
+    assert "activity:demo" in {n["id"] for n in v["nodes"]}
+    # Una segunda coincidencia nominal impide ofrecer automáticamente un símbolo.
+    with transaction(db) as c:
+        c.execute(company_graphs.delete().where(company_graphs.c.symbol=="PAMP"))
+        c.execute(watchlist.insert().values(symbol="PAMPX",name="Pampa Energía",kind="Acción",active=True,added_at=0,position=-1))
+        listas.anotar(c,account,"real","PAMPX",True)
+    assert api.get(endpoint+"/neighbors",params=params).json()["target"] is None

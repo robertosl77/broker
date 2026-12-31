@@ -17,7 +17,8 @@ export function GraphIcon() {
   return <svg viewBox="0 0 16 16" height="16" width="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.25"><path d="M5 5l6 2M5 5l1 6m5-4-5 4"/><circle cx="4" cy="4.5" r="2"/><circle cx="12" cy="7" r="2"/><circle cx="6" cy="12" r="2"/></svg>;
 }
 
-type Neighborhood = {focus:string; nodes:Node[]; edges:Edge[]; profiles:number; scope:number; archivedScope?:number; archivedProfiles?:number};
+type GraphTarget = {symbol:string; name:string; archived:boolean; status:string; version:number; stale:boolean; linked:boolean; root:string|null; match:"identifier"|"name"};
+type Neighborhood = {target?:GraphTarget|null;focus:string; nodes:Node[]; edges:Edge[]; profiles:number; scope:number; archivedScope?:number; archivedProfiles?:number};
 const localNeighbors=(graph:{nodes:Node[];edges:Edge[]},node:Node):Neighborhood=>{
   const edges=graph.edges.filter(e=>e.from===node.id||e.to===node.id), ids=new Set([node.id,...edges.flatMap(e=>[e.from,e.to])]);
   return {focus:node.id,nodes:[node,...graph.nodes.filter(n=>n.id!==node.id&&ids.has(n.id))],edges,profiles:0,scope:0};
@@ -27,6 +28,33 @@ function historical(end:string|null) {
   const [y,m,d]=end.split("-").map(Number);
   const latest=m===0?`${y}-12-31`:d===0?`${y}-${String(m).padStart(2,"0")}-${new Date(Date.UTC(y,m,0)).getUTCDate()}`:end;
   return latest<new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Argentina/Buenos_Aires"}).format(new Date());
+}
+
+function NodeGraphAction({target,mode,context,api,onRequest,open}: {
+  target:GraphTarget;mode:string;context:string;api:Api;onRequest:(p:Profile)=>void;open:()=>void
+}) {
+  const [busy,setBusy]=useState(false),[error,setError]=useState("");
+  const pending=target.status==="pending"||target.status==="running";
+  async function request() {
+    if(busy||pending)return;
+    setBusy(true);setError("");
+    try{onRequest(await api<Profile>("companies/graph?mode="+mode,{symbol:target.symbol},context));}
+    catch(e){setError((e as Error).message);}
+    finally{setBusy(false);}
+  }
+  return <div className="cg-status cg-node-action">
+    <div><b>{target.name} ({target.symbol}) · {target.archived?"Archivada":"En seguimiento"}</b>
+      <small>{STATE[target.status]||target.status}{target.stale?" · Desactualizado":""}{target.version?" · Versión "+target.version:""}</small>
+      {target.match==="name"&&<small>Coincidencia por nombre en tu catálogo; no confirma identidad compartida.</small>}
+      {target.root&&!target.linked&&<small>Perfil disponible por separado: todavía no se pudo vincular por identidad.</small>}
+      {pending&&<small role="status">Se ampliará el grafo al terminar, si coincide la identidad.</small>}
+      {error&&<small role="alert" className="warn">{error}</small>}
+    </div>
+    <div className="cg-node-actions">
+      <button type="button" disabled={busy||pending} onClick={()=>void request()}>{busy||pending?"En proceso…":target.status==="error"?"Reintentar":target.root?"Actualizar grafo":"Obtener grafo"}</button>
+      {target.root&&!target.linked&&<button type="button" onClick={open}>Explorar perfil propio</button>}
+    </div>
+  </div>;
 }
 
 function GraphView({graph,symbol,mode,context,api}: {graph:Graph;symbol:string;mode:string;context:string;api:Api}) {
@@ -44,6 +72,11 @@ function GraphView({graph,symbol,mode,context,api}: {graph:Graph;symbol:string;m
       .catch(()=>{if(live){setError("No se pudo ampliar con otros perfiles guardados.");setPending(false);}});
     return ()=>{live=false;};
   },[focus.id,mode,symbol,context,api,retry]);
+  useEffect(()=>{
+    if(pending||!view.target||!["pending","running"].includes(view.target.status))return;
+    const t=setTimeout(()=>setRetry(n=>n+1),3000);
+    return ()=>clearTimeout(t);
+  },[view,pending,focus.id,retry]);
   function choose(node:Node) {
     if(node.id===view.focus)return;
     const idx=trail.findIndex(n=>n.id===node.id);
@@ -95,6 +128,11 @@ function GraphView({graph,symbol,mode,context,api}: {graph:Graph;symbol:string;m
     </div>
     <section className="cg-detail" aria-label="Detalle de nodo">
       <h3>{picked.label} <small>{picked.kind}</small></h3>
+      {view.target&&view.target.symbol!==symbol&&<NodeGraphAction key={view.focus+":"+view.target.symbol}
+        target={view.target} mode={mode} context={context} api={api}
+        onRequest={p=>{setView(old=>old.focus===view.focus&&old.target?.symbol===p.symbol?
+          {...old,target:{...old.target,status:p.status,version:p.version,stale:p.stale}}:old);setRetry(n=>n+1);}}
+        open={()=>{const t=view.target;if(t?.root)choose({id:t.root,label:t.name+" (perfil propio)",kind:"empresa"});}}/>}
       {!pending&&others.length===0&&<p className="sub">{query?"No hay nodos que coincidan con el filtro.":"No hay otros nodos vinculados en los perfiles consultados. No significa que no existan en el mundo real."}</p>}
       {relations.length===0 && <p className="sub">Sin relaciones registradas.</p>}
       <ul>{relations.map((e,i)=><li key={i}>

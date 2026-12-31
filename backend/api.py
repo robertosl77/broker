@@ -859,10 +859,17 @@ def create_app(db=None, verifier=verify):
             catalog = company_graphs.known_catalog(c, session[0], mode)
             allowed = set(catalog)
             archived = {s for s,row in catalog.items() if row["archived"]}
-            result = company_graphs.neighborhood(c, symbol, node, allowed, archived=archived)
+            result = company_graphs.neighborhood(c, symbol, node, allowed, archived=archived, catalogo=catalog)
             if result is None:
                 raise HTTPException(404, "No hay un nodo registrado en los perfiles de tu seguimiento o archivo.")
             return result
+
+    @app.post("/api/companies/graph/batch")
+    def request_company_graph_batch(session: Annotated[tuple[str, str], Depends(scoped_user)],
+                                    mode: Literal["real", "simulation"] = "real"):
+        with transaction(db) as c:
+            catalog = company_graphs.known_catalog(c, session[0], mode)
+            return {"queued": company_graphs.pedir_lista(c, catalogo=catalog), "scope": len(catalog)}
 
     @app.post("/api/companies/graph")
     def request_company_graph(body: Company, session: Annotated[tuple[str, str], Depends(scoped_user)], mode: Literal["real", "simulation"] = "real"):
