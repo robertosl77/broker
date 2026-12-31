@@ -42,7 +42,6 @@ from .cliente import IolError
 logger = logging.getLogger(__name__)
 FAVORITOS_CADA = 600  # segundos
 TENENCIAS_CADA = 285  # segundos: 5 minutos, menos lo que tarda un corte
-FERIADO_CADA = 900  # segundos: si parece feriado, cada cuánto se vuelve a preguntar por si la rueda abrió tarde
 _SIN_OPERACIONES = {}  # {cuenta: (rueda, corte)}: el último que no se analizó porque la bolsa cerró antes, para no mirarlo de nuevo
 
 
@@ -284,6 +283,11 @@ def favoritos(db, now):
         empresas.traer_favoritos(db, row["account_id"], cuentas.cliente(row), now)
 
 
+def toca_consultar(abierto, actual, ultima, transcurrido, intervalo):
+    """Limita el respaldo a una pasada por minuto y las reconsultas al intervalo de sistema."""
+    return actual != ultima and (abierto or transcurrido >= intervalo)
+
+
 def mirar_mercado(db):
     """Consulta de precios de cada minuto, independiente del análisis: el respaldo de lo que llega en línea (decisión 266). Fuera de la
     línea de tiempo de Real no consulta nada (decisión 270)."""
@@ -295,9 +299,10 @@ def mirar_mercado(db):
                 now = datetime.now(mercado.ZONA)
                 with db.connect() as c:
                     abierto = reposo.real(c, now)
+                    intervalo = reposo.reconsulta_segundos(c)
                 if mercado.en_horario(now):
                     actual = now.date(), now.hour, now.minute
-                    if actual != ultima and (abierto or time.time() - consultada >= FERIADO_CADA):
+                    if toca_consultar(abierto, actual, ultima, time.time() - consultada, intervalo):
                         consultada = time.time()
                         espera = recolectar(db, now)
                         ultima = actual
@@ -393,7 +398,7 @@ def preparado(c, row, ultimo, now):
     hoy, m = now.date().isoformat(), now.hour * 60 + now.minute
     if not row or not row["secret"] or not ultimo or ultimo[:10] >= hoy or now.weekday() >= 5 or m >= CIERRE + 2:
         return None
-    return hoy if m < APERTURA + reposo.SIN_RUEDA or mercado.hay_rueda(c, hoy) else None
+    return None if reposo.feriado(c, now) else hoy
 
 
 def _en_blanco(c, a, anterior, dia):
@@ -448,9 +453,11 @@ def _situacion(c, row, cortes, now):
     if m < APERTURA:
         return "idle", "Conectado. La rueda empieza a las 10:30."
     if not mercado.hay_rueda(c, hoy):
-        if m < APERTURA + reposo.SIN_RUEDA:
+        if m < reposo.limite_apertura(c):
             return "running", "Esperando los primeros precios del día."
-        return "warning", "IOL no informa precios de hoy: feriado, o Broker estuvo apagado durante la rueda."
+        if reposo.feriado(c, now):
+            return "warning", "IOL no informa precios de hoy: sin rueda; en reposo con reconsultas programadas."
+        return "warning", "Sin precios de hoy; no se pudo confirmar que no haya rueda."
     if m >= CIERRE + 2:
         return "ok", "Rueda terminada."
     if cortes and cortes[0][:10] == hoy and (hora := simulation.cerro_antes(c, rueda(c, row["account_id"]), cortes[0])):

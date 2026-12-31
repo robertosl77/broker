@@ -812,6 +812,14 @@ company_graph_versions = sa.Table(
     sa.Column("data", sa.JSON().with_variant(JSONB, "postgresql"), nullable=False),
 )
 
+# Registro global de la tarea de agenda; no contiene información de cuentas ni cotizaciones.
+company_graph_renewals = sa.Table(
+    "broker_company_graph_renewals", meta,
+    sa.Column("day", sa.String(10), primary_key=True),
+    sa.Column("checked_at", sa.BigInteger, nullable=False),
+    sa.Column("queued", sa.Integer, nullable=False, server_default="0"),
+)
+
 # Credenciales futuras de fuentes empresariales, separadas de las claves de noticias.
 company_source_keys = sa.Table(
     "broker_company_source_keys", meta,

@@ -146,3 +146,100 @@ def test_source_credentials_owner_only_masked_and_rename(api, db, monkeypatch):
         assert company_source_keys.secret(c,"test")==body["key"]
     assert api.post(path+"/key/delete",json={"provider":"test"}).status_code==200
     assert next(x for x in api.get(path).json()["sources"] if x["id"]=="test")["credential"] is None
+
+
+def _saved(c, symbol, stamp, data, status="partial", requested=None):
+    graphs.pedir(c,symbol,symbol,"Acción",now=stamp)
+    c.execute(company_graphs.update().where(company_graphs.c.symbol==symbol).values(
+        data=data, status=status, version=1, updated_at=stamp, requested_at=stamp if requested is None else requested))
+
+
+def _profile(root, nodes, edges, identifiers=None):
+    return {"entity":root,"identityVerified":True,"identifiers":identifiers or {},
+            "nodes":[{"id":i,"label":label,"kind":"entidad"} for i,label in nodes],
+            "edges":[{"from":a,"type":typ,"to":b,"validFrom":None,"validTo":end,
+                      "evidence":[{"url":"https://example.test/fuente","detail":label,"status":state,"observedAt":100}]}
+                     for a,typ,b,end,state,label in edges]}
+
+
+def test_vecindad_recorre_perfiles_autorizados_y_conserva_fuentes(api,db):
+    url="/api/companies/graph/neighbors"
+    assert api.get(url,params={"symbol":"EDN","node":"regulator:demo"}).status_code==401
+    account=login(api)
+    with transaction(db) as c:
+        allowed=graphs.catalog(c,account,"real")
+        assert "EDN" in allowed and "GGAL" in allowed
+        a=_profile("company:a",[("company:a","Empresa A"),("regulator:demo","Regulador")],
+                   [("company:a","regulated_by","regulator:demo",None,"documented","A")])
+        b=_profile("company:b",[("company:b","Empresa B"),("regulator:demo","Regulador"),("commodity:demo","Insumo")],
+                   [("company:b","regulated_by","regulator:demo","2021-00-00","candidate","B"),
+                    ("company:b","uses","commodity:demo",None,"documented","insumo"),
+                    ("company:a","regulated_by","regulator:demo",None,"documented","segunda fuente")])
+        b["nodes"].append({"id":"company:a","label":"Empresa A","kind":"empresa"})
+        x=_profile("company:x",[("company:x","Privada"),("regulator:demo","Regulador")],
+                   [("company:x","regulated_by","regulator:demo",None,"documented","privada")])
+        _saved(c,"EDN",100,a);_saved(c,"GGAL",100,b);_saved(c,"OUTSIDE",100,x)
+    r=api.get(url,params={"symbol":"EDN","node":"regulator:demo"}); assert r.status_code==200
+    result=r.json()
+    assert {n["id"] for n in result["nodes"]}=={"company:a","company:b","regulator:demo"}
+    assert len(result["edges"])==2
+    merged=next(e for e in result["edges"] if e["from"]=="company:a")
+    assert {e["detail"] for e in merged["evidence"]}=={"A","segunda fuente"}
+    assert {o["symbol"] for o in merged["origins"]}=={"EDN","GGAL"}
+    old=next(e for e in result["edges"] if e["from"]=="company:b")
+    assert old["validTo"]=="2021-00-00" and old["evidence"][0]["status"]=="candidate"
+    assert {n["id"] for n in api.get(url,params={"symbol":"EDN","node":"company:b"}).json()["nodes"]}=={"company:b","regulator:demo","commodity:demo"}
+    assert api.get(url,params={"symbol":"EDN","node":"company:x"}).status_code==404
+    assert api.get(url,params={"symbol":"OUTSIDE","node":"regulator:demo"}).status_code==404
+    with db.connect() as c:
+        assert graphs.publico(c,"EDN")["version"]==1
+        assert graphs.publico(c,"GGAL")["data"]==b
+
+
+def test_vecindad_une_identificadores_verificados_no_nombres(db):
+    a=_profile("cik:0000000001",[("cik:0000000001","Emisor"),("activity:a","Actividad A")],
+               [("cik:0000000001","operates","activity:a",None,"documented","a")],{"cik":"0000000001","wikidata":"Q123"})
+    b=_profile("company:b",[("company:b","Empresa B"),("wikidata:Q123","Emisor"),("wikidata:Q999","Emisor")],
+               [("company:b","depends_on","wikidata:Q123",None,"candidate","vínculo"),
+                ("company:b","depends_on","wikidata:Q999",None,"candidate","homónimo")])
+    with transaction(db) as c:
+        _saved(c,"EDN",100,a);_saved(c,"GGAL",100,b)
+        result=graphs.neighborhood(c,"EDN","wikidata:Q123",{"EDN","GGAL"})
+        assert result["focus"]=="cik:0000000001"
+        assert {n["id"] for n in result["nodes"]}=={"cik:0000000001","activity:a","company:b"}
+        assert len(result["edges"])==2
+
+
+def test_renovacion_agenda_una_vez_al_dia_sin_borrar_version(api,db):
+    from backend.store import company_graph_renewals
+    from datetime import timedelta
+    account=login(api)
+    now=datetime(2026,12,31,8,50,tzinfo=ZONE)
+    stamp=int(now.timestamp()); old=stamp-graphs.MAX_AGE-1
+    profile=_profile("company:a",[("company:a","Empresa A")],[])
+    with transaction(db) as c:
+        symbols=list(graphs.catalog(c,account,"real"))
+        expired,fresh,attempted=symbols[:3]
+        _saved(c,expired,old,profile)
+        _saved(c,fresh,stamp-100,profile)
+        _saved(c,attempted,old,profile,status="error",requested=stamp-60)
+        _saved(c,"OUTSIDE",old,profile)
+    assert graphs.renovar_vencidos(db,now-timedelta(minutes=1)) is None
+    assert graphs.renovar_vencidos(db,now)==1
+    assert graphs.renovar_vencidos(db,now+timedelta(minutes=1))==1
+    with db.connect() as c:
+        assert c.scalar(sa.select(sa.func.count()).select_from(company_graph_renewals))==1
+        assert graphs.publico(c,expired)["status"]=="pending"
+        assert graphs.publico(c,fresh)["status"]=="partial"
+        assert graphs.publico(c,attempted)["status"]=="error"
+        assert graphs.publico(c,"OUTSIDE")["status"]=="partial"
+        assert graphs.paso(c,account,"real",now)["actual"]=="08:50"
+        assert graphs.paso(c,account,"simulation",now,now)["actual"] is None
+        assert graphs.publico(c,expired)["data"]==profile
+    assert graphs.process_one(db,lambda *_: (_ for _ in ()).throw(RuntimeError("offline")))
+    assert graphs.renovar_vencidos(db,now+timedelta(minutes=2))==1
+    with db.connect() as c:
+        assert graphs.publico(c,expired)["status"]=="error"
+        assert graphs.publico(c,expired)["data"]==profile
+    assert graphs.renovar_vencidos(db,now+timedelta(days=2)) is None  # sábado
+    assert graphs.renovar_vencidos(db,now+timedelta(days=4))==2

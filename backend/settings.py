@@ -39,8 +39,12 @@ DEFINITIONS = [
      "ESTIMADO. Limita cuántas unidades de las solicitadas pueden ejecutarse en cada barra de 5 minutos. No decide cuántas se solicitan. Si hubo 4 unidades y elegís 10 %, se ejecutan 0 al redondear hacia abajo."),
     ("nivel4.espera_apertura_min", "Espera tras la apertura antes de decidir", "minutos", "int", 10,
      "ESTIMADO (decisión 79). Al abrir el mercado no hay historia del día: hasta que pase este tiempo los cortes solo observan. Con 10 minutos, y un corte cada 10, el primer corte con decisiones es el de las 10:40. En Simulación se cuenta desde el primer precio del día (decisión 280): con precios de Yahoo, que empiezan a las 11:00, el primero es el de las 11:10. Vale para todas las estrategias. Si el autor espera más para comprar, rige la espera más larga."),
+    ("nivel4.espera_sin_rueda_min", "Espera de los primeros precios", "minutos", "range:1:120", 15,
+     "Desde la apertura de la rueda. Si IOL responde correctamente pero no llega ninguna cotización con fecha de hoy en este tiempo, Broker entra en reposo. No es la espera para empezar a decidir ni se considera feriado cuando falla la conexión."),
+    ("nivel4.reconsulta_sin_rueda_min", "Frecuencia de reconsulta sin rueda", "minutos", "range:1:120", 15,
+     "Durante el reposo por falta de precios de hoy, cada cuánto se vuelve a consultar a IOL dentro del horario de la rueda. Si aparece un precio de hoy, vuelve automáticamente al ritmo habitual. Es independiente del autor y de la pausa manual."),
     ("nivel4.cierre_sin_operaciones_min", "Dar la rueda por cerrada si nadie opera durante", "minutos", "range:15:120", 15,
-     "ESTIMADO (decisión 194). Hay días en que la bolsa cierra antes e IOL no lo avisa. Si en este tiempo no hay ninguna operación en ninguna empresa, Broker deja de analizar y vence lo pendiente. Si vuelven a operar, sigue solo. Hace falta seguir al menos 5 empresas que operen seguido."),
+     "Solo para una rueda que ya comenzó: si durante este tiempo las cotizaciones siguen llegando, pero no hay operaciones nuevas en ninguna empresa y al menos 5 venían operando seguido, Broker reconoce un posible cierre anticipado, deja de analizar y vence lo pendiente. Si vuelven a operar, sigue solo. Una falla de datos no cuenta como cierre."),
     # Noticias (decisión 81): antes se configuraban dentro del grafo de noticias
     ("noticias.frecuencia_incremental_min", "Frecuencia de la actualización incremental", "minutos", "range:5:1440", 60,
      "Cada cuánto se buscan noticias nuevas, una vez terminado el histórico y dentro del horario configurado (entre 5 y 1440)."),
@@ -180,6 +184,7 @@ DEFINITIONS = [
      "Qué parte de los precios tiene que quedar dentro del canal. Elder pide entre 90 y 95."),
 ]
 BY_KEY = {d[0]: d for d in DEFINITIONS}
+REQUIRED_MARKET_TIMINGS = ("nivel4.espera_sin_rueda_min", "nivel4.reconsulta_sin_rueda_min", "nivel4.cierre_sin_operaciones_min")
 # decisión 78: lo que cada usuario decide para su operación. El resto es del sistema: solo el dueño
 # (administrador) lo ve y lo cambia, y rige para todos.
 USUARIO = ("grafico.ocultos", "nivel3.cantidad_maxima_compra", "nivel3.ganancia_minima_operacion", "nivel3.ganancia_minima_otro_dia", "nivel3.delta_perdida_diaria_empresa", "simulador.capital_inicial", "noticias.si_faltan")
@@ -260,7 +265,7 @@ def values(c, account_id=None):
             personales[perdida] = None if personales[legado] is True else 0
         saved.update(personales)
     # una opción guardada que ya no existe (el motor «prueba», decisión 139) vuelve al valor de Broker
-    return {key: saved[key] if key in saved and not _retirada(kind, saved[key]) else default for key, _, _, kind, default, _ in DEFINITIONS}
+    return {key: saved[key] if key in saved and not _retirada(kind, saved[key]) and not (key in REQUIRED_MARKET_TIMINGS and saved[key] is None) else default for key, _, _, kind, default, _ in DEFINITIONS}
 
 
 def _retirada(kind, value):
@@ -296,7 +301,7 @@ def save(db, account, key, value, is_admin):
     if key not in BY_KEY:
         raise KeyError(key)
     value = _coerce(BY_KEY[key][3], value)
-    if key in ("nivel4.frecuencia_cortes_min", "nivel4.frecuencia_visual_cortes_min") and value is None:
+    if key in ("nivel4.frecuencia_cortes_min", "nivel4.frecuencia_visual_cortes_min", *REQUIRED_MARKET_TIMINGS) and value is None:
         raise ValueError("Elegí una frecuencia.")
     now = time.time_ns() // 1_000_000
     if key in DE_LA_ESTRATEGIA:

@@ -2,7 +2,7 @@ import {useEffect, useMemo, useRef, useState} from "react";
 
 type Node = {id:string; label:string; kind:string};
 type Evidence = {url:string|null; detail:string; status:string; observedAt:number};
-type Edge = {from:string; to:string; type:string; evidence:Evidence[]; validFrom:string|null; validTo:string|null};
+type Edge = {from:string; to:string; type:string; evidence:Evidence[]; validFrom:string|null; validTo:string|null; origins?:{symbol:string;version:number;updatedAt:number|null}[]};
 type Graph = {instrument:string; entity:string; identityVerified:boolean; identifiers:{cik?:string|null; wikidata?:string|null}; aliases:string[];
   nodes:Node[]; edges:Edge[]; filings:{form:string; date:string; url:string}[]; warnings:string[]; coverage:string; detail:string};
 type Profile = {symbol:string; status:string; version:number; updatedAt:number|null; stale:boolean; data:Graph|null; detail:string};
@@ -17,39 +17,96 @@ export function GraphIcon() {
   return <svg viewBox="0 0 16 16" height="16" width="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.25"><path d="M5 5l6 2M5 5l1 6m5-4-5 4"/><circle cx="4" cy="4.5" r="2"/><circle cx="12" cy="7" r="2"/><circle cx="6" cy="12" r="2"/></svg>;
 }
 
-function GraphView({graph}: {graph:Graph}) {
-  const [selected, choose] = useState(graph.entity);
-  const [query, search] = useState("");
-  const nodes = useMemo(()=>new Map(graph.nodes.map(n=>[n.id,n])),[graph]);
-  const other = useMemo(()=>graph.nodes.filter(n=>n.id!==graph.entity&&n.id!==graph.instrument).sort((a,b)=>a.kind.localeCompare(b.kind)||a.label.localeCompare(b.label)),[graph]);
-  const visible = other.filter(n=>(n.label+" "+n.kind).toLocaleLowerCase().includes(query.toLocaleLowerCase()));
-  const width=760, height=Math.max(250, visible.length*48+28), cy=Math.min(height/2,125);
-  const coords=new Map<string,{x:number;y:number;w:number}>([[graph.instrument,{x:22,y:cy,w:115}],[graph.entity,{x:202,y:cy,w:185}],...visible.map((n,i)=>[n.id,{x:505,y:38+i*48,w:235}] as const)]);
-  const connected=graph.edges.filter(e=>coords.has(e.from)&&coords.has(e.to));
-  const picked=nodes.get(selected) || nodes.get(graph.entity);
-  const relations=graph.edges.filter(e=>e.from===picked?.id||e.to===picked?.id);
+type Neighborhood = {focus:string; nodes:Node[]; edges:Edge[]; profiles:number; scope:number};
+const localNeighbors=(graph:{nodes:Node[];edges:Edge[]},node:Node):Neighborhood=>{
+  const edges=graph.edges.filter(e=>e.from===node.id||e.to===node.id), ids=new Set([node.id,...edges.flatMap(e=>[e.from,e.to])]);
+  return {focus:node.id,nodes:[node,...graph.nodes.filter(n=>n.id!==node.id&&ids.has(n.id))],edges,profiles:0,scope:0};
+};
+function historical(end:string|null) {
+  if(!end||!/^\d{4}-\d{2}-\d{2}$/.test(end))return false;
+  const [y,m,d]=end.split("-").map(Number);
+  const latest=m===0?`${y}-12-31`:d===0?`${y}-${String(m).padStart(2,"0")}-${new Date(Date.UTC(y,m,0)).getUTCDate()}`:end;
+  return latest<new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Argentina/Buenos_Aires"}).format(new Date());
+}
+
+function GraphView({graph,symbol,mode,context,api}: {graph:Graph;symbol:string;mode:string;context:string;api:Api}) {
+  const root=graph.nodes.find(n=>n.id===graph.entity)!;
+  const [trail,setTrail]=useState<Node[]>([root]);
+  const [view,setView]=useState(()=>localNeighbors(graph,root));
+  const [query,search]=useState(""),[pending,setPending]=useState(true),[error,setError]=useState(""),[retry,setRetry]=useState(0);
+  const focus=trail[trail.length-1];
+  useEffect(()=>{
+    let live=true;
+    setPending(true);setError("");
+    const params=new URLSearchParams({mode,symbol,node:focus.id});
+    api<Neighborhood>("companies/graph/neighbors?"+params,undefined,context)
+      .then(data=>{if(live){setView(data);setPending(false);}})
+      .catch(()=>{if(live){setError("No se pudo ampliar con otros perfiles guardados.");setPending(false);}});
+    return ()=>{live=false;};
+  },[focus.id,mode,symbol,context,api,retry]);
+  function choose(node:Node) {
+    if(node.id===view.focus)return;
+    const idx=trail.findIndex(n=>n.id===node.id);
+    setTrail(idx>=0?trail.slice(0,idx+1):[...trail,node]);search("");
+    setView(localNeighbors({nodes:[...view.nodes,...graph.nodes.filter(n=>!view.nodes.some(v=>v.id===n.id))],edges:[...view.edges,...graph.edges.filter(e=>!view.edges.some(v=>v.from===e.from&&v.to===e.to&&v.type===e.type&&v.validFrom===e.validFrom&&v.validTo===e.validTo))]},node));
+  }
+  function goTo(index:number) {
+    const node=trail[index];
+    setTrail(trail.slice(0,index+1));search("");
+    setView(localNeighbors(node.id===root.id?graph:view,node));
+  }
+  const nodes=useMemo(()=>new Map(view.nodes.map(n=>[n.id,n])),[view]);
+  const picked=nodes.get(view.focus)||focus, relations=view.edges;
+  const others=view.nodes.filter(n=>n.id!==view.focus&&(n.label+" "+n.kind).toLocaleLowerCase().includes(query.toLocaleLowerCase()))
+    .sort((a,b)=>a.kind.localeCompare(b.kind)||a.label.localeCompare(b.label));
+  const incoming=new Set(relations.filter(e=>e.to===view.focus).map(e=>e.from));
+  const outgoing=new Set(relations.filter(e=>e.from===view.focus).map(e=>e.to));
+  const left=others.filter(n=>incoming.has(n.id)&&!outgoing.has(n.id)), right=others.filter(n=>!left.includes(n));
+  const width=820,height=Math.max(250,Math.max(left.length,right.length)*52+48),cy=Math.min(height/2,125);
+  const coords=new Map<string,{x:number;y:number;w:number}>([[view.focus,{x:312,y:cy,w:196}],
+    ...left.map((n,i)=>[n.id,{x:16,y:Math.max(30,cy-(left.length-1)/2*52)+i*52,w:220}] as const),
+    ...right.map((n,i)=>[n.id,{x:584,y:Math.max(30,cy-(right.length-1)/2*52)+i*52,w:220}] as const)]);
+  const connected=relations.filter(e=>coords.has(e.from)&&coords.has(e.to));
+  const path=(e:Edge)=>{
+    const a=coords.get(e.from)!,b=coords.get(e.to)!;
+    if(e.from===e.to)return `M${a.x+60} ${a.y-19} C${a.x+54} ${a.y-65},${a.x+142} ${a.y-65},${a.x+136} ${a.y-19}`;
+    const forward=b.x>a.x, x1=forward?a.x+a.w:a.x, x2=forward?b.x:b.x+b.w;
+    const parallel=connected.filter(v=>v.from===e.from&&v.to===e.to),off=(parallel.indexOf(e)-(parallel.length-1)/2)*5;
+    const reverse=connected.some(v=>v.from===e.to&&v.to===e.from);
+    const dy=off+(reverse?(forward?-5:5):0), bend=(x2-x1)*.45;
+    return `M${x1} ${a.y+dy} C${x1+bend} ${a.y+dy},${x2-bend} ${b.y+dy},${x2} ${b.y+dy}`;
+  };
   return <>
+    <div className="cg-navigation">
+      <button type="button" disabled={trail.length===1} onClick={()=>goTo(trail.length-2)}>← Atrás</button>
+      <button type="button" disabled={trail.length===1} onClick={()=>goTo(0)}>Inicio</button>
+      <nav aria-label="Recorrido del grafo">{trail.map((n,i)=><span key={n.id}>{i>0&&" › "}{i===trail.length-1?<b>{picked.label}</b>:<button type="button" onClick={()=>goTo(i)}>{n.label}</button>}</span>)}</nav>
+    </div>
     <label className="cg-search">Filtrar nodos<input type="search" placeholder="Rubro, producto, empresa…" value={query} onChange={e=>search(e.target.value)}/></label>
+    <div className="cg-legend"><span><i className="cg-line"/> Documentada</span><span><i className="cg-line candidate"/> Candidata por contrastar</span><span><i className="cg-line historical"/> Histórica (fin informado)</span><small>Las flechas indican la dirección. Seleccioná un nodo para explorar su vecindad.</small></div>
+    {pending?<p role="status" className="sub">Buscando relaciones guardadas…</p>:error?<p role="alert" className="warn">{error} <button type="button" onClick={()=>setRetry(n=>n+1)}>Reintentar</button></p>:<p className="sub">{view.profiles}/{view.scope} perfiles disponibles en el seguimiento · {relations.length} relaciones registradas. Sin consultas externas.</p>}
     <div className="cg-diagram" tabIndex={0} aria-label="Grafo dirigido; desplazá para ver todas las relaciones">
       <svg viewBox={`0 0 ${width} ${height}`} width={width} height={height} role="group" aria-label="Relaciones empresariales">
-        <defs><marker id="cg-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="currentColor"/></marker></defs>
-        {connected.map((e,i)=>{const a=coords.get(e.from)!,b=coords.get(e.to)!;const docs=e.evidence.some(v=>v.status!=="candidate");
-          return <path key={i} d={`M${a.x+a.w} ${a.y} C${a.x+a.w+55} ${a.y},${b.x-55} ${b.y},${b.x} ${b.y}`} className={(docs?"cg-edge":"cg-edge candidate")+(e.from===selected||e.to===selected?" chosen":"")} fill="none" markerEnd="url(#cg-arrow)"><title>{TYPES[e.type]||e.type}</title></path>;})}
-        {[nodes.get(graph.instrument),nodes.get(graph.entity),...visible].filter((n):n is Node=>!!n).map(n=>{const p=coords.get(n.id)!;return <g key={n.id} role="button" tabIndex={0} aria-label={n.label+" · "+n.kind} aria-pressed={selected===n.id} className={"cg-node "+(selected===n.id?"selected ":"")+(n.id===graph.entity?"root":"")} onClick={()=>choose(n.id)} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();choose(n.id);}}}>
-          <title>{n.label}</title><rect x={p.x} y={p.y-19} width={p.w} height="38" rx="7"/><text x={p.x+8} y={p.y-1} className="cg-node-name">{n.label.length>(p.w<150?17:31)?n.label.slice(0,p.w<150?15:29)+"…":n.label}</text><text x={p.x+8} y={p.y+12} className="cg-node-kind">{n.kind}</text></g>;})}
+        <defs><marker id="cg-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z" fill="context-stroke"/></marker></defs>
+        {connected.map((e,i)=>{const docs=e.evidence.some(v=>v.status!=="candidate");return <path key={i} d={path(e)} className={(docs?"cg-edge":"cg-edge candidate")+(historical(e.validTo)?" historical":"")} fill="none" markerEnd="url(#cg-arrow)"><title>{TYPES[e.type]||e.type}{historical(e.validTo)?" · Histórica":""}</title></path>;})}
+        {[picked,...left,...right].map(n=>{const p=coords.get(n.id)!;return <g key={n.id} role="button" tabIndex={0} aria-label={n.label+" · "+n.kind} aria-pressed={n.id===view.focus} className={"cg-node "+(n.id===view.focus?"selected ":"")+(n.id===root.id?"root":"")} onClick={()=>choose(n)} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();choose(n);}}}>
+          <title>{n.label}</title><rect x={p.x} y={p.y-19} width={p.w} height="38" rx="7"/><text x={p.x+8} y={p.y-1} className="cg-node-name">{n.label.length>(p.w<200?23:27)?n.label.slice(0,p.w<200?21:25)+"…":n.label}</text><text x={p.x+8} y={p.y+12} className="cg-node-kind">{n.kind}</text></g>;})}
       </svg>
     </div>
-    <p className="sub cg-legend">Línea continua: relación documentada. Línea punteada: candidata por contrastar. Seleccioná un nodo para ver sus relaciones y fuentes.</p>
     <section className="cg-detail" aria-label="Detalle de nodo">
-      <h3>{picked?.label} <small>{picked?.kind}</small></h3>
+      <h3>{picked.label} <small>{picked.kind}</small></h3>
+      {!pending&&others.length===0&&<p className="sub">{query?"No hay nodos que coincidan con el filtro.":"No hay otros nodos vinculados en los perfiles consultados. No significa que no existan en el mundo real."}</p>}
       {relations.length===0 && <p className="sub">Sin relaciones registradas.</p>}
       <ul>{relations.map((e,i)=><li key={i}>
         <b>{nodes.get(e.from)?.label} → {TYPES[e.type]||e.type} → {nodes.get(e.to)?.label}</b>
+        {historical(e.validTo)&&<small className="cg-history-label">Histórica · finalizó según la fecha informada</small>}
         {(e.validFrom||e.validTo)&&<small>Vigencia informada: {e.validFrom||"desconocida"} a {e.validTo||"sin fin informado"} (00 = precisión parcial)</small>}
-        {e.evidence.map((v,j)=><div key={j}><span className={v.status==="candidate"?"warn":"sub"}>{v.status==="candidate"?"Candidata":"Documentada"}</span> · {v.detail} {validLink(v.url)&&<a href={v.url!} target="_blank" rel="noopener noreferrer">Fuente ↗</a>}</div>)}
+        {!e.validTo&&<small>Sin fin informado; no confirma vigencia actual.</small>}
+        {!!e.origins?.length&&<small>Perfiles: {e.origins.map(o=>o.symbol+" v"+o.version+(o.updatedAt?" · "+date(o.updatedAt):"")).join(" / ")}</small>}
+        {e.evidence.map((v,j)=><div key={j}><span className={v.status==="candidate"?"warn":"sub"}>{v.status==="candidate"?"Candidata":"Documentada"}</span> · {v.detail} {v.observedAt>0&&<small>Consultada: {date(v.observedAt)}</small>} {validLink(v.url)&&<a href={v.url!} target="_blank" rel="noopener noreferrer">Fuente ↗</a>}</div>)}
       </li>)}</ul>
     </section>
-    <details className="cg-meta"><summary>Identificadores y documentos</summary><p>CIK: {graph.identifiers.cik||"No disponible"} · Wikidata: {graph.identifiers.wikidata||"No disponible"}</p><p>Alias: {graph.aliases.join(", ")}</p>{graph.filings.map(f=><p key={f.url}>{f.form} · {f.date} {validLink(f.url)&&<a href={f.url} target="_blank" rel="noopener noreferrer">Informe ↗</a>}</p>)}</details>
+    <details className="cg-meta"><summary>Identificadores y documentos de {root.label}</summary><p>CIK: {graph.identifiers.cik||"No disponible"} · Wikidata: {graph.identifiers.wikidata||"No disponible"}</p><p>Alias: {graph.aliases.join(", ")}</p>{graph.filings.map(f=><p key={f.url}>{f.form} · {f.date} {validLink(f.url)&&<a href={f.url!} target="_blank" rel="noopener noreferrer">Informe ↗</a>}</p>)}</details>
   </>;
 }
 
@@ -77,7 +134,7 @@ export function CompanyGraph({symbol,name,real,context,api,close}:{symbol:string
         <p role="status" className={profile.status==="error"?"warn":"sub"}>{profile.detail}</p>
         {profile.data&&<><p className="sub">{profile.data.identityVerified?"Identidad contrastada":"Identidad candidata: no usar para inferir impactos"} · Cobertura económica parcial. No influye en operaciones.</p>
           {profile.data.warnings.map(w=><p key={w} className="warn">{w}</p>)}
-          <GraphView key={profile.version} graph={profile.data}/>
+          <GraphView key={profile.version} graph={profile.data} symbol={symbol} mode={mode} context={context} api={api}/>
         </>}
       </>}
     </div>

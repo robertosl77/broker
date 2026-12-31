@@ -1,16 +1,21 @@
 """Cola persistente y perfiles públicos compartidos, sin acceso a IOL ni al motor de decisiones."""
+import json
 import logging
+import re
 import threading
 import time
 import uuid
 
 import sqlalchemy as sa
 
+from datetime import datetime
+
 from . import company_profiles, listas
-from .store import accounts, company_graphs as graphs, company_graph_versions as versions, connect_insert, transaction
+from .store import accounts, company_graphs as graphs, company_graph_versions as versions, company_graph_renewals as renewals, connect_insert, transaction
 
 logger = logging.getLogger(__name__)
 MAX_AGE = 30 * 86400  # criterio inicial, revisión futura según cambios de informes
+AGENDA_MINUTE = 8 * 60 + 50
 LEASE = 15 * 60
 
 
@@ -50,6 +55,65 @@ def publico(c, symbol, now=None):
     return {"symbol": symbol, "status": row["status"], "version": row["version"], "updatedAt": row["updated_at"],
             "stale": row["updated_at"] is not None and now - row["updated_at"] >= MAX_AGE,
             "detail": row["detail"], "data": row["data"]}
+
+
+def neighborhood(c, symbol, node_id, allowed):
+    """Vecindad de un salto, de las últimas versiones disponibles en el seguimiento autorizado.
+    Solo lectura local; no revela perfiles de otras cuentas, no consulta proveedores ni altera evidencia.
+    """
+    if symbol not in allowed:
+        return None
+    rows = c.execute(sa.select(graphs.c.symbol, graphs.c.data, graphs.c.version, graphs.c.updated_at)
+                     .where(graphs.c.symbol.in_(allowed), graphs.c.data.is_not(None))
+                     .order_by(graphs.c.symbol)).mappings().all()
+    rows = [r for r in rows if isinstance(r["data"], dict)]
+    if not any(row["symbol"] == symbol for row in rows):
+        return None
+    # Preferir las etiquetas del perfil abierto; reconciliar CIK/QID solo con identidad contrastada.
+    rows.sort(key=lambda row: row["symbol"] != symbol)
+    matches = {}
+    for row in rows:
+        data = row["data"]
+        ids = data.get("identifiers", {})
+        cik, qid = ids.get("cik"), ids.get("wikidata")
+        if data.get("identityVerified") and cik and qid and re.fullmatch(r"\d{10}", cik) and re.fullmatch(r"Q\d+", qid) and data.get("entity") == "cik:" + cik:
+            matches.setdefault("wikidata:" + qid, set()).add("cik:" + cik)
+    aliases = {q: next(iter(cs)) for q, cs in matches.items() if len(cs) == 1}
+
+    def canonical(key):
+        return aliases.get(key, key)
+
+    focus = canonical(node_id)
+    nodes = {}
+    for row in rows:
+        data = row["data"]
+        for node in data.get("nodes", []):
+            key = canonical(node["id"])
+            nodes.setdefault(key, {**node, "id": key})
+    if focus not in nodes:
+        return None
+    # Preservar una arista por dirección, tipo y vigencia, con todas las fuentes y versiones de origen.
+    merged, seen = {}, {}
+    for row in rows:
+        for edge in row["data"].get("edges", []):
+            src, dst = canonical(edge["from"]), canonical(edge["to"])
+            if focus not in (src, dst) or src not in nodes or dst not in nodes:
+                continue
+            key = (src, edge["type"], dst, edge.get("validFrom"), edge.get("validTo"))
+            item = merged.setdefault(key, {**edge, "from": src, "to": dst, "evidence": [], "origins": []})
+            origin = {"symbol": row["symbol"], "version": row["version"], "updatedAt": row["updated_at"]}
+            if origin not in item["origins"]:
+                item["origins"].append(origin)
+            unique = seen.setdefault(key, set())
+            for evidence in edge.get("evidence", []):
+                fingerprint = json.dumps(evidence, sort_keys=True, ensure_ascii=False)
+                if fingerprint not in unique:
+                    unique.add(fingerprint)
+                    item["evidence"].append(evidence)
+    edges = list(merged.values())
+    connected = {focus, *(e["from"] for e in edges), *(e["to"] for e in edges)}
+    return {"focus": focus, "nodes": [nodes[k] for k in sorted(connected)], "edges": edges,
+            "profiles": len(rows), "scope": len(allowed)}
 
 
 def claim(db, now=None):
@@ -94,12 +158,52 @@ def process_one(db, build=None):
     return True
 
 
+def renovar_vencidos(db, now):
+    """Paso real de agenda. Una verificación durable al día desde 08:50; no crea perfiles ausentes.
+    Respeta trabajos pedidos hoy (incluidos fallidos), la cola y las versiones existentes.
+    Devuelve None si todavía no corresponde; de lo contrario el número de perfiles encolados.
+    """
+    from . import reposo
+    if now.weekday() >= 5 or not AGENDA_MINUTE <= reposo.minuto(now) < reposo.DUERME:
+        return None
+    day, stamp = now.date().isoformat(), int(now.timestamp())
+    midnight = int(now.replace(hour=0, minute=0, second=0, microsecond=0).timestamp())
+    with transaction(db) as c:
+        if not reposo.real(c, now):
+            return None
+        prior = c.scalar(sa.select(renewals.c.queued).where(renewals.c.day == day))
+        if prior is not None:
+            return prior
+        if not c.execute(connect_insert(c)(renewals).values(day=day, checked_at=stamp, queued=0)
+                         .on_conflict_do_nothing(index_elements=[renewals.c.day])).rowcount:
+            return 0
+        followed = {}
+        for mode in ("simulation", "real"):
+            for account in c.scalars(sa.select(accounts.c.id)):
+                followed.update({s:r for s,r in catalog(c, account, mode).items() if mode=="real" or r["name"]!=s})
+        eligible = c.execute(sa.select(graphs.c.symbol).where(
+            graphs.c.symbol.in_(followed), graphs.c.updated_at <= stamp-MAX_AGE,
+            graphs.c.requested_at < midnight, graphs.c.status.not_in(("pending", "running")))).scalars().all()
+        queued = sum(pedir(c,s,followed[s]["name"],followed[s]["kind"],now=stamp) for s in eligible)
+        c.execute(renewals.update().where(renewals.c.day == day).values(queued=queued))
+        return queued
+
+
 def mirar(db):
     """Trabajo de fondo, incluso altas/reparaciones a pedido fuera de la rueda; sin consultas si cola vacía."""
     from . import reposo
+    from .iol import mercado
 
     def loop():
+        last_check = None
         while True:
+            try:
+                now = datetime.now(mercado.ZONA)
+                if now.date() != last_check and reposo.minuto(now) >= AGENDA_MINUTE:
+                    if renovar_vencidos(db, now) is not None:
+                        last_check = now.date()
+            except Exception as exc:
+                logger.warning("Verificación de grafos empresariales: %s", type(exc).__name__)
             try:
                 if process_one(db):
                     time.sleep(1)
@@ -113,24 +217,32 @@ def mirar(db):
 
 
 def paso(c, account, mode, now, market_clock=None):
-    """Comprobación de vigencia visible, sin encolar ni analizar; reloj real para evidencia."""
+    """Lectura del estado de la agenda; nunca dispara trabajo desde la pantalla."""
     symbols = list(catalog(c, account, mode))
     rows = {r["symbol"]: r for r in c.execute(sa.select(graphs.c.symbol, graphs.c.status, graphs.c.updated_at)
             .where(graphs.c.symbol.in_(symbols))).mappings()}
     clock = market_clock or now
-    due = (mode == "real" or market_clock is not None) and clock.hour * 60 + clock.minute >= 530
+    due = (mode == "real" or market_clock is not None) and clock.hour * 60 + clock.minute >= AGENDA_MINUTE
     missing = [s for s in symbols if s not in rows]
     pending = [s for s, x in rows.items() if x["status"] in ("pending", "running")]
     errors = [s for s, x in rows.items() if x["status"] == "error"]
     stale = [s for s, x in rows.items() if x["updated_at"] is not None and now.timestamp() - x["updated_at"] >= MAX_AGE]
     fresh = [s for s, x in rows.items() if s not in pending + errors + stale and x["updated_at"] is not None]
-    status = "pending" if not due else "running" if pending else "warning" if missing or errors or stale or not symbols else "ok"
+    actual = None
+    if mode == "real":
+        from .iol import mercado
+        checked = c.scalar(sa.select(renewals.c.checked_at).where(renewals.c.day == now.date().isoformat()))
+        if checked is not None:
+            actual = datetime.fromtimestamp(checked, mercado.ZONA).strftime("%H:%M")
+    status = "pending" if not due else "running" if pending else "warning" if missing or errors or stale or not symbols or mode == "real" and not actual else "ok"
     detail = f"{len(fresh)}/{len(symbols)} perfiles iniciales vigentes (cobertura parcial, no validación económica completa)."
     for name, subset in (("Sin grafo", missing), ("En cola", pending), ("Con error", errors), ("Desactualizados", stale)):
         if subset:
             detail += f" {name}: {', '.join(sorted(subset))}."
-    detail += " Verificación informativa; no modifica ni frena el análisis bursátil."
-    if mode == "simulation":
-        detail += " Perfiles actuales reales; no se usan como conocimiento histórico."
-    return {"key": "company_graphs", "label": "Grafos de empresas", "planned": "08:50", "actual": None, "status": status,
+    if mode == "real":
+        detail += (" Verificación real a las " + actual + "; vencidos encolados cuando corresponde." if actual else " Verificación automática pendiente.")
+    else:
+        detail += " Perfiles actuales reales; no se usan como conocimiento histórico. La renovación sigue la agenda Real."
+    detail += " No modifica ni frena el análisis bursátil."
+    return {"key": "company_graphs", "label": "Grafos de empresas", "planned": "08:50", "actual": actual, "status": status,
             "detail": detail, "next": None}

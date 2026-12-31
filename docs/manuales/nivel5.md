@@ -88,3 +88,10 @@ Prueba manual, con la bolsa abierta: elegir Murphy y ver que la línea avanza en
 - Antes de que abra la rueda (Simulación empieza a las 7:00), con Elder y un día de precios reales: ninguna línea debe salir por la izquierda del gráfico ni cruzar la lista de empresas. «Gatillo barra previa» y «Stop barra previa» empiezan donde empieza el precio.
 - Los parámetros técnicos se guardan desde esta versión. Si no estaban guardados, las técnicas se reconstruyen con parámetros actuales; las decisiones y órdenes históricas siguen siendo las originales. 
 - Pruebas: `python -m unittest discover -s tests -p test_grafico_tecnicas.py`, `pytest tests/test_jornadas_vista.py`, `npm run build --prefix frontend`. Para la validación manual, recorrer al menos dos días, elegir uno anterior y comprobar que las tres exportaciones indican ese día y autor mientras el reloj continúa.
+
+### Inicio, ausencia y cierre anticipado de rueda ([#140](https://github.com/robertosl77/broker/issues/140))
+En Parámetros → Ritmo y ejecución hay tres controles de sistema con ayuda visual:
+- **Espera de los primeros precios** (15 min iniciales): desde las 10:30, si IOL responde pero no hay precios del día, entra en reposo al vencer la espera.
+- **Frecuencia de reconsulta sin rueda** (15 min iniciales): desde la última consulta, vuelve a comprobar durante la ventana de precios; si recibe precio del día, retoma automáticamente. No modifica la frecuencia del autor.
+- **Dar la rueda por cerrada si nadie opera durante** (15 min iniciales): exige rueda iniciada, cotizaciones continuadas sin operaciones y un universo suficiente que antes operaba seguido. No equivale a falta de conexión.
+La espera del Nivel 4 antes de decidir operaciones sigue siendo otra configuración. El ejemplo de volumen es una simulación; las barras de tiempos de rueda son ilustrativas. Los precios se consultan entre 10:30 y 18:00 con tolerancia final de 60 s; a las 18:30 termina el margen de agenda. Decisión 287.

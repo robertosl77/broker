@@ -1497,3 +1497,16 @@ body {
 #bkr .cg-sources li { display:flex; flex-wrap:wrap; gap:6px 16px; justify-content:space-between; }
 #bkr .cg-sources li span { color:var(--mut); }
 #bkr .cg-sources li .ai-manager { flex-basis:100%; }
+
+/* I-095: navegación de vecindad y leyenda visible antes del gráfico. */
+#bkr .cg-navigation { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+#bkr .cg-navigation nav { display:flex; flex-wrap:wrap; gap:4px; align-items:center; overflow-wrap:anywhere; }
+#bkr .cg-navigation nav button { padding:2px 5px; font-size:12px; }
+#bkr .cg-legend { display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; padding:8px 10px; border:1px solid var(--edge); border-radius:7px; }
+#bkr .cg-legend span { display:inline-flex; align-items:center; gap:6px; }
+#bkr .cg-legend small { width:100%; color:var(--mut); }
+#bkr .cg-line { width:30px; border-top:2px solid var(--mut); }
+#bkr .cg-line.candidate { border-top-style:dashed; }
+#bkr .cg-line.historical { border-top-color:var(--gold); }
+#bkr .cg-edge.historical { stroke:var(--gold); opacity:1; }
+#bkr .cg-history-label { color:var(--gold)!important; font-weight:600; }

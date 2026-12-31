@@ -2231,6 +2231,24 @@ const EXAMPLES: Record<string,{intro:ReactNode; bars:Bar[]; axis?:string; end:Re
     ],
     axis:"La barra muestra de 10:30 a 12:10",
     end:<>En esa rueda la primera orden de compra de Edenor salió <b>al mismo precio</b> en los tres casos: solo cambió la hora en que Broker empezó a decidir.</>},
+  "nivel4.espera_sin_rueda_min": {
+    intro:<>Ejemplo sin ninguna cotización de hoy; IOL sí responde. La rueda debería abrir a las <b>10:30</b>.</>,
+    bars:[
+      {value:5,name:"5 minutos",parts:[[8.33,"wait",""],[91.67,"none","reposo"]],result:<>Reposo a las <b>10:35</b></>,detail:"esperó 5 min"},
+      {value:15,name:"15 minutos",parts:[[25,"wait","espera precios"],[75,"none","reposo"]],result:<>Reposo a las <b>10:45</b></>,detail:"esperó 15 min"},
+      {value:30,name:"30 minutos",parts:[[50,"wait","espera precios"],[50,"none","reposo"]],result:<>Reposo a las <b>11:00</b></>,detail:"esperó 30 min"},
+    ],
+    axis:"10:30 · apertura prevista ————————————————— 11:30",
+    end:<>Si llega una cotización de hoy, no se declara sin rueda. No afecta la espera para decidir del Nivel 4. Ejemplo ilustrativo, no una simulación.</>},
+  "nivel4.cierre_sin_operaciones_min": {
+    intro:<>Ejemplo ilustrativo de una rueda iniciada: las empresas venían operando y desde las <b>16:00</b> siguen llegando cotizaciones, pero sin operaciones nuevas.</>,
+    bars:[
+      {value:15,name:"15 minutos",parts:[[25,"wait","observa silencio"],[75,"none","cierre anticipado"]],result:<>Cierre detectado <b>16:15</b></>,detail:"si sigue sin operaciones"},
+      {value:30,name:"30 minutos",parts:[[50,"wait","observa silencio"],[50,"none","cierre anticipado"]],result:<>Cierre detectado <b>16:30</b></>,detail:"si sigue sin operaciones"},
+      {value:60,name:"60 minutos",parts:[[100,"wait","observa silencio hasta 17:00"]],result:<>Cierre detectado <b>17:00</b></>,detail:"si sigue sin operaciones"},
+    ],
+    axis:"16:00 · última operación ————————————————— 17:00",
+    end:<>Necesita cotizaciones durante el intervalo y al menos 5 empresas que antes operaban seguido. <b>Un problema de red no es un cierre.</b> Si vuelven a operar, continúa.</>},
   "simulador.participacion_volumen_pct": {
     intro:<>Ejemplo: Broker pide <b>2.000 acciones de Pampa</b>. A las 16:25 el mercado operó 11.736.</>,
     bars:[
@@ -2240,14 +2258,30 @@ const EXAMPLES: Record<string,{intro:ReactNode; bars:Bar[]; axis?:string; end:Re
     ],
     end:<>En este ejemplo, con una acción los tres valores dieron el mismo resultado. <b>También afecta una sola acción si el volumen es bajo:</b> si se negociaron 4 acciones, el 10 % permite 0 unidades (se redondea hacia abajo).</>},
 };
+function RetryExample({value}: {value:SettingItem["value"]}) {
+  const duration=60;
+  const fmt=(minute:number)=>{const total=10*60+45+minute;return Math.floor(total/60)+":"+String(total%60).padStart(2,"0");};
+  const choices=[...new Set([5,15,30,...(typeof value==="number"&&value>=1&&value<=120?[value]:[])])].sort((a,b)=>a-b);
+  const span=Math.max(duration,...choices);
+  return <div className="setting-example">
+    <p>Ejemplo ilustrativo: última consulta a IOL a las <b>10:45</b>, sin precios de hoy. Cada marca es una nueva consulta.</p>
+    {choices.map(n=><div className="example-row" key={n}><b>{n} min {value===n&&<span className="pill">En uso</span>}</b>
+      <div className="example-bar" style={{position:"relative"}} aria-hidden="true"><span className="none" style={{width:"100%"}}>reposo</span>
+        {Array.from({length:Math.floor(span/n)},(_,i)=><span key={i} className="got" style={{position:"absolute",left:`calc(${(i+1)*n/span*100}% - 3px)`,width:3,height:"100%"}}/>)}
+      </div><span>Primera a las <b>{fmt(n)}</b><small>luego {fmt(n*2)}</small></span></div>)}
+    <small className="example-axis">10:45 · última consulta ————————————————— {fmt(span)}</small>
+    <p className="example-end">Horarios orientativos dentro de la rueda. Si llega un precio de hoy, vuelve al ritmo habitual. No es la frecuencia del autor.</p>
+  </div>;
+}
 function SettingExample({item}: {item:SettingItem}) {
+  if(item.key==="nivel4.reconsulta_sin_rueda_min") return <RetryExample value={item.value}/>;
   const example = EXAMPLES[item.key];
   if (!example) return null;
   return <div className="setting-example">
     <p>{example.intro}</p>
     {example.bars.map(b=><div key={b.value} className="example-row">
       <b>{b.name}{item.value===b.value && <span className="pill">En uso</span>}</b>
-      <div className="example-bar" aria-hidden="true">{b.parts.map(([width,tone,text])=><span key={tone} className={tone} style={{width:width+"%"}}>{text}</span>)}</div>
+      <div className="example-bar" aria-hidden="true">{b.parts.map(([width,tone,text],i)=><span key={i} className={tone} style={{width:width+"%"}}>{text}</span>)}</div>
       <span>{b.result}<small>{b.detail}</small></span>
     </div>)}
     {example.axis && <small className="example-axis">{example.axis}</small>}
@@ -2404,7 +2438,7 @@ function SettingGroup({title, hint, items: all, context, onSaved, open, owner=fa
     </> : title === TECH_TITLE ? <TechniqueCards items={items} context={context} onSaved={onSaved} active={techniques}/>
     : <ul className={"card-grid"+(title===RHYTHM_TITLE?" wide":"")}>{items.map(i=><SettingRow key={i.key} item={i} decide={items.find(x=>x.key===DECIDE_KEY)?.effective} admin={true} context={context} onSaved={onSaved}/>)}{title===COMPANIES_TITLE && <FavoritesCard context={context}/>}</ul>}
     {title==="Noticias" && owner && <FreeNewsKey context={context}/>}
-    {title===RHYTHM_TITLE && <small className="example-source">El ejemplo de la ejecución se midió en una simulación, con precios inventados y un corte cada 10 minutos. No cambia con el valor que cargues.</small>}
+    {title===RHYTHM_TITLE && <small className="example-source">El ejemplo de volumen se midió en una simulación con precios inventados y un corte cada 10 minutos. Los ejemplos de apertura, reconsulta y cierre son ilustrativos.</small>}
     {title===MONEY_TITLE && items.some(i=>i.key===WAIT_KEY) && <small className="example-source">Las comisiones y la espera valen para todas las cuentas; los demás límites son solo de la tuya. El ejemplo de la espera se midió en una simulación, con precios inventados y un corte cada 10 minutos.</small>}
   </details>;
 }

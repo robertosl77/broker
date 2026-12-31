@@ -12,7 +12,8 @@ from .store import sim_audit
 from .strategies import label
 
 # lo que no cambia ninguna decisión
-NO_DECIDEN = {"grafico.ocultos", "nivel4.frecuencia_visual_cortes_min", "ollama.url"}
+NO_DECIDEN = {"grafico.ocultos", "nivel4.frecuencia_visual_cortes_min", "ollama.url",
+              "nivel4.espera_sin_rueda_min", "nivel4.reconsulta_sin_rueda_min"}
 CAPITAL = "simulador.capital_inicial"  # con precios de IOL no se usa: rige el saldo real, que no se comparte
 AUTOR, DEL_JSON, EMPRESAS, RITMO = "autor", "autor.tecnicas", "empresas_en_seguimiento", "ritmo_efectivo"
 RITMO_ORDENES = "ritmo_ordenes_efectivo"  # lo que no es un parámetro

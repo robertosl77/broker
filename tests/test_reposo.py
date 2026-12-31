@@ -374,3 +374,34 @@ def test_al_abrir_broker_no_toca_la_que_ya_estaba_en_pausa_ni_real(db):  # noqa:
 def test_al_abrir_broker_sin_simulacion_no_cambia_nada(db):  # noqa: F811
     revision = abrir(db, NOCHE)[1]["revision"]
     assert abrir(db, NOCHE)[1]["revision"] == revision
+
+
+def test_espera_y_reconsulta_sin_rueda_son_parametros_globales(db):
+    conectar(db)
+    settings.save(db, "a", reposo.ESPERA_SIN_RUEDA, 7, lambda *_: True)
+    settings.save(db, "a", reposo.RECONSULTA_SIN_RUEDA, 12, lambda *_: True)
+    with db.begin() as c:
+        assert reposo.real(c, a_las("10:36")) and not reposo.real(c, a_las("10:37"))
+        row = c.execute(iol_accounts.select()).mappings().one()
+        assert jornada.preparado(c, row, AYER+" 18:00", a_las("10:36")) == HOY
+        assert jornada.preparado(c, row, AYER+" 18:00", a_las("10:37")) is None
+        assert jornada._situacion(c, row, [], a_las("10:36"))[0] == "running"
+        assert jornada._situacion(c, row, [], a_las("10:37"))[0] == "warning"
+        intervalo = reposo.reconsulta_segundos(c)
+        assert intervalo == 720
+        assert not jornada.toca_consultar(False, 2, 1, 719, intervalo)
+        assert jornada.toca_consultar(False, 2, 1, 720, intervalo)
+        assert jornada.toca_consultar(True, 2, 1, 1, intervalo)
+        assert not jornada.toca_consultar(True, 1, 1, 720, intervalo)
+        c.execute(iol_accounts.update().values(status="RED"))
+        assert reposo.real(c, a_las("10:37"))
+        c.execute(iol_accounts.update().values(status="ok"))
+        c.execute(market_ticks.insert().values(symbol="GGAL", day=HOY, second=40000, price=100, volume=1))
+        assert reposo.real(c, a_las("10:37"))
+    for key in (reposo.ESPERA_SIN_RUEDA, reposo.RECONSULTA_SIN_RUEDA):
+        assert settings.scope(key) == "sistema"
+        for invalid in (None, 0, 121, True):
+            with pytest.raises(ValueError):
+                settings.save(db, "a", key, invalid, lambda *_: True)
+        with pytest.raises(PermissionError):
+            settings.save(db, "a", key, 15, lambda *_: False)

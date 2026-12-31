@@ -852,6 +852,17 @@ def create_app(db=None, verifier=verify):
                 raise HTTPException(404, "Broker no sigue esa empresa.")
             return company_graphs.publico(c, symbol)
 
+    @app.get("/api/companies/graph/neighbors")
+    def company_graph_neighbors(symbol: str, node: str, session: Annotated[tuple[str, str], Depends(scoped_user)],
+                                mode: Literal["real", "simulation"] = "real"):
+        with db.connect() as c:
+            catalog = company_graphs.catalog(c, session[0], mode)
+            allowed = {s for s, row in catalog.items() if mode == "real" or row["name"] != s}
+            result = company_graphs.neighborhood(c, symbol, node, allowed)
+            if result is None:
+                raise HTTPException(404, "No hay un nodo registrado en los perfiles de tu seguimiento.")
+            return result
+
     @app.post("/api/companies/graph")
     def request_company_graph(body: Company, session: Annotated[tuple[str, str], Depends(scoped_user)], mode: Literal["real", "simulation"] = "real"):
         with transaction(db) as c:

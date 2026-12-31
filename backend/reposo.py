@@ -13,6 +13,7 @@ from datetime import datetime
 
 import sqlalchemy as sa
 
+from . import settings
 from .iol import mercado
 from .simulation_inputs import APERTURA, CIERRE
 from .store import (
@@ -29,7 +30,8 @@ logger = logging.getLogger(__name__)
 DESPIERTA = 8 * 60  # la primera búsqueda de noticias
 CALIBRACION = CIERRE + 10
 DUERME = CIERRE + 30  # desde ahí no empieza nada; lo que ya estaba en marcha termina
-SIN_RUEDA = 15  # minutos desde la apertura sin una sola cotización de hoy para dar el día por feriado
+ESPERA_SIN_RUEDA = "nivel4.espera_sin_rueda_min"
+RECONSULTA_SIN_RUEDA = "nivel4.reconsulta_sin_rueda_min"
 RECIENTE = 60  # segundos desde el último corte comparado para decir que la comparación sigue en marcha
 REVISAR_CADA = 3  # segundos en darse cuenta de que hay algo que hacer
 PASADA = 60  # segundos entre pasadas en reposo
@@ -42,9 +44,17 @@ def minuto(now):
     return now.hour * 60 + now.minute
 
 
+def limite_apertura(c):
+    return APERTURA + settings.get(c, ESPERA_SIN_RUEDA)
+
+
+def reconsulta_segundos(c):
+    return settings.get(c, RECONSULTA_SIN_RUEDA) * 60
+
+
 def feriado(c, now):
     """IOL contesta, pasó un rato desde la apertura y ninguna cotización es de hoy. Si IOL no contesta no se sabe: vale como día de bolsa."""
-    return (minuto(now) >= APERTURA + SIN_RUEDA and not mercado.hay_rueda(c, now.date().isoformat())
+    return (minuto(now) >= limite_apertura(c) and not mercado.hay_rueda(c, now.date().isoformat())
             and c.scalar(sa.select(iol_accounts.c.account_id).where(iol_accounts.c.secret != "", iol_accounts.c.status == "ok").limit(1)) is not None)
 
 
