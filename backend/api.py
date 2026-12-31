@@ -849,18 +849,19 @@ def create_app(db=None, verifier=verify):
     def get_company_graph(symbol: str, session: Annotated[tuple[str, str], Depends(scoped_user)], mode: Literal["real", "simulation"] = "real"):
         with db.connect() as c:
             if symbol not in company_graphs.catalog(c, session[0], mode):
-                raise HTTPException(404, "Broker no sigue esa empresa.")
+                raise HTTPException(404, "La empresa no pertenece a tu seguimiento ni archivo.")
             return company_graphs.publico(c, symbol)
 
     @app.get("/api/companies/graph/neighbors")
     def company_graph_neighbors(symbol: str, node: str, session: Annotated[tuple[str, str], Depends(scoped_user)],
                                 mode: Literal["real", "simulation"] = "real"):
         with db.connect() as c:
-            catalog = company_graphs.catalog(c, session[0], mode)
-            allowed = {s for s, row in catalog.items() if mode == "real" or row["name"] != s}
-            result = company_graphs.neighborhood(c, symbol, node, allowed)
+            catalog = company_graphs.known_catalog(c, session[0], mode)
+            allowed = set(catalog)
+            archived = {s for s,row in catalog.items() if row["archived"]}
+            result = company_graphs.neighborhood(c, symbol, node, allowed, archived=archived)
             if result is None:
-                raise HTTPException(404, "No hay un nodo registrado en los perfiles de tu seguimiento.")
+                raise HTTPException(404, "No hay un nodo registrado en los perfiles de tu seguimiento o archivo.")
             return result
 
     @app.post("/api/companies/graph")
@@ -868,7 +869,7 @@ def create_app(db=None, verifier=verify):
         with transaction(db) as c:
             row = company_graphs.catalog(c, session[0], mode).get(body.symbol)
             if not row:
-                raise HTTPException(404, "Broker no sigue esa empresa.")
+                raise HTTPException(404, "La empresa no pertenece a tu seguimiento ni archivo.")
             if mode == "simulation" and row["name"] == row["symbol"]:
                 raise HTTPException(400, "El símbolo simulado no tiene una identidad empresarial conocida.")
             company_graphs.pedir(c, row["symbol"], row["name"], row["kind"], force=True)

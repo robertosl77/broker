@@ -1,4 +1,4 @@
-"""Encolar perfiles de empresas seguidas (sin consultas IOL). python -m scripts.repair_company_graphs"""
+"""Encolar perfiles de empresas seguidas y archivadas (sin consultas IOL). python -m scripts.repair_company_graphs"""
 import argparse
 from backend.company_graphs import pedir_lista
 from backend.store import connect, initialize, transaction

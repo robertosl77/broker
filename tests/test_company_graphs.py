@@ -243,3 +243,62 @@ def test_renovacion_agenda_una_vez_al_dia_sin_borrar_version(api,db):
         assert graphs.publico(c,expired)["data"]==profile
     assert graphs.renovar_vencidos(db,now+timedelta(days=2)) is None  # sábado
     assert graphs.renovar_vencidos(db,now+timedelta(days=4))==2
+
+
+def test_archivadas_se_renuevan_y_aportan_vecindad_sin_reactivar(api, db):
+    from backend import listas
+    from datetime import timedelta
+    account = login(api)
+    now = datetime(2026,12,31,8,50,tzinfo=ZONE)
+    stamp = int(now.timestamp())
+    active = _profile("company:a",[("company:a","Empresa A"),("regulator:demo","Regulador")],
+                      [("company:a","regulated_by","regulator:demo",None,"documented","A")])
+    archived = _profile("company:b",[("company:b","Empresa B"),("regulator:demo","Regulador")],
+                        [("company:b","regulated_by","regulator:demo",None,"documented","B")])
+    with transaction(db) as c:
+        listas.anotar(c,account,"real","GGAL",False)
+        assert "GGAL" not in {x["symbol"] for x in listas.leer(c,account,"real")}
+        assert graphs.catalog(c,account,"real")["GGAL"]["archived"]
+        _saved(c,"EDN",stamp-100,active)
+        _saved(c,"GGAL",stamp-graphs.MAX_AGE-1,archived)
+        _saved(c,"OUTSIDE",stamp-graphs.MAX_AGE-1,archived)
+    assert graphs.renovar_vencidos(db,now-timedelta(minutes=1)) is None
+    assert graphs.renovar_vencidos(db,now)==1
+    assert graphs.renovar_vencidos(db,now+timedelta(minutes=1))==1
+    with db.connect() as c:
+        assert graphs.publico(c,"GGAL")["status"]=="pending"
+        assert graphs.publico(c,"EDN")["status"]=="partial"
+        assert graphs.publico(c,"OUTSIDE")["status"]=="partial"
+        assert "GGAL" not in {x["symbol"] for x in listas.leer(c,account,"real")}
+        assert "Incluye 1 empresas archivadas" in graphs.paso(c,account,"real",now)["detail"]
+    endpoint="/api/companies/graph"
+    assert api.get(endpoint,params={"symbol":"GGAL"}).status_code==200
+    assert api.get(endpoint,params={"symbol":"OUTSIDE"}).status_code==404
+    result=api.get(endpoint+"/neighbors",params={"symbol":"EDN","node":"regulator:demo"}).json()
+    assert result["archivedScope"]==1 and result["archivedProfiles"]==1
+    assert {n["id"] for n in result["nodes"]}=={"company:a","company:b","regulator:demo"}
+    relation=next(e for e in result["edges"] if e["from"]=="company:b")
+    assert relation["origins"][0]["archived"] is True
+    assert api.get(endpoint+"/neighbors",params={"symbol":"GGAL","node":"regulator:demo"}).status_code==200
+
+
+def test_reparacion_y_creacion_manual_archivada_sin_simbolo_ficticio(api,db):
+    from backend import listas
+    account=login(api)
+    endpoint="/api/companies/graph"
+    with transaction(db) as c:
+        listas.anotar(c,account,"real","EDN",False)
+    assert api.get(endpoint,params={"symbol":"EDN"}).json()["status"]=="missing"
+    assert api.post(endpoint,json={"symbol":"EDN"}).json()["status"]=="pending"
+    assert api.post("/api/companies/add?mode=simulation",json={"symbol":"ZZZZ"}).status_code==200
+    with transaction(db) as c:
+        listas.anotar(c,account,"real","GGAL",False)
+        listas.anotar(c,account,"simulation","ZZZZ",False)
+        assert graphs.catalog(c,account,"simulation")["ZZZZ"]["archived"]
+        assert "ZZZZ" not in graphs.known_catalog(c,account,"simulation")
+        n=graphs.pedir_lista(c)
+        assert n>0 and graphs.publico(c,"GGAL")["status"]=="pending"
+        assert graphs.publico(c,"ZZZZ")["status"]=="missing"
+        assert graphs.pedir_lista(c)==0
+        assert {"EDN","GGAL"}.issubset({r["symbol"] for r in listas.leer(c,account,"real",activas=False)})
+    assert api.post(endpoint+"?mode=simulation",json={"symbol":"ZZZZ"}).status_code==400

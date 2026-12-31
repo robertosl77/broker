@@ -34,17 +34,28 @@ def pedir(c, symbol, name, kind, *, force=False, now=None):
 
 
 def catalog(c, account, mode):
-    return {r["symbol"]: r for r in listas.leer(c, account, mode)}
+    """Universo de conocimiento propio de cada cuenta y modo: el archivo no elimina conocimiento."""
+    return {r["symbol"]: {**r, "archived": not active}
+            for active in (False, True) for r in listas.leer(c, account, mode, activas=active)}
+
+
+def known_catalog(c, account, mode):
+    return {s: r for s, r in catalog(c, account, mode).items() if mode == "real" or r["name"] != s}
+
+
+def universo(c):
+    """Única cola global por símbolo; una empresa real tiene preferencia ante coincidencias."""
+    seen = {}
+    ids = list(c.scalars(sa.select(accounts.c.id)))
+    for mode in ("simulation", "real"):
+        for account in ids:
+            seen.update(known_catalog(c, account, mode))
+    return seen
 
 
 def pedir_lista(c, *, force=False):
-    """Reparación: solo listas seguidas, sin traer a las archivadas ni tocar cuentas."""
-    seen = {}
-    ids = list(c.scalars(sa.select(accounts.c.id)))
-    for mode in ("simulation", "real"):  # ante coincidencia, identidad real preferida
-        for account in ids:
-            seen.update({s: r for s, r in catalog(c, account, mode).items() if mode == "real" or r["name"] != s})
-    return sum(pedir(c, r["symbol"], r["name"], r["kind"], force=force) for r in seen.values())
+    """Reparación: perfiles propios activos y archivados, sin reactivar ni tocar cuentas."""
+    return sum(pedir(c, r["symbol"], r["name"], r["kind"], force=force) for r in universo(c).values())
 
 
 def publico(c, symbol, now=None):
@@ -57,8 +68,8 @@ def publico(c, symbol, now=None):
             "detail": row["detail"], "data": row["data"]}
 
 
-def neighborhood(c, symbol, node_id, allowed):
-    """Vecindad de un salto, de las últimas versiones disponibles en el seguimiento autorizado.
+def neighborhood(c, symbol, node_id, allowed, *, archived=()):
+    """Vecindad de un salto, de las últimas versiones del conocimiento autorizado (seguimiento y archivo).
     Solo lectura local; no revela perfiles de otras cuentas, no consulta proveedores ni altera evidencia.
     """
     if symbol not in allowed:
@@ -101,7 +112,8 @@ def neighborhood(c, symbol, node_id, allowed):
                 continue
             key = (src, edge["type"], dst, edge.get("validFrom"), edge.get("validTo"))
             item = merged.setdefault(key, {**edge, "from": src, "to": dst, "evidence": [], "origins": []})
-            origin = {"symbol": row["symbol"], "version": row["version"], "updatedAt": row["updated_at"]}
+            origin = {"symbol": row["symbol"], "version": row["version"], "updatedAt": row["updated_at"],
+                      "archived": row["symbol"] in archived}
             if origin not in item["origins"]:
                 item["origins"].append(origin)
             unique = seen.setdefault(key, set())
@@ -113,7 +125,8 @@ def neighborhood(c, symbol, node_id, allowed):
     edges = list(merged.values())
     connected = {focus, *(e["from"] for e in edges), *(e["to"] for e in edges)}
     return {"focus": focus, "nodes": [nodes[k] for k in sorted(connected)], "edges": edges,
-            "profiles": len(rows), "scope": len(allowed)}
+            "profiles": len(rows), "scope": len(allowed), "archivedScope": sum(s in archived for s in allowed),
+            "archivedProfiles": sum(r["symbol"] in archived for r in rows)}
 
 
 def claim(db, now=None):
@@ -177,10 +190,7 @@ def renovar_vencidos(db, now):
         if not c.execute(connect_insert(c)(renewals).values(day=day, checked_at=stamp, queued=0)
                          .on_conflict_do_nothing(index_elements=[renewals.c.day])).rowcount:
             return 0
-        followed = {}
-        for mode in ("simulation", "real"):
-            for account in c.scalars(sa.select(accounts.c.id)):
-                followed.update({s:r for s,r in catalog(c, account, mode).items() if mode=="real" or r["name"]!=s})
+        followed = universo(c)
         eligible = c.execute(sa.select(graphs.c.symbol).where(
             graphs.c.symbol.in_(followed), graphs.c.updated_at <= stamp-MAX_AGE,
             graphs.c.requested_at < midnight, graphs.c.status.not_in(("pending", "running")))).scalars().all()
@@ -218,7 +228,8 @@ def mirar(db):
 
 def paso(c, account, mode, now, market_clock=None):
     """Lectura del estado de la agenda; nunca dispara trabajo desde la pantalla."""
-    symbols = list(catalog(c, account, mode))
+    own = known_catalog(c, account, mode)
+    symbols = list(own)
     rows = {r["symbol"]: r for r in c.execute(sa.select(graphs.c.symbol, graphs.c.status, graphs.c.updated_at)
             .where(graphs.c.symbol.in_(symbols))).mappings()}
     clock = market_clock or now
@@ -236,6 +247,10 @@ def paso(c, account, mode, now, market_clock=None):
             actual = datetime.fromtimestamp(checked, mercado.ZONA).strftime("%H:%M")
     status = "pending" if not due else "running" if pending else "warning" if missing or errors or stale or not symbols or mode == "real" and not actual else "ok"
     detail = f"{len(fresh)}/{len(symbols)} perfiles iniciales vigentes (cobertura parcial, no validación económica completa)."
+    archived = {s for s,r in own.items() if r["archived"]}
+    if archived:
+        detail += f" Incluye {len(archived)} empresas archivadas ({len(archived.intersection(fresh))} vigentes); no se reactivan."
+
     for name, subset in (("Sin grafo", missing), ("En cola", pending), ("Con error", errors), ("Desactualizados", stale)):
         if subset:
             detail += f" {name}: {', '.join(sorted(subset))}."

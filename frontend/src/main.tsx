@@ -1313,7 +1313,7 @@ function strangeOf(x: Asset, decisions: Decision[], real: boolean): Move[] {
   return out;
 }
 function CompanyList({assets, orders, decisions = [], symbol, choose, store, account, context, runId = "", day = ""}: {account?: IolState; assets: Asset[]; orders: Order[]; decisions?: Decision[]; symbol?: string; choose: (s: string) => void; store: ReturnType<typeof useCompanies>; context: string; runId?: string; day?: string}) {
-  const [q, search] = useState(""), [filter, setFilter] = useState(0), [past, setPast] = useState<{symbol: string; name: string}>(), [companyGraph,setCompanyGraph] = useState<{symbol:string;name:string}>();
+  const [q, search] = useState(""), [filter, setFilter] = useState(0), [past, setPast] = useState<{symbol: string; name: string}>(), [companyGraph,setCompanyGraph] = useState<{symbol:string;name:string;archived?:boolean}>();
   const {list, real, busy, note, run} = store, full = !!list && list.items.length >= list.max;
   const text = q.trim().toLowerCase(), typed = q.trim().toUpperCase(), ARCHIVED = 4;
   // decisión 166: los filtros van en un menú que flota, así la lista no se mueve; se cierra al elegir, al tocar afuera o con Escape
@@ -1426,12 +1426,12 @@ function CompanyList({assets, orders, decisions = [], symbol, choose, store, acc
         </div>;
       })}
       {fresh.map((x) => <div key={x.symbol} className="company-row editable fresh"><div className="company"><span><b>{x.symbol}</b> <small>{x.kind}</small>{said((owned(x) ? "En cartera · " + owned(x).toLocaleString("es-AR") + ". " : "") + "Aparece en el próximo corte con precio")}</span></div>{foot(x)}</div>)}
-      {archived.map((x) => <div key={x.symbol} className="company-row editable"><div className="company"><span><b>{x.symbol}</b>{said(x.name)}</span></div>{follow(x.symbol, "Seguir")}</div>)}
+      {archived.map((x) => <div key={x.symbol} className="company-row editable"><div className="company"><span><b>{x.symbol}</b>{said(x.name)}</span></div><div className="company-tools"><button type="button" aria-label={"Ver grafo empresarial de " + x.symbol} title="Ver grafo empresarial sin reactivar el seguimiento" onClick={()=>setCompanyGraph({...x,archived:true})}><GraphIcon/></button></div>{follow(x.symbol, "Seguir")}</div>)}
       {addable && <div className="company-row editable"><div className="company"><span><b>{typed}</b>{said(list!.archived.some((x) => x.symbol === typed) ? "Archivada" : "No está en seguimiento")}</span></div>{follow(typed, "Agregar")}</div>}
       {!rows.length && !fresh.length && !archived.length && !addable && <div className="pad sub">{filter === ARCHIVED && !text ? "Ninguna archivada" : "Sin coincidencias"}</div>}
       </div>
       {warned}
-      {companyGraph && <CompanyGraph key={companyGraph.symbol} symbol={companyGraph.symbol} name={companyGraph.name} context={context} real={real} api={api} close={()=>setCompanyGraph(undefined)}/>}
+      {companyGraph && <CompanyGraph key={companyGraph.symbol} symbol={companyGraph.symbol} name={companyGraph.name} archived={companyGraph.archived} context={context} real={real} api={api} close={()=>setCompanyGraph(undefined)}/>}
       {past && <PastDays symbol={past.symbol} name={past.name} context={context} real={real} close={() => setPast(undefined)}/>}
     </aside></div>
   );

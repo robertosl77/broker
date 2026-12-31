@@ -2,7 +2,7 @@ import {useEffect, useMemo, useRef, useState} from "react";
 
 type Node = {id:string; label:string; kind:string};
 type Evidence = {url:string|null; detail:string; status:string; observedAt:number};
-type Edge = {from:string; to:string; type:string; evidence:Evidence[]; validFrom:string|null; validTo:string|null; origins?:{symbol:string;version:number;updatedAt:number|null}[]};
+type Edge = {from:string; to:string; type:string; evidence:Evidence[]; validFrom:string|null; validTo:string|null; origins?:{symbol:string;version:number;updatedAt:number|null;archived?:boolean}[]};
 type Graph = {instrument:string; entity:string; identityVerified:boolean; identifiers:{cik?:string|null; wikidata?:string|null}; aliases:string[];
   nodes:Node[]; edges:Edge[]; filings:{form:string; date:string; url:string}[]; warnings:string[]; coverage:string; detail:string};
 type Profile = {symbol:string; status:string; version:number; updatedAt:number|null; stale:boolean; data:Graph|null; detail:string};
@@ -17,7 +17,7 @@ export function GraphIcon() {
   return <svg viewBox="0 0 16 16" height="16" width="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.25"><path d="M5 5l6 2M5 5l1 6m5-4-5 4"/><circle cx="4" cy="4.5" r="2"/><circle cx="12" cy="7" r="2"/><circle cx="6" cy="12" r="2"/></svg>;
 }
 
-type Neighborhood = {focus:string; nodes:Node[]; edges:Edge[]; profiles:number; scope:number};
+type Neighborhood = {focus:string; nodes:Node[]; edges:Edge[]; profiles:number; scope:number; archivedScope?:number; archivedProfiles?:number};
 const localNeighbors=(graph:{nodes:Node[];edges:Edge[]},node:Node):Neighborhood=>{
   const edges=graph.edges.filter(e=>e.from===node.id||e.to===node.id), ids=new Set([node.id,...edges.flatMap(e=>[e.from,e.to])]);
   return {focus:node.id,nodes:[node,...graph.nodes.filter(n=>n.id!==node.id&&ids.has(n.id))],edges,profiles:0,scope:0};
@@ -84,7 +84,7 @@ function GraphView({graph,symbol,mode,context,api}: {graph:Graph;symbol:string;m
     </div>
     <label className="cg-search">Filtrar nodos<input type="search" placeholder="Rubro, producto, empresa…" value={query} onChange={e=>search(e.target.value)}/></label>
     <div className="cg-legend"><span><i className="cg-line"/> Documentada</span><span><i className="cg-line candidate"/> Candidata por contrastar</span><span><i className="cg-line historical"/> Histórica (fin informado)</span><small>Las flechas indican la dirección. Seleccioná un nodo para explorar su vecindad.</small></div>
-    {pending?<p role="status" className="sub">Buscando relaciones guardadas…</p>:error?<p role="alert" className="warn">{error} <button type="button" onClick={()=>setRetry(n=>n+1)}>Reintentar</button></p>:<p className="sub">{view.profiles}/{view.scope} perfiles disponibles en el seguimiento · {relations.length} relaciones registradas. Sin consultas externas.</p>}
+    {pending?<p role="status" className="sub">Buscando relaciones guardadas…</p>:error?<p role="alert" className="warn">{error} <button type="button" onClick={()=>setRetry(n=>n+1)}>Reintentar</button></p>:<p className="sub">{view.profiles}/{view.scope} perfiles disponibles en seguimiento y archivo{view.archivedScope?` (${view.archivedProfiles||0}/${view.archivedScope} archivadas)`:""} · {relations.length} relaciones registradas. Sin consultas externas.</p>}
     <div className="cg-diagram" tabIndex={0} aria-label="Grafo dirigido; desplazá para ver todas las relaciones">
       <svg viewBox={`0 0 ${width} ${height}`} width={width} height={height} role="group" aria-label="Relaciones empresariales">
         <defs><marker id="cg-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z" fill="context-stroke"/></marker></defs>
@@ -102,7 +102,7 @@ function GraphView({graph,symbol,mode,context,api}: {graph:Graph;symbol:string;m
         {historical(e.validTo)&&<small className="cg-history-label">Histórica · finalizó según la fecha informada</small>}
         {(e.validFrom||e.validTo)&&<small>Vigencia informada: {e.validFrom||"desconocida"} a {e.validTo||"sin fin informado"} (00 = precisión parcial)</small>}
         {!e.validTo&&<small>Sin fin informado; no confirma vigencia actual.</small>}
-        {!!e.origins?.length&&<small>Perfiles: {e.origins.map(o=>o.symbol+" v"+o.version+(o.updatedAt?" · "+date(o.updatedAt):"")).join(" / ")}</small>}
+        {!!e.origins?.length&&<small>Perfiles: {e.origins.map(o=>o.symbol+(o.archived?" (archivada)":"")+" v"+o.version+(o.updatedAt?" · "+date(o.updatedAt):"")).join(" / ")}</small>}
         {e.evidence.map((v,j)=><div key={j}><span className={v.status==="candidate"?"warn":"sub"}>{v.status==="candidate"?"Candidata":"Documentada"}</span> · {v.detail} {v.observedAt>0&&<small>Consultada: {date(v.observedAt)}</small>} {validLink(v.url)&&<a href={v.url!} target="_blank" rel="noopener noreferrer">Fuente ↗</a>}</div>)}
       </li>)}</ul>
     </section>
@@ -110,7 +110,7 @@ function GraphView({graph,symbol,mode,context,api}: {graph:Graph;symbol:string;m
   </>;
 }
 
-export function CompanyGraph({symbol,name,real,context,api,close}:{symbol:string;name:string;real:boolean;context:string;api:Api;close:()=>void}) {
+export function CompanyGraph({symbol,name,real,context,api,close,archived=false}:{symbol:string;name:string;real:boolean;context:string;api:Api;close:()=>void;archived?:boolean}) {
   const dialog=useRef<HTMLDialogElement>(null);
   const [profile,setProfile]=useState<Profile>(),[busy,setBusy]=useState(false),[error,setError]=useState("");
   const mode=real?"real":"simulation";
@@ -126,6 +126,7 @@ export function CompanyGraph({symbol,name,real,context,api,close}:{symbol:string
   return <dialog ref={dialog} className="past-days cg-modal" aria-labelledby="cg-title" onCancel={e=>{e.preventDefault();close();}} onClick={e=>{if(e.target===dialog.current)close();}}>
     <div className="past-box">
       <header><h2 id="cg-title">{name} ({symbol}) · Grafo empresarial</h2><button type="button" aria-label="Cerrar grafo" onClick={close}>✕</button></header>
+      {archived&&<p className="sub">Archivada · su grafo se conserva como conocimiento; no se reactiva su seguimiento bursátil.</p>}
       {error&&<p role="alert" className="warn">{error} <button type="button" onClick={()=>void load()}>Releer</button></p>}
       {!profile&&!error&&<p role="status">Cargando perfil…</p>}
       {profile&&<>
