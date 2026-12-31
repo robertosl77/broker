@@ -210,3 +210,7 @@ Aprobado el 27/12/2026. El Nivel 1 es un catálogo reutilizable; la declaración
 ## I-089 / #93 · Batalla de estrategias en el nivel 3
 
 30/12/2026. **Solo anotada, sin programar.** El nivel 3 compara dos grupos de autores, los del día y los de más plazo, lleva la ganancia de cada uno a un valor por día y decide, por empresa y por lote, si se mantiene o se opera en el día. Lo pedido por el titular, lo que respalda Kaufman, los choques con las bases y las preguntas abiertas están en la [ficha](fichas/batalla_estrategias.md).
+
+## I-095 · Nivel 7: grafo empresarial e inteligencia contextual
+
+31/12/2026. Investigación de ChatGPT aprobada por Roberto, [informe y laboratorio originales](investigaciones/nivel7/README.md). Primera prioridad: perfil + grafo persistente + visor, alta asíncrona y reparación de empresas existentes; configuración de fuentes y verificación informativa en agenda. Etapas siguientes: calidad/conciliación de noticias, informe contextual previo a apertura con Ollama/local, actualización horaria solo ante novedades y calibración. [Ficha y aceptación](fichas/nivel7_inteligencia_contextual.md).

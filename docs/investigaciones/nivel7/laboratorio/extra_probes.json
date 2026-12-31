@@ -1,0 +1,23 @@
+{
+  "GLEIF Edenor": {
+    "url": "https://api.gleif.org/api/v1/lei-records/254900JU7TV6VS9GRW29",
+    "name": "EMPRESA DISTRIBUIDORA Y COMERCIALIZADORA NORTE SOCIEDAD ANONIMA",
+    "aliases": [
+      "Edenor SA",
+      "Empresa Distribuidora Y Comercializadora Norte S.A."
+    ],
+    "jurisdiction": "AR",
+    "status": "ISSUED",
+    "relationship_keys": [
+      "managing-lou",
+      "lei-issuer",
+      "field-modifications",
+      "direct-parent",
+      "ultimate-parent"
+    ]
+  },
+  "GDELT": {
+    "url": "https://api.gdeltproject.org/api/v2/doc/doc?query=%28Edenor+OR+Edesur%29&mode=artlist&format=json&maxrecords=5&timespan=7d&sort=datedesc",
+    "error": "HTTP Error 503: Service Unavailable"
+  }
+}

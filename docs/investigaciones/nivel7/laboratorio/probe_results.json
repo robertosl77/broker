@@ -1,0 +1,337 @@
+{
+  "EDN": {
+    "symbol": "EDN",
+    "query": "Edenor",
+    "sec": {
+      "name": "EDENOR",
+      "cik": "0001395213",
+      "sic": "4911",
+      "sicDescription": "Electric Services",
+      "description": "",
+      "website": "",
+      "tickers": [
+        "EDN"
+      ],
+      "exchanges": [
+        "NYSE"
+      ],
+      "stateOfIncorporationDescription": "Argentina",
+      "latest_annual": {
+        "form": "20-F",
+        "date": "2026-04-15",
+        "doc": "ednform20f_2025.htm",
+        "accession": "0001292814-26-002270"
+      }
+    },
+    "wd_candidates": [
+      {
+        "id": "Q422590",
+        "label": "behenic acid",
+        "description": "chemical compound"
+      },
+      {
+        "id": "Q2843192",
+        "label": "Edenor S.A.",
+        "description": "Argentine electricity distributor"
+      },
+      {
+        "id": "Q72480654",
+        "label": "glyceryl stearate",
+        "description": "chemical compound"
+      },
+      {
+        "id": "Q72499463",
+        "label": "Palm kernel-oil fatty acids",
+        "description": "chemical compound"
+      },
+      {
+        "id": "Q104359949",
+        "label": "Edenordinary",
+        "description": "townland in Down, Northern Ireland"
+      }
+    ],
+    "wd_error": null
+  },
+  "YPF": {
+    "symbol": "YPF",
+    "query": "YPF",
+    "sec": {
+      "name": "YPF SOCIEDAD ANONIMA",
+      "cik": "0000904851",
+      "sic": "2911",
+      "sicDescription": "Petroleum Refining",
+      "description": "",
+      "website": "",
+      "tickers": [
+        "YPF"
+      ],
+      "exchanges": [
+        "NYSE"
+      ],
+      "stateOfIncorporationDescription": "Argentina",
+      "latest_annual": {
+        "form": "20-F",
+        "date": "2026-03-26",
+        "doc": "d95578d20f.htm",
+        "accession": "0001193125-26-126363"
+      }
+    },
+    "wd_candidates": [
+      {
+        "id": "Q2006989",
+        "label": "YPF",
+        "description": "Argentine energy company"
+      },
+      {
+        "id": "Q14874591",
+        "label": "Esquimalt Airport",
+        "description": "airport in British Columbia, Canada"
+      },
+      {
+        "id": "Q112575620",
+        "label": "YPF",
+        "description": "1922-1990 Argentina energy company"
+      },
+      {
+        "id": "Q6169416",
+        "label": "YPFB Transporte",
+        "description": "Bolivian oil pipeline transportation company"
+      },
+      {
+        "id": "Q29720891",
+        "label": "Irbp",
+        "description": "protein-coding gene in the species Drosophila melanogaster"
+      }
+    ],
+    "wd_error": null
+  },
+  "ALUA": {
+    "symbol": "ALUA",
+    "query": "Aluar",
+    "sec": {
+      "not_in_index": true
+    },
+    "wd_candidates": [
+      {
+        "id": "Q19985834",
+        "label": "Aluare (Pauly-Wissowa)",
+        "description": "encyclopedic article in Paulys Realencyclopädie der classischen Altertumswissenschaft (RE)"
+      },
+      {
+        "id": "Q37436252",
+        "label": "Aluarado",
+        "description": "family name"
+      },
+      {
+        "id": "Q2840527",
+        "label": "Aluar",
+        "description": "Argentine aluminum company"
+      },
+      {
+        "id": "Q37078094",
+        "label": "Aluarez",
+        "description": "family name"
+      },
+      {
+        "id": "Q85741069",
+        "label": "Aluara bronzes",
+        "description": "set of Jain sculptures"
+      }
+    ],
+    "wd_error": null
+  },
+  "NVDA": {
+    "symbol": "NVDA",
+    "query": "Nvidia",
+    "sec": {
+      "name": "NVIDIA CORP",
+      "cik": "0001045810",
+      "sic": "3674",
+      "sicDescription": "Semiconductors & Related Devices",
+      "description": "",
+      "website": "",
+      "tickers": [
+        "NVDA"
+      ],
+      "exchanges": [
+        "Nasdaq"
+      ],
+      "stateOfIncorporationDescription": "DE",
+      "latest_annual": {
+        "form": "10-K",
+        "date": "2026-02-25",
+        "doc": "nvda-20260125.htm",
+        "accession": "0001045810-26-000021"
+      }
+    },
+    "wd_candidates": [
+      {
+        "id": "Q182477",
+        "label": "Nvidia",
+        "description": "American multinational technology company"
+      },
+      {
+        "id": "Q56274119",
+        "label": "Nvidia RTX",
+        "description": "development platform for rendering graphics"
+      },
+      {
+        "id": "Q114062792",
+        "label": "GeForce RTX 4080",
+        "description": "graphics card"
+      },
+      {
+        "id": "Q116004030",
+        "label": "GeForce RTX 4070 Ti",
+        "description": "graphics card by Nvidia"
+      },
+      {
+        "id": "Q957576",
+        "label": "Nvidia Optimus",
+        "description": "technology by Nvidia"
+      }
+    ],
+    "wd_error": null
+  },
+  "MSFT": {
+    "symbol": "MSFT",
+    "query": "Microsoft",
+    "sec": {
+      "name": "MICROSOFT CORP",
+      "cik": "0000789019",
+      "sic": "7372",
+      "sicDescription": "Services-Prepackaged Software",
+      "description": "",
+      "website": "",
+      "tickers": [
+        "MSFT"
+      ],
+      "exchanges": [
+        "Nasdaq"
+      ],
+      "stateOfIncorporationDescription": "WA",
+      "latest_annual": {
+        "form": "10-K",
+        "date": "2026-07-29",
+        "doc": "msft-20260630.htm",
+        "accession": "0001193125-26-323660"
+      }
+    },
+    "wd_candidates": [
+      {
+        "id": "Q2283",
+        "label": "Microsoft",
+        "description": "American multinational technology corporation"
+      },
+      {
+        "id": "Q1406",
+        "label": "Microsoft Windows",
+        "description": "family of computer operating systems developed by Microsoft"
+      },
+      {
+        "id": "Q135288",
+        "label": "Microsoft Store",
+        "description": "digital distribution platform operated by Microsoft"
+      },
+      {
+        "id": "Q11272",
+        "label": "Microsoft Excel",
+        "description": "spreadsheet editor, part of Microsoft 365"
+      },
+      {
+        "id": "Q60683589",
+        "label": "Microsoft Academic Knowledge Graph",
+        "description": "RDF representation of the Microsoft Academic Graph"
+      }
+    ],
+    "wd_error": null
+  },
+  "TSM": {
+    "symbol": "TSM",
+    "query": "TSMC",
+    "sec": {
+      "name": "TAIWAN SEMICONDUCTOR MANUFACTURING CO LTD",
+      "cik": "0001046179",
+      "sic": "3674",
+      "sicDescription": "Semiconductors & Related Devices",
+      "description": "",
+      "website": "",
+      "tickers": [
+        "TSM",
+        "TSMWF"
+      ],
+      "exchanges": [
+        "NYSE",
+        "OTC"
+      ],
+      "stateOfIncorporationDescription": "",
+      "latest_annual": {
+        "form": "20-F",
+        "date": "2026-04-16",
+        "doc": "tsm-20251231.htm",
+        "accession": "0001628280-26-025362"
+      }
+    },
+    "wd_candidates": [
+      {
+        "id": "Q713418",
+        "label": "TSMC",
+        "description": "semiconductor foundry company headquartered in Taiwan"
+      },
+      {
+        "id": "Q29123772",
+        "label": "Taiwan Semiconductor Manufacturing Company (China)",
+        "description": "Chinese subsidiary of the Taiwanese company of the same name"
+      },
+      {
+        "id": "Q4745214",
+        "label": "Morris Chang",
+        "description": "Taiwanese businessman and electrical engineer (born 1931)"
+      },
+      {
+        "id": "Q111442110",
+        "label": "N7",
+        "description": "7 nm semiconductor process node by TSMC"
+      },
+      {
+        "id": "Q30338672",
+        "label": "Taiwan Semiconductor Manufacturing Company (United States)",
+        "description": "United States subsidiary of the Taiwanese company of the same name"
+      }
+    ],
+    "wd_error": null
+  },
+  "GGAL": {
+    "symbol": "GGAL",
+    "query": "Grupo Financiero Galicia",
+    "sec": {
+      "name": "GRUPO FINANCIERO GALICIA SA",
+      "cik": "0001114700",
+      "sic": "6029",
+      "sicDescription": "Commercial Banks, NEC",
+      "description": "",
+      "website": "",
+      "tickers": [
+        "GGAL"
+      ],
+      "exchanges": [
+        "Nasdaq"
+      ],
+      "stateOfIncorporationDescription": "Argentina",
+      "latest_annual": {
+        "form": "20-F",
+        "date": "2026-04-16",
+        "doc": "ggal-20251231.htm",
+        "accession": "0001114700-26-000038"
+      }
+    },
+    "wd_candidates": [
+      {
+        "id": "Q3118234",
+        "label": "Galicia Financial Group",
+        "description": "Argentine banking group"
+      }
+    ],
+    "wd_error": null
+  }
+}

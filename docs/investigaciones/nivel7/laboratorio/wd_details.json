@@ -1,0 +1,1348 @@
+{
+  "EDN": {
+    "industry": [
+      {
+        "v": "empresa de servicios públicos",
+        "id": "Q1951366",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      }
+    ],
+    "product/service": [
+      {
+        "v": "electricidad",
+        "id": "Q12725",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      }
+    ],
+    "country": [
+      {
+        "v": "Argentina",
+        "id": "Q414",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      }
+    ],
+    "exchange": [
+      {
+        "v": "Bolsa de Nueva York",
+        "id": "Q13677",
+        "refs": 2,
+        "rank": "normal",
+        "until": null
+      }
+    ],
+    "ticker": [],
+    "parent": [
+      {
+        "v": "Pampa Energía",
+        "id": "Q2838738",
+        "refs": 0,
+        "rank": "normal",
+        "until": "+2021-00-00T00:00:00Z"
+      }
+    ],
+    "subsidiary": [],
+    "owner": [],
+    "website": [
+      {
+        "v": "https://www.edenor.com/",
+        "id": "https://www.edenor.com/",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      }
+    ],
+    "CIK": [
+      {
+        "v": "0001395213",
+        "id": "0001395213",
+        "refs": 1,
+        "rank": "normal",
+        "until": null
+      }
+    ],
+    "LEI": [
+      {
+        "v": "254900JU7TV6VS9GRW29",
+        "id": "254900JU7TV6VS9GRW29",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      }
+    ],
+    "hq": [
+      {
+        "v": "Buenos Aires",
+        "id": "Q1486",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      }
+    ]
+  },
+  "YPF": {
+    "industry": [
+      {
+        "v": "industria petrolera",
+        "id": "Q862571",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      }
+    ],
+    "product/service": [
+      {
+        "v": "combustible",
+        "id": "Q42501",
+        "refs": 1,
+        "rank": "normal",
+        "until": null
+      }
+    ],
+    "country": [
+      {
+        "v": "Argentina",
+        "id": "Q414",
+        "refs": 2,
+        "rank": "normal",
+        "until": null
+      }
+    ],
+    "exchange": [
+      {
+        "v": "Bolsa de Nueva York",
+        "id": "Q13677",
+        "refs": 1,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Bolsa de Comercio de Buenos Aires",
+        "id": "Q891560",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      }
+    ],
+    "ticker": [],
+    "parent": [],
+    "subsidiary": [],
+    "owner": [],
+    "website": [
+      {
+        "v": "https://www.ypf.com/english/Paginas/Home.aspx",
+        "id": "https://www.ypf.com/english/Paginas/Home.aspx",
+        "refs": 1,
+        "rank": "normal",
+        "until": null
+      }
+    ],
+    "CIK": [
+      {
+        "v": "0000904851",
+        "id": "0000904851",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      }
+    ],
+    "LEI": [
+      {
+        "v": "5493003N7447U18U5U53",
+        "id": "5493003N7447U18U5U53",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      }
+    ],
+    "hq": [
+      {
+        "v": "Buenos Aires",
+        "id": "Q1486",
+        "refs": 1,
+        "rank": "normal",
+        "until": null
+      }
+    ]
+  },
+  "ALUA": {
+    "industry": [],
+    "product/service": [
+      {
+        "v": "aluminio",
+        "id": "Q663",
+        "refs": 1,
+        "rank": "normal",
+        "until": null
+      }
+    ],
+    "country": [
+      {
+        "v": "Argentina",
+        "id": "Q414",
+        "refs": 1,
+        "rank": "normal",
+        "until": null
+      }
+    ],
+    "exchange": [],
+    "ticker": [],
+    "parent": [],
+    "subsidiary": [],
+    "owner": [],
+    "website": [
+      {
+        "v": "http://www.aluar.com.ar",
+        "id": "http://www.aluar.com.ar",
+        "refs": 1,
+        "rank": "normal",
+        "until": null
+      }
+    ],
+    "CIK": [],
+    "LEI": [],
+    "hq": [
+      {
+        "v": "Buenos Aires",
+        "id": "Q1486",
+        "refs": 1,
+        "rank": "normal",
+        "until": null
+      }
+    ]
+  },
+  "NVDA": {
+    "industry": [
+      {
+        "v": "Semiconductores",
+        "id": "Q2986369",
+        "refs": 1,
+        "rank": "normal",
+        "until": null
+      }
+    ],
+    "product/service": [
+      {
+        "v": "unidad de procesamiento gráfico",
+        "id": "Q183484",
+        "refs": 1,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "circuito integrado auxiliar",
+        "id": "Q182656",
+        "refs": 1,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "software",
+        "id": "Q7397",
+        "refs": 1,
+        "rank": "normal",
+        "until": null
+      }
+    ],
+    "country": [
+      {
+        "v": "Estados Unidos",
+        "id": "Q30",
+        "refs": 2,
+        "rank": "normal",
+        "until": null
+      }
+    ],
+    "exchange": [
+      {
+        "v": "Nasdaq",
+        "id": "Q82059",
+        "refs": 1,
+        "rank": "normal",
+        "until": null
+      }
+    ],
+    "ticker": [],
+    "parent": [
+      {
+        "v": null,
+        "id": null,
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      }
+    ],
+    "subsidiary": [
+      {
+        "v": "Nvidia Ltd.",
+        "id": "Q29000344",
+        "refs": 1,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Icera",
+        "id": "Q5985959",
+        "refs": 1,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Mental Images",
+        "id": "Q6817432",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Mellanox Technologies",
+        "id": "Q6813052",
+        "refs": 1,
+        "rank": "normal",
+        "until": null
+      }
+    ],
+    "owner": [
+      {
+        "v": "The Vanguard Group",
+        "id": "Q849363",
+        "refs": 1,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "BlackRock",
+        "id": "Q219635",
+        "refs": 1,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Fidelity Investments",
+        "id": "Q1411292",
+        "refs": 1,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "State Street Corporation",
+        "id": "Q2037125",
+        "refs": 1,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "BlackRock",
+        "id": "Q219635",
+        "refs": 0,
+        "rank": "preferred",
+        "until": null
+      },
+      {
+        "v": "The Vanguard Group",
+        "id": "Q849363",
+        "refs": 0,
+        "rank": "preferred",
+        "until": null
+      },
+      {
+        "v": "Jensen Huang",
+        "id": "Q305177",
+        "refs": 1,
+        "rank": "preferred",
+        "until": null
+      }
+    ],
+    "website": [
+      {
+        "v": "https://www.nvidia.com/",
+        "id": "https://www.nvidia.com/",
+        "refs": 0,
+        "rank": "preferred",
+        "until": null
+      },
+      {
+        "v": "https://www.nvidia.com/zh-tw/",
+        "id": "https://www.nvidia.com/zh-tw/",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "https://www.nvidia.cn/",
+        "id": "https://www.nvidia.cn/",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      }
+    ],
+    "CIK": [
+      {
+        "v": "0001045810",
+        "id": "0001045810",
+        "refs": 1,
+        "rank": "normal",
+        "until": null
+      }
+    ],
+    "LEI": [
+      {
+        "v": "549300S4KLFTLO7GSQ80",
+        "id": "549300S4KLFTLO7GSQ80",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      }
+    ],
+    "hq": [
+      {
+        "v": "Santa Clara",
+        "id": "Q159260",
+        "refs": 1,
+        "rank": "normal",
+        "until": null
+      }
+    ]
+  },
+  "MSFT": {
+    "industry": [
+      {
+        "v": "industria tecnológica",
+        "id": "Q21157865",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "industria del software",
+        "id": "Q880371",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "desarrollo de software",
+        "id": "Q638608",
+        "refs": 1,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Clasificación Internacional Industrial Uniforme",
+        "id": "Q1666934",
+        "refs": 1,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "consumer electronics industry",
+        "id": "Q73768396",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      }
+    ],
+    "product/service": [
+      {
+        "v": "Microsoft Windows",
+        "id": "Q1406",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Q11255",
+        "id": "Q11255",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Microsoft Servers",
+        "id": "Q1071340",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Skype",
+        "id": "Q40984",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Azure",
+        "id": "Q725967",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Microsoft Dynamics",
+        "id": "Q856705",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Microsoft Visual Studio",
+        "id": "Q134067",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Q15281614",
+        "id": "Q15281614",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Microsoft Surface",
+        "id": "Q471806",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Microsoft Mobile",
+        "id": "Q16538568",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Microsoft Bing",
+        "id": "Q182496",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "hardware",
+        "id": "Q3966",
+        "refs": 1,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Q132020",
+        "id": "Q132020",
+        "refs": 1,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "software",
+        "id": "Q7397",
+        "refs": 1,
+        "rank": "normal",
+        "until": null
+      }
+    ],
+    "country": [
+      {
+        "v": "Estados Unidos",
+        "id": "Q30",
+        "refs": 2,
+        "rank": "normal",
+        "until": null
+      }
+    ],
+    "exchange": [
+      {
+        "v": "Nasdaq",
+        "id": "Q82059",
+        "refs": 1,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Bolsa de Hong Kong",
+        "id": "Q496672",
+        "refs": 1,
+        "rank": "normal",
+        "until": null
+      }
+    ],
+    "ticker": [],
+    "parent": [],
+    "subsidiary": [
+      {
+        "v": "Xbox Game Studios",
+        "id": "Q73801",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Avanade",
+        "id": "Q2277744",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Microsoft Algeria",
+        "id": "Q6840080",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Microsoft India R & D",
+        "id": "Q6840142",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Lionhead Studios",
+        "id": "Q765389",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Microsoft Mobile",
+        "id": "Q16538568",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Microsoft Production Studios",
+        "id": "Q6840192",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Rare",
+        "id": "Q642707",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Q308913",
+        "id": "Q308913",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Microsoft Store",
+        "id": "Q1688786",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "ProClarity",
+        "id": "Q7246643",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Danger, Inc.",
+        "id": "Q5215986",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Perceptive Pixel",
+        "id": "Q3899649",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "GreenButton",
+        "id": "Q5602200",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Microsoft Research Asia",
+        "id": "Q6840202",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Windows Sysinternals",
+        "id": "Q649655",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Massive Incorporated",
+        "id": "Q6784797",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Jellyfish.com",
+        "id": "Q6176911",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Powerset",
+        "id": "Q224599",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Tellme Networks",
+        "id": "Q7697636",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Visio Corporation",
+        "id": "Q7936108",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "AQuantive",
+        "id": "Q296372",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Turn 10 Studios",
+        "id": "Q130729",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Fast Search & Transfer",
+        "id": "Q572502",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Q835847",
+        "id": "Q835847",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Razorfish",
+        "id": "Q3421389",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "DATAllegro",
+        "id": "Q5204335",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Microsoft Kids",
+        "id": "Q3857016",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Microsoft Egypt",
+        "id": "Q12238437",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Microsoft Israel",
+        "id": "Q28973181",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Microsoft (United Kingdom)",
+        "id": "Q28973183",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Microsoft (Netherlands)",
+        "id": "Q28973185",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Microsoft",
+        "id": "Q31327320",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Microsoft (Ukraine)",
+        "id": "Q20081886",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "LinkedIn Corporation",
+        "id": "Q127278673",
+        "refs": 1,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Microsoft (France)",
+        "id": "Q30273752",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Q2660350",
+        "id": "Q2660350",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Microsoft Ireland Research",
+        "id": "Q80054718",
+        "refs": 1,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Microsoft Global Finance",
+        "id": "Q80054807",
+        "refs": 1,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Microsoft Ireland Operations",
+        "id": "Q80055035",
+        "refs": 1,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Microsoft Online",
+        "id": "Q80055169",
+        "refs": 1,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Microsoft Operations",
+        "id": "Q80055510",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Microsoft Regional Sales",
+        "id": "Q80055723",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "LinkedIn Ireland",
+        "id": "Q80056039",
+        "refs": 1,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Microsoft Saudi",
+        "id": "Q66741799",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Skype Technologies",
+        "id": "Q246125",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Microsoft Japón",
+        "id": "Q6840157",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Softomotive",
+        "id": "Q94781916",
+        "refs": 1,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Dreamworks Interactive",
+        "id": "Q98785815",
+        "refs": 0,
+        "rank": "normal",
+        "until": "+2000-00-00T00:00:00Z"
+      },
+      {
+        "v": "Q189557",
+        "id": "Q189557",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Microsoft Switzerland",
+        "id": "Q103528505",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Microsoft Canadá",
+        "id": "Q103528991",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "GitHub",
+        "id": "Q364",
+        "refs": 1,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Clipchamp Pty Ltd",
+        "id": "Q111431417",
+        "refs": 1,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Microsoft Morocco",
+        "id": "Q114561988",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Nuance Communications",
+        "id": "Q1137289",
+        "refs": 1,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Activision Blizzard",
+        "id": "Q344341",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Microsoft Germany",
+        "id": "Q112660923",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Microsoft Experiences + Devices",
+        "id": "Q139374916",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Microsoft (Belgium)",
+        "id": "Q30285136",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      }
+    ],
+    "owner": [
+      {
+        "v": "BlackRock",
+        "id": "Q219635",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Bill Gates",
+        "id": "Q5284",
+        "refs": 1,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "The Vanguard Group",
+        "id": "Q849363",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Capital Group Companies",
+        "id": "Q505275",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "State Street Corporation",
+        "id": "Q2037125",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "The Vanguard Group",
+        "id": "Q849363",
+        "refs": 1,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "BlackRock",
+        "id": "Q219635",
+        "refs": 1,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Steve Ballmer",
+        "id": "Q181162",
+        "refs": 1,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Bill Gates",
+        "id": "Q5284",
+        "refs": 1,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "The Vanguard Group",
+        "id": "Q849363",
+        "refs": 1,
+        "rank": "preferred",
+        "until": null
+      },
+      {
+        "v": "BlackRock",
+        "id": "Q219635",
+        "refs": 1,
+        "rank": "preferred",
+        "until": null
+      }
+    ],
+    "website": [
+      {
+        "v": "https://www.microsoft.com/",
+        "id": "https://www.microsoft.com/",
+        "refs": 1,
+        "rank": "preferred",
+        "until": null
+      },
+      {
+        "v": "https://www.microsoft.com/en-gb",
+        "id": "https://www.microsoft.com/en-gb",
+        "refs": 1,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "https://www.microsoft.com/de-de/",
+        "id": "https://www.microsoft.com/de-de/",
+        "refs": 1,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "https://www.microsoft.com/ja-jp/",
+        "id": "https://www.microsoft.com/ja-jp/",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "https://microsoft.cz/",
+        "id": "https://microsoft.cz/",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      }
+    ],
+    "CIK": [
+      {
+        "v": "0000789019",
+        "id": "0000789019",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      }
+    ],
+    "LEI": [
+      {
+        "v": "INR2EJN1ERAN0W5ZP974",
+        "id": "INR2EJN1ERAN0W5ZP974",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      }
+    ],
+    "hq": [
+      {
+        "v": "Redmond",
+        "id": "Q223718",
+        "refs": 1,
+        "rank": "normal",
+        "until": null
+      }
+    ]
+  },
+  "TSM": {
+    "industry": [
+      {
+        "v": "Semiconductores",
+        "id": "Q2986369",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      }
+    ],
+    "product/service": [
+      {
+        "v": "unidad central de procesamiento",
+        "id": "Q5300",
+        "refs": 1,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "fabricación de circuitos integrados",
+        "id": "Q1570432",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      }
+    ],
+    "country": [
+      {
+        "v": "República de China",
+        "id": "Q865",
+        "refs": 2,
+        "rank": "normal",
+        "until": null
+      }
+    ],
+    "exchange": [
+      {
+        "v": "Bolsa de Nueva York",
+        "id": "Q13677",
+        "refs": 2,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Bolsa de Taiwán",
+        "id": "Q548621",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      }
+    ],
+    "ticker": [],
+    "parent": [],
+    "subsidiary": [
+      {
+        "v": "Taiwan Semiconductor Manufacturing Company (China)",
+        "id": "Q29123772",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "Taiwan Semiconductor Manufacturing Company (United States)",
+        "id": "Q30338672",
+        "refs": 1,
+        "rank": "normal",
+        "until": null
+      }
+    ],
+    "owner": [],
+    "website": [
+      {
+        "v": "https://www.tsmc.com/",
+        "id": "https://www.tsmc.com/",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "https://www.tsmc.com/chinese",
+        "id": "https://www.tsmc.com/chinese",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "https://www.tsmc.com/schinese",
+        "id": "https://www.tsmc.com/schinese",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      },
+      {
+        "v": "https://www.tsmc.com/japanese",
+        "id": "https://www.tsmc.com/japanese",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      }
+    ],
+    "CIK": [
+      {
+        "v": "0001046179",
+        "id": "0001046179",
+        "refs": 1,
+        "rank": "normal",
+        "until": null
+      }
+    ],
+    "LEI": [
+      {
+        "v": "549300KB6NK5SBD14S87",
+        "id": "549300KB6NK5SBD14S87",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      }
+    ],
+    "hq": [
+      {
+        "v": "Parque científico e industrial de Hsinchu",
+        "id": "Q717461",
+        "refs": 1,
+        "rank": "preferred",
+        "until": null
+      },
+      {
+        "v": "Hsinchu",
+        "id": "Q249994",
+        "refs": 1,
+        "rank": "normal",
+        "until": null
+      }
+    ]
+  },
+  "GGAL": {
+    "industry": [
+      {
+        "v": "servicios financieros",
+        "id": "Q837171",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      }
+    ],
+    "product/service": [
+      {
+        "v": "banca minorista",
+        "id": "Q1548025",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      }
+    ],
+    "country": [
+      {
+        "v": "Argentina",
+        "id": "Q414",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      }
+    ],
+    "exchange": [
+      {
+        "v": "Nasdaq",
+        "id": "Q82059",
+        "refs": 2,
+        "rank": "normal",
+        "until": null
+      }
+    ],
+    "ticker": [],
+    "parent": [],
+    "subsidiary": [],
+    "owner": [],
+    "website": [
+      {
+        "v": "https://www.gfgsa.com/es",
+        "id": "https://www.gfgsa.com/es",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      }
+    ],
+    "CIK": [
+      {
+        "v": "0001114700",
+        "id": "0001114700",
+        "refs": 1,
+        "rank": "normal",
+        "until": null
+      }
+    ],
+    "LEI": [],
+    "hq": [
+      {
+        "v": "Buenos Aires",
+        "id": "Q1486",
+        "refs": 0,
+        "rank": "normal",
+        "until": null
+      }
+    ]
+  }
+}

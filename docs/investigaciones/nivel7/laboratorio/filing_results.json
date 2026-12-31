@@ -1,0 +1,55 @@
+{
+  "EDN": {
+    "url": "https://www.sec.gov/Archives/edgar/data/1395213/000129281426002270/ednform20f_2025.htm",
+    "bytes": 4737030,
+    "chars": 972502,
+    "matches": {
+      "distribution and sales": true,
+      "purchased a total": true,
+      "ENRE": true
+    }
+  },
+  "YPF": {
+    "url": "https://www.sec.gov/Archives/edgar/data/904851/000119312526126363/d95578d20f.htm",
+    "bytes": 10948468,
+    "chars": 1398813,
+    "matches": {
+      "refining and transportation of crude oil": true,
+      "exploration and production": true
+    }
+  },
+  "NVDA": {
+    "url": "https://www.sec.gov/Archives/edgar/data/1045810/000104581026000021/nvda-20260125.htm",
+    "bytes": 1967927,
+    "chars": 355850,
+    "matches": {
+      "TSMC": true,
+      "Samsung": true,
+      "foundries": true
+    }
+  },
+  "MSFT": {
+    "url": "https://www.sec.gov/Archives/edgar/data/789019/000119312526323660/msft-20260630.htm",
+    "bytes": 8585612,
+    "chars": 354460,
+    "matches": {
+      "Azure": true
+    }
+  },
+  "TSM": {
+    "url": "https://www.sec.gov/Archives/edgar/data/1046179/000162828026025362/tsm-20251231.htm",
+    "bytes": 10355927,
+    "chars": 650815,
+    "matches": {
+      "foundry": true
+    }
+  },
+  "GGAL": {
+    "url": "https://www.sec.gov/Archives/edgar/data/1114700/000111470026000038/ggal-20251231.htm",
+    "bytes": 12864251,
+    "chars": 1729220,
+    "matches": {
+      "Banco Galicia": true
+    }
+  }
+}

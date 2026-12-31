@@ -1,0 +1,24 @@
+# I-095 · Nivel 7: grafo empresarial e inteligencia contextual
+
+[Issue #139](https://github.com/robertosl77/broker/issues/139)
+
+**Autoría de investigación: ChatGPT.** Aprobación del titular 31/12/2026. [Investigación original y laboratorio](../investigaciones/nivel7/README.md). Relacionado con #68, #69, #70, #95 y #138. No altera el nivel 6 (#66).
+
+## Entregas independientes
+
+1. **Perfil y grafo persistente de empresa (etapas 1 + 2 originales).** Identidad independiente del instrumento, relaciones dirigidas, evidencia, fecha de incorporación, vigencia e incertidumbre; visor por ícono al lado de agenda/archivo. Alta en seguimiento encola el enriquecimiento sin bloquear. Empresas existentes: reparación por lote y botón manual del visor, ambos usan el mismo servicio y permiten refrescar sin borrar lo previamente obtenido.
+2. Calidad y conciliación del grafo de noticias: resolver duplicados, fuentes, fechas, entidades y acontecimientos. No reescribir las versiones anteriores.
+3. Nivel 7 contextual: después de noticias → armado del grafo de noticias → verificación de grafos empresariales → inteligencia contextual → apertura. Ollama local puede interpretar la red y producir informe diario con evidencia, sin órdenes; en segunda etapa una actualización por hora solo ante novedades. Trabajo independiente/no bloqueante, conserva último resultado válido. Validar extracción semántica y recorridos.
+4. Calibrar aporte de contexto (modo sombra) y recién luego integrar información ya procesada al motor mecánico. No decidir operaciones con un impacto hipotético.
+
+## Fuentes y credenciales
+Wikidata y SEC EDGAR, sin clave, fuentes base; fuentes primarias locales (CNV, informes, reguladores) complementan. GLEIF para identidad cuando haga falta; BYMA pendiente de validar acceso. Los proveedores que requieran clave tendrán el modelo de GNews en Parámetros: propietario, nombre editable, secreto cifrado, solo últimos caracteres, sustitución explícita y eliminación; no almacenar ni pedir claves para fuentes públicas. No activar servicios sin comprobar sus condiciones de acceso.
+
+## Verificación en línea de tiempo
+La verificación inicial es informativa, no barrera de apertura ni nuevo disparador. Informa perfiles ausentes, pendientes, parciales, con error o desactualizados. No afirma inteligencia contextual ejecutada hasta que exista ese proceso. El orden de la agenda y los informes serán parte de las entregas 1 y 3 respectivamente.
+
+## Criterios de aceptación primera entrega
+- Perfil público por entidad, instrumento separado, procedencia y antigüedad visibles, datos desconocidos explícitos. No inferir PRODUCE solamente de P1056.
+- Alta no hace consultas de perfiles en el hilo de operaciones; cola durable, idempotente, con errores visibles y reintento manual. Conservación de perfil al archivar.
+- Visor gráfico navegable con tipos y relaciones, posibilidad de crear/actualizar, falta de datos transparente. Una simulación con ticker inventado no se fusiona por semejanza.
+- Batch de reparación en scripts y paso informativo de agenda. Pruebas aisladas y compilación. Sin interpretar noticias, predicción ni envío de órdenes.

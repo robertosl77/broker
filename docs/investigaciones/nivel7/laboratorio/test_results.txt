@@ -1,0 +1,32 @@
+test_01_cost_alumina (__main__.Pruebas.test_01_cost_alumina) ... ok
+test_02_energia_no_contagio (__main__.Pruebas.test_02_energia_no_contagio) ... ok
+test_03_ypf_dos_roles (__main__.Pruebas.test_03_ypf_dos_roles) ... ok
+test_04_proveedor_no_seguido (__main__.Pruebas.test_04_proveedor_no_seguido) ... ok
+test_05_restriccion_acotada (__main__.Pruebas.test_05_restriccion_acotada) ... ok
+test_06_sector_no_causal (__main__.Pruebas.test_06_sector_no_causal) ... ok
+test_07_duplicados (__main__.Pruebas.test_07_duplicados) ... ok
+test_08_futuro_no_visible (__main__.Pruebas.test_08_futuro_no_visible) ... ok
+test_09_arista_vencida (__main__.Pruebas.test_09_arista_vencida) ... ok
+test_10_ciclo_y_limite (__main__.Pruebas.test_10_ciclo_y_limite) ... ok
+test_11_evento_incompatible (__main__.Pruebas.test_11_evento_incompatible) ... ok
+test_12_two_hop_provenance (__main__.Pruebas.test_12_two_hop_provenance) ... ok
+test_13_alias_de_instrumentos (__main__.Pruebas.test_13_alias_de_instrumentos) ... ok
+
+----------------------------------------------------------------------
+Ran 13 tests in 0.001s
+
+OK
+input_price_up alumina: {'ALUA': 'POTENCIAL -'}
+    alumina -> uses -> ALUA - Costo potencial; exposición neta, cobertura y traslado a precios sin validar.
+rate_up ar:distribucion_electrica: {'EDN': 'POTENCIAL +'}
+    ar:distribucion_electrica -> operates -> EDESUR + Solo si la medida alcanza su concesión y mejora el margen regulado.
+    ar:distribucion_electrica -> operates -> EDN + Solo si la medida alcanza su concesión y mejora el margen regulado.
+input_price_up petroleo_crudo: {'YPF': 'MIXTO'}
+    petroleo_crudo -> sells -> YPF + Ingreso potencial; volumen, precio realizado y cobertura sin validar.
+    petroleo_crudo -> uses -> YPF - Costo potencial; exposición neta, cobertura y traslado a precios sin validar.
+supplier_disruption TSMC: {'MSFT': 'POTENCIAL -', 'NVDA': 'POTENCIAL -'}
+    TSMC -> supplies -> NVDA -> technology_dependency -> MSFT - Depende de inventario, sustitución y capacidad; no implica automáticamente caída.
+    TSMC -> supplies -> NVDA - Depende de inventario, sustitución y capacidad; no implica automáticamente caída.
+    TSMC - Interrupción operativa potencial; magnitud desconocida.
+export_restriction china:procesadores_avanzados: {'NVDA': 'POTENCIAL -'}
+    china:procesadores_avanzados -> sells_in -> NVDA - Solo si productos, exportador y jurisdicción están alcanzados por la norma.
