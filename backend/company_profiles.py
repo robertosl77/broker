@@ -1,0 +1,231 @@
+"""I-095. Fuentes públicas de identidad y relaciones; no analiza noticias ni cotizaciones."""
+import os
+import re
+import time
+import unicodedata
+from datetime import datetime, UTC
+from functools import lru_cache
+
+import requests
+
+from .news_feeds import ARGENTINAS
+
+WD = "https://www.wikidata.org/w/api.php"
+SEC = "https://data.sec.gov/submissions/"
+SEC_INDEX = "https://www.sec.gov/files/company_tickers.json"
+CANONICAL_WD = {"Q12725": "commodity:electricity", "Q663": "commodity:aluminium", "Q183484": "product:gpu"}
+SOURCES = (
+    {"id": "wikidata", "name": "Wikidata", "key": False, "state": "active"},
+    {"id": "sec", "name": "SEC EDGAR", "key": False, "state": "active"},
+    {"id": "primary", "name": "Informes empresariales y reguladores", "key": False, "state": "reference"},
+    {"id": "gleif", "name": "GLEIF", "key": False, "state": "planned"},
+    {"id": "cnv", "name": "CNV", "key": False, "state": "planned"},
+    {"id": "byma", "name": "BYMA Instruments / News", "key": None, "state": "planned"},
+)
+
+# Estructura inicial, contrastada manualmente el 31/12/2026. No son hechos de noticias ni inferencias de impacto.
+# El ID Q/CIK se aplica solo si símbolo y nombre identifican a la misma empresa.
+EDN = "https://www.sec.gov/Archives/edgar/data/1395213/000129281426002270/ednform20f_2025.htm"
+YPF = "https://www.sec.gov/Archives/edgar/data/904851/000119312526126363/d95578d20f.htm"
+ALUA = "https://www.aluar.com.ar/assets/admin/archivos/menu_principal/pdf/132/Reporte-sostenibilidad-2024-2025.pdf"
+NVDA = "https://www.sec.gov/Archives/edgar/data/1045810/000104581026000021/nvda-20260125.htm"
+MSFT = "https://www.sec.gov/Archives/edgar/data/789019/000119312526323660/msft-20260630.htm"
+AZURE = "https://azure.microsoft.com/en-us/blog/microsoft-and-nvidia-accelerate-ai-development-and-performance/"
+ENRE = "https://www.argentina.gob.ar/enre/competencias-del-enre/distribucion"
+# (CIK, QID, aliases, relaciones (tipo, id, etiqueta, clase, fuente, explicación))
+KNOWN = {
+    "EDN": ("0001395213", "Q2843192", ("Edenor", "Empresa Distribuidora y Comercializadora Norte"), (
+        ("distributes", "activity:ar:electricity_distribution", "Distribución eléctrica", "rubro", EDN, "Concesión de distribución y venta de electricidad."),
+        ("buys", "commodity:electricity", "Electricidad mayorista", "insumo", EDN, "Compra electricidad en el mercado mayorista."),
+        ("regulated_by", "regulator:ar:enre", "ENRE", "organismo", ENRE, "Distribución eléctrica de jurisdicción nacional en AMBA."),
+        ("operates_in", "market:ar:amba", "AMBA", "mercado", ENRE, "Ámbito de la concesión."))),
+    "YPF": ("0000904851", "Q2006989", ("YPF",), (
+        ("operates", "activity:oil_refining", "Refinación de petróleo", "rubro", YPF, "Segmento downstream."),
+        ("uses", "commodity:crude_oil", "Petróleo crudo", "insumo", YPF, "Refinación de crudo."),
+        ("sells", "commodity:crude_oil", "Petróleo crudo", "producto", YPF, "Comercialización de crudo."),
+        ("sells", "product:fuels", "Combustibles", "producto", YPF, "Comercialización de productos refinados."))),
+    "ALUA": (None, "Q2840527", ("Aluar", "Aluar Aluminio Argentino"), (
+        ("produces", "commodity:aluminium", "Aluminio", "producto", ALUA, "Producción primaria y elaborados."),
+        ("uses", "commodity:alumina", "Alúmina", "insumo", ALUA, "Proceso de electrólisis de óxido de aluminio."),
+        ("uses", "commodity:electricity", "Electricidad", "insumo", ALUA, "Consumo eléctrico del proceso industrial."),
+        ("operates", "activity:electricity_generation", "Generación eléctrica", "rubro", ALUA, "Actividad de generación y comercialización energética."))),
+    "NVDA": ("0001045810", "Q182477", ("NVIDIA",), (
+        ("depends_on", "cik:0001046179", "TSMC", "empresa", NVDA, "Fabricación de obleas por terceros."),
+        ("depends_on", "wikidata:Q20718", "Samsung Electronics", "empresa", NVDA, "Fabricación de obleas por terceros."),
+        ("offers", "product:gpu", "Procesadores gráficos (GPU)", "producto", NVDA, "Diseño de procesadores y plataformas de computación."))),
+    "MSFT": ("0000789019", "Q2283", ("Microsoft",), (
+        ("operates", "activity:cloud", "Servicios en la nube", "rubro", MSFT, "Azure y servicios de nube."),
+        ("depends_on_technology", "cik:0001045810", "NVIDIA", "empresa", AZURE, "Uso de tecnología NVIDIA en Azure; no prueba contrato directo."),
+        ("uses", "product:gpu", "Procesadores gráficos (GPU)", "insumo", MSFT, "Infraestructura de centros de datos."))),
+    "TSM": ("0001046179", "Q713418", ("TSMC", "Taiwan Semiconductor Manufacturing"), ()),
+    "GGAL": ("0001114700", "Q3118234", ("Grupo Financiero Galicia", "Grupo Galicia"), ()),
+}
+
+def normalized(s):
+    s = unicodedata.normalize("NFKD", s or "").encode("ascii", "ignore").decode().lower()
+    tokens = re.findall(r"[a-z0-9]+", s)
+    return " ".join(t for t in tokens if t not in {"s", "a", "sa", "saic", "inc", "corp", "corporation", "company", "co", "ltd", "limited", "sociedad", "anonima", "cedear", "cedears", "adr", "ads", "accion", "acciones", "class", "clase"})
+
+def compatible(a, b):
+    x, y = normalized(a), normalized(b)
+    return bool(x and y and (x == y or (len(x) >= 4 and (" " + x + " ") in (" " + y + " ")) or (len(y) >= 4 and (" " + y + " ") in (" " + x + " "))))
+
+def get_json(url, params=None):
+    # La política de SEC recomienda identificar aplicación y contacto; configurable por entorno, sin credenciales.
+    agent = os.getenv("BROKER_SEC_USER_AGENT", "Broker/1.0 public company profile research")
+    try:
+        r = requests.get(url, params=params, headers={"User-Agent": agent, "Accept": "application/json"}, timeout=(5, 18))
+        r.raise_for_status()
+        return r.json()
+    except (requests.RequestException, ValueError) as e:
+        raise RuntimeError("HTTP " + str(e.response.status_code) if isinstance(e, requests.HTTPError) and e.response is not None else "sin respuesta JSON válida") from None
+
+@lru_cache(maxsize=1)
+def _sec_index(day):
+    return tuple(get_json(SEC_INDEX).values())
+
+def values(entity, prop):
+    out = []
+    for stmt in entity.get("claims", {}).get(prop, []):
+        if stmt.get("rank") == "deprecated":
+            continue
+        val = stmt.get("mainsnak", {}).get("datavalue", {}).get("value")
+        if isinstance(val, dict):
+            val = val.get("id")
+        if not isinstance(val, str):
+            continue
+        def date(p):
+            for q in stmt.get("qualifiers", {}).get(p, []):
+                t = q.get("datavalue", {}).get("value", {}).get("time", "")
+                if re.fullmatch(r"\+\d{4}-\d\d-\d\dT.*", t or ""):
+                    return t[1:11]  # 00 significa precisión año/mes, no inventar día.
+            return None
+        out.append((val, bool(stmt.get("references")), date("P580"), date("P582")))
+    return out
+
+def label(entity, default):
+    return next((entity.get("labels", {}).get(lang, {}).get("value") for lang in ("es", "en") if entity.get("labels", {}).get(lang, {}).get("value")), default)
+
+def entity_names(entity):
+    return [v["value"] for v in entity.get("labels", {}).values()] + [v["value"] for group in entity.get("aliases", {}).values() for v in group]
+
+def wikidata(ids, props="labels|aliases|claims"):
+    if not ids:
+        return {}
+    return get_json(WD, {"action": "wbgetentities", "ids": "|".join(ids), "props": props, "languages": "es|en", "format": "json"})["entities"]
+
+def evidence(source, detail, state, observed):
+    return {"url": source, "detail": detail, "status": state, "observedAt": observed}
+
+def build(symbol, name, kind, now=None):
+    """Instantánea de conocimiento: fuentes contrastadas o candidatas explícitas. Ninguna relación causal."""
+    observed = int(now if now is not None else time.time())
+    day = datetime.fromtimestamp(observed, UTC).date().isoformat()
+    errors, sec, entity, qid = [], None, None, None
+    ticker = ARGENTINAS.get(symbol, (symbol,))[0]
+    known = KNOWN.get(ticker or symbol)
+    if known and not any(compatible(name, alias) for alias in known[2]):
+        known = None
+    # Encontrar CIK por ticker + nombre, nunca ticker solo. Mapeos ADR existentes en noticias.
+    if ticker:
+        try:
+            hits = [r for r in _sec_index(day) if r.get("ticker") == ticker and (compatible(name, r.get("title")) or known and str(r.get("cik_str")).zfill(10) == known[0])]
+            if len(hits) == 1:
+                cik = str(hits[0]["cik_str"]).zfill(10)
+                sec = get_json(SEC + "CIK" + cik + ".json")
+                if str(sec.get("cik", "")).zfill(10) != cik or ticker not in sec.get("tickers", []):
+                    sec = None
+                    errors.append("SEC: identidad no coincide.")
+        except (RuntimeError, KeyError, TypeError):
+            errors.append("SEC: no se pudo consultar.")
+    try:
+        ids = [known[1]] if known else []
+        if not ids:
+            q = normalized(name)
+            if q and q != symbol.lower():
+                found = get_json(WD, {"action": "wbsearchentities", "search": name, "language": "es", "format": "json", "limit": 8})
+                ids = [x["id"] for x in found.get("search", []) if re.fullmatch(r"Q\d+", x.get("id", ""))]
+        candidates = wikidata(ids)
+        if sec:
+            matches = [(q, e) for q, e in candidates.items() if any(v == str(sec["cik"]).zfill(10) for v, *_ in values(e, "P5531"))]
+        elif known:
+            matches = [(q, e) for q, e in candidates.items() if q == known[1] and any(compatible(name, n) for n in entity_names(e))]
+        else:
+            # Sin identidad oficial no fusionar por nombre; mostrar candidato únicamente si coincide y tiene clase económica.
+            matches = [(q, e) for q, e in candidates.items() if any(normalized(name) == normalized(n) for n in entity_names(e)) and (values(e, "P452") or values(e, "P1056"))]
+        if len(matches) == 1:
+            qid, entity = matches[0]
+        elif len(matches) > 1:
+            errors.append("Wikidata: varias identidades posibles.")
+    except (RuntimeError, KeyError, TypeError, AttributeError):
+        errors.append("Wikidata: no se pudo consultar.")
+    # Conocimiento de referencia requiere identidad contrastada por catálogo y coincidencia de símbolo/nombre.
+    cik = str(sec["cik"]).zfill(10) if sec else known[0] if known else None
+    verified = bool(sec or known)
+    root = "cik:" + cik if cik else "wikidata:" + known[1] if known else "candidate:byma:" + symbol
+    company_name = (sec.get("name") if sec else None) or (label(entity, name) if entity else name)
+    nodes, edges = {}, []
+    def node(id, text, typ):
+        if id not in nodes:
+            nodes[id] = {"id": id, "label": text, "kind": typ}
+        return id
+    def edge(src, typ, dst, text, kind_, source, detail, status="candidate", start=None, end=None):
+        node(dst, text, kind_)
+        edges.append({"from": src, "to": dst, "type": typ, "evidence": [evidence(source, detail, status, observed)], "validFrom": start, "validTo": end})
+    instrument = node("instrument:BYMA:" + symbol, symbol + " · " + kind, "instrumento")
+    node(root, company_name, "empresa")
+    edge(instrument, "represents", root, company_name, "empresa", None, "Catálogo de Broker; identidad contrastada" if verified else "Identidad por verificar", "verified" if verified else "candidate")
+    filings = []
+    if sec:
+        url = SEC + "CIK" + cik + ".json"
+        if sec.get("sic") and sec.get("sicDescription"):
+            edge(root, "classified_as", "sic:" + sec["sic"], sec["sicDescription"], "sector", url, "Clasificación SIC del registro SEC.", "verified")
+        recent = sec.get("filings", {}).get("recent", {})
+        for i, form in enumerate(recent.get("form", [])):
+            if form in ("10-K", "20-F", "40-F"):
+                accession, doc = recent["accessionNumber"][i], recent["primaryDocument"][i]
+                if re.fullmatch(r"[\d-]+", accession) and re.fullmatch(r"[\w.-]+", doc):
+                    filings.append({"form": form, "date": recent["filingDate"][i], "url": f"https://www.sec.gov/Archives/edgar/data/{int(cik)}/{accession.replace('-', '')}/{doc}"})
+                break
+    if known:
+        for typ, id, text, kind_, url, detail in known[3]:
+            edge(root, typ, id, text, kind_, url, detail, "documented")
+    if entity:
+        props = {"P452": ("classified_as", "sector"), "P1056": ("offers", "producto_servicio"), "P17": ("country", "país"), "P2541": ("operates_in", "mercado"), "P749": ("parent", "empresa"), "P355": ("subsidiary", "empresa")}
+        claims = [(p, v, referenced, start, end) for p in props for v, referenced, start, end in values(entity, p) if re.fullmatch(r"Q\d+", v)]
+        # Límite por perfil para no expandir sin control.
+        claims = claims[:60]
+        ids = list(dict.fromkeys(v for _, v, *_ in claims))
+        labels = {}
+        try:
+            for i in range(0, len(ids), 40):
+                labels.update(wikidata(ids[i:i+40], "labels|claims"))
+        except (RuntimeError, KeyError, TypeError):
+            errors.append("Wikidata: etiquetas vinculadas incompletas.")
+        for p, v, referenced, start, end in claims:
+            if not labels.get(v):
+                continue
+            typ, kind_ = props[p]
+            # CIK de entidades vinculadas se usa solo como identificador candidato, no como prueba de relación.
+            dst = CANONICAL_WD.get(v, "wikidata:" + v)
+            if kind_ == "empresa":
+                matches = values(labels[v], "P5531")
+                if len(matches) == 1 and re.fullmatch(r"\d{10}", matches[0][0]):
+                    dst = "cik:" + matches[0][0]
+            edge(root, typ, dst, label(labels[v], v), kind_, "https://www.wikidata.org/wiki/" + qid,
+                 "Wikidata " + p + (" con referencia; requiere contraste." if referenced else " sin referencia; requiere contraste."), "candidate", start, end)
+    # Aristas idénticas se consolidan sin borrar fuentes; misma entidad canónica en los perfiles.
+    merged = {}
+    for e in edges:
+        key = (e["from"], e["type"], e["to"], e["validFrom"], e["validTo"])
+        if key in merged:
+            merged[key]["evidence"].extend(e["evidence"])
+        else:
+            merged[key] = e
+    if not verified and not entity:
+        errors.append("Identidad sin verificar; no se inventaron relaciones.")
+    return {"schema": 1, "instrument": instrument, "entity": root, "identityVerified": verified,
+            "identifiers": {"cik": cik, "wikidata": qid or (known[1] if known else None)}, "aliases": list(known[2]) if known else [name],
+            "nodes": list(nodes.values()), "edges": list(merged.values()), "filings": filings,
+            "coverage": "partial", "observedAt": observed, "warnings": errors,
+            "detail": "Perfil inicial parcial: relaciones documentadas y candidatas; falta validar cobertura económica completa."}

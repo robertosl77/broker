@@ -10,7 +10,7 @@ from random import Random
 
 import sqlalchemy as sa
 
-from . import historial, listas, ritmo
+from . import company_graphs, historial, listas, ritmo
 from .intermediario import simulado
 from .iol.empresas import hacer_lugar, maximo
 from .store import (
@@ -75,6 +75,9 @@ def agregar(db, account, simbolo):
                                                     start=cierre or Random("precio" + simbolo).randint(1_000, 30_000) * 100))
         historial.pedir(c, simbolo)  # decisión 195: el último mes, sin demorar la pantalla
         listas.anotar(c, account, "simulation", simbolo, True, added_at=ahora)
+        ficha = c.execute(sa.select(sim_companies.c.name, sim_companies.c.kind).where(sim_companies.c.symbol == simbolo)).one()
+        if ficha.name != simbolo:  # en la simulación se aceptan también símbolos inventados
+            company_graphs.pedir(c, simbolo, ficha.name, ficha.kind)
         audit(c, account, "Empresas", f"Se agrega {simbolo} a la simulación")
 
 

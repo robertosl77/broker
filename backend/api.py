@@ -24,6 +24,8 @@ from requests.exceptions import RequestException
 
 from . import (
     alertas_datos,
+    company_graphs,
+    company_source_keys,
     config_corte,
     dia_real,
     empresas_sim,
@@ -166,6 +168,14 @@ class NewsConnection(BaseModel):
 class FreeNewsKey(BaseModel):
     name: str = Field(min_length=1, max_length=60)
     key: SecretStr | None = None  # sin enviar: se conserva la guardada
+
+
+class CompanySourceKey(FreeNewsKey):
+    provider: str = Field(min_length=1, max_length=32)
+
+
+class CompanySourceRemove(BaseModel):
+    provider: str = Field(min_length=1, max_length=32)
 
 
 class NewsSettings(BaseModel):
@@ -401,6 +411,10 @@ def create_app(db=None, verifier=verify):
             schedule[:1] = news_free.linea(c, now, news.news_step(c, account_id, now, view=news_state), sim)  # decisión 260: el mismo grafo
             real_schedule = jornada.agenda(c, account_id, now, news.news_step(c, account_id, now, view=news_state))
             real_schedule[:1] = news_free.linea(c, now, real_schedule[0])  # decisiones 255 y 256: las tres búsquedas y, después, el grafo
+            # I-095: verificación informativa inmediatamente después del grafo de noticias, no es una condición de apertura.
+            for timeline, mode_graph, clock in ((real_schedule, "real", now), (schedule, "simulation", simulated)):
+                idx = next((i for i, step in enumerate(timeline) if step["key"] == "open"), len(timeline))
+                timeline.insert(idx, company_graphs.paso(c, account_id, mode_graph, now, clock))
             simulada = strategies.label(strategies.active(c, account_id))[0]  # decisión 285: puede no ser la de Real
             real = jornada.estado(c, account_id, now) | {"open": reposo.real(c, now)}
             avisos = alertas_datos.vigentes(c, account_id, mode, real, news_state) + news_free.alertas(c, now, None if mode == "real" else sim)
@@ -830,6 +844,60 @@ def create_app(db=None, verifier=verify):
         except IolError as e:
             raise HTTPException(502, str(e)) from None
         return empresas_publico(session[0])
+
+    @app.get("/api/companies/graph")
+    def get_company_graph(symbol: str, session: Annotated[tuple[str, str], Depends(scoped_user)], mode: Literal["real", "simulation"] = "real"):
+        with db.connect() as c:
+            if symbol not in company_graphs.catalog(c, session[0], mode):
+                raise HTTPException(404, "Broker no sigue esa empresa.")
+            return company_graphs.publico(c, symbol)
+
+    @app.post("/api/companies/graph")
+    def request_company_graph(body: Company, session: Annotated[tuple[str, str], Depends(scoped_user)], mode: Literal["real", "simulation"] = "real"):
+        with transaction(db) as c:
+            row = company_graphs.catalog(c, session[0], mode).get(body.symbol)
+            if not row:
+                raise HTTPException(404, "Broker no sigue esa empresa.")
+            if mode == "simulation" and row["name"] == row["symbol"]:
+                raise HTTPException(400, "El símbolo simulado no tiene una identidad empresarial conocida.")
+            company_graphs.pedir(c, row["symbol"], row["name"], row["kind"], force=True)
+            return company_graphs.publico(c, body.symbol)
+
+    @app.get("/api/companies/graph/sources")
+    def company_graph_sources(session: Annotated[tuple[str, str], Depends(scoped_user)]):
+        with db.connect() as c:
+            if not news.is_admin(c, session[0]):
+                raise HTTPException(403)
+            return {"sources": company_source_keys.public(c)}
+
+    @app.post("/api/companies/graph/sources/key")
+    def save_company_graph_key(body: CompanySourceKey, session: Annotated[tuple[str, str], Depends(scoped_user)]):
+        key = body.key.get_secret_value().strip() if body.key else ""
+        with transaction(db) as c:
+            if not news.is_admin(c, session[0]):
+                raise HTTPException(403)
+            if key and not valid_provider_key(key):
+                raise HTTPException(400, "La clave está incompleta o tiene espacios.")
+            try:
+                company_source_keys.save(c, body.provider, body.name, key)
+            except ValueError as e:
+                raise HTTPException(400, str(e)) from None
+            except OSError:
+                raise HTTPException(400, "No se pudo cifrar la clave en esta PC.") from None
+            audit(c, session[0], "Empresas", "Configuración de clave empresarial actualizada")
+        return {"ok": True}
+
+    @app.post("/api/companies/graph/sources/key/delete")
+    def delete_company_graph_key(body: CompanySourceRemove, session: Annotated[tuple[str, str], Depends(scoped_user)]):
+        with transaction(db) as c:
+            if not news.is_admin(c, session[0]):
+                raise HTTPException(403)
+            try:
+                company_source_keys.remove(c, body.provider)
+            except ValueError as e:
+                raise HTTPException(400, str(e)) from None
+            audit(c, session[0], "Empresas", "Clave empresarial eliminada")
+        return {"ok": True}
 
     @app.post("/api/companies/archive")
     def archive_company(body: Company, session: Annotated[tuple[str, str], Depends(scoped_user)], mode: Literal["real", "simulation"] = "real"):

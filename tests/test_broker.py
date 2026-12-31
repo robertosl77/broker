@@ -382,7 +382,7 @@ def test_virtual_clock_weekend_and_progress(api, db):
     assert graph["status"] == "pending" and graph["actual"] is None
     assert "sin configurar" in graph["detail"]
     assert current["news"]["graph"] is None
-    assert current["agenda"][4]["status"] == "pending"
+    assert next(p for p in current["agenda"] if p["key"] == "open")["status"] == "pending"
     first_stamp = "2026-12-19 10:00"
     first = api.get(
         "/api/cut", params={"stamp": first_stamp, "runId": run["id"]}

@@ -787,3 +787,36 @@ sa.Index("broker_news_startup_account_day_idx",
 
 if __name__ == "__main__":
     initialize(connect())
+
+# I-095: conocimiento público, compartido; sin cartera, cuenta ni precios.
+company_graphs = sa.Table(
+    "broker_company_graphs", meta,
+    sa.Column("symbol", sa.String(16), primary_key=True),
+    sa.Column("name", sa.String(60), nullable=False),
+    sa.Column("kind", sa.String(16), nullable=False),
+    sa.Column("status", sa.String(16), nullable=False),
+    sa.Column("requested_at", sa.BigInteger, nullable=False),
+    sa.Column("started_at", sa.BigInteger),
+    sa.Column("lease", sa.String(32)),
+    sa.Column("updated_at", sa.BigInteger),
+    sa.Column("detail", sa.String(255), nullable=False, server_default=""),
+    sa.Column("version", sa.Integer, nullable=False, server_default="0"),
+    sa.Column("data", sa.JSON().with_variant(JSONB, "postgresql")),
+    sa.Index("ix_company_graphs_queue", "status", "requested_at"),
+)
+company_graph_versions = sa.Table(
+    "broker_company_graph_versions", meta,
+    sa.Column("symbol", sa.ForeignKey(company_graphs.c.symbol), primary_key=True),
+    sa.Column("version", sa.Integer, primary_key=True),
+    sa.Column("incorporated_at", sa.BigInteger, nullable=False),
+    sa.Column("data", sa.JSON().with_variant(JSONB, "postgresql"), nullable=False),
+)
+
+# Credenciales futuras de fuentes empresariales, separadas de las claves de noticias.
+company_source_keys = sa.Table(
+    "broker_company_source_keys", meta,
+    sa.Column("provider", sa.String(32), primary_key=True),
+    sa.Column("name", sa.String(60), nullable=False),
+    sa.Column("secret", sa.Text, nullable=False),
+    sa.Column("updated_at", sa.BigInteger, nullable=False),
+)

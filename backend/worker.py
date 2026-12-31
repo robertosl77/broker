@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 
 import sqlalchemy as sa
 
-from . import historial, news_free, reposo
+from . import company_graphs, historial, news_free, reposo
 from .iol import comparadas, jornada, repaso, vivo
 from .news import politica, run_due, selected_mode, startup_authorized
 from .nivel2.proyector import PRECALCULADAS
@@ -152,6 +152,7 @@ def run():
     repaso.mirar(db)  # decisión 270: la calibración, a las 18:10 o cuando se pide
     vivo.mirar(db)  # decisión 174: y cada operación, en el momento
     jornada.mirar_pendientes(db)  # vigilancia separada de órdenes simuladas con datos confirmados
+    company_graphs.mirar(db)  # I-095: fuera de la rueda y del motor de decisiones
     news_free.mirar(db)  # decisión 255: las fuentes gratuitas de noticias, en horario y sin IA
     historial.mirar(db)  # decisión 195: el último mes de cada empresa nueva
     pool = ThreadPoolExecutor(max_workers=4)

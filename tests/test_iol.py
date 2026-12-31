@@ -782,6 +782,9 @@ def test_una_empresa_agregada_a_mitad_de_la_rueda_entra_en_el_corte_siguiente(ba
     with base.connect() as c:
         cli = cuentas.cliente(cuentas.fila(c, "acc1"))
     empresas.agregar(base, "acc1", " bma ", cli, art("11:03:00"))
+    from backend import company_graphs
+    with base.connect() as c:
+        assert company_graphs.publico(c, "BMA")["status"] == "pending"
     assert jornada_hasta(iol, base, "11:12:05", desde="11:03:05") == [f"{DIA} 11:10"]
     with base.connect() as c:
         cortes = dict(c.execute(sa.select(sim_cuts.c.stamp, sim_cuts.c.data)).all())

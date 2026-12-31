@@ -22,3 +22,6 @@ La verificación inicial es informativa, no barrera de apertura ni nuevo dispara
 - Alta no hace consultas de perfiles en el hilo de operaciones; cola durable, idempotente, con errores visibles y reintento manual. Conservación de perfil al archivar.
 - Visor gráfico navegable con tipos y relaciones, posibilidad de crear/actualizar, falta de datos transparente. Una simulación con ticker inventado no se fusiona por semejanza.
 - Batch de reparación en scripts y paso informativo de agenda. Pruebas aisladas y compilación. Sin interpretar noticias, predicción ni envío de órdenes.
+
+## Primera implementación (31/12/2026, #139)
+[Manual de uso](../manuales/grafo_empresarial.md). Cola durable y versionado por instrumento, identidad canónica CIK/QID cuando contrastada, dos adaptadores sin clave (SEC/Wikidata), hechos documentados de referencia, candidatos identificados, visor, batch, verificación de agenda y registro de fuentes/credenciales. No se aplica información empresarial a órdenes ni a simulaciones históricas. Decisiones de implementación: 30 días de vigencia inicial y revisión informativa desde 08:50; se conservan versiones previas. No se incorporaron proveedores con clave aún. La capacidad de extracción económica universal se mantiene pendiente.

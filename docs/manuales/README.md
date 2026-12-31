@@ -24,3 +24,4 @@ Actualizá el manual en la misma rama que modifica la función.
 - [IOL: precios reales, sincronización y repaso de cierre (decisiones 135 y 136)](iol.md)
 
 - [Auditoría por corte e informe de simulación (I-041/I-042, decisión 226)](auditoria_operativa.md)
+- [Nivel 7 · Grafo empresarial (primera entrega, I-095)](grafo_empresarial.md)

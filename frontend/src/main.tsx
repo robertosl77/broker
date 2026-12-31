@@ -1,3 +1,4 @@
+import {CompanyGraph, CompanyGraphSources, GraphIcon} from "./CompanyGraph";
 import { createContext, useContext, useId, useState, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
@@ -1312,7 +1313,7 @@ function strangeOf(x: Asset, decisions: Decision[], real: boolean): Move[] {
   return out;
 }
 function CompanyList({assets, orders, decisions = [], symbol, choose, store, account, context, runId = "", day = ""}: {account?: IolState; assets: Asset[]; orders: Order[]; decisions?: Decision[]; symbol?: string; choose: (s: string) => void; store: ReturnType<typeof useCompanies>; context: string; runId?: string; day?: string}) {
-  const [q, search] = useState(""), [filter, setFilter] = useState(0), [past, setPast] = useState<{symbol: string; name: string}>();
+  const [q, search] = useState(""), [filter, setFilter] = useState(0), [past, setPast] = useState<{symbol: string; name: string}>(), [companyGraph,setCompanyGraph] = useState<{symbol:string;name:string}>();
   const {list, real, busy, note, run} = store, full = !!list && list.items.length >= list.max;
   const text = q.trim().toLowerCase(), typed = q.trim().toUpperCase(), ARCHIVED = 4;
   // decisión 166: los filtros van en un menú que flota, así la lista no se mueve; se cierra al elegir, al tocar afuera o con Escape
@@ -1371,9 +1372,11 @@ function CompanyList({assets, orders, decisions = [], symbol, choose, store, acc
   // decisión 208: un solo pie con las acciones en íconos, igual en la desplegada y en la recién agregada
   const foot = (x: {symbol: string; name: string}) => {
     const h = list?.history?.[x.symbol], archivable = !!list && list.items.length > 1 && list.items.some((y) => y.symbol === x.symbol);
-    return (h || archivable) && <div className="company-foot">
+    const followed = !!list?.items.some(y=>y.symbol===x.symbol);
+    return (h || archivable || followed) && <div className="company-foot">
       {h && <span title={h.detail || undefined}>{historyText(h)}</span>}
       <div className="company-tools">
+        {followed && <button type="button" aria-label={"Ver grafo empresarial de " + x.symbol} title="Ver grafo empresarial" onClick={()=>setCompanyGraph(x)}><GraphIcon/></button>}
         {h && <button type="button" aria-label={"Ver los días anteriores de " + x.symbol} title="Ver días anteriores" onClick={() => setPast(x)}>
           <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2.5 3.5h11v10h-11zM2.5 6.5h11M5.5 2v3M10.5 2v3" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"/></svg></button>}
         {archivable && <button type="button" disabled={!!busy} aria-label={"Archivar " + x.symbol} title="Archivar: deja de seguirla. Conserva su historia y se puede volver a seguir" onClick={() => void run("archive", x.symbol)}>
@@ -1428,6 +1431,7 @@ function CompanyList({assets, orders, decisions = [], symbol, choose, store, acc
       {!rows.length && !fresh.length && !archived.length && !addable && <div className="pad sub">{filter === ARCHIVED && !text ? "Ninguna archivada" : "Sin coincidencias"}</div>}
       </div>
       {warned}
+      {companyGraph && <CompanyGraph key={companyGraph.symbol} symbol={companyGraph.symbol} name={companyGraph.name} context={context} real={real} api={api} close={()=>setCompanyGraph(undefined)}/>}
       {past && <PastDays symbol={past.symbol} name={past.name} context={context} real={real} close={() => setPast(undefined)}/>}
     </aside></div>
   );
@@ -2438,6 +2442,7 @@ function SettingsPanel({context, refresh, focusAI=false, focusIol=false}: {conte
     </details>
     {/* decisión 167: primero lo personal y después lo del sistema; solo el color los distingue */}
     {groups("usuario").map(g=><SettingGroup key={g.title} {...g} context={context} onSaved={onSaved} open={false}/>)}
+    {data.admin && <CompanyGraphSources context={context} api={api}/>}
     {data.admin && groups("sistema").map(g=><SettingGroup key={g.title} {...g} context={context} onSaved={onSaved} open={focusAI&&g.title===AI_TITLE} owner connection={g.title===AI_TITLE?refresh:undefined} techniques={inUse?.tecnicas}/>)}
   </div>;
 }

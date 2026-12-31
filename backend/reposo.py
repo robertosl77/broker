@@ -17,6 +17,7 @@ from .iol import mercado
 from .simulation_inputs import APERTURA, CIERRE
 from .store import (
     calibration_requests,
+    company_graphs,
     history_imports,
     iol_accounts,
     sim_active,
@@ -104,6 +105,7 @@ def trabajando(c, now, account, mode, run_id=None):
 def hay_que_hacer(c, now):
     """Si el motor tiene algo por delante."""
     return (real(c, now) or simulando(c) or bool(pedidas(c))
+            or c.scalar(sa.select(company_graphs.c.symbol).where(company_graphs.c.status.in_(("pending", "running"))).limit(1)) is not None
             or c.scalar(sa.select(history_imports.c.symbol).where(history_imports.c.status == "pendiente").limit(1)) is not None)
 
 

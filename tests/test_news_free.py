@@ -226,7 +226,7 @@ def test_la_clave_se_guarda_cifrada_y_solo_la_maneja_el_dueno(api, db, red, monk
 def test_la_linea_de_tiempo_de_real_muestra_las_tres_fuentes(api, red):  # noqa: F811
     login(api)
     pasos = api.get("/api/status").json()["realAgenda"]
-    assert [p["label"] for p in pasos[:5]] == ["GNews", "Ámbito", "Yahoo", "Grafo de noticias", "Inicio de rueda"]
+    assert [p["label"] for p in pasos[:6]] == ["GNews", "Ámbito", "Yahoo", "Grafo de noticias", "Grafos de empresas", "Inicio de rueda"]
     assert [p["planned"] for p in pasos[:3]] == ["08:00", "08:15", "08:30"]
 
 
@@ -420,7 +420,7 @@ def test_el_panel_muestra_los_circulos_en_los_dos_modos(api, red):  # noqa: F811
     login(api)
     d = api.get("/api/status").json()
     for agenda in ("agenda", "realAgenda"):
-        assert [p["label"] for p in d[agenda][:5]] == ["GNews", "Ámbito", "Yahoo", "Grafo de noticias", "Inicio de rueda"]
+        assert [p["label"] for p in d[agenda][:6]] == ["GNews", "Ámbito", "Yahoo", "Grafo de noticias", "Grafos de empresas", "Inicio de rueda"]
     assert d["news"]["otherDay"] == ""
 
 
