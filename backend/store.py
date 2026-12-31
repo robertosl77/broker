@@ -373,6 +373,17 @@ def initialize(db):
                 c.execute(sa.text(f"ALTER TABLE broker_sim_runs ADD COLUMN {columna} {tipo}"))
         if "step" not in {col["name"] for col in sa.inspect(c).get_columns("broker_imported_days")}:  # decisión 268
             c.execute(sa.text("ALTER TABLE broker_imported_days ADD COLUMN step INTEGER NOT NULL DEFAULT 5"))
+        # I-095 decisión 291: la calidad no se deduce de la fecha de una versión.
+        # Una sola migración de los estados de perfiles antiguos; las versiones no se modifican.
+        if "last_attempt" not in {col["name"] for col in sa.inspect(c).get_columns("broker_company_graphs")}:
+            tipo = "JSONB" if c.dialect.name == "postgresql" else "JSON"
+            c.execute(sa.text(f"ALTER TABLE broker_company_graphs ADD COLUMN last_attempt {tipo}"))
+            from .company_graph_quality import incomplete
+            for row in c.execute(sa.select(company_graphs.c.symbol, company_graphs.c.data)
+                                 .where(company_graphs.c.status == "partial")).mappings().all():
+                if incomplete(row["data"]):
+                    c.execute(company_graphs.update().where(company_graphs.c.symbol == row["symbol"])
+                              .values(status="incomplete", detail="Perfil inicial incompleto; corresponde volver a consultar las fuentes."))
         insert = sqlite_insert if c.dialect.name == "sqlite" else pg_insert
         c.execute(
             insert(news_platform)
@@ -802,6 +813,7 @@ company_graphs = sa.Table(
     sa.Column("detail", sa.String(255), nullable=False, server_default=""),
     sa.Column("version", sa.Integer, nullable=False, server_default="0"),
     sa.Column("data", sa.JSON().with_variant(JSONB, "postgresql")),
+    sa.Column("last_attempt", sa.JSON().with_variant(JSONB, "postgresql")),
     sa.Index("ix_company_graphs_queue", "status", "requested_at"),
 )
 company_graph_versions = sa.Table(

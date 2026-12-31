@@ -220,3 +220,5 @@ Aprobado el 27/12/2026. El Nivel 1 es un catálogo reutilizable; la declaración
 **31/12/2026 — ampliación del conocimiento:** [#144](https://github.com/robertosl77/broker/issues/144), decisión 289: incluir empresas archivadas en los grafos, renovación, reparación y exploración sin reactivación. Pendiente integrar novedades de archivadas con Nivel 7 y ampliación por tipo de entidad.
 
 **31/12/2026 — completar grafos desde el visor y la agenda:** [#145](https://github.com/robertosl77/broker/issues/145), decisión 290. Acción contextual para empresa conocida sin grafo y actualización masiva de ausentes/vencidos/errores, con la misma lógica del batch; agenda de 08:50 también completa faltantes. Mantener identidades contrastadas y cola asíncrona, sin afectar operaciones.
+
+**31/12/2026 — identidad y recuperación de grafos incompletos:** [#146](https://github.com/robertosl77/broker/issues/146), decisión 291. Normalización de búsqueda, diagnóstico copiable y persistente de cada consulta, y reintento de incompletos antes de 30 días. #142 queda para confirmar el motivo real en la instalación. Sin ampliar fuentes ni activar Nivel 7.

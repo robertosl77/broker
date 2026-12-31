@@ -11,6 +11,7 @@ import sqlalchemy as sa
 from datetime import datetime
 
 from . import company_profiles, listas
+from .company_graph_quality import incomplete, improves_incomplete
 from .store import accounts, company_graphs as graphs, company_graph_versions as versions, company_graph_renewals as renewals, connect_insert, transaction
 
 logger = logging.getLogger(__name__)
@@ -25,7 +26,7 @@ def pedir(c, symbol, name, kind, *, force=False, now=None):
     if existing:
         if existing["status"] in ("pending", "running"):
             return False
-        if not force and existing["updated_at"] is not None and now - existing["updated_at"] < MAX_AGE:
+        if not force and existing["status"] not in ("error", "incomplete") and existing["updated_at"] is not None and now - existing["updated_at"] < MAX_AGE:
             return False
         return bool(c.execute(graphs.update().where(graphs.c.symbol == symbol, graphs.c.status == existing["status"])
                               .values(name=name, kind=kind, status="pending", requested_at=now, started_at=None, lease=None, detail="En espera.")).rowcount)
@@ -68,9 +69,9 @@ def pedir_lista(c, *, force=False, catalogo=None, now=None, since=None):
         if old:
             if old["status"] in ("pending", "running") or since is not None and old["requested_at"] >= since:
                 continue
-            if not force and old["status"] != "error" and old["updated_at"] is not None and now - old["updated_at"] < MAX_AGE:
+            if not force and old["status"] not in ("error", "incomplete") and old["updated_at"] is not None and now - old["updated_at"] < MAX_AGE:
                 continue
-        queued += pedir(c, symbol, row["name"], row["kind"], force=force or bool(old and old["status"] == "error"), now=now)
+        queued += pedir(c, symbol, row["name"], row["kind"], force=force or bool(old and old["status"] in ("error", "incomplete")), now=now)
     return queued
 
 
@@ -78,10 +79,10 @@ def publico(c, symbol, now=None):
     now = int(time.time() if now is None else now)
     row = c.execute(graphs.select().where(graphs.c.symbol == symbol)).mappings().first()
     if not row:
-        return {"symbol": symbol, "status": "missing", "version": 0, "updatedAt": None, "stale": False, "data": None, "detail": "Todavía no tiene grafo. Podés crearlo."}
+        return {"symbol": symbol, "status": "missing", "version": 0, "updatedAt": None, "stale": False, "data": None, "lastAttempt": None, "detail": "Todavía no tiene grafo. Podés crearlo."}
     return {"symbol": symbol, "status": row["status"], "version": row["version"], "updatedAt": row["updated_at"],
             "stale": row["updated_at"] is not None and now - row["updated_at"] >= MAX_AGE,
-            "detail": row["detail"], "data": row["data"]}
+            "detail": row["detail"], "data": row["data"], "lastAttempt": row["last_attempt"]}
 
 
 def neighborhood(c, symbol, node_id, allowed, *, archived=(), catalogo=None, now=None):
@@ -197,30 +198,44 @@ def process_one(db, build=None):
     if job is None:
         return False
     build = build or company_profiles.build
-    data, error = None, None
+    data, status, detail, save = None, "error", "No se pudieron consultar las fuentes. Podés reintentar.", False
+    diagnostics = []
     try:
         data = build(job["symbol"], job["name"], job["kind"])
+        diagnostics = data.get("diagnostics", [])
         if not data.get("identityVerified") and len(data.get("edges", [])) <= 1:
-            error = "Identidad sin confirmar; no se encontró un perfil suficiente."
-        elif job["data"] and (not data.get("identityVerified") and job["data"].get("identityVerified") or data.get("warnings")):
-            error = "Actualización incompleta; se conserva la última versión."
+            detail = "Identidad sin confirmar; no se encontró un perfil suficiente."
+        elif job["data"] and job["data"].get("identityVerified") and not data.get("identityVerified"):
+            detail = "La identidad ya contrastada no se confirmó en este intento; se conserva la última versión."
+        elif incomplete(data):
+            status = "incomplete"
+            save = not job["data"] or improves_incomplete(job["data"], data)
+            detail = ("Perfil inicial incompleto; se reintentará en la próxima verificación."
+                      if save else "Actualización incompleta; se conserva la última versión y se reintentará.")
+        else:
+            status, detail, save = "partial", data["detail"], True
     except Exception as exc:
         logger.warning("Grafo empresarial %s: %s", job["symbol"], type(exc).__name__)
-        error = "No se pudieron consultar las fuentes. Podés reintentar."
+        status, detail, save = "error", "No se pudo procesar el perfil. Podés reintentar.", False
+        diagnostics = [company_profiles.diagnostic("Broker", "Construcción del perfil", "unavailable",
+                                                   "Error interno al procesar la consulta; no se guardó una nueva versión.")]
+    stamp = int(time.time())
+    attempt = {"at": stamp, "status": status, "sources": diagnostics}
     with transaction(db) as c:
         cond = sa.and_(graphs.c.symbol == job["symbol"], graphs.c.lease == job["lease"])
-        if error:
-            c.execute(graphs.update().where(cond).values(status="error", lease=None, detail=error))
-        else:
-            stamp, version = int(time.time()), job["version"] + 1
-            if c.execute(graphs.update().where(cond).values(status="partial", lease=None, data=data, updated_at=stamp,
-                        version=version, detail=data["detail"])).rowcount:
+        changes = dict(status=status, lease=None, detail=detail, last_attempt=attempt)
+        if save:
+            version = job["version"] + 1
+            changes.update(data=data, updated_at=stamp, version=version)
+            if c.execute(graphs.update().where(cond).values(**changes)).rowcount:
                 c.execute(versions.insert().values(symbol=job["symbol"], version=version, incorporated_at=stamp, data=data))
+        else:
+            c.execute(graphs.update().where(cond).values(**changes))
     return True
 
 
 def renovar_vencidos(db, now):
-    """Paso real de agenda. Una verificación durable al día desde 08:50; completa faltantes y vencidos.
+    """Paso real de agenda. Una verificación durable al día desde 08:50; completa faltantes, incompletos y vencidos.
     Respeta trabajos pedidos hoy (incluidos fallidos), la cola y las versiones existentes.
     Devuelve None si todavía no corresponde; de lo contrario el número de perfiles encolados.
     """
@@ -281,28 +296,29 @@ def paso(c, account, mode, now, market_clock=None):
     missing = [s for s in symbols if s not in rows]
     pending = [s for s, x in rows.items() if x["status"] in ("pending", "running")]
     errors = [s for s, x in rows.items() if x["status"] == "error"]
+    incomplete_profiles = [s for s, x in rows.items() if x["status"] == "incomplete"]
     stale = [s for s, x in rows.items() if x["updated_at"] is not None and now.timestamp() - x["updated_at"] >= MAX_AGE]
-    fresh = [s for s, x in rows.items() if s not in pending + errors + stale and x["updated_at"] is not None]
+    fresh = [s for s, x in rows.items() if s not in pending + errors + incomplete_profiles + stale and x["updated_at"] is not None]
     actual = None
     if mode == "real":
         from .iol import mercado
         checked = c.scalar(sa.select(renewals.c.checked_at).where(renewals.c.day == now.date().isoformat()))
         if checked is not None:
             actual = datetime.fromtimestamp(checked, mercado.ZONA).strftime("%H:%M")
-    status = "running" if pending else "pending" if not due else "warning" if missing or errors or stale or not symbols or mode == "real" and not actual else "ok"
-    detail = f"{len(fresh)}/{len(symbols)} perfiles iniciales vigentes (cobertura parcial, no validación económica completa)."
+    status = "running" if pending else "pending" if not due else "warning" if missing or errors or incomplete_profiles or stale or not symbols or mode == "real" and not actual else "ok"
+    detail = f"{len(fresh)}/{len(symbols)} perfiles iniciales vigentes (calidad mínima, no validación económica completa)."
     archived = {s for s,r in own.items() if r["archived"]}
     if archived:
         detail += f" Incluye {len(archived)} empresas archivadas ({len(archived.intersection(fresh))} vigentes); no se reactivan."
 
-    for name, subset in (("Sin grafo", missing), ("En cola", pending), ("Con error", errors), ("Desactualizados", stale)):
+    for name, subset in (("Sin grafo", missing), ("En cola", pending), ("Con error", errors), ("Incompletos", incomplete_profiles), ("Desactualizados", stale)):
         if subset:
             detail += f" {name}: {', '.join(sorted(subset))}."
     if mode == "real":
-        detail += (" Verificación real a las " + actual + "; faltantes y vencidos encolados cuando corresponde." if actual else " Verificación automática pendiente.")
+        detail += (" Verificación real a las " + actual + "; faltantes, incompletos y vencidos encolados cuando corresponde." if actual else " Verificación automática pendiente.")
     else:
         detail += " Perfiles actuales reales; no se usan como conocimiento histórico. La renovación sigue la agenda Real."
     detail += " No modifica ni frena el análisis bursátil."
     return {"key": "company_graphs", "label": "Grafos de empresas", "planned": "08:50", "actual": actual, "status": status,
             "detail": detail, "next": None,
-            "action": bool(missing or set(errors + stale).difference(pending))}
+            "action": bool(missing or set(errors + incomplete_profiles + stale).difference(pending))}

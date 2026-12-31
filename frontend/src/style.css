@@ -1512,3 +1512,10 @@ body {
 #bkr .cg-line.historical { border-top-color:var(--gold); }
 #bkr .cg-edge.historical { stroke:var(--gold); opacity:1; }
 #bkr .cg-history-label { color:var(--gold)!important; font-weight:600; }
+
+#bkr .cg-diagnostics { border:1px solid var(--edge); border-radius:8px; padding:10px 12px; }
+#bkr .cg-diagnostics summary { cursor:pointer; font-weight:600; }
+#bkr .cg-diagnostics ul { list-style:none; padding:0; margin:8px 0; }
+#bkr .cg-diagnostics li { padding:7px 0; border-bottom:1px solid var(--edge); overflow-wrap:anywhere; }
+#bkr .cg-diagnostics li small { display:block; color:var(--mut); }
+#bkr .cg-diagnostics li small.warn { color:var(--gold); }

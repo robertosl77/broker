@@ -5,13 +5,38 @@ type Evidence = {url:string|null; detail:string; status:string; observedAt:numbe
 type Edge = {from:string; to:string; type:string; evidence:Evidence[]; validFrom:string|null; validTo:string|null; origins?:{symbol:string;version:number;updatedAt:number|null;archived?:boolean}[]};
 type Graph = {instrument:string; entity:string; identityVerified:boolean; identifiers:{cik?:string|null; wikidata?:string|null}; aliases:string[];
   nodes:Node[]; edges:Edge[]; filings:{form:string; date:string; url:string}[]; warnings:string[]; coverage:string; detail:string};
-type Profile = {symbol:string; status:string; version:number; updatedAt:number|null; stale:boolean; data:Graph|null; detail:string};
+type SourceDiagnostic = {source:string;step:string;status:string;detail:string;query?:string;httpStatus?:number};
+type LastAttempt = {at:number;status:string;sources:SourceDiagnostic[]};
+type Profile = {lastAttempt?:LastAttempt|null;symbol:string; status:string; version:number; updatedAt:number|null; stale:boolean; data:Graph|null; detail:string};
 export type Api = <T>(path:string, body?:object, context?:string)=>Promise<T>;
 const TYPES:Record<string,string> = {represents:"Representa", classified_as:"Clasificación", produces:"Produce", distributes:"Distribuye", buys:"Compra", uses:"Utiliza",
   offers:"Ofrece producto/servicio", sells:"Vende", operates:"Actividad", regulated_by:"Regulada por", operates_in:"Opera en",
   country:"País", parent:"Matriz", subsidiary:"Subsidiaria", depends_on:"Depende de", depends_on_technology:"Depende de tecnología"};
-const STATE:Record<string,string> = {missing:"Sin grafo", pending:"En cola", running:"Consultando fuentes", partial:"Perfil inicial", error:"Error de actualización"};
+const STATE:Record<string,string> = {missing:"Sin grafo", pending:"En cola", running:"Consultando fuentes", partial:"Perfil inicial vigente", incomplete:"Perfil incompleto", error:"Error de actualización"};
 const date = (n:number) => new Intl.DateTimeFormat("es-AR",{dateStyle:"short",timeStyle:"short",timeZone:"America/Argentina/Buenos_Aires"}).format(new Date(n*1000));
+const profileState=(status:string,stale:boolean)=>status==="partial"&&stale?"Perfil inicial desactualizado":
+  (STATE[status]||status)+(stale?" · Desactualizado":"");
+const DIAG_STATE:Record<string,string> = {ok:"Correcto",skipped:"No corresponde",no_match:"Sin coincidencia",ambiguous:"Coincidencias ambiguas",
+  candidate:"Identidad candidata",http_error:"Error HTTP",timeout:"Tiempo agotado",connection_error:"Error de conexión",tls_error:"Error TLS",
+  invalid_response:"Respuesta inválida",api_error:"Error de API",unavailable:"Error de procesamiento"};
+function AttemptReport({symbol,attempt}:{symbol:string;attempt:LastAttempt}) {
+  const [copied,setCopied]=useState("");
+  const lines=[symbol+" · Último intento: "+date(attempt.at)+" ART · "+(STATE[attempt.status]||attempt.status),
+    ...attempt.sources.map(d=>d.source+" / "+d.step+" · "+(DIAG_STATE[d.status]||d.status)+": "+d.detail+(d.query?" · Consulta: "+d.query:""))];
+  async function copy() {
+    try {await navigator.clipboard.writeText(lines.join("\n"));setCopied("Copiado");}
+    catch {setCopied("No se pudo copiar; seleccioná el texto del diagnóstico.");}
+  }
+  return <details className="cg-diagnostics" open={attempt.status==="error"||attempt.status==="incomplete"}>
+    <summary>Diagnóstico de fuentes · {date(attempt.at)} ART</summary>
+    <p className="sub">Último intento finalizado, independiente de la versión guardada. No contiene claves ni datos de cartera.</p>
+    {attempt.sources.length?<ul>{attempt.sources.map((d,i)=><li key={i}>
+      <b>{d.source} · {d.step}</b><small className={["ok","skipped"].includes(d.status)?"sub":"warn"}>{DIAG_STATE[d.status]||d.status}</small>
+      <div>{d.detail}{d.query&&<small>Consulta: {d.query}</small>}</div>
+    </li>)}</ul>:<p className="sub">No hay detalles de fuente para este intento.</p>}
+    <button type="button" onClick={()=>void copy()}>Copiar diagnóstico</button> <small role="status">{copied}</small>
+  </details>;
+}
 const validLink=(url:string|null) => !!url && /^https:\/\//i.test(url);
 export function GraphIcon() {
   return <svg viewBox="0 0 16 16" height="16" width="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.25"><path d="M5 5l6 2M5 5l1 6m5-4-5 4"/><circle cx="4" cy="4.5" r="2"/><circle cx="12" cy="7" r="2"/><circle cx="6" cy="12" r="2"/></svg>;
@@ -44,14 +69,14 @@ function NodeGraphAction({target,mode,context,api,onRequest,open}: {
   }
   return <div className="cg-status cg-node-action">
     <div><b>{target.name} ({target.symbol}) · {target.archived?"Archivada":"En seguimiento"}</b>
-      <small>{STATE[target.status]||target.status}{target.stale?" · Desactualizado":""}{target.version?" · Versión "+target.version:""}</small>
+      <small>{profileState(target.status,target.stale)}{target.version?" · Versión "+target.version:""}</small>
       {target.match==="name"&&<small>Coincidencia por nombre en tu catálogo; no confirma identidad compartida.</small>}
       {target.root&&!target.linked&&<small>Perfil disponible por separado: todavía no se pudo vincular por identidad.</small>}
       {pending&&<small role="status">Se ampliará el grafo al terminar, si coincide la identidad.</small>}
       {error&&<small role="alert" className="warn">{error}</small>}
     </div>
     <div className="cg-node-actions">
-      <button type="button" disabled={busy||pending} onClick={()=>void request()}>{busy||pending?"En proceso…":target.status==="error"?"Reintentar":target.root?"Actualizar grafo":"Obtener grafo"}</button>
+      <button type="button" disabled={busy||pending} onClick={()=>void request()}>{busy||pending?"En proceso…":["error","incomplete"].includes(target.status)?"Reintentar":target.root?"Actualizar grafo":"Obtener grafo"}</button>
       {target.root&&!target.linked&&<button type="button" onClick={open}>Explorar perfil propio</button>}
     </div>
   </div>;
@@ -168,11 +193,13 @@ export function CompanyGraph({symbol,name,real,context,api,close,archived=false}
       {error&&<p role="alert" className="warn">{error} <button type="button" onClick={()=>void load()}>Releer</button></p>}
       {!profile&&!error&&<p role="status">Cargando perfil…</p>}
       {profile&&<>
-        <div className="cg-status"><div><b>{STATE[profile.status]||profile.status}{profile.stale?" · Desactualizado":""}</b><small>{profile.updatedAt? "Versión "+profile.version+" · "+date(profile.updatedAt)+" ART":"Todavía sin versión guardada"}</small></div>
-          <button type="button" disabled={busy||pending} onClick={()=>void request()}>{pending?"En proceso…":profile.data?"Actualizar grafo":profile.status==="error"?"Reintentar":"Crear grafo"}</button></div>
-        <p role="status" className={profile.status==="error"?"warn":"sub"}>{profile.detail}</p>
+        <div className="cg-status"><div><b>{profileState(profile.status,profile.stale)}</b><small>{profile.updatedAt? "Versión "+profile.version+" · "+date(profile.updatedAt)+" ART":"Todavía sin versión guardada"}</small></div>
+          <button type="button" disabled={busy||pending} onClick={()=>void request()}>{pending?"En proceso…":["error","incomplete"].includes(profile.status)?"Reintentar":profile.data?"Actualizar grafo":"Crear grafo"}</button></div>
+        <p role="status" className={["error","incomplete"].includes(profile.status)?"warn":"sub"}>{profile.detail}</p>
+        {profile.lastAttempt&&<AttemptReport key={profile.lastAttempt.at} symbol={symbol} attempt={profile.lastAttempt}/>}
+        {!profile.lastAttempt&&["error","incomplete"].includes(profile.status)&&<p className="sub">No hay diagnóstico del intento anterior. Reintentá para registrarlo.</p>}
         {profile.data&&<><p className="sub">{profile.data.identityVerified?"Identidad contrastada":"Identidad candidata: no usar para inferir impactos"} · Cobertura económica parcial. No influye en operaciones.</p>
-          {profile.data.warnings.map(w=><p key={w} className="warn">{w}</p>)}
+          {profile.data.warnings.map(w=><p key={w} className="warn">Versión guardada: {w}</p>)}
           <GraphView key={profile.version} graph={profile.data} symbol={symbol} mode={mode} context={context} api={api}/>
         </>}
       </>}
