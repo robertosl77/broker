@@ -32,6 +32,7 @@ from . import (
     expertos_sim,
     historial,
     huecos,
+    login_priority,
     news,
     news_external,
     news_free,
@@ -365,7 +366,7 @@ def create_app(db=None, verifier=verify):
             raise HTTPException(403)
         raw = secrets.token_urlsafe(32)
         try:
-            with transaction(db, lock_timeout_ms=AUTH_DB_WAIT_MS) as c:
+            with login_priority.request(db), transaction(db, lock_timeout_ms=AUTH_DB_WAIT_MS) as c:
                 now = int(time.time())
                 if configured_client() != client:
                     raise HTTPException(503)

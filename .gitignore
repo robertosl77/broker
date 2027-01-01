@@ -14,3 +14,6 @@ corte-*.json
 comparacion_*.json
 reportes/
 dias*.json.gz
+
+# Señales locales efímeras de prioridad del login.
+*.broker-login-wait/

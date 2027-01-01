@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 
 import sqlalchemy as sa
 
-from . import company_graphs, historial, news_free, reposo
+from . import company_graphs, historial, login_priority, news_free, reposo
 from .iol import comparadas, jornada, repaso, vivo
 from .news import politica, run_due, selected_mode, startup_authorized
 from .nivel2.proyector import PRECALCULADAS
@@ -100,15 +100,23 @@ def tick(db, now, account_id, news_gate=None, turno=None):
     pide la pantalla, como la pausa o el cambio de estrategia (decisión 264). Con `turno`, lo que falte a esos segundos queda para el ciclo
     siguiente."""
     inicio = time.monotonic()
-    while (hecho := _tanda(db, now, account_id, news_gate)) is None:
+    while not login_priority.waiting(db):
+        hecho = _tanda(db, now, account_id, news_gate)
+        if hecho is not None:
+            return hecho
+        if login_priority.waiting(db):
+            break
         time.sleep(CEDE)
         if turno is not None and time.monotonic() - inicio >= turno:
             return True
-    return hecho
+    # No cambia la pausa ni el reloj; los cortes pendientes se retoman en la próxima vuelta.
+    return False
 
 
 def _tanda(db, now, account_id, news_gate):
     with exclusive(db, account_id) as (c, row):
+        if login_priority.waiting(db):
+            return False
         c.execute(
             state.update()
             .where(state.c.account_id == account_id)

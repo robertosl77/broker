@@ -274,9 +274,10 @@ def _cortes_hasta(c, run, stamp, hasta_cuando=None):
             desde = max(previo, f"{previo[:10]} 10:29")
             faltan = [*cortes_omitidos(desde, f"{previo[:10]} {HORA_CIERRE}", cada(c, run, previo[:10])), f"{previo[:10]} {HORA_CIERRE}"]
         previo = f"{stamp[:10]} 10:29"
+    from . import login_priority
     for falta in faltan + cortes_omitidos(previo, stamp, cada(c, run, stamp[:10])):
         store_cut(c, run, datetime.strptime(falta, "%Y-%m-%d %H:%M").replace(tzinfo=ZONE))
-        if hasta_cuando is not None and monotonic() >= hasta_cuando:
+        if hasta_cuando is not None and (monotonic() >= hasta_cuando or login_priority.waiting(c.engine)):
             return False
     return True
 

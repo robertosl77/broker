@@ -828,3 +828,86 @@ def test_login_google_transport_has_bounded_timeout(db, monkeypatch):
         assert "private information" not in response.text
         assert "set-cookie" not in response.headers
     assert calls == [module.AUTH_GOOGLE_TIMEOUT]
+
+
+def test_login_priority_visible_across_engines_and_expires(db):
+    import os
+    import time
+    from backend import login_priority
+
+    other = connect()
+    try:
+        assert not login_priority.waiting(other)
+        with login_priority.request(db):
+            assert login_priority.waiting(other)
+            # El comparador usa spawn, no memoria compartida con la API.
+            import subprocess
+            import sys
+            child = subprocess.run(
+                [sys.executable, "-c", "from backend import login_priority,store; db=store.connect(); assert login_priority.waiting(db); db.dispose()"],
+                capture_output=True, text=True, timeout=10,
+            )
+            assert child.returncode == 0, child.stderr
+            with pytest.raises(RuntimeError), login_priority.request(other):
+                assert login_priority.waiting(db)
+                raise RuntimeError("interrupted")
+            assert login_priority.waiting(other)  # el segundo ingreso no retiró la señal del primero
+        assert not login_priority.waiting(other)
+        stale = login_priority.directory(db) / "interrupted.wait"
+        stale.touch()
+        old = time.time() - login_priority.MAX_AGE - 1
+        os.utime(stale, (old, old))
+        assert not login_priority.waiting(other)
+        assert not stale.exists()
+    finally:
+        other.dispose()
+
+
+def test_login_entra_entre_resultados_de_comparacion_acelerada(api, db, monkeypatch):
+    """Mismo 503 que informó el titular, con una tanda que no cabe en el plazo de ingreso."""
+    import threading
+    import time
+    from backend import api as module, expertos_sim
+    from backend.iol import comparadas
+
+    account = login(api)
+    with db.begin() as c:
+        run = sim_start(c, account, datetime.strptime("10:30", "%H:%M").time(), now(18, 9), speed=600)
+        c.execute(state.update().where(state.c.account_id == account).values(paused=False))
+        c.execute(sessions.update().values(expires=0))
+    # Otro motor/engine, como los procesos paralelos de la comparación.
+    other = connect()
+    e = expertos_sim.Expertos(other, ["elder"], run["id"])
+    e.sin_anotar = [(run["id"], (i,), {}) for i in range(18)]
+    started, recorded, errors = threading.Event(), [], []
+    def guardar(c, i):
+        c.execute(state.update().where(state.c.account_id == account).values(heartbeat=i))
+        started.set()
+        time.sleep(.08)
+        recorded.append(i)
+    def publish():
+        try:
+            e._anotar()
+        except Exception as error:
+            errors.append(error)
+    monkeypatch.setattr(comparadas, "guardar", guardar)
+    monkeypatch.setattr(module, "AUTH_DB_WAIT_MS", 600)
+    thread = threading.Thread(target=publish)
+    thread.start()
+    try:
+        assert started.wait(5)
+        response = api.post("/api/auth/google", json={"credential": "approved"})
+        assert response.status_code == 200, response.text
+        assert thread.is_alive()  # entró antes de que terminaran los 18 resultados
+    finally:
+        thread.join(10)
+        other.dispose()
+    assert not errors
+    assert not thread.is_alive()
+    assert recorded == list(range(18))
+    assert e.sin_anotar == []
+    with db.connect() as c:
+        row = c.execute(state.select().where(state.c.account_id == account)).mappings().one()
+        assert not row["paused"]
+        assert c.scalar(sa.select(sim_runs.c.speed).where(sim_runs.c.id == run["id"])) == 600
+    assert api.get("/api/status").json()["accountContext"] == account

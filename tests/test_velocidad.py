@@ -185,3 +185,35 @@ def test_el_mecanico_no_espera(db):
         c.execute(accounts.insert().values(id="acc1", google_sub="acc1", email="a@example.test"))
         run = simulation.start(c, "acc1", time(11, 0), datetime(2026, 12, 18, 9, 0, tzinfo=ZONE), speed=900)
         assert simulation.espera_de_ia(c, run) is None
+
+
+def test_login_tiene_prioridad_sin_pausar_ni_perder_cortes(tmp_path, monkeypatch):
+    from backend import login_priority, settings, worker
+    from backend.store import sim_cuts, state
+
+    monkeypatch.setenv("BROKER_DEMO_DB", "sqlite:///" + str(tmp_path / "priority.db"))
+    engine = store.connect()
+    store.initialize(engine)
+    try:
+        with engine.begin() as c:
+            c.execute(accounts.insert().values(id="acc1", google_sub="acc1", email="a@example.test"))
+            c.execute(state.insert().values(account_id="acc1", paused=False, revision=0))
+        settings.save(engine, "acc1", "nivel4.espera_apertura_min", 0, lambda *_: True)
+        monkeypatch.setattr(settings, "values", lambda c, account_id=None, _v=settings.values: {
+            **_v(c, account_id), "nivel2.interprete": "mecanico", "nivel3.proponente": "mecanico"})
+        real = datetime(2026, 12, 18, 9, 0, tzinfo=ZONE)
+        with engine.begin() as c:
+            run = simulation.start(c, "acc1", time(11, 0), real, speed=600)
+        later = real + timedelta(seconds=6)
+        with login_priority.request(engine):
+            assert worker.tick(engine, later, "acc1") is False
+            with engine.connect() as c:
+                assert c.scalar(sa.select(sa.func.count()).select_from(sim_cuts)) == 1
+                assert c.scalar(sa.select(state.c.paused)) is False
+        worker.tick(engine, later, "acc1")
+        with engine.connect() as c:
+            cuts = c.scalars(sa.select(sim_cuts.c.stamp).where(sim_cuts.c.run_id == run["id"]).order_by(sim_cuts.c.stamp)).all()
+            assert [s[11:] for s in cuts] == ["11:00", "11:10", "11:20", "11:30", "11:40", "11:50", "12:00"]
+            assert c.scalar(sa.select(state.c.paused)) is False
+    finally:
+        engine.dispose()

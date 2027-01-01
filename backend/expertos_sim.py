@@ -12,7 +12,7 @@ from datetime import datetime
 
 import sqlalchemy as sa
 
-from . import empresas_sim, news, reposo, ritmo, simulation, store, strategies
+from . import empresas_sim, login_priority, news, reposo, ritmo, simulation, store, strategies
 from .iol import comparadas, repaso
 from .iol.cuentas import elegibles
 from .nivel1.ejecutor import RECORDADAS
@@ -27,6 +27,7 @@ from .store import (
 )
 
 ANOTA = 3  # segundos entre dos pasadas de resultados a la base de Broker
+TANDA_ESCRITURA = .5  # como el motor: no empezar otra escritura larga sin ceder la base
 logger = logging.getLogger(__name__)
 RUEDAS = 3  # días simulados que se vuelven a recorrer si cambió un parámetro
 
@@ -123,7 +124,7 @@ class Expertos:
         with r.memoria.connect() as c:
             base = zlib.compress(c.connection.driver_connection.serialize(), 1)
         t = sim_strategy_states
-        with self.db.begin() as c:
+        with login_priority.comparison_transaction(self.db) as c:
             c.execute(t.delete().where(t.c.run_id == run_id, t.c.strategy_id == r.ident))
             if c.scalar(sa.select(sim_active.c.run_id).where(sim_active.c.run_id == run_id)):
                 c.execute(t.insert().values(run_id=run_id, strategy_id=r.ident, stamp=r.hecho, memory=base, data={
@@ -139,14 +140,24 @@ class Expertos:
         self.recorridos = None
 
     def _anotar(self):
-        """Pasa a la base de Broker los resultados juntos: el motor la ocupa casi todo el tiempo y esperarla en cada corte es lo que más demora."""
-        if self.sin_anotar:
-            with self.db.begin() as c:
-                activas = set(c.scalars(sa.select(sim_active.c.run_id)))  # pudo empezar otra mientras tanto
+        """Publicar por tandas, cediendo la base entre resultados si se pide acceso.
+
+        Los resultados solo salen de la cola tras confirmar su transacción; el
+        checkpoint no se adelanta a resultados pendientes de guardar.
+        """
+        while self.sin_anotar:
+            guardados = 0
+            with login_priority.comparison_transaction(self.db) as c:
+                limite = time.monotonic() + TANDA_ESCRITURA
+                activas = set(c.scalars(sa.select(sim_active.c.run_id)))
                 for run_id, datos, mas in self.sin_anotar:
                     if run_id in activas:
                         comparadas.guardar(c, *datos, **mas)
-        self.sin_anotar, self.anotado = [], time.monotonic()
+                    guardados += 1
+                    if time.monotonic() >= limite or login_priority.waiting(self.db):
+                        break
+            del self.sin_anotar[:guardados]
+        self.anotado = time.monotonic()
 
     # --- recorrer ---------------------------------------------------------------------------------------
     def _cortes(self, c, run, dia, guardados, ident):
