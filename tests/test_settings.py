@@ -32,7 +32,7 @@ def test_solo_el_administrador_cambia_y_se_validan_los_tipos(setup, monkeypatch)
     visto = by_key(api.get("/api/settings").json())
     assert "ollama.url" not in visto and "nivel3.comision_compra_pct" not in visto
     assert set(visto) == {"nivel3.cantidad_maxima_compra", "nivel3.ganancia_minima_operacion", "nivel3.ganancia_minima_otro_dia", "nivel3.delta_perdida_diaria_empresa", "simulador.capital_inicial",
-                          "noticias.si_faltan", "grafico.ocultos"}
+                          "noticias.si_faltan", "grafico.ocultos", "acceso.duracion_sesion_horas"}
     # decisión 116: lo oculto del gráfico lo guarda cada usuario común
     assert api.post("/api/settings", json={"key": "grafico.ocultos", "value": ["medias"]}).status_code == 200
     assert by_key(api.get("/api/settings").json())["grafico.ocultos"]["value"] == ["medias"]

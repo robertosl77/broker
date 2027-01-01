@@ -911,3 +911,86 @@ def test_login_entra_entre_resultados_de_comparacion_acelerada(api, db, monkeypa
         assert not row["paused"]
         assert c.scalar(sa.select(sim_runs.c.speed).where(sim_runs.c.id == run["id"])) == 600
     assert api.get("/api/status").json()["accountContext"] == account
+
+
+def test_local_session_duration_configurable(api, db, monkeypatch):
+    import time as clock
+    from types import SimpleNamespace
+    from backend import api as module, session_policy, settings
+
+    now = int(clock.time())
+    monkeypatch.setattr(module, "time", SimpleNamespace(time=lambda: now))
+    r = api.post("/api/auth/google", json={"credential": "approved"})
+    assert r.status_code == 200
+    assert "Max-Age=86400" in r.headers["set-cookie"]
+    assert "HttpOnly" in r.headers["set-cookie"] and "SameSite=strict" in r.headers["set-cookie"]
+    account = api.get("/api/status").json()["accountContext"]
+    api.headers["X-Broker-Account"] = account
+    key = session_policy.KEY
+    with db.connect() as c:
+        assert c.scalar(sa.select(sessions.c.expires)) == now + 24 * 3600
+        original = settings.values(c, account)
+    # Ya transcurrió una hora: la sesión local sigue vigente.
+    now += 2 * 3600
+    assert api.get("/api/status").status_code == 200
+    item = next(i for i in api.get("/api/settings").json()["items"] if i["key"] == key)
+    assert item["value"] == 24 and item["scope"] == "usuario"
+    for bad in (0, -1, 169, None, True, 1.5, "48"):
+        assert api.post("/api/settings", json={"key": key, "value": bad}).status_code == 400
+    r = api.post("/api/settings", json={"key": key, "value": 72})
+    assert r.status_code == 200, r.text
+    assert "Max-Age=259200" in r.headers["set-cookie"]
+    with db.connect() as c:
+        assert c.scalar(sa.select(sessions.c.expires)) == now + 72 * 3600
+        assert settings.values(c, account) == original  # no entra en parámetros de estrategias
+    # Consulta automática no renueva el vencimiento; al llegar al plazo se cierra.
+    now += 72 * 3600 - 1
+    assert api.get("/api/status").status_code == 200
+    now += 1
+    assert api.get("/api/status").status_code == 401
+    assert api.post("/api/settings", json={"key": key, "value": 168}).status_code == 401
+    # Una nueva sesión conserva la preferencia guardada.
+    r = api.post("/api/auth/google", json={"credential": "approved"})
+    assert r.status_code == 200
+    assert "Max-Age=259200" in r.headers["set-cookie"]
+    # Reducir el plazo también se aplica inmediatamente.
+    r = api.post("/api/settings", json={"key": key, "value": 1})
+    assert r.status_code == 200
+    assert "Max-Age=3600" in r.headers["set-cookie"]
+    with db.connect() as c:
+        assert c.scalar(sa.select(sessions.c.expires)) == now + 3600
+    raw = api.cookies["broker_local"]
+    assert api.post("/api/logout").status_code == 200
+    api.cookies.set("broker_local", raw)
+    assert api.get("/api/status").status_code == 401
+
+
+def test_session_duration_per_account_and_local_only(api, db, monkeypatch):
+    from backend import session_policy
+
+    first = login(api)
+    key = session_policy.KEY
+    assert api.post("/api/settings", json={"key": key, "value": 168}).status_code == 200
+    # No altera otra cuenta ni permite actualizar la sesión usando su contexto.
+    with browser(create_app(db, identity)) as other:
+        second = login(other, "another")
+        assert second != first
+        item = next(i for i in other.get("/api/settings").json()["items"] if i["key"] == key)
+        assert item["value"] == 24
+        assert other.post("/api/settings", headers={"X-Broker-Account": first},
+                          json={"key": key, "value": 1}).status_code == 409
+    # La instalación HTTPS no permite el parámetro de desarrollo ni hereda su plazo.
+    remote_origin = "https://broker.example.test"
+    monkeypatch.setenv("BROKER_ORIGIN", remote_origin)
+    with TestClient(create_app(db, identity), base_url=remote_origin,
+                    headers={**HEADERS, "Origin": remote_origin}) as remote:
+        r = remote.post("/api/auth/google", json={"credential": "approved"})
+        assert r.status_code == 200
+        assert "Max-Age=3600" in r.headers["set-cookie"]
+        assert "Secure" in r.headers["set-cookie"]
+        remote.headers["X-Broker-Account"] = first
+        assert key not in {i["key"] for i in remote.get("/api/settings").json()["items"]}
+        assert remote.post("/api/settings", json={"key": key, "value": 168}).status_code == 403
+    with db.connect() as c:
+        assert session_policy.hours(c, first, True) == 168
+        assert session_policy.hours(c, second, True) == 24

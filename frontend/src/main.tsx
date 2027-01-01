@@ -2377,6 +2377,7 @@ function TechniqueCards({items, context, onSaved, active}: {items:SettingItem[];
   return <>{cards(own)}{rest.length>0 && <details className="other-techniques"><summary>Técnicas de otras estrategias ({rest.length})</summary>{cards(rest)}</details>}</>;
 }
 const SETTING_GROUPS: {title:string; hint:string; match:(k:string)=>boolean; personal?:boolean}[] = [
+  {title:"Mi sesión", hint:"Cuánto tiempo permanece abierto tu acceso a Broker (desarrollo local)", match:k=>k==="acceso.duracion_sesion_horas"},
   // decisión 240: los límites que valen para todos los autores, juntos. La clave guardada de cada uno no cambia
   {title:MONEY_TITLE, hint:"Tus límites, por encima de cualquier autor: cuánto comprar, cuánto ganar, cuánto perder, las comisiones de IOL y desde cuándo operar", match:k=>k.startsWith("nivel3.cantidad")||k.startsWith("nivel3.ganancia")||k===LOSS_DELTA_KEY||k.startsWith("nivel3.comision")||k===WAIT_KEY, personal:true},
   {title:"Mi simulación", hint:"Con qué saldo arranca cada rueda ficticia", match:k=>k.startsWith("simulador.capital")},

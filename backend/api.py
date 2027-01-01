@@ -40,6 +40,7 @@ from . import (
     periodos,
     reposo,
     ritmo,
+    session_policy,
     settings,
     strategies,
     version,
@@ -291,6 +292,7 @@ def create_app(db=None, verifier=verify):
     ):
         raise ValueError("Origen inválido. Usar HTTPS o localhost para desarrollo.")
     cookie = "__Host-broker" if secure else "broker_local"
+    local_session_config = not secure and url.hostname in ("localhost", "127.0.0.1")
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
     @app.middleware("http")
@@ -337,6 +339,12 @@ def create_app(db=None, verifier=verify):
             raise HTTPException(409)
         return session
 
+    def set_session_cookie(response, raw, seconds):
+        response.set_cookie(
+            cookie, raw, httponly=True, secure=secure, samesite="strict",
+            max_age=seconds, path="/",
+        )
+
     @app.get("/api/auth/config")
     def config():
         return {"clientId": configured_client()}
@@ -371,6 +379,7 @@ def create_app(db=None, verifier=verify):
                 if configured_client() != client:
                     raise HTTPException(503)
                 account_id = register_account(c, subject, email)
+                seconds = session_policy.hours(c, account_id, local_session_config) * 3600
                 c.execute(
                     sessions.delete().where(
                         sa.or_(
@@ -381,21 +390,13 @@ def create_app(db=None, verifier=verify):
                 )
                 c.execute(
                     sessions.insert().values(
-                        digest=digest(raw), account_id=account_id, expires=now + 3600
+                        digest=digest(raw), account_id=account_id, expires=now + seconds
                     )
                 )
                 audit(c, account_id, "Acceso", "Inicio de sesión")
         except (sa.exc.OperationalError, sa.exc.TimeoutError) as error:
             raise auth_database_error(error) from None
-        response.set_cookie(
-            cookie,
-            raw,
-            httponly=True,
-            secure=secure,
-            samesite="strict",
-            max_age=3600,
-            path="/",
-        )
+        set_session_cookie(response, raw, seconds)
         return {"ok": True}
 
     @app.post("/api/logout")
@@ -616,16 +617,39 @@ def create_app(db=None, verifier=verify):
             raise HTTPException(400, "Frecuencia fuera de rango") from None
         return {"incrementalMinutes": minutes}
 
+    def settings_view(c, account_id):
+        admin = news.is_admin(c, account_id)
+        items = settings.state(c, account_id, admin)
+        if local_session_config:
+            items.append(session_policy.item(c, account_id))
+        return {"items": items, "admin": admin}
+
     @app.get("/api/settings")
     def settings_state(session: Annotated[tuple[str, str], Depends(scoped_user)]):
         with db.connect() as c:
-            admin = news.is_admin(c, session[0])
-            return {"items": settings.state(c, session[0], admin), "admin": admin}
+            return settings_view(c, session[0])
 
     @app.post("/api/settings")
     def settings_save(
-        body: SettingChange, session: Annotated[tuple[str, str], Depends(scoped_user)]
+        body: SettingChange, request: Request, response: Response,
+        session: Annotated[tuple[str, str], Depends(scoped_user)]
     ):
+        if body.key == session_policy.KEY:
+            if not local_session_config:
+                raise HTTPException(403, "Disponible solo en desarrollo local.")
+            # No renovar por consultas de fondo; solamente por un guardado explícito.
+            try:
+                with login_priority.request(db), transaction(db, lock_timeout_ms=AUTH_DB_WAIT_MS) as c:
+                    seconds = session_policy.change(c, *session, body.value, int(time.time()))
+            except ValueError as error:
+                raise HTTPException(400, str(error)) from None
+            except PermissionError:
+                raise HTTPException(401) from None
+            except (sa.exc.OperationalError, sa.exc.TimeoutError) as error:
+                raise auth_database_error(error) from None
+            set_session_cookie(response, request.cookies[cookie], seconds)
+            with db.connect() as c:
+                return settings_view(c, session[0])
         try:
             settings.save(db, session[0], body.key, body.value, news.is_admin)
         except PermissionError:
@@ -637,8 +661,7 @@ def create_app(db=None, verifier=verify):
         if body.key == empresas.MAXIMO:
             empresas.cambio_el_maximo(db)
         with db.connect() as c:
-            admin = news.is_admin(c, session[0])
-            return {"items": settings.state(c, session[0], admin), "admin": admin}
+            return settings_view(c, session[0])
 
     @app.get("/api/strategies")
     def strategies_state(session: Annotated[tuple[str, str], Depends(scoped_user)]):

@@ -74,3 +74,7 @@ El 01/01/2027 se reportó que luego de suspender la PC el panel queda en «Valid
 ### Competencia de escrituras durante la simulación acelerada (decisión 293)
 
 El diagnóstico de 292 confirmó un acceso bloqueado por la base y el titular relacionó el caso con simulación acelerada. Se establece prioridad cooperativa de ingreso frente al motor simulado y las escrituras de comparaciones paralelas en SQLite; los trabajos retoman sin cambiar la velocidad ni la pausa. La prioridad se comunica mediante señales temporales por intento junto al archivo local de base (no contienen datos de sesión ni se guardan como conocimiento). No se interrumpe un corte que ya escribe. Ver [#18](https://github.com/robertosl77/broker/issues/18); pendiente prueba en Windows.
+
+### Duración configurable de sesión en desarrollo local (decisión 294)
+
+En Parámetros › Mi sesión, cada usuario puede elegir 1–168 horas reales; se parte de 24 horas en localhost por HTTP. El guardado explícito renueva el plazo de la sesión actual en la base y la cookie, y los siguientes ingresos usan la preferencia persistida. Las sesiones anteriores o de otros navegadores no se prolongan automáticamente. No hay renovación por consultas automáticas ni acceso indefinido. En HTTPS se conserva la duración de una hora y no está disponible este ajuste local. No modifica las credenciales de IOL, la estrategia, la simulación ni la pausa. Ver [#18](https://github.com/robertosl77/broker/issues/18) y [manual](../manuales/version-1.md).
