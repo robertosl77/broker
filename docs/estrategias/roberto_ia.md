@@ -114,3 +114,7 @@ I-090. El titular pidió incluir esta opción cuando se haga Roberto IA. **Solo 
 - **A medir con ruedas pasadas:** cuántas veces el precio rebota en el segundo valle y cuántas sigue de largo.
 - **A definir:** qué hacer si rompe el piso, y cómo se combina con la espera de 5 % y 0,5 % (190) y con comprar solo en la parte baja de la semana (235).
 - **A comprobar:** si en un pico tan breve hay cantidad suficiente para cumplir la orden.
+
+### Ratificación de la fuente normativa (01/01/2027)
+
+El titular volvió a enfatizar durante la consulta sobre las cuatro alternativas de la segunda pantalla de Elder que cada autor debe regirse por su libro y que Broker debe proveer la infraestructura, datos y marcos necesarios; no ajustar las reglas del autor para acomodarlas a limitaciones de la aplicación. Ver [revisión de Elder](elder.md#revisión-de-las-cuatro-alternativas-01012027). Es una ratificación metodológica, no una nueva regla de compraventa de Roberto IA; sin alterar preferencias operativas.
