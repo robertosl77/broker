@@ -70,6 +70,7 @@ from .store import (
     accounts,
     audit,
     connect,
+    database_problem,
     events,
     exclusive,
     register_account,
@@ -90,10 +91,32 @@ def digest(value):
 MARGEN_RELOJ_S = 60
 
 
+# Límites técnicos del ingreso interactivo; no modifican los tiempos del motor.
+AUTH_DB_WAIT_MS = 5000
+AUTH_GOOGLE_TIMEOUT = (4, 8)
+
+
 def verify(credential, client):
+    transport = GoogleRequest()
+
+    def bounded_request(*args, **kwargs):
+        kwargs["timeout"] = AUTH_GOOGLE_TIMEOUT
+        return transport(*args, **kwargs)
+
     return verify_oauth2_token(
-        credential, GoogleRequest(), client, clock_skew_in_seconds=MARGEN_RELOJ_S
+        credential, bounded_request, client, clock_skew_in_seconds=MARGEN_RELOJ_S
     )
+
+
+def auth_database_error(error):
+    problem = database_problem(error)
+    logger.warning("Acceso: base de datos (%s)", problem)
+    reason = (
+        "La base de datos está ocupada. Esperá unos segundos y volvé a intentar."
+        if problem in ("lock_timeout", "pool_timeout") else
+        "Broker no pudo acceder a la base de datos. Volvé a intentar; si persiste, revisá el servidor."
+    )
+    return HTTPException(503, reason)
 
 
 def rechazo_google(error):
@@ -289,15 +312,19 @@ def create_app(db=None, verifier=verify):
         return response
 
     def user(request: Request):
-        key = digest(request.cookies.get(cookie, ""))
-        if not configured_client():
+        raw = request.cookies.get(cookie)
+        if not raw or not configured_client():
             raise HTTPException(401)
-        with db.connect() as c:
-            account_id = c.scalar(
-                sa.select(sessions.c.account_id)
-                .join(accounts, accounts.c.id == sessions.c.account_id)
-                .where(sessions.c.digest == key, sessions.c.expires > int(time.time()))
-            )
+        key = digest(raw)
+        try:
+            with db.connect() as c:
+                account_id = c.scalar(
+                    sa.select(sessions.c.account_id)
+                    .join(accounts, accounts.c.id == sessions.c.account_id)
+                    .where(sessions.c.digest == key, sessions.c.expires > int(time.time()))
+                )
+        except (sa.exc.OperationalError, sa.exc.TimeoutError) as error:
+            raise auth_database_error(error) from None
         if not account_id:
             raise HTTPException(401)
         return account_id, key
@@ -337,25 +364,28 @@ def create_app(db=None, verifier=verify):
             logger.warning("Google: identidad sin correo verificado")
             raise HTTPException(403)
         raw = secrets.token_urlsafe(32)
-        now = int(time.time())
-        with transaction(db) as c:
-            if configured_client() != client:
-                raise HTTPException(503)
-            account_id = register_account(c, subject, email)
-            c.execute(
-                sessions.delete().where(
-                    sa.or_(
-                        sessions.c.expires <= now,
-                        sessions.c.digest == digest(request.cookies.get(cookie, "")),
+        try:
+            with transaction(db, lock_timeout_ms=AUTH_DB_WAIT_MS) as c:
+                now = int(time.time())
+                if configured_client() != client:
+                    raise HTTPException(503)
+                account_id = register_account(c, subject, email)
+                c.execute(
+                    sessions.delete().where(
+                        sa.or_(
+                            sessions.c.expires <= now,
+                            sessions.c.digest == digest(request.cookies.get(cookie, "")),
+                        )
                     )
                 )
-            )
-            c.execute(
-                sessions.insert().values(
-                    digest=digest(raw), account_id=account_id, expires=now + 3600
+                c.execute(
+                    sessions.insert().values(
+                        digest=digest(raw), account_id=account_id, expires=now + 3600
+                    )
                 )
-            )
-            audit(c, account_id, "Acceso", "Inicio de sesión")
+                audit(c, account_id, "Acceso", "Inicio de sesión")
+        except (sa.exc.OperationalError, sa.exc.TimeoutError) as error:
+            raise auth_database_error(error) from None
         response.set_cookie(
             cookie,
             raw,

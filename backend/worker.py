@@ -23,7 +23,7 @@ from .simulation import (
     precalcular,
 )
 from .simulation_inputs import APERTURA, CIERRE
-from .store import accounts, connect, exclusive, sim_active, sim_runs, state
+from .store import accounts, connect, database_problem, exclusive, sim_active, sim_runs, state
 
 logger = logging.getLogger(__name__)
 ZONE = ZoneInfo("America/Argentina/Buenos_Aires")
@@ -60,7 +60,7 @@ def latiendo(db, account_id, cada=15):
             try:
                 latido(db, account_id)
             except Exception as exc:  # noqa: BLE001 - un latido perdido no debe cortar el corte
-                logger.warning("Latido no registrado (%s)", type(exc).__name__)
+                logger.warning("Latido no registrado (%s: %s)", type(exc).__name__, database_problem(exc) if isinstance(exc, sa.exc.SQLAlchemyError) else "error_interno")
     hilo = threading.Thread(target=latir, daemon=True)
     hilo.start()
     try:
@@ -131,7 +131,7 @@ def latir_siempre(db, cada=15):
                 with db.begin() as c:
                     c.execute(state.update().values(heartbeat=int(time.time())))
             except Exception as exc:  # noqa: BLE001 - un latido perdido no debe frenar el motor
-                logger.warning("Latido no registrado (%s)", type(exc).__name__)
+                logger.warning("Latido no registrado (%s: %s)", type(exc).__name__, database_problem(exc) if isinstance(exc, sa.exc.SQLAlchemyError) else "error_interno")
             time.sleep(cada)
     hilo = threading.Thread(target=latir, daemon=True, name="latido")
     hilo.start()

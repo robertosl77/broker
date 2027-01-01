@@ -321,12 +321,48 @@ def connect_insert(c):
     return sqlite_insert if c.dialect.name == "sqlite" else pg_insert
 
 
+def database_problem(exc):
+    """Clasificación segura: no publicar SQL, parámetros ni URL de conexión."""
+    if isinstance(exc, sa.exc.TimeoutError):
+        return "pool_timeout"
+    original = getattr(exc, "orig", None)
+    sqlite_code = getattr(original, "sqlite_errorcode", None)
+    sqlstate = getattr(original, "sqlstate", None)
+    if (isinstance(sqlite_code, int) and (sqlite_code & 255) in (5, 6)) or sqlstate in ("55P03", "57014", "40P01"):
+        return "lock_timeout"
+    return "database_unavailable"
+
+
 @contextmanager
-def transaction(db):
-    with db.begin() as c:
-        if db.dialect.name == "sqlite":
-            c.exec_driver_sql("BEGIN IMMEDIATE")
-        yield c
+def transaction(db, *, lock_timeout_ms=None):
+    # El límite corto es exclusivo de la sesión web; los cortes conservan su espera.
+    if lock_timeout_ms is None:
+        with db.begin() as c:
+            if db.dialect.name == "sqlite":
+                c.exec_driver_sql("BEGIN IMMEDIATE")
+            yield c
+        return
+    with db.connect() as c:
+        sqlite = db.dialect.name == "sqlite"
+        if sqlite:
+            previous = int(c.exec_driver_sql("PRAGMA busy_timeout").scalar_one())
+            c.exec_driver_sql(f"PRAGMA busy_timeout={int(lock_timeout_ms)}")
+            c.commit()
+        try:
+            with c.begin():
+                if sqlite:
+                    c.exec_driver_sql("BEGIN IMMEDIATE")
+                elif db.dialect.name == "postgresql":
+                    c.exec_driver_sql(f"SET LOCAL lock_timeout = '{int(lock_timeout_ms)}ms'")
+                yield c
+        finally:
+            if sqlite and not c.invalidated:
+                try:
+                    c.exec_driver_sql(f"PRAGMA busy_timeout={previous}")
+                    c.commit()
+                except sa.exc.SQLAlchemyError:
+                    # No devolver una conexión con una política alterada a la cola.
+                    c.invalidate()
 
 
 @contextmanager

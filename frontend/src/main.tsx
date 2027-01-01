@@ -268,34 +268,54 @@ const percent = (n: number | null) =>
   n === null ? "—" : (n > 0 ? "+" : "") + n.toFixed(2).replace(".", ",") + " %";
 const human = (s: string) =>
   s.slice(0, 10).split("-").reverse().join("/") + " · " + s.slice(11) + " ART";
+class ApiFailure extends Error {
+  constructor(readonly status: number, message: string) {super(message);}
+}
 async function api<T>(path: string, body?: object, context?: string): Promise<T> {
-  const r = await fetch("/api/" + path, {
-    cache: "no-store",
-    headers: {
-      ...(context ? {"X-Broker-Account": context} : {}),
-      ...(body ? {"Content-Type": "application/json", "X-Broker": "panel"} : {}),
-    },
-    ...(body ? {method: "POST", body: JSON.stringify(body)} : {}),
-  });
-  if (!r.ok) {
-    // Solo estas rutas devuelven mensajes de diagnóstico controlados del servidor.
-    if (path.startsWith("iol/") || path.startsWith("companies") || path.startsWith("calibration/") || path === "simulation/days" || path.startsWith("simulation/audit?")) {
-      const data = await r.json().catch(() => null);
-      throw Error(typeof data?.detail === "string" ? data.detail : "No se pudo completar. Volvé a intentar.");
+  const timeout = path==="auth/google" ? 25000 : path==="status" || path==="auth/config" ? 15000 : undefined;
+  const controller = timeout ? new AbortController() : undefined;
+  const timer = timeout ? window.setTimeout(()=>controller?.abort(),timeout) : undefined;
+  try {
+    const r = await fetch("/api/" + path, {
+      cache: "no-store",
+      signal: controller?.signal,
+      headers: {
+        ...(context ? {"X-Broker-Account": context} : {}),
+        ...(body ? {"Content-Type": "application/json", "X-Broker": "panel"} : {}),
+      },
+      ...(body ? {method: "POST", body: JSON.stringify(body)} : {}),
+    });
+    if (!r.ok) {
+      // Solo estas rutas devuelven mensajes de diagnóstico controlados del servidor.
+      if (path.startsWith("iol/") || path.startsWith("companies") || path.startsWith("calibration/") || path === "simulation/days" || path.startsWith("simulation/audit?")) {
+        const data = await r.json().catch(() => null);
+        throw Error(typeof data?.detail === "string" ? data.detail : "No se pudo completar. Volvé a intentar.");
+      }
+      if (path === "auth/google" || path === "status" || path === "auth/config") {
+        const data = await r.json().catch(() => null);
+        throw new ApiFailure(r.status, path==="auth/google" && r.status===403
+          ? "Esta cuenta no tiene acceso a Broker. Probá con otra."
+          : typeof data?.detail==="string" && data.detail!=="Unauthorized" ? data.detail
+          : path==="status" && r.status===401 ? "La sesión venció o no está disponible."
+          : path==="auth/google" ? "No se pudo validar el acceso." : "No se pudo comprobar la sesión de Broker.");
+      }
+      if (path === "news/models" || path === "news/connections") {
+        const data = await r.json().catch(() => null);
+        if (typeof data?.detail === "string") throw Error(data.detail);
+        if (r.status === 401 || r.status === 403) throw Error("No tenés autorización para configurar la IA.");
+        if (r.status === 409) throw Error("La sesión cambió. Volvé a abrir la configuración.");
+      }
+      throw Error(String(r.status));
     }
-    if (path === "auth/google" && r.status !== 403) {
-      const data = await r.json().catch(() => null);
-      throw Error(typeof data?.detail === "string" ? data.detail : "No se pudo validar el acceso.");
-    }
-    if (path === "news/models" || path === "news/connections") {
-      const data = await r.json().catch(() => null);
-      if (typeof data?.detail === "string") throw Error(data.detail);
-      if (r.status === 401 || r.status === 403) throw Error("No tenés autorización para configurar la IA.");
-      if (r.status === 409) throw Error("La sesión cambió. Volvé a abrir la configuración.");
-    }
-    throw Error(String(r.status));
+    return await r.json();
+  } catch(e) {
+    if (controller?.signal.aborted) throw Error(path==="auth/google"
+      ? "El servidor no terminó de validar el acceso. Volvé a intentar."
+      : "El servidor no respondió a tiempo. Volvé a intentar.");
+    throw e;
+  } finally {
+    if (timer!==undefined) window.clearTimeout(timer);
   }
-  return r.json();
 }
 const Brand = () => (
   <div className="brand">
@@ -310,29 +330,38 @@ function loadGoogle(): Promise<void> {
   if (!googleLoading) googleLoading = new Promise<void>((resolve,reject) => {
     const script = document.createElement("script");
     script.src = "https://accounts.google.com/gsi/client";
-    script.onload = () => resolve();
-    script.onerror = () => { script.remove(); googleLoading = undefined; reject(Error("Google no disponible")); };
+    const fail=()=>{window.clearTimeout(timer);script.remove();googleLoading=undefined;reject(Error("Google no disponible"));};
+    const timer=window.setTimeout(fail,15000);
+    script.onload=()=>{window.clearTimeout(timer);window.google?resolve():fail();};
+    script.onerror=fail;
     document.head.appendChild(script);
   });
   return googleLoading;
 }
-function Login({ refresh }: { refresh: () => void }) {
+function Login({ authenticate, retrySession }: {
+  authenticate: (credential:string, checking:()=>void)=>Promise<void>;
+  retrySession: ()=>Promise<void>;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const [config, setConfig] = useState<AuthConfig>();
   const [message, msg] = useState("Ingresá con tu cuenta de Google.");
+  const [busy,setBusy] = useState(false);
+  const entering=useRef(false);
+  const [retry,setRetry] = useState(0);
+  const [loadFailed,setLoadFailed] = useState(false);
   useEffect(() => {
     let live = true;
+    setLoadFailed(false);
     api<AuthConfig>("auth/config").then(c => {
       if (!live) return;
       setConfig(c);
-      if (!c.clientId) msg("Acceso no configurado. Contactá al administrador de Broker.");
-    }).catch(() => msg("Sin conexión con el servidor."));
+      msg(c.clientId?"Ingresá con tu cuenta de Google.":"Acceso no configurado. Contactá al administrador de Broker.");
+    }).catch(() => {if(live){msg("No se pudo consultar el servidor de Broker.");setLoadFailed(true);}});
     return () => { live = false; };
-  }, []);
+  }, [retry]);
   useEffect(() => {
     if (!config?.clientId) return;
     let live = true;
-    let busy = false;
     loadGoogle().then(() => {
       if (!live || !ref.current || !window.google) return;
       const google = window.google.accounts.id;
@@ -340,24 +369,38 @@ function Login({ refresh }: { refresh: () => void }) {
       google.initialize({
         client_id: config.clientId,
         callback: async c => {
-          if (!live || busy) return;
-          busy = true;
-          msg("Validando acceso…");
+          if (!live || entering.current) return;
+          entering.current = true;
+          setBusy(true);
+          msg("Validando acceso con Google…");
           try {
-            await api("auth/google", {credential:c.credential});
-            if (live) refresh();
+            await authenticate(c.credential, ()=>{if(live)msg("Comprobando la sesión de Broker…");});
           } catch(e) {
-            if (live) msg(String(e).includes("403") ? "Esta cuenta no tiene acceso a Broker. Probá con otra." : e instanceof TypeError ? "Sin conexión con el servidor." : e instanceof Error ? e.message : "No se pudo validar el acceso.");
-          } finally { busy = false; }
+            if (live) msg(e instanceof TypeError ? "Sin conexión con el servidor. Volvé a intentar." : e instanceof Error ? e.message : "No se pudo validar el acceso. Volvé a intentar.");
+          } finally {
+            entering.current = false;
+            if(live)setBusy(false);
+          }
         }
       });
       google.renderButton(ref.current,{theme:"outline",size:"large",text:"signin_with",locale:"es"});
-    }).catch(() => msg("No se pudo conectar con Google. Recargá la página."));
+    }).catch(() => {if(live){msg("No se pudo conectar con Google. Volvé a intentar.");setLoadFailed(true);}});
     return () => { live=false; };
-  },[config?.clientId]);
+  },[config?.clientId,retry]);
+  async function check(){
+    if(entering.current)return;
+    entering.current=true;
+    setBusy(true);
+    msg("Comprobando la sesión de Broker…");
+    try { await retrySession(); }
+    catch(e){msg(e instanceof Error?e.message:"No se pudo comprobar la sesión.");}
+    finally{entering.current=false;setBusy(false);}
+  }
   return <div className="wrap"><div className="login panel">
     <Brand/><h2>Ingresá a tu panel</h2>
     <div ref={ref}/><p role="status">{message}</p>
+    {loadFailed?<button type="button" disabled={busy} onClick={()=>{setConfig(undefined);setRetry(n=>n+1);}}>Reintentar conexión</button>:
+      !!config?.clientId&&!busy&&<button type="button" onClick={()=>void check()}>Comprobar sesión</button>}
   </div></div>;
 }
 // decisión 104: qué significa cada ícono de operación, en un solo lugar para todas las empresas
@@ -3084,6 +3127,8 @@ function App() {
   const runContext = useRef("");
   const generation = useRef(0);
   const context = useRef("");
+  const authenticating = useRef(false);
+  const checkingStatus = useRef(0);
   function clear() {
     generation.current++;
     context.current = "";
@@ -3109,48 +3154,76 @@ function App() {
       if (web.commit !== "desconocida" && server.running.commit !== "desconocida" && web.commit !== server.running.commit) console.warn("[Broker] El panel compilado no coincide con el servidor: compilá el frontend (npm run build) y recargá.");
     }).catch(() => console.warn("[Broker] No se pudo consultar la versión del servidor."));
   }, [versionContext]);
-  async function refresh() {
+  function applyStatus(s:Status) {
+    const shown = vista(s);
+    const run = shown.simulation?.runId || "";
+    const changed = context.current !== s.accountContext || runContext.current !== run;
+    latest.current = shown.stamps[0] || "";
+    runContext.current = run;
+    context.current = s.accountContext;
+    if (changed) { save(undefined); setLoadedStamp(""); setPendingPause(undefined); setHistoryDay(""); setView(undefined); }
+    setStatus(s);
+    setStamp(shown.stamps[0] || "");
+    msg("");
+  }
+  async function refresh(background=false) {
+    if (authenticating.current || (background && checkingStatus.current>0)) return;
     const token = ++generation.current;
+    checkingStatus.current++;
     try {
       const s = await api<Status>("status");
-      if (token !== generation.current) return;
-      const shown = vista(s);
-      const run = shown.simulation?.runId || "";
-      const changed = context.current !== s.accountContext || runContext.current !== run;
-      const previousLatest = latest.current;
-      latest.current = shown.stamps[0] || "";
-      runContext.current = run;
-      context.current = s.accountContext;
-      if (changed) { save(undefined); setLoadedStamp(""); setPendingPause(undefined); setHistoryDay(""); setView(undefined); }
-      setStatus(s);
-      setStamp(shown.stamps[0] || "");
-      msg("");
-    } catch (e) {
+      if (token === generation.current) applyStatus(s);
+    } catch(e) {
       if (token === generation.current) {
+        const prior = !!context.current;
         clear();
-        msg(
-          String(e).includes("401")
-            ? ""
-            : "Estado desconocido. Comprobá la conexión.",
-        );
+        msg(e instanceof ApiFailure && e.status===401
+          ? prior ? "Tu sesión venció. Volvé a ingresar con Google." : ""
+          : e instanceof Error && !(e instanceof TypeError) ? e.message : "Estado desconocido. Comprobá la conexión.");
       }
-    }
+    } finally {checkingStatus.current--;}
+  }
+  async function confirmSession(credential?:string, checking?:()=>void) {
+    if (authenticating.current) throw Error("Ya se está comprobando el acceso.");
+    authenticating.current=true;
+    // Una respuesta 401 iniciada ANTES del nuevo ingreso no puede borrar la sesión nueva.
+    const token=++generation.current;
+    try {
+      if(credential!==undefined) {
+        await api("auth/google",{credential});
+        checking?.();
+      }
+      let s:Status;
+      try {s=await api<Status>("status");}
+      catch(e) {
+        if(e instanceof ApiFailure && e.status===401) throw Error(credential!==undefined
+          ? "Google validó el ingreso, pero Broker no confirmó la sesión. Volvé a ingresar o comprobá la sesión."
+          : "No hay una sesión activa. Ingresá con Google.");
+        throw e;
+      }
+      if(token!==generation.current) throw Error("La comprobación fue interrumpida. Volvé a intentar.");
+      applyStatus(s);
+    } finally {authenticating.current=false;}
   }
   useEffect(() => {
-    refresh();
-    window.addEventListener("pageshow", refresh);
+    const sync=()=>void refresh(true);
+    const visible=()=>{if(document.visibilityState==="visible")sync();};
+    sync();
+    window.addEventListener("pageshow", sync);
     window.addEventListener("pagehide", clear);
-    window.addEventListener("focus", refresh);
+    window.addEventListener("focus", sync);
+    document.addEventListener("visibilitychange",visible);
     return () => {
-      window.removeEventListener("pageshow", refresh);
+      window.removeEventListener("pageshow", sync);
       window.removeEventListener("pagehide", clear);
-      window.removeEventListener("focus", refresh);
+      window.removeEventListener("focus", sync);
+      document.removeEventListener("visibilitychange",visible);
     };
   }, []);
   const viewingGraphWork = expanded==="agenda" && (mode==="real"?status?.realAgenda:status?.agenda)?.some(s=>s.key==="company_graphs"&&s.status==="running");
   useEffect(() => {
     if (status) {
-      const i = setInterval(refresh, resting && !viewingGraphWork ? 60000 : (status.simulation?.speed || 1) > 1 ? 1000 : 5000);  // decisiones 122, 270 y 290
+      const i = setInterval(()=>void refresh(true), resting && !viewingGraphWork ? 60000 : (status.simulation?.speed || 1) > 1 ? 1000 : 5000);  // decisiones 122, 270 y 290
       return () => clearInterval(i);
     }
   }, [!!status, (status?.simulation?.speed || 1) > 1, resting, viewingGraphWork]);
@@ -3286,7 +3359,7 @@ function App() {
         </div>
       )}
       {!status ? (
-        <Login refresh={refresh} />
+        <Login authenticate={(credential,checking)=>confirmSession(credential,checking)} retrySession={()=>confirmSession()} />
       ) : (
         <>
           <header className="bar">

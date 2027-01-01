@@ -329,3 +329,92 @@ def test_enrollment_panel(tmp_path, monkeypatch):
             server.should_exit = True
             thread.join(timeout=5)
             db.dispose()
+
+
+def test_panel_recovers_session_after_resume(tmp_path, monkeypatch):
+    """Google ficticio, servidor y base reales. Respuestas tardías no invalidan un nuevo ingreso."""
+    from backend.store import sessions
+
+    playwright = pytest.importorskip("playwright.sync_api")
+    assert Path("frontend/dist/index.html").is_file(), "Primero compilar el frontend"
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        origin = f"http://127.0.0.1:{sock.getsockname()[1]}"
+        monkeypatch.setenv("BROKER_DEMO_DB", "sqlite:///" + str(tmp_path / "login.db"))
+        monkeypatch.setenv("BROKER_GOOGLE_CLIENT_ID", "123-test.apps.googleusercontent.com")
+        monkeypatch.setenv("BROKER_ORIGIN", origin)
+        db = connect()
+        initialize(db)
+        app = create_app(db, lambda *_: {"sub": "session-test", "email": "session@example.test", "email_verified": True})
+        server = uvicorn.Server(uvicorn.Config(app, log_level="error", ws="none"))
+        thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
+        thread.start()
+        try:
+            for _ in range(100):
+                if server.started:
+                    break
+                time.sleep(.05)
+            assert server.started
+            with playwright.sync_playwright() as p:
+                browser = p.chromium.launch(executable_path=os.getenv("CHROMIUM_BIN"))
+                page = browser.new_page()
+                page.route("https://accounts.google.com/**", lambda route: route.fulfill(
+                    content_type="application/javascript",
+                    body="""window.google={accounts:{id:{
+                       initialize(o){window.mock=o},
+                       renderButton(el){el.innerHTML='<button>Ingreso de prueba</button>';
+                       el.onclick=()=>mock.callback({credential:"test"})}}}}"""))
+                held = []
+                hold_next = [False]
+                fail_next = [False]
+                def status_route(route):
+                    if hold_next[0]:
+                        hold_next[0] = False
+                        held.append(route)
+                    elif fail_next[0]:
+                        fail_next[0] = False
+                        route.fulfill(status=401, json={"detail": "Unauthorized"})
+                    else:
+                        route.continue_()
+                page.route("**/api/status", status_route)
+                page.goto(origin)
+                page.get_by_text("Ingreso de prueba").click()
+                page.get_by_role("button", name="Jornada", exact=True).wait_for()
+                with db.begin() as c:
+                    c.execute(sessions.update().values(expires=0))
+                page.evaluate("window.dispatchEvent(new Event('focus'))")
+                page.get_by_text("Tu sesión venció.", exact=False).wait_for()
+                page.get_by_text("Ingreso de prueba").wait_for()
+                # Respuesta 401 antigua aún pendiente al elegir Google otra vez.
+                hold_next[0] = True
+                with page.expect_request("**/api/status"):
+                    page.evaluate("window.dispatchEvent(new Event('focus'))")
+                for _ in range(20):
+                    if held:
+                        break
+                    page.wait_for_timeout(50)
+                assert len(held) == 1
+                page.get_by_text("Ingreso de prueba").click()
+                page.get_by_role("button", name="Jornada", exact=True).wait_for()
+                held.pop().fulfill(status=401, json={"detail": "Unauthorized"})
+                page.wait_for_timeout(150)
+                assert page.get_by_role("button", name="Jornada", exact=True).is_visible()
+                # Después de otro vencimiento, Google acepta pero status no confirma la cookie.
+                with db.begin() as c:
+                    c.execute(sessions.update().values(expires=0))
+                page.evaluate("window.dispatchEvent(new Event('focus'))")
+                page.get_by_text("Tu sesión venció.", exact=False).wait_for()
+                page.get_by_text("Ingreso de prueba").wait_for()
+                page.route("**/api/auth/google", lambda route: route.fulfill(status=503, json={"detail": "La base de datos está ocupada. Volvé a intentar."}), times=1)
+                page.get_by_text("Ingreso de prueba").click()
+                page.get_by_text("La base de datos está ocupada.", exact=False).wait_for()
+                fail_next[0] = True
+                page.get_by_text("Ingreso de prueba").click()
+                page.get_by_text("Google validó el ingreso, pero Broker no confirmó la sesión.", exact=False).wait_for()
+                page.get_by_role("button", name="Comprobar sesión").click()
+                page.get_by_role("button", name="Jornada", exact=True).wait_for()
+                browser.close()
+        finally:
+            server.should_exit = True
+            thread.join(timeout=5)
+            db.dispose()

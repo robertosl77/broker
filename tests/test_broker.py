@@ -770,3 +770,61 @@ def test_provider_grounding_adapters(monkeypatch):
         assert metadata["groundingChunks"][0]["web"]["uri"].startswith("https://")
     assert calls[0][1]["tools"][0]["type"] == "web_search"
     assert calls[1][1]["tools"][0]["type"] == "web_search_20250305"
+
+
+def test_login_recovers_expired_session(api, db):
+    account = login(api)
+    old_cookie = api.cookies["broker_local"]
+    with db.begin() as c:
+        c.execute(sessions.update().values(expires=0))
+    assert api.get("/api/status").status_code == 401
+    assert login(api) == account
+    assert api.cookies["broker_local"] != old_cookie
+    with db.connect() as c:
+        assert c.scalar(sa.select(sa.func.count()).select_from(accounts)) == 1
+        assert c.scalar(sa.select(sa.func.count()).select_from(sessions)) == 1
+
+
+def test_login_locked_database_is_retriable(api, db, monkeypatch):
+    from backend import api as module
+    from time import monotonic
+
+    monkeypatch.setattr(module, "AUTH_DB_WAIT_MS", 60)
+    # La escritura del motor queda en curso, como puede suceder al suspender la PC.
+    with db.connect() as writer:
+        writer.exec_driver_sql("BEGIN IMMEDIATE")
+        start = monotonic()
+        blocked = api.post("/api/auth/google", json={"credential": "approved"})
+        assert monotonic() - start < 3
+        assert blocked.status_code == 503
+        assert "base de datos está ocupada" in blocked.json()["detail"]
+        assert "set-cookie" not in blocked.headers
+        assert api.get("/api/status").status_code == 401
+        writer.rollback()
+    assert login(api)
+    with db.connect() as c1, db.connect() as c2:
+        # La política larga del motor no se altera ni se filtra a conexiones reutilizadas.
+        assert c1.exec_driver_sql("PRAGMA busy_timeout").scalar_one() == 180000
+        assert c2.exec_driver_sql("PRAGMA busy_timeout").scalar_one() == 180000
+
+
+def test_login_google_transport_has_bounded_timeout(db, monkeypatch):
+    from backend import api as module
+    from google.auth.exceptions import TransportError
+
+    calls = []
+    def transport(*args, **kwargs):
+        calls.append(kwargs["timeout"])
+        raise TransportError("private information must not appear")
+    def verify_token(credential, request, client, **kwargs):
+        assert kwargs["clock_skew_in_seconds"] == 60
+        request("https://example.test/certs", method="GET")
+    monkeypatch.setattr(module, "GoogleRequest", lambda: transport)
+    monkeypatch.setattr(module, "verify_oauth2_token", verify_token)
+    with browser(create_app(db)) as c:
+        response = c.post("/api/auth/google", json={"credential": "test"})
+        assert response.status_code == 503
+        assert "conectarse con Google" in response.json()["detail"]
+        assert "private information" not in response.text
+        assert "set-cookie" not in response.headers
+    assert calls == [module.AUTH_GOOGLE_TIMEOUT]
