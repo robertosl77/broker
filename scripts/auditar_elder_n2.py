@@ -25,8 +25,8 @@ def entrada_n2(datos, corte, resultados, oscilador, intencion="COMPRA"):
     return {"intencion": intencion, "horizonte": "INTRADIA", "corte": corte,
             "instrumento": {"simbolo": "FICTICIO"}, "ultimo": datos["ultimo"],
             "tecnicas": [t for t in resultados if t["estado"] == "VALIDO"], "datos": datos,
-            "config": {"elder.oscilador": oscilador}, "modulo": "elder",
-            "parametros": ESTRATEGIA["configuracion"]["parametros"]}
+            "config": {}, "modulo": "elder",
+            "parametros": {**ESTRATEGIA["configuracion"]["parametros"], "oscilador_principal": oscilador}}
 
 
 def fixture():

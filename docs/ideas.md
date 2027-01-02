@@ -222,3 +222,14 @@ Aprobado el 27/12/2026. El Nivel 1 es un catálogo reutilizable; la declaración
 **31/12/2026 — completar grafos desde el visor y la agenda:** [#145](https://github.com/robertosl77/broker/issues/145), decisión 290. Acción contextual para empresa conocida sin grafo y actualización masiva de ausentes/vencidos/errores, con la misma lógica del batch; agenda de 08:50 también completa faltantes. Mantener identidades contrastadas y cola asíncrona, sin afectar operaciones.
 
 **31/12/2026 — identidad y recuperación de grafos incompletos:** [#146](https://github.com/robertosl77/broker/issues/146), decisión 291. Normalización de búsqueda, diagnóstico copiable y persistente de cada consulta, y reintento de incompletos antes de 30 días. #142 queda para confirmar el motivo real en la instalación. Sin ampliar fuentes ni activar Nivel 7.
+
+## I-096 · 01/01/2027 · Comparación de alternativas Elder en N3
+
+**Aprobada etapa 1, prioridad inmediata:** [#147](https://github.com/robertosl77/broker/issues/147),
+[base Elder](estrategias/elder.md), decisión 295. Mantener temporalmente
+Estocástico lento en N3, retirar selector, preservar contrato y reutilizar
+cálculos N1; aislar cada solicitud de proyección. **Pendiente de definir y
+validar:** proyección de máximos/mínimos basada en cada onda y comparación
+mecánica de las cuatro respuestas (criterios, registro de alternativa
+seleccionada y descartes, calibración por alternativa). No se programan
+órdenes ni comparación automática adicional hasta aprobar ese método.

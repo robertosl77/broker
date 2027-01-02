@@ -82,7 +82,7 @@ Prueba manual, con la bolsa abierta: elegir Murphy y ver que la línea avanza en
 
 - Seleccionar un autor en el gráfico (no es lo mismo que cambiar la estrategia operativa en Parámetros).
 - Murphy: verificar las medias diarias declaradas y demás técnicas de su marco. Elder: no deben aparecer las MM20/50 de Murphy; deben aparecer la marea, el canal, los niveles de la barra previa y exclusivamente el oscilador configurado, si hay datos.
-- Al cambiar el oscilador de Elder en Parámetros, verificar una jornada nueva con Williams, Elder-Ray o Fuerza; el gráfico no debe mostrar simultáneamente las alternativas. Si no alcanza la historia, se explica el faltante.
+- Desde la decisión 295 el gráfico nuevo de Elder muestra Estocástico lento, selección temporal de N3; ya no existe el selector de Parámetros. Los días guardados conservan el oscilador histórico. Si no alcanza la historia, se explica el faltante.
 - Las líneas adicionales se pueden ocultar desde sus etiquetas. Los osciladores disponen de panel propio bajo el precio. Las referencias diarias son niveles del marco diario, no precios de ejecución.
 - Al llegar un corte nuevo, las líneas y el oscilador anteriores siguen a la vista hasta tener los nuevos (decisión 228): no deben desaparecer ni moverse la página. «Stop barra previa» es oscuro y punteado; el verde es solo del precio. Prueba: `node --test frontend/tests/graficoTecnicas.test.mjs`.
 - Antes de que abra la rueda (Simulación empieza a las 7:00), con Elder y un día de precios reales: ninguna línea debe salir por la izquierda del gráfico ni cruzar la lista de empresas. «Gatillo barra previa» y «Stop barra previa» empiezan donde empieza el precio.

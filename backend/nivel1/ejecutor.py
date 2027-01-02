@@ -1,15 +1,30 @@
 """Ejecuta técnicas del nivel 1. Nunca lanza: devuelve VALIDO, OMITIDO (con motivo) o FALLIDO (con motivo)."""
 
 import contextvars
+import hashlib
 import json
+from contextlib import contextmanager
 
 from .. import velas
 from . import contrato as c
 from .registro import TECNICAS
 
 # Al recorrer la misma jornada con varias estrategias, el resultado de una técnica con los mismos precios y parámetros se calcula una
-# sola vez (decisión 156). Es un diccionario por corte; apagado (None) en el análisis en vivo.
+# sola vez (decisión 156/295). Una familia de consultas comparte una caché acotada; nunca es global.
 RECORDADAS = contextvars.ContextVar("tecnicas_recordadas", default=None)
+
+
+@contextmanager
+def recordar():
+    """Reutilizar resultados dentro de una evaluación; respetar la caché del comparador si ya existe."""
+    if RECORDADAS.get() is not None:
+        yield
+        return
+    token = RECORDADAS.set({})
+    try:
+        yield
+    finally:
+        RECORDADAS.reset(token)
 
 
 def ejecutar(solicitud, marco):
@@ -54,6 +69,11 @@ def parametros(estrategia, tecnica, config=None):
 def ejecutar_estrategia(estrategia, corte, instrumento, datos, config=None):
     """Corre las técnicas que declara el bloque `nivel_1.tecnicas` de la estrategia, una vez por marco."""
     salida = []
+    hechas = RECORDADAS.get()
+    # Dos lecturas del mismo símbolo y corte pueden traer revisiones de precios/volumen.
+    # Una huella por solicitud (no por técnica): solo reutilizar datos idénticos.
+    huella = (hashlib.sha256(json.dumps(datos, sort_keys=True, default=str).encode()).digest()
+              if hechas is not None else None)
     for t in (estrategia.get("nivel_1") or {}).get("tecnicas") or []:
         for marco in t.get("marcos") or []:
             solicitud = {
@@ -63,11 +83,11 @@ def ejecutar_estrategia(estrategia, corte, instrumento, datos, config=None):
                 "instrumento": instrumento,
                 "datos": datos,
             }
-            hechas = RECORDADAS.get()
             if hechas is None:
                 salida.append(ejecutar(solicitud, marco))
                 continue
-            clave = (corte, instrumento["simbolo"], solicitud["tecnica"], marco, json.dumps(solicitud["parametros"], sort_keys=True, default=str))
+            clave = (corte, instrumento["simbolo"], instrumento.get("moneda"), huella,
+                     solicitud["tecnica"], marco, json.dumps(solicitud["parametros"], sort_keys=True, default=str))
             if clave not in hechas:
                 hechas[clave] = ejecutar(solicitud, marco)
             salida.append(hechas[clave])

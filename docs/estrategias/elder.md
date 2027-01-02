@@ -35,7 +35,7 @@ que reacciona demasiado lentamente para ese papel (E:43, pág. 241).
 
 1. `tecnica.marea.indicador`: EMA (valor inicial, preserva la elección anterior)
    o MACD. Solo el seleccionado dirige la marea.
-2. `elder.oscilador`: Estocástico (inicial), Elder-Ray, Williams %R o Fuerza.
+2. Selección original (sustituida por la decisión 295): `elder.oscilador` permitía Estocástico (inicial), Elder-Ray, Williams %R o Fuerza.
    Se calculan todos los disponibles para auditoría, pero solo uno decide la
    onda. No hay votación ni reemplazo automático. Una divergencia bajista
    recién confirmada o conflicto de señales impide abrir una compra.
@@ -108,3 +108,33 @@ Consulta del titular y ratificación del principio ya vigente: el libro es la fu
 - El selector del dueño `elder.oscilador` efectivamente llega a la interpretación de N2 y a la decisión mecánica de N3; N1 prepara las lecturas disponibles. Solo la alternativa elegida determina la onda; no se reemplaza automáticamente si faltan datos. Las demás se calculan como evidencia informativa cuando es posible. Las señales de segundo nivel son deterministas incluso con proyección IA. La falta de datos afecta al oscilador elegido y no autoriza inferir una compra.
 
 Verificación: `PYTHONPATH=. python tests/test_elder_n1_n2.py` (10 aprobadas) y `PYTHONPATH=. python tests/test_elder_contrato_n2.py` (15 aprobadas), con datos sintéticos y pruebas de contrato. No constituyen una certificación de cobertura IOL real, fidelidad integral al libro ni rendimiento. Sin cambios operativos. Pendientes funcionales para evaluar con el titular: disponibilidad y explicación del selector de Fuerza en Real, los failure swings de Williams y traducción temporal del extremo de Fuerza. El desarrollo no queda autorizado por esta consulta.
+
+## Etapa 1 — Separación de la selección de segunda pantalla (01/01/2027)
+
+Decisión 295, [#147](https://github.com/robertosl77/broker/issues/147). Roberto
+aprobó preparar N1/N2 para cuatro solicitudes ordinarias y dejar temporalmente
+seleccionado **Estocástico lento en N3**, no por configuración del dueño.
+
+- N1: conserva las técnicas y sus parámetros, reutiliza la caché existente
+  por empresa/corte/datos/marco/parámetros. Las cuatro solicitudes del mismo
+  caso necesitan siete cálculos únicos, no veintiocho. Se elimina el cálculo
+  duplicado para registrar el log; se utiliza la evidencia original.
+- N2: el JSON existente `oscilador_principal` determina cada solicitud. La
+  caché de proyección distingue la variante; la validación comprueba que se
+  devuelva la elegida. En caso de cobertura faltante no se sustituye.
+- N3: selección temporal en la copia de la estrategia, sin mutar la ficha,
+  aplicada a consulta efectiva y precálculo. La configuración del usuario
+  deja de seleccionar el oscilador; los gráficos nuevos y sus cortes de
+  calibración reflejan la elección, los históricos conservan la guardada.
+- **Límite de la etapa:** modificar la onda cambia la evaluación de las
+  pantallas, no obliga a que varíen los extremos de precio. En el caso
+  sintético reproducible de `tests/test_elder_n1_n2.py`, las cuatro
+  alternativas conservaron mínimo 1.216,40 y máximo 1.250,24; Elder-Ray
+  fue la única con onda activa. No se atribuye al libro una fórmula
+  inexistente. Diseñar y calibrar la estimación específica por onda y
+  definir el comparador mecánico N3 sigue pendiente, sin activar
+  compras/ventas nuevas por esos criterios.
+- Medición local orientativa, 20 repeticiones del mismo caso ficticio,
+  cuatro intérpretes mecánicos: mediana 6,62 ms sin caché N1 y 3,61 ms
+  compartiendo caché (sin red ni persistencia). No es una medición del
+  barrido real de 20 empresas ni de la máquina del titular.

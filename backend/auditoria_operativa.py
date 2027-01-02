@@ -61,6 +61,8 @@ def guardar_decision(c, run_id, d, proy, datos, cartera, estrategia):
                                      "propuesta_original", "cantidad_propuesta", "cantidad_validada", "precio_limite",
                                      "validacion", "vetos", "calculos", "proyeccion", "revision",
                                      "salida_retenida", "tecnica")}
+    from .nivel3.decisor import estrategia_proyeccion
+    estrategia = estrategia_proyeccion(estrategia)
     payload.update(
         registro_id=d["registro_id"], precio_observado=(datos or {}).get("ultimo"),
         parametros=configuracion(d.get("configuracion")),

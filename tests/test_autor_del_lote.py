@@ -175,5 +175,7 @@ def test_con_ia_la_venta_heredada_se_prepara_con_su_autor(cuenta, monkeypatch):
     cache = simulation.precalcular(cuenta, "acc1", f"{DIA} 12:00", "r", data={"assets": [empresa([41_680] * 19)]})
     assert [(i, a) for i, a, _ in pedidas] == [("VENTA", "elder"), ("COMPRA", "murphy")]
     corte = f"{DIA}T12:00:00-03:00"
-    assert set(cache) == {("CSCO", "VENTA", corte, ("autor", "elder")), ("CSCO", "COMPRA", corte)}
+    assert set(cache) == {k for _, _, k in pedidas}
+    assert all(k[:3] == ("CSCO", i, corte) and k[4] == a for i, a, k in pedidas)
+    assert pedidas[0][2][-1] == ("autor", "elder")
     assert decisor.clave("CSCO", "VENTA", corte, None, "elder")[-1] == ("autor", "elder")

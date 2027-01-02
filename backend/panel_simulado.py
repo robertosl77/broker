@@ -250,8 +250,10 @@ def vista(c, run_id, config, data, decisiones, dia=""):
                    for x in lotes if x["symbol"] == a["symbol"] and x["qty_remaining"] > 0]
         held = [{**h, **costos.franjas([p], config, dia)} for h, p in zip(held, propios, strict=True)]
         assets.append({**a, **costos.franjas(propios, config, dia), "lots": held, "realized": realizado_simbolo.get(a["symbol"], 0), "openResult": abierto_simbolo})
+    from .nivel3.decisor import OSCILADOR_ELDER_TEMPORAL
     return {**data, "assets": assets, "orders": filas, "cash": efectivo, "reserved": reservado,
             "available": disponible, "realized": realizado, "openResult": abierto, "fees": gastos,
             "decisions": resumen_decisiones(decisiones), "source": "simulador",
             "initial": config["simulador.capital_inicial"],
-            "graphConfig": {k: v for k, v in config.items() if k.startswith("tecnica.") or k == "elder.oscilador"}}
+            "graphConfig": {**{k: v for k, v in config.items() if k.startswith("tecnica.")},
+                            "elder.oscilador": OSCILADOR_ELDER_TEMPORAL}}

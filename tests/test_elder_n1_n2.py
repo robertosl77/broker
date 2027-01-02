@@ -31,7 +31,7 @@ def leer(d, elegido, resultados=None, intencion="COMPRA"):
         resultados = ejecutar_estrategia(ELDER, CORTE, {"simbolo": "X"}, d)
     entrada = dict(intencion=intencion, horizonte="INTRADIA", corte=CORTE, ultimo=d["ultimo"],
                    tecnicas=[r for r in resultados if r["estado"] == "VALIDO"], datos=d,
-                   config={"elder.oscilador": elegido}, modulo="elder")
+                   parametros={"oscilador_principal": elegido}, modulo="elder")
     salida = elder.interpretar(entrada)
     assert contrato.validar_salida(salida, entrada) is None
     return salida

@@ -31,7 +31,11 @@ GENERICAS = {"tendencia", "soporte_resistencia", "patrones_precio", "medias_movi
 
 
 def declaradas(estrategia, config):
-    elegida = oscilador_elegido({"config": config, "parametros": (estrategia.get("configuracion") or {}).get("parametros")})
+    # Las vistas históricas conservan su oscilador guardado; en vivo se muestra
+    # exactamente la selección de N3, nunca una preferencia del dueño.
+    from .nivel3.decisor import estrategia_proyeccion
+    elegida = config.get("elder.oscilador") or oscilador_elegido({
+        "parametros": (estrategia_proyeccion(estrategia).get("configuracion") or {}).get("parametros")})
     return [{"id": t["id"], "module": t.get("modulo_ref") or t["id"], "frames": t.get("marcos") or [],
              "params": parametros(estrategia, t, config)}
             for t in (estrategia.get("nivel_1") or {}).get("tecnicas") or []

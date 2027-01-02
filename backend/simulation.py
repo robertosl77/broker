@@ -21,6 +21,7 @@ from . import (
     strategies,
 )
 from .intermediario import simulado
+from .nivel1.ejecutor import recordar
 from .nivel3.proponente import MOTORES_IA
 from .scenario import SIN_EMPUJE, dia_habil_siguiente, snapshot
 from .simulation_inputs import APERTURA, CIERRE, HORA_CIERRE
@@ -427,6 +428,7 @@ def cerro_antes(c, run, stamp):
 DEL_DIA = ("dayConfig", "dayCuts", "dayDecisions", "dayProjections")  # lo que se acumula corte a corte
 
 
+@recordar()
 def store_cut(c, run, now, data=None, estrategia=None, empresas=None, relojes=None):
     """Analiza y guarda un corte. `data` y `estrategia` vienen dados en una rueda con precios de IOL (iol/jornada.py, decisión
     135); en una simulación salen de la curva inventada y de la estrategia de la cuenta.
@@ -492,8 +494,11 @@ def _proyecciones(decisiones, stamp, data, config, estrategia):
     completa con el mecánico y el mismo autor, como referencia. Se calcula después de decidir y no interviene en la decisión. Si el
     motor falló no se reemplaza su respuesta."""
     from .nivel2 import proyector
+    from .nivel1.ejecutor import recordar
+    from .nivel3.decisor import estrategia_proyeccion
     from .nivel2.python import al_alcance
     from .simulation_inputs import ZONA, datos_nivel1, hasta_el_cierre, mercado_abierto
+    estrategia = estrategia_proyeccion(estrategia)
     autor, con_ia = strategies.label(estrategia)[0], config.get("nivel2.interprete") in MOTORES_IA
     decisiones = [d for d in decisiones if d.get("autor") in (None, autor)]  # decisión 269: la venta de un lote de otro autor va aparte
     propias = seguimiento.del_corte(decisiones, stamp, autor) if con_ia else []
@@ -519,7 +524,7 @@ def _proyecciones(decisiones, stamp, data, config, estrategia):
                 **({"rango_proyectado": e["rango_proyectado"]} if "rango_proyectado" in e else {})}
 
     def una(a):
-        with hasta_el_cierre(a):
+        with hasta_el_cierre(a), recordar():
             compra, venta = prever(a, "COMPRA"), prever(a, "VENTA")
             p = seguimiento.proyeccion(a["symbol"], autor, corte, stamp, compra, venta, referencia=con_ia)
             datos = datos_nivel1(a, stamp)
@@ -585,6 +590,7 @@ def precalcular(db, account_id, stamp, run_id=None, data=None, estrategia=None, 
     sigue = sigue or (lambda: vigente(db, account_id, run_id))
     cartera_iol = cartera_iol or {}
     from .nivel2 import proyector
+    from .nivel1.ejecutor import recordar
     from .nivel3 import decisor, noticias
     from .nivel4.horario import primer_precio, se_puede_operar
     from .simulation_inputs import ZONA, datos_nivel1, hasta_el_cierre
@@ -626,19 +632,20 @@ def precalcular(db, account_id, stamp, run_id=None, data=None, estrategia=None, 
         consultas = [("VENTA", cuida, otro) for otro, cuida in vendedores.get(asset["symbol"], {}).items()]
         if not asset.get("archived") or asset["symbol"] in comprando:
             consultas.append(("COMPRA", estrategia, None))
-        for intencion, cuida, otro in consultas:
-            solicitud = {"intencion": intencion, "horizonte": "INTRADIA", "corte": corte,
-                         "instrumento": {"simbolo": asset["symbol"], "moneda": "ARS"}, "datos": datos,
-                         "estrategia": cuida, "otro_autor": otro}
-            if decisor.usa_noticias(config):  # mismo subgrafo que usará el corte (decisión 100)
-                with db.connect() as c:
-                    solicitud["noticias"], _ = noticias.preparar(c, account_id, asset["symbol"], corte, config)
-            with hasta_el_cierre(asset):
-                cache[proyector.clave(solicitud)] = proyector.calcular(solicitud, config)
-            if config.get("nivel3.proponente") in MOTORES_IA and run_id:
-                _precalcular_nivel3(db, cache, solicitud, config, estrategia, stamp, run_id)
-                if intencion == "VENTA" and asset["symbol"] in cartera_iol:
-                    _precalcular_nivel3(db, cache, solicitud, config, estrategia, stamp, run_id, cartera_iol[asset["symbol"]])
+        with recordar():
+            for intencion, cuida, otro in consultas:
+                solicitud = {"intencion": intencion, "horizonte": "INTRADIA", "corte": corte,
+                             "instrumento": {"simbolo": asset["symbol"], "moneda": "ARS"}, "datos": datos,
+                             "estrategia": decisor.estrategia_proyeccion(cuida), "otro_autor": otro}
+                if decisor.usa_noticias(config):  # mismo subgrafo que usará el corte (decisión 100)
+                    with db.connect() as c:
+                        solicitud["noticias"], _ = noticias.preparar(c, account_id, asset["symbol"], corte, config)
+                with hasta_el_cierre(asset):
+                    cache[proyector.clave(solicitud)] = proyector.calcular(solicitud, config)
+                if config.get("nivel3.proponente") in MOTORES_IA and run_id:
+                    _precalcular_nivel3(db, cache, solicitud, config, estrategia, stamp, run_id)
+                    if intencion == "VENTA" and asset["symbol"] in cartera_iol:
+                        _precalcular_nivel3(db, cache, solicitud, config, estrategia, stamp, run_id, cartera_iol[asset["symbol"]])
     return cache
 
 

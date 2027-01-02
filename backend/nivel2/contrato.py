@@ -112,6 +112,8 @@ def _validar_elder(salida, solicitud):
                   "estado_proyeccion", "origen_proyeccion", "motivo_proyeccion",
                   "referencias_proyeccion", "referencias_informativas", "precio_invalidacion")
     compra = solicitud["intencion"] == "COMPRA"
+    parametros = ((solicitud.get("estrategia") or {}).get("configuracion") or {}).get("parametros") or solicitud.get("parametros") or {}
+    solicitado = elder.oscilador_elegido({"parametros": parametros})
 
     for e in salida["escenarios"]:
         if any(k not in e for k in requeridos):
@@ -120,6 +122,8 @@ def _validar_elder(salida, solicitud):
             return "Las pantallas Elder deben ser determinísticas y sus puertas booleanas."
         if e["marea"] not in (None, "SUBE", "BAJA", "PLANA") or e["oscilador_principal"] not in elder.OSCILADORES:
             return "Marea u oscilador Elder inválidos."
+        if e["oscilador_principal"] != solicitado:
+            return "La respuesta Elder no corresponde al oscilador solicitado."
         if e["direccion"] != elder.SENTIDO.get(e["marea"], "INDETERMINADA"):
             return "La dirección operativa no coincide con la marea Elder."
         pantallas = e["pantallas"]

@@ -41,7 +41,8 @@ OSCILADORES = {
 
 
 def oscilador_elegido(entrada):
-    return (entrada.get("config") or {}).get("elder.oscilador") or (entrada.get("parametros") or {}).get("oscilador_principal", "estocastico")
+    """La selección pertenece a la solicitud, no a la configuración global del dueño."""
+    return (entrada.get("parametros") or {}).get("oscilador_principal")
 
 
 def _senal(nombre, resultado):
@@ -299,7 +300,7 @@ def interpretar(entrada, *, proyectar=True):
                 # nuevo declara las suyas sin mezclarlas con señales operativas.
                 rango["referencias_evidencia"] = _referencias(entrada, {("canal", "10min"), ("marea", "60min")})
             incertidumbre = ("El horario es una estimación de Broker para dibujar la proyección "
-                             "(no sale de la estrategia ni interviene en la decisión).")
+                             "(no sale de la estrategia ni interviene en la decisión). El rango de precios usa canal y alcance; el oscilador informa la onda, no modifica por sí solo esos extremos.")
     escenario = {"id": "principal", "principal": True, "direccion": SENTIDO.get(sentido, "INDETERMINADA"),
                  "recorrido_temporal": recorrido, "objetivo_precio": objetivo, "momento_objetivo": momento,
                  "incertidumbre": incertidumbre, "fundamentos": fundamentos,

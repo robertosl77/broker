@@ -54,8 +54,9 @@ DEL_AUTOR = {  # `configuracion.parametros` de cada estrategia
 def _del_autor(ident, version, parametros, config):
     """Los números propios del autor, sin los que ya reemplaza un valor de Parámetros."""
     def rige(k):
-        if k == "oscilador_principal":
-            return config.get("elder.oscilador") is None
+        # Solo al reconstruir un corte antiguo: entonces mandaba el selector guardado.
+        if k == "oscilador_principal" and config.get("elder.oscilador") is not None:
+            return False
         return not any(k == f"{t}_{p}" and config.get(clave) is not None for clave in settings.BY_KEY if clave.startswith("tecnica.")
                        for _, t, p in [clave.split(".")])
     return {"id": ident, "version": version, "parametros": {k: v for k, v in (parametros or {}).items() if rige(k)}}
@@ -63,6 +64,8 @@ def _del_autor(ident, version, parametros, config):
 
 def valores(config, estrategia, empresas, con_iol, relojes=None):
     """Todo lo que influye en ese corte."""
+    from .nivel3.decisor import estrategia_proyeccion
+    estrategia = estrategia_proyeccion(estrategia)
     fijos = {f"{t['id']}.{k}": v for t in (estrategia.get("nivel_1") or {}).get("tecnicas") or [] for k, v in (t.get("parametros") or {}).items()
              if f"tecnica.{t['id']}.{k}" not in settings.BY_KEY}
     return {**{k: config.get(k) for k in settings.BY_KEY if k not in NO_DECIDEN and not (con_iol and k == CAPITAL)},
@@ -74,6 +77,9 @@ def sumar(historial, hora, nuevos):
     """El historial del día con este corte: solo agrega lo que cambió."""
     vigentes = {k: v for x in historial or () for k, v in x["values"].items()}
     cambios = {k: v for k, v in nuevos.items() if k not in vigentes or vigentes[k] != v}
+    if vigentes.get("elder.oscilador") is not None and "elder.oscilador" not in nuevos:
+        # Una jornada que cruza la actualización no arrastra el selector retirado.
+        cambios["elder.oscilador"] = None
     return [*(historial or ()), {"stamp": hora, "values": cambios}] if cambios else list(historial or ())
 
 
@@ -142,7 +148,7 @@ def de_la_evidencia(c, run, dia, hasta=None):
                       .where(sim_audit.c.id.in_(q)))
     salida = {}
     for stamp, parametros, propios, estrategia in filas:
-        config = {k: v for k, v in (parametros or {}).items() if k in settings.BY_KEY and k not in NO_DECIDEN}
+        config = {k: v for k, v in (parametros or {}).items() if (k in settings.BY_KEY or k == "elder.oscilador") and k not in NO_DECIDEN}
         salida[stamp[11:]] = {**config, **({AUTOR: _del_autor(estrategia.get("id"), estrategia.get("version"), propios, config)} if estrategia else {})}
     return salida
 
@@ -244,6 +250,10 @@ def texto(conf, actuales, fichas, real, aparte=False):
     for titulo, claves in GRUPOS:
         cuerpo += grupo(titulo, [parametro(k) for k in claves if k in propias or cuenta(k)])
     cuerpo += autores
+    if cuenta("elder.oscilador") and conf.tramos("elder.oscilador"):
+        cuerpo += grupo("Configuración histórica de Elder (selector anterior)",
+                        [linea("elder.oscilador", "Oscilador de la segunda pantalla",
+                               lambda v: _valor("elder.oscilador", "", v) if v is not None else "no aplica; rige N3")])
     cuerpo += grupo("Ajustes del autor en Parámetros", [parametro(k) for k in settings.BY_KEY if k.startswith(("elder.", "roberto.")) and cuenta(k)])
     cuerpo += grupo("Nivel 1 · Técnicas", [parametro(k) for k in settings.BY_KEY if k.startswith("tecnica.") and cuenta(k)])
     cuerpo += grupo("Otros", [parametro(k) for k in settings.BY_KEY

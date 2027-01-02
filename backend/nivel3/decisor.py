@@ -12,6 +12,7 @@ Con `revision` el pedido es sobre una orden pendiente (I-029, decisión 106): MA
 from .. import central_log as log
 from .. import tecnica
 from ..intermediario import simulado
+from ..nivel1.ejecutor import recordar
 from ..nivel2.proyector import PRECALCULADAS, calcular, proyectar
 from ..strategies import label
 from . import espera, noticias, salidas, tendencia_noticias
@@ -19,6 +20,20 @@ from .proponente import MOTORES_IA, PROPONENTES, salida_prevista
 from .proponente import principal as escenario_principal
 
 PROPONENTE_ACTIVO = "mecanico"  # valor por defecto; el vigente sale del parámetro `nivel3.proponente`
+
+
+# Temporal, aprobado por el titular (decisión 295, #147). El futuro comparador
+# de N3 sustituirá esta elección por solicitudes independientes.
+OSCILADOR_ELDER_TEMPORAL = "estocastico"
+
+
+def estrategia_proyeccion(estrategia):
+    """Configuración de esta consulta, sin mutar la ficha ni los ajustes persistidos."""
+    if (estrategia.get("nivel_2") or {}).get("modulo_mecanico") != "elder":
+        return estrategia
+    configuracion = estrategia.get("configuracion") or {}
+    return {**estrategia, "configuracion": {**configuracion, "parametros": {
+        **(configuracion.get("parametros") or {}), "oscilador_principal": OSCILADOR_ELDER_TEMPORAL}}}
 
 
 def usa_noticias(config):
@@ -92,14 +107,18 @@ def pedir(c, account_id, base, tendencia, *, instrumento, datos, cartera, estrat
     Si no hay pedido posible deja el `estado` puesto."""
     intencion, corte, simbolo, nombre = base["intencion"], base["corte"], base["instrumento"], base["proponente"]["nombre"]
     ident, ver = base["estrategia"]["id"], base["estrategia"]["version"]
+    estrategia = estrategia_proyeccion(estrategia)
     solicitud = {"intencion": intencion, "horizonte": "INTRADIA", "corte": corte,
                  "instrumento": instrumento, "datos": datos, "estrategia": estrategia, "otro_autor": cartera.get("otro_autor")}
     if usa_noticias(config):  # decisión 100: el nivel 3 reúne el subgrafo y el nivel 2 lo interpreta
         solicitud["noticias"], solicitud["noticias_ref"] = noticias.preparar(c, account_id, simbolo, corte, config)
-    proy = proyectar(c, account_id, solicitud, day=day, mode=mode)
+    with recordar():
+        proy = proyectar(c, account_id, solicitud, day=day, mode=mode)
     principal = next((e for e in proy.get("escenarios") or [] if e.get("principal")), None)
     base["proyeccion"] = {"registro_id": proy.get("registro_id"), "estado": proy["estado"],
                           "interprete": proy["interprete"],
+                          **({"oscilador_principal": estrategia["configuracion"]["parametros"]["oscilador_principal"]}
+                             if (estrategia.get("nivel_2") or {}).get("modulo_mecanico") == "elder" else {}),
                           # valor estimado de la acción para esta intención (se muestra en el corte, decisión 83)
                           "objetivo": principal.get("objetivo_precio") if principal else None,
                           "direccion": principal.get("direccion") if principal else None,

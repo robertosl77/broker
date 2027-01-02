@@ -145,8 +145,6 @@ DEFINITIONS = [
     ("roberto.valle_semanas", "Semanas que se miran", "semanas", "range:4:52", 13,
      "Criterio propio. Cuántas semanas hacia atrás cuentan para saber si el precio está alto o bajo."),
     # Técnicas de Elder (decisión 191)
-    ("elder.oscilador", "Oscilador de la segunda pantalla", "alternativa exclusiva", "choice:estocastico|elder_ray|williams_r|indice_fuerza", "estocastico",
-     "Se elige una sola alternativa de Elder; las demás aportan contexto. Si faltan datos para la elegida no se abre compra."),
     ("tecnica.marea.indicador", "Indicador de marea", "EMA / MACD", "choice:ema|macd", "ema",
      "EMA de 13 barras o pendiente del histograma MACD horario: alternativas del autor. Requiere más historia con MACD."),
     ("tecnica.marea.macd_rapida", "MACD rápido", "barras de una hora", "range:1:50", 12, "Período de EMA rápida del histograma horario."),
