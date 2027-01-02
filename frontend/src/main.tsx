@@ -8,6 +8,7 @@ import { INITIAL_CHART_ZOOM, MAX_CHART_ZOOM, zoomAt, wheelMultiplier } from "./c
 import { acceptResult, visibleResult, type TechniqueGraph, type TechniqueResult } from "./graficoTecnicas";
 import { pivots, pricePattern, type Pattern, type PatternConfig } from "./patrones";
 import { onLine } from "./enLaLinea";
+import { newsExport } from "./newsExport";
 
 // decisión 250: desde qué precio se gana vendiendo todo lo que hay, con las comisiones; y desde cuál se llega a la ganancia mínima (252)
 type Gain = {gainFrom?: number | null; targetFrom?: number | null; minGain?: number};
@@ -2686,6 +2687,8 @@ const NEWS_TOPICS: Record<string,string> = {directivos:"Directivos", justicia:"J
 function NewsPanel({status, refresh, openSettings}: {status:Status; refresh:()=>Promise<void>; openSettings:()=>void}) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [copied, setCopied] = useState<"Copiando…"|"Copiado"|"No se pudo copiar">();
+  useEffect(()=>{ if(!copied || copied==="Copiando…")return; const t=setTimeout(()=>setCopied(undefined),2500); return ()=>clearTimeout(t); },[copied]);
   const [selected, select] = useState<string>();
   const [external, setExternal] = useState(false);
   const [companyGraph, setCompanyGraph] = useState<{target:NewsGraphTarget;mode:"real"|"simulation"}>();
@@ -2716,12 +2719,17 @@ function NewsPanel({status, refresh, openSettings}: {status:Status; refresh:()=>
     } catch { setMessage("No se confirmó la operación. Revisá la configuración y el registro."); }
     finally { setBusy(false); }
   }
+  async function copyGraph() {
+    setCopied("Copiando…");
+    try {
+      await toClipboard(await (await newsExport(status.accountContext)).text());
+      setCopied("Copiado");
+    } catch { setCopied("No se pudo copiar"); }
+  }
   async function download() {
     setMessage("");
     try {
-      const r = await fetch("/api/news/export?full=true", {headers:{"X-Broker-Account":status.accountContext}, credentials:"same-origin"});
-      if(!r.ok) throw new Error();
-      const url = URL.createObjectURL(await r.blob());
+      const url = URL.createObjectURL(await newsExport(status.accountContext));
       const a = document.createElement("a");
       a.href = url; a.download = "grafo-noticias-"+new Date().toISOString().slice(0,16).replace(/[:T]/g,"")+".json";
       document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
@@ -2759,6 +2767,7 @@ function NewsPanel({status, refresh, openSettings}: {status:Status; refresh:()=>
         <small>{g ? "Noticias reales · actualizado "+new Date(g.generatedAt*1000).toLocaleString("es-AR",{timeZone:"America/Argentina/Buenos_Aires",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})+" ART · "+g.model : "Noticias reales"}</small>
       </div>
       <div className="news-actions">
+        {g && <button type="button" className="btn-ghost" aria-live="polite" disabled={copied==="Copiando…"} onClick={()=>void copyGraph()} title="Copia al portapapeles el mismo JSON completo que se descarga, sin claves">{copied||"Copiar grafo"}</button>}
         {g && <button type="button" className="btn-ghost" onClick={()=>void download()} title="Grafo y todas las notas gratuitas retenidas, sin claves">Descargar JSON</button>}
         <button type="button" className="btn-ghost" aria-expanded={external} title="Importación manual de evidencia adicional, independiente de las fuentes automáticas" onClick={()=>setExternal(!external)}>Cargar evidencia manual</button>
         {status.news.canManage&&status.news.configured&&<button type="button" className="btn-primary" disabled={running||manualPending} onClick={()=>void submit()}>{running ? <Spinner label="Consultando…"/> : manualPending?"Actualización solicitada":g?"Actualizar grafo":"Generar grafo"}</button>}

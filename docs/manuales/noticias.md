@@ -246,3 +246,6 @@ Dentro de Noticias, seleccioná un nodo empresa o buscalo por su nombre. Si hay 
 - **Motor de interpretación:** Gemini queda en su sección de parámetros para interpretar, no obtener noticias. N7 contextual aún pendiente.
 
 Actualizar desde version-1 con Broker detenido y recompilar el frontend. Las tablas nuevas son aditivas; no borrar la base ni las credenciales. Pruebas con respuestas simuladas; verificar fuentes reales desde el detalle de la actualización.
+
+### Copiar el grafo (decisión 305 · #153)
+Cuando hay un grafo, pulsá **Copiar grafo** (a la izquierda de **Descargar JSON**). Copia el mismo JSON completo de la exportación, incluidas las notas gratuitas retenidas, sin claves. Al terminar aparece «Copiado»; ya se puede pegar en el chat o editor. Si el navegador no puede copiar o la sesión venció, se informa el fallo; se puede reintentar o descargar el archivo. No actualiza las fuentes.

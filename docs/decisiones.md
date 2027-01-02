@@ -1800,3 +1800,5 @@ El titular solicita auditar por partes Nivel 1 (cálculos, parámetros y datos) 
     (c) **Diferencia con el libro.** En Elder el stop es una orden que se cumple al tocarse (E:43, pág. 243). Con esta regla, una caída que se recupera entre dos miradas no vende, y una que sigue puede vender más abajo.
     (d) **Falta validar.** En TRAN, con pérdida máxima de 1,5 %, antes vendía a las 12:36 perdiendo unos $ 940 y ahora vende a las 12:52 a 2.920, perdiendo más. Un solo día no alcanza: se mide con varios días reales, antes y después, y recién entonces se compara 1 %, 1,5 % y 2 %.
     (e) El stop de Murphy en su plazo (285) también se cumple con solo tocarlo. No se cambió.
+
+305. **Copiar el grafo completo de noticias al portapapeles.** Roberto (02/01/2027, [#153](https://github.com/robertosl77/broker/issues/153)): incorporar «Copiar grafo» inmediatamente a la izquierda de «Descargar JSON». Ambas acciones utilizan la misma exportación completa, limitada a la cuenta autenticada y sin claves; copiar informa éxito o error. No se vuelve a buscar noticias ni se modifican el grafo persistido, los motores ni las órdenes.
