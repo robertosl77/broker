@@ -269,9 +269,10 @@ def test_con_limite_cero_conserva_la_accion_y_dice_por_que():  # decisión 216
     a, l, no = asset([9800] * 4 + [9700]), lote(9800, 9750), CONFIG | {limites.CLAVE_PERDIDA: 0}
     datos, c = datos_de(a)
     assert autorizador.salida_del_autor(ELDER, [l], 9700, c, datos, no, 0)[0] is None
-    assert autorizador.salida_del_autor(ELDER, [l], 9700, c, datos, no, 50000)[0] is None  # decisión 229: ni con lo ganado hoy
-    margen = CONFIG | {limites.CLAVE_PERDIDA: 100}
-    assert autorizador.salida_del_autor(ELDER, [l], 9700, c, datos, margen, 50000)[0]["salida_obligada"] == "STOP"
+    assert autorizador.salida_del_autor(ELDER, [l], 9700, c, datos, no, 50000)[0] is None  # decisión 229
+    margen = CONFIG | {limites.CLAVE_PERDIDA: 50000}
+    assert autorizador.salida_del_autor(ELDER, [l], 9700, c, datos, margen, 0)[0]["salida_obligada"] == "STOP"
+    assert "ya perdió $ 500" in autorizador.salida_del_autor(ELDER, [l], 9700, c, datos, margen, 50000)[1]["motivo"]  # decisión 299
     assert "tocó su stop" in autorizador.salida_del_autor(ELDER, [l], 9700, c, datos, no, 0)[1]["motivo"]
 
 

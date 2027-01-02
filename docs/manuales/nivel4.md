@@ -41,8 +41,10 @@ Hay un sexto acordado y **todavía sin programar**: el [nivel 6 · Compensación
 | Límite de pérdida | Salidas que ordena el autor (stop, cambio de tendencia, fin de la rueda) | Las demás ventas |
 | --- | --- | --- |
 | $ 0 | Nunca pierden y esperan la ganancia mínima | Nunca pierden y esperan la ganancia mínima |
-| Mayor que $ 0 | Pueden perder hasta ese importe; lo ganado hoy en la empresa suma margen | Esperan la ganancia mínima |
+| Mayor que $ 0 | Pueden perder hasta ese importe por empresa y día; lo ganado no agrega margen (decisión 299) | Esperan la ganancia mínima |
 | Vacío | Venden siempre | Esperan la ganancia mínima |
+
+El límite cuenta la suma de las ventas en pérdida de la empresa en la rueda. Ejemplo con $ 50: tras perder $ 30, otro stop puede perder hasta $ 20, aunque la empresa haya ganado $ 2.000 ese día. Vender en pérdida porque otra ganancia la compensa es tema del [nivel 6](../fichas/nivel6_compensacion.md), todavía sin programar.
 
 Hay dos ganancias mínimas (decisión 284): **$ 500** si se vende el mismo día de la compra y **$ 5.000** si se compró en otra rueda. Si la segunda queda vacía, rige la primera. A Roberto IA no se le exige la segunda: trae su propio mínimo por acción y sigue como antes.
 

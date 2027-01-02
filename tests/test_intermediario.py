@@ -193,29 +193,29 @@ def test_programada_se_ejecuta_a_su_precio_limite_aunque_la_barra_baje_mas(ctx):
         assert precios and set(precios) == {995}
 
 
-def test_delta_neto_empresa_revalida_ordenes_multiples_y_conserva_costos(ctx):
-    """Con un margen de 10, una ganancia de 79 permite dos pérdidas de 30, no tres, incluso si estaban pendientes."""
+def test_lo_ganado_no_agrega_margen_y_el_limite_suma_las_perdidas(ctx):
+    """Decisión 299: con límite 65 entran dos pérdidas de 30, no tres, aunque antes se hayan ganado 79 y estén pendientes."""
     with ctx.begin() as c:
-        config = cfg(c, **{"nivel3.delta_perdida_diaria_empresa": 10, "nivel3.comision_venta_intradia_pct": 1})
+        config = cfg(c, **{"nivel3.delta_perdida_diaria_empresa": 65, "nivel3.comision_venta_intradia_pct": 1})
         activos = {"AAA": {"prices": [1000, 1000, 1100, 990, 990, 1020], "volume": [100] * 6}}
         sim.enviar(c, "acc1", RUN, orden(kind="INMEDIATA", limite=None, qty=4), config)
         sim.procesar(c, "acc1", RUN, hora(1), activos, config)
         lote = sim.resumen(c, RUN, config)["lotes"][0]
         sim.enviar(c, "acc1", RUN, orden(side="VENTA", kind="INMEDIATA", limite=None, qty=1, i=1, lot_id=lote["id"]), config)
         sim.procesar(c, "acc1", RUN, hora(2), activos, config)
-        assert sim.resultado_del_dia_empresa(c, RUN, "AAA", "2026-12-18") == 79
+        assert sim.perdido_del_dia_empresa(c, RUN, "AAA", "2026-12-18") == 0
         for _ in range(3):
             sim.enviar(c, "acc1", RUN, orden(side="VENTA", kind="INMEDIATA", limite=None, qty=1, i=2, lot_id=lote["id"]), config)
         sim.procesar(c, "acc1", RUN, hora(3), activos, config)
-        assert sim.resultado_del_dia_empresa(c, RUN, "AAA", "2026-12-18") == 19
-        assert sim.resultado_del_dia_empresa(c, RUN, "BBB", "2026-12-18") == 0
+        assert sim.perdido_del_dia_empresa(c, RUN, "AAA", "2026-12-18") == 60
+        assert sim.perdido_del_dia_empresa(c, RUN, "BBB", "2026-12-18") == 0
         assert len(sim.pendientes(c, RUN)) == 1
         assert sim.resumen(c, RUN, config)["lotes"][0]["qty_remaining"] == 1
         sim.procesar(c, "acc1", RUN, hora(3), activos, config)
-        assert sim.resultado_del_dia_empresa(c, RUN, "AAA", "2026-12-18") == 19
+        assert sim.perdido_del_dia_empresa(c, RUN, "AAA", "2026-12-18") == 60
         sim.procesar(c, "acc1", RUN, hora(5), activos, config)
         assert not sim.pendientes(c, RUN)
-        assert sim.resultado_del_dia_empresa(c, RUN, "AAA", "2026-12-19") == 0
+        assert sim.perdido_del_dia_empresa(c, RUN, "AAA", "2026-12-19") == 0
         assert sim.resumen(c, RUN, config)["lotes"][0]["qty_remaining"] == 0
 
 
@@ -231,9 +231,9 @@ def test_con_limite_cero_no_se_ejecuta_perdiendo_si_el_precio_baja_antes(ctx):
             sim.enviar(c, "acc1", RUN, orden(side="VENTA", kind="INMEDIATA", limite=None, qty=1, i=i, lot_id=lote["id"]), config)
             sim.procesar(c, "acc1", RUN, hora(i + 1), activos, config)
         sim.procesar(c, "acc1", RUN, hora(4), activos, config)
-        assert sim.resultado_del_dia_empresa(c, RUN, "AAA", "2026-12-18") == 79 and len(sim.pendientes(c, RUN)) == 1
+        assert sim.perdido_del_dia_empresa(c, RUN, "AAA", "2026-12-18") == 0 and len(sim.pendientes(c, RUN)) == 1
         sim.procesar(c, "acc1", RUN, hora(5), activos, config)
-        assert sim.resultado_del_dia_empresa(c, RUN, "AAA", "2026-12-18") == 158 and not sim.pendientes(c, RUN)
+        assert not sim.pendientes(c, RUN) and sim.resultado_del_mes(c, RUN, "2026-12-18") == 158
 
 
 def test_delta_perdida_aplica_cada_parcial_y_rechaza_exceso(ctx):
@@ -246,6 +246,6 @@ def test_delta_perdida_aplica_cada_parcial_y_rechaza_exceso(ctx):
         lote = sim.resumen(c, RUN, config)["lotes"][0]
         sim.enviar(c, "acc1", RUN, orden(side="VENTA", kind="INMEDIATA", limite=None, qty=2, i=1, lot_id=lote["id"]), config)
         sim.procesar(c, "acc1", RUN, hora(3), activos, config)
-        assert sim.resultado_del_dia_empresa(c, RUN, "AAA", "2026-12-18") == -30
+        assert sim.perdido_del_dia_empresa(c, RUN, "AAA", "2026-12-18") == 30
         assert sim.pendientes(c, RUN)[0]["filled_qty"] == 1
         assert sim.resumen(c, RUN, config)["lotes"][0]["cost_remaining"] == 1010

@@ -301,16 +301,16 @@ def test_con_limite_cero_ni_el_stop_ni_el_fin_de_rueda_venden_perdiendo():  # de
     pierde = -costos.neto_venta(lote(), 1, 9700, CERO, DIA)[0]
     assert pierde > 0
     for corte in (doce, tarde):
-        for balance in (None, 0, pierde, 100 * pierde):
-            assert autorizador.salida_del_autor(AZIZ, [lote()], 9700, corte, config=CERO, balance=balance)[0] is None
-    r = autorizador.salida_del_autor(AZIZ, [lote()], 9700, doce, config=CERO, balance=100 * pierde)[1]
+        for perdido in (None, 0, pierde, 100 * pierde):
+            assert autorizador.salida_del_autor(AZIZ, [lote()], 9700, corte, config=CERO, perdido=perdido)[0] is None
+    r = autorizador.salida_del_autor(AZIZ, [lote()], 9700, doce, config=CERO, perdido=0)[1]
     assert (r["lote"], r["salida"], r["neto"], r["limite"]) == (1, "STOP", -pierde, 0) and "tocó su stop" in r["motivo"]
     con_limite = CONFIG | {limites.CLAVE_PERDIDA: pierde}
     assert autorizador.salida_del_autor(AZIZ, [lote()], 9700, doce, config=con_limite)[0] is None  # sin resultado confirmado no se arriesga
-    assert autorizador.salida_del_autor(AZIZ, [lote()], 9700, doce, config=con_limite, balance=0)[0]["salida_obligada"] == "STOP"
-    assert autorizador.salida_del_autor(AZIZ, [lote()], 9700, doce, config=con_limite, balance=0)[1] is None
-    assert autorizador.salida_del_autor(AZIZ, [lote()], 9700, tarde, config=con_limite, balance=0)[0] and not autorizador.salida_del_autor(
-        AZIZ, [lote()], 9700, tarde, config=con_limite, balance=-1)[0]
+    assert autorizador.salida_del_autor(AZIZ, [lote()], 9700, doce, config=con_limite, perdido=0)[0]["salida_obligada"] == "STOP"
+    assert autorizador.salida_del_autor(AZIZ, [lote()], 9700, doce, config=con_limite, perdido=0)[1] is None
+    assert autorizador.salida_del_autor(AZIZ, [lote()], 9700, tarde, config=con_limite, perdido=0)[0] and not autorizador.salida_del_autor(
+        AZIZ, [lote()], 9700, tarde, config=con_limite, perdido=1)[0]
     assert autorizador.salida_del_autor(AZIZ, [lote()], 9700, doce, config=CONFIG)[1] is None  # sin límite, vende como dice el libro
 
 
@@ -324,10 +324,10 @@ def test_un_lote_que_pierde_no_traba_la_venta_de_otro_que_gana(al_reves):  # dec
     class Intermediario:
         enviar = staticmethod(lambda c, a, r, orden, config: enviadas.append(orden["lot_id"]) or 1)
 
-    def decidir(c, lotes, balance=0):
+    def decidir(c, lotes, perdido=0):
         return autorizador.autorizar(c, "a", intencion="VENTA", instrumento={"simbolo": "EDN", "moneda": "ARS"}, corte=f"{DIA}T17:40:00-03:00",
                                datos=datos([10000, 9900]), cartera={"lotes": lotes, "saldo_disponible": 10**7, "ordenes_pendientes": [],
-                                                                   "balance_empresa_dia": balance},
+                                                                   "perdido_empresa_dia": perdido},
                                estrategia=AZIZ, config=CERO, day=DIA, mode="simulacion", intermediario=Intermediario)
     with db.begin() as c:
         c.execute(store.accounts.insert().values(id="a", google_sub="a", email="a@example.test"))
@@ -337,12 +337,11 @@ def test_un_lote_que_pierde_no_traba_la_venta_de_otro_que_gana(al_reves):  # dec
         assert solo["accion"] != "VENDER" and enviadas == [2] and solo["salida_retenida"]["salida"] == "FIN_DE_RUEDA"
         assert "límite de pérdida diaria" in solo["motivo"]
         assert "DELTA_PERDIDA_DIARIA" in c.scalars(sa.select(store.central_log.c.code)).all()
-        assert decidir(c, [pierde], balance=10**6)["accion"] != "VENDER" and enviadas == [2]  # decisión 229
 
 
 @pytest.mark.parametrize("ganancia", [None, 0, 10000])
 def test_con_limite_cero_los_controles_no_dejan_pasar_una_venta_que_deja_el_dia_en_rojo(ganancia):
-    config, contexto = CERO | {"nivel3.ganancia_minima_operacion": ganancia}, {"lotes": [lote()], "dia": DIA, "balance_empresa_dia": 0}
+    config, contexto = CERO | {"nivel3.ganancia_minima_operacion": ganancia}, {"lotes": [lote()], "dia": DIA, "perdido_empresa_dia": 0}
     empate = costos.precio_minimo(lote(), CERO, DIA, 0)
     justo = costos.precio_minimo(lote(), config, DIA, costos.ganancia_minima(config))
     venta = {"accion": "VENDER", "precio": justo, "cantidad": 1, "lote": 1, "salida_obligada": "STOP"}

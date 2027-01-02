@@ -25,4 +25,4 @@ Tests: `tests/test_intermediario.py`, `tests/test_revision.py`.
 
 ## Revalidación del presupuesto de pérdida (I-080)
 
-Las ejecuciones se recorren por barra y orden; cada parcial de venta usa su costo de lote residual y comisión de venta efectiva. Solo consume margen la ejecución confirmada. Se rechaza el fill negativo que excedería el límite de resultado neto realizado de la empresa y día, sin cancelar automáticamente la orden; las siguientes barras podrán cumplir si cambia el precio o el saldo realizado. Las pérdidas latentes no son parte de este balance.
+Las ejecuciones se recorren por barra y orden; cada parcial de venta usa su costo de lote residual y comisión de venta efectiva. Solo consume margen la ejecución confirmada que pierde; una que gana no lo devuelve (decisión 299). Se rechaza el fill negativo que llevaría las pérdidas del día de la empresa por encima del límite, sin cancelar automáticamente la orden; las siguientes barras podrán cumplir si mejora el precio. Las pérdidas latentes no cuentan.

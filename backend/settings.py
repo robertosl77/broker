@@ -24,7 +24,7 @@ DEFINITIONS = [
     ("nivel3.ganancia_minima_otro_dia", "Ganancia mínima si pasó de día", "centavos por venta", "int", 500_000,
      "Lo mismo, para lo que compraste en una rueda anterior: esa venta ya paga la comisión completa. Vacío: rige la ganancia mínima en el día."),
     ("nivel3.delta_perdida_diaria_empresa", "Delta de pérdida diaria por empresa", "centavos por empresa y día", "int", 0,
-     "Pérdida neta máxima acumulada de ventas confirmadas por empresa y jornada, con las dos comisiones. Con 0 nunca se vende perdiendo ni por debajo de la ganancia mínima. Con un valor mayor, solo las salidas que ordena la estrategia pueden perder, y lo ganado hoy en la empresa suma margen. Si supera el límite, el lote espera; no impide comprar si la estrategia lo autoriza. Vacío conserva el régimen sin límite anterior."),
+     "Cuánto puede perder cada empresa por día, sumando todas sus ventas en pérdida y con las dos comisiones. Con 0 nunca se vende perdiendo ni por debajo de la ganancia mínima. Con un valor mayor, solo las salidas que ordena la estrategia pueden perder. Lo que la empresa haya ganado hoy no agrega margen. Si una venta pasa el límite, el lote espera; no impide comprar si la estrategia lo autoriza. Vacío conserva el régimen sin límite anterior."),
     ("nivel3.comision_compra_pct", "Costo de compra", "% del monto", "float", 0.6655,
      "Tarifa de IOL para acciones y CEDEARs: comisión 0,5 % + derechos de mercado 0,05 %, ambos más IVA. ESTIMADO solo en el tramo: se supone Gold (operado el mes anterior hasta $7,5 M); Platinum sería 0,4235 % y Black 0,1815 %."),
     ("nivel3.comision_venta_pct", "Costo de venta", "% del monto", "float", 0.6655,
