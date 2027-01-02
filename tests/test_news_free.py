@@ -94,11 +94,11 @@ def test_cada_fuente_en_su_horario_y_despues_lo_nuevo_cada_hora(base, clave):  #
             if news_free.correr(base, f, t, dormir=lambda _: None):
                 horas.append(f"{t:%H:%M}")
         t += timedelta(minutes=5)
-    cada_hora = ["10:15", "11:30", "12:30", "13:30", "14:30", "15:30", "16:30"]
+    cada_hora = ["11:30", "12:30", "13:30", "14:30", "15:30", "16:30"]
     assert hechas == {"gnews": ["08:00"], "ambito": ["08:15", *cada_hora], "yahoo": ["08:30", *cada_hora]}
     with base.connect() as c:
         assert c.scalar(sa.select(sa.func.count()).select_from(free_news_notes)) == 3  # lo repetido no se suma otra vez
-    assert paso(base, "ambito", "20:00")["detail"].startswith("Conectó bien: ninguna nueva. Hoy: 08:15, 1 nueva; 10:15, ninguna nueva; 11:30,")
+    assert paso(base, "ambito", "20:00")["detail"].startswith("Conectó bien: ninguna nueva. Hoy: 08:15, 1 nueva; 11:30,")
 
 
 def test_abierto_tarde_hace_la_que_falto_y_nada_despues_de_las_17_ni_el_fin_de_semana(base, clave):  # noqa: F811
@@ -250,7 +250,7 @@ def test_el_grafo_dice_si_hoy_se_armo(base, clave):  # noqa: F811
     assert p["status"] == "pending" and "ya buscó en GNews y falta Ámbito y Yahoo" in p["detail"]
     correr(base, "ambito", "08:15"), correr(base, "yahoo", "08:30")
     p = grafo_de_hoy(base, "08:31")
-    assert (p["status"], p["actual"], p["next"]) == ("ok", "08:30", "10:15")
+    assert (p["status"], p["actual"], p["next"]) == ("ok", "08:30", "11:30")
     assert p["detail"] == "Armado hoy con GNews, Ámbito y Yahoo: 3 nuevas."
 
 
@@ -500,3 +500,45 @@ def test_al_arrancar_se_descartan_las_busquedas_cortadas(base, red, monkeypatch)
     assert en_simulacion(base, a_las("21:01"))[1] is None
     news_free.limpiar_cortadas(base)
     assert en_simulacion(base, a_las("21:01"))[1] in ("ok", "reused")
+
+
+# --- Antes de la apertura, lo ya actualizado no se repite (decisión 311) -------------------------------------------------
+
+def test_otra_simulacion_del_mismo_dia_no_repite_las_de_antes_de_abrir(base, clave, red):  # noqa: F811
+    simular(base, a_las("12:00"))
+    en_simulacion(base, a_las("12:00"))
+    hechos = len(red.pedidos)
+    for hora in ("15:00", "21:00"):  # pasaron más de 55 minutos
+        simular(base, a_las(hora))
+        assert en_simulacion(base, a_las(hora)) == ["reused"] * 3 and len(red.pedidos) == hechos
+        assert {p["status"] for p in linea_simulada(base, a_las(hora))} == {"ok"}
+    simular(base, a_las("21:30"), hora="11:30")  # dentro de la rueda sigue como estaba
+    assert en_simulacion(base, a_las("21:30")) == ["reused", "ok", "ok"]
+    simular(base, a_las("09:00", dia=30))  # otro día real
+    assert en_simulacion(base, a_las("09:00", dia=30)) == ["ok"] * 3
+
+
+def test_una_falla_no_cuenta_como_actualizada_ni_tapa_lo_que_ya_se_trajo(base, red):  # noqa: F811
+    red.cae["ambito"] = requests.ConnectionError()
+    simular(base, a_las("12:00"))
+    assert en_simulacion(base, a_las("12:00")) == [None, "error", "ok"]
+    red.cae.clear()
+    simular(base, a_las("14:00"))
+    assert en_simulacion(base, a_las("14:00")) == [None, "ok", "reused"]
+    red.cae["ambito"] = requests.ConnectionError()
+    simular(base, a_las("16:00"), hora="11:30")
+    assert en_simulacion(base, a_las("16:00"))[1] == "error"
+    simular(base, a_las("16:01"))
+    assert en_simulacion(base, a_las("16:01"))[1] == "reused"
+
+
+def test_en_real_la_de_la_manana_se_hace_una_vez(base, clave, red):  # noqa: F811
+    simular(base, a_las("03:00"))
+    assert en_simulacion(base, a_las("03:00")) == ["ok"] * 3
+    assert correr(base, "ambito", "08:15") == "ok"  # la de madrugada no la reemplaza
+    assert correr(base, "ambito", "10:15") is None and paso(base, "ambito", "10:16")["next"] == "11:30"
+    assert correr(base, "ambito", "11:30") == "ok"
+    red.cae["yahoo"] = requests.ConnectionError()
+    assert correr(base, "yahoo", "08:30") == "error"
+    red.cae.clear()
+    assert paso(base, "yahoo", "10:00")["next"] == "10:15" and correr(base, "yahoo", "10:15") == "ok"

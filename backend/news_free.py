@@ -21,7 +21,7 @@ from .news_events import consolidate_events
 from .company_identity import review_candidates
 from .news_company_links import CompanyLinks, universe
 from .news_topics import NOMBRES, SIN_TEMA, explicar, tema
-from .simulation import ZONE, active_run, clock_label, primer_dia, reloj
+from .simulation import OPEN, ZONE, active_run, clock_label, primer_dia, reloj
 from .store import (
     accounts,
     account_settings,
@@ -40,11 +40,12 @@ from .store import (
 )
 
 logger = logging.getLogger(__name__)
+GNEWS = 480  # 8:00: la primera búsqueda de la mañana
 CIERRE = 1020  # 17:00: desde ahí no se busca más hasta la rueda siguiente
 NOVEDADES = (615, *range(690, CIERRE, 60))  # 10:15, antes de que abra la rueda, y cada hora de 11:30 a 16:30
 GRAFO = 525  # 8:45: con las tres búsquedas hechas, el grafo del día está armado
 FUENTES = {  # horarios elegidos por el titular; Yahoo no tiene página de medios argentinos y GNews gratis llega con 12 h de atraso
-    "gnews": ("GNews", (480,)), "ambito": ("Ámbito", (495, *NOVEDADES)), "yahoo": ("Yahoo", (510, *NOVEDADES)),
+    "gnews": ("GNews", (GNEWS,)), "ambito": ("Ámbito", (495, *NOVEDADES)), "yahoo": ("Yahoo", (510, *NOVEDADES)),
 }
 MANUAL_SLOT = -1  # distinto de los horarios negativos de simulación
 INTENTOS, REINTENTO = 3, 10 * 60  # por horario, y segundos entre uno y otro
@@ -203,6 +204,15 @@ def _manual_status(c, fuente, now):
     return stamp, "ready", ahora
 
 
+def actualizada(c, fuente, now, sim=False):
+    """La última búsqueda buena de hoy (día real) de esa fuente, o None: antes de la apertura no se repite (decisión 311). En Real, una hecha
+    de madrugada, por una simulación, no reemplaza la de la mañana."""
+    desde = _desde_la_clave(c, fuente)
+    if not sim:
+        desde = max(desde, int(now.replace(hour=GNEWS // 60, minute=GNEWS % 60, second=0, microsecond=0).timestamp()))
+    return next((r for r in reversed(_corridas(c, now.date().isoformat(), fuente)) if r["status"] in ("ok", "warning") and r["at"] >= desde), None)
+
+
 def pendiente(c, fuente, now):
     """El horario que toca buscar ahora, o None. Si Broker se abrió tarde, el último que ya pasó."""
     minuto = now.hour * 60 + now.minute
@@ -220,6 +230,8 @@ def pendiente(c, fuente, now):
     if fuente == "gnews" and (any(r["status"] in ("ok", "warning") or
                                   r["status"] == "error" and news_feeds.definitiva(r["detail"]) for r in previas)
                               or len(previas) >= INTENTOS):
+        return None
+    if horario < OPEN and actualizada(c, fuente, now):
         return None
     if any(r["slot"] == MANUAL_SLOT and r["status"] in ("ok", "warning") and
            r["at"] >= int(now.replace(hour=horario//60, minute=horario%60, second=0, microsecond=0).timestamp()) - RECIENTE
@@ -247,11 +259,11 @@ def _corridas_simuladas(c, run, fuente):
         .order_by(t.c.at, t.c.id, s.c.slot)).mappings()]
 
 
-def _reciente(c, fuente, now):
-    """La última búsqueda de esa fuente, si todavía sirve: así reiniciar la simulación no gasta los pedidos gratis."""
-    ahora = int(now.timestamp())
-    buenas = [r for r in _corridas(c, now.date().isoformat(), fuente) if r["status"] in ("ok", "warning") and r["at"] >= _desde_la_clave(c, fuente)]
-    return buenas[-1] if buenas and (fuente == "gnews" or ahora - buenas[-1]["at"] < RECIENTE) else None
+def _reciente(c, fuente, now, horario):
+    """La última búsqueda de esa fuente, si todavía sirve: así reiniciar la simulación no gasta los pedidos gratis. Antes de la apertura
+    sirve cualquiera de hoy (decisión 311); dentro de la rueda, una de los últimos 55 minutos."""
+    buena = actualizada(c, fuente, now, sim=True)
+    return buena if buena and (fuente == "gnews" or horario < OPEN or int(now.timestamp()) - buena["at"] < RECIENTE) else None
 
 
 def pendiente_simulado(c, fuente, now, sim):
@@ -269,9 +281,11 @@ def pendiente_simulado(c, fuente, now, sim):
     propias = [r for r in _corridas_simuladas(c, run, fuente) if (r["slot"] == horario or minuto >= CIERRE) and r["at"] >= _desde_la_clave(c, fuente)]
     if any(r["status"] in ("ok", "warning") for r in propias) or len(propias) >= INTENTOS:
         return None
+    if _reciente(c, fuente, now, horario):
+        return horario  # no consulta: usa lo que ya se trajo
     # la espera es con el reloj real y vale para cualquier búsqueda: acelerada, o reiniciada, no insiste de más con una fuente que no contesta
     globales = [r for r in _corridas(c, now.date().isoformat(), fuente) if r["at"] >= _desde_la_clave(c, fuente)]
-    if fuente == "gnews" and not _reciente(c, fuente, now) and (len(globales) >= INTENTOS or
+    if fuente == "gnews" and (len(globales) >= INTENTOS or
             any(r["status"] == "error" and news_feeds.definitiva(r["detail"]) for r in globales)):
         return None
     ultima = max(globales, key=lambda r: r["at"], default=None)
@@ -389,7 +403,7 @@ def correr(db, fuente, now, dormir=time.sleep, account=None, manual=False):
             horario = pendiente_simulado(c, fuente, now, sim) if account else pendiente(c, fuente, now)
             if horario is None:
                 return None
-        if sim and (hecha := _reciente(c, fuente, now)):
+        if sim and (hecha := _reciente(c, fuente, now, horario)):
             _cubrir(c, sim, hecha["id"], horario)
             return "reused"
         t = free_news_runs
@@ -568,8 +582,10 @@ def _paso(c, fuente, now, sim):
     if not sim and not news.market_day(now.date()) and not _corridas(c, now.date().isoformat(), fuente):
         return {**base, "detail": "Hoy no hay rueda: no se buscan noticias automáticamente."}
     sin_clave = fuente == "gnews" and not clave(c)
-    siguiente = None if sin_clave else next((clock_label(h) for h in hs if h > minuto and minuto < CIERRE), None)
     corridas = _para_ver(c, fuente, now, sim)
+    # con la primera hecha, lo que sigue es dentro de la rueda
+    desde = max(minuto, OPEN - 1) if corridas and actualizada(c, fuente, now, sim=bool(sim)) else minuto
+    siguiente = None if sin_clave else next((clock_label(h) for h in hs if h > desde and minuto < CIERRE), None)
     if not corridas:
         detalle = ("Falta la clave de GNews. El dueño la carga en Parámetros › Noticias." if sin_clave else
                    "Se busca al iniciar la simulación." if sim and not sim[0] else

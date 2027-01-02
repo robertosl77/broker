@@ -191,8 +191,8 @@ La tabla cuenta como propia solo la nota que nombra a la empresa en el título o
 | Fuente | Primera búsqueda | Lo nuevo | Clave | Empresas |
 |---|---|---|---|---|
 | GNews | 8:00 | — (el plan gratis llega con 12 horas de atraso) | sí, gratis en gnews.io, para uso personal | argentinas |
-| Ámbito | 8:15 | 10:15 y cada hora, de 11:30 a 16:30 | no | argentinas |
-| Yahoo | 8:30 | 10:15 y cada hora, de 11:30 a 16:30 | no | CEDEARs y argentinas que cotizan en Estados Unidos |
+| Ámbito | 8:15 | 10:15 si la primera no salió bien, y cada hora, de 11:30 a 16:30 | no | argentinas |
+| Yahoo | 8:30 | 10:15 si la primera no salió bien, y cada hora, de 11:30 a 16:30 | no | CEDEARs y argentinas que cotizan en Estados Unidos |
 
 - **Clave:** Parámetros › Noticias › «Cargar la clave de GNews». La ve y la cambia solo el dueño. Al guardar se comprueba con un pedido; si la red no deja entrar a GNews, se guarda y lo avisa.
 - **Línea de tiempo:** en Real, un círculo por fuente. Verde: conectó. Ámbar: trajo una parte o vuelve a probar. Rojo: no pudo en ese horario. Gris: no le tocó o falta la clave. Al tocarlo se lee cada búsqueda del día. A las 8:45 va «Grafo de noticias», que dice si hoy se armó, con cuáles fuentes y cuántas notas nuevas (decisión 256).
@@ -204,7 +204,7 @@ La tabla cuenta como propia solo la nota que nombra a la empresa en el título o
 
 El grafo es el mismo en Real y en Simulación. Al iniciar una simulación, Broker busca de verdad en las tres fuentes y sigue el reloj simulado durante el primer día, aunque la bolsa esté cerrada. Los círculos se ven en su línea de tiempo.
 
-- Si reiniciás, usa lo que ya trajo: Ámbito y Yahoo valen 55 minutos; GNews, todo el día.
+- Si reiniciás, o hacés otra simulación el mismo día, las búsquedas de antes de la apertura no se repiten: el círculo queda cumplido con lo que ya se trajo (decisión 311). Dentro de la rueda, Ámbito y Yahoo vuelven a buscar si pasaron 55 minutos.
 - En pausa no busca.
 - Con el reloj acelerado, la hora simulada se detiene en 8:00, 8:15 y 8:30 hasta que termina cada búsqueda, 45 segundos reales como mucho (decisión 263).
 - «Falta la clave» debajo de GNews: el dueño la carga en Parámetros › Noticias.
