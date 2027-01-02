@@ -1527,3 +1527,14 @@ body {
 #bkr .news-company-bridge button {display:flex;align-items:center;justify-content:center;gap:8px;white-space:normal;}
 #bkr .news-company-bridge button svg {width:16px;height:16px;background:none;border:0;}
 #bkr .news-company-bridge small {color:var(--mut);line-height:1.35;}
+
+
+/* N7 etapa 2: las conexiones candidatas no son relaciones económicas confirmadas. */
+#bkr .graph-node .kind-acontecimiento { fill:#b45337; }
+#bkr .graph-badge.kind-acontecimiento, #bkr .graph-legend .kind-acontecimiento, #bkr .graph-search ul .kind-acontecimiento { background:#b45337; }
+#bkr .graph-node .kind-afirmacion { fill:#667788; }
+#bkr .graph-badge.kind-afirmacion, #bkr .graph-legend .kind-afirmacion, #bkr .graph-search ul .kind-afirmacion { background:#667788; }
+#bkr .graph-edge.event-link { stroke:#b45337; stroke-dasharray:4 3; opacity:.65; }
+#bkr .graph-edge.event-link.related { opacity:1; }
+#bkr .graph-edge.event-link.muted { opacity:.08; }
+#bkr .news-event-summary .graph-relations button, #bkr .event-detail .graph-relations button { white-space:normal; overflow-wrap:anywhere; text-align:left; }

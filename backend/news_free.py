@@ -17,6 +17,7 @@ from cryptography.fernet import InvalidToken
 from . import news, news_feeds, reposo, settings
 from .news_subgraph import resolve_entities
 from .news_identity import article_url
+from .news_events import consolidate_events
 from .company_identity import review_candidates
 from .news_company_links import CompanyLinks, universe
 from .news_topics import NOMBRES, SIN_TEMA, explicar, tema
@@ -814,6 +815,7 @@ def en_el_grafo(c, account, base, now=None, *, full=False):
                              "byCompany": [{"symbol": s, "shown": cuantas.get(s, 0),
                                             "archived": all(r["modes"].values())}
                                            for s, r in catalog.items()]}
+    junto = consolidate_events(junto)
     cache[account] = (marca, junto)
     return junto
 

@@ -1521,9 +1521,15 @@ def graph_quality(graph):
     nodes = graph.get("nodes", [])
     edges, impacts = graph.get("edges", []), graph.get("impacts", [])
     sources = graph.get("sources", [])
-    facts = [n for n in nodes if not is_entity(n)]
+    # Los artículos tienen fecha de publicación, no necesariamente del hecho.
+    # Los acontecimientos candidatos derivados no duplican el denominador de
+    # afirmaciones originales ni cuentan como hechos confirmados.
+    facts = [n for n in nodes if not is_entity(n) and not n.get("articleUrl")
+             and not (n.get("kind") == "acontecimiento" and n.get("eventGroup"))]
     ids = {n["id"] for n in nodes}
     connected = {i for e in edges for i in (e["from"], e["to"]) if i in ids}
+    original_ids = {n["id"] for n in nodes if not (n.get("kind") == "acontecimiento" and n.get("eventGroup"))}
+    original_connected = {i for e in edges if not e.get("derived") for i in (e["from"], e["to"]) if i in original_ids}
     # Un impacto es evidencia de una vinculación estimada, no una relación causal probada.
     reachable = connected | {i for e in impacts for i in (e["event"], e["affected"]) if i in ids}
     kinds, groups = {}, {}
@@ -1544,6 +1550,7 @@ def graph_quality(graph):
         "sourcesWithPublication": sum(bool(src.get("publishedAt")) for src in sources),
         "redirectSources": sum(is_redirect(src.get("url")) for src in sources),
         "isolatedNodes": sorted(ids - connected),
+        "isolatedOriginalNodes": sorted(original_ids - original_connected),
         "isolatedWithoutImpacts": sorted(ids - reachable),
         "danglingReferences": sum(i not in ids for e in edges for i in (e["from"], e["to"]))
             + sum(i not in ids for e in impacts for i in (e["event"], e["affected"])),
