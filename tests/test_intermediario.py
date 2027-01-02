@@ -194,7 +194,7 @@ def test_programada_se_ejecuta_a_su_precio_limite_aunque_la_barra_baje_mas(ctx):
 
 
 def test_cada_venta_se_mide_sola_al_ejecutar(ctx):
-    """Decisión 300: con 3 % del costo entran las tres pérdidas de 30 sobre 1010; con menos, ninguna."""
+    """Decisión 301: con 3 % del costo entran las tres pérdidas de 30 sobre 1010; con menos, ninguna."""
     for limite, quedan in ((3, 0), (2.9, 3)):
         with ctx.begin() as c:
             c.execute(sim.sim_fills.delete()), c.execute(sim.sim_lots.delete()), c.execute(sim.sim_orders.delete())

@@ -1,4 +1,4 @@
-"""Ganancia mínima, pérdida máxima (decisiones 101, 216, 227, 229, 299 y 300) y encarecimiento máximo de una compra (decisión 298). Importes en centavos, con las comisiones ya descontadas.
+"""Ganancia mínima, pérdida máxima (decisiones 101, 216, 227, 229, 299 y 301) y encarecimiento máximo de una compra (decisión 298). Importes en centavos, con las comisiones ya descontadas.
 
 La misma regla (`freno`) se usa al elegir qué salida del autor se puede vender y al aprobar la orden. Al ejecutarla el intermediario
 repite la de la pérdida con el precio y la comisión reales; la ganancia mínima viaja en la orden como el menor precio admitido.
@@ -34,7 +34,7 @@ def pct(x):
 
 
 def limite_perdida(config):
-    """Porcentaje del costo del lote que se puede perder al venderlo (decisión 300). None = sin límite."""
+    """Porcentaje del costo del lote que se puede perder al venderlo (decisión 301). None = sin límite."""
     return (config or {}).get(CLAVE_PERDIDA)
 
 

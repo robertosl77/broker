@@ -22,7 +22,7 @@ class PerdidaPorLote(unittest.TestCase):
             self.assertEqual(r["vetos"][0]["codigo"], "PERDIDA_MAXIMA_LOTE")
             self.assertIn("pérdida máxima es 0 %", r["vetos"][0]["motivo"])
 
-    def test_el_limite_es_un_porcentaje_de_lo_que_costo_el_lote(self):  # decisión 300; costó 1010 y perdería 30
+    def test_el_limite_es_un_porcentaje_de_lo_que_costo_el_lote(self):  # decisión 301; costó 1010 y perdería 30
         self.assertEqual(self.venta(990, 30 / 1010 * 100)["validacion"], "APROBADA")
         r = self.venta(990, 2.9)
         self.assertEqual(r["validacion"], "VETADA")

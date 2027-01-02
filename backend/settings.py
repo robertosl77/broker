@@ -256,7 +256,7 @@ PERDIDA_VIEJAS = ("nivel3.delta_perdida_diaria_empresa", "nivel3.permitir_perdid
 
 
 def _heredar_perdida(saved):
-    """Decisión 300: el límite pasó de pesos por día a porcentaje por lote. De lo viejo solo se conserva «nunca perder» (0) y «sin
+    """Decisión 301: el límite pasó de pesos por día a porcentaje por lote. De lo viejo solo se conserva «nunca perder» (0) y «sin
     límite» (None); un importe no se convierte ni se lee como porcentaje: rige el valor inicial."""
     clave, (importe, permitir) = "nivel4.perdida_maxima_lote_pct", PERDIDA_VIEJAS
     if clave in saved:

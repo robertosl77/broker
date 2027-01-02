@@ -271,7 +271,7 @@ def test_con_limite_cero_conserva_la_accion_y_dice_por_que():  # decisión 216
     assert autorizador.salida_del_autor(ELDER, [l], 9700, c, datos, no)[0] is None
     margen = CONFIG | {limites.CLAVE_PERDIDA: 5}
     assert autorizador.salida_del_autor(ELDER, [l], 9700, c, datos, margen)[0]["salida_obligada"] == "STOP"
-    justo = autorizador.salida_del_autor(ELDER, [l], 9700, c, datos, CONFIG | {limites.CLAVE_PERDIDA: .5})[1]["motivo"]  # decisión 300
+    justo = autorizador.salida_del_autor(ELDER, [l], 9700, c, datos, CONFIG | {limites.CLAVE_PERDIDA: .5})[1]["motivo"]  # decisión 301
     assert "de lo que costó" in justo and "máximo por lote es 0,5 %" in justo
     assert "tocó su stop" in autorizador.salida_del_autor(ELDER, [l], 9700, c, datos, no)[1]["motivo"]
 

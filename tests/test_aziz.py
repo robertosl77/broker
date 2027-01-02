@@ -304,7 +304,7 @@ def test_con_limite_cero_ni_el_stop_ni_el_fin_de_rueda_venden_perdiendo():  # de
         assert autorizador.salida_del_autor(AZIZ, [lote()], 9700, corte, config=CERO)[0] is None
     r = autorizador.salida_del_autor(AZIZ, [lote()], 9700, doce, config=CERO)[1]
     assert (r["lote"], r["salida"], r["neto"], r["limite"]) == (1, "STOP", -pierde, 0) and "tocó su stop" in r["motivo"]
-    justo = pierde / lote()["costo"] * 100  # decisión 300: el porcentaje es del costo del lote
+    justo = pierde / lote()["costo"] * 100  # decisión 301: el porcentaje es del costo del lote
     con_limite = CONFIG | {limites.CLAVE_PERDIDA: justo}
     assert autorizador.salida_del_autor(AZIZ, [lote()], 9700, doce, config=con_limite)[0]["salida_obligada"] == "STOP"
     assert autorizador.salida_del_autor(AZIZ, [lote()], 9700, doce, config=con_limite)[1] is None

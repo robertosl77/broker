@@ -41,7 +41,7 @@ Hay un sexto acordado y **todavía sin programar**: el [nivel 6 · Compensación
 | Límite de pérdida | Salidas que ordena el autor (stop, cambio de tendencia, fin de la rueda) | Las demás ventas |
 | --- | --- | --- |
 | 0 % | Nunca pierden y esperan la ganancia mínima | Nunca pierden y esperan la ganancia mínima |
-| Mayor que 0 % | Cada lote puede perder hasta ese porcentaje de lo que costó (decisión 300; inicial 1,5 %) | Esperan la ganancia mínima |
+| Mayor que 0 % | Cada lote puede perder hasta ese porcentaje de lo que costó (decisión 301; inicial 1,5 %) | Esperan la ganancia mínima |
 | Vacío | Venden siempre | Esperan la ganancia mínima |
 
 El porcentaje incluye las dos comisiones. Ejemplo con 1,5 %: un lote que costó $ 100.000 puede venderse perdiendo hasta $ 1.500. Cada lote cuenta solo: no hay tope por día y lo ganado no agrega margen. Vender en pérdida porque otra ganancia la compensa es tema del [nivel 6](../fichas/nivel6_compensacion.md), todavía sin programar.

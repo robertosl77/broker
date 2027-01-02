@@ -189,7 +189,7 @@ def test_selector_elder_historico_no_se_arrastra_a_cortes_nuevos():
     assert "elder ray desde las 11:00; no aplica; rige N3 desde las 11:02" in texto
 
 
-def test_una_jornada_guardada_antes_del_porcentaje_conserva_su_limite_en_pesos(media_rueda):  # decisión 300
+def test_una_jornada_guardada_antes_del_porcentaje_conserva_su_limite_en_pesos(media_rueda):  # decisión 301
     vieja, nueva = config_corte.PERDIDA_VIEJA, "nivel4.perdida_maxima_lote_pct"
     historial = config_corte.sumar([{"stamp": "10:30", "values": {vieja: 5000}}], "11:00", {nueva: 1.5})
     assert historial[1]["values"] == {nueva: 1.5, vieja: config_corte.RETIRADO} and config_corte.sumar(historial, "11:10", {nueva: 1.5}) == historial

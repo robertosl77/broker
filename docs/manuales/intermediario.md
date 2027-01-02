@@ -25,4 +25,4 @@ Tests: `tests/test_intermediario.py`, `tests/test_revision.py`.
 
 ## Revalidación del presupuesto de pérdida (I-080)
 
-Las ejecuciones se recorren por barra y orden; cada parcial de venta usa su costo de lote residual y comisión de venta efectiva. Se rechaza el fill que perdería más que el porcentaje máximo de lo que costó esa parte del lote (decisión 300), sin cancelar automáticamente la orden; las siguientes barras podrán cumplir si mejora el precio. Las pérdidas latentes no cuentan.
+Las ejecuciones se recorren por barra y orden; cada parcial de venta usa su costo de lote residual y comisión de venta efectiva. Se rechaza el fill que perdería más que el porcentaje máximo de lo que costó esa parte del lote (decisión 301), sin cancelar automáticamente la orden; las siguientes barras podrán cumplir si mejora el precio. Las pérdidas latentes no cuentan.

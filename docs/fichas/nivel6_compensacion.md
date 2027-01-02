@@ -51,7 +51,7 @@ Ejemplo inventado: hoy se pueden gastar $ 500 de lo ganado. Edenor tiene 48 acci
 
 **Resuelto (decisión 299):** el nivel 4 ya no usa lo ganado como margen, así que la misma ganancia no puede contarse dos veces.
 
-**Falta definir:** si lo que se venda por compensación respeta la pérdida máxima por lote (decisión 300) o va aparte, con el permiso del 6.
+**Falta definir:** si lo que se venda por compensación respeta la pérdida máxima por lote (decisión 301) o va aparte, con el permiso del 6.
 
 ## Antes de definir los valores
 

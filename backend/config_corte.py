@@ -18,7 +18,7 @@ NO_DECIDEN = {"grafico.ocultos", "nivel4.frecuencia_visual_cortes_min", "ollama.
 CAPITAL = "simulador.capital_inicial"  # con precios de IOL no se usa: rige el saldo real, que no se comparte
 AUTOR, DEL_JSON, EMPRESAS, RITMO = "autor", "autor.tecnicas", "empresas_en_seguimiento", "ritmo_efectivo"
 RITMO_ORDENES = "ritmo_ordenes_efectivo"  # lo que no es un parámetro
-PERDIDA_VIEJA = "nivel3.delta_perdida_diaria_empresa"  # rigió hasta la decisión 300; solo se lee de jornadas guardadas
+PERDIDA_VIEJA = "nivel3.delta_perdida_diaria_empresa"  # rigió hasta la decisión 301; solo se lee de jornadas guardadas
 IA = ("ollama", "ollama_express", "gemini")
 MOTORES = {"mecanico": "mecánico", "ollama": "Ollama", "ollama_express": "Ollama express", "gemini": "Gemini"}
 

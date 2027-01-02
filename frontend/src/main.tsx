@@ -2161,7 +2161,7 @@ function ScheduleInfo({schedule}: {schedule:NewsSchedule}) {
   </dl>;
 }
 
-const LOSS_KEY = "nivel4.perdida_maxima_lote_pct";  // decisión 300: vacío es «sin límite»
+const LOSS_KEY = "nivel4.perdida_maxima_lote_pct";  // decisión 301: vacío es «sin límite»
 const RISE_KEY = "nivel4.suba_maxima_compra_pct";  // decisión 298: vacío también es «sin límite»
 type SettingValue = number|boolean|string|number[]|null;
 type SettingItem = {key:string;label:string;unit:string;type:string;scope?:"sistema"|"usuario";value:SettingValue;default:SettingValue;help:string;confirmed?:boolean;effective?:number;reason?:string|null;locked?:string};

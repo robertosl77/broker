@@ -48,7 +48,7 @@ Comisiones, delta y controles de una orden nueva siguen activos.
 El rango informativo N2 nunca se usa como meta. Ver
 [auditoría Aziz](../estrategias/aziz_auditoria_n2_n3.md).
 
-## Pérdida máxima por lote (I-080, #117, decisión 300)
+## Pérdida máxima por lote (I-080, #117, decisión 301)
 
 En Parámetros › Nivel 4 · Cuidado del dinero. Es un porcentaje de lo que costó cada lote, con las dos comisiones incluidas; inicial 1,5 %. **Con 0 % nunca se vende perdiendo ni por debajo de la ganancia mínima** (decisión 229): el lote espera, también si tocó el stop o termina la rueda. Con un valor mayor, esas salidas pueden perder hasta ese porcentaje; una venta por ganancia (Estocástico, canal, objetivo) siempre espera la ganancia mínima. Vacío: sin límite. Se revalida con el precio y la cantidad de la ejecución. No veta compras. Un stop que lo excede queda retenido y el lote sigue expuesto a la caída: no es garantía de pérdida máxima. Un importe guardado en pesos no se lee como porcentaje: pasa a 1,5 %.
 

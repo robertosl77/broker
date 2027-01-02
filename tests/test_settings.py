@@ -93,7 +93,7 @@ def test_el_motor_de_prueba_ya_no_es_una_opcion(setup, monkeypatch):
     assert all("prueba" not in d[2] + d[3] + d[5] for d in DE_FABRICA.values())
 
 
-def test_la_perdida_por_lote_reemplaza_al_importe_diario_sin_leerlo_como_porcentaje(setup):  # decisión 300
+def test_la_perdida_por_lote_reemplaza_al_importe_diario_sin_leerlo_como_porcentaje(setup):  # decisión 301
     from backend import settings as st
     from backend.store import account_settings
     db, account, provider, api = setup

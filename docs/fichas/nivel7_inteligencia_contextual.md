@@ -50,3 +50,46 @@ Roberto solicitó ambas formas: obtener el perfil de una empresa conocida al sel
 ## Diagnóstico de identidad y recuperación de incompletos (31/12/2026, [#146](https://github.com/robertosl77/broker/issues/146), decisión 291)
 Casos de prueba: un CEDEAR cuyo nombre incluye el tipo de instrumento; un emisor conocido con identidad de referencia y sin relaciones económicas. Roberto aprobó corregir búsqueda y diagnóstico antes de otro cambio grande y separar calidad de antigüedad. Buscar el nombre limpio y variantes acotadas; contrastar identidad mediante identificadores, nunca fusionar por nombre. Consultar directamente el CIK contrastado si existe. El diagnóstico por proveedor y fase se conserva por separado en el último intento, incluye HTTP/transportes/no coincidencia y se puede copiar del visor aun sin perfil. No se guardan secretos ni respuestas crudas. La causa exacta en la instalación todavía requiere un reintento del titular (#142).
 La calidad mínima para considerar vigente un perfil inicial exige identidad contrastada, al menos una relación económica y ausencia de incidencias detectadas. Un perfil solo instrumento→emisor, con identidad candidata o fallos de fuente, aparece como incompleto; la tarea de las 08:50 lo reintenta en el siguiente día elegible, sin esperar 30 días. La misma acción manual/batch reutiliza la cola. Se preserva la última versión sana, y una incompleta puede crecer sin perder hechos/evidencia. Migración de estados de las versiones anteriores, sin actualizar sus fechas. La cobertura universal y el tipado adicional de propiedad Wikidata P1830 permanecen pendientes; no se introducen nuevas fuentes ni interpretaciones.
+
+## Alcance ampliado aprobado (02/01/2027)
+
+Decisión 300. Roberto amplió el objetivo inicial de la investigación de ChatGPT: además de entender el impacto de las noticias, Broker deberá hacer un estudio económico y operativo que permita revisar **qué empresas conviene investigar y seguir, por qué y para qué horizonte**. Esta es una base de diseño, no una funcionalidad implementada ni permiso para comenzar el desarrollo. Se mantiene la [investigación y laboratorio originales](../investigaciones/nivel7/README.md) intactos.
+
+### Responsabilidades del Nivel 7
+
+| Responsabilidad | Resultado esperado |
+| --- | --- |
+| Inteligencia contextual | Entender acontecimientos y consecuencias económicas directas e indirectas, favorables, adversas, mixtas o indeterminadas. |
+| Descubrimiento | Encontrar candidatas fuera del seguimiento a través de noticias, cadenas económicas, productos, sectores y otros vínculos contrastados. Verificar identidad y distinguir empresa de instrumento negociable. |
+| Evaluación del seguimiento | Estudiar si el universo actual sigue ofreciendo oportunidades; usar el tiempo sin compras/ventas y el historial operativo como indicios, no como regla automática de exclusión. |
+| Horizonte | Fundamentar si una oportunidad merece estudiarse en intradiaria, mediano o largo plazo; un acontecimiento futuro puede justificar investigación anticipada, no una compra ni una subida cierta. |
+| Renovación | Proponer mantener, incorporar, recuperar del archivo, reducir prioridad o archivar una empresa. No activar o retirar seguimiento automáticamente ni ignorar posiciones abiertas. |
+
+La diferencia con los niveles operativos es **qué empresas estudiar y para qué horizonte**, frente a **cómo operar una empresa**. El informe no reemplaza a los autores, a sus proyecciones, a N3 ni al control/ejecución de N4. El Nivel 6 conserva su cometido de compensación. El Nivel 7 puede aportar evidencia para futuras decisiones por horizonte/lote, pero no las ejecuta ni modifica su regulación.
+
+### Datos e interpretación
+
+- Grafo de noticias: hechos, anuncios, previsiones y fuentes identificados; deduplicar artículos sin confundir noticias sobre un hecho con hechos distintos; conservar las fechas efectivas de disponibilidad.
+- Grafo de empresas: identidad canónica y relaciones económicas tipadas, evidencias, vigencia y dirección; unir mediante identidad estable y no por nombre o rubro solamente. Rastrear empresas en seguimiento, archivadas y nuevas candidatas sin confundir descubrimiento con alta. Incluir efectos sectoriales e indirectos, limitados por las relaciones que realmente los sustentan.
+- Históricos bursátiles: tendencias, rangos, comportamiento y datos efectivamente conocidos al momento del análisis, incluidos horizontes más largos.
+- Historial de operaciones: frecuencia y resultados, último movimiento, oportunidades detectadas y factores que expliquen la inactividad cuando exista evidencia. No haber operado no equivale a no tener potencial: separar restricciones, falta de precios, falta de señal y distintos horizontes.
+- Motor de interpretación IA independiente (Ollama local es candidato, no una decisión de proveedor/modelo). No se pretende enumerar reglas para cada acontecimiento posible: el software prepara entradas y comprueba salidas, la IA interpreta escenarios y explica el camino causal. El motor mecánico recibe conocimiento elaborado, no el trabajo semántico de leer noticias crudas.
+
+Ejemplo hipotético: el anuncio de una futura misión tecnológica puede implicar oportunidades para fabricantes de componentes, proveedores indirectos o competidores. Hay que investigar el vínculo real, condiciones y fecha, riesgos de retraso o cancelación y relevancia económica de la actividad para el emisor. Coincidir en propietario, marca o sector no prueba una consecuencia favorable. No se trata de una predicción ni de una recomendación para un activo real.
+
+### Informe y ejecución
+
+El resultado previsto es un informe estratégico de oportunidades y amenazas: empresa/identidad, hipótesis y fundamentos, ruta de relaciones, fuente y momento de disponibilidad, horizonte y condiciones, incertidumbre y factores que invalidarían la conclusión; propuesta de revisión del seguimiento y motivos. Mantener una separación entre hechos confirmados, efectos estimados y escenarios futuros. La IA debe poder abstenerse cuando no haya evidencia suficiente.
+
+Se conserva el orden de la línea de tiempo ya acordado: noticias → grafo de noticias → verificación/renovación de grafos empresariales → informe del Nivel 7 → inicio de rueda. El proceso es asíncrono e independiente de los cortes operativos; el informe inicial se prepara antes de la apertura sin bloquearla. En una segunda etapa, explorar novedades cada hora y reinterpretar solo ante cambios relevantes, conservar último resultado válido y dejar explícita su antigüedad. Revisar disponibilidad y vigencia al consumir. Definir si cambios materiales de históricos u operaciones dispararán una nueva interpretación. No introducir llamadas a IA en cada corte ni órdenes automáticas.
+
+### Estado y punto de reanudación
+
+Relectura del 02/01/2027: la entrega empresarial está operativa como infraestructura inicial, con cobertura parcial y verificaciones pendientes (#139, #142). El laboratorio original pasó las 13 pruebas aisladas al retomarlo; prueba recorridos y relaciones estructuradas con ejemplos hipotéticos, no comprensión semántica de texto libre ni capacidad predictiva real.
+
+1. **Retomar por el grafo de noticias.** Auditar duplicados, entidades sueltas, fechas, cobertura y fuentes (#68, #138). En la revisión previa, `backend/news_free.py::en_el_grafo` combinaba las noticias gratuitas para visualización; falta comprobar y cerrar su integración con las entradas persistidas que consumen los motores. La renovación empresarial incluye archivadas, pero la selección de empresas para las consultas de noticias favorece el seguimiento activo: ampliar cobertura contextual de modo que el archivo no sea pérdida de conocimiento.
+2. **Conciliar ambos grafos:** identidad, acontecimientos, fechas, roles, direcciones y relación económica; no perder versiones ni evidencia anterior. Ensayar detección de impacto directo/indirecto, casos ambiguos y ausencia de evidencia, incluyendo empresas archivadas y candidatas desconocidas.
+3. **Diseñar y probar N7 IA:** fuentes de datos e historial, contrato estructurado, informe estratégico, trazabilidad y latencia de fondo (#69). Definir universo de descubrimiento, frecuencia y límites de consultas, criterios y método de comparación entre empresas y horizontes, evidencia operativa mínima, modelo/proveedor, persistencia y forma de presentación. No imponer umbrales de inactividad o rendimiento sin acordarlos.
+4. **Medir en modo sombra y calibrar** (#70) antes de integrar el contexto estructurado a motores (#95). Separar conocimiento disponible al decidir de resultados posteriores; medir calidad de identidad, rutas, cobertura y razonamiento, así como utilidad, errores y costo/latencia. No prometer capacidad predictiva ni rendimiento.
+
+Este orden expresa dependencias técnicas para recuperar el hilo, no una autorización de implementación ni una nueva prioridad frente a incidencias urgentes. Leer esta sección al retomar, contrastar la rama vigente y las issues, y aprobar cada entrega independiente antes de programarla.
