@@ -3,7 +3,7 @@ import {useEffect, useMemo, useRef, useState} from "react";
 type Node = {id:string; label:string; kind:string};
 type Evidence = {url:string|null; detail:string; status:string; observedAt:number};
 type Edge = {from:string; to:string; type:string; evidence:Evidence[]; validFrom:string|null; validTo:string|null; origins?:{symbol:string;version:number;updatedAt:number|null;archived?:boolean}[]};
-type Graph = {instrument:string; entity:string; identityVerified:boolean; identifiers:{cik?:string|null; wikidata?:string|null}; aliases:string[];
+type Graph = {instrument:string; entity:string; identityVerified:boolean; identifiers:{cik?:string|null; wikidata?:string|null}; aliases:string[]; identityAliases?:{name:string;source:string;url?:string}[];
   nodes:Node[]; edges:Edge[]; filings:{form:string; date:string; url:string}[]; warnings:string[]; coverage:string; detail:string};
 type SourceDiagnostic = {source:string;step:string;status:string;detail:string;query?:string;httpStatus?:number};
 type LastAttempt = {at:number;status:string;sources:SourceDiagnostic[]};
@@ -169,7 +169,7 @@ function GraphView({graph,symbol,mode,context,api}: {graph:Graph;symbol:string;m
         {e.evidence.map((v,j)=><div key={j}><span className={v.status==="candidate"?"warn":"sub"}>{v.status==="candidate"?"Candidata":"Documentada"}</span> · {v.detail} {v.observedAt>0&&<small>Consultada: {date(v.observedAt)}</small>} {validLink(v.url)&&<a href={v.url!} target="_blank" rel="noopener noreferrer">Fuente ↗</a>}</div>)}
       </li>)}</ul>
     </section>
-    <details className="cg-meta"><summary>Identificadores y documentos de {root.label}</summary><p>CIK: {graph.identifiers.cik||"No disponible"} · Wikidata: {graph.identifiers.wikidata||"No disponible"}</p><p>Alias: {graph.aliases.join(", ")}</p>{graph.filings.map(f=><p key={f.url}>{f.form} · {f.date} {validLink(f.url)&&<a href={f.url!} target="_blank" rel="noopener noreferrer">Informe ↗</a>}</p>)}</details>
+    <details className="cg-meta"><summary>Identificadores y documentos de {root.label}</summary><p>CIK: {graph.identifiers.cik||"No disponible"} · Wikidata: {graph.identifiers.wikidata||"No disponible"}</p><p>Alias: {Array.from(new Set([...graph.aliases,...(graph.identityAliases||[]).map(a=>a.name)])).join(", ")}</p>{graph.identityAliases?.map((a,i)=><p key={i}>{a.name} · {a.source} {validLink(a.url??null)&&<a href={a.url!} target="_blank" rel="noopener noreferrer">Fuente ↗</a>}</p>)}{graph.filings.map(f=><p key={f.url}>{f.form} · {f.date} {validLink(f.url)&&<a href={f.url!} target="_blank" rel="noopener noreferrer">Informe ↗</a>}</p>)}</details>
   </>;
 }
 

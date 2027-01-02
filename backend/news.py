@@ -129,7 +129,7 @@ def graph(c, account):
     return row["data"] if row else None
 
 
-ENTITY_KINDS = frozenset({"empresa", "sector", "institucion", "persona"})
+ENTITY_KINDS = frozenset({"empresa", "sector", "institucion", "persona", "instrumento"})
 def entity_name(label):
     """Normalización de nombre societario (decisión 44)."""
     return name_key(label, company=True)
@@ -219,13 +219,23 @@ def merge_graph(previous, incoming, company_identity=None):
         def refs(item):
             return sorted({source_map[i] for i in item.get("sources", []) if i in source_map})
 
+        # Las relaciones explícitas de representación distinguen instrumento y emisor,
+        # aunque una importación antigua haya tipificado ambos como empresa.
+        instrument_ids = {e["from"] for e in batch["edges"]
+                          if name_key(e.get("label")) in ("instrumento de", "representa")}
         for node in batch["nodes"]:
+            if company_identity and node.get("kind") == "empresa" and node["id"] in instrument_ids:
+                node["_instrumentRole"] = True
             # Identidad conservadora: no fusionar hechos con descripciones distintas.
             if is_entity(node):
                 kind = node["kind"]
                 identity = company_identity(node) if company_identity and kind == "empresa" else None
                 # El mismo nombre en otro tipo no prueba que sea la misma entidad.
-                key = ("entidad", kind, identity or name_key(node["label"], company=kind == "empresa"))
+                if kind == "empresa" and company_identity:
+                    # Sin identidad contrastada no fusionar por proximidad ni por sufijo legal.
+                    key = ("entidad", kind, identity or ("unresolved", node["id"], node["label"]))
+                else:
+                    key = ("entidad", kind, identity or name_key(node["label"], company=kind == "empresa"))
             elif node.get("articleUrl"):
                 # Solo artículos explícitos de fuentes gratuitas, no hechos IA
                 # que simplemente comparten una fuente de evidencia.

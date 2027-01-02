@@ -17,6 +17,7 @@ from cryptography.fernet import InvalidToken
 from . import news, news_feeds, reposo, settings
 from .news_subgraph import resolve_entities
 from .news_identity import article_url
+from .company_identity import review_candidates
 from .news_company_links import CompanyLinks, universe
 from .news_topics import NOMBRES, SIN_TEMA, explicar, tema
 from .simulation import ZONE, active_run, clock_label, primer_dia, reloj
@@ -767,10 +768,10 @@ def en_el_grafo(c, account, base, now=None, *, full=False):
             if nombre not in feeds:
                 feeds.append(nombre)
         if simbolo not in nodos:
-            conocida = links.named_node(simbolo, base) if simbolo in links.catalog else None
-            etiqueta = conocida["label"] if conocida else catalog[simbolo]["name"]
+            entry = links.dictionary.entities.get(links.dictionary.by_symbol.get(simbolo))
+            etiqueta = entry["name"] if entry and links.dictionary.resolve(entry["name"]) == entry else simbolo if entry else catalog[simbolo]["name"]
             nodos[simbolo] = {"id": simbolo, "label": etiqueta, "kind": "empresa", "sources": [],
-                              "detail": conocida["detail"] if conocida else etiqueta, "incorporatedAt": f["found_at"]}
+                              "detail": etiqueta, "incorporatedAt": f["found_at"]}
         nodos[simbolo]["sources"].append(lugar[articulo])
         aristas.append({"from": articulo, "to": simbolo, "label": "menciona a",
                         "sources": [lugar[articulo]]})
@@ -789,8 +790,23 @@ def en_el_grafo(c, account, base, now=None, *, full=False):
     junto["generatedAt"] = max(junto.get("generatedAt") or 0, max((f["found_at"] for f in filas), default=0))
     for node in junto["nodes"]:
         node.pop("companyGraph", None)
-        if target := links.target(node):
-            node["companyGraph"] = target
+        node.pop("companyIdentity", None)
+        if node.get("_instrumentRole"):
+            node["kind"] = "instrumento"
+            node.pop("_instrumentRole", None)
+            continue
+        if node.get("kind") == "empresa":
+            identity = links.describe(node)
+            node["companyIdentity"] = identity
+            if target := links.target(node):
+                node["companyGraph"] = target
+            if identity["state"] == "matched":
+                original = node["label"]
+                node["label"] = identity["name"]
+                node["aliases"] = list(dict.fromkeys(
+                    a for a in [original, *node.get("aliases", []), *(v["name"] for v in identity["aliases"])]
+                    if a != node["label"]))
+    junto["identityReview"] = review_candidates(junto["nodes"])
     disponibles = {(f["symbol"], article_url(f["url"])) for f in filas}
     junto["freeCoverage"] = {"companies": len(catalog),
                              "archivedOnly": sum(all(r["modes"].values()) for r in catalog.values()),

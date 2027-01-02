@@ -30,4 +30,7 @@ def improves_incomplete(old, new):
     if old.get("entity") != new.get("entity"):
         # Únicamente reemplazar una identidad candidata sin hechos por una contrastada.
         return not old.get("identityVerified") and new.get("identityVerified") and not before
-    return before <= after and (before < after or not old.get("identityVerified") and new.get("identityVerified"))
+    aliases = lambda data: {a["name"] for a in data.get("identityAliases", []) if a.get("name")}
+    old_aliases, new_aliases = aliases(old), aliases(new)
+    return before <= after and old_aliases <= new_aliases and (
+        before < after or old_aliases < new_aliases or not old.get("identityVerified") and new.get("identityVerified"))

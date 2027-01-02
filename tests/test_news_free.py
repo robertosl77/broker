@@ -174,6 +174,14 @@ def test_las_notas_entran_en_el_mismo_grafo_sin_interpretar(base, clave):  # noq
     viejo = base_del_grafo()
     with base.connect() as c:
         assert len(news_free.en_el_grafo(c, "acc1", viejo, a_las("12:00"))["nodes"]) == len(viejo["nodes"]) and news_free.en_el_grafo(c, "acc1", None, a_las("12:00")) is None
+    # La consolidación por identidad del emisor necesita el perfil contrastado.
+    from test_company_graphs import _saved
+    with base.begin() as c:
+        _saved(c, "YPFD", int(a_las("08:00").timestamp()), {
+            "entity": "cik:0000904851", "identityVerified": True,
+            "aliases": ["YPF", "YPF S.A."],
+            "nodes": [{"id":"cik:0000904851","label":"YPF S.A.","kind":"empresa"}],
+        })
     correr(base, "gnews", "08:00"), correr(base, "yahoo", "08:30")
     with base.connect() as c:
         g = news_free.en_el_grafo(c, "acc1", viejo, a_las("12:00"))

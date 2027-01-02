@@ -216,7 +216,8 @@ type ServerVersion = {running:CodeInfo&{startedAt:number}; disk:CodeInfo; restar
 type AgendaStep = {key: string; label: string; planned: string; actual: string | null; status: "ok" | "warning" | "error" | "pending" | "running"; detail: string; next: string | null; note?: string; action?: boolean};
 type NewsGraphTarget = {symbol:string; name:string; version:number; modes:Partial<Record<"real"|"simulation",boolean>>; match:string; identityVerified:boolean};
 type NewsQuality = {temporalNodes:number; factsWithoutEventDate:number; sourcesWithPublication:number; redirectSources:number; isolatedNodes:string[]; isolatedWithoutImpacts:string[]; danglingReferences:number};
-type NewsGraph = {freeCoverage?:{companies:number;archivedOnly:number;available:number;shown:number;byCompany:{symbol:string;shown:number;archived:boolean}[]};generatedAt:number; model:string; provider?:string; nodes:{id:string; label:string; kind:string; detail:string; topic?:string; companyGraph?:NewsGraphTarget; aliases?:string[]; publishedAt?:string; otherDetails?:string[]; sources:number[]; eventDate?:string|null; validFrom?:string|null; validTo?:string|null; confirmation?:string|null; incorporatedAt?:number}[]; edges:{from:string; to:string; label:string; sources:number[]; validFrom?:string|null; validTo?:string|null; confirmation?:string|null}[]; sources:{title:string;url:string;publishedAt?:string|null;publishedAtBasis?:string|null;otherPublishedAt?:string[];origin?:string;feed?:string;ai?:string;linkCheck?:string;redirect?:boolean}[]; evidence:{text:string;sources:number[]}[]};
+type NewsIdentity = {state:"matched"|"ambiguous"|"unresolved"; id?:string; name?:string; aliases?:{name:string; source:string; url?:string}[]; symbols?:string[]; candidates?:string[]; unverifiedSymbols?:string[]};
+type NewsGraph = {identityReview?:{nodes:string[]; labels:string[]; reason:string}[];freeCoverage?:{companies:number;archivedOnly:number;available:number;shown:number;byCompany:{symbol:string;shown:number;archived:boolean}[]};generatedAt:number; model:string; provider?:string; nodes:{id:string; label:string; kind:string; detail:string; topic?:string; companyGraph?:NewsGraphTarget; companyIdentity?:NewsIdentity; aliases?:string[]; publishedAt?:string; otherDetails?:string[]; sources:number[]; eventDate?:string|null; validFrom?:string|null; validTo?:string|null; confirmation?:string|null; incorporatedAt?:number}[]; edges:{from:string; to:string; label:string; sources:number[]; validFrom?:string|null; validTo?:string|null; confirmation?:string|null}[]; sources:{title:string;url:string;publishedAt?:string|null;publishedAtBasis?:string|null;otherPublishedAt?:string[];origin?:string;feed?:string;ai?:string;linkCheck?:string;redirect?:boolean}[]; evidence:{text:string;sources:number[]}[]};
 type NewsProgress = {completed:number; total:number; stage:string};
 type ResearchFlow = {planned:number; completed:number; remaining:number; percent:number|null; failed?:number; pending?:number; running?:number; lastSuccessfulAt?:number|null; latestCoveredEnd?:number|null; missing:{scopeKind:string;scopeKey:string;start:number;end:number;status:string}[]};
 type ResearchScope = ResearchFlow & {scopeKind:string; scopeKey:string; flow:string};
@@ -2802,6 +2803,7 @@ function NewsPanel({status, refresh, openSettings}: {status:Status; refresh:()=>
       {g.freeCoverage && <p className="sub">Fuentes gratuitas: {g.freeCoverage.shown} de {g.freeCoverage.available} asociaciones recientes visibles · {g.freeCoverage.companies} empresas conocidas ({g.freeCoverage.archivedOnly} solo archivadas). No acredita cobertura histórica.</p>}
       {quality && <div className="news-quality" aria-label="Calidad del grafo">
         <span>{quality.isolatedNodes.length} nodos sin relaciones</span>
+        {g.identityReview && <span>{g.identityReview.length} posibles duplicados empresariales por revisar</span>}
         <span>{quality.factsWithoutEventDate}/{quality.temporalNodes} hechos sin fecha del hecho</span>
         <span>{quality.sourcesWithPublication}/{g.sources.length} fuentes con fecha de publicación</span>
         <span>{quality.redirectSources} enlaces de paso sin comprobar</span>
@@ -2835,10 +2837,16 @@ function NewsPanel({status, refresh, openSettings}: {status:Status; refresh:()=>
                 <small>Perfil guardado v{graphTarget.version} · {graphTarget.modes[targetMode]?"Archivada":"En seguimiento"}{targetMode!==status.mode?" · otro modo":""}. Coincidencia por nombre; no prueba identidad de la noticia.</small></>
                 : <p className="sub">No hay un perfil guardado identificable de forma única en tu seguimiento o archivo.</p>}
             </section>}
+            {node.kind==="empresa" && node.companyIdentity && <section><h5>Identidad empresarial</h5>
+              {node.companyIdentity.state==="matched" ? <><p>Coincidencia con el perfil contrastado · {node.companyIdentity.id}</p><small>Identifica el emisor por nombre, no acredita las afirmaciones de la noticia.</small>
+                <p className="sub">Alias del perfil: {Array.from(new Set(node.companyIdentity.aliases?.map(a=>a.name)||[])).join(", ")}</p></> :
+                <p className="sub">{node.companyIdentity.state==="ambiguous"?"Identidad ambigua: no se fusionó.":"Sin identidad empresarial contrastada: no se fusionó."}{node.companyIdentity.state==="ambiguous" && " Candidatos: "+[...(node.companyIdentity.candidates||[]),...(node.companyIdentity.unverifiedSymbols||[])].join(", ")}</p>}
+              {(g.identityReview||[]).filter(r=>r.nodes.includes(node.id)).map(r=><p key={r.nodes.join(":")} className="sub">Posible coincidencia: <button type="button" className="link" onClick={()=>select(r.nodes.find(id=>id!==node.id)!)}>{nodeName(r.nodes.find(id=>id!==node.id)!)}</button> · {r.reason}</p>)}
+            </section>}
             <section><h5>Qué es</h5><p>{node.detail||"Sin descripción."}</p>{node.otherDetails?.length ? <ul className="graph-sources">{node.otherDetails.map((d,i)=><li key={i}>{d}</li>)}</ul> : null}</section>
             <section><h5>Datos</h5>
               <dl className="graph-facts">
-                {!["empresa","sector","institucion","persona"].includes(node.kind) && <><dt>Fecha del hecho</dt><dd>{node.eventDate??"Desconocida"}</dd></>}
+                {!["empresa","sector","institucion","persona","instrumento"].includes(node.kind) && <><dt>Fecha del hecho</dt><dd>{node.eventDate??"Desconocida"}</dd></>}
                 {node.publishedAt&&<><dt>Publicación de la nota</dt><dd>{new Date(node.publishedAt).toLocaleString("es-AR",{timeZone:"America/Argentina/Buenos_Aires"})} ART</dd></>}
                 <dt>Vigencia</dt><dd>{node.validFrom??"Desconocida"} — {node.validTo??"Desconocida"}</dd>
                 {node.topic && <><dt>Tema</dt><dd>{NEWS_TOPICS[node.topic]||node.topic}</dd></>}

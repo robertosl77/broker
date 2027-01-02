@@ -358,8 +358,27 @@ def build(symbol, name, kind, now=None):
             merged[key] = e
     if not verified and not entity:
         errors.append("Identidad sin verificar; no se inventaron relaciones.")
+    # Alias del emisor contrastado, con procedencia, en la misma versión persistida.
+    # No usar nombres históricos como alias vigentes, ni extraerlos de las noticias.
+    alias_evidence = []
+    if verified:
+        def add_alias(value, source, url=None):
+            if isinstance(value, str) and value.strip():
+                item = {"name": value.strip(), "source": source, **({"url": url} if url else {})}
+                if item not in alias_evidence:
+                    alias_evidence.append(item)
+        if known:
+            for alias in known[2]:
+                add_alias(alias, "Referencia contrastada")
+        if sec:
+            add_alias(sec.get("name"), "SEC EDGAR", identity_source)
+        if entity and qid:
+            for lang in ("es", "en"):
+                add_alias(entity.get("labels", {}).get(lang, {}).get("value"), "Wikidata", "https://www.wikidata.org/wiki/" + qid)
+                for alias in entity.get("aliases", {}).get(lang, []):
+                    add_alias(alias.get("value"), "Wikidata", "https://www.wikidata.org/wiki/" + qid)
     return {"schema": 1, "instrument": instrument, "entity": root, "identityVerified": verified,
-            "identifiers": {"cik": cik, "wikidata": qid or (known[1] if known else None)}, "aliases": list(known[2]) if known else [name],
+            "identifiers": {"cik": cik, "wikidata": qid or (known[1] if known else None)}, "aliases": list(known[2]) if known else [name], "identityAliases": alias_evidence,
             "nodes": list(nodes.values()), "edges": list(merged.values()), "filings": filings,
             "coverage": "partial", "observedAt": observed, "warnings": errors, "diagnostics": diagnostics,
             "detail": "Perfil inicial parcial: relaciones documentadas y candidatas; falta validar cobertura económica completa."}

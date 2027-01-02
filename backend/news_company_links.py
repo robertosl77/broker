@@ -6,6 +6,7 @@ se refiera inequívocamente a esa empresa. Solo se usa en el visor.
 import sqlalchemy as sa
 
 from . import company_graphs
+from .company_identity import CompanyDictionary
 from .news_identity import company_key, exact_company
 from .store import company_graphs as profiles
 
@@ -27,6 +28,7 @@ class CompanyLinks:
                                    profiles.c.status, profiles.c.data).where(
                                        profiles.c.symbol.in_(self.catalog))).mappings().all()
         self.rows = {row["symbol"]: row for row in rows}
+        self.dictionary = CompanyDictionary(self.catalog, self.rows)
         self.names = {}
         for symbol, item in self.catalog.items():
             row = self.rows.get(symbol)
@@ -34,6 +36,7 @@ class CompanyLinks:
             names = [item["name"]]
             if data and data.get("identityVerified"):
                 names.extend(data.get("aliases", []))
+                names.extend(a["name"] for a in data.get("identityAliases", []) if a.get("name"))
                 names.extend(n["label"] for n in data.get("nodes", [])
                              if n["id"] == data.get("entity") and n.get("kind") == "empresa")
             self.names[symbol] = tuple(names)
@@ -45,17 +48,32 @@ class CompanyLinks:
         return [s for s, names in self.names.items() if exact_company(label, s, names)]
 
     def identity(self, node):
-        candidates = self.matches(node)
-        if len(candidates) != 1:
+        if node.get("kind") != "empresa" or node.get("_instrumentRole"):
             return None
-        row = self.rows.get(candidates[0])
-        data = row["data"] if row else None
-        # Solo el catálogo exacto o alias de un perfil contrastado. La identidad
-        # de la noticia sigue siendo una coincidencia de nombre para el visor.
-        return data["entity"] if data and data.get("identityVerified") else "catalog:" + candidates[0]
+        info = self.describe(node)
+        return info["id"] if info["state"] == "matched" else None
+
+    def describe(self, node):
+        info = self.dictionary.describe(node["label"])
+        # Los alias legados no acreditan identidad; si contradicen el perfil,
+        # impiden la fusión en lugar de propagar el error.
+        if info["state"] == "matched":
+            conflicts = set()
+            for alias in node.get("aliases", []):
+                roots, _ = self.dictionary.candidates(alias)
+                conflicts.update(roots - {info["id"]})
+            if conflicts:
+                return {"state": "ambiguous", "candidates": sorted(conflicts | {info["id"]}),
+                        "unverifiedSymbols": []}
+        return info
 
     def target(self, node):
-        candidates = self.matches(node)
+        if node.get("kind") != "empresa" or node.get("_instrumentRole"):
+            return None
+        info = self.describe(node)
+        if info["state"] == "ambiguous":
+            return None
+        candidates = info["symbols"] if info["state"] == "matched" else info["unverifiedSymbols"]
         if len(candidates) != 1:
             return None
         symbol = candidates[0]
