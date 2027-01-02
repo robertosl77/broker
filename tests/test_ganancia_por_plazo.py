@@ -31,7 +31,7 @@ def elegidas(*lotes, config=CONFIG, **k):
 def test_cada_plazo_tiene_su_minimo(abierto, minimo):
     def controlar(neto):
         x = lote(1, neto, abierto)
-        return controles.controlar(pedidos([x])[0], {"lotes": [x], "dia": DIA, "perdido_empresa_dia": 0}, CONFIG)
+        return controles.controlar(pedidos([x])[0], {"lotes": [x], "dia": DIA}, CONFIG)
     assert controlar(minimo)["validacion"] == "APROBADA" and controlar(minimo)["calculos"]["delta_minimo"] == minimo
     veto = controlar(minimo - 1)["vetos"][0]
     assert veto["codigo"] == limites.GANA_POCO and ("otro día" in veto["motivo"]) == (abierto == ANTES)
@@ -46,7 +46,7 @@ def test_sin_el_segundo_rige_el_primero():
 
 def test_al_autor_que_trae_su_minimo_por_accion_no_se_le_exige_el_de_otro_dia():
     viejo, delta = lote(1, 50_000, ANTES, 1, 1_000_000), strategies.delta_minimo(strategies.load("roberto_ia"))
-    contexto = {"lotes": [viejo], "dia": DIA, "perdido_empresa_dia": 0, "delta_por_unidad": delta}
+    contexto = {"lotes": [viejo], "dia": DIA, "delta_por_unidad": delta}
     assert delta == 5000 and strategies.delta_minimo(strategies.load("elder")) is None
     assert controles.controlar(pedidos([viejo], 1_000_000)[0], contexto, CONFIG)["validacion"] == "APROBADA"
     assert costos.franjas([{**viejo, "delta_unidad": delta}], CONFIG, DIA)["minGain"] == 50_000
@@ -56,7 +56,7 @@ def test_al_autor_que_trae_su_minimo_por_accion_no_se_le_exige_el_de_otro_dia():
 def test_la_salida_obligada_tambien_mira_de_que_dia_es(monkeypatch):
     viejo = lote(1, 60_000, ANTES)
     monkeypatch.setattr(autorizador.salidas, "pedidas", lambda *a: [{**pedidos([viejo])[0], "salida_obligada": "STOP"}])
-    sale, retenida = autorizador.salida_del_autor({}, [viejo], 100_000, f"{DIA}T12:00:00-03:00", config=CONFIG, perdido=0)
+    sale, retenida = autorizador.salida_del_autor({}, [viejo], 100_000, f"{DIA}T12:00:00-03:00", config=CONFIG)
     assert sale is None and "$ 5.000,00 por venta para lo comprado otro día" in retenida["motivo"]
 
 

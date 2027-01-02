@@ -16,7 +16,7 @@ Ejemplo inventado: el día viene ganando $ 3.000 entre todas las empresas. Un lo
 2. **El barrido sigue siendo el 5.** Trae todas las empresas, pero las trabaja de a una. No se renumera nada.
 3. **El 6 mira todas las empresas juntas,** al final de la jornada.
 4. **El 6 solo estudia y propone.** Le pasa la propuesta de venta al nivel 4, el único que manda órdenes.
-5. **Permiso especial.** El 4 puede vender en pérdida lo que propone el 6, hasta el monto que el 6 autorice. Para todo lo demás sigue la decisión 229: con límite en $ 0, nada se vende perdiendo.
+5. **Permiso especial.** El 4 puede vender en pérdida lo que propone el 6, hasta el monto que el 6 autorice. Para todo lo demás sigue la decisión 229: con límite en 0 %, nada se vende perdiendo.
 6. **Toda compensación es de este nivel** (01/01/2027, decisión 299). El límite de pérdida del nivel 4 solo dice si se puede perder y hasta cuánto; ya no usa lo ganado en la empresa. Hasta que el 6 exista, nadie compensa.
 
 | Nivel | Mira | Cuándo |
@@ -51,7 +51,7 @@ Ejemplo inventado: hoy se pueden gastar $ 500 de lo ganado. Edenor tiene 48 acci
 
 **Resuelto (decisión 299):** el nivel 4 ya no usa lo ganado como margen, así que la misma ganancia no puede contarse dos veces.
 
-**Falta definir:** si lo que se venda por compensación cuenta dentro del límite de pérdida diaria de la empresa o va aparte.
+**Falta definir:** si lo que se venda por compensación respeta la pérdida máxima por lote (decisión 300) o va aparte, con el permiso del 6.
 
 ## Antes de definir los valores
 

@@ -29,7 +29,7 @@ def hora(i):
 
 def cfg(c, **extra):
     return {**settings.values(c), "nivel3.comision_compra_pct": 1.0, "nivel3.comision_venta_pct": 1.0,
-            "nivel3.delta_perdida_diaria_empresa": None, "simulador.capital_inicial": 1_000_000, "simulador.participacion_volumen_pct": 50, **extra}
+            "nivel4.perdida_maxima_lote_pct": None, "simulador.capital_inicial": 1_000_000, "simulador.participacion_volumen_pct": 50, **extra}
 
 
 def orden(side="COMPRA", kind="PROGRAMADA", limite=990, qty=10, i=0, lot_id=None):
@@ -193,36 +193,27 @@ def test_programada_se_ejecuta_a_su_precio_limite_aunque_la_barra_baje_mas(ctx):
         assert precios and set(precios) == {995}
 
 
-def test_lo_ganado_no_agrega_margen_y_el_limite_suma_las_perdidas(ctx):
-    """Decisión 299: con límite 65 entran dos pérdidas de 30, no tres, aunque antes se hayan ganado 79 y estén pendientes."""
-    with ctx.begin() as c:
-        config = cfg(c, **{"nivel3.delta_perdida_diaria_empresa": 65, "nivel3.comision_venta_intradia_pct": 1})
-        activos = {"AAA": {"prices": [1000, 1000, 1100, 990, 990, 1020], "volume": [100] * 6}}
-        sim.enviar(c, "acc1", RUN, orden(kind="INMEDIATA", limite=None, qty=4), config)
-        sim.procesar(c, "acc1", RUN, hora(1), activos, config)
-        lote = sim.resumen(c, RUN, config)["lotes"][0]
-        sim.enviar(c, "acc1", RUN, orden(side="VENTA", kind="INMEDIATA", limite=None, qty=1, i=1, lot_id=lote["id"]), config)
-        sim.procesar(c, "acc1", RUN, hora(2), activos, config)
-        assert sim.perdido_del_dia_empresa(c, RUN, "AAA", "2026-12-18") == 0
-        for _ in range(3):
-            sim.enviar(c, "acc1", RUN, orden(side="VENTA", kind="INMEDIATA", limite=None, qty=1, i=2, lot_id=lote["id"]), config)
-        sim.procesar(c, "acc1", RUN, hora(3), activos, config)
-        assert sim.perdido_del_dia_empresa(c, RUN, "AAA", "2026-12-18") == 60
-        assert sim.perdido_del_dia_empresa(c, RUN, "BBB", "2026-12-18") == 0
-        assert len(sim.pendientes(c, RUN)) == 1
-        assert sim.resumen(c, RUN, config)["lotes"][0]["qty_remaining"] == 1
-        sim.procesar(c, "acc1", RUN, hora(3), activos, config)
-        assert sim.perdido_del_dia_empresa(c, RUN, "AAA", "2026-12-18") == 60
-        sim.procesar(c, "acc1", RUN, hora(5), activos, config)
-        assert not sim.pendientes(c, RUN)
-        assert sim.perdido_del_dia_empresa(c, RUN, "AAA", "2026-12-19") == 0
-        assert sim.resumen(c, RUN, config)["lotes"][0]["qty_remaining"] == 0
+def test_cada_venta_se_mide_sola_al_ejecutar(ctx):
+    """Decisión 300: con 3 % del costo entran las tres pérdidas de 30 sobre 1010; con menos, ninguna."""
+    for limite, quedan in ((3, 0), (2.9, 3)):
+        with ctx.begin() as c:
+            c.execute(sim.sim_fills.delete()), c.execute(sim.sim_lots.delete()), c.execute(sim.sim_orders.delete())
+            config = cfg(c, **{"nivel4.perdida_maxima_lote_pct": limite, "nivel3.comision_venta_intradia_pct": 1})
+            activos = {"AAA": {"prices": [1000, 1000, 1000, 990], "volume": [100] * 4}}
+            sim.enviar(c, "acc1", RUN, orden(kind="INMEDIATA", limite=None, qty=3), config)
+            sim.procesar(c, "acc1", RUN, hora(1), activos, config)
+            lote = sim.resumen(c, RUN, config)["lotes"][0]
+            for _ in range(3):
+                sim.enviar(c, "acc1", RUN, orden(side="VENTA", kind="INMEDIATA", limite=None, qty=1, i=2, lot_id=lote["id"]), config)
+            sim.procesar(c, "acc1", RUN, hora(3), activos, config)
+            assert len(sim.pendientes(c, RUN)) == quedan
+            assert sim.resultado_del_mes(c, RUN, "2026-12-18") == -30 * (3 - quedan)
 
 
 def test_con_limite_cero_no_se_ejecuta_perdiendo_si_el_precio_baja_antes(ctx):
     """Decisión 229: aunque la orden ya esté enviada y lo ganado hoy cubra la pérdida, espera a un precio que no pierda."""
     with ctx.begin() as c:
-        config = cfg(c, **{"nivel3.delta_perdida_diaria_empresa": 0, "nivel3.comision_venta_intradia_pct": 1})
+        config = cfg(c, **{"nivel4.perdida_maxima_lote_pct": 0, "nivel3.comision_venta_intradia_pct": 1})
         activos = {"AAA": {"prices": [1000, 1000, 1100, 990, 990, 1100], "volume": [100] * 6}}
         sim.enviar(c, "acc1", RUN, orden(kind="INMEDIATA", limite=None, qty=2), config)
         sim.procesar(c, "acc1", RUN, hora(1), activos, config)
@@ -231,21 +222,21 @@ def test_con_limite_cero_no_se_ejecuta_perdiendo_si_el_precio_baja_antes(ctx):
             sim.enviar(c, "acc1", RUN, orden(side="VENTA", kind="INMEDIATA", limite=None, qty=1, i=i, lot_id=lote["id"]), config)
             sim.procesar(c, "acc1", RUN, hora(i + 1), activos, config)
         sim.procesar(c, "acc1", RUN, hora(4), activos, config)
-        assert sim.perdido_del_dia_empresa(c, RUN, "AAA", "2026-12-18") == 0 and len(sim.pendientes(c, RUN)) == 1
+        assert sim.resultado_del_mes(c, RUN, "2026-12-18") == 79 and len(sim.pendientes(c, RUN)) == 1
         sim.procesar(c, "acc1", RUN, hora(5), activos, config)
         assert not sim.pendientes(c, RUN) and sim.resultado_del_mes(c, RUN, "2026-12-18") == 158
 
 
-def test_delta_perdida_aplica_cada_parcial_y_rechaza_exceso(ctx):
+def test_el_limite_por_lote_se_revisa_en_cada_parte(ctx):
     with ctx.begin() as c:
-        config = cfg(c, **{"nivel3.delta_perdida_diaria_empresa": 30, "nivel3.comision_venta_intradia_pct": 1,
+        config = cfg(c, **{"nivel4.perdida_maxima_lote_pct": 3, "nivel3.comision_venta_intradia_pct": 1,
                             "simulador.participacion_volumen_pct": 100})
-        activos = {"AAA": {"prices": [1000, 1000, 990, 990], "volume": [100, 100, 1, 1]}}
+        activos = {"AAA": {"prices": [1000, 1000, 990, 980], "volume": [100, 100, 1, 1]}}
         sim.enviar(c, "acc1", RUN, orden(kind="INMEDIATA", limite=None, qty=2), config)
         sim.procesar(c, "acc1", RUN, hora(1), activos, config)
         lote = sim.resumen(c, RUN, config)["lotes"][0]
         sim.enviar(c, "acc1", RUN, orden(side="VENTA", kind="INMEDIATA", limite=None, qty=2, i=1, lot_id=lote["id"]), config)
         sim.procesar(c, "acc1", RUN, hora(3), activos, config)
-        assert sim.perdido_del_dia_empresa(c, RUN, "AAA", "2026-12-18") == 30
+        assert sim.resultado_del_mes(c, RUN, "2026-12-18") == -30
         assert sim.pendientes(c, RUN)[0]["filled_qty"] == 1
         assert sim.resumen(c, RUN, config)["lotes"][0]["cost_remaining"] == 1010

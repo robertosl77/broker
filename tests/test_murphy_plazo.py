@@ -167,9 +167,9 @@ def test_vende_todo_cuando_termina_la_tendencia_y_la_mitad_en_la_meta():
 
 def test_el_limite_de_perdida_manda_sobre_el_stop():
     d = datos(13_900, SUBE, hoy=[13_900])
-    pedido, retenida = autorizador.salida_del_autor(MURPHY, [lote()], 13_900, d["ultimo"]["hora"], d, CONFIG | {"nivel3.delta_perdida_diaria_empresa": 0}, 0)
-    assert pedido is None and "tocó su stop" in retenida["motivo"] and "límite de pérdida diaria es $ 0" in retenida["motivo"]
-    assert autorizador.salida_del_autor(MURPHY, [lote()], 13_900, d["ultimo"]["hora"], d, CONFIG | {"nivel3.delta_perdida_diaria_empresa": 10_000_000}, 0)[0]
+    pedido, retenida = autorizador.salida_del_autor(MURPHY, [lote()], 13_900, d["ultimo"]["hora"], d, CONFIG | {"nivel4.perdida_maxima_lote_pct": 0})
+    assert pedido is None and "tocó su stop" in retenida["motivo"] and "pérdida máxima es 0 %" in retenida["motivo"]
+    assert autorizador.salida_del_autor(MURPHY, [lote()], 13_900, d["ultimo"]["hora"], d, CONFIG | {"nivel4.perdida_maxima_lote_pct": 100})[0]
 
 
 # --- el mínimo y el máximo de cada día

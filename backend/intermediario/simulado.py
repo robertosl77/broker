@@ -140,35 +140,6 @@ def resultado_del_mes(c, run_id, dia):
     return round(sum(p * q - f - compras[o] * q for o, p, q, f in ventas))
 
 
-def perdido_del_dia_empresa(c, run_id, symbol, dia):
-    """Centavos que suman las ventas en pérdida confirmadas de la empresa ese día, sin restarles lo ganado (decisión 299), incluidos los costos de entrada/salida y parciales.
-    Se reconstruye el costo residual por orden de compra en el orden de ejecución, también para ruedas anteriores
-    y datos legados. Una venta sin costo verificable deja el dato desconocido (None)."""
-    filas = c.execute(sa.select(sim_fills.c.side, sim_fills.c.order_id, sim_orders.c.lot_id,
-                               sim_fills.c.qty, sim_fills.c.price, sim_fills.c.fee, sim_fills.c.stamp)
-                      .join(sim_orders, sim_orders.c.id == sim_fills.c.order_id)
-                      .where(sim_fills.c.run_id == run_id, sim_orders.c.symbol == symbol,
-                             sim_fills.c.stamp < f"{dia} 24").order_by(sim_fills.c.id)).mappings()
-    compras = {r["id"]: r["order_id"] for r in _filas(c, sa.select(sim_lots.c.id, sim_lots.c.order_id)
-                                                        .where(sim_lots.c.run_id == run_id, sim_lots.c.symbol == symbol))}
-    costos, perdido = {}, 0
-    for f in filas:
-        monto, cantidad = f["price"] * f["qty"], f["qty"]
-        if f["side"] == "COMPRA":
-            q, costo = costos.get(f["order_id"], (0, 0))
-            costos[f["order_id"]] = q + cantidad, costo + monto + f["fee"]
-        else:
-            orden_compra = compras.get(f["lot_id"])
-            q, costo = costos.get(orden_compra, (0, 0))
-            if q < cantidad or not q:
-                return None
-            quitar = round(costo * cantidad / q)
-            costos[orden_compra] = q - cantidad, costo - quitar
-            if f["stamp"][:10] == dia:
-                perdido += max(0, quitar + f["fee"] - monto)
-    return perdido
-
-
 def pendientes(c, run_id, symbol=None):
     q = sa.select(sim_orders).where(sim_orders.c.run_id == run_id, sim_orders.c.state.in_(PENDIENTES))
     if symbol:
@@ -438,13 +409,10 @@ def _venta_autorizada(c, account_id, run_id, order, stamp, bar, cantidad, precio
         return False
     costo = round(lot["cost_remaining"] * cantidad / lot["qty_remaining"])
     neto = precio * cantidad - costos.costo(precio * cantidad, _pct(c, order, stamp, config)) - costo
-    perdido = perdido_del_dia_empresa(c, run_id, order["symbol"], stamp[:10])
-    if limites.perdida_autorizada(perdido, neto, config):
+    if limites.perdida_autorizada(neto, costo, config):
         return True
-    _evento(c, account_id, order, stamp, "ORDEN", "VETADA",
-            "Ejecución retenida por delta de pérdida diaria de la empresa.",
-            {"orden": order["id"], "barra": bar, "perdido_empresa_dia": perdido, "neto_esperado": neto,
-             "delta_perdida_diaria_empresa": limites.limite_perdida(config)})
+    _evento(c, account_id, order, stamp, "ORDEN", "VETADA", "Ejecución retenida: perdería más que tu máximo por lote.",
+            {"orden": order["id"], "barra": bar, "neto_esperado": neto, "costo_lote": costo, "perdida_maxima_lote_pct": limites.limite_perdida(config)})
     return False
 
 

@@ -268,12 +268,12 @@ def test_sale_con_solo_tocar_el_stop_aunque_el_precio_se_recupere():
 def test_con_limite_cero_conserva_la_accion_y_dice_por_que():  # decisión 216
     a, l, no = asset([9800] * 4 + [9700]), lote(9800, 9750), CONFIG | {limites.CLAVE_PERDIDA: 0}
     datos, c = datos_de(a)
-    assert autorizador.salida_del_autor(ELDER, [l], 9700, c, datos, no, 0)[0] is None
-    assert autorizador.salida_del_autor(ELDER, [l], 9700, c, datos, no, 50000)[0] is None  # decisión 229
-    margen = CONFIG | {limites.CLAVE_PERDIDA: 50000}
-    assert autorizador.salida_del_autor(ELDER, [l], 9700, c, datos, margen, 0)[0]["salida_obligada"] == "STOP"
-    assert "ya perdió $ 500" in autorizador.salida_del_autor(ELDER, [l], 9700, c, datos, margen, 50000)[1]["motivo"]  # decisión 299
-    assert "tocó su stop" in autorizador.salida_del_autor(ELDER, [l], 9700, c, datos, no, 0)[1]["motivo"]
+    assert autorizador.salida_del_autor(ELDER, [l], 9700, c, datos, no)[0] is None
+    margen = CONFIG | {limites.CLAVE_PERDIDA: 5}
+    assert autorizador.salida_del_autor(ELDER, [l], 9700, c, datos, margen)[0]["salida_obligada"] == "STOP"
+    justo = autorizador.salida_del_autor(ELDER, [l], 9700, c, datos, CONFIG | {limites.CLAVE_PERDIDA: .5})[1]["motivo"]  # decisión 300
+    assert "de lo que costó" in justo and "máximo por lote es 0,5 %" in justo
+    assert "tocó su stop" in autorizador.salida_del_autor(ELDER, [l], 9700, c, datos, no)[1]["motivo"]
 
 
 def test_sale_si_la_hora_se_da_vuelta_o_termina_la_rueda():

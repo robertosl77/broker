@@ -20,11 +20,11 @@ DEFINITIONS = [
     ("nivel4.suba_maxima_compra_pct", "Suba máxima para comprar", "% de más", "float", 5,
      "Si al momento de comprar el precio subió más que esto sobre el precio que tenía la orden, la compra se cancela. Ejemplo con 5: una compra programada a $ 7.640 se cancela si habría que pagar más de $ 8.022. Si ya se había comprado una parte, esa parte queda y se cancela el resto. Con 0 no se paga nada de más. Vacío: sin límite."),
     ("nivel3.ganancia_minima_operacion", "Ganancia mínima en el día", "centavos por venta", "int", 50_000,
-     "Para lo que se compra y se vende el mismo día. Lo mínimo que te tiene que quedar en total en cada venta, ya descontadas las comisiones de comprar y de vender. Si ponés 300, la venta tiene que dejar 300, sea de 1 acción o de 10. Varias compras de una empresa pueden venderse juntas para llegar, si ninguna pierde. Con el delta de pérdida en 0 lo espera toda venta, también el stop y el fin de la rueda."),
+     "Para lo que se compra y se vende el mismo día. Lo mínimo que te tiene que quedar en total en cada venta, ya descontadas las comisiones de comprar y de vender. Si ponés 300, la venta tiene que dejar 300, sea de 1 acción o de 10. Varias compras de una empresa pueden venderse juntas para llegar, si ninguna pierde. Con la pérdida máxima en 0 lo espera toda venta, también el stop y el fin de la rueda."),
     ("nivel3.ganancia_minima_otro_dia", "Ganancia mínima si pasó de día", "centavos por venta", "int", 500_000,
      "Lo mismo, para lo que compraste en una rueda anterior: esa venta ya paga la comisión completa. Vacío: rige la ganancia mínima en el día."),
-    ("nivel3.delta_perdida_diaria_empresa", "Delta de pérdida diaria por empresa", "centavos por empresa y día", "int", 0,
-     "Cuánto puede perder cada empresa por día, sumando todas sus ventas en pérdida y con las dos comisiones. Con 0 nunca se vende perdiendo ni por debajo de la ganancia mínima. Con un valor mayor, solo las salidas que ordena la estrategia pueden perder. Lo que la empresa haya ganado hoy no agrega margen. Si una venta pasa el límite, el lote espera; no impide comprar si la estrategia lo autoriza. Vacío conserva el régimen sin límite anterior."),
+    ("nivel4.perdida_maxima_lote_pct", "Pérdida máxima por lote", "% de lo que costó", "float", 1.5,
+     "Hasta cuánto se puede perder al vender cada lote, con las dos comisiones incluidas. Ejemplo con 1,5: un lote que costó $ 100.000 puede venderse perdiendo hasta $ 1.500; si perdería más, espera. Cada lote cuenta por separado: no hay un máximo por día. Solo lo usan las salidas que ordena la estrategia (stop, cambio de tendencia, fin de la rueda); las demás ventas esperan la ganancia mínima. Con 0 nunca se vende perdiendo ni por debajo de la ganancia mínima. Vacío: sin límite."),
     ("nivel3.comision_compra_pct", "Costo de compra", "% del monto", "float", 0.6655,
      "Tarifa de IOL para acciones y CEDEARs: comisión 0,5 % + derechos de mercado 0,05 %, ambos más IVA. ESTIMADO solo en el tramo: se supone Gold (operado el mes anterior hasta $7,5 M); Platinum sería 0,4235 % y Black 0,1815 %."),
     ("nivel3.comision_venta_pct", "Costo de venta", "% del monto", "float", 0.6655,
@@ -187,7 +187,7 @@ BY_KEY = {d[0]: d for d in DEFINITIONS}
 REQUIRED_MARKET_TIMINGS = ("nivel4.espera_sin_rueda_min", "nivel4.reconsulta_sin_rueda_min", "nivel4.cierre_sin_operaciones_min")
 # decisión 78: lo que cada usuario decide para su operación. El resto es del sistema: solo el dueño
 # (administrador) lo ve y lo cambia, y rige para todos.
-USUARIO = ("grafico.ocultos", "nivel3.cantidad_maxima_compra", "nivel4.suba_maxima_compra_pct", "nivel3.ganancia_minima_operacion", "nivel3.ganancia_minima_otro_dia", "nivel3.delta_perdida_diaria_empresa", "simulador.capital_inicial", "noticias.si_faltan")
+USUARIO = ("grafico.ocultos", "nivel3.cantidad_maxima_compra", "nivel4.suba_maxima_compra_pct", "nivel3.ganancia_minima_operacion", "nivel3.ganancia_minima_otro_dia", "nivel4.perdida_maxima_lote_pct", "simulador.capital_inicial", "noticias.si_faltan")
 
 # decisión 265: la trae el autor. Un cambio a mano es de la cuenta y se borra al elegir otra estrategia
 DE_LA_ESTRATEGIA = ("nivel4.frecuencia_cortes_min",)
@@ -252,17 +252,29 @@ def _coerce(kind, value):
     raise ValueError("Tipo desconocido.")
 
 
+PERDIDA_VIEJAS = ("nivel3.delta_perdida_diaria_empresa", "nivel3.permitir_perdida")  # pesos por día (216 a 299) y sí/no (199)
+
+
+def _heredar_perdida(saved):
+    """Decisión 300: el límite pasó de pesos por día a porcentaje por lote. De lo viejo solo se conserva «nunca perder» (0) y «sin
+    límite» (None); un importe no se convierte ni se lee como porcentaje: rige el valor inicial."""
+    clave, (importe, permitir) = "nivel4.perdida_maxima_lote_pct", PERDIDA_VIEJAS
+    if clave in saved:
+        return
+    if importe in saved:
+        saved[clave] = BY_KEY[clave][4] if saved[importe] else saved[importe]
+    elif permitir in saved:
+        saved[clave] = None if saved[permitir] is True else 0
+
+
 def values(c, account_id=None):
     """Parámetros vigentes. Con `account_id`, las preferencias de ese usuario reemplazan a las generales."""
     saved = {r.key: r.value for r in c.execute(sa.select(table.c.key, table.c.value))}
-    perdida, legado = "nivel3.delta_perdida_diaria_empresa", "nivel3.permitir_perdida"
-    if perdida not in saved and legado in saved:
-        saved[perdida] = None if saved[legado] is True else 0
+    _heredar_perdida(saved)
     if account_id:
         personales = {r.key: r.value for r in c.execute(sa.select(account_settings.c.key, account_settings.c.value).where(
-            account_settings.c.account_id == account_id, account_settings.c.key.in_((*USUARIO, legado))))}
-        if perdida not in personales and legado in personales:
-            personales[perdida] = None if personales[legado] is True else 0
+            account_settings.c.account_id == account_id, account_settings.c.key.in_((*USUARIO, *PERDIDA_VIEJAS))))}
+        _heredar_perdida(personales)
         saved.update(personales)
     # una opción guardada que ya no existe (el motor «prueba», decisión 139) vuelve al valor de Broker
     return {key: saved[key] if key in saved and not _retirada(kind, saved[key]) and not (key in REQUIRED_MARKET_TIMINGS and saved[key] is None) else default for key, _, _, kind, default, _ in DEFINITIONS}

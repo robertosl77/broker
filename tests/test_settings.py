@@ -31,7 +31,7 @@ def test_solo_el_administrador_cambia_y_se_validan_los_tipos(setup, monkeypatch)
     assert api.post("/api/settings", json={"key": "ollama.modelo", "value": "x"}).status_code == 403
     visto = by_key(api.get("/api/settings").json())
     assert "ollama.url" not in visto and "nivel3.comision_compra_pct" not in visto
-    assert set(visto) == {"nivel3.cantidad_maxima_compra", "nivel4.suba_maxima_compra_pct", "nivel3.ganancia_minima_operacion", "nivel3.ganancia_minima_otro_dia", "nivel3.delta_perdida_diaria_empresa", "simulador.capital_inicial",
+    assert set(visto) == {"nivel3.cantidad_maxima_compra", "nivel4.suba_maxima_compra_pct", "nivel3.ganancia_minima_operacion", "nivel3.ganancia_minima_otro_dia", "nivel4.perdida_maxima_lote_pct", "simulador.capital_inicial",
                           "noticias.si_faltan", "grafico.ocultos", "acceso.duracion_sesion_horas"}
     # decisión 116: lo oculto del gráfico lo guarda cada usuario común
     assert api.post("/api/settings", json={"key": "grafico.ocultos", "value": ["medias"]}).status_code == 200
@@ -93,24 +93,19 @@ def test_el_motor_de_prueba_ya_no_es_una_opcion(setup, monkeypatch):
     assert all("prueba" not in d[2] + d[3] + d[5] for d in DE_FABRICA.values())
 
 
-def test_delta_diario_reemplaza_booleano_y_migra_la_preferencia(setup):
+def test_la_perdida_por_lote_reemplaza_al_importe_diario_sin_leerlo_como_porcentaje(setup):  # decisión 300
     from backend import settings as st
     from backend.store import account_settings
     db, account, provider, api = setup
-    key = "nivel3.delta_perdida_diaria_empresa"
+    key, importe, permitir = "nivel4.perdida_maxima_lote_pct", "nivel3.delta_perdida_diaria_empresa", "nivel3.permitir_perdida"
     items = by_key(api.get("/api/settings").json())
-    assert key in items and items[key]["value"] == 0
-    assert "nivel3.permitir_perdida" not in items
+    assert items[key]["value"] == 1.5 and importe not in items and permitir not in items
     assert api.post("/api/settings", json={"key": key, "value": -1}).status_code == 400
-    with db.begin() as c:
-        c.execute(account_settings.insert().values(account_id=account, key="nivel3.permitir_perdida", value=True, updated_at=0))
-    with db.connect() as c:
-        assert st.values(c, account)[key] is None
-    with db.begin() as c:
-        c.execute(account_settings.update().where(account_settings.c.account_id == account,
-                                                  account_settings.c.key == "nivel3.permitir_perdida").values(value=False))
-    with db.connect() as c:
-        assert st.values(c, account)[key] == 0
-    respuesta = api.post("/api/settings", json={"key": key, "value": 10000})
-    assert respuesta.status_code == 200
-    assert by_key(respuesta.json())[key]["value"] == 10000
+    for viejo, guardado, rige in ((permitir, True, None), (permitir, False, 0), (importe, 5000, 1.5), (importe, 1, 1.5), (importe, 0, 0), (importe, None, None)):
+        with db.begin() as c:
+            c.execute(account_settings.delete().where(account_settings.c.account_id == account))
+            c.execute(account_settings.insert().values(account_id=account, key=viejo, value=guardado, updated_at=0))
+        with db.connect() as c:
+            assert st.values(c, account)[key] == rige, (viejo, guardado)
+    respuesta = api.post("/api/settings", json={"key": key, "value": 2})
+    assert respuesta.status_code == 200 and by_key(respuesta.json())[key]["value"] == 2  # lo nuevo manda sobre lo viejo

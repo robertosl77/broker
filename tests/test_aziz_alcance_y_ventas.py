@@ -232,7 +232,7 @@ class Ventas(unittest.TestCase):
                 p = autorizador.salida_del_autor(AZIZ, [l], px, hora(t), None, config)[0]
                 self.assertEqual(p["accion"], "VENDER")
                 self.assertIsNone(autorizador.salida_del_autor(AZIZ, [l], px, hora(t), None, CONFIG)[0])
-                self.assertIn("límite de pérdida diaria", autorizador.salida_del_autor(AZIZ, [l], px, hora(t), None, CONFIG, 0)[1]["motivo"])
+                self.assertIn("pérdida máxima es 0 %", autorizador.salida_del_autor(AZIZ, [l], px, hora(t), None, CONFIG)[1]["motivo"])
 
 try:
     from backend.nivel3 import decisor

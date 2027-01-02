@@ -132,7 +132,7 @@ def test_cambio_que_no_pasa_los_controles_mantiene_la_orden_original(ctx, monkey
         lote = sim.resumen(c, RUN, config)["lotes"][0]["id"]
         enviar(c, config, side="VENTA", limite=1100, qty=1, lot_id=lote)
         r = revisar(c, config, "VENTA")
-        assert (r["accion"], r["validacion"], r["vetos"][0]["codigo"]) == ("MANTENER", "VETADA", "DELTA_PERDIDA_DIARIA")
+        assert (r["accion"], r["validacion"], r["vetos"][0]["codigo"]) == ("MANTENER", "VETADA", "DELTA_INSUFICIENTE")
         assert r["motivo"].startswith("Se mantiene la orden") and [o["state"] for o in ordenes(c)] == ["EJECUTADA", "PENDIENTE"]
 
 

@@ -141,6 +141,8 @@ Aprobada por Roberto el 19/12/2026. Fuente normativa: [contrato funcional de est
 
 **Cambio del titular (01/01/2027, decisión 299):** el límite deja de ser un saldo neto. Suma solo las ventas en pérdida del día y lo ganado no agrega margen; compensar pasa al [nivel 6](nivel6_compensacion.md). Reemplaza el saldo neto de los párrafos anteriores.
 
+**Cambio del titular (02/01/2027, decisión 300):** el límite pasa a ser un porcentaje de lo que costó cada lote (inicial 1,5 %) y deja de contarse por empresa y por día.
+
 **Autorización de desarrollo (27/12/2026; [#117](https://github.com/robertosl77/broker/issues/117)).** El titular confirmó el balance neto realizado por empresa y ordenó avanzar. Primera implementación en `debate-ritmo-y-riesgo`: control común previo y al ejecutar cada parcial, usando costo residual reconstruido de las ejecuciones (también legadas); no compromete utilidades previstas. El orden de procesamiento de barras es cronológico. Las ventas pendientes se revalidan contra el resultado efectivo, no reciben una reserva de ganancia futura. Una venta retenida mantiene el lote. Compra según autor y controles existentes. La migración respeta el Sí explícito como ilimitado y el No como cero; sin valor legado explícito, cero es el valor inicial propuesto. No se envían órdenes reales.
 
 ## I-089 · Batalla de estrategias (30/12/2026)

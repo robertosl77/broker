@@ -19,7 +19,7 @@ def test_ningun_nivel_usa_uno_de_arriba():
 
 def test_el_autor_no_mira_el_limite_de_perdida():
     for nombre, texto in fuente("nivel3").items():
-        assert "delta_perdida_diaria" not in texto and "permitir_perdida" not in texto, nombre
+        assert "perdida_maxima_lote" not in texto and "permitir_perdida" not in texto, nombre
 
 
 def test_el_dinero_no_nombra_a_ningun_autor():

@@ -48,11 +48,11 @@ Comisiones, delta y controles de una orden nueva siguen activos.
 El rango informativo N2 nunca se usa como meta. Ver
 [auditoría Aziz](../estrategias/aziz_auditoria_n2_n3.md).
 
-## Delta de pérdida diaria por empresa (I-080, #117)
+## Pérdida máxima por lote (I-080, #117, decisión 300)
 
-En Parámetros › Nivel 4 · Cuidado del dinero (junto a las ganancias mínimas), reemplaza «Permitir vender en pérdida». El importe se carga en pesos. Se consideran ventas confirmadas del mismo instrumento y rueda, netas de comisiones de compra y venta, asignando el costo residual proporcional a parciales. **Con delta $0 nunca se vende perdiendo ni por debajo de la ganancia mínima, aunque lo ganado hoy lo cubra** (decisión 229): el lote espera, también si tocó el stop o termina la rueda. Con delta $100, las ventas en pérdida de la empresa pueden sumar hasta $100 en el día, haya ganado o no (decisión 299): tras ganar $2.000, un stop puede perder hasta $100. Una venta por ganancia (Estocástico, canal, objetivo) siempre espera la ganancia mínima, sea cual sea el delta. El presupuesto se revalida al precio y cantidad de ejecución; no incluye ganancias previstas ni otros instrumentos. No veta compras por sí solo. Un stop que excede ese presupuesto queda retenido; el lote sigue expuesto a caída. No es garantía de pérdida máxima de la posición. Preferencias explícitas anteriores: Sí = vacío (sin límite); No = cero. Sin preferencia previa se propone cero. La opinión sobre lotes manuales sin saldo confirmado no autoriza pérdidas presupuestadas.
+En Parámetros › Nivel 4 · Cuidado del dinero. Es un porcentaje de lo que costó cada lote, con las dos comisiones incluidas; inicial 1,5 %. **Con 0 % nunca se vende perdiendo ni por debajo de la ganancia mínima** (decisión 229): el lote espera, también si tocó el stop o termina la rueda. Con un valor mayor, esas salidas pueden perder hasta ese porcentaje; una venta por ganancia (Estocástico, canal, objetivo) siempre espera la ganancia mínima. Vacío: sin límite. Se revalida con el precio y la cantidad de la ejecución. No veta compras. Un stop que lo excede queda retenido y el lote sigue expuesto a la caída: no es garantía de pérdida máxima. Un importe guardado en pesos no se lee como porcentaje: pasa a 1,5 %.
 
-Si el límite retiene un lote, los demás de la empresa se siguen vendiendo (decisión 227). El corte dice por qué vendería el autor, cuánto perdería, cuánto perdió hoy la empresa y cuál es el límite. Prueba: `python -m pytest -q tests/test_delta_perdida_diaria.py tests/test_aziz.py tests/test_elder.py`.
+Si el límite retiene un lote, los demás de la empresa se siguen vendiendo (decisión 227). El corte dice por qué vendería el autor, cuánto perdería, qué porcentaje de su costo es y cuál es el máximo. Prueba: `python -m pytest -q tests/test_perdida_por_lote.py tests/test_aziz.py tests/test_elder.py`.
 
 ## Con qué técnica se decide (decisión 283)
 

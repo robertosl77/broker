@@ -9,7 +9,6 @@ Estado: DECIDIDA (COMPRAR, VENDER o ESPERAR; al revisar una orden, MANTENER, MOD
 from .. import auditoria_operativa, costos, tecnica
 from .. import central_log as log
 from ..costos import pesos
-from ..intermediario import simulado
 from ..nivel3 import decisor as autor
 from ..nivel3 import salidas
 from ..nivel3.proponente import MOTORES_IA
@@ -24,12 +23,6 @@ def autorizar(c, account_id, *, intencion, instrumento, corte, datos, cartera, e
     base, tendencia = autor.abrir(c, account_id, intencion=intencion, instrumento=instrumento, corte=corte, estrategia=estrategia,
                                   config=config, proponente=proponente, revision=revision)
     ultimo = (datos.get("ultimo") or {}).get("precio")
-
-    def perdido():
-        """Lo que suman hoy las ventas en pérdida confirmadas de la empresa (decisión 299). None: no se conoce."""
-        if run_id and intermediario:
-            return simulado.perdido_del_dia_empresa(c, run_id, base["instrumento"], corte[:10])
-        return cartera.get("perdido_empresa_dia")
 
     def cerrar(proy=None, base=base):
         if intencion == "COMPRA":
@@ -47,7 +40,7 @@ def autorizar(c, account_id, *, intencion, instrumento, corte, datos, cartera, e
             auditoria_operativa.guardar_decision(c, run_id, base, proy, datos, cartera, estrategia)
 
     def resolver(pedido, proy=None, prevista=None, base=base, junta=None):
-        contexto = {**_contexto(cartera, estrategia, prevista, perdido(), corte, revision), "junta": junta}
+        contexto = {**_contexto(cartera, estrategia, prevista, corte, revision), "junta": junta}
         (_revisar if revision else _aprobar)(base, pedido, contexto, config, revision)
         cerrar(proy, base)
         if intermediario and base["accion"] in ("COMPRAR", "VENDER") and base["cantidad_validada"]:
@@ -76,7 +69,7 @@ def autorizar(c, account_id, *, intencion, instrumento, corte, datos, cartera, e
             elegidas = juntas.elegir(list(salidas.pedidas(estrategia, lotes, ultimo, corte, datos, config)), lotes, config, corte[:10], _delta_por_unidad(estrategia))
             if elegidas:
                 return resolver_juntas(elegidas)
-        obligada, retenida = salida_del_autor(estrategia, lotes, ultimo, corte, datos, config, perdido())
+        obligada, retenida = salida_del_autor(estrategia, lotes, ultimo, corte, datos, config)
         if obligada:
             if revision:
                 en_camino = revision["tipo"] == "INMEDIATA"
@@ -90,7 +83,7 @@ def autorizar(c, account_id, *, intencion, instrumento, corte, datos, cartera, e
     proy, prevista = autor.pedir(c, account_id, base, tendencia, instrumento=instrumento, datos=datos, cartera=cartera, estrategia=estrategia,
                                  config=config, day=day, mode=mode, proponente=proponente, run_id=run_id, revision=revision)
     if intencion == "VENTA" and not revision and not base["estado"]:
-        elegidas = _elegir_lotes(base, proy, prevista, instrumento, datos, cartera, estrategia, config, perdido())
+        elegidas = _elegir_lotes(base, proy, prevista, instrumento, datos, cartera, estrategia, config)
         if elegidas:
             return resolver_juntas(elegidas, proy, prevista)
     pedido = base["propuesta_original"]
@@ -104,12 +97,12 @@ def autorizar(c, account_id, *, intencion, instrumento, corte, datos, cartera, e
     return resolver(pedido, proy, prevista)
 
 
-def _elegir_lotes(base, proy, prevista, instrumento, datos, cartera, estrategia, config, perdido):
+def _elegir_lotes(base, proy, prevista, instrumento, datos, cartera, estrategia, config):
     """El autor pide vender un lote por corte, el más barato. Acá se le pregunta también por los demás y se comparan las alternativas:
     las compras que juntas llegan a la ganancia mínima salen en este corte (decisión 284, las devuelve); si no, la primera que llega
     sola (decisión 279). Si ninguna puede, queda el primer pedido con su motivo. A una IA que eligió un lote que puede venderse solo no
     se le agregan otros."""
-    contexto = _contexto(cartera, estrategia, prevista, perdido, base["corte"], None)
+    contexto = _contexto(cartera, estrategia, prevista, base["corte"], None)
 
     def freno(pedido):
         return next(iter(controles.controlar(pedido, contexto, config)["vetos"]), None)
@@ -139,35 +132,34 @@ def _elegir_lotes(base, proy, prevista, instrumento, datos, cartera, estrategia,
     return []
 
 
-def salida_del_autor(estrategia, lotes, ultimo, corte, datos=None, config=None, perdido=None):
+def salida_del_autor(estrategia, lotes, ultimo, corte, datos=None, config=None):
     """(la venta obligada que se puede hacer ahora, la primera que un límite retiene). Con varios lotes sale uno por corte, y uno
     retenido no tapa a los demás (decisión 227)."""
     retenida, delta = None, _delta_por_unidad(estrategia)
     por_id = {x["id"]: x for x in lotes or []}
     for pedido in salidas.pedidas(estrategia, lotes, ultimo, corte, datos, config):
-        neto = costos.neto_venta(por_id[pedido["lote"]], pedido["cantidad"], ultimo, config or {}, corte[:10])[0]
-        freno = limites.freno(neto, pedido["cantidad"], config, perdido, delta, obligada=True,
+        neto, costo = costos.neto_venta(por_id[pedido["lote"]], pedido["cantidad"], ultimo, config or {}, corte[:10])[:2]
+        freno = limites.freno(neto, costo, pedido["cantidad"], config, delta, obligada=True,
                               neto_completo=controles.neto_completo(por_id[pedido["lote"]], pedido["cantidad"], ultimo, config or {}, corte[:10]),
                               de_hoy=(de_hoy := costos.comprado_hoy(por_id[pedido["lote"]], corte[:10]) or bool(delta)))
         if not freno:
             return pedido, None
-        retenida = retenida or {"lote": pedido["lote"], "salida": pedido["salida_obligada"], "neto": neto, "perdido": perdido,
+        retenida = retenida or {"lote": pedido["lote"], "salida": pedido["salida_obligada"], "neto": neto, "costo": costo,
                                 "limite": limites.limite_perdida(config), "codigo": freno, "tecnica": pedido.get("tecnica"),
-                                "motivo": _por_que_se_retiene(pedido, neto, freno, config, perdido, delta, de_hoy)}
+                                "motivo": _por_que_se_retiene(pedido, neto, costo, freno, config, delta, de_hoy)}
     return None, retenida
 
 
-def _por_que_se_retiene(pedido, neto, freno, config, perdido, delta, de_hoy=True):
+def _por_que_se_retiene(pedido, neto, costo, freno, config, delta, de_hoy=True):
     """El motivo dice las dos cosas: qué quería el autor y qué límite lo frenó."""
     autor_dice, limite = f"La estrategia vendería porque {CAUSA[pedido['salida_obligada']]}, pero ", limites.limite_perdida(config)
     if freno == limites.GANA_POCO:
         minimo = costos.ganancia_minima(config, delta, pedido["cantidad"], de_hoy)
         return f"{autor_dice}quedarían {pesos(neto)} con las comisiones y tu ganancia mínima es {pesos(minimo)} por venta{'' if de_hoy else ' para lo comprado otro día'}. Se conserva."
     if limite == 0:
-        return f"{autor_dice}perdería {pesos(-neto)} con las comisiones y tu límite de pérdida diaria es $ 0: no se vende perdiendo. Se conserva."
-    hoy = "no se conoce cuánto perdió hoy esta empresa" if perdido is None else (
-        f"hoy esta empresa ya perdió {pesos(perdido)}" if perdido else "hoy esta empresa no vendió en pérdida")
-    return f"{autor_dice}perdería {pesos(-neto)} y {hoy}: pasaría tu límite de pérdida diaria ({pesos(limite)}). Se conserva."
+        return f"{autor_dice}perdería {pesos(-neto)} con las comisiones y tu pérdida máxima es 0 %: no se vende perdiendo. Se conserva."
+    return (f"{autor_dice}perdería {pesos(-neto)} con las comisiones, el {limites.pct(-neto / costo * 100)} de lo que costó, y tu máximo por lote "
+            f"es {limites.pct(limite)}. Se conserva.")
 
 
 def _delta_por_unidad(estrategia):
@@ -175,7 +167,7 @@ def _delta_por_unidad(estrategia):
     return salidas.parametros(estrategia).get("delta_minimo_neto_por_unidad")
 
 
-def _contexto(cartera, estrategia, prevista, perdido, corte, revision):
+def _contexto(cartera, estrategia, prevista, corte, revision):
     """Lo que miran los controles. Al revisar una orden, como si no existiera: su saldo reservado vuelve a estar disponible y una venta
     solo puede usar su lote (decisión 106)."""
     saldo, lotes, pendientes = cartera["saldo_disponible"], cartera["lotes"], cartera.get("ordenes_pendientes", [])
@@ -185,7 +177,7 @@ def _contexto(cartera, estrategia, prevista, perdido, corte, revision):
             saldo += revision.get("reservado") or 0
         else:
             lotes = [revision["lote"]] if revision.get("lote") else []
-    return {"objetivo": prevista, "saldo": saldo, "lotes": lotes, "ordenes_pendientes": pendientes, "perdido_empresa_dia": perdido,
+    return {"objetivo": prevista, "saldo": saldo, "lotes": lotes, "ordenes_pendientes": pendientes,
             "delta_por_unidad": _delta_por_unidad(estrategia), "mercado_abierto": cartera.get("mercado_abierto", True),
             "dia": corte[:10], "tope": cartera.get("tope"),
             "exige_stop": not revision and bool(salidas.parametros(estrategia).get("salida_en_stop"))}

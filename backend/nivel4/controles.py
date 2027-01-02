@@ -84,17 +84,17 @@ def _venta(propuesta, contexto, config):
     neto, costo_lote, costo_salida = costos.neto_venta(lote, cantidad, precio, config, contexto.get("dia"))
     completo = neto_completo(lote, cantidad, precio, config, contexto.get("dia"))
     de_hoy, junta = costos.comprado_hoy(lote, contexto.get("dia")) or bool(delta_unidad), contexto.get("junta")
-    minimo, limite, perdido = limites.minimo_exigido(config, cantidad, delta_unidad, obligada, de_hoy), limites.limite_perdida(config), contexto.get("perdido_empresa_dia")
+    minimo, limite = limites.minimo_exigido(config, cantidad, delta_unidad, obligada, de_hoy), limites.limite_perdida(config)
     calculos = {"bruto": precio * cantidad, "costo_lote": costo_lote, "costo_venta": costo_salida, "neto_esperado": neto,
-                "delta_minimo": minimo, "perdido_empresa_dia": perdido,
-                "delta_perdida_diaria_empresa": limite, "perdido_si_vende": None if perdido is None else perdido + max(0, -neto)}
+                "delta_minimo": minimo,
+                "perdida_maxima_lote_pct": limite, "perdida_maxima": None if limite is None else round(costo_lote * limite / 100)}
     if junta and neto >= 0:  # decisión 284: juntas ya llegaron al mínimo; el menor precio admitido es el mismo para todas
         return _aprobada(propuesta, cantidad, {**calculos, "delta_minimo": junta["minimo"], "precio_minimo": junta["piso"], "junta": junta,
                                                "ajuste": f"Se venden {len(junta['lotes'])} compras juntas: entre todas dejan {pesos(junta['neto'])} y tu ganancia mínima es {pesos(junta['minimo'])}."})
-    freno = limites.freno(neto, cantidad, config, perdido, delta_unidad, obligada, completo, de_hoy)
+    freno = limites.freno(neto, costo_lote, cantidad, config, delta_unidad, obligada, completo, de_hoy)
     if freno == limites.PIERDE:
-        return _veto(freno, "La venta excedería el delta de pérdida diaria de esta empresa, o no se conoce cuánto perdió hoy. El lote espera." if limite else
-                     "La venta dejaría pérdida después de las comisiones y tu límite de pérdida es $ 0. El lote espera.", cantidad, calculos)
+        return _veto(freno, f"La venta perdería {pesos(-neto)} con las comisiones, más que el {limites.pct(limite)} de lo que costó el lote. El lote espera." if limite else
+                     "La venta dejaría pérdida después de las comisiones y tu pérdida máxima es 0 %. El lote espera.", cantidad, calculos)
     if freno:
         return _veto(freno, f"La venta completa no llega a tu ganancia mínima de {pesos(minimo)}{'' if de_hoy else ' para lo comprado otro día'}, ya descontadas las comisiones.", cantidad, calculos)
     if minimo is not None:  # si el precio baja antes de ejecutarse, tampoco se vende por menos

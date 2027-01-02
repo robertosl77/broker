@@ -40,11 +40,11 @@ Hay un sexto acordado y **todavía sin programar**: el [nivel 6 · Compensación
 
 | Límite de pérdida | Salidas que ordena el autor (stop, cambio de tendencia, fin de la rueda) | Las demás ventas |
 | --- | --- | --- |
-| $ 0 | Nunca pierden y esperan la ganancia mínima | Nunca pierden y esperan la ganancia mínima |
-| Mayor que $ 0 | Pueden perder hasta ese importe por empresa y día; lo ganado no agrega margen (decisión 299) | Esperan la ganancia mínima |
+| 0 % | Nunca pierden y esperan la ganancia mínima | Nunca pierden y esperan la ganancia mínima |
+| Mayor que 0 % | Cada lote puede perder hasta ese porcentaje de lo que costó (decisión 300; inicial 1,5 %) | Esperan la ganancia mínima |
 | Vacío | Venden siempre | Esperan la ganancia mínima |
 
-El límite cuenta la suma de las ventas en pérdida de la empresa en la rueda. Ejemplo con $ 50: tras perder $ 30, otro stop puede perder hasta $ 20, aunque la empresa haya ganado $ 2.000 ese día. Vender en pérdida porque otra ganancia la compensa es tema del [nivel 6](../fichas/nivel6_compensacion.md), todavía sin programar.
+El porcentaje incluye las dos comisiones. Ejemplo con 1,5 %: un lote que costó $ 100.000 puede venderse perdiendo hasta $ 1.500. Cada lote cuenta solo: no hay tope por día y lo ganado no agrega margen. Vender en pérdida porque otra ganancia la compensa es tema del [nivel 6](../fichas/nivel6_compensacion.md), todavía sin programar.
 
 Hay dos ganancias mínimas (decisión 284): **$ 500** si se vende el mismo día de la compra y **$ 5.000** si se compró en otra rueda. Si la segunda queda vacía, rige la primera. A Roberto IA no se le exige la segunda: trae su propio mínimo por acción y sigue como antes.
 
@@ -63,7 +63,7 @@ La ganancia mínima es el total neto de cada venta, sea de 1 acción o de varias
 
 ## En «Parámetros»
 
-Los límites están juntos en **Nivel 4 · Cuidado del dinero** (decisión 240): cantidad máxima por compra, suba máxima para comprar, ganancia mínima en el día, ganancia mínima si pasó de día, límite de pérdida diaria por empresa, comisiones de IOL y espera tras la apertura. Los cinco primeros son de cada cuenta. Las comisiones y la espera son del sistema: las ve y las cambia solo el dueño y valen para todas las cuentas. Si se agrega un límite nuevo, va en ese grupo.
+Los límites están juntos en **Nivel 4 · Cuidado del dinero** (decisión 240): cantidad máxima por compra, suba máxima para comprar, ganancia mínima en el día, ganancia mínima si pasó de día, pérdida máxima por lote, comisiones de IOL y espera tras la apertura. Los cinco primeros son de cada cuenta. Las comisiones y la espera son del sistema: las ve y las cambia solo el dueño y valen para todas las cuentas. Si se agrega un límite nuevo, va en ese grupo.
 
 ## Espera tras la apertura
 

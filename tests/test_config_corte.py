@@ -58,7 +58,7 @@ def test_dice_desde_que_corte_rigio_cada_valor_y_no_el_de_ahora(media_rueda):
 def test_lleva_el_nivel_4_completo_sin_nada_de_la_cuenta(media_rueda):
     texto, _, archivo = copia(media_rueda)
     grupo = texto[texto.index("Nivel 4 · Cuidado del dinero:"):texto.index("Nivel 5 · ")]
-    for clave in ("nivel3.cantidad_maxima_compra", GANANCIA, "nivel3.delta_perdida_diaria_empresa", "nivel3.comision_compra_pct",
+    for clave in ("nivel3.cantidad_maxima_compra", GANANCIA, "nivel4.perdida_maxima_lote_pct", "nivel3.comision_compra_pct",
                   "nivel3.comision_venta_pct", "nivel3.comision_venta_intradia_pct", ESPERA):
         assert f"- {settings.BY_KEY[clave][1]}: " in grupo
     assert "- Máximo de plata por empresa: partes iguales entre " in grupo and "- Espera propia para comprar: " in texto
@@ -187,3 +187,13 @@ def test_selector_elder_historico_no_se_arrastra_a_cortes_nuevos():
     assert conf.cortes["11:02"][config_corte.AUTOR]["parametros"]["seleccion_onda"] == "automática por decisión"
     texto = "\n".join(config_corte.texto(conf, config, [ficha], real=True))
     assert "elder ray desde las 11:00; no aplica; rige N3 desde las 11:02" in texto
+
+
+def test_una_jornada_guardada_antes_del_porcentaje_conserva_su_limite_en_pesos(media_rueda):  # decisión 300
+    vieja, nueva = config_corte.PERDIDA_VIEJA, "nivel4.perdida_maxima_lote_pct"
+    historial = config_corte.sumar([{"stamp": "10:30", "values": {vieja: 5000}}], "11:00", {nueva: 1.5})
+    assert historial[1]["values"] == {nueva: 1.5, vieja: config_corte.RETIRADO} and config_corte.sumar(historial, "11:10", {nueva: 1.5}) == historial
+    conf = config_corte.leer(historial, {"10:30", "11:00"}, {"10:30", "11:00"})
+    texto = "\n".join(config_corte.texto(conf, {nueva: 1.5}, [strategies.load("elder")], False))
+    assert "50 pesos por empresa y día desde las 10:30; reemplazado por la pérdida máxima por lote desde las 11:00" in texto
+    assert "- Pérdida máxima por lote: 1,5 % de lo que costó" in texto

@@ -58,6 +58,7 @@ function Trace({d, money, until}: {d:AuditDecision; money:Money; until:string}) 
       <div><span>Cantidad propuesta / validada</span><b>{literal(d.cantidad_propuesta ?? d.propuesta_original?.cantidad)} / {literal(d.cantidad_validada)}</b></div>
       <div><span>Control común</span><b>{d.accion === "ESPERAR" && !d.vetos?.length && !d.propuesta_original?.precio ? "Sin orden para validar" : estado(d.validacion)}</b></div>
       <div><span>Neto esperado (informativo al comprar)</span><b className={typeof stats?.neto_esperado === "number" && stats.neto_esperado < 0 ? "neg" : ""}>{amount(stats?.neto_esperado,money)}</b></div>
+      {stats?.perdida_maxima != null && <div><span>Pérdida máxima de este lote</span><b>{amount(stats.perdida_maxima,money)}</b></div>}
       {stats?.perdido_si_vende != null && <div><span>Pérdida del día si vende</span><b>{amount(stats.perdido_si_vende,money)}</b></div>}
       {stats?.balance_si_vende != null && <div><span>Balance diario si vende</span><b>{amount(stats.balance_si_vende,money)}</b></div>}
     </div>

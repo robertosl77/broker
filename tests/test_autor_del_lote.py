@@ -55,7 +55,7 @@ def espera(c, autor, simbolo="YPFD", limite=6_700):
 def con_perdida(monkeypatch):
     """Límite de pérdida amplio y sin ganancia mínima: acá se mira quién decide, no el dinero."""
     antes = settings.values
-    monkeypatch.setattr(settings, "values", lambda *a, **k: {**antes(*a, **k), simulado.limites.CLAVE_PERDIDA: 10_000_000, "nivel3.ganancia_minima_operacion": 0})
+    monkeypatch.setattr(settings, "values", lambda *a, **k: {**antes(*a, **k), simulado.limites.CLAVE_PERDIDA: 100, "nivel3.ganancia_minima_operacion": 0})
 
 
 def test_el_ejemplo_de_roberto(cuenta, monkeypatch):

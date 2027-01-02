@@ -12,17 +12,19 @@ from .store import sim_audit
 from .strategies import label
 
 # lo que no cambia ninguna decisión
+RETIRADO = "reemplazado"
 NO_DECIDEN = {"grafico.ocultos", "nivel4.frecuencia_visual_cortes_min", "ollama.url",
               "nivel4.espera_sin_rueda_min", "nivel4.reconsulta_sin_rueda_min"}
 CAPITAL = "simulador.capital_inicial"  # con precios de IOL no se usa: rige el saldo real, que no se comparte
 AUTOR, DEL_JSON, EMPRESAS, RITMO = "autor", "autor.tecnicas", "empresas_en_seguimiento", "ritmo_efectivo"
 RITMO_ORDENES = "ritmo_ordenes_efectivo"  # lo que no es un parámetro
+PERDIDA_VIEJA = "nivel3.delta_perdida_diaria_empresa"  # rigió hasta la decisión 300; solo se lee de jornadas guardadas
 IA = ("ollama", "ollama_express", "gemini")
 MOTORES = {"mecanico": "mecánico", "ollama": "Ollama", "ollama_express": "Ollama express", "gemini": "Gemini"}
 
 # el mismo orden de Parámetros; lo que no esté en ningún grupo sale en «Otros»
 GRUPOS = (
-    ("Nivel 4 · Cuidado del dinero", ("nivel3.cantidad_maxima_compra", "nivel4.suba_maxima_compra_pct", "nivel3.ganancia_minima_operacion", "nivel3.ganancia_minima_otro_dia", "nivel3.delta_perdida_diaria_empresa",
+    ("Nivel 4 · Cuidado del dinero", ("nivel3.cantidad_maxima_compra", "nivel4.suba_maxima_compra_pct", "nivel3.ganancia_minima_operacion", "nivel3.ganancia_minima_otro_dia", "nivel4.perdida_maxima_lote_pct", PERDIDA_VIEJA,
                                       "nivel3.comision_compra_pct", "nivel3.comision_venta_pct", "nivel3.comision_venta_intradia_pct",
                                       "nivel4.espera_apertura_min", CAPITAL, EMPRESAS)),
     ("Nivel 5 · Ritmo y ejecución", ("nivel4.frecuencia_cortes_min", RITMO, RITMO_ORDENES, "nivel4.cierre_sin_operaciones_min",
@@ -86,6 +88,8 @@ def sumar(historial, hora, nuevos):
     if vigentes.get("elder.oscilador") is not None and "elder.oscilador" not in nuevos:
         # Una jornada que cruza la actualización no arrastra el selector retirado.
         cambios["elder.oscilador"] = None
+    if PERDIDA_VIEJA in vigentes and PERDIDA_VIEJA not in nuevos and vigentes[PERDIDA_VIEJA] != RETIRADO:
+        cambios[PERDIDA_VIEJA] = RETIRADO
     return [*(historial or ()), {"stamp": hora, "values": cambios}] if cambios else list(historial or ())
 
 
@@ -156,7 +160,7 @@ def de_la_evidencia(c, run, dia, hasta=None):
     for stamp, parametros, propios, estrategia, comparacion in filas:
         if comparacion and propios:
             propios = {k: v for k,v in propios.items() if k != "oscilador_principal"} | {"seleccion_onda": "automática por decisión"}
-        config = {k: v for k, v in (parametros or {}).items() if (k in settings.BY_KEY or k == "elder.oscilador") and k not in NO_DECIDEN}
+        config = {k: v for k, v in (parametros or {}).items() if (k in settings.BY_KEY or k in ("elder.oscilador", PERDIDA_VIEJA)) and k not in NO_DECIDEN}
         salida[stamp[11:]] = {**config, **({AUTOR: _del_autor(estrategia.get("id"), estrategia.get("version"), propios, config)} if estrategia else {})}
     return salida
 
@@ -183,8 +187,10 @@ def _numero(x):
 def _valor(clave, unidad, v):
     if isinstance(v, bool):
         return "sí" if v else "no"
+    if v == RETIRADO:
+        return "reemplazado por la pérdida máxima por lote"
     if v is None:
-        return "sin límite" if clave in ("nivel3.delta_perdida_diaria_empresa", "nivel4.suba_maxima_compra_pct") else "sin definir"
+        return "sin límite" if clave in ("nivel4.perdida_maxima_lote_pct", PERDIDA_VIEJA, "nivel4.suba_maxima_compra_pct") else "sin definir"
     if clave in ("nivel2.interprete", "nivel3.proponente"):
         return MOTORES.get(v, v)
     if clave == EMPRESAS:
@@ -228,7 +234,8 @@ def texto(conf, actuales, fichas, real, aparte=False):
     estrategias que decidieron ese día; `aparte`: la estrategia se recorre después, solo para comparar."""
     cuenta, notas, sin_dato, cambios = _usa(fichas, conf, actuales, real), {}, [], []
     propias = {EMPRESAS: ("Máximo de plata por empresa", ""), RITMO: ("Cada cuánto decide de verdad, según datos y motor", "minutos"),
-               RITMO_ORDENES: ("Cada cuánto cumple órdenes y stops de verdad", "minutos")}
+               RITMO_ORDENES: ("Cada cuánto cumple órdenes y stops de verdad", "minutos"),
+               **({PERDIDA_VIEJA: ("Delta de pérdida diaria por empresa", "centavos por empresa y día")} if conf.tramos(PERDIDA_VIEJA) else {})}
 
     def linea(clave, nombre, escribir, vigente=None):
         tramos, faltan = conf.tramos(clave), conf.faltan(clave)
@@ -256,7 +263,7 @@ def texto(conf, actuales, fichas, real, aparte=False):
     decidio, *autores = _autores(conf, linea) or [None]
     cuerpo = [decidio] if decidio else []
     for titulo, claves in GRUPOS:
-        cuerpo += grupo(titulo, [parametro(k) for k in claves if k in propias or cuenta(k)])
+        cuerpo += grupo(titulo, [parametro(k) for k in claves if k in propias or k in settings.BY_KEY and cuenta(k)])
     cuerpo += autores
     if cuenta("elder.oscilador") and conf.tramos("elder.oscilador"):
         cuerpo += grupo("Configuración histórica de Elder (selector anterior)",
