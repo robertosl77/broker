@@ -1,4 +1,4 @@
-"""Ganancia mínima y pérdida máxima (decisiones 101, 216, 227 y 229). Importes en centavos, con las comisiones ya descontadas.
+"""Ganancia mínima, pérdida máxima (decisiones 101, 216, 227 y 229) y encarecimiento máximo de una compra (decisión 298). Importes en centavos, con las comisiones ya descontadas.
 
 La misma regla (`freno`) se usa al elegir qué salida del autor se puede vender y al aprobar la orden. Al ejecutarla el intermediario
 repite la de la pérdida con el precio y la comisión reales; la ganancia mínima viaja en la orden como el menor precio admitido.
@@ -12,7 +12,22 @@ from .. import costos
 
 CLAVE_PERDIDA = "nivel3.delta_perdida_diaria_empresa"  # el nombre viejo se conserva: es la clave guardada de cada cuenta
 
+CLAVE_SUBA = "nivel4.suba_maxima_compra_pct"
+
 PIERDE, GANA_POCO = "DELTA_PERDIDA_DIARIA", "DELTA_INSUFICIENTE"
+
+
+def compra_encarecida(precio, acordado, config):
+    """El motivo para cancelar una compra si ese precio pasa el máximo sobre el que tenía al decidirse, o None si se puede pagar
+    (decisión 298). Justo en el máximo se compra. Sin el parámetro, o vacío, no hay máximo."""
+    maximo = (config or {}).get(CLAVE_SUBA)
+    if maximo is None or not acordado or precio <= acordado * (1 + maximo / 100) + 1e-6:
+        return None
+    return f"El precio subió de {costos.pesos(acordado)} a {costos.pesos(precio)} ({_pct((precio / acordado - 1) * 100)} más) y tu máximo es {_pct(maximo)}"
+
+
+def _pct(x):
+    return f"{x:.2f}".rstrip("0").rstrip(".").replace(".", ",") + " %"
 
 
 def limite_perdida(config):

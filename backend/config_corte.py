@@ -22,7 +22,7 @@ MOTORES = {"mecanico": "mecánico", "ollama": "Ollama", "ollama_express": "Ollam
 
 # el mismo orden de Parámetros; lo que no esté en ningún grupo sale en «Otros»
 GRUPOS = (
-    ("Nivel 4 · Cuidado del dinero", ("nivel3.cantidad_maxima_compra", "nivel3.ganancia_minima_operacion", "nivel3.ganancia_minima_otro_dia", "nivel3.delta_perdida_diaria_empresa",
+    ("Nivel 4 · Cuidado del dinero", ("nivel3.cantidad_maxima_compra", "nivel4.suba_maxima_compra_pct", "nivel3.ganancia_minima_operacion", "nivel3.ganancia_minima_otro_dia", "nivel3.delta_perdida_diaria_empresa",
                                       "nivel3.comision_compra_pct", "nivel3.comision_venta_pct", "nivel3.comision_venta_intradia_pct",
                                       "nivel4.espera_apertura_min", CAPITAL, EMPRESAS)),
     ("Nivel 5 · Ritmo y ejecución", ("nivel4.frecuencia_cortes_min", RITMO, RITMO_ORDENES, "nivel4.cierre_sin_operaciones_min",
@@ -184,7 +184,7 @@ def _valor(clave, unidad, v):
     if isinstance(v, bool):
         return "sí" if v else "no"
     if v is None:
-        return "sin límite" if clave == "nivel3.delta_perdida_diaria_empresa" else "sin definir"
+        return "sin límite" if clave in ("nivel3.delta_perdida_diaria_empresa", "nivel4.suba_maxima_compra_pct") else "sin definir"
     if clave in ("nivel2.interprete", "nivel3.proponente"):
         return MOTORES.get(v, v)
     if clave == EMPRESAS:

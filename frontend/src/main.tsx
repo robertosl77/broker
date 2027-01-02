@@ -55,6 +55,7 @@ type Order = {
   state?: string;
   author?: string | null;  // decisión 269: el autor que la decidió
   switched?: boolean;  // se canceló por cambiar de estrategia
+  cancelled?: string;  // hora y motivo: la canceló el nivel 4 porque el precio subió de más (decisión 298)
   qty?: number;
   filled?: number;
   pair?: number | null;
@@ -1657,7 +1658,7 @@ function Panel({ data, status, loaded, iol, page, go, onView, archived, savedSta
             <span className="detail">
               {o.reason}
               <small>
-                Lote {o.pair ?? o.lot}{o.author ? " · " + quien(o.author) : ""}{o.switched ? " · se canceló al cambiar de estrategia" : ""}{(() => { const l = a.lots.find((x) => x.id === o.lot); return l ? " · costo " + money(l.cost) : ""; })()} · {o.qty ?? 1} {(o.qty ?? 1) === 1 ? "unidad" : "unidades"} ·{" "}
+                Lote {o.pair ?? o.lot}{o.author ? " · " + quien(o.author) : ""}{o.switched ? " · se canceló al cambiar de estrategia" : ""}{o.cancelled ? " · se canceló a las " + o.cancelled : ""}{(() => { const l = a.lots.find((x) => x.id === o.lot); return l ? " · costo " + money(l.cost) : ""; })()} · {o.qty ?? 1} {(o.qty ?? 1) === 1 ? "unidad" : "unidades"} ·{" "}
                 {o.iol ? (o.iol.price ? "En IOL: " + o.iol.qty + " a " + money(o.iol.price) + " a las " + o.iol.at : "En IOL") : (o.fills || []).length > 1 ? (o.fill ? (would ? "Se habría hecho en partes: " : "Ejecutada en partes: ") : orderState(o, would) + ": ") + o.fills!.map((f) => f.at + " " + f.qty + " a " + money(f.price)).join(" · ") : o.fill ? (would ? "Se habría hecho " : "Ejecución simulada ") + o.fill + (o.fills?.[0] ? " a " + money(o.fills[0].price) : "") : o.filled ? orderState(o, would) : isReal ? "No se envía a IOL" : "Sin ejecución"}{" "}
                 {isPending(o) && o.expectedNet != null ? "· Dejaría " + money(o.expectedNet) : o.net !== null ? (would ? "· Habría dejado " : "· Neto ") + money(o.net) : ""}
               </small>
@@ -2161,6 +2162,7 @@ function ScheduleInfo({schedule}: {schedule:NewsSchedule}) {
 }
 
 const LOSS_DELTA_KEY = "nivel3.delta_perdida_diaria_empresa";
+const RISE_KEY = "nivel4.suba_maxima_compra_pct";  // decisión 298: vacío también es «sin límite»
 type SettingValue = number|boolean|string|number[]|null;
 type SettingItem = {key:string;label:string;unit:string;type:string;scope?:"sistema"|"usuario";value:SettingValue;default:SettingValue;help:string;confirmed?:boolean;effective?:number;reason?:string|null;locked?:string};
 // decisión 103 (revisada): la pantalla no marca valores «estimados»; solo avisa si un parámetro quedó vacío.
@@ -2201,13 +2203,13 @@ function SettingRow({item, admin: puede, context, onSaved, bare=false, decide=5}
     ? <select id={"set-"+item.key} value={text} disabled={!admin} onChange={e=>setText(e.target.value)}>{item.type.slice(7).split("|").map(o=><option key={o} value={o}>{ETIQUETA_OPCION[o] ?? o}</option>)}</select>
     : minutes
     ? <select id={"set-"+item.key} value={text} disabled={!admin} onChange={e=>setText(e.target.value)}>{item.type.slice(8).split("|").map(o=><option key={o} value={o}>{minutesText(Number(o))}</option>)}</select>
-    : <input id={"set-"+item.key} type={item.type==="time"?"time":"text"} className={textual||list?"wide":""} value={text} inputMode={textual||list ? "text" : "decimal"} disabled={!admin} placeholder={item.key===LOSS_DELTA_KEY?"Sin límite":"sin definir"} onChange={e=>setText(e.target.value)}/>;
+    : <input id={"set-"+item.key} type={item.type==="time"?"time":"text"} className={textual||list?"wide":""} value={text} inputMode={textual||list ? "text" : "decimal"} disabled={!admin} placeholder={item.key===LOSS_DELTA_KEY||item.key===RISE_KEY?"Sin límite":"sin definir"} onChange={e=>setText(e.target.value)}/>;
   const help = item.help.replace(/\s*\bESTIMADO\b[^.]*\.\s*/g, " ").trim();
   const Tag = bare ? "div" : "li";
   return <Tag className={bare ? "setting-line" : "setting-card"} style={item.key===WAIT_KEY ? {gridColumn:"1 / -1"} : undefined}>
     <div className="setting-head">
       <label htmlFor={"set-"+item.key}>{item.label}</label>
-      {item.value===null && <span className="pill bad">{item.key===LOSS_DELTA_KEY?"Sin límite (legado)":"Sin definir"}</span>}
+      {item.value===null && <span className="pill bad">{item.key===LOSS_DELTA_KEY?"Sin límite (legado)":item.key===RISE_KEY?"Sin límite":"Sin definir"}</span>}
     </div>
     <div className="setting-control">
       <span className="input-group">{control}{item.type!=="bool" && !item.type.startsWith("choice:") && !minutes && <span className="input-unit">{unit}</span>}</span>
@@ -2383,7 +2385,7 @@ function TechniqueCards({items, context, onSaved, active}: {items:SettingItem[];
 const SETTING_GROUPS: {title:string; hint:string; match:(k:string)=>boolean; personal?:boolean}[] = [
   {title:"Mi sesión", hint:"Cuánto tiempo permanece abierto tu acceso a Broker (desarrollo local)", match:k=>k==="acceso.duracion_sesion_horas"},
   // decisión 240: los límites que valen para todos los autores, juntos. La clave guardada de cada uno no cambia
-  {title:MONEY_TITLE, hint:"Tus límites, por encima de cualquier autor: cuánto comprar, cuánto ganar, cuánto perder, las comisiones de IOL y desde cuándo operar", match:k=>k.startsWith("nivel3.cantidad")||k.startsWith("nivel3.ganancia")||k===LOSS_DELTA_KEY||k.startsWith("nivel3.comision")||k===WAIT_KEY, personal:true},
+  {title:MONEY_TITLE, hint:"Tus límites, por encima de cualquier autor: cuánto comprar, cuánto ganar, cuánto perder, las comisiones de IOL y desde cuándo operar", match:k=>k.startsWith("nivel3.cantidad")||k===RISE_KEY||k.startsWith("nivel3.ganancia")||k===LOSS_DELTA_KEY||k.startsWith("nivel3.comision")||k===WAIT_KEY, personal:true},
   {title:"Mi simulación", hint:"Con qué saldo arranca cada rueda ficticia", match:k=>k.startsWith("simulador.capital")},
   {title:COMPANIES_TITLE, hint:"Tu lista de empresas: si suma tus favoritos de IOL y cuántas puede tener", match:k=>k==="iol.empresas_maximo", personal:true},
   {title:RHYTHM_TITLE, hint:"Nivel 5 · Cada cuánto opera el autor, marcas del gráfico y cuidados de la rueda", match:k=>k.startsWith("nivel4.")||k.startsWith("simulador.participacion")},
@@ -2466,7 +2468,7 @@ function FreeNewsKey({context}: {context:string}) {
 function SettingGroup({title, hint, items: all, context, onSaved, open, owner=false, connection, techniques}: {title:string; hint:string; items:SettingItem[]; context:string; onSaved:(items:SettingItem[])=>void; open:boolean; owner?:boolean; connection?:()=>Promise<void>; techniques?:string[]}) {
   const ai = title === AI_TITLE ? aiVisible(all) : null;
   const items = ai ? ai.shown : all;
-  const missing = items.filter(i=>i.value===null && i.key!==LOSS_DELTA_KEY).length;
+  const missing = items.filter(i=>i.value===null && i.key!==LOSS_DELTA_KEY && i.key!==RISE_KEY).length;
   return <details className={"accordion"+(owner?" owner":"")} open={open}>
     <summary>
       <span className="accordion-title"><b>{title}</b><small>{hint}</small></span>

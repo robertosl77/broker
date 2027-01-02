@@ -24,7 +24,7 @@ Hay un sexto acordado y **todavía sin programar**: el [nivel 6 · Compensación
 
 | Archivo | Tema |
 | --- | --- |
-| `nivel4/limites.py` | Ganancia mínima y pérdida máxima. Una sola función (`freno`) dice si una venta se retiene. |
+| `nivel4/limites.py` | Ganancia mínima, pérdida máxima y suba máxima para comprar. Una sola función (`freno`) dice si una venta se retiene. |
 | `nivel4/juntas.py` | Compara vender una compra sola, algunas o todas (decisión 284). |
 | `nivel4/horario.py` | Desde cuándo se puede operar tras la apertura, sea quien sea el autor. |
 | `nivel4/controles.py` | Todos los controles de una operación, incluidos los límites. |
@@ -56,11 +56,12 @@ La ganancia mínima es el total neto de cada venta, sea de 1 acción o de varias
 4. Si el autor manda vender varios lotes y el límite retiene uno, se vende el siguiente permitido (decisión 227).
    En las demás ventas el autor pide el lote más barato. Si las compras no llegan juntas, se prueba de a una y sale la primera que llegue sola (decisión 279).
 5. Al ejecutar se vuelve a comprobar la pérdida con el precio y la comisión reales, y nunca por debajo del menor precio aprobado.
+   Una compra se cancela si habría que pagar más que la suba máxima sobre el precio con que se decidió (decisión 298, 5 %). Ejemplo: programada a $ 7.640,01, con 5 % se compra hasta $ 8.022,01 y con 1 % hasta $ 7.716,41. Lo que ya se compró queda y se cancela el resto. En el análisis siguiente el autor puede proponer otra, con su precio nuevo.
 6. Al cambiar una orden pendiente, el cambio se controla antes de cancelar la orden. Si no pasa, la orden sigue como estaba (decisión 106).
 
 ## En «Parámetros»
 
-Los límites están juntos en **Nivel 4 · Cuidado del dinero** (decisión 240): cantidad máxima por compra, ganancia mínima en el día, ganancia mínima si pasó de día, límite de pérdida diaria por empresa, comisiones de IOL y espera tras la apertura. Los cuatro primeros son de cada cuenta. Las comisiones y la espera son del sistema: las ve y las cambia solo el dueño y valen para todas las cuentas. Si se agrega un límite nuevo, va en ese grupo.
+Los límites están juntos en **Nivel 4 · Cuidado del dinero** (decisión 240): cantidad máxima por compra, suba máxima para comprar, ganancia mínima en el día, ganancia mínima si pasó de día, límite de pérdida diaria por empresa, comisiones de IOL y espera tras la apertura. Los cinco primeros son de cada cuenta. Las comisiones y la espera son del sistema: las ve y las cambia solo el dueño y valen para todas las cuentas. Si se agrega un límite nuevo, va en ese grupo.
 
 ## Espera tras la apertura
 
@@ -89,6 +90,6 @@ Las reglas de riesgo de cada libro siguen en el nivel 3: el 2 % por operación, 
 
 ## Cómo probar
 
-`python -m pytest -q tests/test_capas.py tests/test_espera.py tests/test_delta_perdida_diaria.py tests/test_tope_empresa.py tests/test_revision.py tests/test_ganancia_por_plazo.py`
+`python -m pytest -q tests/test_capas.py tests/test_espera.py tests/test_delta_perdida_diaria.py tests/test_tope_empresa.py tests/test_revision.py tests/test_ganancia_por_plazo.py tests/test_compra_encarecida.py`
 
 `test_capas.py` falla si el nivel 3 vuelve a usar algo del nivel 4.

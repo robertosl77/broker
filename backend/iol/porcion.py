@@ -216,6 +216,8 @@ def _cancelada(o, suyas, propias):
     """Por qué se canceló una orden (decisión 214): la que la reemplazó o el motivo del corte que la canceló. None si no se canceló."""
     if o.get("state") != "CANCELADA":
         return None
+    if o.get("cancelled"):  # decisión 298
+        return f"Se canceló a las {o['cancelled']}"
     otra = next((x for x in suyas if x.get("replaces") == o["at"] and x["side"] == o["side"] and x["at"] > o["at"]), None)
     if otra:
         return f"Se canceló a las {otra['at']} para reemplazarla por la de {_precio(otra['target'])}"

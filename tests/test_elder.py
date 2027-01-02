@@ -310,7 +310,7 @@ def test_la_compra_al_subir_espera_el_precio_y_si_lo_salta_paga_mas(base, bajos,
 
 
 def test_si_salta_el_precio_no_gasta_mas_que_el_saldo(base):
-    config = CONFIG | {"simulador.capital_inicial": 10_100}
+    config = CONFIG | {"simulador.capital_inicial": 10_100, "nivel4.suba_maxima_compra_pct": None}  # sin el máximo de la decisión 298
     with base.begin() as c:
         enviar(c, 1000, 10, config)
         a = {"symbol": "X", "prices": [990, 1100], "volume": [9000] * 2, "lows": [990, 1100], "highs": [990, 1100]}

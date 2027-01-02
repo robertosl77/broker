@@ -18,6 +18,8 @@ los precios de cada minuto, y las órdenes se recorren con ellos (`_por_minuto`)
 Al subir (`AL_SUBIR`, decisión 191; la usa Elder): una compra que espera por encima del precio actual. Se cumple cuando una barra
 alcanza ese precio; si lo saltó, al más bajo de esa barra. Desde ahí lo que falte se compra al precio de cada barra.
 
+Una compra no se cumple si el precio pasa el máximo del nivel 4 sobre el que tenía al decidirse: se cancela lo que falte (decisión 298).
+
 Cancelación y reemplazo (I-029, decisión 106): el simulador confirma la cancelación en el acto. Las ejecuciones
 hasta el corte ya se aplicaron al empezarlo (`procesar`), así que lo que queda es el remanente real. Un
 reemplazo es una orden nueva por ese remanente, vinculada a la que cancela."""
@@ -26,8 +28,8 @@ import sqlalchemy as sa
 
 from .. import central_log as log
 from .. import costos
-from ..simulation_inputs import APERTURA, indice_barra, minutos
 from ..nivel4 import limites
+from ..simulation_inputs import APERTURA, indice_barra, minutos
 from ..store import (
     central_log,
     iol_links,
@@ -294,7 +296,8 @@ def enviar(c, account_id, run_id, orden, config):
         limit_price=orden["limit_price"] if orden["kind"] in ("PROGRAMADA", AL_SUBIR) else orden.get("piso"), qty=orden["qty"],
         filled_qty=0, reserved=reservado, state="PENDIENTE", lot_id=orden.get("lot_id"),
         decision_id=orden.get("decision_id"), stop_price=orden.get("stop"),
-        target_price=orden.get("meta"), play=orden.get("jugada"), strategy=orden.get("autor"), created_stamp=orden["stamp"], created_index=idx, processed_index=idx))
+        target_price=orden.get("meta"), play=orden.get("jugada"), strategy=orden.get("autor"),
+        agreed_price=precio if orden["side"] == "COMPRA" else None, created_stamp=orden["stamp"], created_index=idx, processed_index=idx))
     nueva = result.inserted_primary_key[0]
     if orden.get("reemplaza"):
         c.execute(sim_replacements.insert().values(run_id=run_id, order_id=nueva, replaces_id=orden["reemplaza"],
@@ -347,7 +350,7 @@ def _cuota(volumen, config):
 def _intentar(c, account_id, run_id, order, hora, barra, precio, bajo, alto, cuota, config):
     """Ejecuta lo que esa barra o ese minuto permite de una orden. `cuota`: función con lo máximo que deja el volumen."""
     restante = order["qty"] - order["filled_qty"]
-    if restante <= 0:
+    if restante <= 0 or order["state"] not in PENDIENTES:
         return
     if order["kind"] == "PROGRAMADA":
         ok = bajo <= order["limit_price"] if order["side"] == "COMPRA" else alto >= order["limit_price"]
@@ -359,6 +362,13 @@ def _intentar(c, account_id, run_id, order, hora, barra, precio, bajo, alto, cuo
         precio = max(order["limit_price"], bajo)
     elif order["kind"] == "INMEDIATA" and order["limit_price"] and precio < order["limit_price"]:
         return
+    if order["side"] == "COMPRA" and order["kind"] != "PROGRAMADA":  # la programada nunca paga más que su límite
+        motivo = limites.compra_encarecida(precio, order["agreed_price"] or order["limit_price"], config)
+        if motivo:  # aunque en esa barra no haya volumen: el precio ya se fue
+            cancelar(c, account_id, run_id, order["id"], hora, motivo + ".")
+            c.execute(sim_orders.update().where(sim_orders.c.id == order["id"]).values(cancel_reason=f"{hora[11:]}: {motivo}"))
+            order.update(state="CANCELADA", reserved=0)
+            return
     cantidad = min(restante, cuota())
     if order["kind"] == AL_SUBIR and precio > order["limit_price"]:
         libre = saldo(c, run_id, config)[2] + order["reserved"]

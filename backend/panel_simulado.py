@@ -232,6 +232,7 @@ def vista(c, run_id, config, data, decisiones, dia=""):
             "expectedNet": previsto(o),
             "author": autores.get(o["id"]),
             **({"switched": True} if o["switched"] else {}),
+            **({"cancelled": o["cancel_reason"]} if o["cancel_reason"] else {}),  # decisión 298
             "state": o["state"], "qty": o["qty"], "filled": o["filled_qty"],
             "replaces": hora_orden.get(reemplaza.get(o["id"])),  # hora de envío de la orden que reemplaza
             "pair": numero.get(o["id"]) if o["side"] == "COMPRA" else numero.get(orden_de_lote.get(o["lot_id"])),

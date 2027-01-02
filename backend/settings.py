@@ -17,6 +17,8 @@ from .store import settings as table
 DEFINITIONS = [
     ("nivel3.cantidad_maxima_compra", "Cantidad máxima por compra", "unidades", "int", 1,
      "Cuántas acciones compra Broker como máximo en cada operación (por corte y empresa)."),
+    ("nivel4.suba_maxima_compra_pct", "Suba máxima para comprar", "% de más", "float", 5,
+     "Si al momento de comprar el precio subió más que esto sobre el precio que tenía la orden, la compra se cancela. Ejemplo con 5: una compra programada a $ 7.640 se cancela si habría que pagar más de $ 8.022. Si ya se había comprado una parte, esa parte queda y se cancela el resto. Con 0 no se paga nada de más. Vacío: sin límite."),
     ("nivel3.ganancia_minima_operacion", "Ganancia mínima en el día", "centavos por venta", "int", 50_000,
      "Para lo que se compra y se vende el mismo día. Lo mínimo que te tiene que quedar en total en cada venta, ya descontadas las comisiones de comprar y de vender. Si ponés 300, la venta tiene que dejar 300, sea de 1 acción o de 10. Varias compras de una empresa pueden venderse juntas para llegar, si ninguna pierde. Con el delta de pérdida en 0 lo espera toda venta, también el stop y el fin de la rueda."),
     ("nivel3.ganancia_minima_otro_dia", "Ganancia mínima si pasó de día", "centavos por venta", "int", 500_000,
@@ -185,7 +187,7 @@ BY_KEY = {d[0]: d for d in DEFINITIONS}
 REQUIRED_MARKET_TIMINGS = ("nivel4.espera_sin_rueda_min", "nivel4.reconsulta_sin_rueda_min", "nivel4.cierre_sin_operaciones_min")
 # decisión 78: lo que cada usuario decide para su operación. El resto es del sistema: solo el dueño
 # (administrador) lo ve y lo cambia, y rige para todos.
-USUARIO = ("grafico.ocultos", "nivel3.cantidad_maxima_compra", "nivel3.ganancia_minima_operacion", "nivel3.ganancia_minima_otro_dia", "nivel3.delta_perdida_diaria_empresa", "simulador.capital_inicial", "noticias.si_faltan")
+USUARIO = ("grafico.ocultos", "nivel3.cantidad_maxima_compra", "nivel4.suba_maxima_compra_pct", "nivel3.ganancia_minima_operacion", "nivel3.ganancia_minima_otro_dia", "nivel3.delta_perdida_diaria_empresa", "simulador.capital_inicial", "noticias.si_faltan")
 
 # decisión 265: la trae el autor. Un cambio a mano es de la cuenta y se borra al elegir otra estrategia
 DE_LA_ESTRATEGIA = ("nivel4.frecuencia_cortes_min",)
