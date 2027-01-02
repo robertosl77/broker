@@ -1,5 +1,7 @@
 # I-060 · Agenda compacta y grafo real de noticias
 
+> **Vigente desde decisión 303 (02/01/2027):** la adquisición del grafo es exclusivamente mediante las fuentes gratuitas; las secciones anteriores referentes al recolector IA y su cola describen comportamiento histórico. Ver [uso vigente](#adquisición-gratuita-decisión-303--151).
+
 > **Alcance y pendientes:** la investigación histórica e incremental, la cobertura, la confirmación de inicio I-040, el subgrafo por instrumento y el registro de eventos corporativos están implementados (ver la sección [I-011](#i-011--investigación-histórica-e-incremental-cobertura-y-confirmación-de-inicio)). Siguen pendientes la integración con Ollama/nivel 3, el adaptador autenticado de IOL y el normalizador anual. Ver la [auditoría funcional del grafo](../fichas/revision_grafo_noticias_v1.md).
 
 [Tarea #20](https://github.com/robertosl77/broker/issues/20) · [Simulador](simulacion.md)
@@ -232,3 +234,15 @@ En Real, «Calibración», «Copiar» y «Descargar jornada» llevan las búsque
 
 ### Navegar y revisar la calidad (decisión 302)
 Dentro de Noticias, seleccioná un nodo empresa o buscalo por su nombre. Si hay un perfil guardado identificable en seguimiento o archivo, aparece **Ver grafo empresarial**; abre el visor de empresa existente. Cerralo para volver al mismo nodo. Si no hay perfil o la identidad es ambigua, se indica sin iniciar consultas nuevas. El contador de asociaciones nota–empresa indica qué parte de las últimas notas gratuitas se muestra; no certifica que se hayan encontrado todas las noticias. **Vecindad** limita el dibujo a los vecinos del nodo seleccionado, **Sin enlaces** muestra los aislados y **Todos** restablece la vista. Fechas de publicación y del hecho no son equivalentes. Los enlaces de paso requieren verificar su destino. El botón **Actualizar grafo** de IA encola una solicitud, completa antes el histórico pendiente y respeta los reintentos; no es una llamada IA inmediata independiente de la agenda.
+
+## Adquisición gratuita (decisión 303 · #151)
+
+- **Parámetros › Noticias:** se configura la clave de GNews; Ámbito y Yahoo no necesitan esa clave ni la de Gemini. La frecuencia de novedades de Ámbito y Yahoo y su rango horario se configuran aquí. GNews conserva una ronda diaria por cuota. La ventana de consulta se puede ajustar (4 días inicialmente, entre 1 y 30); no se garantiza recuperar todas las notas de ese período.
+- **Noticias › Actualizar grafo:** solicita la actualización de las fuentes disponibles en segundo plano, usando la misma lógica de la agenda. No necesita Gemini. Se reutilizan consultas recientes y se limitan los reintentos; una fuente caída no invalida las demás. También funciona fuera del horario de rueda.
+- **Histórico disponible:** asociaciones nota–empresa guardadas, con fecha de la más antigua y más nueva; no un porcentaje de todo lo publicado. Las notas se acumulan y retienen un año. Descargar JSON incorpora las notas gratuitas retenidas; el mapa conserva su límite visual de notas recientes.
+- **Actualización incremental:** estado y resultado real de las fuentes, alcance solicitado y fechas realmente obtenidas; detalle por proveedor y errores. Una consulta exitosa puede tener cero novedades o no cubrir todas las empresas. La carga no espera a que termine la antigua investigación histórica.
+- Las fuentes se consultan para el catálogo de seguimiento, archivadas y posiciones conocidas; cada proveedor tiene su alcance. Una nota puede mencionar a varias empresas, sin inferir por ello impacto positivo/negativo. Los grafos previos y la opción **Cargar evidencia manual** se conservan. No hay recolección IA automática ni indicador de progreso de la cola anterior.
+- **I-040:** los proveedores gratuitos no permiten acreditar cobertura completa del día anterior. Si se configuró preguntar o esperar, la protección sigue activa para el faltante; operar con cobertura incompleta requiere la política o confirmación acordada. Las noticias actuales no se convierten en evidencia de un día simulado anterior.
+- **Motor de interpretación:** Gemini queda en su sección de parámetros para interpretar, no obtener noticias. N7 contextual aún pendiente.
+
+Actualizar desde version-1 con Broker detenido y recompilar el frontend. Las tablas nuevas son aditivas; no borrar la base ni las credenciales. Pruebas con respuestas simuladas; verificar fuentes reales desde el detalle de la actualización.

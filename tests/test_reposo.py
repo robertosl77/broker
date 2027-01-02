@@ -153,20 +153,15 @@ def test_lo_que_falta_traer_no_espera_al_reposo(monkeypatch, db):  # noqa: F811
     assert listo.wait(5)
 
 
-def test_las_noticias_con_ia_van_con_la_linea_de_tiempo_o_con_la_simulacion(monkeypatch, db):  # noqa: F811
-    def busca(now, gate=True):
-        with db.connect() as c:
-            return worker.busca_noticias(c, "a", now, gate)
-    assert busca(a_las("08:00")) and not busca(NOCHE)
-    with db.begin() as c:
-        simulation.start(c, "a", NOCHE.time(), NOCHE)
-        news.select_mode(c, "a", "simulation")
-    assert busca(NOCHE)
-    pausar(db)
-    assert not busca(NOCHE)
-    assert busca(NOCHE, gate=False)  # iniciada recién y sin poder andar: espera las del día anterior (I-040)
-    monkeypatch.setattr(reposo, "INICIADO", NOCHE + timedelta(minutes=1))
-    assert not busca(NOCHE, gate=False)  # quedó de antes: al abrir Broker no arranca nada
+def test_fuentes_manuales_despiertan_motor_sin_ia(monkeypatch, db):
+    from backend import news_free
+    monkeypatch.setattr(news, "is_admin", lambda *_: True)
+    assert not hasattr(worker, "run_due")
+    news_free.request_update(db, "a", NOCHE)
+    with db.connect() as c:
+        assert news_free.manual_pending(c)
+        assert reposo.hay_que_hacer(c, NOCHE)
+        assert reposo.trabajando(c, NOCHE, "a", "real")
 
 
 # --- la calibración de Real ------------------------------------------------------------------------------

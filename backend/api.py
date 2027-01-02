@@ -438,7 +438,7 @@ def create_app(db=None, verifier=verify):
             schedule = agenda(c, run, simulated)
             schedule[-1] = expertos_sim.paso(c, run, schedule[-1])
             mode = news.selected_mode(c, account_id)
-            news_state = news.public_state(c, account_id, now)
+            news_state = news_free.public_state(c, account_id, now)
             sim = (run, simulated)
             schedule[:1] = news_free.linea(c, now, news.news_step(c, account_id, now, view=news_state), sim)  # decisión 260: el mismo grafo
             real_schedule = jornada.agenda(c, account_id, now, news.news_step(c, account_id, now, view=news_state))
@@ -595,10 +595,12 @@ def create_app(db=None, verifier=verify):
         return {"ok": True}
 
     @app.get("/api/news/export")
-    def news_export(session: Annotated[tuple[str, str], Depends(scoped_user)]):
+    def news_export(session: Annotated[tuple[str, str], Depends(scoped_user)], full: bool = False):
         with db.connect() as c:
-            data = news.export_graph(c, session[0])
-            data["graph"] = news_free.en_el_grafo(c, session[0], data["graph"])
+            view = news_free.public_state(c, session[0])
+            data = {"exportedAt": datetime.now(ZONE).isoformat(timespec="seconds"),
+                    "note": "Fuentes gratuitas y evidencia previa; no certifica cobertura histórica.",
+                    "acquisition": view["acquisition"], "graph": news_free.en_el_grafo(c, session[0], view["graph"], full=full)}
             data["quality"] = news.graph_quality(data["graph"]) if data["graph"] else None
         return JSONResponse(
             data,
@@ -726,35 +728,39 @@ def create_app(db=None, verifier=verify):
     @app.post("/api/news/refresh")
     def refresh_news(session: Annotated[tuple[str, str], Depends(scoped_user)]):
         try:
-            news.request_update(db, session[0], datetime.now(ZONE))
+            news_free.request_update(db, session[0], datetime.now(ZONE))
         except PermissionError:
             raise HTTPException(403) from None
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from None
         with db.connect() as c:
-            view = news.public_state(c, session[0])
+            view = news_free.public_state(c, session[0])
             return {**view, "graph": news_free.en_el_grafo(c, session[0], view["graph"])}
 
     @app.get("/api/news/external")
     def external_news_request(
         session: Annotated[tuple[str, str], Depends(scoped_user)], days: int = 7, symbols: str = ""
     ):
-        # decisión 186: el pedido para pegar en cualquier IA; no consulta a ninguna.
+        # Evidencia manual complementaria, sin reactivar la cola legada de IA.
+        if days == news_external.PENDIENTE:
+            raise HTTPException(400, "Elegí un período explícito; la cola anterior de IA ya no se ejecuta.")
         elegidas = {s for s in symbols.split(",") if s}
         with db.connect() as c:
             try:
                 text = news_external.pedido(c, session[0], datetime.now(ZONE), days, elegidas)
             except ValueError as e:
                 raise HTTPException(400, str(e)) from None
-            desde = news_external.pendiente(c, session[0])
             return {"text": text, "companies": list(news_external.buscables(c, session[0])), "days": news_external.DIAS,
-                    "pendingSince": desde.isoformat() if desde else None}
+                    "pendingSince": None}
 
     @app.post("/api/news/external")
     def external_news_receive(
         body: ExternalNews, session: Annotated[tuple[str, str], Depends(scoped_user)]
     ):
-        return news_external.recibir(db, session[0], datetime.now(ZONE), body.text, body.save)
+        result = news_external.recibir(db, session[0], datetime.now(ZONE), body.text, body.save)
+        if result.get("summary"):
+            result["summary"].pop("incremental", None)  # no acredita la adquisición gratuita
+        return result
 
     @app.get("/api/version")
     def code_version(session: Annotated[tuple[str, str], Depends(user)]):

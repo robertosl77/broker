@@ -107,8 +107,8 @@ def comparando(c, run_id):
 
 def trabajando(c, now, account, mode, run_id=None):
     """Si en lo que esa cuenta está mirando algo puede cambiar solo. Si no, la pantalla deja de preguntar a cada rato."""
-    from .news import manual_cut
-    if manual_cut(c, account) is not None:
+    from .news_free import manual_pending
+    if manual_pending(c):
         return True
     if (dias_pedidos(c, account) if mode == "real" else run_id in pedidas(c, account)):
         return True
@@ -117,9 +117,8 @@ def trabajando(c, now, account, mode, run_id=None):
 
 def hay_que_hacer(c, now):
     """Si el motor tiene algo por delante."""
-    from .news import MANUAL_KEY
-    from .store import account_settings
-    return (c.scalar(sa.select(account_settings.c.account_id).where(account_settings.c.key == MANUAL_KEY).limit(1)) is not None or real(c, now) or simulando(c) or bool(pedidas(c))
+    from .news_free import manual_pending
+    return (manual_pending(c) or real(c, now) or simulando(c) or bool(pedidas(c))
             or c.scalar(sa.select(company_graphs.c.symbol).where(company_graphs.c.status.in_(("pending", "running"))).limit(1)) is not None
             or c.scalar(sa.select(history_imports.c.symbol).where(history_imports.c.status == "pendiente").limit(1)) is not None)
 

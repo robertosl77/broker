@@ -4,7 +4,6 @@ import logging
 import os
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
@@ -13,7 +12,7 @@ import sqlalchemy as sa
 
 from . import company_graphs, historial, login_priority, news_free, reposo
 from .iol import comparadas, jornada, repaso, vivo
-from .news import manual_cut, politica, run_due, selected_mode, startup_authorized
+from .news import startup_authorized
 from .nivel2.proyector import PRECALCULADAS
 from .simulation import (
     active_run,
@@ -163,8 +162,6 @@ def run():
     company_graphs.mirar(db)  # I-095: fuera de la rueda y del motor de decisiones
     news_free.mirar(db)  # decisión 255: las fuentes gratuitas de noticias, en horario y sin IA
     historial.mirar(db)  # decisión 195: el último mes de cada empresa nueva
-    pool = ThreadPoolExecutor(max_workers=4)
-    jobs = {}
     while True:
         try:
             with db.connect() as c:
@@ -182,16 +179,11 @@ def run():
                 try:
                     with db.connect() as c:
                         gate = startup_authorized(c, account_id, now)
-                        noticias = busca_noticias(c, account_id, now, gate)
                     token = PRECALCULADAS.set(preparar(db, now, account_id, news_gate=gate))
                     try:
                         tick(db, now, account_id, news_gate=gate, turno=TURNO)
                     finally:
                         PRECALCULADAS.reset(token)
-                    if noticias and (account_id not in jobs or jobs[account_id].done()):
-                        if account_id in jobs:
-                            jobs[account_id].result()
-                        jobs[account_id] = pool.submit(run_due, db, account_id)
                 except Exception as exc:  # noqa: BLE001 - aislamos fallos de una cuenta
                     logger.error(
                         "Ciclo de cuenta interrumpido (%s)", type(exc).__name__
@@ -199,15 +191,6 @@ def run():
         except Exception as exc:  # noqa: BLE001 - keep the scheduler alive on failure
             logger.error("Ciclo interrumpido (%s)", type(exc).__name__)
         reposo.dormir(1 if acelerada(db) else 5)
-
-
-def busca_noticias(c, account_id, now, gate):
-    """Las noticias con IA se buscan en la línea de tiempo de Real o con la simulación andando (decisión 270). También si una simulación
-    iniciada desde que se abrió Broker no puede andar porque faltan las del día anterior (I-040)."""
-    if manual_cut(c, account_id) is not None or reposo.real(c, now) or reposo.simulando(c, account_id):
-        return True
-    run = active_run(c, account_id) if not gate and selected_mode(c, account_id) == "simulation" and politica(c, account_id) != "operar" else None
-    return bool(run) and (run.get("started_at") or 0) >= reposo.INICIADO.timestamp()
 
 
 def acelerada(db):

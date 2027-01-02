@@ -220,9 +220,12 @@ type NewsProgress = {completed:number; total:number; stage:string};
 type ResearchFlow = {planned:number; completed:number; remaining:number; percent:number|null; failed?:number; pending?:number; running?:number; lastSuccessfulAt?:number|null; latestCoveredEnd?:number|null; missing:{scopeKind:string;scopeKey:string;start:number;end:number;status:string}[]};
 type ResearchScope = ResearchFlow & {scopeKind:string; scopeKey:string; flow:string};
 type StartupGap = {scopeKind:string; scopeKey:string; start:number; end:number};
-type NewsStartup = {status:string; sessionDay:string; authorized:boolean; requiresConfirmation:boolean; decision:string|null; manualPaused:boolean; newsGateOpen:boolean; missing:StartupGap[]; policy?:"preguntar"|"esperar"|"operar"};
+type NewsStartup = {limitedSources?:boolean; status:string; sessionDay:string; authorized:boolean; requiresConfirmation:boolean; decision:string|null; manualPaused:boolean; newsGateOpen:boolean; missing:StartupGap[]; policy?:"preguntar"|"esperar"|"operar"};
 type NewsSchedule = {manual?:boolean;clock:"simulation"|"real";clockAt:number;incrementalMinutes:number; minMinutes:number; maxMinutes:number; agenda:boolean; agendaWindow:string; nextExecution:number|null; reason:string|null};
-type NewsState = {quality?:NewsQuality|null;activity?:{status:string;detail:string};schedule?:NewsSchedule; startup?:NewsStartup; research?:{flows:Record<string,ResearchFlow>; scopes?:ResearchScope[]};progress?:NewsProgress|null; canManage:boolean;configured:boolean; otherDay?:string; graph:NewsGraph|null; status:string; detail:string};
+type AcquisitionPart = {key:string;status:string;detail?:string;returned?:number};
+type AcquisitionSource = {key:string;label:string;configured:boolean;status:string;scope:string[];searchedScope:string[];stored:number;oldest:number|null;newest:number|null;lastAttempt:number|null;requestedFrom:number|null;requestedTo:number|null;finishedAt:number|null;parts:AcquisitionPart[];detail:string;limitation:string;manual:boolean;retryAt:number|null};
+type Acquisition = {sources:AcquisitionSource[];stored:number;oldest:number|null;newest:number|null;lookbackDays:number;retentionDays:number;manual:boolean;companies:number};
+type NewsState = {acquisition?:Acquisition;quality?:NewsQuality|null;activity?:{status:string;detail:string};schedule?:NewsSchedule; startup?:NewsStartup; research?:{flows:Record<string,ResearchFlow>; scopes?:ResearchScope[]};progress?:NewsProgress|null; canManage:boolean;configured:boolean; otherDay?:string; graph:NewsGraph|null; status:string; detail:string};
 type DataAlert = {source:string; text:string};
 type Status = {
   maPeriods?: number[];
@@ -1984,7 +1987,7 @@ type AIConnection = {id:string; name:string; ending:string; revision:number; pro
 type AIProviders = Record<string,{label:string}>;
 type AIForm = {id?:string;name:string;revision:number;provider:string;model:string;key:string};
 type AIModel = {id:string;label:string};
-// decisión 99: vive en Parámetros › Motor de interpretación (la usan noticias y niveles 2–3)
+// decisión 303: las conexiones se usan para interpretación, no para adquisición de noticias
 function ConnectionsManager({context, refresh}:{context:string;refresh:()=>Promise<void>}) {
   const [rows,setRows] = useState<AIConnection[]>([]);
   const [providers,setProviders] = useState<AIProviders>({});
@@ -2080,7 +2083,7 @@ function ConnectionsManager({context, refresh}:{context:string;refresh:()=>Promi
 }
 function newsIndicator(news:NewsState): {cls:string; text:string} {
   const activity = news.activity;
-  if(!news.configured) return {cls:"", text:news.graph ? "Fuentes gratuitas disponibles · IA sin configurar" : "IA de noticias sin configurar."};
+  if(!news.configured) return {cls:"", text:"Fuentes de noticias sin configurar."};
   if(activity) return {cls:activity.status==="running"?"working":activity.status==="warning"?"incident":activity.status==="ok"?"connected":"", text:activity.detail};
   return {cls:"", text:news.detail};
 }
@@ -2123,7 +2126,7 @@ function StartupNotice({startup, news, context, refresh}: {startup:NewsStartup; 
     finally { setBusy(false); }
   }
   const hist = news.research?.flows.historical;
-  const loading = !!news.configured && !!hist && hist.planned>hist.completed;
+  const loading = !startup.limitedSources && !!news.configured && !!hist && hist.planned>hist.completed;
   const title = startup.authorized ? "Jornada "+startup.sessionDay+": se opera con noticias incompletas"
     : news.activity?.status==="running" ? "Se están obteniendo las noticias del día anterior" : "Faltan las noticias del día anterior";
   return <div className={"news-startup "+(startup.authorized?"accepted":"")} role="alert">
@@ -2134,12 +2137,13 @@ function StartupNotice({startup, news, context, refresh}: {startup:NewsStartup; 
         ? "La investigación automática tiene pendientes las noticias de "+scopes.length+" instrumento(s): "+scopes.join(", ")+". Mientras no terminen, Broker no opera. Cuando terminen, se habilita solo."
         : "Sin cobertura verificada en "+scopes.length+" instrumento(s): "+(scopes.join(", ")||"universo desconocido")+". Broker no opera mientras falten. La actualización automática se realiza según el horario configurado."}</p>
     <ul>{gaps.map((g,i)=><li key={i}>{artDate(g.start)} – {artDate(g.end)} ART · {g.keys.join(", ")}</li>)}</ul>
-    {hist?.planned ? <>
+    {startup.limitedSources && <p className="sub">Las APIs gratuitas aportan las notas que devuelven, pero no certifican un día completo ni pueden completar un histórico inaccesible. Las consultas continúan independientemente de esta confirmación.</p>}
+    {!startup.limitedSources && hist?.planned ? <>
       <progress aria-label="Avance de la carga histórica" max={hist.planned} value={hist.completed}/>
       <FlowDetails flow="historical" news={news} bar={false}/>
     </> : null}
     {startup.manualPaused && <small>Broker sigue en pausa manual; esta respuesta no la levanta.</small>}
-    {!startup.authorized && startup.policy==="esperar" && <small>Según tus Parámetros, Broker espera a que termine la carga sin preguntar.</small>}
+    {!startup.authorized && startup.policy==="esperar" && <small>Según tus Parámetros, Broker espera cobertura verificada sin preguntar. Si la fuente no puede acreditarla, podés revisar esa política en Parámetros › Noticias.</small>}
     {!startup.authorized && startup.policy!=="esperar" && <>
       <p>{loading ? "¿Esperás a que termine o operás con las noticias que ya hay? Operar igual vale solo para hoy y para este faltante." : "¿Querés operar esta jornada con las noticias disponibles? Vale solo para hoy y para este faltante."}</p>
       <div className="news-startup-actions">
@@ -2443,7 +2447,7 @@ function FreeNewsKey({context}: {context:string}) {
   }
   const ending = saved?.ending ? " · termina en …"+saved.ending : "", keeps = !!saved && !newKey;
   return <section aria-label="Fuentes gratuitas de noticias">
-    <div className="engine-box"><b>Fuentes gratuitas de noticias</b><span>GNews a las 8:00, Ámbito a las 8:15 y Yahoo a las 8:30. Ámbito y Yahoo buscan lo nuevo a las 10:15 y cada hora, de 11:30 a 16:30, y no llevan clave. Se ven en el grafo y todavía no influyen en las compras ni en las ventas.</span></div>
+    <div className="engine-box"><b>Fuentes gratuitas de noticias</b><span>GNews a las 8:00 (una ronda diaria), Ámbito a las 8:15 y Yahoo a las 8:30. Ámbito y Yahoo consultan novedades según ritmo y horario configurados, sin clave. Estas fuentes alimentan el grafo sin usar Gemini. Sus notas crudas todavía no influyen en las compras ni en las ventas.</span></div>
     <div className="engine-connection"><section className="ai-manager" aria-label="Clave de GNews">
       {!form && message && <p role="alert" className="warn">{message}</p>}
       {saved===undefined && !message && <Spinner label="Cargando configuración…"/>}
@@ -2484,7 +2488,7 @@ function SettingGroup({title, hint, items: all, context, onSaved, open, owner=fa
       <ul className="card-grid">{items.filter(i=>!i.key.startsWith("ollama.")).map(i=><SettingRow key={i.key} item={i} admin={true} context={context} onSaved={onSaved}/>)}</ul>
       {ai.ollama && <div className="engine-box"><b>{["ollama", "ollama_express"].filter(m=>ai.motors.includes(m)).map(m=>ETIQUETA_OPCION[m] + " · " + ai.levels(m)).join(" — ")}</b><span>Modelo local en esta PC o en la VM.</span></div>}
       {ai.ollama && <ul className="card-grid">{items.filter(i=>i.key.startsWith("ollama.")).map(i=><SettingRow key={i.key} item={i} admin={true} context={context} onSaved={onSaved}/>)}</ul>}
-      {connection && <div className="engine-box"><b>Conexión de IA · noticias{ai.gemini?" y Gemini en "+ai.levels("gemini"):""}</b><span>Clave y modelo del dueño. La cuota es por proyecto de Google y la comparten todos sus usos.</span></div>}
+      {connection && <div className="engine-box"><b>Conexión de IA para interpretación{ai.gemini?" · Gemini en "+ai.levels("gemini"):""}</b><span>Clave y modelo del dueño. Las fuentes de noticias no utilizan esta conexión.</span></div>}
       {connection && <div className="engine-connection"><ConnectionsManager context={context} refresh={connection}/></div>}
     </> : title === TECH_TITLE ? <TechniqueCards items={items} context={context} onSaved={onSaved} active={techniques}/>
     : <ul className={"card-grid"+(title===RHYTHM_TITLE?" wide":"")}>{items.map(i=><SettingRow key={i.key} item={i} decide={items.find(x=>x.key===DECIDE_KEY)?.effective} admin={true} context={context} onSaved={onSaved}/>)}{title===COMPANIES_TITLE && <FavoritesCard context={context}/>}</ul>}
@@ -2695,27 +2699,27 @@ function NewsPanel({status, refresh, openSettings}: {status:Status; refresh:()=>
   const related = g?.edges.filter(e=>e.from===node?.id||e.to===node?.id) || [];
   const neighbors = new Set(related.map(e=>e.from===node?.id?e.to:e.from));
   const running = busy || status.news.status === "running";
-  const manualPending = !!status.news.schedule?.manual;
+  const manualPending = !!status.news.acquisition?.manual;
+  const acq = status.news.acquisition;
   const isolated = new Set(quality?.isolatedNodes||[]);
   const visibleNodes = (g?.nodes||[]).filter(n=>graphFilter==="isolated" ? isolated.has(n.id)
     : graphFilter==="neighbors" && node ? n.id===node.id||neighbors.has(n.id) : true);
   const graphTarget = node?.companyGraph;
   const targetMode = graphTarget && (status.mode in graphTarget.modes ? status.mode
     : "real" in graphTarget.modes ? "real" : "simulation");
-  const progress = status.news.progress || {completed:0,total:3,stage:"Consultando fuentes de noticias."};
   async function submit() {
     setBusy(true); setMessage("");
     try {
       await api("news/refresh", {}, status.accountContext);
       await refresh();
-      setMessage("Actualización solicitada. El motor seguirá la cola de investigación; no se hizo una consulta general.");
+      setMessage("Actualización solicitada. Se usarán las fuentes gratuitas disponibles; se respetan las consultas recientes y sus límites.");
     } catch { setMessage("No se confirmó la operación. Revisá la configuración y el registro."); }
     finally { setBusy(false); }
   }
   async function download() {
     setMessage("");
     try {
-      const r = await fetch("/api/news/export", {headers:{"X-Broker-Account":status.accountContext}, credentials:"same-origin"});
+      const r = await fetch("/api/news/export?full=true", {headers:{"X-Broker-Account":status.accountContext}, credentials:"same-origin"});
       if(!r.ok) throw new Error();
       const url = URL.createObjectURL(await r.blob());
       const a = document.createElement("a");
@@ -2743,17 +2747,10 @@ function NewsPanel({status, refresh, openSettings}: {status:Status; refresh:()=>
   const sourceLinks=(indices:number[])=>indices.map(i=><a key={i} href={g?.sources[i]?.url} target="_blank" rel="noreferrer" title={g?.sources[i]?.title}>[{i+1}]</a>);
   const indicator = newsIndicator(status.news);
   const tone = indicator.cls==="connected" ? "ok" : indicator.cls==="incident" ? "warn" : "";
-  const flows = status.news.research?.flows || {};
-  const flowTile = (key:"historical"|"incremental", title:string) => {
-    const r = flows[key];
-    return <div className="news-tile">
-      <small>{title}</small>
-      <b>{r?.planned ? r.completed+" de "+r.planned : "0"}</b>
-      {r?.planned ? <progress max={r.planned} value={r.completed} aria-label={title}/> : <span className="sub">{key==="incremental"&&status.news.schedule?.nextExecution ? "Próxima: "+scheduleDate(status.news.schedule.nextExecution,status.news.schedule) : "Sin tareas"}</span>}
-      {key==="incremental" && !!r?.remaining && !status.news.schedule?.agenda && status.news.schedule?.nextExecution && <span className="sub">Se retoma: {scheduleDate(status.news.schedule.nextExecution,status.news.schedule)}</span>}
-      {r?.failed ? <span className="pill bad">{r.failed} fallidas</span> : null}
-    </div>;
-  };
+  const dateOnly = (seconds:number|null|undefined) => seconds == null ? "Sin datos" : new Date(seconds*1000).toLocaleDateString("es-AR",{timeZone:"America/Argentina/Buenos_Aires"});
+  const sourceStatus = (value:string) => ({ok:"Respondió", warning:"Parcial", error:"Falló", running:"Consultando", pending:"Pendiente", disabled:"Sin clave"} as Record<string,string>)[value]||value;
+  const enabled = acq?.sources.filter(s=>s.configured)||[];
+  const responded = enabled.filter(s=>s.status==="ok"||s.status==="warning").length;
   const kindCount = (k:string) => (g?.nodes||[]).filter(n=>newsKind(n.kind).className===k).length;
   return <section className="news-panel" aria-label="Grafo de noticias">
     <header className="news-toolbar">
@@ -2762,35 +2759,38 @@ function NewsPanel({status, refresh, openSettings}: {status:Status; refresh:()=>
         <small>{g ? "Noticias reales · actualizado "+new Date(g.generatedAt*1000).toLocaleString("es-AR",{timeZone:"America/Argentina/Buenos_Aires",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})+" ART · "+g.model : "Noticias reales"}</small>
       </div>
       <div className="news-actions">
-        {g && <button type="button" className="btn-ghost" onClick={()=>void download()} title="Grafo completo y resumen de completitud, sin claves">Descargar JSON</button>}
-        <button type="button" className="btn-ghost" aria-expanded={external} title="Pedile las noticias a cualquier IA y cargá su respuesta, sin gastar la cuota de Broker" onClick={()=>setExternal(!external)}>Cargar con otra IA</button>
+        {g && <button type="button" className="btn-ghost" onClick={()=>void download()} title="Grafo y todas las notas gratuitas retenidas, sin claves">Descargar JSON</button>}
+        <button type="button" className="btn-ghost" aria-expanded={external} title="Importación manual de evidencia adicional, independiente de las fuentes automáticas" onClick={()=>setExternal(!external)}>Cargar evidencia manual</button>
         {status.news.canManage&&status.news.configured&&<button type="button" className="btn-primary" disabled={running||manualPending} onClick={()=>void submit()}>{running ? <Spinner label="Consultando…"/> : manualPending?"Actualización solicitada":g?"Actualizar grafo":"Generar grafo"}</button>}
       </div>
     </header>
     {g && status.news.otherDay && <p className="news-result" role="note">{status.news.otherDay}</p>}
-    {status.news.canManage&&!status.news.configured&&<div className="ai-empty"><p>Configurá la IA en Parámetros para obtener noticias reales.</p><button type="button" className="btn-primary" onClick={openSettings}>Ir a Parámetros</button></div>}
+    {acq?.sources.some(s=>!s.configured) && <p className="sub">GNews necesita una clave en Parámetros › Noticias. Ámbito y Yahoo siguen funcionando sin IA ni clave.</p>}
     {external && <ExternalNews context={status.accountContext} refresh={refresh}/>}
-    {running && <div className="news-progress" role="status" aria-live="polite">
-      <div><b>{progress.stage}</b><span>Etapa {Math.min(progress.completed+1,progress.total)} de {progress.total}</span></div>
-      <progress aria-label="Etapas completadas del grafo" max={progress.total} value={progress.completed}/>
-    </div>}
+    {running && <p className="news-result" role="status" aria-live="polite">Consultando fuentes gratuitas de noticias…</p>}
     {!running && (message || (status.news.status==="warning" && status.news.configured)) && <p className="news-result warning" role="status">{message || status.news.detail}</p>}
     {status.news.startup && <StartupNotice startup={status.news.startup} news={status.news} context={status.accountContext} refresh={refresh}/>}
     <div className="news-tiles">
-      {flowTile("historical","Carga histórica")}
-      {flowTile("incremental","Actualización incremental")}
+      <div className="news-tile"><small>Histórico disponible</small><b>{acq?.stored??0}</b><span className="sub">Asociaciones nota–empresa guardadas</span><span className="sub">{acq?.oldest ? dateOnly(acq.oldest)+" – "+dateOnly(acq.newest) : "Todavía sin notas de estas fuentes"}</span></div>
+      <div className="news-tile"><small>Actualización incremental</small><b>{responded} de {enabled.length} fuentes</b><span className="sub">{manualPending?"Solicitud en curso":status.news.activity?.detail}</span>{enabled.some(s=>s.status==="error"||s.status==="warning")&&<span className="pill bad">Con incidencias</span>}</div>
       <div className="news-tile"><small>Nodos</small><b>{g?.nodes.length ?? 0}</b><span className="sub">{kindCount("empresa")} empresas · {kindCount("noticia")} noticias</span></div>
       <div className="news-tile"><small>Relaciones</small><b>{g?.edges.length ?? 0}</b><span className="sub">{g?.sources.length ?? 0} fuentes</span></div>
     </div>
-    {(status.news.research || status.news.schedule) && <details className="accordion">
-      <summary><span className="accordion-title"><b>Detalle de la investigación</b><small>Avance por instrumento, faltantes y próxima ejecución</small></span></summary>
+    {acq && <details className="accordion">
+      <summary><span className="accordion-title"><b>Detalle de las fuentes</b><small>Última consulta, artículos guardados, período solicitado y reintentos</small></span></summary>
       <div className="accordion-body">
-        {status.news.schedule && <ScheduleInfo schedule={status.news.schedule}/>}
-        {status.news.research && (["historical","incremental"] as const).map(f=><FlowDetails key={f} flow={f} news={status.news}/>)}
+        <p className="sub">Ventana solicitada: {acq.lookbackDays} días. Las notas disponibles se conservan {acq.retentionDays} días. No equivale a un histórico completo; las antiguas investigaciones de IA se conservan como evidencia previa.</p>
+        {acq.sources.map(s=><details key={s.key}><summary>{s.label} · {sourceStatus(s.status)} · {s.stored} asociaciones</summary>
+          <p>{s.detail} {s.lastAttempt!=null && "Última consulta "+artDate(s.lastAttempt*1000)+" ART."}</p>
+          <p className="sub">{s.limitation} {s.scope.length} empresas aplicables; {s.searchedScope.length} en el alcance de la última consulta registrada.</p>
+          {s.requestedFrom!=null&&<p className="sub">Rango solicitado/filtro: {dateOnly(s.requestedFrom)} – {dateOnly(s.requestedTo)}. No implica cobertura completa.</p>}
+          {s.retryAt!=null&&<p className="sub">Reintento a partir de {artDate(s.retryAt*1000)} ART.</p>}
+          {s.parts.length>0&&<ul className="news-scopes">{s.parts.map(p=><li key={p.key}>{p.key}: {p.status==="ok"?p.returned+" resultados":p.status==="not_attempted"?"Sin consultar":p.detail||"Falló"}</li>)}</ul>}
+        </details>)}
       </div>
     </details>}
     {g ? <>
-      {g.freeCoverage && <p className="sub">Fuentes gratuitas: {g.freeCoverage.shown} de {g.freeCoverage.available} asociaciones nota–empresa de los últimos días visibles · {g.freeCoverage.companies} empresas conocidas ({g.freeCoverage.archivedOnly} solo archivadas). No acredita cobertura histórica.</p>}
+      {g.freeCoverage && <p className="sub">Fuentes gratuitas: {g.freeCoverage.shown} de {g.freeCoverage.available} asociaciones recientes visibles · {g.freeCoverage.companies} empresas conocidas ({g.freeCoverage.archivedOnly} solo archivadas). No acredita cobertura histórica.</p>}
       {quality && <div className="news-quality" aria-label="Calidad del grafo">
         <span>{quality.isolatedNodes.length} nodos sin relaciones</span>
         <span>{quality.factsWithoutEventDate}/{quality.temporalNodes} hechos sin fecha del hecho</span>

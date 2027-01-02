@@ -380,7 +380,7 @@ def test_virtual_clock_weekend_and_progress(api, db):
     assert current["simulation"]["runId"] == run["id"]
     graph = current["agenda"][3]  # decisión 260: antes van las tres fuentes gratuitas
     assert graph["status"] == "pending" and graph["actual"] is None
-    assert "sin configurar" in graph["detail"]
+    assert "falta su clave" in graph["detail"] and "IA" not in graph["detail"]
     assert current["news"]["graph"] is None
     assert next(p for p in current["agenda"] if p["key"] == "open")["status"] == "pending"
     first_stamp = "2026-12-19 10:00"
@@ -561,9 +561,10 @@ def test_single_news_provider_permissions_and_private_graph(
     # El botón encola; el worker ejecuta el mismo flujo incremental que la agenda.
     queued = api.post("/api/news/refresh").json()
     assert queued["schedule"]["manual"] and not calls
+    from backend import news_free
     with db.connect() as c:
-        cut = news.manual_cut(c, account)
-    news.finish_manual(db, account, cut)
+        assert news.manual_cut(c, account) is None
+        assert news_free.manual_pending(c)
     # La investigación manual heredada aún se prueba como unidad independiente.
     news.refresh(db, account, now(19))
     with db.connect() as c:
@@ -596,7 +597,8 @@ def test_single_news_provider_permissions_and_private_graph(
     monkeypatch.setattr(news, "request_model", fail)
     news.refresh(db, account, now(19))
     response = api.get("/api/status").json()["news"]
-    assert response["status"] == "warning" and response["graph"] == result["graph"]
+    assert response["status"] == "pending" and response["graph"] == result["graph"]
+    assert response["research"] is None  # error histórico IA no es fallo de adquisición actual
     assert response["progress"] is None
     edit = {
         "id": entries[0]["id"],

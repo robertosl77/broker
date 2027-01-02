@@ -578,6 +578,21 @@ free_news_runs = sa.Table(
     sa.Column("new", sa.Integer, nullable=False),
     sa.Index("broker_free_news_runs_day", "day", "source"),
 )
+# Decisión 303: solicitudes extraordinarias y alcance real, sin modificar corridas antiguas.
+free_news_requests = sa.Table(
+    "broker_free_news_requests", meta,
+    sa.Column("source", sa.String(12), primary_key=True),
+    sa.Column("requested_at", sa.BigInteger, nullable=True),
+)
+free_news_run_details = sa.Table(
+    "broker_free_news_run_details", meta,
+    sa.Column("search_id", sa.Integer, primary_key=True),
+    sa.Column("requested_from", sa.BigInteger, nullable=False),
+    sa.Column("requested_to", sa.BigInteger, nullable=False),
+    sa.Column("symbols", sa.JSON, nullable=False),
+    sa.Column("parts", sa.JSON, nullable=False),
+    sa.Column("finished_at", sa.BigInteger, nullable=True),
+)
 # decisión 260: qué búsqueda real cubrió cada horario de una simulación, y a qué hora simulada. Varias simulaciones comparten una misma.
 free_news_sim_runs = sa.Table(
     "broker_free_news_sim_runs",

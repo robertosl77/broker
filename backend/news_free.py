@@ -1,7 +1,7 @@
 """Noticias gratis en el grafo, en horario y sin IA (decisión 255, #20): cuándo se busca, qué queda guardado y cómo se muestra.
 
-Las notas se guardan aparte de las versiones del grafo, que son lo único que leen los niveles 2 y 3 y el control de Aziz. Se suman al grafo
-recién al mostrarlo: por eso no pueden influir en una compra ni en una venta, ni dan por cubierto el día anterior (I-040)."""
+Decisión 303: adquisición automática exclusivamente por estas fuentes. Se preservan las versiones legadas de IA. Las notas se guardan
+aparte y se concilian en la vista del grafo, sin afirmar cobertura exhaustiva ni introducir todavía artículos crudos al motor operativo."""
 
 import hashlib
 import json
@@ -14,7 +14,7 @@ from datetime import datetime, timedelta
 import sqlalchemy as sa
 from cryptography.fernet import InvalidToken
 
-from . import news, news_feeds, reposo
+from . import news, news_feeds, reposo, settings
 from .news_subgraph import resolve_entities
 from .news_identity import article_url
 from .news_company_links import CompanyLinks, universe
@@ -22,11 +22,15 @@ from .news_topics import NOMBRES, SIN_TEMA, explicar, tema
 from .simulation import ZONE, active_run, clock_label, primer_dia, reloj
 from .store import (
     accounts,
+    account_settings,
+    iol_accounts,
     audit,
     connect_insert,
     free_news_keys,
     free_news_notes,
     free_news_runs,
+    free_news_requests,
+    free_news_run_details,
     free_news_sim_runs,
     sim_active,
     sim_runs,
@@ -40,6 +44,7 @@ GRAFO = 525  # 8:45: con las tres búsquedas hechas, el grafo del día está arm
 FUENTES = {  # horarios elegidos por el titular; Yahoo no tiene página de medios argentinos y GNews gratis llega con 12 h de atraso
     "gnews": ("GNews", (480,)), "ambito": ("Ámbito", (495, *NOVEDADES)), "yahoo": ("Yahoo", (510, *NOVEDADES)),
 }
+MANUAL_SLOT = -1  # distinto de los horarios negativos de simulación
 INTENTOS, REINTENTO = 3, 10 * 60  # por horario, y segundos entre uno y otro
 COLGADA = 10 * 60  # segundos: una búsqueda que no terminó en este tiempo quedó cortada
 RECIENTE = 55 * 60  # segundos en que una simulación usa lo que ya se trajo, como la búsqueda con IA; GNews, una vez por día
@@ -116,6 +121,86 @@ def _desde_la_clave(c, fuente):
     return (c.scalar(sa.select(free_news_keys.c.updated_at).where(free_news_keys.c.source == fuente)) or 0) if fuente == "gnews" else 0
 
 
+def horarios(c, fuente):
+    """Se conservan las búsquedas iniciales; el incremental usa los parámetros vigentes."""
+    if fuente == "gnews":
+        return FUENTES[fuente][1]
+    desde, hasta = news.news_window(c)
+    intervalo = news.incremental_minutes(c)
+    candidatos = (NOVEDADES[0], *range(NOVEDADES[1], CIERRE, intervalo))
+    return (FUENTES[fuente][1][0], *(h for h in candidatos if news.in_agenda(
+        datetime(2000, 1, 1, h // 60, h % 60, tzinfo=ZONE), desde, hasta)))
+
+
+def ventana(c):
+    """Ventana solicitada, no cobertura certificada; Ámbito/Yahoo solo devuelven últimas notas."""
+    key = "noticias.ventana_fuentes_dias"
+    return timedelta(days=settings.get(c, key) or settings.BY_KEY[key][4])
+
+
+def _lock_source(c, fuente):
+    t = free_news_requests
+    c.execute(connect_insert(c)(t).values(source=fuente, requested_at=None).on_conflict_do_nothing(index_elements=[t.c.source]))
+    return c.scalar(sa.select(t.c.requested_at).where(t.c.source == fuente).with_for_update())
+
+
+def manual_pending(c, fuente=None):
+    t = free_news_requests.c
+    q = sa.select(t.source).where(t.requested_at.is_not(None))
+    return c.scalar(q.where(t.source == fuente).limit(1) if fuente else q.limit(1)) is not None
+
+
+def request_update(db, account, now):
+    """La acción manual encola una actualización pública por fuente, sin IA ni duplicados."""
+    with transaction(db) as c:
+        if not news.is_admin(c, account):
+            raise PermissionError()
+        for fuente in FUENTES:
+            if fuente == "gnews" and not clave(c):
+                continue
+            if _lock_source(c, fuente) is None:
+                c.execute(free_news_requests.update().where(free_news_requests.c.source == fuente)
+                          .values(requested_at=int(now.timestamp())))
+        audit(c, account, "Noticias", "Actualización de fuentes gratuitas solicitada")
+
+
+def _finish_request(c, fuente, stamp):
+    c.execute(free_news_requests.update().where(free_news_requests.c.source == fuente,
+                                               free_news_requests.c.requested_at == stamp).values(requested_at=None))
+
+
+def _manual_status(c, fuente, now):
+    """(solicitud, estado, hora posible). Reutiliza una consulta reciente y limita cuota diaria."""
+    stamp = c.scalar(sa.select(free_news_requests.c.requested_at).where(free_news_requests.c.source == fuente))
+    if stamp is None:
+        return None, "idle", None
+    if fuente == "gnews" and not clave(c):
+        return stamp, "skip", None
+    ahora = int(now.timestamp())
+    t = free_news_runs.c
+    rows = [dict(r) for r in c.execute(sa.select(free_news_runs).where(
+        t.source == fuente, t.at >= min(stamp, ahora - REINTENTO), t.at >= _desde_la_clave(c, fuente)
+    ).order_by(t.at, t.id)).mappings()]
+    if any(r["status"] == "running" and ahora - r["at"] < COLGADA for r in rows):
+        return stamp, "running", None
+    propias = [r for r in rows if r["at"] >= stamp and r["slot"] == MANUAL_SLOT]
+    buenas = [r for r in rows if r["status"] in ("ok", "warning")]
+    if buenas and (buenas[-1]["at"] >= stamp or ahora - buenas[-1]["at"] < REINTENTO):
+        return stamp, "done", None
+    if fuente == "gnews":
+        # Conserva una ronda diaria con la misma clave; no gastar de nuevo por botón o simulación.
+        dia = [r for r in _corridas(c, now.date().isoformat(), fuente) if r["at"] >= _desde_la_clave(c, fuente)]
+        if any(r["status"] in ("ok", "warning") or r["status"] == "error" and news_feeds.definitiva(r["detail"]) for r in dia) or len(dia) >= INTENTOS:
+            return stamp, "done", None
+    if len(propias) >= INTENTOS:
+        return stamp, "done", None
+    if rows and rows[-1]["status"] == "error" and news_feeds.definitiva(rows[-1]["detail"]):
+        return stamp, "done", None
+    if rows and rows[-1]["status"] in ("error", "warning") and ahora - rows[-1]["at"] < REINTENTO:
+        return stamp, "waiting", rows[-1]["at"] + REINTENTO
+    return stamp, "ready", ahora
+
+
 def pendiente(c, fuente, now):
     """El horario que toca buscar ahora, o None. Si Broker se abrió tarde, el último que ya pasó."""
     minuto = now.hour * 60 + now.minute
@@ -123,12 +208,20 @@ def pendiente(c, fuente, now):
         return None
     if fuente == "gnews" and not clave(c):
         return None
-    horario = max((h for h in FUENTES[fuente][1] if h <= minuto), default=None)
+    horario = max((h for h in horarios(c, fuente) if h <= minuto), default=None)
     if horario is None:
         return None
     ahora = int(now.timestamp())
     previas = [r for r in _corridas(c, now.date().isoformat(), fuente) if r["at"] >= _desde_la_clave(c, fuente)]
     if any(r["status"] == "running" and ahora - r["at"] < COLGADA for r in previas):
+        return None
+    if fuente == "gnews" and (any(r["status"] in ("ok", "warning") or
+                                  r["status"] == "error" and news_feeds.definitiva(r["detail"]) for r in previas)
+                              or len(previas) >= INTENTOS):
+        return None
+    if any(r["slot"] == MANUAL_SLOT and r["status"] in ("ok", "warning") and
+           r["at"] >= int(now.replace(hour=horario//60, minute=horario%60, second=0, microsecond=0).timestamp()) - RECIENTE
+           for r in previas):
         return None
     previas = [r for r in previas if r["slot"] == horario]
     if any(r["status"] in ("ok", "warning") for r in previas) or len(previas) >= INTENTOS:
@@ -168,14 +261,18 @@ def pendiente_simulado(c, fuente, now, sim):
     if fuente == "gnews" and not clave(c):
         return None
     minuto = _minuto(now, sim)
-    horario = max((h for h in FUENTES[fuente][1] if h <= minuto), default=None)
+    horario = max((h for h in horarios(c, fuente) if h <= minuto), default=None)
     if horario is None:
         return None
     propias = [r for r in _corridas_simuladas(c, run, fuente) if (r["slot"] == horario or minuto >= CIERRE) and r["at"] >= _desde_la_clave(c, fuente)]
     if any(r["status"] in ("ok", "warning") for r in propias) or len(propias) >= INTENTOS:
         return None
     # la espera es con el reloj real y vale para cualquier búsqueda: acelerada, o reiniciada, no insiste de más con una fuente que no contesta
-    ultima = max((r for r in _corridas(c, now.date().isoformat(), fuente) if r["at"] >= _desde_la_clave(c, fuente)), key=lambda r: r["at"], default=None)
+    globales = [r for r in _corridas(c, now.date().isoformat(), fuente) if r["at"] >= _desde_la_clave(c, fuente)]
+    if fuente == "gnews" and not _reciente(c, fuente, now) and (len(globales) >= INTENTOS or
+            any(r["status"] == "error" and news_feeds.definitiva(r["detail"]) for r in globales)):
+        return None
+    ultima = max(globales, key=lambda r: r["at"], default=None)
     if ultima and ultima["status"] in ("running", "error") and int(now.timestamp()) - ultima["at"] < REINTENTO:
         return None
     return horario
@@ -210,13 +307,23 @@ def _cubrir(c, sim, busqueda, horario):
 
 # --- Buscar ---------------------------------------------------------------------------------------------------------
 
+def catalogo(c, account):
+    """Catálogo propio y tenencias conocidas; no se envían cantidades ni saldos."""
+    catalog = universe(c, account)
+    portfolio = c.scalar(sa.select(iol_accounts.c.portfolio).where(
+        iol_accounts.c.account_id == account, iol_accounts.c.secret != "")) or {}
+    for p in portfolio.get("positions") or []:
+        if p.get("symbol") and p.get("qty") and p.get("kind") and p["symbol"] not in catalog:
+            catalog[p["symbol"]] = {"symbol": p["symbol"], "name": p.get("name") or p["symbol"],
+                                    "kind": p["kind"], "modes": {"real": False}}
+    return catalog
+
+
 def empresas(c):
-    """{símbolo: (símbolo en EE. UU., nombres, argentina)} de lo que sigue cualquier cuenta: las notas son públicas."""
+    """{símbolo: (símbolo en EE. UU., nombres, argentina)} de empresas conocidas."""
     salida = {}
-    # Primero activas; archivo también se investiga, sin reactivarlo ni confundir
-    # un símbolo simulado inventado con un emisor real.
     for account in c.scalars(sa.select(accounts.c.id)).all():
-        for symbol, row in universe(c, account).items():
+        for symbol, row in catalogo(c, account).items():
             actual = any(not archived for archived in row["modes"].values())
             value = news_feeds.empresa(symbol, row["name"], row["kind"])
             if symbol not in salida or actual:
@@ -226,7 +333,7 @@ def empresas(c):
 
 def buscar(fuente, seguidas, desde, secreto=None, dormir=time.sleep):
     """([(símbolo, nota)], pedidos hechos, [fallas])."""
-    notas, fallas = [], []
+    notas, fallas, resultados = [], [], []
     if fuente == "ambito":
         partes = [(canal, lambda canal=canal: news_feeds.ambito(canal)) for canal in news_feeds.CANALES]
     elif fuente == "gnews":
@@ -240,55 +347,93 @@ def buscar(fuente, seguidas, desde, secreto=None, dormir=time.sleep):
             traidas = pedir()
         except news_feeds.Falla as e:
             fallas.append(f"{parte}: {e}")
+            resultados.append({"key": parte, "status": "error", "detail": str(e)[:255]})
             if news_feeds.definitiva(str(e)):
                 fallas += [f"{p}: {e}" for p, _ in partes[i + 1:]]
+                resultados += [{"key": p, "status": "not_attempted", "detail": "Proveedor bloqueado"} for p, _ in partes[i + 1:]]
                 break
             continue
+        resultados.append({"key": parte, "status": "ok", "returned": len(traidas)})
         if fuente == "ambito":
             notas += [(s, n) for n in traidas if n["fecha"] >= desde for s, (_, nombres, _) in seguidas.items()
                       if news_feeds.nombra(nombres, n["titulo"] + " " + n["resumen"])]
         else:
             notas += [(parte, n) for n in traidas]
-    return notas, len(partes), fallas
+    return notas, len(partes), fallas, resultados
 
 
-def correr(db, fuente, now, dormir=time.sleep, account=None):
-    """Hace la búsqueda que toque y anota cómo salió. La red se usa sin tener tomada la base. Con `account`, la que toque a la hora de su
-    simulación (decisión 260); si esa fuente se consultó hace poco, vale lo que trajo."""
+def correr(db, fuente, now, dormir=time.sleep, account=None, manual=False):
+    """Única adquisición: agenda real, reloj simulado o solicitud manual; nunca IA."""
     dia, inicio = now.date().isoformat(), int(now.timestamp())
-    with db.connect() as c:  # primero sin bloquear: casi siempre no hay nada que hacer
-        if (pendiente_simulado(c, fuente, now, simulada(c, account, now)) if account else pendiente(c, fuente, now)) is None:
+    with db.connect() as c:
+        if manual:
+            if not manual_pending(c, fuente):
+                return None
+        elif (pendiente_simulado(c, fuente, now, simulada(c, account, now)) if account else pendiente(c, fuente, now)) is None:
             return None
     with transaction(db) as c:
+        _lock_source(c, fuente)
         sim = simulada(c, account, now) if account else None
-        horario = pendiente_simulado(c, fuente, now, sim) if account else pendiente(c, fuente, now)
-        if horario is None:
-            return None
+        stamp = None
+        if manual:
+            stamp, estado, _ = _manual_status(c, fuente, now)
+            if estado in ("done", "skip"):
+                _finish_request(c, fuente, stamp)
+                return "reused"
+            if estado != "ready":
+                return None
+            horario = MANUAL_SLOT
+        else:
+            horario = pendiente_simulado(c, fuente, now, sim) if account else pendiente(c, fuente, now)
+            if horario is None:
+                return None
         if sim and (hecha := _reciente(c, fuente, now)):
             _cubrir(c, sim, hecha["id"], horario)
             return "reused"
-        secreto, seguidas = clave(c) if fuente == "gnews" else None, empresas(c)
         t = free_news_runs
-        fila = c.execute(t.insert().values(day=dia, source=fuente, slot=-horario if sim else horario, at=inicio, status="running", detail="", found=0, new=0)).inserted_primary_key[0]
-        if sim:  # en negativo: no cuenta como hecho el horario de la jornada real
+        # La exclusión por fuente también cubre una búsqueda de otro reloj.
+        if c.scalar(sa.select(t.c.id).where(t.c.source == fuente, t.c.status == "running",
+                                          t.c.at > inicio - COLGADA).limit(1)) is not None:
+            return None
+        secreto, seguidas = clave(c) if fuente == "gnews" else None, empresas(c)
+        desde = now - ventana(c)
+        elegibles = [s for s, (u, ns, ar) in seguidas.items() if ns and
+                     (fuente == "ambito" or fuente == "gnews" and ar or fuente == "yahoo" and u)]
+        fila = c.execute(t.insert().values(day=dia, source=fuente, slot=-horario if sim else horario,
+                                          at=inicio, status="running", detail="", found=0, new=0)).inserted_primary_key[0]
+        c.execute(free_news_run_details.insert().values(search_id=fila, requested_from=int(desde.timestamp()),
+                  requested_to=inicio, symbols=elegibles, parts=[], finished_at=None))
+        if sim:
             _cubrir(c, sim, fila, horario)
+    inicio_monotono = time.monotonic()
     try:
-        notas, pedidos, fallas = buscar(fuente, seguidas, now - ATRAS, secreto, dormir)
-        estado = "ok" if not fallas else "error" if len(fallas) >= pedidos else "warning"
-        detalle = "" if not fallas else fallas[0].split(": ", 1)[1] if estado == "error" else f"faltó {', '.join(f.split(':')[0] for f in fallas)}"
-    except Exception as e:  # noqa: BLE001 - una fuente gratuita no puede frenar nada
+        notas, pedidos, fallas, partes = buscar(fuente, seguidas, desde, secreto, dormir)
+        estado = "ok" if pedidos and not fallas else "error" if fallas and len(fallas) >= pedidos else "warning"
+        detalle = ("Sin empresas aplicables a esta fuente." if not pedidos else "" if not fallas else
+                   fallas[0].split(": ", 1)[1] if estado == "error" else f"faltó {', '.join(f.split(':')[0] for f in fallas)}")
+    except Exception as e:  # noqa: BLE001
         logger.warning("Noticias gratis: %s interrumpida (%s)", fuente, type(e).__name__)
-        notas, estado, detalle = [], "error", "la búsqueda se interrumpió"
+        notas, partes, estado, detalle = [], [], "error", "la búsqueda se interrumpió"
+    fin = inicio + int(time.monotonic() - inicio_monotono)
     with transaction(db) as c:
+        # No presentar una noticia antes de que termine la adquisición.
         nuevas = 0
         for simbolo, n in notas:
+            if int(n["fecha"].timestamp()) > fin:
+                continue
             nuevas += c.execute(connect_insert(c)(free_news_notes).values(
-                symbol=simbolo, digest=hashlib.sha256(article_url(n["url"]).encode()).hexdigest(), source=fuente, title=n["titulo"], medium=n["medio"], url=n["url"],
-                summary=n["resumen"], published_at=int(n["fecha"].timestamp()), found_at=inicio,
+                symbol=simbolo, digest=hashlib.sha256(article_url(n["url"]).encode()).hexdigest(), source=fuente,
+                title=n["titulo"], medium=n["medio"], url=n["url"], summary=n["resumen"],
+                published_at=int(n["fecha"].timestamp()), found_at=fin,
             ).on_conflict_do_nothing(index_elements=[free_news_notes.c.symbol, free_news_notes.c.digest])).rowcount
         c.execute(free_news_notes.delete().where(free_news_notes.c.published_at < int((now - CONSERVAR).timestamp())))
         c.execute(t.update().where(t.c.id == fila).values(status=estado, detail=detalle[:255], found=len(notas), new=nuevas))
-    print(f"Noticias: {FUENTES[fuente][0]} de las {clock_label(horario)}{' de la simulación' if sim else ''}: " + (f"{nuevas} nuevas." if estado != "error" else f"no se pudo ({detalle})."), flush=True)
+        c.execute(free_news_run_details.update().where(free_news_run_details.c.search_id == fila)
+                  .values(parts=partes, finished_at=fin))
+        if stamp is not None and estado in ("ok", "warning"):
+            _finish_request(c, fuente, stamp)
+    print(f"Noticias: {FUENTES[fuente][0]} {'(manual)' if manual else clock_label(horario)}: "
+          + (f"{nuevas} nuevas." if estado != "error" else f"no se pudo ({detalle})."), flush=True)
     return estado
 
 
@@ -298,6 +443,7 @@ def limpiar_cortadas(db):
     with transaction(db) as c:
         cortadas = sa.select(t.c.id).where(t.c.status == "running")
         c.execute(s.delete().where(s.c.search_id.in_(cortadas)))
+        c.execute(free_news_run_details.delete().where(free_news_run_details.c.search_id.in_(cortadas)))
         c.execute(t.delete().where(t.c.status == "running"))
 
 
@@ -308,10 +454,25 @@ def _pausa(db):
                              .where(sim_runs.c.speed > 1, sim_runs.c.paused_at.is_(None)).limit(1)) else 20
 
 
+def migrar_solicitudes(db, now):
+    """Convertir solicitudes antiguas pendientes, sin tocar las tareas ni las versiones históricas."""
+    with transaction(db) as c:
+        if c.scalar(sa.select(account_settings.c.account_id).where(account_settings.c.key == news.MANUAL_KEY).limit(1)) is None:
+            return
+        for fuente in FUENTES:
+            if fuente == "gnews" and not clave(c):
+                continue
+            if _lock_source(c, fuente) is None:
+                c.execute(free_news_requests.update().where(free_news_requests.c.source == fuente)
+                          .values(requested_at=int(now.timestamp())))
+        c.execute(account_settings.delete().where(account_settings.c.key == news.MANUAL_KEY))
+
+
 def mirar(db):
     def ciclo():
         try:
             limpiar_cortadas(db)
+            migrar_solicitudes(db, datetime.now(ZONE))
         except sa.exc.SQLAlchemyError as exc:
             logger.warning("Búsquedas cortadas sin revisar (%s)", type(exc).__name__)
         while True:
@@ -319,6 +480,10 @@ def mirar(db):
                 try:
                     with db.connect() as c:
                         en_real, cuentas = reposo.real(c, datetime.now(ZONE)), c.scalars(sa.select(sim_active.c.account_id)).all()
+                        manual = manual_pending(c, fuente)
+                    if manual:
+                        correr(db, fuente, datetime.now(ZONE), manual=True)
+                        continue
                     if en_real:
                         correr(db, fuente, datetime.now(ZONE))
                     for account in cuentas:
@@ -379,20 +544,20 @@ def paso(c, fuente, now, sim=None):
 
 
 def _paso(c, fuente, now, sim):
-    nombre, horarios = FUENTES[fuente]
+    nombre, hs = FUENTES[fuente][0], horarios(c, fuente)
     ahora, minuto = int(now.timestamp()), _minuto(now, sim)
-    base = {"key": fuente, "label": nombre, "planned": clock_label(horarios[0]), "actual": None, "status": "pending", "next": None}
-    if not sim and not news.market_day(now.date()):
-        return {**base, "detail": "Hoy no hay rueda: no se buscan noticias."}
+    base = {"key": fuente, "label": nombre, "planned": clock_label(hs[0]), "actual": None, "status": "pending", "next": None}
+    if not sim and not news.market_day(now.date()) and not _corridas(c, now.date().isoformat(), fuente):
+        return {**base, "detail": "Hoy no hay rueda: no se buscan noticias automáticamente."}
     sin_clave = fuente == "gnews" and not clave(c)
-    siguiente = None if sin_clave else next((clock_label(h) for h in horarios if h > minuto and minuto < CIERRE), None)
+    siguiente = None if sin_clave else next((clock_label(h) for h in hs if h > minuto and minuto < CIERRE), None)
     corridas = _para_ver(c, fuente, now, sim)
     if not corridas:
         detalle = ("Falta la clave de GNews. El dueño la carga en Parámetros › Noticias." if sin_clave else
                    "Se busca al iniciar la simulación." if sim and not sim[0] else
                    "Se busca al reanudar la simulación." if sim and sim[0].get("paused_at") else
                    "Hoy no se buscó: Broker estuvo apagado durante la rueda." if minuto >= CIERRE and not sim else
-                   "Todavía no se buscó." if minuto < horarios[0] else "Se busca en instantes.")
+                   "Todavía no se buscó." if minuto < hs[0] else "Se busca en instantes.")
         return {**base, "detail": detalle, "next": siguiente, **({"note": "Falta la clave"} if sin_clave else {})}
     ultima = corridas[-1]
     base |= {"actual": _hora(ultima), "next": siguiente}
@@ -412,6 +577,8 @@ def _paso(c, fuente, now, sim):
     if sim and minuto >= CIERRE:
         intentos = INTENTOS if any(r["status"] in ("ok", "warning") for r in corridas) else len(corridas)
     insiste = not sin_clave and (minuto < CIERRE or sim) and intentos < INTENTOS
+    if fuente == "gnews" and news_feeds.definitiva(motivo):
+        insiste = False
     return {**base, "status": "warning" if insiste else "error",
             "detail": f"No se pudo: {motivo}.{' Vuelve a probar en unos minutos.' if insiste else ''}{total}"}
 
@@ -425,10 +592,10 @@ def _y(nombres):
 
 
 def linea(c, now, con_ia, sim=None):
-    """Las tres búsquedas y, después, si con ellas se armó hoy el grafo (decisión 256). `con_ia` es el paso que ya armaba news_step."""
+    """Las tres búsquedas y, después, si con ellas se armó el grafo. El paso base no ejecuta IA."""
     tres = pasos(c, now, sim)
-    if not sim and not news.market_day(now.date()):
-        return [*tres, con_ia]
+    if not sim and not news.market_day(now.date()) and not any(_corridas(c, now.date().isoformat(), f) for f in FUENTES):
+        return [*tres, {**con_ia, "planned": clock_label(GRAFO), "status": "pending", "actual": None, "detail": "Sin búsqueda automática hoy; se conservan las noticias anteriores."}]
     usadas = {f: p for f, p in zip(FUENTES, tres) if f != "gnews" or clave(c)}
     cerro = not sim and _minuto(now, sim) >= CIERRE
     corridas = {f: _para_ver(c, f, now, sim) for f in usadas}
@@ -436,14 +603,14 @@ def linea(c, now, con_ia, sim=None):
     conectaron = [FUENTES[f][0] for f in usadas if buenas[f]]
     faltan = [f for f in usadas if not buenas[f]]
     nuevas = _cuantas(sum(r["new"] for rs in buenas.values() for r in rs))
-    if not faltan:
-        parciales = [FUENTES[f][0] for f in usadas if buenas[f][-1]["status"] == "warning"]
+    if any(p["status"] == "running" for p in usadas.values()):
+        estado, detalle = "running", "Consultando fuentes para el grafo."
+    elif not faltan:
+        parciales = [FUENTES[f][0] for f in usadas if usadas[f]["status"] in ("warning", "error")]
         estado = "warning" if parciales else "ok"
         detalle = f"Armado hoy con {_y(conectaron)}: {nuevas}."
         if parciales:
-            detalle += f" Cobertura parcial: {_y(parciales)}."
-    elif any(usadas[f]["status"] == "running" for f in faltan):
-        estado, detalle = "running", "Armando el grafo de hoy."
+            detalle += f" Última consulta parcial o fallida: {_y(parciales)}."
     elif not cerro and any(not corridas[f] for f in faltan):
         estado = "pending"
         detalle = f"Todavía no está completo: ya buscó en {_y(conectaron)} y falta {_y([FUENTES[f][0] for f in faltan])}." if conectaron else "Hoy todavía no se armó."
@@ -461,7 +628,7 @@ def linea(c, now, con_ia, sim=None):
     ultima = max((r for rs in buenas.values() for r in rs), key=lambda r: (r.get("minute", 0), r["at"]), default=None)
     return [*tres, {**con_ia, "planned": clock_label(GRAFO), "status": estado,
                     "actual": _hora(ultima) if ultima else None,
-                    "detail": f"{detalle} Búsqueda con IA: {con_ia['detail']}",
+                    "detail": detalle,
                     "next": min((p["next"] for p in usadas.values() if p["next"]), default=None)}]
 
 
@@ -550,7 +717,7 @@ def en_texto(c, dia, simbolos, rubros_=None, sola=None):
 _JUNTOS = WeakKeyDictionary()
 
 
-def en_el_grafo(c, account, base, now=None):
+def en_el_grafo(c, account, base, now=None, *, full=False):
     """Vista local conciliada de ambos orígenes, solo conocimiento disponible hoy.
 
     Las notas están persistidas en free_news_notes; esta vista no modifica
@@ -558,16 +725,17 @@ def en_el_grafo(c, account, base, now=None):
     """
     now = now or datetime.now(ZONE)
     links = CompanyLinks(c, account)
+    catalog = catalogo(c, account)
     cutoff = int(now.timestamp())
     t = free_news_notes
-    filas = c.execute(sa.select(t).where(t.c.symbol.in_(list(links.catalog)),
-                       t.c.published_at >= int((now - MOSTRAR).timestamp()),
+    filas = c.execute(sa.select(t).where(t.c.symbol.in_(list(catalog)),
+                       t.c.published_at >= int((now - (CONSERVAR if full else MOSTRAR)).timestamp()),
                        t.c.published_at <= cutoff, t.c.found_at <= cutoff)
                       .order_by(t.c.published_at.desc(), t.c.digest, t.c.symbol)).mappings().all()
     if not base and not filas:
         return None
-    marca = (base and hashlib.sha256(json.dumps(base, sort_keys=True, ensure_ascii=False).encode()).hexdigest(),
-             tuple((f["symbol"], f["digest"], f["found_at"]) for f in filas), links.stamp())
+    marca = (full, base and hashlib.sha256(json.dumps(base, sort_keys=True, ensure_ascii=False).encode()).hexdigest(),
+             tuple((f["symbol"], f["digest"], f["found_at"]) for f in filas), links.stamp(), tuple((s, r["name"]) for s, r in catalog.items()))
     cache = _JUNTOS.setdefault(c.engine, {})
     if account in cache and cache[account][0] == marca:
         return cache[account][1]
@@ -578,7 +746,7 @@ def en_el_grafo(c, account, base, now=None):
         simbolo = f["symbol"]
         url = article_url(f["url"])
         articulo = hashlib.sha256(url.encode()).hexdigest()
-        if (simbolo, articulo) in visibles or cuantas.get(simbolo, 0) >= POR_EMPRESA:
+        if (simbolo, articulo) in visibles or not full and cuantas.get(simbolo, 0) >= POR_EMPRESA:
             continue
         visibles.add((simbolo, articulo))
         cuantas[simbolo] = cuantas.get(simbolo, 0) + 1
@@ -599,8 +767,8 @@ def en_el_grafo(c, account, base, now=None):
             if nombre not in feeds:
                 feeds.append(nombre)
         if simbolo not in nodos:
-            conocida = links.named_node(simbolo, base)
-            etiqueta = conocida["label"] if conocida else links.catalog[simbolo]["name"]
+            conocida = links.named_node(simbolo, base) if simbolo in links.catalog else None
+            etiqueta = conocida["label"] if conocida else catalog[simbolo]["name"]
             nodos[simbolo] = {"id": simbolo, "label": etiqueta, "kind": "empresa", "sources": [],
                               "detail": conocida["detail"] if conocida else etiqueta, "incorporatedAt": f["found_at"]}
         nodos[simbolo]["sources"].append(lugar[articulo])
@@ -611,17 +779,117 @@ def en_el_grafo(c, account, base, now=None):
     junto = news.merge_graph(base, batch, company_identity=links.identity)
     junto = {**(base or {"model": "Fuentes gratuitas, sin IA", "provider": "GRATIS"}),
              **{k: junto[k] for k in ("nodes", "edges", "sources", "evidence", "impacts", "corporateEvents")}}
+    if base:
+        junto["legacyModel"] = base.get("model")
+    if filas:
+        junto["model"] = "Fuentes gratuitas + evidencia previa" if base else "Fuentes gratuitas, sin IA"
+        if base:
+            junto["legacyProvider"] = base.get("provider")
+            junto["provider"] = "MIXTO"
     junto["generatedAt"] = max(junto.get("generatedAt") or 0, max((f["found_at"] for f in filas), default=0))
     for node in junto["nodes"]:
         node.pop("companyGraph", None)
         if target := links.target(node):
             node["companyGraph"] = target
     disponibles = {(f["symbol"], article_url(f["url"])) for f in filas}
-    junto["freeCoverage"] = {"companies": len(links.catalog),
-                             "archivedOnly": sum(all(r["modes"].values()) for r in links.catalog.values()),
+    junto["freeCoverage"] = {"companies": len(catalog),
+                             "archivedOnly": sum(all(r["modes"].values()) for r in catalog.values()),
                              "available": len(disponibles), "shown": len(visibles),
                              "byCompany": [{"symbol": s, "shown": cuantas.get(s, 0),
                                             "archived": all(r["modes"].values())}
-                                           for s, r in links.catalog.items()]}
+                                           for s, r in catalog.items()]}
     cache[account] = (marca, junto)
     return junto
+
+
+LIMITACIONES = {
+    "gnews": "Consulta por empresa y ventana; devuelve hasta 10 resultados por pedido y el plan gratuito tiene atraso. No acredita exhaustividad.",
+    "ambito": "Últimas notas de los canales RSS; la fuente no permite solicitar fechas anteriores.",
+    "yahoo": "Últimos resultados por símbolo de EE. UU.; no permite solicitar un histórico completo por fechas.",
+}
+
+
+def public_state(c, account, now=None):
+    """Estado de adquisición activo. La antigua cola IA queda como evidencia legada, no como progreso."""
+    now = now or datetime.now(ZONE)
+    catalog = catalogo(c, account)
+    clock, clock_at = news.agenda_clock(c, account, now)
+    epoch = int(now.timestamp())
+    t, d = free_news_runs.c, free_news_run_details.c
+    n = free_news_notes.c
+    sources = []
+    next_times = []
+    started = manual_pending(c)
+    for f, (name, _) in FUENTES.items():
+        configured = f != "gnews" or bool(clave(c))
+        scope = [s for s, item in catalog.items()
+                 if (lambda v: bool(v[1]) and (f == "ambito" or f == "gnews" and v[2] or f == "yahoo" and v[0]))(
+                     news_feeds.empresa(s, item["name"], item["kind"]))]
+        # Resultados guardados, no cantidad de noticias del mundo.
+        count, first, last = c.execute(sa.select(sa.func.count(), sa.func.min(n.published_at), sa.func.max(n.published_at))
+                    .where(n.source == f, n.symbol.in_(catalog), n.found_at <= epoch, n.published_at <= epoch)).one()
+        latest = c.execute(sa.select(free_news_runs, d.requested_from, d.requested_to, d.symbols, d.parts, d.finished_at)
+                           .outerjoin(free_news_run_details, d.search_id == t.id)
+                           .where(t.source == f, t.at <= epoch, t.at >= _desde_la_clave(c, f))
+                           .order_by(t.at.desc(), t.id.desc()).limit(1)).mappings().first()
+        req, manual, next_manual = _manual_status(c, f, now)
+        started |= req is not None
+        if latest and latest["status"] == "running" and epoch - latest["at"] < COLGADA:
+            status = "running"
+        elif req is not None and manual in ("ready", "waiting", "running"):
+            status = "pending"
+        elif not configured:
+            status = "disabled"
+        else:
+            status = latest["status"] if latest and latest["status"] != "running" else "pending"
+        if next_manual is not None:
+            next_times.append(next_manual * 1000)
+        elif configured and req is None and not started:
+            # La agenda de presentación respeta modo, horarios y capacidad real de consulta.
+            hs = horarios(c, f)
+            minute = clock_at.hour * 60 + clock_at.minute
+            upcoming = [h for h in hs if h > minute]
+            if upcoming and (clock == "simulation" or news.market_day(clock_at.date())):
+                target = clock_at.replace(hour=upcoming[0]//60, minute=upcoming[0]%60, second=0, microsecond=0)
+                next_times.append(int(target.timestamp()*1000))
+        parts = [p for p in (latest["parts"] or []) if f == "ambito" or p["key"] in scope] if latest else []
+        detail = ("Falta la clave de GNews." if not configured else
+                  "Solicitud en espera de reintento." if manual == "waiting" else
+                  "Solicitud pendiente." if req is not None and status == "pending" else
+                  "Consulta en curso." if status == "running" else
+                  "Última consulta con errores o resultados parciales." if latest and status in ("warning", "error") else
+                  "Última consulta respondida; no certifica cobertura completa." if latest and status == "ok" else
+                  "Todavía no se consultó esta fuente.")
+        sources.append({"key": f, "label": name, "configured": configured, "status": status,
+                        "scope": scope, "searchedScope": [s for s in (latest["symbols"] or []) if s in scope] if latest else [], "stored": count, "oldest": first, "newest": last,
+                        "lastAttempt": latest["at"] if latest else None,
+                        "requestedFrom": latest["requested_from"] if latest else None,
+                        "requestedTo": latest["requested_to"] if latest else None,
+                        "finishedAt": latest["finished_at"] if latest else None,
+                        "parts": parts, "detail": detail, "limitation": LIMITACIONES[f],
+                        "manual": req is not None, "retryAt": next_manual if manual == "waiting" else None})
+    statuses = [s["status"] for s in sources if s["configured"]]
+    status = ("running" if "running" in statuses else "warning" if any(x in ("warning", "error") for x in statuses)
+              else "pending" if started or any(x == "pending" for x in statuses) else "ok")
+    detail = ("Consultando fuentes gratuitas." if status == "running" else "Actualización de fuentes solicitada." if started
+              else "Hay fuentes con fallos o resultados parciales." if status == "warning"
+              else "Fuentes gratuitas consultadas; cobertura limitada por cada proveedor." if status == "ok"
+              else "Esperando las consultas de las fuentes gratuitas.")
+    row = news.account_state(c, account)
+    interval = news.incremental_minutes(c)
+    start, end = news.news_window(c)
+    schedule = {"manual": started, "clock": "real" if started else clock, "clockAt": epoch * 1000 if started else int(clock_at.timestamp()*1000),
+                "incrementalMinutes": interval, "minMinutes": news.MIN_INCREMENTAL_MINUTES, "maxMinutes": news.MAX_INCREMENTAL_MINUTES,
+                "agenda": news.in_agenda(clock_at, start, end), "agendaWindow": f"{start:%H:%M}–{end:%H:%M}",
+                "nextExecution": min(next_times, default=None), "reason": detail}
+    # I-040 conserva evidencia y decisiones previas. Las APIs no certifican un día completo.
+    startup = {**news.startup_state(c, account, now), "limitedSources": True}
+    acquisition = {"sources": sources, "stored": sum(s["stored"] for s in sources),
+                   "oldest": min((s["oldest"] for s in sources if s["oldest"] is not None), default=None),
+                   "newest": max((s["newest"] for s in sources if s["newest"] is not None), default=None),
+                   "lookbackDays": ventana(c).days, "retentionDays": CONSERVAR.days,
+                   "manual": started, "companies": len(catalog)}
+    return {"configured": True, "canManage": news.is_admin(c, account), "graph": row["data"] if row else None,
+            "progress": None, "research": None, "startup": startup, "schedule": schedule,
+            "status": status, "detail": detail, "activity": {"status": status, "detail": detail},
+            "acquisition": acquisition}

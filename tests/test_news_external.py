@@ -277,7 +277,9 @@ def test_pedido_desde_lo_pendiente(api, db, account, pendientes):
     with db.connect() as c:
         texto = news_external.pedido(c, account, AT, news_external.PENDIENTE)
     assert "del 2026-12-14 al 2026-12-16" in texto and '"from": "2026-12-14"' in texto and '"to": "2026-12-16T10:00-03:00"' in texto
-    assert api.get("/api/news/external?days=0").json()["pendingSince"] == "2026-12-14"
+    # Se preserva el helper histórico, no se presenta la cola IA como trabajo pendiente.
+    assert api.get("/api/news/external").json()["pendingSince"] is None
+    assert api.get("/api/news/external?days=0").status_code == 400
 
 
 def test_pedido_desde_lo_pendiente_sin_incremental_empezada(api, db, account):

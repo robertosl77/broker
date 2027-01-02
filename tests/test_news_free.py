@@ -146,7 +146,7 @@ def test_una_clave_nueva_vuelve_a_buscar_enseguida(base, clave, red):  # noqa: F
     red.cae["gnews"] = 401
     for h in ("08:00", "08:10", "08:20"):
         correr(base, "gnews", h)
-    assert len(red.pedidos) == 3 and correr(base, "gnews", "08:25") is None
+    assert len(red.pedidos) == 1 and correr(base, "gnews", "08:25") is None
     red.cae.clear()
     with base.begin() as c:
         c.execute(free_news_keys.update().values(updated_at=int(a_las("08:26").timestamp())))
@@ -182,7 +182,7 @@ def test_las_notas_entran_en_el_mismo_grafo_sin_interpretar(base, clave):  # noq
     nota, = [n for n in g["nodes"] if n["label"] == "YPF anunció una inversión"]
     assert {(e["from"], e["to"], e["label"]) for e in g["edges"]} >= {(nota["id"], ypf["id"], "menciona a")}
     assert nota["topic"] == "negocio" and "topic" not in ypf
-    assert len(g["impacts"]) == 1 and g["model"] == "m" and ypf["detail"] == "Petrolera"
+    assert len(g["impacts"]) == 1 and g["legacyModel"] == "m" and g["model"] == "Fuentes gratuitas + evidencia previa" and ypf["detail"] == "Petrolera"
     assert g["sources"][nota["sources"][0]]["origin"] == "gratuita"
     assert {n["label"] for n in solo["nodes"]} >= {"YPF anunció una inversión", "Apple sues a supplier"} and viejo == base_del_grafo()
 
@@ -243,7 +243,7 @@ def test_el_grafo_dice_si_hoy_se_armo(base, clave):  # noqa: F811
     correr(base, "ambito", "08:15"), correr(base, "yahoo", "08:30")
     p = grafo_de_hoy(base, "08:31")
     assert (p["status"], p["actual"], p["next"]) == ("ok", "08:30", "10:15")
-    assert p["detail"] == "Armado hoy con GNews, Ámbito y Yahoo: 3 nuevas. Búsqueda con IA: sin cuota."
+    assert p["detail"] == "Armado hoy con GNews, Ámbito y Yahoo: 3 nuevas."
 
 
 def test_el_grafo_dice_si_hoy_no_se_armo_o_quedo_a_medias(base, red):  # noqa: F811
@@ -257,7 +257,7 @@ def test_el_grafo_dice_si_hoy_no_se_armo_o_quedo_a_medias(base, red):  # noqa: F
     correr(base, "ambito", "11:30")
     p = grafo_de_hoy(base, "11:31")
     assert p["status"] == "warning" and "Armado hoy solo con Ámbito: 1 nueva. No se pudo con Yahoo." in p["detail"]
-    assert grafo_de_hoy(base, "12:00", dia=26)["detail"] == "sin cuota."  # sin rueda queda como estaba
+    assert "Sin búsqueda automática hoy" in grafo_de_hoy(base, "12:00", dia=26)["detail"]
 
 
 def test_la_calibracion_lleva_las_notas_del_dia_su_tema_y_las_busquedas(base, clave, red):  # noqa: F811
