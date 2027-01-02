@@ -12,7 +12,7 @@ def enviar(c, account_id, intermediario, run_id, decision, ultimo, config, day, 
              "qty": decision["cantidad_validada"], "lot_id": pedido.get("lote"), "reemplaza": reemplaza,
              "decision_id": decision["registro_id"], "autor": decision["estrategia"]["id"], "stamp": f"{corte[:10]} {corte[11:16]}", "precio_referencia": ultimo,
              "stop": pedido.get("stop"), "meta": pedido.get("meta"), "jugada": pedido.get("jugada"),
-             "piso": decision["calculos"].get("precio_minimo")}
+             "piso": decision["calculos"].get("precio_minimo"), "techo": decision["calculos"].get("precio_maximo")}
     decision["orden_id"] = intermediario.enviar(c, account_id, run_id, orden, config)
     _registrar(c, account_id, decision, day, mode, "ENVIADA", f"{orden['side']} {orden['kind']} {orden['qty']} a {orden['limit_price']}",
                {"orden": decision["orden_id"], **{k: orden[k] for k in ("side", "kind", "limit_price", "qty", "lot_id", "reemplaza")}})

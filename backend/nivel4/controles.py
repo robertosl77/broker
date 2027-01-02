@@ -44,7 +44,7 @@ def controlar(propuesta, contexto, config):
 
 def _compra(propuesta, contexto, config):
     precio, stop, objetivo = propuesta["precio"], propuesta.get("stop"), contexto.get("objetivo")
-    c_compra, c_venta = (config[k] for k in REQUERIDOS)
+    c_compra = config["nivel3.comision_compra_pct"]
     if any(o["lado"] == "COMPRA" for o in contexto.get("ordenes_pendientes", [])):
         return _veto("ORDEN_PENDIENTE", "Ya hay una compra pendiente de este instrumento: se mantiene y no se emite otra.")
     if contexto.get("exige_stop") and (stop is None or stop >= precio):
@@ -62,12 +62,15 @@ def _compra(propuesta, contexto, config):
             nota, cantidad = f"Se compran {entran} y no {cantidad}: el máximo para cada empresa es {pesos(maximo)}.", entran
     monto = precio * cantidad
     costo_entrada = costos.costo(monto, c_compra)
-    # decisión 101: la compra busca el precio más bajo y no se frena por la ganancia, que se exige al vender. El neto contra la salida
-    # prevista por el nivel 2 (decisión 85) queda solo como dato
-    costo_salida = None if objetivo is None else costos.costo(objetivo * cantidad, c_venta)
-    neto = None if objetivo is None else (objetivo - precio) * cantidad - costo_entrada - costo_salida
+    # decisión 309: la salida prevista es de acá al cierre, así que se cuenta la comisión de vender en el día. Sin salida prevista no hay
+    # con qué medir. La ganancia mínima se sigue exigiendo solo al vender (decisión 101)
+    neto, _, costo_salida = (None, None, None) if objetivo is None else costos.neto_compra(precio, cantidad, objetivo, config, contexto.get("dia"))
+    exige = objetivo is not None and not contexto.get("delta_por_unidad")  # la que trae su propia ganancia mínima no vende perdiendo: espera
     calculos = {"monto": monto, "costo_compra": costo_entrada, "costo_venta_previsto": costo_salida,
-                "neto_esperado": neto, "delta_minimo": None, "saldo_disponible": contexto["saldo"]}
+                "neto_esperado": neto, "delta_minimo": None, "saldo_disponible": contexto["saldo"],
+                "precio_maximo": costos.maximo_para_ganar(cantidad, objetivo, config, contexto.get("dia")) if exige else None}
+    if exige and (motivo := limites.no_cubre(precio, objetivo, neto)):
+        return _veto(limites.NO_CUBRE, motivo, cantidad, calculos)
     if contexto["saldo"] < monto + costo_entrada:
         return _veto("SALDO_INSUFICIENTE", "El saldo disponible no alcanza para la compra y sus costos.", cantidad, calculos)
     if contexto.get("tope"):

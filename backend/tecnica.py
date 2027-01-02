@@ -12,7 +12,7 @@ Si no se sabe (una IA no lo informa) se dice; nunca se adivina. No interviene en
 TECNICA, REGLA, SIN_DATO = "TECNICA", "REGLA", "SIN_DATO"
 LARGO = 40  # el de la columna `technique` del log central
 
-FRENOS = {"DELTA_INSUFICIENTE": "ganancia mínima", "PERDIDA_MAXIMA_LOTE": "pérdida máxima por lote", "DELTA_PERDIDA_DIARIA": "límite de pérdida diaria", "TOPE_EMPRESA": "máximo por empresa",
+FRENOS = {"NO_CUBRE_COMISIONES": "no cubre las comisiones", "DELTA_INSUFICIENTE": "ganancia mínima", "PERDIDA_MAXIMA_LOTE": "pérdida máxima por lote", "DELTA_PERDIDA_DIARIA": "límite de pérdida diaria", "TOPE_EMPRESA": "máximo por empresa",
           "SALDO_INSUFICIENTE": "no alcanza la plata", "ORDEN_PENDIENTE": "ya hay una compra pendiente", "SIN_STOP": "falta un stop",
           "FUERA_DE_HORARIO": "mercado cerrado", "CANTIDAD_INVALIDA": "cantidad en cero", "PARAMETRO_NO_DEFINIDO": "falta un parámetro",
           "LOTE_INEXISTENTE": "el lote ya no está"}

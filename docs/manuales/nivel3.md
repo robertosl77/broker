@@ -12,7 +12,7 @@ Para un instrumento y una intención (VENTA o COMPRA) en un corte: pide la proye
 | ollama / gemini | El modelo local (Ollama) o la conexión de IA del dueño (Gemini, decisión 90), con las mismas instrucciones. El modelo configurado en «Inteligencia local (Ollama)» propone acción, modalidad, precio, cantidad y lote con un motivo breve. Se precalcula antes de bloquear la base, como el nivel 2. Una respuesta inadmisible interrumpe el corte (I-040). |
 | ollama express | El mismo modelo local, con la consulta y la respuesta en pocas líneas de texto (decisión 155). Mismas reglas, validaciones y controles que `ollama`. Con una estrategia de Aziz conviene elegirlo en los dos niveles: el proponente mecánico espera siempre si la proyección viene de una IA. |
 
-El objetivo del nivel 2 es el mínimo defendible para COMPRA y el máximo para VENTA. La salida prevista es el mayor precio del recorrido del nivel 2 después del corte (decisión 85); desde la decisión 101 es solo informativa para la compra.
+El objetivo del nivel 2 es el mínimo defendible para COMPRA y el máximo para VENTA. La salida prevista es el mayor precio del recorrido del nivel 2 después del corte (decisión 85); con ella el nivel 4 comprueba que la compra cubra las comisiones (decisión 309). En Elder es el máximo que se muestra como proyección del día, no el borde del canal.
 
 ## Estados
 | Estado | Significa |

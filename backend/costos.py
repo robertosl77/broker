@@ -21,6 +21,23 @@ def neto_venta(lote, cantidad, precio, config, dia):
     return precio * cantidad - comprado - comision, comprado, comision
 
 
+def neto_compra(precio, cantidad, salida, config, dia):
+    """(neto, costo de la compra, costo de la venta) de comprar a ese precio y vender ese mismo día a `salida`."""
+    entrada = costo(precio * cantidad, config.get("nivel3.comision_compra_pct") or 0)
+    neto, _, venta = neto_venta({"costo": precio * cantidad + entrada, "cantidad": cantidad, "abierto": dia}, cantidad, salida, config, dia)
+    return neto, entrada, venta
+
+
+def maximo_para_ganar(cantidad, salida, config, dia):
+    """El mayor precio de compra que deja ganancia si se vende ese mismo día a `salida` (decisión 309)."""
+    precio = int(salida)
+    venta = _pct_venta({"abierto": dia}, config, dia)
+    precio = min(precio, int(salida * (1 - venta / 100) / (1 + (config.get("nivel3.comision_compra_pct") or 0) / 100)) + 1)
+    while precio > 0 and neto_compra(precio, cantidad, salida, config, dia)[0] <= 0:
+        precio -= 1
+    return precio
+
+
 def con_lo_de_mas(lote, cantidad):
     """Esa parte del lote junto con lo que el titular compró de más en la misma compra de IOL (`de_mas`): al vender sale todo junto, así
     que la ganancia mínima se mide sobre el total (decisión 254). Sin nada de más, es esa parte del lote."""

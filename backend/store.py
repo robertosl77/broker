@@ -416,6 +416,7 @@ def initialize(db):
                                      ("broker_sim_orders", "strategy", "VARCHAR(64)"),  # decisión 269
                                      ("broker_sim_orders", "switched", "INTEGER"),
                                      ("broker_sim_orders", "agreed_price", "INTEGER"), ("broker_sim_orders", "cancel_reason", "VARCHAR(255)"),  # decisión 298
+                                     ("broker_sim_orders", "max_price", "INTEGER"),  # decisión 309
                                      ("broker_market_ticks", "high_price", "INTEGER"), ("broker_market_ticks", "low_price", "INTEGER"),
                                      ("broker_market_ticks", "path", "JSON"),
                                      ("broker_market_daily", "low", "INTEGER"), ("broker_market_daily", "high", "INTEGER"),
@@ -720,6 +721,7 @@ sim_orders = sa.Table(
     sa.Column("switched", sa.Integer, nullable=True),  # decisión 269: 1 si se canceló por cambiar de estrategia
     sa.Column("agreed_price", sa.Integer, nullable=True),  # decisión 298: precio de una compra al decidirla, aunque sea inmediata
     sa.Column("cancel_reason", sa.String(255), nullable=True),  # decisión 298: hora y motivo, si la canceló el nivel 4 al ejecutarla
+    sa.Column("max_price", sa.Integer, nullable=True),  # decisión 309: hasta qué precio la compra cubría las comisiones
 )
 sim_lots = sa.Table(
     "broker_sim_lots",

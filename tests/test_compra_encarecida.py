@@ -16,9 +16,9 @@ CLAVE = limites.CLAVE_SUBA
 GEV = {"prices": [764_000, 764_000, 784_500, 786_000], "highs": [767_000, 764_000, 784_500, 793_000], "volume": [16, 0, 4, 670]}
 
 
-def comprar(c, config, limite=764_001, qty=24, kind=sim.AL_SUBIR, referencia=764_000):
+def comprar(c, config, limite=764_001, qty=24, kind=sim.AL_SUBIR, referencia=764_000, techo=None):
     return sim.enviar(c, "acc1", RUN, {"symbol": "AAA", "side": "COMPRA", "kind": kind, "limit_price": limite, "qty": qty, "lot_id": None,
-                                       "decision_id": None, "stamp": hora(0), "precio_referencia": referencia}, config)
+                                       "decision_id": None, "stamp": hora(0), "precio_referencia": referencia, "techo": techo}, config)
 
 
 def resultado(c, orden):

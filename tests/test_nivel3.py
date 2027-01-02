@@ -79,10 +79,10 @@ def test_python_ajusta_el_exceso_de_cantidad_y_revalida(db, acc, monkeypatch):
 
 def test_veto_por_delta_saldo_o_parametro_no_definido_deja_esperar_y_conserva_la_propuesta(db, acc, monkeypatch):
     nivel2(monkeypatch, objetivo=1000, salida=1010)
-    r = decidir(db, acc, estrategia=con_delta())  # decisión 101: la ganancia no frena la compra
+    r = decidir(db, acc, estrategia=con_delta())  # la que trae su propia ganancia mínima no vende perdiendo: la compra no se frena
     assert r["accion"] == "COMPRAR" and r["validacion"] == "APROBADA"
-    r = decidir(db, acc)
-    assert r["accion"] == "COMPRAR" and r["validacion"] == "APROBADA"
+    r = decidir(db, acc)  # decisión 309: sube 10 y las comisiones son 11
+    assert r["accion"] == "ESPERAR" and r["vetos"][0]["codigo"] == "NO_CUBRE_COMISIONES"
     assert r["propuesta_original"]["accion"] == "COMPRAR" and r["estado"] == "DECIDIDA"
     nivel2(monkeypatch, objetivo=1000, salida=1100)
     r = decidir(db, acc, cartera={"saldo_disponible": 500, "lotes": []})
@@ -139,8 +139,9 @@ def test_fuera_de_horario_y_orden_pendiente_vetan(db, acc, monkeypatch):
 
 
 def test_ganancia_minima_se_exige_al_vender_y_no_al_comprar(db, acc, monkeypatch):
-    """Decisión 101 (titular: «se configura el valor mínimo de ganancia, no para la compra, para la venta»)."""
-    nivel2(monkeypatch, objetivo=1000, salida=1010)  # sube 10, los costos son 11: igual compra en el mínimo
+    """Decisión 101 (titular: «se configura el valor mínimo de ganancia, no para la compra, para la venta»). Desde la 309 la compra tiene
+    que cubrir las comisiones, pero no llegar a ese mínimo."""
+    nivel2(monkeypatch, objetivo=1000, salida=1012)  # sube 12, los costos son 11: deja 1
     r = decidir(db, acc, config={**CONFIG, "nivel3.ganancia_minima_operacion": 5000})
     assert r["accion"] == "COMPRAR" and r["vetos"] == []
     nivel2(monkeypatch, objetivo=1100)

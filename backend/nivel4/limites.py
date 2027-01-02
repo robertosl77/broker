@@ -1,4 +1,4 @@
-"""Ganancia mínima, pérdida máxima (decisiones 101, 216, 227, 229, 299 y 301) y encarecimiento máximo de una compra (decisión 298). Importes en centavos, con las comisiones ya descontadas.
+"""Compra que no cubre las comisiones (decisión 309), ganancia mínima, pérdida máxima (decisiones 101, 216, 227, 229, 299 y 301) y encarecimiento máximo de una compra (decisión 298). Importes en centavos, con las comisiones ya descontadas.
 
 La misma regla (`freno`) se usa al elegir qué salida del autor se puede vender y al aprobar la orden. Al ejecutarla el intermediario
 repite la de la pérdida con el precio y la comisión reales; la ganancia mínima viaja en la orden como el menor precio admitido.
@@ -17,7 +17,24 @@ CLAVE_PERDIDA = "nivel4.perdida_maxima_lote_pct"
 
 CLAVE_SUBA = "nivel4.suba_maxima_compra_pct"
 
+NO_CUBRE = "NO_CUBRE_COMISIONES"
+
 PIERDE, GANA_POCO = "PERDIDA_MAXIMA_LOTE", "DELTA_INSUFICIENTE"
+
+
+def no_cubre(precio, salida, neto):
+    """El motivo para no comprar si la venta prevista no deja ganancia con las dos comisiones, o None (decisión 309)."""
+    if neto is None or neto > 0:
+        return None
+    resultado = f"perdería {costos.pesos(-neto)}" if neto else "no dejaría ganancia"
+    return f"La compra a {costos.pesos(precio)} {resultado} con las comisiones, aunque el precio llegue al máximo previsto para hoy, {costos.pesos(salida)}."
+
+
+def compra_sin_ganancia(precio, maximo):
+    """El motivo para cancelar una compra que al ejecutarse costaría más de lo que deja ganancia, o None."""
+    if maximo is None or precio <= maximo:
+        return None
+    return f"A {costos.pesos(precio)} ya no cubre las comisiones: con el máximo previsto se ganaba comprando hasta {costos.pesos(maximo)}"
 
 
 def compra_encarecida(precio, acordado, config):

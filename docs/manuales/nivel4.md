@@ -35,7 +35,7 @@ Hay un sexto acordado y **todavía sin programar**: el [nivel 6 · Compensación
 ## Controles
 
 1. Mercado abierto y comisiones definidas en «Parámetros». Sin ellas no se opera.
-2. **Compra:** una sola orden pendiente por empresa; cantidad máxima por compra; máximo de plata por empresa (decisión 207); saldo para la compra y su comisión. Con Aziz y Elder, además, un stop debajo del precio.
+2. **Compra:** una sola orden pendiente por empresa; cantidad máxima por compra; máximo de plata por empresa (decisión 207); saldo para la compra y su comisión. Con Aziz y Elder, además, un stop debajo del precio. Y tiene que cubrir las comisiones (decisión 309, abajo).
 3. **Venta:** el lote tiene que existir y pasar los límites de la tabla. El resultado siempre se calcula con las dos comisiones ya descontadas.
 
 | Límite de pérdida | Salidas que ordena el autor (stop, cambio de tendencia, fin de la rueda) | Las demás ventas |
@@ -60,6 +60,16 @@ La ganancia mínima es el total neto de cada venta, sea de 1 acción o de varias
 5. Al ejecutar se vuelve a comprobar la pérdida con el precio y la comisión reales, y nunca por debajo del menor precio aprobado.
    Una compra se cancela si habría que pagar más que la suba máxima sobre el precio con que se decidió (decisión 298, 5 %). Ejemplo: programada a $ 7.640,01, con 5 % se compra hasta $ 8.022,01 y con 1 % hasta $ 7.716,41. Lo que ya se compró queda y se cancela el resto. En el análisis siguiente el autor puede proponer otra, con su precio nuevo.
 6. Al cambiar una orden pendiente, el cambio se controla antes de cancelar la orden. Si no pasa, la orden sigue como estaba (decisión 106).
+
+## La compra tiene que cubrir las comisiones
+
+Antes de comprar, Broker calcula qué quedaría si el precio llega al máximo previsto para hoy, descontando la comisión de comprar y la de vender en el día. Si no queda ganancia, no compra y lo dice: «La compra a $ 17.510,01 perdería $ 398,75 con las comisiones, aunque el precio llegue al máximo previsto para hoy, $ 17.597,31».
+
+- No exige tu ganancia mínima: esa se pide al vender. Una compra que promete $ 1 sale.
+- Una compra que espera se vuelve a medir en cada análisis y se cancela si bajó lo previsto. Una compra inmediata ya está en camino y no se revisa.
+- Al ejecutarse, si el precio saltó hasta un valor que ya no cubre las comisiones, se cancela lo que falte. Lo ya comprado queda.
+- No se aplica si el autor no da un máximo previsto (Connors y Murphy en su plazo: no hay con qué calcular) ni a Roberto IA, que trae su propia ganancia mínima y no vende perdiendo.
+- El máximo previsto es una estimación: la regla evita compras que ni acertando ganan, no garantiza que las demás ganen.
 
 ## En «Parámetros»
 
@@ -92,6 +102,6 @@ Las reglas de riesgo de cada libro siguen en el nivel 3: el 2 % por operación, 
 
 ## Cómo probar
 
-`python -m pytest -q tests/test_capas.py tests/test_espera.py tests/test_delta_perdida_diaria.py tests/test_tope_empresa.py tests/test_revision.py tests/test_ganancia_por_plazo.py tests/test_compra_encarecida.py`
+`python -m pytest -q tests/test_capas.py tests/test_espera.py tests/test_delta_perdida_diaria.py tests/test_tope_empresa.py tests/test_revision.py tests/test_ganancia_por_plazo.py tests/test_compra_encarecida.py tests/test_compra_sin_ganancia.py`
 
 `test_capas.py` falla si el nivel 3 vuelve a usar algo del nivel 4.

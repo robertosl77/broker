@@ -297,6 +297,8 @@ def pedir(c, account_id, base, tendencia, *, instrumento, datos, cartera, estrat
     # decisión 85: el objetivo de COMPRA es el mínimo; la ganancia de una compra se mide contra la salida
     # prevista (el mayor precio del recorrido del nivel 2), no contra ese mínimo
     salida = (escenario or {}).get("objetivo_precio") if intencion == "VENTA" else salida_prevista(escenario)
+    if salida is not None and intencion == "COMPRA" and (rango := escenario.get("rango_proyectado")):
+        salida = min(salida, rango["maximo"])  # decisión 309: el máximo que se muestra como proyección del día, no el borde del canal
     base["proyeccion"]["salida_prevista"] = salida if intencion == "COMPRA" else None
     if intencion == "COMPRA" and run_id and (limite := salidas.parametros(estrategia).get("perdida_maxima_mes_pct")) and (
             frenada := _mes_perdido(c, run_id, corte[:10], limite, config, propuesta)):

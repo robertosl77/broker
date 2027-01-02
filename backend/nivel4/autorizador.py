@@ -197,12 +197,31 @@ def _revisar(base, pedido, contexto, config, revision):
     válida para no poder reemplazarla. Si pasa, la orden nueva es por lo que quedaba como máximo (nunca se aumenta la cantidad)."""
     base.update(estado="DECIDIDA", accion=pedido["accion"], motivo=pedido["motivo"], validacion="APROBADA",
                 cantidad_propuesta=pedido.get("cantidad") or 0, cantidad_validada=0)
+    compra = revision["lado"] == "COMPRA"
+    if pedido["accion"] == "MANTENER" and compra and (sin_ganancia := _dejo_de_cubrir(revision, contexto, config)):
+        _cancelar_sin_ganancia(base, sin_ganancia)
     if pedido["accion"] != "MODIFICAR":
         return
-    veredicto = controles.controlar({**pedido, "accion": "COMPRAR" if revision["lado"] == "COMPRA" else "VENDER"}, contexto, config)
-    if veredicto["validacion"] == "VETADA":
+    veredicto = controles.controlar({**pedido, "accion": "COMPRAR" if compra else "VENDER"}, contexto, config)
+    if compra and veredicto["validacion"] == "VETADA" and (sin_ganancia := _dejo_de_cubrir(revision, contexto, config)):
+        _cancelar_sin_ganancia(base, sin_ganancia)
+    elif veredicto["validacion"] == "VETADA":
         base.update(accion="MANTENER", validacion="VETADA", vetos=veredicto["vetos"], calculos=veredicto["calculos"],
                     motivo="Se mantiene la orden: el cambio propuesto no pasa los controles. " + veredicto["vetos"][0]["motivo"])
     else:
         base.update(cantidad_validada=min(veredicto["cantidad_validada"], revision["cantidad"]),
                     precio_limite=pedido["precio"], validacion=veredicto["validacion"], calculos=veredicto["calculos"])
+
+
+def _dejo_de_cubrir(orden, contexto, config):
+    """El veredicto si la compra que espera, al precio que ya tiene, no cubre las comisiones con lo que se prevé ahora (decisión 309).
+    None si las cubre, si no hay con qué medirlo o si es inmediata y ya está en camino."""
+    if orden["tipo"] == "INMEDIATA" or not orden.get("limite"):
+        return None
+    veredicto = controles.controlar({"accion": "COMPRAR", "precio": orden["limite"], "cantidad": orden["cantidad"]}, contexto, config)
+    return veredicto if [v["codigo"] for v in veredicto["vetos"]] == [limites.NO_CUBRE] else None
+
+
+def _cancelar_sin_ganancia(base, veredicto):
+    base.update(accion="CANCELAR", validacion="VETADA", vetos=veredicto["vetos"], calculos=veredicto["calculos"],
+                motivo="Se cancela la orden. " + veredicto["vetos"][0]["motivo"])
