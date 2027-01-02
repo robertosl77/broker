@@ -223,6 +223,8 @@ Aprobado el 27/12/2026. El Nivel 1 es un catálogo reutilizable; la declaración
 
 **31/12/2026 — identidad y recuperación de grafos incompletos:** [#146](https://github.com/robertosl77/broker/issues/146), decisión 291. Normalización de búsqueda, diagnóstico copiable y persistente de cada consulta, y reintento de incompletos antes de 30 días. #142 queda para confirmar el motivo real en la instalación. Sin ampliar fuentes ni activar Nivel 7.
 
+**02/01/2027 — alcance ampliado aprobado (decisión 300):** el Nivel 7 será inteligencia contextual y gestión estratégica de oportunidades: descubrir candidatas, evaluar empresas seguidas/archivadas, interpretar amenazas y oportunidades, y proponer seguimiento y horizonte intradiario/mediano/largo plazo. IA asíncrona, nutrida por ambos grafos, históricos y registro operativo; inactividad como indicio, no descarte automático; informe con evidencia, sin órdenes ni cambios automáticos. **Punto de reanudación:** calidad y conciliación de noticias y empresas (#68, #138), incluidas archivadas y fuentes gratuitas; luego diseño del informe N7 (#69) y calibración/integración (#70, #95). [Alcance y pendientes](fichas/nivel7_inteligencia_contextual.md#alcance-ampliado-aprobado-02012027). Solo definición; prioridad de ejecución a acordar cuando se retome, respetando incidencias urgentes.
+
 ## I-096 · 01/01/2027 · Comparación de alternativas Elder en N3
 
 **Aprobada etapa 1, prioridad inmediata:** [#147](https://github.com/robertosl77/broker/issues/147),
