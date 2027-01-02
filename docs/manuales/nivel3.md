@@ -60,14 +60,18 @@ Si el límite retiene un lote, los demás de la empresa se siguen vendiendo (dec
 
 Una regla nueva en un proponente tiene que marcar la suya: `_esperar(motivo, tecnica.es("Nombre", "modulo 10min"))` o `tecnica.regla("Nombre")`. El nombre va en hasta 40 caracteres. Sin marca, la decisión sale como «no informada por el motor». Prueba: `python -m pytest -q tests/test_tecnica.py`.
 
-## Elder · Comparación de ondas (decisión 296, #148)
+## Elder · Comparación de ondas (decisiones 296–297, #148)
 
-Con ambos motores mecánicos, la selección ya no se hace en Parámetros.
-N3 pide cuatro proyecciones con el mismo contrato, evalúa las reglas por
-alternativa y usa las muestras prospectivas que ya terminaron en esa
+La selección ya no se hace en Parámetros. Con cualquier combinación de motores,
+N3 pide cuatro proyecciones con el mismo contrato y evalúa las reglas por
+alternativa. Si N3 es mecánico usa las muestras prospectivas que ya terminaron en esa
 corrida para comparar esperanza neta; si ninguna es positiva, espera.
 Sin evidencia suficiente para establecer una comparación usa la propuesta estocástica técnicamente válida como respaldo, sujeta a N4. Las salidas obligadas y el seguimiento de órdenes
-pendientes mantienen su lógica. Ver [base Elder](../estrategias/elder.md).
+pendientes mantienen sus restricciones. Si N3 es Gemini, Ollama u Ollama Express,
+compara las cuatro alternativas admisibles en una consulta conjunta, puede esperar
+o elegir sin muestras suficientes justificando incertidumbre. El precálculo incluye
+ambos niveles si requieren IA; se registra el proveedor y los cuatro motivos.
+Ver [base Elder](../estrategias/elder.md).
 En el detalle del corte se indica la elección por intención y en auditoría
 se despliegan los cuatro escenarios. Los importes están en centavos;
 probabilidades/factores son frecuencias y resultados históricos de muestras

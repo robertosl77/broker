@@ -597,7 +597,7 @@ def precalcular(db, account_id, stamp, run_id=None, data=None, estrategia=None, 
     from .store import sim_orders
     with db.connect() as c:
         config = simulado.con_saldo_real(settings.values(c, account_id), data)
-        if config.get("nivel2.interprete") not in MOTORES_IA or not stamp or not se_puede_operar(stamp, config):
+        if not ({config.get("nivel2.interprete"), config.get("nivel3.proponente")} & set(MOTORES_IA)) or not stamp or not se_puede_operar(stamp, config):
             return {}
         estrategia = estrategia or strategies.active(c, account_id)
         rueda = c.execute(sa.select(sim_runs).where(sim_runs.c.id == run_id)).mappings().first()
@@ -640,26 +640,63 @@ def precalcular(db, account_id, stamp, run_id=None, data=None, estrategia=None, 
                 if decisor.usa_noticias(config):  # mismo subgrafo que usará el corte (decisión 100)
                     with db.connect() as c:
                         solicitud["noticias"], _ = noticias.preparar(c, account_id, asset["symbol"], corte, config)
+                variantes = [{**solicitud, "estrategia": v} for v in decisor.variantes_proyeccion(cuida)]
                 with hasta_el_cierre(asset):
-                    cache[proyector.clave(solicitud)] = proyector.calcular(solicitud, config)
-                if config.get("nivel3.proponente") in MOTORES_IA and run_id:
-                    _precalcular_nivel3(db, cache, solicitud, config, estrategia, stamp, run_id)
-                    if intencion == "VENTA" and asset["symbol"] in cartera_iol:
-                        _precalcular_nivel3(db, cache, solicitud, config, estrategia, stamp, run_id, cartera_iol[asset["symbol"]])
+                    for variante in variantes:
+                        if not sigue():
+                            return {}
+                        cache[proyector.clave(variante)] = proyector.calcular(variante, config)
+                    if config.get("nivel3.proponente") in MOTORES_IA and run_id:
+                        if not sigue():
+                            return {}
+                        _precalcular_nivel3(db, cache, solicitud, config, estrategia, stamp, run_id, variantes=variantes, sigue=sigue)
+                        if intencion == "VENTA" and asset["symbol"] in cartera_iol and sigue():
+                            _precalcular_nivel3(db, cache, solicitud, config, estrategia, stamp, run_id, cartera_iol[asset["symbol"]], variantes=variantes, sigue=sigue)
+    if not sigue():
+        return {}
     return cache
 
 
-def _precalcular_nivel3(db, cache, solicitud, config, estrategia, stamp, run_id, cartera_iol=None):
+def _precalcular_nivel3(db, cache, solicitud, config, estrategia, stamp, run_id, cartera_iol=None, *, variantes=None, sigue=lambda: True):
     """Propuesta del nivel 3 con Ollama, también fuera de la transacción (decisión 85). Se calcula con la
     cartera de ahora; el decisor la reutiliza solo si lotes y órdenes pendientes siguen iguales."""
     from .nivel2 import proyector
     from .nivel3 import decisor
     from .simulation_inputs import mercado_abierto
-    salida, motivo, _ = cache[proyector.clave(solicitud)]
-    if motivo or not salida or salida.get("estado") == "INDETERMINADO":
-        return  # sin proyección utilizable el decisor no llega a pedir propuesta
+    comparar = decisor.usa_comparador_elder(solicitud["estrategia"])
+    variantes = variantes or [{**solicitud, "estrategia": v} for v in decisor.variantes_proyeccion(solicitud["estrategia"])]
+    proyecciones = []
+    for variante in variantes:
+        salida, motivo, _ = cache[proyector.clave(variante)]
+        if motivo or not salida:
+            return
+        proyecciones.append((salida, variante["estrategia"]))
+    if all(p["estado"] == "INDETERMINADO" for p, _ in proyecciones):
+        return
     simbolo, intencion = solicitud["instrumento"]["simbolo"], solicitud["intencion"]
     vigente, estrategia, otro = estrategia, solicitud["estrategia"], solicitud.get("otro_autor")
+
+    def preparar(cartera, revision=None, opinion=False):
+        if not sigue():
+            return
+        rid = revision["id"] if revision else None
+        clave = decisor.clave(simbolo, intencion, solicitud["corte"], rid, otro)
+        if opinion:
+            clave = ("iol", *clave)
+        nombre = config["nivel3.proponente"]
+        if comparar:
+            with db.connect() as c:
+                fichas, resultados, _, _ = decisor.evaluar_elder(c, solicitud, proyecciones, cartera, config,
+                        None if opinion else run_id, revision, nombre, registrar=False)
+            if any(error for _, _, _, error in resultados):
+                return
+            datos = decisor.consulta_elder(fichas, solicitud, revision)
+            traza, error = decisor.interpretar_elder(nombre, config, datos)
+            cache[clave] = ("elder_ia", decisor.elder_ia.firma(datos, nombre), traza, error)
+        else:
+            entrada = decisor.entrada_proponente(intencion, solicitud["instrumento"], solicitud["corte"], solicitud["datos"],
+                                                 salida, cartera, estrategia, config, revision)
+            cache[clave] = (decisor.firma(cartera, revision), *decisor.proponer(nombre, entrada))
 
     def suyos(cartera):
         """Los lotes que cuida ese autor, igual que en el corte (decisión 269)."""
@@ -667,10 +704,7 @@ def _precalcular_nivel3(db, cache, solicitud, config, estrategia, stamp, run_id,
     if cartera_iol and not (cartera_iol := suyos(cartera_iol))["lotes"]:
         return
     if cartera_iol:  # los lotes de IOL van aparte: mismo corte y empresa que los simulados, otra cartera
-        entrada = decisor.entrada_proponente(intencion, solicitud["instrumento"], solicitud["corte"], solicitud["datos"],
-                                             salida, cartera_iol, estrategia, config)
-        cache[("iol", *decisor.clave(simbolo, intencion, solicitud["corte"], None, otro))] = (
-            decisor.firma(cartera_iol), *decisor.proponer(config["nivel3.proponente"], entrada))
+        preparar(cartera_iol, opinion=True)
         return
     with db.connect() as c:
         cartera = simulado.cartera(c, run_id, simbolo, config, mercado_abierto(stamp))
@@ -683,11 +717,7 @@ def _precalcular_nivel3(db, cache, solicitud, config, estrategia, stamp, run_id,
     nueva = bool(cartera["lotes"]) if intencion == "VENTA" else not revisiones
     # una venta nueva sin lotes libres saldría de una compra que se ejecute en el corte: se decide en el momento
     for revision in revisiones + ([None] if nueva else []):
-        entrada = decisor.entrada_proponente(intencion, solicitud["instrumento"], solicitud["corte"], solicitud["datos"],
-                                             salida, cartera, estrategia, config, revision)
-        propuesta, error = decisor.proponer(config["nivel3.proponente"], entrada)
-        rid = revision["id"] if revision else None
-        cache[decisor.clave(simbolo, intencion, solicitud["corte"], rid, otro)] = (decisor.firma(cartera, revision), propuesta, error)
+        preparar(cartera, revision)
 
 
 def cortes_omitidos(previo, stamp, frecuencia=10):
@@ -738,7 +768,7 @@ def start(c, account_id, hour, real_now, day: date | None = None, speed=1, curve
     # se arma enseguida: así la pantalla no queda vacía hasta el corte siguiente
     from .nivel4.horario import se_puede_operar
     config = settings.values(c, account_id)
-    if not (in_window(virtual) and config.get("nivel2.interprete") in MOTORES_IA
+    if not (in_window(virtual) and ({config.get("nivel2.interprete"), config.get("nivel3.proponente")} & set(MOTORES_IA))
             and se_puede_operar(virtual.strftime("%Y-%m-%d %H:%M"), config)):
         store_cut(c, run, virtual)
     prepare(c, run, virtual)

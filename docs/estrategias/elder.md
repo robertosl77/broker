@@ -161,3 +161,19 @@ repeticiones, N3+N4 con persistencia SQLite en memoria y rollback después
 del barrido): mediana 94,7 ms con una onda y 147,5 ms con cuatro. No incluye
 red, disco del titular, recorrido de ventas ni envío de órdenes; no es
 garantía del tiempo de la rueda real.
+
+## Etapa 2 — Corrección de alcance (01/01/2027)
+
+[Decisión 297](../decisiones.md), [#148](https://github.com/robertosl77/broker/issues/148).
+La comparación es de Elder, no del motor. N3 consulta las cuatro ondas al
+motor N2 elegido. Con N3 mecánico se mantiene la fórmula de la etapa 2; con
+Gemini, Ollama u Ollama Express se encarga al intérprete elegido una sola
+comparación conjunta por intención o revisión, con las reglas del libro como
+restricciones y las proyecciones y cuentas disponibles como evidencia. Las
+IA no quedan limitadas al respaldo estocástico ni se les permite inventar
+una cantidad, precio, probabilidad o señal. Sin acción admisible no se
+consume una consulta. Se registra el motor y los motivos de las cuatro
+opciones; los errores del intérprete no se sustituyen por otra decisión.
+N2 y N3 mantienen sus contratos externos, y los demás autores no ingresan
+al comparador. El costo de cuatro pronósticos de IA y la interpretación
+conjunta debe medirse con el modelo real.

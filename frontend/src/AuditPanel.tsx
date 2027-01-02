@@ -15,7 +15,7 @@ type AuditDecision = {
   precio_limite?: number; equilibrio_informativo?:number; cantidad_propuesta?: number; cantidad_validada?: number; validacion?: string;
   vetos?: {codigo:string; motivo?:string}[]; calculos?: Json;
   nivel1?: Technique[] | null; nivel2?: {registro_id?:number; estado:string; motivo?:string; interprete?: {nombre:string; version:string}; escenario?: Json; insumos?: Json} | null;
-  comparacion_elder?: {seleccionada:string|null; referencia:string; motivo:string; minimo_muestras:number; horizonte_min:number; alternativas: (Json & {oscilador:string; escenario?:Json; propuesta?:Json; plan?:Json; resolucion:string; resultado_posterior?:Json})[]; decision_final?:Json};
+  comparacion_elder?: {motor?:string; seleccionada:string|null; referencia:string; motivo:string; minimo_muestras:number; horizonte_min:number; alternativas: (Json & {oscilador:string; escenario?:Json; propuesta?:Json; plan?:Json; resolucion:string; resultado_posterior?:Json})[]; decision_final?:Json};
   cartera?: {saldo_disponible?: number; tope?: number[]; lotes?: unknown[]; ordenes_pendientes?: unknown[]};
   parametros?: Json; parametros_autor?: Json; ordenes?: Order[];
 };
@@ -74,8 +74,8 @@ function Trace({d, money, until}: {d:AuditDecision; money:Money; until:string}) 
       {d.nivel2 ? <><p>{d.nivel2.estado} {d.nivel2.motivo} {d.nivel2.registro_id != null && " · Log #"+d.nivel2.registro_id}</p><Fields data={d.nivel2.escenario}/><b>Insumos</b><Fields data={d.nivel2.insumos}/></> : <p className="sub">No consta una interpretación original en esta decisión.</p>}
     </details>
     {d.comparacion_elder && <details className="audit-details"><summary>Elder · comparación de las cuatro alternativas</summary>
-      <p>{d.comparacion_elder.motivo} · Selección: {d.comparacion_elder.seleccionada || "ninguna"}</p>
-      <p className="sub">Evidencia de {d.comparacion_elder.horizonte_min} min; mínimo {d.comparacion_elder.minimo_muestras} muestras por alternativa. Resultados hipotéticos, no ejecuciones.</p>
+      <p>{d.comparacion_elder.motivo} · Selección: {d.comparacion_elder.seleccionada || "ninguna"}{d.comparacion_elder.motor && " · Motor: "+d.comparacion_elder.motor}</p>
+      <p className="sub">Evidencia de {d.comparacion_elder.horizonte_min} min; mínimo {d.comparacion_elder.minimo_muestras} muestras por alternativa para calcular esperanza neta. Resultados hipotéticos, no ejecuciones.</p>
       {d.comparacion_elder.alternativas.map(f=><details key={f.oscilador} className="audit-rule"><summary>{f.oscilador.replaceAll("_"," ")} · {literal(f.propuesta?.accion)} · esperanza {amount(f.esperanza_neta,money)}{f.seleccionada ? " · Seleccionada" : ""}</summary>
         <p>{f.resolucion}</p><Fields data={Object.fromEntries(Object.entries(f).filter(([k])=>!["escenario","propuesta","plan","resultado_posterior","resolucion","oscilador"].includes(k)))}/>
         <b>Propuesta</b><Fields data={f.propuesta}/><b>Plan económico (centavos)</b><Fields data={f.plan}/><b>Proyección N2</b><Fields data={f.escenario}/>

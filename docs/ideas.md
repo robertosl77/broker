@@ -240,3 +240,9 @@ neta basada en muestras prospectivas, respaldo mientras falte evidencia,
 trazabilidad y calibración. Pendiente validación real, cobertura de Fuerza y
 proyección cuantitativa específica de cada onda; no se atribuye ese método
 a Elder.
+
+**01/01/2027 — corrección aprobada de etapa 2:** decisión 297, misma issue
+[#148](https://github.com/robertosl77/broker/issues/148). Comparación Elder
+independiente de motor: cuatro N2 y selección por N3 elegido, una consulta
+conjunta cuando sea IA; reglas del autor y N4 intactos, precálculo y auditoría
+por alternativa. Pendiente medir costo/calidad con proveedores reales.

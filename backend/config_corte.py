@@ -70,7 +70,7 @@ def valores(config, estrategia, empresas, con_iol, relojes=None):
     estrategia = estrategia_proyeccion(estrategia)
     propios = (estrategia.get("configuracion") or {}).get("parametros") or {}
     if usa_comparador_elder(estrategia, config):
-        propios = {k: v for k,v in propios.items() if k != "oscilador_principal"} | {"seleccion_onda": "automática por decisión (respaldo estocástico)"}
+        propios = {k: v for k,v in propios.items() if k != "oscilador_principal"} | {"seleccion_onda": "automática por decisión"}
 
     fijos = {f"{t['id']}.{k}": v for t in (estrategia.get("nivel_1") or {}).get("tecnicas") or [] for k, v in (t.get("parametros") or {}).items()
              if f"tecnica.{t['id']}.{k}" not in settings.BY_KEY}
@@ -155,7 +155,7 @@ def de_la_evidencia(c, run, dia, hasta=None):
     salida = {}
     for stamp, parametros, propios, estrategia, comparacion in filas:
         if comparacion and propios:
-            propios = {k: v for k,v in propios.items() if k != "oscilador_principal"} | {"seleccion_onda": "automática por decisión (respaldo estocástico)"}
+            propios = {k: v for k,v in propios.items() if k != "oscilador_principal"} | {"seleccion_onda": "automática por decisión"}
         config = {k: v for k, v in (parametros or {}).items() if (k in settings.BY_KEY or k == "elder.oscilador") and k not in NO_DECIDEN}
         salida[stamp[11:]] = {**config, **({AUTOR: _del_autor(estrategia.get("id"), estrategia.get("version"), propios, config)} if estrategia else {})}
     return salida

@@ -265,11 +265,12 @@ def _muestras_elder(c, run_id, desde, hasta):
 
 
 def _comparacion_compacta(d):
+    from .nivel3.elder_comparador import rango_proyeccion
     comp = d.get("comparacion_elder")
     if not comp:
         return None
     return {**comp, "alternativas": [{**{k: v for k, v in f.items() if k not in ("escenario", "propuesta")},
-        "rango": (f.get("escenario") or {}).get("rango_proyectado"),
+        "rango": rango_proyeccion(f.get("escenario")),
         "accion_propuesta": (f.get("propuesta") or {}).get("accion"),
         "motivo_propuesta": (f.get("propuesta") or {}).get("motivo")} for f in comp["alternativas"]]}
 

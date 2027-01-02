@@ -25,13 +25,25 @@ def alcance(corte):
     return fin.isoformat() if minutos(fin.isoformat()) <= CIERRE_DEL_DIA.get() and fin.date().isoformat() == corte[:10] else None
 
 
+def rango_proyeccion(e):
+    """Rango explícito N2, o extremos de su recorrido validado; no se extrapola."""
+    e = e or {}
+    rango = e.get("rango_proyectado")
+    if rango:
+        return {**rango, "fuente": "rango_n2"}
+    if e.get("objetivo_precio") is not None:
+        puntos = [p.get("precio") for p in e.get("recorrido_temporal") or []]
+        if len(puntos) >= 2 and all(isinstance(v, (int, float)) and isfinite(v) and v > 0 for v in puntos):
+            return {"minimo": min(puntos), "maximo": max(puntos), "fuente": "recorrido_n2"}
+    return None
+
+
 def plan(entrada, propuesta):
     """Potencial neto de comprar, o ventaja de vender ahora vs mantener el lote.
     Un rango es una estimación, nunca un precio garantizado.
     """
-    e = principal(entrada["proyeccion"]) or {}
-    rango = e.get("rango_proyectado") or {}
-    bajo, alto = rango.get("minimo"), rango.get("maximo")
+    rango = rango_proyeccion(principal(entrada["proyeccion"])) or {}
+    bajo, alto, fuente = rango.get("minimo"), rango.get("maximo"), rango.get("fuente")
     precio, q = propuesta.get("precio"), propuesta.get("cantidad")
     if not all(isinstance(x, (int, float)) and isfinite(x) and x > 0 for x in (bajo, alto, precio, q)):
         return None
@@ -61,7 +73,8 @@ def plan(entrada, propuesta):
              "comision_venta_pct": venta, "neto_lote_ahora": ahora}
     else:
         return None
-    return {**p, "cantidad": q, "ganancia_potencial": ganancia, "perdida_potencial": perdida}
+    return {**p, "cantidad": q, "ganancia_potencial": ganancia, "perdida_potencial": perdida,
+            "minimo_n2": bajo, "maximo_n2": alto, "fuente_rango": fuente}
 
 
 def resultado(plan, precios):
@@ -113,12 +126,17 @@ def contexto(c, run_id, corte, estrategia, config):
     params = {k: v for k, v in (estrategia.get("configuracion") or {}).get("parametros", {}).items() if k != "oscilador_principal"}
     # No mezclar fuentes, versiones ni cambios de parámetros que cambien una señal/costo.
     claves = {k: v for k, v in config.items() if k.startswith(("tecnica.", "nivel3.comision_", "nivel3.cantidad_maxima"))}
+    # Mantener la firma histórica de los dos motores mecánicos, y aislar las
+    # muestras de los demás pares y modelos locales.
+    motores = (config.get("nivel2.interprete") or "mecanico", config.get("nivel3.proponente") or "mecanico")
+    if motores != ("mecanico", "mecanico"):
+        claves.update({"motores": motores, "ollama.modelo": config.get("ollama.modelo")})
     firma = sha256(json.dumps([VERSION, origen, estrategia.get("identificacion"), params, estrategia.get("nivel_1"), claves],
                              sort_keys=True, default=str).encode()).hexdigest()
     return firma
 
 
-def evidencia(c, run_id, firma, simbolo, lado, oscilador, corte, p, minimo):
+def evidencia(c, run_id, firma, simbolo, lado, oscilador, corte, p, minimo, *, registrar=True, antes_del_corte=False):
     t = elder_muestras
     filtros = (t.c.run_id == run_id, t.c.firma == firma, t.c.symbol == simbolo,
                t.c.lado == lado, t.c.oscilador == oscilador)
@@ -130,14 +148,14 @@ def evidencia(c, run_id, firma, simbolo, lado, oscilador, corte, p, minimo):
             sa.func.coalesce(sa.func.sum(sa.case((t.c.factor < 0, 1), else_=0)), 0),
             sa.func.coalesce(sa.func.sum(sa.case((t.c.factor > 0, t.c.factor), else_=0)), 0),
             sa.func.coalesce(sa.func.sum(sa.case((t.c.factor < 0, -t.c.factor), else_=0)), 0)
-        ).where(*filtros, t.c.estado == "RESUELTA", t.c.resuelta <= corte)).one()
+        ).where(*filtros, t.c.estado == "RESUELTA", t.c.resuelta < corte if antes_del_corte else t.c.resuelta <= corte)).one()
     # Frecuencias observadas y magnitud media relativa a los extremos del plan
     # histórico; los casos sin entrada cuentan como neutros. No son garantías.
     pos, neg = suma_pos/n if n else None, suma_neg/n if n else None
     esperado = (round(pos*p["ganancia_potencial"] - neg*p["perdida_potencial"])
                 if n >= minimo and minimo > 0 else None)
     muestra_id = None
-    if firma and (hasta := alcance(corte)):
+    if registrar and firma and (hasta := alcance(corte)):
         # Ventanas no superpuestas incluso si el barrido corre cada minuto.
         ocupada = c.scalar(sa.select(t.c.id).where(*filtros, sa.or_(t.c.hasta > corte, t.c.corte == corte)).limit(1))
         if ocupada is None:

@@ -15,14 +15,14 @@ from ..intermediario import simulado
 from ..nivel1.ejecutor import recordar
 from ..nivel2.proyector import PRECALCULADAS, calcular, proyectar
 from ..strategies import label
-from . import elder_comparador, espera, noticias, salidas, tendencia_noticias
+from . import elder_comparador, elder_ia, espera, noticias, salidas, tendencia_noticias
 from .proponente import MOTORES_IA, PROPONENTES, _esperar, salida_prevista
 from .proponente import principal as escenario_principal
 
 PROPONENTE_ACTIVO = "mecanico"  # valor por defecto; el vigente sale del parámetro `nivel3.proponente`
 
 
-# Respaldo aprobado en decisión 295; también conserva los modos con IA.
+# Respaldo de la comparación mecánica; no es un selector según motor.
 OSCILADOR_ELDER_TEMPORAL = elder_comparador.RESPALDO
 
 
@@ -100,68 +100,126 @@ def abrir(c, account_id, *, intencion, instrumento, corte, estrategia, config, p
             "revision": None if revision is None else {k: revision.get(k) for k in ("id", "tipo", "limite", "cantidad", "enviada")}}, tendencia
 
 
-def usa_comparador_elder(estrategia, config, nombre=None):
-    from ..nivel2 import proyector
-    return ((nombre or config.get("nivel3.proponente") or PROPONENTE_ACTIVO) == "mecanico"
-            and (config.get("nivel2.interprete") or proyector.INTERPRETE_ACTIVO) == "mecanico"
-            and (estrategia.get("nivel_3") or {}).get("modulo_mecanico") == "elder"
+def usa_comparador_elder(estrategia, config=None, nombre=None):
+    """La segunda pantalla múltiple pertenece al autor, no al intérprete."""
+    return ((estrategia.get("nivel_3") or {}).get("modulo_mecanico") == "elder"
             and "comparacion_min_muestras" in (estrategia.get("configuracion") or {}).get("parametros", {}))
 
 
-def comparar_elder(c, account_id, base, solicitud, cartera, config, day, mode, run_id, revision):
+def variantes_proyeccion(estrategia):
     from ..nivel2.elder import OSCILADORES
+    return [estrategia_proyeccion(estrategia, onda) for onda in OSCILADORES] if usa_comparador_elder(estrategia) else [estrategia_proyeccion(estrategia)]
 
-    estrategia = solicitud["estrategia"]
-    parametros = (estrategia.get("configuracion") or {}).get("parametros") or {}
-    minimo = parametros["comparacion_min_muestras"]
-    firma_muestras = elder_comparador.contexto(c, run_id, base["corte"], estrategia, config)
-    fichas, resultados, evidencia_registrada = [], [], []
+
+def evaluar_elder(c, solicitud, proyecciones, cartera, config, run_id, revision, nombre, *, registrar=True):
+    """Construye las cuatro propuestas permitidas por el autor, sin seleccionar.
+    En precálculo solo lee las muestras; nunca escribe una operación virtual.
+    """
+    estrategia, corte = solicitud["estrategia"], solicitud["corte"]
+    minimo = estrategia["configuracion"]["parametros"]["comparacion_min_muestras"]
+    firma_muestras = elder_comparador.contexto(c, run_id, corte, estrategia, {**config, "nivel3.proponente": nombre})
+    fichas, resultados = [], []
+    for proy, variante in proyecciones:
+        oscilador = variante["configuracion"]["parametros"]["oscilador_principal"]
+        entrada = entrada_proponente(solicitud["intencion"], solicitud["instrumento"], corte,
+                                    solicitud["datos"], proy, cartera, variante, config, revision)
+        # El Python del autor verifica las reglas y produce el candidato; la
+        # selección económica NO se hace aquí ni se sustituye la IA elegida.
+        propuesta, error = (proponer("mecanico", entrada) if proy["estado"] not in ("ERROR", "INDETERMINADO")
+                            else (None, None))
+        ficha = {"oscilador": oscilador, "registro_id": proy.get("registro_id"), "estado_n2": proy["estado"],
+                 "motivo_n2": proy.get("motivo"), "escenario": escenario_principal(proy), "propuesta": propuesta,
+                 "error": error, "elegible": False}
+        if not revision and propuesta and propuesta.get("evaluable") and propuesta.get("accion") in ("COMPRAR", "VENDER"):
+            ficha["respaldo_valido"] = True
+            p = elder_comparador.plan(entrada, propuesta)
+            ficha["plan"] = p
+            if p and p["ganancia_potencial"] > 0 and p["perdida_potencial"] > 0:
+                ficha["elegible"] = True
+                # La IA usa las muestras cerradas antes de este corte: así
+                # el precálculo y la decisión ven exactamente la misma evidencia.
+                opciones = {"registrar": registrar, "antes_del_corte": True} if nombre in MOTORES_IA else {}
+                ficha.update(elder_comparador.evidencia(c, run_id, firma_muestras, solicitud["instrumento"]["simbolo"],
+                             solicitud["intencion"], oscilador, corte, p, minimo, **opciones))
+                if not elder_comparador.alcance(corte):
+                    ficha["esperanza_neta"] = None
+                    ficha["motivo_muestra"] = "No queda una hora completa de rueda."
+            else:
+                ficha["motivo_no_elegible"] = "No hay potencial neto positivo y riesgo cuantificable con el rango y stop."
+        elif not revision:
+            ficha["motivo_no_elegible"] = (propuesta or {}).get("motivo") or proy.get("motivo") or error
+        fichas.append(ficha)
+        resultados.append((proy, variante, propuesta, error))
+    return fichas, resultados, firma_muestras, minimo
+
+
+def consulta_elder(fichas, solicitud, revision):
+    return elder_ia.consulta(fichas, solicitud["intencion"], solicitud["corte"], solicitud["instrumento"]["simbolo"], bool(revision))
+
+
+def interpretar_elder(nombre, config, datos):
+    try:
+        return elder_ia.elegir(nombre, config, datos), None
+    except Exception as e:  # misma política crítica que cualquier proponente (I-040)
+        return None, f"{type(e).__name__}: {e}"
+
+
+def comparar_elder(c, account_id, base, solicitud, cartera, config, day, mode, run_id, revision):
+    nombre = base["proponente"]["nombre"]
+    proyecciones, evidencia_registrada = [], []
     with recordar():
-        for oscilador in OSCILADORES:
-            variante = estrategia_proyeccion(estrategia, oscilador)
+        for variante in variantes_proyeccion(solicitud["estrategia"]):
             proy = proyectar(c, account_id, {**solicitud, "estrategia": variante}, day=day, mode=mode,
                             evidencia_registrada=evidencia_registrada)
-            entrada = entrada_proponente(base["intencion"], solicitud["instrumento"], base["corte"],
-                       solicitud["datos"], proy, cartera, variante, config, revision)
-            propuesta, error = (proponer("mecanico", entrada) if proy["estado"] not in ("ERROR", "INDETERMINADO")
-                                else (None, None))
-            ficha = {"oscilador": oscilador, "registro_id": proy.get("registro_id"), "estado_n2": proy["estado"],
-                     "motivo_n2": proy.get("motivo"), "escenario": escenario_principal(proy), "propuesta": propuesta,
-                     "error": error, "elegible": False}
-            if not revision and propuesta and propuesta.get("evaluable") and propuesta.get("accion") in ("COMPRAR", "VENDER"):
-                ficha["respaldo_valido"] = True  # preservar la propuesta anterior si aún no hay comparador calibrado
-                p = elder_comparador.plan(entrada, propuesta)
-                ficha["plan"] = p
-                if p and p["ganancia_potencial"] > 0 and p["perdida_potencial"] > 0:
-                    ficha["elegible"] = True
-                    ficha.update(elder_comparador.evidencia(c, run_id, firma_muestras, base["instrumento"], base["intencion"],
-                              oscilador, base["corte"], p, minimo))
-                    if not elder_comparador.alcance(base["corte"]):
-                        ficha["esperanza_neta"] = None
-                        ficha["motivo_muestra"] = "No queda una hora completa de rueda."
-                else:
-                    ficha["motivo_no_elegible"] = "No hay potencial neto positivo y riesgo cuantificable con el rango y stop."
-            elif not revision:
-                ficha["motivo_no_elegible"] = (propuesta or {}).get("motivo") or proy.get("motivo") or error
-            fichas.append(ficha)
-            resultados.append((proy, variante, propuesta, error))
+            proyecciones.append((proy, variante))
+    fichas, resultados, firma_muestras, minimo = evaluar_elder(c, solicitud, proyecciones, cartera, config, run_id, revision, nombre)
     critico = next((i for i, (p, _, _, error) in enumerate(resultados) if p["estado"] == "ERROR" or error), None)
+    traza_ia, error_ia = None, None
     if critico is not None:
         i, motivo, esperar = critico, "Dependencia crítica fallida; se interrumpe el corte.", True
+    elif nombre in MOTORES_IA:
+        datos = consulta_elder(fichas, solicitud, revision)
+        rid = revision["id"] if revision else None
+        previa = (PRECALCULADAS.get() or {}).get(clave(base["instrumento"], base["intencion"], base["corte"], rid, cartera.get("otro_autor")))
+        huella = elder_ia.firma(datos, nombre)
+        if previa and previa[0] == "elder_ia" and previa[1] == huella:
+            traza_ia, error_ia = previa[2:]
+            base["proponente"]["precalculada"] = True
+        else:
+            traza_ia, error_ia = interpretar_elder(nombre, config, datos)
+        if error_ia:
+            i = next((j for j, f in enumerate(fichas) if f["estado_n2"] != "INDETERMINADO"), 0)
+            motivo, esperar = "Falló la interpretación comparativa del motor: " + error_ia, True
+        else:
+            seleccion = traza_ia["seleccionada"]
+            i = next((j for j, f in enumerate(fichas) if f["oscilador"] == seleccion),
+                     next((j for j, f in enumerate(fichas) if f["estado_n2"] != "INDETERMINADO"), 0))
+            motivo, esperar = traza_ia["motivo"], seleccion is None
     else:
         i, motivo, esperar = elder_comparador.elegir(fichas, revision=bool(revision))
     elder_comparador.descartar(fichas, i, motivo, esperar)
-    if critico is not None:
+    if traza_ia:
+        for f in fichas:
+            f["resolucion"] = traza_ia["motivos"][f["oscilador"]]
+    if critico is not None or error_ia:
         for f in fichas:
             f["resolucion"] = "Corte interrumpido: " + (f.get("error") or f.get("motivo_n2") or motivo)
     proy, variante, propuesta, error = resultados[i]
-    base["comparacion_elder"] = {"version": elder_comparador.VERSION, "minimo_muestras": minimo,
+    base["comparacion_elder"] = {"version": elder_comparador.VERSION, "motor": nombre, "minimo_muestras": minimo,
         "horizonte_min": elder_comparador.seguimiento.HORIZONTE_MIN, "firma_muestras": firma_muestras,
         "seleccionada": None if esperar else fichas[i]["oscilador"], "referencia": fichas[i]["oscilador"],
-        "motivo": motivo, "alternativas": fichas}
+        "motivo": motivo, "alternativas": fichas, **({"interpretacion": traza_ia} if traza_ia else {})}
+    if error_ia:
+        return proy, variante, None, error_ia
     if esperar and critico is None and proy["estado"] != "INDETERMINADO":
-        propuesta = _esperar(motivo + (" " + propuesta["motivo"] if propuesta and propuesta.get("accion") == "ESPERAR" else ""),
-                             (propuesta or {}).get("tecnica"))
+        if revision:  # sin propuesta evaluable, no convertir una revisión en ESPERAR
+            propuesta = {"evaluable": False, "motivo": motivo}
+        else:
+            propuesta = _esperar(motivo + (" " + propuesta["motivo"] if propuesta and propuesta.get("accion") == "ESPERAR" else ""),
+                                 (propuesta or {}).get("tecnica"))
+    elif traza_ia and propuesta:
+        propuesta = {**propuesta, "motivo": motivo + " " + propuesta.get("motivo", ""),
+                     **({"ollama": traza_ia["meta"]} if traza_ia.get("meta") else {})}
     return proy, variante, propuesta, error
 
 

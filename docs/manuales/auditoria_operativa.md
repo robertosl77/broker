@@ -25,10 +25,10 @@ Todos los importes del JSON están en centavos de ARS salvo los porcentajes. Los
 - Compilación TypeScript/Vite.
 - Dos pruebas heredadas de Elder sobre el permiso legado de pérdidas y el cierre sin posiciones fallan también en el commit base; no se alteran esas reglas en esta entrega. No equivale a certificar la rentabilidad del autor.
 
-### Comparación Elder (decisión 296)
+### Comparación Elder (decisiones 296–297)
 
-En una decisión Elder con ambos motores mecánicos, abrir **Elder · comparación de las cuatro alternativas**.
-El resumen indica cuál propuso N3 (o ninguna) y el motivo. Cada fila
+En una decisión Elder, con cualquier combinación de motores, abrir **Elder · comparación de las cuatro alternativas**.
+El resumen indica qué motor interpretó, cuál propuso N3 (o ninguna) y el motivo. En IA, se conservan sus motivos individuales. Si N2 solo entrega recorrido, se indican sus extremos sin extrapolar. Cada fila
 despliega la proyección original, propuesta, plan económico, número de
 muestras, resultado esperado y descarte. Si ya terminó la ventana de una
 muestra, aparece «Resultado posterior», separado de la información conocida

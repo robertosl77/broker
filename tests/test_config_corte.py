@@ -140,7 +140,7 @@ def test_cambio_de_estrategia_en_la_rueda():
     texto = "\n".join(config_corte.texto(config_corte.leer(historial, {"10:30", "10:40", "11:00"}, {"10:40", "11:00"}), config, [elder, murphy], real=True))
     assert "- Estrategia que decidió: murphy, versión " in texto and "elder, versión " in texto and ", desde las 11:00:" in texto
     assert "- Pérdida en el mes desde la que no compra más: 6 % de la cuenta" in texto
-    assert "oscilador principal: estocastico" in texto.lower()  # selección efectiva de N3
+    assert "selección de la segunda pantalla: automática por decisión" in texto.lower()
 
 
 def test_dice_cuantas_acciones_alcanzaban_sin_dejar_ver_el_saldo(media_rueda):
@@ -184,6 +184,6 @@ def test_selector_elder_historico_no_se_arrastra_a_cortes_nuevos():
     h = config_corte.sumar(h, "11:02", nuevo)
     conf = config_corte.leer(h, {"11:00", "11:02"}, {"11:00", "11:02"})
     assert conf.tramos("elder.oscilador") == [("11:00", "elder_ray"), ("11:02", None)]
-    assert conf.cortes["11:02"][config_corte.AUTOR]["parametros"]["oscilador_principal"] == "estocastico"
+    assert conf.cortes["11:02"][config_corte.AUTOR]["parametros"]["seleccion_onda"] == "automática por decisión"
     texto = "\n".join(config_corte.texto(conf, config, [ficha], real=True))
     assert "elder ray desde las 11:00; no aplica; rige N3 desde las 11:02" in texto
