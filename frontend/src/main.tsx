@@ -213,14 +213,16 @@ declare const __BROKER_BUILD__: {commit:string; dirty:boolean; builtAt:string};
 type CodeInfo = {commit:string; branch?:string; date?:string|null; dirty:boolean};
 type ServerVersion = {running:CodeInfo&{startedAt:number}; disk:CodeInfo; restartNeeded:boolean};
 type AgendaStep = {key: string; label: string; planned: string; actual: string | null; status: "ok" | "warning" | "error" | "pending" | "running"; detail: string; next: string | null; note?: string; action?: boolean};
-type NewsGraph = {generatedAt:number; model:string; provider?:string; nodes:{id:string; label:string; kind:string; detail:string; topic?:string; otherDetails?:string[]; sources:number[]; eventDate?:string|null; validFrom?:string|null; validTo?:string|null; confirmation?:string|null; incorporatedAt?:number}[]; edges:{from:string; to:string; label:string; sources:number[]; validFrom?:string|null; validTo?:string|null; confirmation?:string|null}[]; sources:{title:string;url:string;publishedAt?:string|null;publishedAtBasis?:string|null;otherPublishedAt?:string[];origin?:string;feed?:string;ai?:string;linkCheck?:string}[]; evidence:{text:string;sources:number[]}[]};
+type NewsGraphTarget = {symbol:string; name:string; version:number; modes:Partial<Record<"real"|"simulation",boolean>>; match:string; identityVerified:boolean};
+type NewsQuality = {temporalNodes:number; factsWithoutEventDate:number; sourcesWithPublication:number; redirectSources:number; isolatedNodes:string[]; isolatedWithoutImpacts:string[]; danglingReferences:number};
+type NewsGraph = {freeCoverage?:{companies:number;archivedOnly:number;available:number;shown:number;byCompany:{symbol:string;shown:number;archived:boolean}[]};generatedAt:number; model:string; provider?:string; nodes:{id:string; label:string; kind:string; detail:string; topic?:string; companyGraph?:NewsGraphTarget; aliases?:string[]; publishedAt?:string; otherDetails?:string[]; sources:number[]; eventDate?:string|null; validFrom?:string|null; validTo?:string|null; confirmation?:string|null; incorporatedAt?:number}[]; edges:{from:string; to:string; label:string; sources:number[]; validFrom?:string|null; validTo?:string|null; confirmation?:string|null}[]; sources:{title:string;url:string;publishedAt?:string|null;publishedAtBasis?:string|null;otherPublishedAt?:string[];origin?:string;feed?:string;ai?:string;linkCheck?:string;redirect?:boolean}[]; evidence:{text:string;sources:number[]}[]};
 type NewsProgress = {completed:number; total:number; stage:string};
 type ResearchFlow = {planned:number; completed:number; remaining:number; percent:number|null; failed?:number; pending?:number; running?:number; lastSuccessfulAt?:number|null; latestCoveredEnd?:number|null; missing:{scopeKind:string;scopeKey:string;start:number;end:number;status:string}[]};
 type ResearchScope = ResearchFlow & {scopeKind:string; scopeKey:string; flow:string};
 type StartupGap = {scopeKind:string; scopeKey:string; start:number; end:number};
 type NewsStartup = {status:string; sessionDay:string; authorized:boolean; requiresConfirmation:boolean; decision:string|null; manualPaused:boolean; newsGateOpen:boolean; missing:StartupGap[]; policy?:"preguntar"|"esperar"|"operar"};
-type NewsSchedule = {clock:"simulation"|"real";clockAt:number;incrementalMinutes:number; minMinutes:number; maxMinutes:number; agenda:boolean; agendaWindow:string; nextExecution:number|null; reason:string|null};
-type NewsState = {activity?:{status:string;detail:string};schedule?:NewsSchedule; startup?:NewsStartup; research?:{flows:Record<string,ResearchFlow>; scopes?:ResearchScope[]};progress?:NewsProgress|null; canManage:boolean;configured:boolean; otherDay?:string; graph:NewsGraph|null; status:string; detail:string};
+type NewsSchedule = {manual?:boolean;clock:"simulation"|"real";clockAt:number;incrementalMinutes:number; minMinutes:number; maxMinutes:number; agenda:boolean; agendaWindow:string; nextExecution:number|null; reason:string|null};
+type NewsState = {quality?:NewsQuality|null;activity?:{status:string;detail:string};schedule?:NewsSchedule; startup?:NewsStartup; research?:{flows:Record<string,ResearchFlow>; scopes?:ResearchScope[]};progress?:NewsProgress|null; canManage:boolean;configured:boolean; otherDay?:string; graph:NewsGraph|null; status:string; detail:string};
 type DataAlert = {source:string; text:string};
 type Status = {
   maPeriods?: number[];
@@ -2078,7 +2080,7 @@ function ConnectionsManager({context, refresh}:{context:string;refresh:()=>Promi
 }
 function newsIndicator(news:NewsState): {cls:string; text:string} {
   const activity = news.activity;
-  if(!news.configured) return {cls:"", text:"IA de noticias sin configurar."};
+  if(!news.configured) return {cls:"", text:news.graph ? "Fuentes gratuitas disponibles · IA sin configurar" : "IA de noticias sin configurar."};
   if(activity) return {cls:activity.status==="running"?"working":activity.status==="warning"?"incident":activity.status==="ok"?"connected":"", text:activity.detail};
   return {cls:"", text:news.detail};
 }
@@ -2682,18 +2684,31 @@ function NewsPanel({status, refresh, openSettings}: {status:Status; refresh:()=>
   const [message, setMessage] = useState("");
   const [selected, select] = useState<string>();
   const [external, setExternal] = useState(false);
+  const [companyGraph, setCompanyGraph] = useState<{target:NewsGraphTarget;mode:"real"|"simulation"}>();
+  const [graphFilter, setGraphFilter] = useState<"all"|"neighbors"|"isolated">("all");
   const g = status.news.graph;
-  useEffect(()=>select(undefined),[g?.generatedAt]);
+  const quality = status.news.quality;
+  // Los IDs estables permiten conservar la selección al llegar una noticia.
+  useEffect(()=>{if(selected && !g?.nodes.some(n=>n.id===selected)){select(undefined);setGraphFilter("all");}},[g?.generatedAt,selected,g?.nodes]);
+  useEffect(()=>setCompanyGraph(undefined),[status.mode]);
   const node = g?.nodes.find(n => n.id === selected);
   const related = g?.edges.filter(e=>e.from===node?.id||e.to===node?.id) || [];
   const neighbors = new Set(related.map(e=>e.from===node?.id?e.to:e.from));
   const running = busy || status.news.status === "running";
+  const manualPending = !!status.news.schedule?.manual;
+  const isolated = new Set(quality?.isolatedNodes||[]);
+  const visibleNodes = (g?.nodes||[]).filter(n=>graphFilter==="isolated" ? isolated.has(n.id)
+    : graphFilter==="neighbors" && node ? n.id===node.id||neighbors.has(n.id) : true);
+  const graphTarget = node?.companyGraph;
+  const targetMode = graphTarget && (status.mode in graphTarget.modes ? status.mode
+    : "real" in graphTarget.modes ? "real" : "simulation");
   const progress = status.news.progress || {completed:0,total:3,stage:"Consultando fuentes de noticias."};
   async function submit() {
     setBusy(true); setMessage("");
     try {
       await api("news/refresh", {}, status.accountContext);
       await refresh();
+      setMessage("Actualización solicitada. El motor seguirá la cola de investigación; no se hizo una consulta general.");
     } catch { setMessage("No se confirmó la operación. Revisá la configuración y el registro."); }
     finally { setBusy(false); }
   }
@@ -2716,13 +2731,13 @@ function NewsPanel({status, refresh, openSettings}: {status:Status; refresh:()=>
   g?.edges.forEach(e=>{degree.set(e.from,(degree.get(e.from)||0)+1);degree.set(e.to,(degree.get(e.to)||0)+1);});
   const placed = new Map<string,{x:number;y:number;r:number}>();
   const groups = clusters.map((kind,ci)=>{
-    const list = (g?.nodes||[]).filter(n=>newsKind(n.kind).className===kind).sort((x,y)=>(degree.get(y.id)||0)-(degree.get(x.id)||0));
+    const list = visibleNodes.filter(n=>newsKind(n.kind).className===kind).sort((x,y)=>(degree.get(y.id)||0)-(degree.get(x.id)||0));
     const step = Math.min(18, 128/Math.sqrt(Math.max(list.length,1)));
     list.forEach((n,k)=>{const rad=step*Math.sqrt(k+.5), ang=k*2.39996;
       placed.set(n.id,{x:centers[ci].x+Math.cos(ang)*rad,y:centers[ci].y+Math.sin(ang)*rad,r:Math.min(8,step*.42)});});
     return {kind,count:list.length,center:centers[ci]};
   });
-  const found = query.trim() ? (g?.nodes||[]).filter(n=>n.label.toLowerCase().includes(query.trim().toLowerCase())) : [];
+  const found = query.trim() ? (g?.nodes||[]).filter(n=>[n.label,...(n.aliases||[])].some(name=>name.toLowerCase().includes(query.trim().toLowerCase()))) : [];
   const foundIds = new Set(found.map(n=>n.id));
   const nodeName=(id:string)=>g?.nodes.find(n=>n.id===id)?.label || id;
   const sourceLinks=(indices:number[])=>indices.map(i=><a key={i} href={g?.sources[i]?.url} target="_blank" rel="noreferrer" title={g?.sources[i]?.title}>[{i+1}]</a>);
@@ -2749,7 +2764,7 @@ function NewsPanel({status, refresh, openSettings}: {status:Status; refresh:()=>
       <div className="news-actions">
         {g && <button type="button" className="btn-ghost" onClick={()=>void download()} title="Grafo completo y resumen de completitud, sin claves">Descargar JSON</button>}
         <button type="button" className="btn-ghost" aria-expanded={external} title="Pedile las noticias a cualquier IA y cargá su respuesta, sin gastar la cuota de Broker" onClick={()=>setExternal(!external)}>Cargar con otra IA</button>
-        {status.news.canManage&&status.news.configured&&<button type="button" className="btn-primary" disabled={running} onClick={()=>void submit()}>{running ? <Spinner label="Consultando…"/> : g?"Actualizar grafo":"Generar grafo"}</button>}
+        {status.news.canManage&&status.news.configured&&<button type="button" className="btn-primary" disabled={running||manualPending} onClick={()=>void submit()}>{running ? <Spinner label="Consultando…"/> : manualPending?"Actualización solicitada":g?"Actualizar grafo":"Generar grafo"}</button>}
       </div>
     </header>
     {g && status.news.otherDay && <p className="news-result" role="note">{status.news.otherDay}</p>}
@@ -2775,20 +2790,29 @@ function NewsPanel({status, refresh, openSettings}: {status:Status; refresh:()=>
       </div>
     </details>}
     {g ? <>
+      {g.freeCoverage && <p className="sub">Fuentes gratuitas: {g.freeCoverage.shown} de {g.freeCoverage.available} asociaciones nota–empresa de los últimos días visibles · {g.freeCoverage.companies} empresas conocidas ({g.freeCoverage.archivedOnly} solo archivadas). No acredita cobertura histórica.</p>}
+      {quality && <div className="news-quality" aria-label="Calidad del grafo">
+        <span>{quality.isolatedNodes.length} nodos sin relaciones</span>
+        <span>{quality.factsWithoutEventDate}/{quality.temporalNodes} hechos sin fecha del hecho</span>
+        <span>{quality.sourcesWithPublication}/{g.sources.length} fuentes con fecha de publicación</span>
+        <span>{quality.redirectSources} enlaces de paso sin comprobar</span>
+        {quality.danglingReferences>0 && <span className="warn">{quality.danglingReferences} referencias rotas</span>}
+      </div>}
       <div className="graph-toolbar">
         <div className="graph-legend" aria-label="Tipos de nodo">
           {Object.values(newsKinds).map(k=><span key={k.className}><i className={"kind-"+k.className}/>{k.label}</span>)}
         </div>
+        <div className="graph-filter"><button type="button" aria-pressed={graphFilter==="all"} onClick={()=>setGraphFilter("all")}>Todos</button><button type="button" disabled={!node} aria-pressed={graphFilter==="neighbors"} onClick={()=>setGraphFilter("neighbors")}>Vecindad</button><button type="button" aria-pressed={graphFilter==="isolated"} onClick={()=>setGraphFilter("isolated")}>Sin enlaces ({isolated.size})</button></div>
         <div className="graph-search">
           <input type="search" aria-label="Buscar nodo" value={query} placeholder="Buscar empresa, sector o hecho" onChange={e=>setQuery(e.target.value)}/>
-          {query.trim() && <ul aria-label="Resultados de búsqueda">{found.slice(0,8).map(n=><li key={n.id}><button type="button" onClick={()=>{select(n.id);setQuery("");}}><i className={"kind-"+newsKind(n.kind).className}/>{n.label}</button></li>)}{!found.length && <li className="sub">Sin coincidencias.</li>}{found.length>8 && <li className="sub">y {found.length-8} más; refiná la búsqueda.</li>}</ul>}
+          {query.trim() && <ul aria-label="Resultados de búsqueda">{found.slice(0,8).map(n=><li key={n.id}><button type="button" onClick={()=>{select(n.id);setGraphFilter("all");setQuery("");}}><i className={"kind-"+newsKind(n.kind).className}/>{n.label}</button></li>)}{!found.length && <li className="sub">Sin coincidencias.</li>}{found.length>8 && <li className="sub">y {found.length-8} más; refiná la búsqueda.</li>}</ul>}
         </div>
       </div>
       <div className="graph-wrap">
         <svg viewBox="0 0 900 650" role="group" aria-label="Red de noticias, empresas y sectores">
           {groups.map(gr=>gr.count>0 && <g key={gr.kind}><circle cx={gr.center.x} cy={gr.center.y} r={Math.min(150,Math.min(18,128/Math.sqrt(gr.count))*Math.sqrt(gr.count)+16)} className={"graph-zone kind-"+gr.kind}/><text className="graph-zone-title" x={gr.center.x} y={gr.center.y-Math.min(150,Math.min(18,128/Math.sqrt(gr.count))*Math.sqrt(gr.count)+16)-8} textAnchor="middle">{newsKinds[gr.kind].label} · {gr.count}</text></g>)}
           {g.edges.map((edge,i)=>{const a=placed.get(edge.from), b=placed.get(edge.to);if(!a||!b)return null;return <line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} className={"graph-edge "+(node?(edge.from===node.id||edge.to===node.id?"related":"muted"):"")}><title>{edge.label}</title></line>;})}
-          {g.nodes.map(n=>{const p=placed.get(n.id);if(!p)return null;const label=n.id===node?.id||neighbors.has(n.id);return <g key={n.id} className={"graph-node "+(node?(n.id===node.id?"selected":neighbors.has(n.id)?"related":"muted"):"")+(foundIds.has(n.id)?" found":"")} onClick={()=>toggleNode(n.id)} role="button" tabIndex={0} aria-pressed={n.id===node?.id} aria-label={n.label+" · "+newsKind(n.kind).label} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();toggleNode(n.id);}else if(e.key==="Escape")select(undefined);}}>
+          {visibleNodes.map(n=>{const p=placed.get(n.id);if(!p)return null;const label=n.id===node?.id||(graphFilter==="neighbors"&&visibleNodes.length<=20);return <g key={n.id} className={"graph-node "+(node?(n.id===node.id?"selected":neighbors.has(n.id)?"related":"muted"):"")+(foundIds.has(n.id)?" found":"")} onClick={()=>toggleNode(n.id)} role="button" tabIndex={0} aria-pressed={n.id===node?.id} aria-label={n.label+" · "+newsKind(n.kind).label} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();toggleNode(n.id);}else if(e.key==="Escape")select(undefined);}}>
             <circle cx={p.x} cy={p.y} r={p.r} className={"kind-"+newsKind(n.kind).className}/>
             {label && <text className="graph-label" x={p.x} y={p.y-p.r-5} textAnchor="middle">{n.label.length>34?n.label.slice(0,33)+"…":n.label}</text>}
             <title>{n.label}</title>
@@ -2796,11 +2820,17 @@ function NewsPanel({status, refresh, openSettings}: {status:Status; refresh:()=>
         </svg>
         <aside className="graph-details" aria-label="Detalle del nodo">
           {node ? <>
-            <div className="graph-detail-head"><div><span className={"graph-badge kind-"+newsKind(node.kind).className}>{newsKind(node.kind).label}</span><h4>{node.label}</h4></div><button type="button" onClick={()=>select(undefined)}>Limpiar</button></div>
+            <div className="graph-detail-head"><div><span className={"graph-badge kind-"+newsKind(node.kind).className}>{newsKind(node.kind).label}</span><h4>{node.label}</h4></div><button type="button" onClick={()=>{select(undefined);setGraphFilter("all");}}>Limpiar</button></div>
+            {node.kind==="empresa" && <section className="news-company-bridge">
+              {graphTarget && targetMode ? <><button type="button" className="btn-primary" onClick={()=>setCompanyGraph({target:graphTarget,mode:targetMode})}><GraphIcon/> Ver grafo empresarial · {graphTarget.symbol}</button>
+                <small>Perfil guardado v{graphTarget.version} · {graphTarget.modes[targetMode]?"Archivada":"En seguimiento"}{targetMode!==status.mode?" · otro modo":""}. Coincidencia por nombre; no prueba identidad de la noticia.</small></>
+                : <p className="sub">No hay un perfil guardado identificable de forma única en tu seguimiento o archivo.</p>}
+            </section>}
             <section><h5>Qué es</h5><p>{node.detail||"Sin descripción."}</p>{node.otherDetails?.length ? <ul className="graph-sources">{node.otherDetails.map((d,i)=><li key={i}>{d}</li>)}</ul> : null}</section>
             <section><h5>Datos</h5>
               <dl className="graph-facts">
-                <dt>Fecha del hecho</dt><dd>{node.eventDate??"Desconocida"}</dd>
+                {!["empresa","sector","institucion","persona"].includes(node.kind) && <><dt>Fecha del hecho</dt><dd>{node.eventDate??"Desconocida"}</dd></>}
+                {node.publishedAt&&<><dt>Publicación de la nota</dt><dd>{new Date(node.publishedAt).toLocaleString("es-AR",{timeZone:"America/Argentina/Buenos_Aires"})} ART</dd></>}
                 <dt>Vigencia</dt><dd>{node.validFrom??"Desconocida"} — {node.validTo??"Desconocida"}</dd>
                 {node.topic && <><dt>Tema</dt><dd>{NEWS_TOPICS[node.topic]||node.topic}</dd></>}
                 <dt>Confirmación</dt><dd>{node.confirmation??"No determinada"}</dd>
@@ -2808,7 +2838,7 @@ function NewsPanel({status, refresh, openSettings}: {status:Status; refresh:()=>
               </dl>
             </section>
             <section><h5>Fuentes ({node.sources.length})</h5>
-              {node.sources.length ? <ul className="graph-sources">{node.sources.map(i=>{const src=g.sources[i];return <li key={i}><a href={src?.url} target="_blank" rel="noreferrer">{src?.title||"Fuente "+(i+1)}</a>{src?.publishedAt && <small> · {src.publishedAt}</small>}{src?.origin==="externa" && <small> · cargada a mano con {src.ai}{src.linkCheck!=="ok" ? ", enlace sin comprobar" : ""}</small>}{src?.origin==="gratuita" && <small> · de {src.feed}, sin interpretar: no influye en compras ni ventas</small>}</li>;})}</ul> : <p className="sub">Sin fuentes registradas.</p>}
+              {node.sources.length ? <ul className="graph-sources">{node.sources.map(i=>{const src=g.sources[i];return <li key={i}><a href={src?.url} target="_blank" rel="noreferrer">{src?.title||"Fuente "+(i+1)}</a>{src?.publishedAt && <small> · {src.publishedAt}</small>}{src?.redirect && <small> · enlace de paso, destino sin verificar</small>}{src?.origin==="externa" && <small> · cargada a mano con {src.ai}{src.linkCheck!=="ok" ? ", enlace sin comprobar" : ""}</small>}{src?.origin==="gratuita" && <small> · de {src.feed}, sin interpretar: no influye en compras ni ventas</small>}</li>;})}</ul> : <p className="sub">Sin fuentes registradas.</p>}
             </section>
             {(["out","in"] as const).map(dir=>{
               const list=related.filter(e=>dir==="out"?e.from===node.id:e.to===node.id);
@@ -2837,6 +2867,8 @@ function NewsPanel({status, refresh, openSettings}: {status:Status; refresh:()=>
         </div>
       </details>
     </> : null}
+    {companyGraph && <CompanyGraph key={companyGraph.mode+":"+companyGraph.target.symbol} symbol={companyGraph.target.symbol} name={companyGraph.target.name}
+      archived={companyGraph.target.modes[companyGraph.mode]} real={companyGraph.mode==="real"} context={status.accountContext} api={api} close={()=>setCompanyGraph(undefined)}/>}
   </section>;
 }
 

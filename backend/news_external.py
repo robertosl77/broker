@@ -46,14 +46,9 @@ def empresas(c, account):
     from .scenario import ASSETS
 
     propias = {s: n for s, n, *_ in ASSETS}
-    vistas = {}
-    for modo in ("real", "simulation"):
-        for fila in listas.leer(c, account, modo):
-            simbolo, nombre = fila["symbol"], fila["name"]
-            if simbolo not in vistas:
-                # fuera de las cinco de siempre, el nivel 3 reconoce a la empresa por su símbolo: tiene que estar en el nombre
-                vistas[simbolo] = propias.get(simbolo) or (simbolo if nombre == simbolo else f"{nombre} ({simbolo})")
-    return vistas
+    from .news_company_links import universe
+    return {s: propias.get(s) or (r["name"] if r["name"] == s else f"{r['name']} ({s})")
+            for s, r in universe(c, account).items()}
 
 
 def buscables(c, account):
@@ -61,12 +56,12 @@ def buscables(c, account):
     from .scenario import ASSETS
 
     propias = {s: n for s, n, *_ in ASSETS}
-    return {**{k: propias.get(k, k) for _, k in news.research_scopes()}, **empresas(c, account)}
+    return {**{k: propias.get(k, k) for _, k in news.research_scopes(c, account)}, **empresas(c, account)}
 
 
 def pendiente(c, account):
     """Día desde el que falta la actualización incremental, o None si todavía no empezó."""
-    desde = news_queue.pending_since(c, account, news.research_scopes())
+    desde = news_queue.pending_since(c, account, news.research_scopes(c, account))
     return datetime.fromtimestamp(desde / 1000, ZONE).date() if desde is not None else None
 
 
@@ -506,7 +501,7 @@ def cumplir_incremental(c, account, datos, buscadas, now, version=None):
     """Decisión 272: la carga manual reemplaza la búsqueda de la IA de Broker en las empresas y el período que cubrió.
 
     Sin versión solo calcula. None: la actualización incremental todavía no empezó."""
-    ambitos = news.research_scopes()
+    ambitos = news.research_scopes(c, account)
     if news_queue.pending_since(c, account, ambitos) is None:
         return None
     periodo, ahora = _periodo(datos, now), time.time_ns() // 1_000_000

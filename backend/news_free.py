@@ -4,16 +4,20 @@ Las notas se guardan aparte de las versiones del grafo, que son lo único que le
 recién al mostrarlo: por eso no pueden influir en una compra ni en una venta, ni dan por cubierto el día anterior (I-040)."""
 
 import hashlib
+import json
 import logging
 import threading
 import time
+from weakref import WeakKeyDictionary
 from datetime import datetime, timedelta
 
 import sqlalchemy as sa
 from cryptography.fernet import InvalidToken
 
-from . import listas, news, news_feeds, reposo
+from . import news, news_feeds, reposo
 from .news_subgraph import resolve_entities
+from .news_identity import article_url
+from .news_company_links import CompanyLinks, universe
 from .news_topics import NOMBRES, SIN_TEMA, explicar, tema
 from .simulation import ZONE, active_run, clock_label, primer_dia, reloj
 from .store import (
@@ -209,11 +213,15 @@ def _cubrir(c, sim, busqueda, horario):
 def empresas(c):
     """{símbolo: (símbolo en EE. UU., nombres, argentina)} de lo que sigue cualquier cuenta: las notas son públicas."""
     salida = {}
+    # Primero activas; archivo también se investiga, sin reactivarlo ni confundir
+    # un símbolo simulado inventado con un emisor real.
     for account in c.scalars(sa.select(accounts.c.id)).all():
-        for modo in ("real", "simulation"):
-            for r in listas.leer(c, account, modo):
-                salida.setdefault(r["symbol"], news_feeds.empresa(r["symbol"], r["name"], r["kind"]))
-    return salida
+        for symbol, row in universe(c, account).items():
+            actual = any(not archived for archived in row["modes"].values())
+            value = news_feeds.empresa(symbol, row["name"], row["kind"])
+            if symbol not in salida or actual:
+                salida[symbol] = (actual, value)
+    return {s: info for s, (_, info) in sorted(salida.items(), key=lambda x: (not x[1][0], x[0]))}
 
 
 def buscar(fuente, seguidas, desde, secreto=None, dormir=time.sleep):
@@ -275,7 +283,7 @@ def correr(db, fuente, now, dormir=time.sleep, account=None):
         nuevas = 0
         for simbolo, n in notas:
             nuevas += c.execute(connect_insert(c)(free_news_notes).values(
-                symbol=simbolo, digest=hashlib.sha256(n["url"].encode()).hexdigest(), source=fuente, title=n["titulo"], medium=n["medio"], url=n["url"],
+                symbol=simbolo, digest=hashlib.sha256(article_url(n["url"]).encode()).hexdigest(), source=fuente, title=n["titulo"], medium=n["medio"], url=n["url"],
                 summary=n["resumen"], published_at=int(n["fecha"].timestamp()), found_at=inicio,
             ).on_conflict_do_nothing(index_elements=[free_news_notes.c.symbol, free_news_notes.c.digest])).rowcount
         c.execute(free_news_notes.delete().where(free_news_notes.c.published_at < int((now - CONSERVAR).timestamp())))
@@ -429,7 +437,11 @@ def linea(c, now, con_ia, sim=None):
     faltan = [f for f in usadas if not buenas[f]]
     nuevas = _cuantas(sum(r["new"] for rs in buenas.values() for r in rs))
     if not faltan:
-        estado, detalle = "ok", f"Armado hoy con {_y(conectaron)}: {nuevas}."
+        parciales = [FUENTES[f][0] for f in usadas if buenas[f][-1]["status"] == "warning"]
+        estado = "warning" if parciales else "ok"
+        detalle = f"Armado hoy con {_y(conectaron)}: {nuevas}."
+        if parciales:
+            detalle += f" Cobertura parcial: {_y(parciales)}."
     elif any(usadas[f]["status"] == "running" for f in faltan):
         estado, detalle = "running", "Armando el grafo de hoy."
     elif not cerro and any(not corridas[f] for f in faltan):
@@ -534,49 +546,82 @@ def en_texto(c, dia, simbolos, rubros_=None, sola=None):
             *(_nota_en_texto(n) + (" [sin clasificar]" if n["tema"] == SIN_TEMA else "") for n in otras)]
 
 
-_JUNTOS = {}  # {(base, cuenta): (marca, grafo)}: la pantalla lo pide cada pocos segundos y rara vez cambia
+# Caché por objeto Engine: dos bases SQLite :memory: nunca comparten contenido.
+_JUNTOS = WeakKeyDictionary()
 
 
 def en_el_grafo(c, account, base, now=None):
-    """El grafo de la cuenta con las notas gratis de sus empresas, solo para mirar. Sin notas, el mismo que había."""
-    from . import news_external
+    """Vista local conciliada de ambos orígenes, solo conocimiento disponible hoy.
 
+    Las notas están persistidas en free_news_notes; esta vista no modifica
+    snapshots de IA, no acredita cobertura histórica ni alimenta órdenes.
+    """
     now = now or datetime.now(ZONE)
-    seguidas = news_external.empresas(c, account)
+    links = CompanyLinks(c, account)
+    cutoff = int(now.timestamp())
     t = free_news_notes
-    filas = c.execute(sa.select(t).where(t.c.symbol.in_(list(seguidas)), t.c.published_at >= int((now - MOSTRAR).timestamp()))
-                      .order_by(t.c.published_at.desc(), t.c.digest)).mappings().all()
-    if not filas:
-        return base
-    marca = (base and (base.get("generatedAt"), len(base["nodes"]), len(base["edges"]), len(base["sources"])), len(filas),
-             max(f["found_at"] for f in filas), filas[0]["digest"], filas[-1]["digest"], tuple(seguidas.items()))
-    llave = (str(c.engine.url), account)
-    if llave in _JUNTOS and _JUNTOS[llave][0] == marca:
-        return _JUNTOS[llave][1]
+    filas = c.execute(sa.select(t).where(t.c.symbol.in_(list(links.catalog)),
+                       t.c.published_at >= int((now - MOSTRAR).timestamp()),
+                       t.c.published_at <= cutoff, t.c.found_at <= cutoff)
+                      .order_by(t.c.published_at.desc(), t.c.digest, t.c.symbol)).mappings().all()
+    if not base and not filas:
+        return None
+    marca = (base and hashlib.sha256(json.dumps(base, sort_keys=True, ensure_ascii=False).encode()).hexdigest(),
+             tuple((f["symbol"], f["digest"], f["found_at"]) for f in filas), links.stamp())
+    cache = _JUNTOS.setdefault(c.engine, {})
+    if account in cache and cache[account][0] == marca:
+        return cache[account][1]
+
     nodos, aristas, fuentes, lugar, cuantas = {}, [], [], {}, {}
+    visibles = set()
     for f in filas:
         simbolo = f["symbol"]
-        if cuantas.get(simbolo, 0) >= POR_EMPRESA:
+        url = article_url(f["url"])
+        articulo = hashlib.sha256(url.encode()).hexdigest()
+        if (simbolo, articulo) in visibles or cuantas.get(simbolo, 0) >= POR_EMPRESA:
             continue
+        visibles.add((simbolo, articulo))
         cuantas[simbolo] = cuantas.get(simbolo, 0) + 1
         nombre = FUENTES[f["source"]][0]
-        if f["digest"] not in lugar:
-            lugar[f["digest"]] = len(fuentes)
-            fuentes.append({"title": f"{f['medium'] or nombre}: {f['title']}", "url": f["url"], "origin": "gratuita", "feed": nombre, "publishedAtBasis": "declared",
-                            "publishedAt": datetime.fromtimestamp(f["published_at"], ZONE).date().isoformat()})
-            nodos[f["digest"]] = {"id": f["digest"], "label": f["title"], "kind": "noticia", "detail": f["summary"] or f"Publicada por {f['medium'] or nombre}.",
-                                  "eventDate": None, "validFrom": None, "validTo": None, "confirmation": None, "incorporatedAt": f["found_at"], "sources": [lugar[f["digest"]]],
-                                  "topic": tema(f["title"], f["summary"])}  # decisión 257: de qué trata; no lo usa ninguna estrategia
+        if articulo not in lugar:
+            lugar[articulo] = len(fuentes)
+            fecha = datetime.fromtimestamp(f["published_at"], ZONE).isoformat()
+            fuentes.append({"title": f"{f['medium'] or nombre}: {f['title']}", "url": f["url"],
+                            "origin": "gratuita", "feed": nombre, "publishedAtBasis": "declared",
+                            "publishedAt": fecha[:10]})
+            nodos[articulo] = {"id": articulo, "label": f["title"], "kind": "noticia",
+                              "detail": f["summary"] or f"Publicada por {f['medium'] or nombre}.",
+                              "eventDate": None, "validFrom": None, "validTo": None, "confirmation": None,
+                              "publishedAt": fecha, "articleUrl": url, "incorporatedAt": f["found_at"],
+                              "sources": [lugar[articulo]], "topic": tema(f["title"], f["summary"])}
+        elif nombre != fuentes[lugar[articulo]]["feed"]:
+            feeds = fuentes[lugar[articulo]].setdefault("otherFeeds", [])
+            if nombre not in feeds:
+                feeds.append(nombre)
         if simbolo not in nodos:
-            # si el grafo ya conoce a la empresa con otro nombre, la nota va a ese nodo y no a uno repetido
-            conocida = next((n for i in resolve_entities(base, simbolo, seguidas[simbolo]) for n in base["nodes"] if n["id"] == i), None) if base else None
-            nodos[simbolo] = {"id": simbolo, "label": conocida["label"] if conocida else seguidas[simbolo], "kind": "empresa", "sources": [],
-                              "detail": conocida["detail"] if conocida else seguidas[simbolo], "incorporatedAt": f["found_at"]}
-        nodos[simbolo]["sources"].append(lugar[f["digest"]])
-        aristas.append({"from": f["digest"], "to": simbolo, "label": "menciona a", "sources": [lugar[f["digest"]]]})
-    junto = news.merge_graph(base, {"nodes": list(nodos.values()), "edges": aristas, "sources": fuentes})
-    junto = {**(base or {"model": "Fuentes gratuitas, sin IA", "provider": "GRATIS"}), **{k: junto[k] for k in (
-        "nodes", "edges", "sources", "evidence", "impacts", "corporateEvents")}}
-    junto["generatedAt"] = max(junto.get("generatedAt") or 0, max(f["found_at"] for f in filas))
-    _JUNTOS[llave] = (marca, junto)
+            conocida = links.named_node(simbolo, base)
+            etiqueta = conocida["label"] if conocida else links.catalog[simbolo]["name"]
+            nodos[simbolo] = {"id": simbolo, "label": etiqueta, "kind": "empresa", "sources": [],
+                              "detail": conocida["detail"] if conocida else etiqueta, "incorporatedAt": f["found_at"]}
+        nodos[simbolo]["sources"].append(lugar[articulo])
+        aristas.append({"from": articulo, "to": simbolo, "label": "menciona a",
+                        "sources": [lugar[articulo]]})
+
+    batch = {"nodes": list(nodos.values()), "edges": aristas, "sources": fuentes}
+    junto = news.merge_graph(base, batch, company_identity=links.identity)
+    junto = {**(base or {"model": "Fuentes gratuitas, sin IA", "provider": "GRATIS"}),
+             **{k: junto[k] for k in ("nodes", "edges", "sources", "evidence", "impacts", "corporateEvents")}}
+    junto["generatedAt"] = max(junto.get("generatedAt") or 0, max((f["found_at"] for f in filas), default=0))
+    for node in junto["nodes"]:
+        node.pop("companyGraph", None)
+        if target := links.target(node):
+            node["companyGraph"] = target
+    disponibles = {(f["symbol"], article_url(f["url"])) for f in filas}
+    junto["freeCoverage"] = {"companies": len(links.catalog),
+                             "archivedOnly": sum(all(r["modes"].values()) for r in links.catalog.values()),
+                             "available": len(disponibles), "shown": len(visibles),
+                             "byCompany": [{"symbol": s, "shown": cuantas.get(s, 0),
+                                            "archived": all(r["modes"].values())}
+                                           for s, r in links.catalog.items()]}
+    cache[account] = (marca, junto)
     return junto

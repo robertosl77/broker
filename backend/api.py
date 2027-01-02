@@ -451,6 +451,7 @@ def create_app(db=None, verifier=verify):
             real = jornada.estado(c, account_id, now) | {"open": reposo.real(c, now)}
             avisos = alertas_datos.vigentes(c, account_id, mode, real, news_state) + news_free.alertas(c, now, None if mode == "real" else sim)
             news_state["graph"] = news_free.en_el_grafo(c, account_id, news_state["graph"], now)
+            news_state["quality"] = news.graph_quality(news_state["graph"]) if news_state["graph"] else None
             news_state["otherDay"] = news_free.aclaracion(sim, now) if mode == "simulation" else ""
             ma_periods = settings.get(c, "tecnica.medias_moviles.periodos")
             trend = {k: settings.get(c, f"tecnica.tendencia.{k}") for k in ("ventana", "cantidad")}
@@ -725,9 +726,11 @@ def create_app(db=None, verifier=verify):
     @app.post("/api/news/refresh")
     def refresh_news(session: Annotated[tuple[str, str], Depends(scoped_user)]):
         try:
-            news.refresh(db, session[0], datetime.now(ZONE))
+            news.request_update(db, session[0], datetime.now(ZONE))
         except PermissionError:
             raise HTTPException(403) from None
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from None
         with db.connect() as c:
             view = news.public_state(c, session[0])
             return {**view, "graph": news_free.en_el_grafo(c, session[0], view["graph"])}

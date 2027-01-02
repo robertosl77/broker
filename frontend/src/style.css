@@ -1519,3 +1519,11 @@ body {
 #bkr .cg-diagnostics li { padding:7px 0; border-bottom:1px solid var(--edge); overflow-wrap:anywhere; }
 #bkr .cg-diagnostics li small { display:block; color:var(--mut); }
 #bkr .cg-diagnostics li small.warn { color:var(--gold); }
+
+#bkr .news-quality {display:flex;flex-wrap:wrap;gap:8px 16px;margin:8px 0;color:var(--mut);font-size:12px;}
+#bkr .graph-filter {display:flex;flex-wrap:wrap;gap:4px;}
+#bkr .graph-filter button[aria-pressed="true"] {border-color:var(--blue);color:var(--blue);background:light-dark(#ebf3ff,#203e5c);}
+#bkr .news-company-bridge {display:grid;gap:6px;padding:9px;border:1px solid var(--edge);border-radius:8px;}
+#bkr .news-company-bridge button {display:flex;align-items:center;justify-content:center;gap:8px;white-space:normal;}
+#bkr .news-company-bridge button svg {width:16px;height:16px;background:none;border:0;}
+#bkr .news-company-bridge small {color:var(--mut);line-height:1.35;}

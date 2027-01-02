@@ -248,3 +248,5 @@ a Elder.
 independiente de motor: cuatro N2 y selección por N3 elegido, una consulta
 conjunta cuando sea IA; reglas del autor y N4 intactos, precálculo y auditoría
 por alternativa. Pendiente medir costo/calidad con proveedores reales.
+
+**02/01/2027 — I-011/I-095:** decisión 302; revisión de calidad del grafo de noticias, universo dinámico, cola manual y navegación al perfil empresarial ([#68](https://github.com/robertosl77/broker/issues/68), [#138](https://github.com/robertosl77/broker/issues/138), [#150](https://github.com/robertosl77/broker/issues/150)). No se da por finalizada la conciliación semántica ni el Nivel 7. Ver [revisión](fichas/revision_grafo_noticias_v1.md#entrega-02012027).

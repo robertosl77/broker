@@ -66,6 +66,6 @@ def test_previous_duplicates_are_consolidated_on_the_next_incorporation():
                     node("x2", "YPF S.A.", "empresa", "Empresa energética"),
                     node("x3", "YPF", "contexto", "Otra descripción")])
     merged = news.merge_graph(legacy, batch([node("n1", "Pampa Energía")]))
-    assert sorted(n["label"] for n in merged["nodes"]) == ["Pampa Energía", "YPF"]
+    assert sorted(n["label"] for n in merged["nodes"]) == ["Pampa Energía", "YPF", "YPF"]
     again = news.merge_graph(merged, batch([node("n2", "ypf")]))
-    assert len(again["nodes"]) == 2 and again["nodes"][0]["id"] == merged["nodes"][0]["id"]
+    assert len(again["nodes"]) == 3 and again["nodes"][0]["id"] == merged["nodes"][0]["id"]

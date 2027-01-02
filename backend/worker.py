@@ -13,7 +13,7 @@ import sqlalchemy as sa
 
 from . import company_graphs, historial, login_priority, news_free, reposo
 from .iol import comparadas, jornada, repaso, vivo
-from .news import politica, run_due, selected_mode, startup_authorized
+from .news import manual_cut, politica, run_due, selected_mode, startup_authorized
 from .nivel2.proyector import PRECALCULADAS
 from .simulation import (
     active_run,
@@ -204,7 +204,7 @@ def run():
 def busca_noticias(c, account_id, now, gate):
     """Las noticias con IA se buscan en la línea de tiempo de Real o con la simulación andando (decisión 270). También si una simulación
     iniciada desde que se abrió Broker no puede andar porque faltan las del día anterior (I-040)."""
-    if reposo.real(c, now) or reposo.simulando(c, account_id):
+    if manual_cut(c, account_id) is not None or reposo.real(c, now) or reposo.simulando(c, account_id):
         return True
     run = active_run(c, account_id) if not gate and selected_mode(c, account_id) == "simulation" and politica(c, account_id) != "operar" else None
     return bool(run) and (run.get("started_at") or 0) >= reposo.INICIADO.timestamp()

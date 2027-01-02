@@ -63,8 +63,8 @@ class Red:
 def red(monkeypatch):
     r = Red()
     monkeypatch.setattr(news_feeds.requests, "get", r)
-    monkeypatch.setattr(listas, "leer", lambda c, account, modo: [
-        {"symbol": "YPFD", "name": "YPF S.A.", "kind": "Acción"}, {"symbol": "AAPL", "name": "Cedear Apple Inc.", "kind": "CEDEAR"}])
+    monkeypatch.setattr(listas, "leer", lambda c, account, modo, activas=True: [
+        {"symbol": "YPFD", "name": "YPF S.A.", "kind": "Acción"}, {"symbol": "AAPL", "name": "Cedear Apple Inc.", "kind": "CEDEAR"}] if activas else [])
     monkeypatch.setattr(news, "MARKET_CALENDAR", None)
     return r
 
@@ -173,7 +173,7 @@ def base_del_grafo():
 def test_las_notas_entran_en_el_mismo_grafo_sin_interpretar(base, clave):  # noqa: F811
     viejo = base_del_grafo()
     with base.connect() as c:
-        assert news_free.en_el_grafo(c, "acc1", viejo, a_las("12:00")) is viejo and news_free.en_el_grafo(c, "acc1", None, a_las("12:00")) is None
+        assert len(news_free.en_el_grafo(c, "acc1", viejo, a_las("12:00"))["nodes"]) == len(viejo["nodes"]) and news_free.en_el_grafo(c, "acc1", None, a_las("12:00")) is None
     correr(base, "gnews", "08:00"), correr(base, "yahoo", "08:30")
     with base.connect() as c:
         g = news_free.en_el_grafo(c, "acc1", viejo, a_las("12:00"))

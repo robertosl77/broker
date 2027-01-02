@@ -558,7 +558,18 @@ def test_single_news_provider_permissions_and_private_graph(
         )
 
     monkeypatch.setattr(news, "request_model", model)
-    result = api.post("/api/news/refresh").json()
+    # El botón encola; el worker ejecuta el mismo flujo incremental que la agenda.
+    queued = api.post("/api/news/refresh").json()
+    assert queued["schedule"]["manual"] and not calls
+    with db.connect() as c:
+        cut = news.manual_cut(c, account)
+    news.finish_manual(db, account, cut)
+    # La investigación manual heredada aún se prueba como unidad independiente.
+    news.refresh(db, account, now(19))
+    with db.connect() as c:
+        result = news.public_state(c, account)
+        from backend import news_free
+        result["graph"] = news_free.en_el_grafo(c, account, result["graph"])
     assert calls == [("GEMINI", True), ("GEMINI", False)]
     assert result["status"] == "ok" and result["graph"]["provider"] == "GEMINI"
     assert result["progress"] is None
@@ -583,7 +594,8 @@ def test_single_news_provider_permissions_and_private_graph(
         raise news.NewsError("Sin conexión", "network")
 
     monkeypatch.setattr(news, "request_model", fail)
-    response = api.post("/api/news/refresh").json()
+    news.refresh(db, account, now(19))
+    response = api.get("/api/status").json()["news"]
     assert response["status"] == "warning" and response["graph"] == result["graph"]
     assert response["progress"] is None
     edit = {

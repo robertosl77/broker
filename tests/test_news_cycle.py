@@ -375,7 +375,7 @@ def test_old_fact_is_kept_when_new_information_arrives(setup):
 def test_agenda_never_reports_ok_without_real_coverage(setup, monkeypatch):
     db, account, provider, _ = setup
     at = datetime.now(ZONE)
-    monkeypatch.setattr(news, "research_universe", lambda: ([], ["EDN"]))
+    monkeypatch.setattr(news, "research_universe", lambda *args: ([], ["EDN"]))
     with db.connect() as c:
         assert news.news_step(c, account, at)["status"] == "pending"
     provider.error = NewsError("Sin conexión", "network")

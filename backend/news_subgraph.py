@@ -2,7 +2,6 @@
 
 import hashlib
 import json
-import unicodedata
 from datetime import datetime
 
 import sqlalchemy as sa
@@ -11,22 +10,13 @@ from .simulation import ZONE
 from .store import news_graph_versions, news_research_tasks
 
 
-def _tokens(text):
-    plain = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
-    return {t for t in "".join(ch if ch.isalnum() else " " for ch in plain.lower()).split()}
-
-
 def resolve_entities(data, symbol, name):
-    """Entidades-empresa cuyo nombre contiene el del catálogo, o el símbolo exacto.
-
-    Resolución conservadora contra el catálogo de prueba (símbolo, nombre). Nunca
-    toca sectores ni noticias; el resultado se informa como inferido por nombre.
-    """
-    wanted, ticker = _tokens(name), symbol.lower()
-    return sorted(
-        n["id"] for n in data["nodes"]
-        if n.get("kind") == "empresa"
-        and (wanted <= _tokens(n["label"]) or ticker in _tokens(n["label"])))
+    """Solo catálogo exacto o ticker explícito; no una filial por subcadena."""
+    from .news_identity import exact_company
+    if not data:
+        return []
+    return sorted(n["id"] for n in data["nodes"] if n.get("kind") == "empresa"
+                  and exact_company(n.get("label"), symbol, (name,)))
 
 
 def digest(result):
@@ -111,7 +101,10 @@ def subgraph(c, account, instrument, entity_ids, scopes, start_ms, cutoff_ms,
     for depth in range(1, max_depth + 1):
         frontier = {other for key in frontier for other in adjacency[key]} - distance.keys()
         distance.update({key: depth for key in frontier})
-    ordered = sorted(distance, key=lambda key: (distance[key], key))
+    # Los impactos directos no deben quedar afuera solo por el orden del hash.
+    direct = {i["event"] for i in impacts if i["affected"] in seeds}
+    ordered = sorted(distance, key=lambda key: (distance[key], key not in direct,
+                                                not bool(nodes[key].get("sources")), key))
     selected = set(ordered[:max_nodes])
     result["omitted"] = ordered[max_nodes:]
     result["depthBoundary"] = sorted({other for key in selected

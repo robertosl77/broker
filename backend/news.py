@@ -4,7 +4,6 @@ import json
 import os
 import re
 import time
-import unicodedata
 import uuid
 from datetime import date, datetime, timedelta, timezone
 from datetime import time as clock_time
@@ -15,6 +14,7 @@ import sqlalchemy as sa
 from cryptography.fernet import Fernet, InvalidToken
 
 from . import corporate_events
+from .news_identity import article_url, is_redirect, name_key
 from .news_queue import (
     claim_next,
     coverage_gaps,
@@ -130,17 +130,9 @@ def graph(c, account):
 
 
 ENTITY_KINDS = frozenset({"empresa", "sector", "institucion", "persona"})
-CORPORATE_SUFFIX = re.compile(r"\b(s\.? ?a\.? ?u?\.?|s\.? ?r\.? ?l\.?|sa|sau|srl)$")
-MAX_OTHER_DETAILS = 5
-
-
 def entity_name(label):
-    """Nombre sin mayúsculas, acentos, signos ni sufijo societario (decisión 44)."""
-    text = unicodedata.normalize("NFKD", label.casefold())
-    text = "".join(ch for ch in text if not unicodedata.combining(ch))
-    text = " ".join(re.sub(r"[^\w\s.]", " ", text).split())
-    stripped = CORPORATE_SUFFIX.sub("", text).strip()
-    return re.sub(r"[^a-z0-9]+", " ", stripped or text).strip()
+    """Normalización de nombre societario (decisión 44)."""
+    return name_key(label, company=True)
 
 
 def is_entity(node):
@@ -156,17 +148,27 @@ def absorb_entity(item, other):
     detail, extra = item.get("detail", ""), item.setdefault("otherDetails", [])
     for text in [other.get("detail"), *other.get("otherDetails", [])]:
         text = " ".join((text or "").split())
-        if text and text != detail and text not in extra and len(extra) < MAX_OTHER_DETAILS:
+        if text and text != detail and text not in extra:
             extra.append(text)
+    # Las fechas de una entidad son afirmaciones de las fuentes, no fechas
+    # obligatorias de un acontecimiento. Conservar discrepancias por separado.
     for field in ("eventDate", "validFrom", "validTo", "confirmation"):
         if not item.get(field) and other.get(field):
             item[field] = other[field]
+        elif other.get(field) and item.get(field) != other[field]:
+            claims = item.setdefault("otherClaims", {}).setdefault(field, [])
+            if other[field] not in claims:
+                claims.append(other[field])
+    for field, vals in other.get("otherClaims", {}).items():
+        claims = item.setdefault("otherClaims", {}).setdefault(field, [])
+        claims.extend(v for v in vals if v not in claims)
     if not item["otherDetails"]:
         del item["otherDetails"]
 
 
-def merge_graph(previous, incoming):
+def merge_graph(previous, incoming, company_identity=None):
     """Acumular evidencia sin equiparar hechos solamente por similitud."""
+    import copy
     import hashlib
     import unicodedata
 
@@ -181,26 +183,15 @@ def merge_graph(previous, incoming):
         return hashlib.sha256(json.dumps(key, ensure_ascii=False).encode()).hexdigest()[:32]
 
     impact_ids, corporate_ids = {}, {}
-    for batch in (previous, incoming):
+    for batch in (copy.deepcopy(previous), copy.deepcopy(incoming)):
         if not batch:
             continue
         source_map, node_map = {}, {}
         for index, source in enumerate(batch["sources"]):
-            from urllib.parse import urlunsplit
-            raw_url = source["url"]
-            parts = urlsplit(raw_url)
-            # No eliminar parámetros ni fragmentos: pueden identificar evidencia distinta.
-            host = parts.hostname
-            if parts.scheme.lower() == "https" and host and not parts.username and not parts.password:
-                authority = ("[" + host + "]") if ":" in host else host
-                if parts.port not in (None, 443):
-                    authority += ":" + str(parts.port)
-                url = urlunsplit(("https", authority, parts.path or "/", parts.query, parts.fragment))
-            else:
-                url = raw_url
+            url = article_url(source["url"])
             if url not in source_ids:
                 source_ids[url] = len(result["sources"])
-                result["sources"].append(dict(source))
+                result["sources"].append({**source, "url": url, **({"redirect": True} if is_redirect(url) else {})})
             else:
                 # Misma fuente: completar fecha faltante y conservar discrepancias.
                 known = result["sources"][source_ids[url]]
@@ -212,16 +203,33 @@ def merge_graph(previous, incoming):
                     others = known.setdefault("otherPublishedAt", [])
                     if declared not in others:
                         others.append(declared)
+            known = result["sources"][source_ids[url]]
+            # Conservar enlaces originales y procedencia sin afirmar que dos
+            # enlaces de paso distintos son dos fuentes independientes.
+            if source["url"] != url:
+                original = known.setdefault("originalUrls", [])
+                if source["url"] not in original:
+                    original.append(source["url"])
+            for original_url in source.get("originalUrls", []):
+                original = known.setdefault("originalUrls", [])
+                if original_url not in original:
+                    original.append(original_url)
             source_map[index] = source_ids[url]
 
         def refs(item):
-            return sorted({source_map[i] for i in item["sources"]})
+            return sorted({source_map[i] for i in item.get("sources", []) if i in source_map})
 
         for node in batch["nodes"]:
             # Identidad conservadora: no fusionar hechos con descripciones distintas.
             if is_entity(node):
-                # Decisión 44: una entidad es un único nodo por nombre normalizado.
-                key = ("entidad", entity_name(node["label"]))
+                kind = node["kind"]
+                identity = company_identity(node) if company_identity and kind == "empresa" else None
+                # El mismo nombre en otro tipo no prueba que sea la misma entidad.
+                key = ("entidad", kind, identity or name_key(node["label"], company=kind == "empresa"))
+            elif node.get("articleUrl"):
+                # Solo artículos explícitos de fuentes gratuitas, no hechos IA
+                # que simplemente comparten una fuente de evidencia.
+                key = ("articulo", article_url(node["articleUrl"]))
             else:
                 key = (node["kind"], normalized(node["label"]), normalized(node["detail"]),
                        node.get("eventDate"), node.get("validFrom"), node.get("validTo"),
@@ -230,17 +238,30 @@ def merge_graph(previous, incoming):
                 item = {**node, "id": stable_id(key), "sources": refs(node)}
                 if "otherDetails" in item:
                     item["otherDetails"] = list(item["otherDetails"])
+                if "otherClaims" in item:
+                    item["otherClaims"] = {k: list(v) for k, v in item["otherClaims"].items()}
                 node_ids[key] = item
                 result["nodes"].append(item)
             else:
                 item = node_ids[key]
                 if key[0] == "entidad":
                     absorb_entity(item, node)
+                    for name in [node["label"], *node.get("aliases", [])]:
+                        if name != item["label"] and name not in item.get("aliases", []):
+                            item.setdefault("aliases", []).append(name)
+                elif key[0] == "articulo":
+                    absorb_entity(item, node)
+                    if node.get("publishedAt") and node["publishedAt"] != item.get("publishedAt"):
+                        vals = item.setdefault("otherPublishedAt", [])
+                        if node["publishedAt"] not in vals:
+                            vals.append(node["publishedAt"])
             item = node_ids[key]
             item["sources"] = sorted(set(item["sources"]) | set(refs(node)))
             node_map[node["id"]] = item["id"]
 
         for edge in batch["edges"]:
+            if edge.get("from") not in node_map or edge.get("to") not in node_map:
+                continue
             key = (node_map[edge["from"]], node_map[edge["to"]], edge["label"],
                    edge.get("validFrom"), edge.get("validTo"), edge.get("confirmation"))
             if key[0] == key[1]:
@@ -253,6 +274,8 @@ def merge_graph(previous, incoming):
             item["sources"] = sorted(set(item["sources"]) | set(refs(edge)))
 
         for impact in batch.get("impacts", []):
+            if impact.get("event") not in node_map or impact.get("affected") not in node_map:
+                continue
             key = (node_map[impact["event"]], node_map[impact["affected"]],
                    impact["direction"], impact.get("intensity"), impact.get("duration"))
             if key[0] == key[1]:
@@ -1024,15 +1047,53 @@ def market_day(day):
     return MARKET_CALENDAR(day) if MARKET_CALENDAR else day.weekday() < 5
 
 
-def research_universe():
-    """I-062: hasta que exista el catálogo, los cinco instrumentos de prueba."""
-    from .scenario import ASSETS
-
-    return [], [symbol for symbol, *_ in ASSETS]
+def research_universe(c=None, account=None):
+    """Universo real de la cuenta; la lista inicial sigue siendo la del catálogo.
+    Archivadas sin tenencias no bloquean la cobertura histórica operativa:
+    las fuentes gratuitas sí las incluyen en el conocimiento contextual.
+    """
+    if c is None:
+        from .scenario import ASSETS
+        return [], [symbol for symbol, *_ in ASSETS]
+    from .news_company_links import universe
+    from .store import iol_accounts
+    catalog = universe(c, account)
+    portfolio = c.scalar(sa.select(iol_accounts.c.portfolio).where(
+        iol_accounts.c.account_id == account, iol_accounts.c.secret != "")) or {}
+    holdings = sorted({p["symbol"] for p in portfolio.get("positions") or []
+                       if p.get("symbol") and p.get("qty")})
+    watched = [s for s, row in catalog.items() if not all(row["modes"].values()) and s not in holdings]
+    return holdings, watched
 
 
 # Preferencia interna de cuenta, no un parámetro editable por el dueño.
 MODE_KEY = "noticias.modo_reloj"
+MANUAL_KEY = "noticias.manual_hasta"
+
+
+def manual_cut(c, account):
+    return c.scalar(sa.select(account_settings.c.value).where(
+        account_settings.c.account_id == account, account_settings.c.key == MANUAL_KEY))
+
+
+def request_update(db, account, now):
+    """Solicitar una ronda extraordinaria durable; el worker usa la cola normal."""
+    with exclusive(db, account) as (c, _):
+        if not is_admin(c, account):
+            raise PermissionError()
+        if not configured(c):
+            raise ValueError("Configurá el proveedor de IA antes de solicitar una actualización.")
+        if manual_cut(c, account) is None:
+            c.execute(account_settings.insert().values(account_id=account, key=MANUAL_KEY,
+                value=int(now.timestamp() * 1000), updated_at=time.time_ns() // 1_000_000))
+
+
+def finish_manual(db, account, cut):
+    with exclusive(db, account) as (c, _):
+        if manual_cut(c, account) == cut:
+            c.execute(account_settings.delete().where(account_settings.c.account_id == account,
+                                                       account_settings.c.key == MANUAL_KEY))
+
 
 
 def selected_mode(c, account):
@@ -1092,12 +1153,15 @@ def run_research_cycle(db, account, now, holdings, watchlist, context_scopes,
         if incremental_ms is None:
             incremental_ms = incremental_minutes(c) * 60_000
         _, trigger_at = agenda_clock(c, account, now)
+        manual = manual_cut(c, account)
         # decisión 270: Real sigue su línea de tiempo aunque se esté mirando una simulación
         allowed = incremental_allowed and (in_agenda(trigger_at, *news_window(c)) and not _dia_continuado(c, account, trigger_at)
                                            or reposo.real(c, now.astimezone(ZONE)) and in_agenda(now, *news_window(c)))
     scopes, priority = sync_universe(db, account, holdings, watchlist,
                                      context_scopes, history_ms, cut, window_ms)
     if not scopes:
+        if manual is not None:
+            finish_manual(db, account, manual)
         return None
     with db.connect() as c:
         progress = research_progress(c, account, scopes)
@@ -1106,10 +1170,17 @@ def run_research_cycle(db, account, now, holdings, watchlist, context_scopes,
                             active_scopes=scopes, priority=priority):
             return "historical"
         return None
-    if not allowed:
+    if not allowed and manual is None:
         return None
     if not progress["flows"]["incremental"]["remaining"]:
-        plan_due_incremental(db, account, scopes, cut, incremental_ms, window_ms)
+        if manual is not None:
+            # No acumular nuevas rondas mientras haya pendientes; cubrir hasta
+            # la hora de solicitud, no perpetuar la ronda con un corte móvil.
+            if not plan_due_incremental(db, account, scopes, manual, 1, window_ms):
+                finish_manual(db, account, manual)
+                return None
+        else:
+            plan_due_incremental(db, account, scopes, cut, incremental_ms, window_ms)
     if execute_research(db, account, now, "incremental",
                         active_scopes=scopes, priority=priority):
         return "incremental"
@@ -1167,52 +1238,79 @@ def next_agenda(at, start=clock_time(9, 30), end=clock_time(18, 0)):
 
 
 def schedule_state(c, account, at, progress=None):
-    """Una sola próxima actualización, disponible tras completar el histórico."""
-    scopes = research_scopes()
+    """Próxima posibilidad, considerando horario, bloqueo, cuota y tareas."""
+    scopes = research_scopes(c, account)
     progress = progress if progress is not None else research_progress(c, account, scopes)
     minutes = incremental_minutes(c)
     start, end = news_window(c)
     clock, trigger_at = agenda_clock(c, account, at)
     inside = in_agenda(trigger_at, start, end) and not _dia_continuado(c, account, trigger_at)
-    execution = None
-    reason = None
-    if not configured(c):
+    execution, reason = None, None
+    requested = manual_cut(c, account)
+    real_ms = int(at.timestamp() * 1000)
+    rows = candidates(c)
+    historical = not historical_ready(progress, scopes)
+    flow = "historical" if historical else "incremental"
+    if not rows:
         reason = "IA de noticias sin configurar."
-    elif not historical_ready(progress, scopes):
+    elif not scopes:
+        reason = "No hay empresas en el universo de investigación."
+    elif historical and requested is None:
         reason = "La actualización incremental se habilita al completar el histórico."
     else:
-        fronts = [f for kind, key in sorted(set(scopes))
-                  if (f := frontier(c, account, kind, key)) is not None]
-        due = min(fronts) + minutes * 60_000
-        # La frontera de cobertura es real. Proyectar la espera restante al
-        # reloj elegido (el simulado avanza 1:1), sin trasladar fechas de noticias.
-        wait = 0 if progress["flows"]["incremental"]["remaining"] else max(
-            0, due - int(at.timestamp() * 1000))
-        earliest = trigger_at + timedelta(milliseconds=wait)
-        execution = next_agenda(earliest, start, end)
-        if clock == "simulation" and (execution.date() != trigger_at.date() or _dia_continuado(c, account, trigger_at)):
-            # Las novedades se buscan solo en el primer día simulado: no anunciar una hora inalcanzable.
-            execution = None
-            reason = "En la simulación las novedades se buscan solo el primer día."
-        elif not inside:
-            reason = "Fuera del horario diario; se retoma en la próxima actualización."
-        elif progress["flows"]["incremental"]["remaining"]:
-            reason = "Se completa la actualización pendiente antes de iniciar otra."
+        p = platform(c)
+        live = p["status"] == "running" and 0 <= real_ms - p["at"] < LEASE_MS
+        q = news_research_tasks.c
+        tasks = c.execute(sa.select(q.status, q.retry_at, q.claimed_at).where(
+            q.account_id == account, q.flow == flow,
+            q.status.in_(("pending", "failed", "running")),
+            sa.or_(sa.false(), *(sa.and_(q.scope_kind == k, q.scope_key == s) for k, s in scopes))
+        )).mappings().all()
+        if live:
+            reason = "Hay una investigación en curso; próxima ejecución después de que termine."
+        else:
+            waits = [max(0, (r["retry_at"] or 0) - real_ms) if r["status"] == "failed"
+                     else max(0, (r["claimed_at"] or 0) + LEASE_MS - real_ms) if r["status"] == "running"
+                     else 0 for r in tasks]
+            task_wait = min(waits, default=0)
+            provider_wait = max(0, min(retry_at(r) for r in rows) * 1000 - real_ms)
+            pace_wait = max(0, p["at"] + TASK_GAP_MS - real_ms) if 0 <= real_ms - p["at"] < TASK_GAP_MS else 0
+            fronts = [f for kind, key in scopes if (f := frontier(c, account, kind, key)) is not None]
+            due = min(fronts) + minutes * 60_000 if fronts else real_ms
+            freq_wait = 0 if tasks or requested is not None else max(0, due - real_ms)
+            wait = max(task_wait, provider_wait, pace_wait, freq_wait)
+            if requested is not None:
+                # La solicitud manual permite salir de la agenda automática;
+                # sus reintentos y las fechas de evidencia siguen siendo reales.
+                execution = at + timedelta(milliseconds=wait)
+                reason = "Actualización solicitada · " + ("histórico primero." if historical else "incremental.")
+                clock, trigger_at = "real", at
+            else:
+                execution = next_agenda(trigger_at + timedelta(milliseconds=wait), start, end)
+                if clock == "simulation" and (execution.date() != trigger_at.date() or _dia_continuado(c, account, trigger_at)):
+                    execution = None
+                    reason = ("Las noticias se buscan solo el primer día de la simulación." if _dia_continuado(c, account, trigger_at)
+                              else "No queda horario alcanzable en esta jornada simulada.")
+                elif not inside:
+                    reason = "Fuera del horario diario; se retoma en la próxima actualización."
+                elif tasks:
+                    reason = "Se completa la actualización pendiente antes de iniciar otra."
+            if provider_wait:
+                reason = (reason + " " if reason else "") + "Proveedor en espera de cuota o recuperación."
+            if task_wait:
+                reason = (reason + " " if reason else "") + "Tareas pendientes en espera de reintento."
     return {
-        "incrementalMinutes": minutes,
-        "minMinutes": MIN_INCREMENTAL_MINUTES,
-        "maxMinutes": MAX_INCREMENTAL_MINUTES,
-        "agenda": inside,
-        "clock": clock,
-        "clockAt": int(trigger_at.timestamp() * 1000),
+        "incrementalMinutes": minutes, "minMinutes": MIN_INCREMENTAL_MINUTES,
+        "maxMinutes": MAX_INCREMENTAL_MINUTES, "agenda": inside, "clock": clock,
+        "clockAt": int(trigger_at.timestamp() * 1000), "manual": requested is not None,
         "agendaWindow": ("24 horas" if start == end else f"{start:%H:%M}–{end:%H:%M}"),
         "nextExecution": int(execution.timestamp() * 1000) if execution else None,
         "reason": reason,
     }
 
 
-def research_scopes():
-    holdings, watchlist = research_universe()
+def research_scopes(c=None, account=None):
+    holdings, watchlist = research_universe(c, account)
     return [("instrument", s) for s in [*holdings, *watchlist]]
 
 
@@ -1227,11 +1325,11 @@ def run_due(db, account, now=None):
         if not configured(c):
             return None
         current = platform(c)
+        holdings, watchlist = research_universe(c, account)
     # El ritmo se mide con el reloj real, el mismo con que se registra cada consulta.
     real = time.time_ns() // 1_000_000
     if current["status"] != "running" and 0 <= real - current["at"] < TASK_GAP_MS:
         return None  # respetar el ritmo del proveedor central
-    holdings, watchlist = research_universe()
     ran = run_research_cycle(db, account, now, holdings, watchlist, [])
     if CORPORATE_RECORDS is not None:
         with db.connect() as c:
@@ -1286,7 +1384,7 @@ def _startup_view(coverage, previous, authorized, paused, session_day):
 
 def startup_state(c, account, now):
     """Lectura sin efectos para el panel; no registra ni levanta ninguna pausa."""
-    scopes = research_scopes()
+    scopes = research_scopes(c, account)
     session_day, start, end = startup_interval(jornada_de_noticias(c, account, now))
     coverage, previous, inherited = _startup_evaluate(
         c, account, session_day, scopes, start, end)
@@ -1313,8 +1411,8 @@ def startup_authorized(c, account, now):
 
 def startup_decision(db, account, now, decision=None, acknowledged_missing=None):
     """Registrar una respuesta explícita y revalidar la brecha bajo bloqueo."""
-    scopes = research_scopes()
     with exclusive(db, account) as (c, control):
+        scopes = research_scopes(c, account)
         session_day, start, end = startup_interval(jornada_de_noticias(c, account, now))
         coverage, previous, inherited = _startup_evaluate(
             c, account, session_day, scopes, start, end)
@@ -1369,7 +1467,7 @@ def research_activity(c, account, progress, schedule, enabled, status, detail, s
         return dict(status="warning", detail=f"{failed} ventana(s) fallida(s) en espera de reintento.")
     if status == "warning":
         return dict(status="warning", detail=detail)
-    if not historical_ready(progress, research_scopes()):
+    if not historical_ready(progress, research_scopes(c, account)):
         return dict(status="warning" if historical["planned"] and startup["requiresConfirmation"] else "pending", detail=(
             "Carga histórica pendiente." if historical["planned"] else "Carga histórica aún no iniciada."))
     if incremental["remaining"]:
@@ -1411,31 +1509,34 @@ def news_step(c, account, now, run=None, view=None):
 def graph_quality(graph):
     """Resumen de completitud del grafo para validar si sirve a los niveles (sin datos de la cuenta)."""
     nodes = graph.get("nodes", [])
-    impacts = graph.get("impacts", [])
-    total = len(nodes) or 1
-
-    def known(field):
-        return sum(1 for n in nodes if n.get(field) not in (None, ""))
-
-    def key(label):
-        text = unicodedata.normalize("NFKD", label.lower())
-        text = "".join(ch for ch in text if not unicodedata.combining(ch))
-        text = re.sub(r"\b(s\.?a\.?|s\.?r\.?l\.?)\b", "", text)
-        return re.sub(r"[^a-z0-9]+", " ", text).strip()
-
-    groups = {}
+    edges, impacts = graph.get("edges", []), graph.get("impacts", [])
+    sources = graph.get("sources", [])
+    facts = [n for n in nodes if not is_entity(n)]
+    ids = {n["id"] for n in nodes}
+    connected = {i for e in edges for i in (e["from"], e["to"]) if i in ids}
+    # Un impacto es evidencia de una vinculación estimada, no una relación causal probada.
+    reachable = connected | {i for e in impacts for i in (e["event"], e["affected"]) if i in ids}
+    kinds, groups = {}, {}
     for n in nodes:
-        groups.setdefault(key(n.get("label", "")), []).append(n.get("label", ""))
-    kinds = {}
-    for n in nodes:
-        kinds[n.get("kind", "?")] = kinds.get(n.get("kind", "?"), 0) + 1
+        kind = n.get("kind", "?")
+        kinds[kind] = kinds.get(kind, 0) + 1
+        if is_entity(n):
+            groups.setdefault((kind, name_key(n.get("label"), company=kind == "empresa")), []).append(n["label"])
+    dated = sum(bool(n.get("eventDate")) for n in facts)
     return {
-        "nodes": len(nodes), "edges": len(graph.get("edges", [])),
-        "sources": len(graph.get("sources", [])), "kinds": kinds,
-        "nodesWithEventDate": known("eventDate"), "nodesWithValidity": known("validFrom"),
-        "nodesWithConfirmation": known("confirmation"),
-        "nodesWithoutSources": sum(1 for n in nodes if not n.get("sources")),
-        "percentEventDateKnown": round(100 * known("eventDate") / total, 1),
+        "nodes": len(nodes), "edges": len(edges), "sources": len(sources), "kinds": kinds,
+        "temporalNodes": len(facts), "nodesWithEventDate": dated,
+        "nodesWithValidity": sum(bool(n.get("validFrom") or n.get("validTo")) for n in facts),
+        "nodesWithConfirmation": sum(bool(n.get("confirmation")) for n in facts),
+        "nodesWithoutSources": sum(not n.get("sources") for n in nodes),
+        "percentEventDateKnown": round(100 * dated / len(facts), 1) if facts else 0,
+        "factsWithoutEventDate": len(facts) - dated,
+        "sourcesWithPublication": sum(bool(src.get("publishedAt")) for src in sources),
+        "redirectSources": sum(is_redirect(src.get("url")) for src in sources),
+        "isolatedNodes": sorted(ids - connected),
+        "isolatedWithoutImpacts": sorted(ids - reachable),
+        "danglingReferences": sum(i not in ids for e in edges for i in (e["from"], e["to"]))
+            + sum(i not in ids for e in impacts for i in (e["event"], e["affected"])),
         "impacts": len(impacts),
         "impactsByDirection": {d: sum(1 for i in impacts if i.get("direction") == d)
                                for d in ("positiva", "negativa", "incierta")},
@@ -1453,7 +1554,7 @@ def export_graph(c, account):
         "exportedAt": datetime.now(ZONE).isoformat(timespec="seconds"),
         "note": "Grafo de noticias de esta cuenta. No contiene claves ni credenciales.",
         "quality": graph_quality(graph) if graph else None,
-        "research": research_progress(c, account),
+        "research": research_progress(c, account, research_scopes(c, account)),
         "graph": graph,
     }
 
@@ -1488,7 +1589,7 @@ def public_state(c, account, now=None):
             "total": len(NEWS_STAGES),
             "stage": NEWS_STAGES[index],
         }
-    research = research_progress(c, account, research_scopes(), lease_cutoff=time.time_ns() // 1_000_000 - LEASE_MS)
+    research = research_progress(c, account, research_scopes(c, account), lease_cutoff=time.time_ns() // 1_000_000 - LEASE_MS)
     startup = startup_state(c, account, now)
     schedule = schedule_state(c, account, now, research)
     return {
