@@ -83,6 +83,8 @@ def resumen_decisiones(decisiones):
              "motivos": (d.get("proyeccion") or {}).get("motivos"),
              **({"rango_informativo": d["proyeccion"]["rango_informativo"]}
                 if "rango_informativo" in (d.get("proyeccion") or {}) else {}),
+             **({"elder_comparacion": {k: d["comparacion_elder"][k] for k in ("seleccionada", "referencia", "motivo")}}
+                if d.get("comparacion_elder") else {}),
              "propuesta": _propuesta(d.get("propuesta_original")),
              **({"alcance": d["alcance_compra"]} if d.get("alcance_compra") else {}),
              "calculos": {k: (d.get("calculos") or {}).get(k) for k in

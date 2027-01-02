@@ -12,7 +12,7 @@ from math import ceil, isfinite
 import sqlalchemy as sa
 
 from . import jornadas_vista
-from .store import central_log, sim_audit, sim_fills, sim_orders
+from .store import central_log, elder_muestras, sim_audit, sim_fills, sim_orders
 
 
 def _stamp(corte):
@@ -50,6 +50,13 @@ def _equilibrio(d):
     return ceil((monto + costo) / qty / (1 - pct / 100))
 
 
+def completar_decision(d):
+    """Adjuntar la resolución final a la evidencia del autor, sin decidir nada."""
+    if d.get("comparacion_elder"):
+        d["comparacion_elder"] = {**d["comparacion_elder"], "decision_final": {
+            k: d.get(k) for k in ("estado", "accion", "motivo", "cantidad_validada", "vetos")}}
+
+
 def guardar_decision(c, run_id, d, proy, datos, cartera, estrategia):
     """Llamado en la transacción del log N4, antes de enviar la orden.
     El id de decisión enlaza las órdenes y fills realmente registrados.
@@ -60,9 +67,9 @@ def guardar_decision(c, run_id, d, proy, datos, cartera, estrategia):
     payload = {k: d.get(k) for k in ("intencion", "estado", "accion", "motivo", "estrategia", "proponente",
                                      "propuesta_original", "cantidad_propuesta", "cantidad_validada", "precio_limite",
                                      "validacion", "vetos", "calculos", "proyeccion", "revision",
-                                     "salida_retenida", "tecnica")}
+                                     "salida_retenida", "tecnica", "comparacion_elder")}
     from .nivel3.decisor import estrategia_proyeccion
-    estrategia = estrategia_proyeccion(estrategia)
+    estrategia = estrategia_proyeccion(estrategia, (d.get("proyeccion") or {}).get("oscilador_principal") or "estocastico")
     payload.update(
         registro_id=d["registro_id"], precio_observado=(datos or {}).get("ultimo"),
         parametros=configuracion(d.get("configuracion")),
@@ -225,7 +232,11 @@ def corte(c, run, day, stamp, symbol, strategy):
         o_ids += list(c.scalars(sa.select(sim_orders.c.id).where(sim_orders.c.run_id == run["id"],
                                                                 sim_orders.c.decision_id.in_(d_ids))))
     ordenes = _ordenes(c, run["id"], stamp, hasta, ids=list(set(o_ids)), snapshot=ultimo)
+    muestras = {m["id"]: m for m in _muestras_elder(c, run["id"], stamp[:10], hasta)}
     for d in propias:
+        for f in (d.get("comparacion_elder") or {}).get("alternativas", []):
+            if f.get("muestra_id") in muestras:
+                f["resultado_posterior"] = muestras[f["muestra_id"]]
         d["ordenes"] = [o for o in ordenes if (o["decision_id"] == d.get("registro_id") and d.get("registro_id") is not None)
                         or o["id"] in (d.get("orden_ids") or []) or o["id"] == (d.get("revision") or {}).get("id")]
     return {"stamp": stamp, "symbol": symbol, "strategy": strategy, "decisiones": propias,
@@ -243,12 +254,32 @@ def _motivo(d):
     return d.get("regla") or (d.get("propuesta_original") or {}).get("regla_determinante") or d.get("motivo") or "Sin motivo guardado"
 
 
+def _muestras_elder(c, run_id, desde, hasta):
+    """El resultado posterior es evidencia aparte, nunca se presenta como conocida al decidir."""
+    fin = hasta.replace(" ", "T") + ":00-03:00"
+    t = elder_muestras
+    filas = c.execute(sa.select(t).where(t.c.run_id == run_id, t.c.corte >= desde,
+                                         t.c.corte <= fin)).mappings()
+    return [{**dict(f), **({"estado": "PENDIENTE", "neto": None, "factor": None, "resuelta": None, "motivo": None}
+                         if not f["resuelta"] or f["resuelta"] > fin else {})} for f in filas]
+
+
+def _comparacion_compacta(d):
+    comp = d.get("comparacion_elder")
+    if not comp:
+        return None
+    return {**comp, "alternativas": [{**{k: v for k, v in f.items() if k not in ("escenario", "propuesta")},
+        "rango": (f.get("escenario") or {}).get("rango_proyectado"),
+        "accion_propuesta": (f.get("propuesta") or {}).get("accion"),
+        "motivo_propuesta": (f.get("propuesta") or {}).get("motivo")} for f in comp["alternativas"]]}
+
+
 def _compacta(d):
     e = (d.get("nivel2") or {}).get("escenario") or {}
     p = d.get("propuesta_original") or {}
     return ({k: d.get(k) for k in ("origen", "registro_id", "stamp", "symbol", "intencion", "estado", "accion",
                                     "motivo", "tecnica", "estrategia", "precio_limite", "cantidad_validada", "vetos")}
-            | {"regla": _motivo(d), "propuesta": p.get("accion"),
+            | {"regla": _motivo(d), "propuesta": p.get("accion"), "comparacion_elder": _comparacion_compacta(d),
                "precio_observado": (d.get("precio_observado") or {}).get("precio"),
                "neto_esperado": (d.get("calculos") or {}).get("neto_esperado"),
                "equilibrio_informativo": d.get("equilibrio_informativo"),
@@ -388,4 +419,5 @@ def informe(c, run, desde="", hasta=""):
                         "compradas": sum(f["qty"] for o, f in fills if o["side"] == "COMPRA"),
                         "vendidas": sum(f["qty"] for o, f in fills if o["side"] == "VENTA"),
                         "saldo_final": dias[-1]["saldo"]},
-            "dias": dias, "decisiones": decisiones, "ordenes": ordenes}
+            "dias": dias, "decisiones": decisiones, "ordenes": ordenes,
+            "muestras_elder": _muestras_elder(c, run["id"], desde, final)}

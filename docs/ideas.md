@@ -233,3 +233,10 @@ validar:** proyección de máximos/mínimos basada en cada onda y comparación
 mecánica de las cuatro respuestas (criterios, registro de alternativa
 seleccionada y descartes, calibración por alternativa). No se programan
 órdenes ni comparación automática adicional hasta aprobar ese método.
+
+**01/01/2027 — etapa 2 aprobada:** [#148](https://github.com/robertosl77/broker/issues/148),
+decisión 296. Comparador mecánico N3, cuatro consultas, selección con esperanza
+neta basada en muestras prospectivas, respaldo mientras falte evidencia,
+trazabilidad y calibración. Pendiente validación real, cobertura de Fuerza y
+proyección cuantitativa específica de cada onda; no se atribuye ese método
+a Elder.

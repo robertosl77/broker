@@ -128,3 +128,9 @@ transición conservar Estocástico lento en N3 y preparar N1/N2 para consultas
 separadas mediante el JSON existente. Ver decisión 295 y #147. La comparación
 de las cuatro alternativas y su evaluación de proyección siguen pendientes;
 no constituye una regla de Roberto IA ni altera sus operaciones.
+
+**Continuación (01/01/2027):** Roberto aprobó que N3 compare las cuatro
+alternativas Elder y conserve todos los cálculos, motivos de descarte y
+decisión final, también si fue esperar, para revisar la calibración.
+Decisión 296, #148. Es una preferencia de diseño y auditoría; no activa
+ninguna nueva regla de Roberto IA.

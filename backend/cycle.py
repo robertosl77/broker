@@ -126,6 +126,9 @@ def run_cut(c, account_id, stamp, snapshot, strategy, mode="simulacion", run_id=
         [(strategy, None, None)] if intencion == "COMPRA" else
         repartir([orden.get("lote") or {}] if orden else carteras[a["symbol"]]["lotes"], strategy))]
     datos = {a["symbol"]: datos_nivel1(a, stamp) for a in assets}
+    if run_id:
+        from .nivel3 import elder_comparador
+        elder_comparador.resolver(c, run_id, corte, datos)
     decisiones = []
     revisados = {o["id"] for _, _, o, _, _ in pasos if o}
     empresas = sum(not a.get("archived") for a in assets)

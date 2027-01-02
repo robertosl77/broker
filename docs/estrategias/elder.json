@@ -82,7 +82,8 @@
       "salida_en_stop": true,
       "cerrar_en_el_dia": true,
       "oscilador_principal": "estocastico",
-      "alcance_direccional": true
+      "alcance_direccional": true,
+      "comparacion_min_muestras": 10
     },
     "modo": "HIBRIDO"
   },

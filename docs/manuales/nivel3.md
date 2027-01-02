@@ -59,3 +59,16 @@ Si el límite retiene un lote, los demás de la empresa se siguen vendiendo (dec
 `backend/tecnica.py`. Cada pedido del autor lleva `tecnica`: `{nombre, tipo, nivel1}`. `tipo` es `TECNICA` (lectura del gráfico), `REGLA` (norma del autor o de Broker) o `SIN_DATO`; `nivel1`, las técnicas que la sostienen, como «módulo marco». El nivel 4 agrega `freno` si un límite de dinero impidió el pedido y lo guarda en `detail.tecnica` y en la columna `technique` del log central.
 
 Una regla nueva en un proponente tiene que marcar la suya: `_esperar(motivo, tecnica.es("Nombre", "modulo 10min"))` o `tecnica.regla("Nombre")`. El nombre va en hasta 40 caracteres. Sin marca, la decisión sale como «no informada por el motor». Prueba: `python -m pytest -q tests/test_tecnica.py`.
+
+## Elder · Comparación de ondas (decisión 296, #148)
+
+Con ambos motores mecánicos, la selección ya no se hace en Parámetros.
+N3 pide cuatro proyecciones con el mismo contrato, evalúa las reglas por
+alternativa y usa las muestras prospectivas que ya terminaron en esa
+corrida para comparar esperanza neta; si ninguna es positiva, espera.
+Sin evidencia suficiente para establecer una comparación usa la propuesta estocástica técnicamente válida como respaldo, sujeta a N4. Las salidas obligadas y el seguimiento de órdenes
+pendientes mantienen su lógica. Ver [base Elder](../estrategias/elder.md).
+En el detalle del corte se indica la elección por intención y en auditoría
+se despliegan los cuatro escenarios. Los importes están en centavos;
+probabilidades/factores son frecuencias y resultados históricos de muestras
+virtuales, no previsiones garantizadas.

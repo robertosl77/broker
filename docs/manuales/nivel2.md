@@ -95,7 +95,7 @@ Pruebas: `python -m pytest -q tests/test_seguimiento.py`.
 
 ### Elder: selección de pantallas
 
-En Parámetros, `tecnica.marea.indicador` elige EMA o MACD. Desde la decisión 295, el Nivel 3 decide temporalmente **Estocástico lento**, no hay selector del dueño. N2 recibe el oscilador en `estrategia.configuracion.parametros.oscilador_principal`, sin cambiar el contrato; calcula la segunda pantalla exclusivamente con esa lectura. Las otras permanecen informativas. Sin cobertura de la elegida, no activa compra ni reemplaza la señal. El rango mecánico conserva canal y alcance, sin inventar extremos específicos de cada oscilador. El log conserva la evidencia y el oscilador efectivo, y la calibración indica el usado. Ver [la base Elder](../estrategias/elder.md).
+En Parámetros, `tecnica.marea.indicador` elige EMA o MACD. Desde las decisiones 295–296, el Nivel 3 selecciona la onda; con ambos motores mecánicos compara las cuatro solicitudes, con respaldo Estocástico lento. No hay selector del dueño. N2 recibe el oscilador en `estrategia.configuracion.parametros.oscilador_principal`, sin cambiar el contrato; calcula la segunda pantalla exclusivamente con esa lectura. Las otras permanecen informativas. Sin cobertura de la elegida, no activa compra ni reemplaza la señal. El rango mecánico conserva canal y alcance, sin inventar extremos específicos de cada oscilador. El log conserva la evidencia y el oscilador efectivo, y la calibración indica el usado. Ver [la base Elder](../estrategias/elder.md).
 
 ### Elder 1.2: pantallas y pronóstico independiente
 

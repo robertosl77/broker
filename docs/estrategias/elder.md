@@ -138,3 +138,26 @@ seleccionado **Estocástico lento en N3**, no por configuración del dueño.
   cuatro intérpretes mecánicos: mediana 6,62 ms sin caché N1 y 3,61 ms
   compartiendo caché (sin red ni persistencia). No es una medición del
   barrido real de 20 empresas ni de la máquina del titular.
+
+## Etapa 2 — Comparador mecánico N3 (01/01/2027)
+
+[Decisión 296](../decisiones.md), [#148](https://github.com/robertosl77/broker/issues/148).
+Las cuatro alternativas se evalúan con sus propias señales y la misma marea,
+canal y barra previa; N3 compara sus propuestas, no cambia las señales de
+Elder. La metodología empírica de Broker usa resultados prospectivos de
+ventas/compras virtuales sobre cierres observados, separados por corrida,
+intención, símbolo, fuente y configuración. No inventa una precisión del
+rango N2 por onda. El criterio económico y su umbral inicial (10 muestras,
+en la ficha JSON) no proceden del libro. Cuando faltan muestras, el
+Estocástico técnicamente válido queda como respaldo, aun cuando el riesgo de ese escenario no sea cuantificable; N4 conserva sus controles. Si no hay propuesta válida, espera. La elección
+solo afecta propuestas nuevas y N4 sigue protegiendo el capital. En revisión
+de órdenes pendientes y salidas obligadas se conservan las reglas vigentes.
+El log y la auditoría distinguen decisión de propuesta, alternativa y
+resultado futuro. Validar rendimiento y cobertura de datos con pruebas
+reales antes de considerar suficiente este método.
+
+Medición de ingeniería (20 empresas ficticias con el mismo caso, cinco
+repeticiones, N3+N4 con persistencia SQLite en memoria y rollback después
+del barrido): mediana 94,7 ms con una onda y 147,5 ms con cuatro. No incluye
+red, disco del titular, recorrido de ventas ni envío de órdenes; no es
+garantía del tiempo de la rueda real.

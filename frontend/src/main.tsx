@@ -61,7 +61,9 @@ type Order = {
   iol?: {qty: number; price?: number; at?: string};  // decisión 150: la hiciste a mano en IOL
   replaces?: string | null;  // hora de la orden que esta reemplaza (decisión 106)
 };
+const elderOscilador: Record<string,string> = {estocastico:"Estocástico lento",elder_ray:"Elder-Ray",williams_r:"Williams %R",indice_fuerza:"Índice de fuerza"};
 type Decision = {
+  elder_comparacion?: {seleccionada: string | null; referencia: string; motivo:string};
   salida?: number | null;
   propuesta?: {accion: string; modalidad: string | null; precio: number | null; cantidad: number | null; motivo: string | null} | null;
   calculos?: {neto_esperado?: number | null; costo_compra?: number | null; costo_venta_previsto?: number | null; costo_venta?: number | null; delta_minimo?: number | null};
@@ -1151,6 +1153,7 @@ function CutOperations({side, from, to, who, decisions, orders, close, exact}: {
           {o && <span className="chip">{orderState(o, proposal)}{o.fills?.length ? ": " + o.fills.map((f) => f.at + (o.fills!.length > 1 ? ", " + f.qty : "") + " a " + money(f.price)).join(" · ") : ""}</span>}
           {o && saleResult(o) && <span className="chip">{isPending(o) ? "Dejaría " : proposal ? "Habría dejado " : "Dejó "}{saleResult(o)!.text}</span>}</div>
         <div className="sub">{d.motivo || "Sin motivo registrado."}</div>
+        {d.elder_comparacion && <div className="sub" title={d.elder_comparacion.motivo}>Elder · {d.elder_comparacion.seleccionada ? elderOscilador[d.elder_comparacion.seleccionada] : "Sin selección operativa"}</div>}
         <button type="button" className="btn-ghost" onClick={() => exact(d.stamp!)}>Ver el análisis de las {d.stamp}</button>
       </li>;
     })}</ul>
@@ -1188,6 +1191,7 @@ function CutEvidence({ stamp, symbol, cut, close, projection, who, audit }: { st
               {d.salida != null ? " · sube hasta " + money(d.salida) : ""}{costos ? " · costos " + money(costos) : ""}{k.delta_minimo != null ? " · mínimo exigido " + money(k.delta_minimo) : ""}</div>}
           </div>}
           {!frenada && <div className="sub">{d.motivo || "Sin motivo registrado."}</div>}
+          {d.elder_comparacion && <div className="sub" title={d.elder_comparacion.motivo}>Elder · {d.elder_comparacion.seleccionada ? "Alternativa N3: "+elderOscilador[d.elder_comparacion.seleccionada] : "Sin selección operativa"} · Ver comparación en auditoría</div>}
           {d.tendencia && i === decisions.findIndex((x) => x.tendencia) && <NewsTrend trend={d.tendencia}/>}
           {d.noticias && <div className="sub news-used">{d.noticias.version == null ? "Sin grafo de noticias al corte" : d.noticias.hechos ? "Noticias consideradas: " + d.noticias.hechos + (d.noticias.hechos === 1 ? " hecho" : " hechos") + (d.noticias.cobertura === "parcial" ? " · cobertura parcial" : "") : "Sin noticias de la empresa en el grafo"}</div>}
           {d.fundamentos?.length ? <ul className="sub fundamentos">{d.fundamentos.map((f, i) => <li key={i}>{projection?.rango ? levelText(f) : f}</li>)}</ul> : null}

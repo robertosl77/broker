@@ -34,6 +34,8 @@ GRUPOS = (
 
 DEL_AUTOR = {  # `configuracion.parametros` de cada estrategia
     "ratio_beneficio_riesgo_minimo": ("Ganancia mínima frente a lo que se arriesga", "a 1"),
+    "comparacion_min_muestras": ("Muestras mínimas por alternativa Elder", "muestras"),
+    "seleccion_onda": ("Selección de la segunda pantalla", ""),
     "riesgo_maximo_cuenta_pct": ("Riesgo máximo por operación", "% de la cuenta"),
     "perdida_maxima_mes_pct": ("Pérdida en el mes desde la que no compra más", "% de la cuenta"),
     "capital_maximo_operacion_pct": ("Plata máxima por operación", "% de la cuenta"),
@@ -64,12 +66,16 @@ def _del_autor(ident, version, parametros, config):
 
 def valores(config, estrategia, empresas, con_iol, relojes=None):
     """Todo lo que influye en ese corte."""
-    from .nivel3.decisor import estrategia_proyeccion
+    from .nivel3.decisor import estrategia_proyeccion, usa_comparador_elder
     estrategia = estrategia_proyeccion(estrategia)
+    propios = (estrategia.get("configuracion") or {}).get("parametros") or {}
+    if usa_comparador_elder(estrategia, config):
+        propios = {k: v for k,v in propios.items() if k != "oscilador_principal"} | {"seleccion_onda": "automática por decisión (respaldo estocástico)"}
+
     fijos = {f"{t['id']}.{k}": v for t in (estrategia.get("nivel_1") or {}).get("tecnicas") or [] for k, v in (t.get("parametros") or {}).items()
              if f"tecnica.{t['id']}.{k}" not in settings.BY_KEY}
     return {**{k: config.get(k) for k in settings.BY_KEY if k not in NO_DECIDEN and not (con_iol and k == CAPITAL)},
-            AUTOR: _del_autor(*label(estrategia), (estrategia.get("configuracion") or {}).get("parametros"), config),
+            AUTOR: _del_autor(*label(estrategia), propios, config),
             DEL_JSON: fijos, EMPRESAS: empresas, **dict(zip((RITMO, RITMO_ORDENES), relojes or (ritmo.simulada(config),) * 2, strict=True))}
 
 
@@ -144,10 +150,12 @@ def de_la_evidencia(c, run, dia, hasta=None):
     """{hora: valores} de las decisiones en vivo (`auditoria_operativa`), que ya guardaban parte de la configuración."""
     q = sa.select(sa.func.min(sim_audit.c.id)).where(sim_audit.c.run_id == run["id"], sim_audit.c.kind == "DECISION", sim_audit.c.stamp >= dia,
                                                      sim_audit.c.stamp < f"{dia} {hasta or '24'}").group_by(sim_audit.c.stamp)
-    filas = c.execute(sa.select(sim_audit.c.stamp, *(sim_audit.c.data[k] for k in ("parametros", "parametros_autor", "estrategia")))
+    filas = c.execute(sa.select(sim_audit.c.stamp, *(sim_audit.c.data[k] for k in ("parametros", "parametros_autor", "estrategia", "comparacion_elder")))
                       .where(sim_audit.c.id.in_(q)))
     salida = {}
-    for stamp, parametros, propios, estrategia in filas:
+    for stamp, parametros, propios, estrategia, comparacion in filas:
+        if comparacion and propios:
+            propios = {k: v for k,v in propios.items() if k != "oscilador_principal"} | {"seleccion_onda": "automática por decisión (respaldo estocástico)"}
         config = {k: v for k, v in (parametros or {}).items() if (k in settings.BY_KEY or k == "elder.oscilador") and k not in NO_DECIDEN}
         salida[stamp[11:]] = {**config, **({AUTOR: _del_autor(estrategia.get("id"), estrategia.get("version"), propios, config)} if estrategia else {})}
     return salida

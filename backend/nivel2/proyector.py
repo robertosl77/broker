@@ -71,7 +71,7 @@ def calcular(solicitud, config, nombre=None, *, _resultados=None):
         return {"_evidencia_original": resultados}, f"{type(e).__name__}: {e}", "INTERPRETE_FALLO"
 
 
-def proyectar(c, account_id, solicitud, *, day, mode, interprete=None):
+def proyectar(c, account_id, solicitud, *, day, mode, interprete=None, evidencia_registrada=None):
     estrategia = solicitud["estrategia"]
     config = settings.values(c, account_id)
     nombre = interprete or config.get("nivel2.interprete") or INTERPRETE_ACTIVO
@@ -87,8 +87,13 @@ def proyectar(c, account_id, solicitud, *, day, mode, interprete=None):
         resultados = ejecutar_estrategia(estrategia, solicitud["corte"], solicitud["instrumento"], solicitud["datos"], config)
         salida, motivo, codigo = calcular(solicitud, config, nombre, _resultados=resultados)
     ident, ver = label(estrategia)
-    log.record_level1(c, account_id, resultados, day=day, mode=mode, cut=solicitud["corte"],
-                      strategy=ident, strategy_version=ver)
+    # Una familia N3 de solicitudes Elder comparte el cálculo y el log N1.
+    # Si un precálculo trae evidencia distinta, también se registra.
+    if evidencia_registrada is None or resultados not in evidencia_registrada:
+        log.record_level1(c, account_id, resultados, day=day, mode=mode, cut=solicitud["corte"],
+                          strategy=ident, strategy_version=ver)
+        if evidencia_registrada is not None:
+            evidencia_registrada.append(resultados)
     validas = [r for r in resultados if r["estado"] == "VALIDO"]
     insumos = {
         "usados": [{"tecnica": r["tecnica"], "marco": r["marco"]} for r in validas],

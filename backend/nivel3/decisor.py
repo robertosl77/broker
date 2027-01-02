@@ -15,25 +15,24 @@ from ..intermediario import simulado
 from ..nivel1.ejecutor import recordar
 from ..nivel2.proyector import PRECALCULADAS, calcular, proyectar
 from ..strategies import label
-from . import espera, noticias, salidas, tendencia_noticias
-from .proponente import MOTORES_IA, PROPONENTES, salida_prevista
+from . import elder_comparador, espera, noticias, salidas, tendencia_noticias
+from .proponente import MOTORES_IA, PROPONENTES, _esperar, salida_prevista
 from .proponente import principal as escenario_principal
 
 PROPONENTE_ACTIVO = "mecanico"  # valor por defecto; el vigente sale del parámetro `nivel3.proponente`
 
 
-# Temporal, aprobado por el titular (decisión 295, #147). El futuro comparador
-# de N3 sustituirá esta elección por solicitudes independientes.
-OSCILADOR_ELDER_TEMPORAL = "estocastico"
+# Respaldo aprobado en decisión 295; también conserva los modos con IA.
+OSCILADOR_ELDER_TEMPORAL = elder_comparador.RESPALDO
 
 
-def estrategia_proyeccion(estrategia):
+def estrategia_proyeccion(estrategia, oscilador=OSCILADOR_ELDER_TEMPORAL):
     """Configuración de esta consulta, sin mutar la ficha ni los ajustes persistidos."""
     if (estrategia.get("nivel_2") or {}).get("modulo_mecanico") != "elder":
         return estrategia
     configuracion = estrategia.get("configuracion") or {}
     return {**estrategia, "configuracion": {**configuracion, "parametros": {
-        **(configuracion.get("parametros") or {}), "oscilador_principal": OSCILADOR_ELDER_TEMPORAL}}}
+        **(configuracion.get("parametros") or {}), "oscilador_principal": oscilador}}}
 
 
 def usa_noticias(config):
@@ -101,6 +100,71 @@ def abrir(c, account_id, *, intencion, instrumento, corte, estrategia, config, p
             "revision": None if revision is None else {k: revision.get(k) for k in ("id", "tipo", "limite", "cantidad", "enviada")}}, tendencia
 
 
+def usa_comparador_elder(estrategia, config, nombre=None):
+    from ..nivel2 import proyector
+    return ((nombre or config.get("nivel3.proponente") or PROPONENTE_ACTIVO) == "mecanico"
+            and (config.get("nivel2.interprete") or proyector.INTERPRETE_ACTIVO) == "mecanico"
+            and (estrategia.get("nivel_3") or {}).get("modulo_mecanico") == "elder"
+            and "comparacion_min_muestras" in (estrategia.get("configuracion") or {}).get("parametros", {}))
+
+
+def comparar_elder(c, account_id, base, solicitud, cartera, config, day, mode, run_id, revision):
+    from ..nivel2.elder import OSCILADORES
+
+    estrategia = solicitud["estrategia"]
+    parametros = (estrategia.get("configuracion") or {}).get("parametros") or {}
+    minimo = parametros["comparacion_min_muestras"]
+    firma_muestras = elder_comparador.contexto(c, run_id, base["corte"], estrategia, config)
+    fichas, resultados, evidencia_registrada = [], [], []
+    with recordar():
+        for oscilador in OSCILADORES:
+            variante = estrategia_proyeccion(estrategia, oscilador)
+            proy = proyectar(c, account_id, {**solicitud, "estrategia": variante}, day=day, mode=mode,
+                            evidencia_registrada=evidencia_registrada)
+            entrada = entrada_proponente(base["intencion"], solicitud["instrumento"], base["corte"],
+                       solicitud["datos"], proy, cartera, variante, config, revision)
+            propuesta, error = (proponer("mecanico", entrada) if proy["estado"] not in ("ERROR", "INDETERMINADO")
+                                else (None, None))
+            ficha = {"oscilador": oscilador, "registro_id": proy.get("registro_id"), "estado_n2": proy["estado"],
+                     "motivo_n2": proy.get("motivo"), "escenario": escenario_principal(proy), "propuesta": propuesta,
+                     "error": error, "elegible": False}
+            if not revision and propuesta and propuesta.get("evaluable") and propuesta.get("accion") in ("COMPRAR", "VENDER"):
+                ficha["respaldo_valido"] = True  # preservar la propuesta anterior si aún no hay comparador calibrado
+                p = elder_comparador.plan(entrada, propuesta)
+                ficha["plan"] = p
+                if p and p["ganancia_potencial"] > 0 and p["perdida_potencial"] > 0:
+                    ficha["elegible"] = True
+                    ficha.update(elder_comparador.evidencia(c, run_id, firma_muestras, base["instrumento"], base["intencion"],
+                              oscilador, base["corte"], p, minimo))
+                    if not elder_comparador.alcance(base["corte"]):
+                        ficha["esperanza_neta"] = None
+                        ficha["motivo_muestra"] = "No queda una hora completa de rueda."
+                else:
+                    ficha["motivo_no_elegible"] = "No hay potencial neto positivo y riesgo cuantificable con el rango y stop."
+            elif not revision:
+                ficha["motivo_no_elegible"] = (propuesta or {}).get("motivo") or proy.get("motivo") or error
+            fichas.append(ficha)
+            resultados.append((proy, variante, propuesta, error))
+    critico = next((i for i, (p, _, _, error) in enumerate(resultados) if p["estado"] == "ERROR" or error), None)
+    if critico is not None:
+        i, motivo, esperar = critico, "Dependencia crítica fallida; se interrumpe el corte.", True
+    else:
+        i, motivo, esperar = elder_comparador.elegir(fichas, revision=bool(revision))
+    elder_comparador.descartar(fichas, i, motivo, esperar)
+    if critico is not None:
+        for f in fichas:
+            f["resolucion"] = "Corte interrumpido: " + (f.get("error") or f.get("motivo_n2") or motivo)
+    proy, variante, propuesta, error = resultados[i]
+    base["comparacion_elder"] = {"version": elder_comparador.VERSION, "minimo_muestras": minimo,
+        "horizonte_min": elder_comparador.seguimiento.HORIZONTE_MIN, "firma_muestras": firma_muestras,
+        "seleccionada": None if esperar else fichas[i]["oscilador"], "referencia": fichas[i]["oscilador"],
+        "motivo": motivo, "alternativas": fichas}
+    if esperar and critico is None and proy["estado"] != "INDETERMINADO":
+        propuesta = _esperar(motivo + (" " + propuesta["motivo"] if propuesta and propuesta.get("accion") == "ESPERAR" else ""),
+                             (propuesta or {}).get("tecnica"))
+    return proy, variante, propuesta, error
+
+
 def pedir(c, account_id, base, tendencia, *, instrumento, datos, cartera, estrategia, config, day, mode, proponente=None,
           run_id=None, revision=None):
     """Completa la ficha con la proyección y lo que pide el autor en `propuesta_original`. Devuelve (proyección, salida prevista).
@@ -112,8 +176,13 @@ def pedir(c, account_id, base, tendencia, *, instrumento, datos, cartera, estrat
                  "instrumento": instrumento, "datos": datos, "estrategia": estrategia, "otro_autor": cartera.get("otro_autor")}
     if usa_noticias(config):  # decisión 100: el nivel 3 reúne el subgrafo y el nivel 2 lo interpreta
         solicitud["noticias"], solicitud["noticias_ref"] = noticias.preparar(c, account_id, simbolo, corte, config)
-    with recordar():
-        proy = proyectar(c, account_id, solicitud, day=day, mode=mode)
+    comparar = usa_comparador_elder(estrategia, config, nombre)
+    if comparar:
+        proy, estrategia, propuesta, error = comparar_elder(c, account_id, base, solicitud, cartera, config, day, mode, run_id, revision)
+        solicitud["estrategia"] = estrategia
+    else:
+        with recordar():
+            proy = proyectar(c, account_id, solicitud, day=day, mode=mode)
     principal = next((e for e in proy.get("escenarios") or [] if e.get("principal")), None)
     base["proyeccion"] = {"registro_id": proy.get("registro_id"), "estado": proy["estado"],
                           "interprete": proy["interprete"],
@@ -145,7 +214,9 @@ def pedir(c, account_id, base, tendencia, *, instrumento, datos, cartera, estrat
         return proy, None
     rid = revision["id"] if revision else None
     previa = (PRECALCULADAS.get() or {}).get(clave(simbolo, intencion, corte, rid, cartera.get("otro_autor"))) if not proponente else None
-    if venta_aziz_sin_objetivo:
+    if comparar:
+        pass  # La propuesta original ya fue evaluada en la comparación.
+    elif venta_aziz_sin_objetivo:
         propuesta, error = proponer(nombre, entrada)
         base["proponente"]["resolucion"] = "aziz_meta_guardada_sin_objetivo_nuevo"
     elif previa and previa[0] == firma(cartera, revision):

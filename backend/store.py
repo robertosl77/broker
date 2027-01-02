@@ -110,6 +110,27 @@ sim_audit = sa.Table(
     sa.Column("data", sa.JSON().with_variant(JSONB, "postgresql"), nullable=False),
     sa.Index("ix_sim_audit_run_stamp", "run_id", "stamp"),
 )
+# Evidencia prospectiva de las alternativas Elder, incluidas las descartadas.
+elder_muestras = sa.Table(
+    "broker_elder_muestras", meta,
+    sa.Column("id", sa.Integer, primary_key=True),
+    sa.Column("run_id", sa.ForeignKey(sim_runs.c.id), nullable=False),
+    sa.Column("firma", sa.String(64), nullable=False),
+    sa.Column("symbol", sa.String(16), nullable=False),
+    sa.Column("lado", sa.String(8), nullable=False),
+    sa.Column("oscilador", sa.String(24), nullable=False),
+    sa.Column("corte", sa.String(32), nullable=False),
+    sa.Column("hasta", sa.String(32), nullable=False),
+    sa.Column("estado", sa.String(12), nullable=False),
+    sa.Column("plan", sa.JSON, nullable=False),
+    sa.Column("resuelta", sa.String(32)),
+    sa.Column("neto", sa.BigInteger),
+    sa.Column("factor", sa.Float),
+    sa.Column("motivo", sa.String(32)),
+    sa.UniqueConstraint("run_id", "firma", "symbol", "lado", "oscilador", "corte"),
+    sa.Index("ix_elder_muestras_busqueda", "run_id", "firma", "symbol", "lado", "oscilador", "estado"),
+    sa.Index("ix_elder_muestras_pendientes", "run_id", "estado", "hasta"),
+)
 sim_events = sa.Table(
     "broker_sim_events",
     meta,

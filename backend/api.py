@@ -1099,6 +1099,12 @@ def create_app(db=None, verifier=verify):
                     config = None
             guardado = config is not None
             config = config if guardado else settings.values(c, session[0])
+            if strategy == "elder" and strategy == data.get("strategy"):
+                decisiones = data.get("decisions") if exacta else [d for d in data.get("dayDecisions", []) if d.get("stamp") == stamp[11:]]
+                elegidas = [d["elder_comparacion"]["seleccionada"] for d in decisiones or []
+                            if d["symbol"] == symbol and (d.get("elder_comparacion") or {}).get("seleccionada")]
+                if elegidas:  # en compra y venta puede elegirse diferente; el detalle por intención está en el corte
+                    config = {**config, "elder.oscilador": elegidas[-1]}
             if run["source"] == "iol" and strategy == data.get("strategy"):  # decisión 262: las barras con que decidió
                 asset = {**asset, "minutes": mercado.por_minuto(c, symbol, stamp)}
             elif run["source"] != "iol" and precios_cada(c, run, stamp[:10]) < 5:  # decisión 268

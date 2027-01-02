@@ -24,3 +24,17 @@ Todos los importes del JSON están en centavos de ARS salvo los porcentajes. Los
 - Pruebas SQLite de valores precalculados, compactación, motivos no evaluados, deduplicación, parciales, fechas, aislamiento por corrida y API.
 - Compilación TypeScript/Vite.
 - Dos pruebas heredadas de Elder sobre el permiso legado de pérdidas y el cierre sin posiciones fallan también en el commit base; no se alteran esas reglas en esta entrega. No equivale a certificar la rentabilidad del autor.
+
+### Comparación Elder (decisión 296)
+
+En una decisión Elder con ambos motores mecánicos, abrir **Elder · comparación de las cuatro alternativas**.
+El resumen indica cuál propuso N3 (o ninguna) y el motivo. Cada fila
+despliega la proyección original, propuesta, plan económico, número de
+muestras, resultado esperado y descarte. Si ya terminó la ventana de una
+muestra, aparece «Resultado posterior», separado de la información conocida
+al decidir. El cierre del bloque contiene la decisión N4; órdenes y fills
+siguen en su sección original. Las ventas obligadas pueden no mostrar el
+comparador porque no deben esperar a N2. En el JSON del informe integral,
+`decisiones[].comparacion_elder` contiene las cuentas compactas y
+`muestras_elder` las observaciones posteriores al corte, hasta la fecha del
+informe; el neto virtual no se suma al saldo ni a operaciones reales.

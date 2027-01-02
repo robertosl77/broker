@@ -36,6 +36,7 @@ def autorizar(c, account_id, *, intencion, instrumento, corte, datos, cartera, e
             saldo = cartera["saldo_disponible"] + ((revision or {}).get("reservado") or 0)
             base["alcance_compra"] = controles.alcance(saldo, cartera.get("tope"), (base["propuesta_original"] or {}).get("precio") or ultimo, config)
         frenos = [v["codigo"] for v in base["vetos"]] or [r["codigo"] for r in [base.get("salida_retenida")] if r]
+        auditoria_operativa.completar_decision(base)
         base["tecnica"] = tecnica.de(base, proy)  # decisión 282
         base["registro_id"] = log.record(
             c, account_id, day=day, mode=mode, level="4", component="nivel4", kind=log.DECISION, cut=corte, symbol=base["instrumento"],

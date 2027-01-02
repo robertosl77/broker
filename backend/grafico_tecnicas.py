@@ -31,8 +31,8 @@ GENERICAS = {"tendencia", "soporte_resistencia", "patrones_precio", "medias_movi
 
 
 def declaradas(estrategia, config):
-    # Las vistas históricas conservan su oscilador guardado; en vivo se muestra
-    # exactamente la selección de N3, nunca una preferencia del dueño.
+    # Las vistas históricas conservan su oscilador guardado. Si el corte tiene
+    # una selección N3, API la pasa aquí; si no, se dibuja la referencia estocástica.
     from .nivel3.decisor import estrategia_proyeccion
     elegida = config.get("elder.oscilador") or oscilador_elegido({
         "parametros": (estrategia_proyeccion(estrategia).get("configuracion") or {}).get("parametros")})
