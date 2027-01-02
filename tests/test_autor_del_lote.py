@@ -75,7 +75,7 @@ def test_el_ejemplo_de_roberto(cuenta, monkeypatch):
         assert visto["orders"][0]["state"] == "CANCELADA" and visto["available"] > 1_000
         murphy, config = strategies.active(c, "acc1"), settings.values(c, "acc1")
         # 11:35: YPFD llega a su precio y no se compra; CSCO toca el stop de Elder y se vende, aunque ya rige Murphy
-        csco = empresa([41_680] * 13 + [41_300, 41_300], [41_680] * 13 + [41_150, 41_300])
+        csco = empresa([41_680] * 13 + [41_150, 41_150])
         ypfd = empresa([6_650] * 13 + [6_750, 6_750], simbolo="YPFD")
         cycle.vigilar_stops(c, "acc1", f"{DIA} 11:40", [csco, ypfd], murphy, config, "simulacion", "r")
         cycle.simulado.procesar(c, "acc1", "r", f"{DIA} 11:40", {"CSCO": csco, "YPFD": ypfd}, config)

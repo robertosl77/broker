@@ -257,12 +257,19 @@ def obligada(a, l, estrategia=ELDER, hora=None):
     return autorizador.salida_del_autor(estrategia, [l], a["prices"][-1], hora or c, datos, CONFIG)[0]
 
 
-def test_sale_con_solo_tocar_el_stop_aunque_el_precio_se_recupere():
-    toca = asset([9800, 9800, 9800, 9800, 9800], bajos=[9800, 9800, 9800, 9800, 9740])
-    assert obligada(toca, lote(9800, 9750))["salida_obligada"] == "STOP"
-    assert obligada(asset([9800] * 5), lote(9800, 9750)) is None
-    # en la barra de compra no se sabe si ese mínimo fue antes o después de comprar
-    assert obligada(asset([9800] * 3, bajos=[9800, 9800, 9740]), lote(9800, 9750, barra=2)) is None
+def test_vende_solo_si_el_precio_de_ahora_esta_en_el_stop():  # decisión 304
+    recuperado = asset([9800, 9800, 9800, 9800, 9800], bajos=[9800, 9800, 9800, 9800, 9740])
+    assert obligada(recuperado, lote(9800, 9750)) is None
+    for precio in (9750, 9740):  # justo en el stop y por debajo
+        assert obligada(asset([9800] * 4 + [precio]), lote(9800, 9750))["salida_obligada"] == "STOP"
+
+
+def test_un_toque_entre_dos_barras_tampoco_vende_si_el_precio_volvio():  # decisión 304, caso TRAN del 16/12
+    a = asset([9800] * 5)
+    datos, c = datos_de(a)
+    datos["velas"]["recientes"] = [[21, 9740]]
+    assert stop_elder.alcanzado(lote(9800, 9750), datos, c, 45, 9800) is None
+    assert stop_elder.alcanzado(lote(9800, 9750), datos, c, 45, 9750) == 9750
 
 
 def test_con_limite_cero_conserva_la_accion_y_dice_por_que():  # decisión 216

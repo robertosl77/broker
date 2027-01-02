@@ -40,18 +40,7 @@ def vigente(lote, datos, corte, barras, hasta=None, barra_min=None):
 
 
 def alcanzado(lote, datos, corte, barras, ultimo, barra_min=None):
-    """El stop que el precio tocó, o None. En la última barra vale su mínimo contra el stop que había antes de ella: una orden de stop
-    se cumple con solo tocarla, aunque después el precio se recupere."""
-    bloque = (datos or {}).get("velas")
-    if bloque and len(bloque["precios"]) > 1:
-        i = len(bloque["precios"]) - 1
-        antes = vigente(lote, datos, corte, barras, i, barra_min)
-        bajo = bloque["minimos"][i] if i < len(bloque["minimos"]) else None
-        if antes is not None and bajo and bajo <= antes and not (lote["abierto"][:10] == corte[:10] and barra_que_incluye(lote["abierto"]) >= i):
-            return antes
+    """El stop, si el precio de ahora está en él o por debajo; si no, None. Un toque que ya pasó no vende (decisión 304): con el precio
+    recuperado, la compra sigue como si no hubiera pasado y el stop se vuelve a mirar en el próximo corte."""
     ahora = vigente(lote, datos, corte, barras, None, barra_min)
-    if ahora is not None and bloque:  # decisión 261: lo tocado después de la última barra cerrada, si ya se había comprado
-        desde = minutos(lote["abierto"]) - APERTURA if lote["abierto"][:10] == corte[:10] else -1
-        if any(n > desde and bajo <= ahora for n, bajo in bloque.get("recientes") or ()):
-            return ahora
     return ahora if ahora is not None and ultimo <= ahora else None
