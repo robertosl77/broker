@@ -161,20 +161,31 @@ def rango_aziz(p, info, corte, ultimo):
         motivos.append("Evidencia operativa ausente: " + p["falta"])
     return {**nuevo, "linea": [{"hora": corte[11:16], "precio": ultimo}], "falta": None, "motivos": motivos + p["motivos"]}
 
-def medir_extremos(p, a):
+def _desde_cada_barra(a):
+    """[(mínimo, máximo, cuántas)] de lo que hubo desde cada barra hasta ahora. Se calcula una vez por empresa y corte (decisión 310)."""
+    precios, bajos, altos = a.get("prices") or [], a.get("lows") or [], a.get("highs") or []
+    salida, minimo, maximo, n = [None] * (len(precios) + 1), None, None, 0
+    for i in range(len(precios) - 1, -1, -1):
+        if precios[i]:
+            bajo, alto = (bajos[i] if i < len(bajos) else None) or precios[i], (altos[i] if i < len(altos) else None) or precios[i]
+            minimo, maximo, n = bajo if n == 0 else min(minimo, bajo), alto if n == 0 else max(maximo, alto), n + 1
+        salida[i] = (minimo, maximo, n) if n else None
+    return salida
+
+
+def medir_extremos(p, a, desde=None):
     """Cuánto se alejaron el mínimo y el máximo previstos de los que hubo desde el corte hasta ahora (decisión 183). Es provisorio
     hasta el cierre. Usa el mínimo y el máximo de cada barra; una barra sin dato no cuenta."""
     k, precios = _indice(p["stamp"]), a.get("prices") or []
-    bajos, altos = a.get("lows") or [], a.get("highs") or []
-    barras = [i for i in range(k + 1, len(precios)) if precios[i]]
-    if not barras:
+    desde = _desde_cada_barra(a) if desde is None else desde
+    hubo = desde[max(0, k + 1)] if k + 1 < len(desde) else None
+    if not hubo:
         return None
-    real = {"minimo": min((bajos[i] if i < len(bajos) else None) or precios[i] for i in barras),
-            "maximo": max((altos[i] if i < len(altos) else None) or precios[i] for i in barras)}
+    real, barras = {"minimo": hubo[0], "maximo": hubo[1]}, hubo[2]
 
     def error(q):
         return {f"{x}_pct": round(abs(q[x]["precio"] - real[x]) / real[x] * 100, 2) if q.get(x) else None for x in real}
-    return {**error(p), "real_minimo": real["minimo"], "real_maximo": real["maximo"], "barras": len(barras),
+    return {**error(p), "real_minimo": real["minimo"], "real_maximo": real["maximo"], "barras": barras,
             "completa": len(precios) > (CIERRE_MIN - APERTURA_MIN) // PASO_MIN,
             **({"anterior": error(p["anterior"])} if p.get("anterior") else {}),
             **({"simetrico": error(p["simetrico"])} if p.get("simetrico") else {})}
@@ -227,9 +238,10 @@ def actualizar(proyecciones, assets, autor=None):
     cuenta solo las de `autor`: el acierto de cada uno se mide por separado."""
     activos = {a["symbol"]: a for a in assets}
     precios = {s: a.get("prices") or [] for s, a in activos.items()}
+    desde = {s: _desde_cada_barra(a) for s, a in activos.items()}
     for p in proyecciones:
         if p["symbol"] in activos and (p.get("minimo") or p.get("maximo")) and not (p.get("extremos") or {}).get("completa"):
-            p["extremos"] = medir_extremos(p, activos[p["symbol"]])
+            p["extremos"] = medir_extremos(p, activos[p["symbol"]], desde[p["symbol"]])
         if not (p.get("evaluacion") or {}).get("completa"):
             p["evaluacion"] = evaluar(p, precios.get(p["symbol"], []))
     resumen = {}

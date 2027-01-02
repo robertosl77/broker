@@ -470,6 +470,31 @@ def migrar_solicitudes(db, now):
         c.execute(account_settings.delete().where(account_settings.c.key == news.MANUAL_KEY))
 
 
+def _revisar(db, fuente):
+    try:
+        with db.connect() as c:
+            en_real, cuentas = reposo.real(c, datetime.now(ZONE)), c.scalars(sa.select(sim_active.c.account_id)).all()
+            manual = manual_pending(c, fuente)
+        if manual:
+            correr(db, fuente, datetime.now(ZONE), manual=True)
+            return
+        if en_real:
+            correr(db, fuente, datetime.now(ZONE))
+        for account in cuentas:
+            correr(db, fuente, datetime.now(ZONE), account=account)
+    except Exception as exc:  # noqa: BLE001 - se vuelve a intentar en la próxima pasada
+        logger.warning("Noticias gratis sin revisar (%s)", type(exc).__name__)
+
+
+def pasada(db):
+    """Las fuentes a la vez: son sitios distintos y la simulación, al empezar, espera a la que más tarda y no a la suma (decisión 310)."""
+    hilos = [threading.Thread(target=_revisar, args=(db, fuente), daemon=True, name=f"noticias-{fuente}") for fuente in FUENTES]
+    for h in hilos:
+        h.start()
+    for h in hilos:
+        h.join()
+
+
 def mirar(db):
     def ciclo():
         try:
@@ -478,22 +503,13 @@ def mirar(db):
         except sa.exc.SQLAlchemyError as exc:
             logger.warning("Búsquedas cortadas sin revisar (%s)", type(exc).__name__)
         while True:
-            for fuente in FUENTES:
-                try:
-                    with db.connect() as c:
-                        en_real, cuentas = reposo.real(c, datetime.now(ZONE)), c.scalars(sa.select(sim_active.c.account_id)).all()
-                        manual = manual_pending(c, fuente)
-                    if manual:
-                        correr(db, fuente, datetime.now(ZONE), manual=True)
-                        continue
-                    if en_real:
-                        correr(db, fuente, datetime.now(ZONE))
-                    for account in cuentas:
-                        correr(db, fuente, datetime.now(ZONE), account=account)
-                except Exception as exc:  # noqa: BLE001 - se vuelve a intentar en la próxima pasada
-                    logger.warning("Noticias gratis sin revisar (%s)", type(exc).__name__)
+            pasada(db)
             try:
-                reposo.dormir(_pausa(db))
+                fin = time.monotonic() + 20
+                while True:  # una simulación que recién empieza no espera a la próxima pasada (decisión 310)
+                    reposo.dormir(1)
+                    if time.monotonic() >= fin or _pausa(db) == 1:
+                        break
             except sa.exc.SQLAlchemyError:
                 reposo.dormir(20)
     hilo = threading.Thread(target=ciclo, daemon=True, name="noticias-gratis")

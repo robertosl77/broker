@@ -6,7 +6,7 @@ tramos que falten completados con Yahoo (decisión 268). En cada corte se ve lo 
 posterior ni un cierre diario de ese día en adelante. Las cuentas con los precios son las mismas de Real (`iol/mercado.py`)."""
 
 import re
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from functools import lru_cache, partial
 from statistics import median
 from threading import RLock
@@ -14,11 +14,11 @@ from weakref import WeakKeyDictionary
 
 import sqlalchemy as sa
 
-from . import empresas_sim, historial, scenario, velas
+from . import empresas_sim, historial, scenario, settings, velas
 from .iol import cierre, mercado
 from .scenario import indicators
 from .simulation_inputs import APERTURA, BARRAS_POR_RUEDA, indice_barra, minutos
-from .store import imported_days, market_ticks, replay_days
+from .store import imported_days, market_daily, market_ticks, replay_days
 
 CAMPOS = mercado.CAMPOS
 OFRECIDOS = 400  # los días más recientes que se listan
@@ -209,14 +209,61 @@ def por_minuto(c, account, simbolo, stamp):
     return mercado.minutos_de(filas, (), minutos(stamp) - APERTURA)
 
 
+_DEL_DIA = WeakKeyDictionary()  # {base: (versión de lo grabado, {(qué, cuenta, empresa, día, …): valor})}
+
+
+def _version(c, account, dia):
+    """Lo que cambia si se trae otra historia, otro día de Yahoo o un archivo de otra PC; None si ese día todavía puede recibir precios."""
+    if dia >= datetime.now(mercado.ZONA).date().isoformat():
+        return None
+    d, i, r = market_daily.c, imported_days.c, replay_days.c
+    traidos = c.execute(sa.select(r.day, r.symbol, sa.func.length(sa.cast(r.ticks, sa.Text)), sa.func.length(sa.cast(r.daily, sa.Text))).where(r.account_id == account).order_by(r.day, r.symbol)).all()
+    return (tuple(c.execute(sa.select(sa.func.count(), sa.func.max(d.fetched), sa.func.sum(d.close), sa.func.sum(d.volume))).one()),
+            tuple(c.execute(sa.select(sa.func.count(), sa.func.max(i.fetched_at), sa.func.sum(i.bars))).one()), tuple(map(tuple, traidos)),
+            settings.get(c, cierre.CLAVE))
+
+
+def _reutilizar(c, account, dia, azar):
+    """Una función `(clave, leer)` que lee de la base una sola vez lo que no cambia entre dos cortes de un día real ya terminado
+    (decisión 310): sus precios, su historia y sus ruedas anteriores. Releerlos en cada corte era un tercio de la simulación."""
+    if azar and dia >= azar[0]:
+        return lambda clave, leer: leer()
+    version = settings.recordado(c, ("grabado", account, dia), lambda: _version(c, account, dia))
+    if version is None:
+        return lambda clave, leer: leer()
+    with _CANDADO:
+        if _DEL_DIA.get(c.engine, (None,))[0] != version:
+            _DEL_DIA[c.engine] = version, {}
+            _LEIDAS.pop(c.engine, None)
+        memoria = _DEL_DIA[c.engine][1]
+
+    def una_vez(clave, leer):
+        clave = account, dia, *clave
+        if clave not in memoria:
+            valor = leer()
+            with _CANDADO:
+                while len(memoria) >= 6000:
+                    memoria.pop(next(iter(memoria)))
+                memoria[clave] = valor
+            return valor
+        return memoria[clave]
+    return una_vez
+
+
+def _con_historia(guardado):
+    filas, diarias, importada = guardado
+    return filas, mercado.Diarias(diarias), importada
+
+
 def snapshot(c, account, stamp, empresas, azar=None, fino=False):
     """Mismo formato que `scenario.snapshot`. Una empresa sin precios de ese día no aparece. `azar`: (día desde el que los precios son
     inventados, número de curva), si la simulación siguió después del último día real (decisión 209). `fino`: además, los precios de cada minuto, como en Real (decisión 268); hace falta
     si `stamp` no cae en una barra de 5."""
     abierta = minutos(stamp) >= APERTURA
     assets, vistas, importadas, limite = [], [], {}, (mercado.hasta_minuto if fino else mercado.hasta_segundo)(stamp) if abierta else 0
+    una_vez = _reutilizar(c, account, stamp[:10], azar)
     for simbolo, nombre, tipo, *_ in empresas:
-        todas, diarias, importada = _guardado(c, account, simbolo, stamp[:10], azar)
+        todas, diarias, importada = una_vez(("precios", simbolo), lambda: _con_historia(_guardado(c, account, simbolo, stamp[:10], azar)))  # noqa: B023 - se usa en el momento
         if not todas or not diarias:
             continue
         if importada:
@@ -224,12 +271,14 @@ def snapshot(c, account, stamp, empresas, azar=None, fino=False):
         conocidas = [f for f in todas if f["second"] <= limite]
         filas = [f for f in conocidas if f["second"] <= mercado.hasta_segundo(stamp)] if abierta else []
         vistas.append(conocidas)
-        asset = mercado.empresa(simbolo, nombre, tipo, filas, diarias, stamp) if filas else _sin_precio(simbolo, nombre, tipo, diarias, stamp)
+        # lo de las barras de 5 minutos no cambia entre dos cortes de la misma barra
+        asset = una_vez(("barras", simbolo, nombre, tipo, indice_barra(stamp)), partial(mercado.empresa, simbolo, nombre, tipo, filas, diarias, stamp)) if filas else _sin_precio(simbolo, nombre, tipo, diarias, stamp)
         if fino and filas:
             asset = mercado.con_minutos(asset, conocidas, stamp, mercado.minutos_de(conocidas, (), minutos(stamp) - APERTURA))  # lo vivo ya está resumido en cada cotización
         if not filas and "yahoo" in todas[0]:  # Yahoo empieza a las 11:00 (decisión 195): no es una falla
             asset["preopen"] = True
-        assets.append(asset | mercado.rango_anual(diarias) | mercado.anteriores(partial(_ruedas, c, account, simbolo, stamp[:10], azar), stamp))
+        assets.append(asset | mercado.rango_anual(diarias) | una_vez(("ruedas", simbolo, indice_barra(stamp)), partial(
+            mercado.anteriores, partial(_ruedas, c, account, simbolo, stamp[:10], azar), stamp)))
     alertas = _terminar(assets, importadas, stamp)
     atrasadas = [a["symbol"] for a in assets if a["stale"] and not a.get("ended") and not a["preopen"]]
     alertas += [f"No hay precio grabado a las {stamp[11:]} de {', '.join(atrasadas)}: en este corte no se decidió sobre eso."] if atrasadas else []

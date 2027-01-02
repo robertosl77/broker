@@ -47,6 +47,15 @@ Compilación TypeScript/Vite, Ruff y pruebas de backend: reloj 22:04 → 10:00, 
 4. Con el motor «mecánico», un día dura lo que marca la velocidad. Con IA (Ollama, Ollama express o Gemini) el reloj se detiene en cada corte hasta que termina la consulta y no saltea ninguno (decisión 162): el día tarda lo que tarden las consultas, a cualquier velocidad acelerada. En «x1 · tiempo real» no espera: un corte que se atrasa más de 10 minutos se omite. Si se atrasa, hace los cortes de a tandas: la pausa y el cambio de estrategia entran entre una y otra (decisión 264).
 Pruebas: `python -m pytest -q tests/test_velocidad.py`.
 
+### Hasta dónde llega la velocidad (decisión 310)
+
+La velocidad elegida es un máximo: si la PC no llega a analizar los cortes a ese ritmo, no saltea ninguno y el reloj espera. Pesan la cantidad de empresas y cada cuánto decide el autor (Elder y Aziz, cada 1 o 2 minutos). Por eso «1 s = 10 min» y «1 s = 15 min» pueden tardar lo mismo.
+
+- Al iniciar, el primer corte espera a las noticias: unos 12 segundos la primera vez, menos si se buscaron hace menos de una hora.
+- La comparación entre estrategias usa menos núcleos mientras la simulación anda y se completa cuando termina.
+- La ventana de Broker muestra solo lo principal; con `BROKER_LOG_CONSOLE=todo` muestra todo, y la simulación anda más lenta.
+
+
 ## Una curva nueva en cada simulación (decisión 126)
 1. Abrir «Hora simulada» y tocar «Nueva simulación»: cada vez trae otra curva del día y otro gráfico anual para todas las empresas.
 2. Para comparar un cambio de parámetro sobre la misma curva, tildar **Repetir la misma curva** antes de tocar «Nueva simulación».

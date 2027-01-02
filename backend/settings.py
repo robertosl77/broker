@@ -5,8 +5,10 @@ None cuando las bases no definen uno: mientras falte, los controles de Python lo
 Los valores marcados ESTIMADO los pidió el titular como punto de partida y se ajustan desde la pantalla.
 El delta mínimo no está acá: pertenece a la estrategia (I-034) y se declara en su JSON."""
 
+import contextvars
 import re
 import time
+from contextlib import contextmanager
 
 import sqlalchemy as sa
 
@@ -269,8 +271,45 @@ def _heredar_perdida(saved):
         saved[clave] = None if saved[permitir] is True else 0
 
 
+_RECORDADOS = contextvars.ContextVar("parametros_recordados", default=None)
+
+
+@contextmanager
+def recordar():
+    """Mientras se analiza un corte los parámetros se leen de la base una sola vez (decisión 310): adentro de su transacción no cambian."""
+    if _RECORDADOS.get() is not None:
+        yield
+        return
+    ficha = _RECORDADOS.set({})
+    try:
+        yield
+    finally:
+        _RECORDADOS.reset(ficha)
+
+
 def values(c, account_id=None):
     """Parámetros vigentes. Con `account_id`, las preferencias de ese usuario reemplazan a las generales."""
+    recordados = _RECORDADOS.get()
+    if recordados is None:
+        return _leer(c, account_id)
+    clave = id(c.engine), account_id
+    if clave not in recordados:
+        recordados[clave] = _leer(c, account_id)
+    return dict(recordados[clave])
+
+
+def recordado(c, clave, leer):
+    """Lo que dé `leer()`, una sola vez mientras dure `recordar`."""
+    recordados = _RECORDADOS.get()
+    if recordados is None:
+        return leer()
+    clave = id(c.engine), *clave
+    if clave not in recordados:
+        recordados[clave] = leer()
+    return recordados[clave]
+
+
+def _leer(c, account_id):
     saved = {r.key: r.value for r in c.execute(sa.select(table.c.key, table.c.value))}
     _heredar_perdida(saved)
     if account_id:

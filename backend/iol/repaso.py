@@ -23,6 +23,7 @@ from .. import (
     config_corte,
     news_free,
     periodos,
+    rapido,
     reposo,
     ritmo,
     seguimiento,
@@ -187,7 +188,7 @@ def base_aparte(db, dias, account):
         empresas = [{"symbol": s, "name": n, "kind": k, "active": True, "added_at": 0, "position": i} for i, (s, n, k) in enumerate(mercado.seguidas(c, account))]
         parametros = [dict(r) for r in c.execute(sa.select(store.settings)).mappings()]
         propios = [dict(r) for r in c.execute(sa.select(store.account_settings).where(store.account_settings.c.account_id == account)).mappings() if r["key"] not in settings.DE_LA_ESTRATEGIA]
-    memoria = sa.create_engine("sqlite://", poolclass=sa.pool.StaticPool, connect_args={"check_same_thread": False})
+    memoria = sa.create_engine("sqlite://", poolclass=sa.pool.StaticPool, connect_args={"check_same_thread": False}, **rapido.MOTOR)
     store.initialize(memoria)
     with memoria.begin() as c:
         c.execute(store.accounts.insert().values(id=CUENTA, google_sub=CUENTA, email="repaso@example.test"))

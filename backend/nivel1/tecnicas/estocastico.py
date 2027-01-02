@@ -5,6 +5,7 @@ media móvil de `suavizado` barras (fig. 30-1). Se conservan ambas líneas y
 se detectan divergencias sin usar barras aún abiertas.
 """
 
+from functools import lru_cache
 from statistics import mean
 
 from ..contrato import Omitida
@@ -12,6 +13,12 @@ from ._divergencias_elder import divergencias, nueva
 from ._velas import cerradas, entero, umbrales
 
 NOMBRE, VERSION, MARCOS = "estocastico", "2", ("10min",)
+
+
+@lru_cache(maxsize=4096)
+def _media(tramo):
+    """Entre dos cortes casi todas las barras son las mismas (decisión 310)."""
+    return mean(tramo)
 
 
 def lineas(barras, periodo, suavizado):
@@ -29,7 +36,7 @@ def lineas(barras, periodo, suavizado):
     for i in range(suavizado - 1, len(k)):
         tramo = k[i - suavizado + 1:i + 1]
         if None not in tramo:
-            d[i] = mean(tramo)
+            d[i] = _media(tuple(tramo))
     return k, d
 
 

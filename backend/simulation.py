@@ -248,7 +248,9 @@ def _sin_saltear_dias(c, run, real_now):
 
 def precios_cada(c, run, dia):
     """Cada cuántos minutos hay precio ese día de esa simulación: lo grabado si es un día real, 5 si son inventados (decisión 268)."""
-    return dia_real.detalle(c, run["account_id"], dia) if en_dias_reales(run, dia) else 5
+    if not en_dias_reales(run, dia):
+        return 5
+    return settings.recordado(c, ("detalle", run["account_id"], dia), lambda: dia_real.detalle(c, run["account_id"], dia))
 
 
 def cada(c, run, dia, estrategia=None):
@@ -428,6 +430,7 @@ def cerro_antes(c, run, stamp):
 DEL_DIA = ("dayConfig", "dayCuts", "dayDecisions", "dayProjections")  # lo que se acumula corte a corte
 
 
+@settings.recordar()
 @recordar()
 def store_cut(c, run, now, data=None, estrategia=None, empresas=None, relojes=None):
     """Analiza y guarda un corte. `data` y `estrategia` vienen dados en una rueda con precios de IOL (iol/jornada.py, decisión
@@ -444,7 +447,9 @@ def store_cut(c, run, now, data=None, estrategia=None, empresas=None, relojes=No
         return False
     previo = c.scalar(sa.select(sa.func.max(sim_cuts.c.stamp)).where(sim_cuts.c.run_id == run["id"]))
     relojes = relojes or (cada(c, run, stamp[:10], estrategia), precios_cada(c, run, stamp[:10]))
-    omitidos = [] if previo and cerro_antes(c, run, previo) else cortes_omitidos(previo, stamp, relojes[0])
+    # decisión 310: se lee una sola vez; pedirle a la base un dato suelto de un corte de varios megas era convertirlo entero de nuevo
+    hecho = (c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp == previo)) if previo else None) or {}
+    omitidos = [] if hecho.get("closed_early") else cortes_omitidos(previo, stamp, relojes[0])
     if omitidos:
         # orquestador §1: si el barrido se demoró o el motor estuvo pausado, no se reproducen cortes atrasados
         log.record(c, run["account_id"], day=stamp[:10], mode=mode, level="5", component="nivel5",
@@ -469,8 +474,7 @@ def store_cut(c, run, now, data=None, estrategia=None, empresas=None, relojes=No
         vista["iaAlert"] = aviso
         vista["alerts"] = [*vista.get("alerts", []), aviso["text"]]
     # historial de decisiones de la rueda, para marcarlas en el gráfico sin abrir cada corte
-    anterior = (c.scalar(sa.select(sim_cuts.c.data).where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp == previo))
-                if previo and previo[:10] == stamp[:10] else None) or {}  # cada día empieza su historial
+    anterior = hecho if previo and previo[:10] == stamp[:10] else {}  # cada día empieza su historial
     # decisión 247: con qué configuración se decidió. Una vez por día y, después, solo lo que cambió
     vista["dayConfig"] = config_corte.sumar(anterior.get("dayConfig"), stamp[11:], config_corte.valores(
         settings.values(c, run["account_id"]) | {k: v for k, v in ritmo.de(c, run["account_id"], estrategia, mode == "real").items() if k in settings.DE_LA_ESTRATEGIA}, estrategia, sum(not a.get("archived") for a in data["assets"]), data.get("iol_cash") is not None, relojes))
@@ -508,9 +512,9 @@ def _proyecciones(decisiones, stamp, data, config, estrategia):
         return propias
     corte = f"{stamp[:10]}T{stamp[11:]}:00{ZONA}"
 
-    def prever(a, intencion):
+    def prever(a, intencion, datos):
         salida, error, _ = proyector.calcular({"intencion": intencion, "horizonte": "INTRADIA", "corte": corte, "estrategia": estrategia,
-                                               "instrumento": {"simbolo": a["symbol"], "moneda": "ARS"}, "datos": datos_nivel1(a, stamp)},
+                                               "instrumento": {"simbolo": a["symbol"], "moneda": "ARS"}, "datos": datos},
                                               config, "mecanico")
         if error:
             return None
@@ -525,9 +529,9 @@ def _proyecciones(decisiones, stamp, data, config, estrategia):
 
     def una(a):
         with hasta_el_cierre(a), recordar():
-            compra, venta = prever(a, "COMPRA"), prever(a, "VENTA")
-            p = seguimiento.proyeccion(a["symbol"], autor, corte, stamp, compra, venta, referencia=con_ia)
             datos = datos_nivel1(a, stamp)
+            compra, venta = prever(a, "COMPRA", datos), prever(a, "VENTA", datos)
+            p = seguimiento.proyeccion(a["symbol"], autor, corte, stamp, compra, venta, referencia=con_ia)
             ultimo = datos["ultimo"]["precio"]
             rango = (compra or {}).get("rango_proyectado") or (venta or {}).get("rango_proyectado")
             if autor == "elder" and rango:
@@ -541,6 +545,7 @@ def _proyecciones(decisiones, stamp, data, config, estrategia):
 
 
 DIAS_CON_DETALLE = 5
+OLVIDA = 60_000  # registros que se borran como mucho en un cambio de día: más que los que deja uno; lo que sobre, en el siguiente
 
 
 def olvidar_detalle(c, run, day):
@@ -552,10 +557,18 @@ def olvidar_detalle(c, run, day):
                         .group_by(sa.func.substr(sim_cuts.c.stamp, 1, 10))).all()
     c.execute(sim_cuts.delete().where(sim_cuts.c.run_id == run["id"], sim_cuts.c.stamp < day, sim_cuts.c.stamp.not_in(ultimos)))
     limite = (date.fromisoformat(day) - timedelta(days=DIAS_CON_DETALLE + 2)).isoformat()
+    if limite <= primer_dia(run):
+        return
+    # decisión 310: primero por día y recién después por cuenta. Buscando por cuenta, SQLite leía el registro entero de todas las
+    # simulaciones, con la base tomada, en cada cambio de día
+    del_dia = sa.select(central_log.c.id, central_log.c.account_id, central_log.c.mode, central_log.c.kind).where(
+        central_log.c.day > primer_dia(run), central_log.c.day < limite).subquery()
     con_orden = sa.select(sim_orders.c.decision_id).where(sim_orders.c.decision_id.is_not(None))
-    c.execute(central_log.delete().where(
-        central_log.c.account_id == run["account_id"], central_log.c.mode == "simulacion", central_log.c.day > primer_dia(run),
-        central_log.c.day < limite, central_log.c.kind.in_((log.RESULTADO, log.DECISION)), central_log.c.id.not_in(con_orden)))
+    viejas = c.scalars(sa.select(del_dia.c.id).where(
+        sa.func.coalesce(del_dia.c.account_id, "") == run["account_id"], del_dia.c.mode == "simulacion",
+        del_dia.c.kind.in_((log.RESULTADO, log.DECISION)), del_dia.c.id.not_in(con_orden)).limit(OLVIDA)).all()
+    for i in range(0, len(viejas), 500):
+        c.execute(central_log.delete().where(central_log.c.id.in_(viejas[i:i + 500])))
 
 
 def corte_pendiente(c, run, real_now):
@@ -781,9 +794,18 @@ def start(c, account_id, hour, real_now, day: date | None = None, speed=1, curve
     return run
 
 
+@settings.recordar()
 def advance(c, run, real_now, hasta_cuando=None):
     """Lleva la simulación hasta su hora. Con `hasta_cuando` (time.monotonic) puede devolver None: quedan cortes y hay que llamar de
     nuevo, en otra transacción (decisión 264)."""
+    ficha = log.RESUMIDA.set((run.get("speed") or 1) > 1)
+    try:
+        return _avanzar(c, run, real_now, hasta_cuando)
+    finally:
+        log.RESUMIDA.reset(ficha)
+
+
+def _avanzar(c, run, real_now, hasta_cuando):
     now = reloj(c, run, real_now)
     if run.get("paused_at") or now != virtual_now(run, real_now):
         run = fijar_reloj(c, run, real_now, now)

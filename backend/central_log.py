@@ -39,8 +39,16 @@ console.setLevel(logging.INFO)
 EN_SILENCIO = contextvars.ContextVar("registro_en_silencio", default=False)  # repasar una jornada entera taparía la consola
 
 
-def _console_enabled():
-    return not EN_SILENCIO.get() and os.getenv("BROKER_LOG_CONSOLE", "1").strip().lower() not in ("0", "false", "no", "off")
+RESUMIDA = contextvars.ContextVar("consola_resumida", default=False)  # con el reloj acelerado
+
+
+def _sale_por_consola(level, kind, severity):
+    """Con la simulación acelerada, un día son 42.000 líneas en medio minuto: nadie las lee y la ventana de Windows frena al motor
+    (decisión 310). Salen el resumen de cada corte, las órdenes, las ejecuciones y las fallas graves. El registro guarda todo igual."""
+    modo = os.getenv("BROKER_LOG_CONSOLE", "1").strip().lower()
+    if EN_SILENCIO.get() or modo in ("0", "false", "no", "off"):
+        return False
+    return modo == "todo" or not RESUMIDA.get() or level == "5" or kind in (ORDEN, EJECUCION) or severity == "CRITICA"
 
 
 def _line(r):
@@ -79,21 +87,24 @@ INCIDENCIA, RESULTADO, DECISION, SEGUIMIENTO = "INCIDENCIA", "RESULTADO", "DECIS
 ORDEN, EJECUCION = "ORDEN", "EJECUCION"
 
 
+_INSERTAR = central_log.insert()  # decisión 310: una sola sentencia; armarla en cada evento costaba más que guardarlo
+
+
 def record(c, account_id, *, day, mode, level, component, kind, cut=None, technique=None,
            symbol=None, result=None, code=None, reason=None, strategy=None,
            strategy_version=None, origin_id=None, detail=None, severity=None):
     """Agrega un evento y devuelve su id. Una incidencia nace ABIERTA. Cada evento también sale por la
-    consola del servidor, salvo que BROKER_LOG_CONSOLE valga 0."""
+    consola del servidor, salvo que BROKER_LOG_CONSOLE valga 0; con la simulación acelerada, solo lo principal."""
     new_id = c.execute(
-        central_log.insert().values(
-            account_id=account_id, at=int(time.time() * 1000), day=day, cut=cut, mode=mode,
-            level=level, component=component, technique=technique, symbol=symbol, kind=kind,
-            result=result, severity=severity, followup=ABIERTA if kind == INCIDENCIA else None,
-            code=code, reason=(reason or "")[:255] or None, strategy=strategy,
-            strategy_version=strategy_version, origin_id=origin_id, detail=detail,
-        )
+        _INSERTAR, {
+            "account_id": account_id, "at": int(time.time() * 1000), "day": day, "cut": cut, "mode": mode,
+            "level": level, "component": component, "technique": technique, "symbol": symbol, "kind": kind,
+            "result": result, "severity": severity, "followup": ABIERTA if kind == INCIDENCIA else None,
+            "code": code, "reason": (reason or "")[:255] or None, "strategy": strategy,
+            "strategy_version": strategy_version, "origin_id": origin_id, "detail": detail,
+        }
     ).inserted_primary_key[0]
-    if _console_enabled():
+    if _sale_por_consola(level, kind, severity):
         console.info(_line({"mode": mode, "cut": cut, "level": level, "symbol": symbol, "kind": kind,
                             "technique": technique, "result": result, "code": code, "reason": reason,
                             "detail": detail}))

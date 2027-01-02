@@ -484,16 +484,32 @@ def _fin_de_semana_y_de_mes(diarias):
     return [[k, x] for k, x in sorted({(d["day"], d["close"]) for d in ultimos.values()})]
 
 
+class Diarias(list):
+    """La historia de una empresa que se reutiliza de un corte al otro (decisión 310): recuerda lo que ya se sacó de ella."""
+    __slots__ = ("recordado",)
+
+
+def _una_vez(diarias, clave, hacer):
+    """`hacer()`, una sola vez si la historia es de las que se reutilizan."""
+    if not isinstance(diarias, Diarias):
+        return hacer()
+    if not hasattr(diarias, "recordado"):
+        diarias.recordado = {}
+    if clave not in diarias.recordado:
+        diarias.recordado[clave] = hacer()
+    return diarias.recordado[clave]
+
+
 def curva_anual(diarias, precio):
     """La historia en el formato de `scenario.snapshot`: el último año día por día y, aparte, lo anterior resumido (decisión 179)."""
     anio = diarias[-RUEDAS:]
     return {"annual": [*(d["close"] for d in anio), precio], "annual_dates": [d["day"] for d in anio], "annual_version": "iol",
-            "older_closes": _fin_de_semana_y_de_mes(diarias[:-RUEDAS])}
+            "older_closes": _una_vez(diarias, "older", lambda: _fin_de_semana_y_de_mes(diarias[:-RUEDAS]))}
 
 
 def rango_anual(diarias):
     """[[mínimo, máximo]] de cada rueda de `curva_anual`, None en la que no se conocen. Vacío si no hay ninguno (decisión 285)."""
-    rango = [[d["low"], d["high"]] if d.get("low") and d.get("high") else None for d in diarias[-RUEDAS:]]
+    rango = _una_vez(diarias, "rango", lambda: [[d["low"], d["high"]] if d.get("low") and d.get("high") else None for d in diarias[-RUEDAS:]])
     return {"annual_range": rango} if any(rango) else {}
 
 

@@ -20,9 +20,10 @@ REINTENTO = 30  # segundos antes de volver a abrir un proceso que se cortó
 SALIDA = 20  # segundos para que un proceso guarde por dónde va antes de cortarlo
 
 
-def repartir(cuantos=None):
-    """Las estrategias en grupos parejos según cuántas veces por hora decide cada una: la mitad de los núcleos, uno por estrategia como mucho."""
-    cuantos = max(1, min(len(elegibles(simulacion=True)), cuantos or (os.cpu_count() or 2) // 2))
+def repartir(cuantos=None, andando=False):
+    """Las estrategias en grupos parejos según cuántas veces por hora decide cada una: la mitad de los núcleos, uno por estrategia como
+    mucho. Con la simulación andando, la mitad de esos: los demás son para el motor y la pantalla (decisión 310)."""
+    cuantos = max(1, min(len(elegibles(simulacion=True)), cuantos or (os.cpu_count() or 2) // (4 if andando else 2)))
     carga = {i: 60 / ((ritmo.del_autor(strategies.load(i)) or {}).get("decidir_min") or 10) for i in elegibles(simulacion=True)}
     grupos = [[] for _ in range(cuantos)]
     for i in sorted(carga, key=carga.get, reverse=True):
@@ -66,6 +67,7 @@ def recorrer(run_id, idents, parar):
 class Equipo:
     def __init__(self, db, cuantos=None):
         self.db, self.cuantos, self.run_id, self.procesos, self.parar = db, cuantos, None, [], None
+        self.andando = False  # si se abrieron con la simulación en marcha
         self.vistas = set()  # las simulaciones que anduvieron desde que se abrió Broker
         self.ctx = multiprocessing.get_context("spawn")
 
@@ -74,7 +76,8 @@ class Equipo:
         with self.db.connect() as c:
             self.vistas |= expertos_sim.andando(c)
             run = expertos_sim.elegida(c, self.vistas)
-            if run and not reposo.simulando(c, run["account_id"]):
+            andando = bool(run) and reposo.simulando(c, run["account_id"])
+            if run and not andando:
                 pedida = run["id"] in reposo.pedidas(c, run["account_id"])
                 if pedida:
                     self.vistas.add(run["id"])
@@ -82,11 +85,11 @@ class Equipo:
                     if pedida:  # «Hacer ahora» ya terminó
                         reposo.hecha(self.db, run["account_id"], run["id"])
                     run = None
-        if self.procesos and (not run or run["id"] != self.run_id):
+        if self.procesos and (not run or run["id"] != self.run_id or self.andando != andando and not self.cuantos):
             self.cerrar()
         if run and not self.procesos:
-            self.run_id, self.parar = run["id"], self.ctx.Event()
-            self.procesos = [self._abrir(g) for g in repartir(self.cuantos)]
+            self.run_id, self.andando, self.parar = run["id"], andando, self.ctx.Event()
+            self.procesos = [self._abrir(g) for g in repartir(self.cuantos, andando)]
         for n, (grupo, p, desde) in enumerate(self.procesos):
             if not p.is_alive() and time.monotonic() - desde > REINTENTO:
                 logger.error("Comparación de %s: el proceso se cortó y se vuelve a abrir", ", ".join(grupo))

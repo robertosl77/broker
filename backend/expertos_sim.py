@@ -12,7 +12,7 @@ from datetime import datetime
 
 import sqlalchemy as sa
 
-from . import empresas_sim, login_priority, news, reposo, ritmo, simulation, store, strategies
+from . import empresas_sim, login_priority, news, rapido, reposo, ritmo, simulation, store, strategies
 from .iol import comparadas, repaso
 from .iol.cuentas import elegibles
 from .nivel1.ejecutor import RECORDADAS
@@ -107,7 +107,7 @@ class Expertos:
         if not fila or anda and fila["data"]["parametros"] != json.dumps(parametros):
             return None
         try:
-            memoria = sa.create_engine("sqlite://", poolclass=sa.pool.StaticPool, connect_args={"check_same_thread": False})
+            memoria = sa.create_engine("sqlite://", poolclass=sa.pool.StaticPool, connect_args={"check_same_thread": False}, **rapido.MOTOR)
             with memoria.connect() as c:
                 c.connection.driver_connection.deserialize(zlib.decompress(fila["memory"]))
             store.initialize(memoria)  # pudo guardarla una versión anterior de Broker
@@ -146,7 +146,7 @@ class Expertos:
         checkpoint no se adelanta a resultados pendientes de guardar.
         """
         while self.sin_anotar:
-            guardados = 0
+            guardados, inicio = 0, time.monotonic()
             with login_priority.comparison_transaction(self.db) as c:
                 limite = time.monotonic() + TANDA_ESCRITURA
                 activas = set(c.scalars(sa.select(sim_active.c.run_id)))
@@ -157,6 +157,8 @@ class Expertos:
                     if time.monotonic() >= limite or login_priority.waiting(self.db):
                         break
             del self.sin_anotar[:guardados]
+            if self.sin_anotar and login_priority.directory(self.db):  # que entre el motor: SQLite no reparte turnos
+                time.sleep(max(.15, time.monotonic() - inicio))
         self.anotado = time.monotonic()
 
     # --- recorrer ---------------------------------------------------------------------------------------
@@ -260,6 +262,10 @@ class Expertos:
         finally:
             RECORDADAS.reset(token)
         medida = {"estrategia": ident, **repaso.medir(vista, stamp[:10], r.cierre)}
+        # decisión 310: las proyecciones acumuladas van solo en el último del día de cada estrategia; `guardar` las borraba en el siguiente
+        for n, (corrida, (autor, hora, v, *resto), mas) in enumerate(self.sin_anotar):
+            if autor == ident and hora[:10] == stamp[:10] and "dayProjections" in v:
+                self.sin_anotar[n] = corrida, (autor, hora, {k: x for k, x in v.items() if k != "dayProjections"}, *resto), mas
         self.sin_anotar.append((run["id"], (ident, stamp, vista, medida, run["id"]), {"ruedas": r.dias, "companies": repaso.por_empresa(vista, stamp[:10], r.cierre)}))
         if time.monotonic() - self.anotado >= ANOTA:
             self._anotar()

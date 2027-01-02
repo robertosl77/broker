@@ -46,8 +46,8 @@ AL_SUBIR = "AL_SUBIR"  # compra que se activa si el precio sube hasta ahí
 SALDO_REAL, EN_ESPERA, COSTOS_REALES, DE_MAS = "iol.saldo", "iol.en_espera", "iol.costos", "iol.de_mas"  # solo en memoria, durante el corte: no son parámetros
 
 
-def _filas(c, query):
-    return [dict(r) for r in c.execute(query).mappings()]
+def _filas(c, query, **datos):
+    return [dict(r) for r in c.execute(query, datos).mappings()]
 
 
 def con_saldo_real(config, data):
@@ -78,8 +78,18 @@ def cubierto(c, run_id, config):
 
 
 def _reservado(c, run_id):
-    return c.scalar(sa.select(sa.func.coalesce(sa.func.sum(sim_orders.c.reserved), 0)).where(
-        sim_orders.c.run_id == run_id, sim_orders.c.side == "COMPRA", sim_orders.c.state.in_(PENDIENTES))) or 0
+    return c.scalar(_RESERVADO, {"run": run_id}) or 0
+
+
+# decisión 310: se consultan cientos de veces por corte; armar la consulta cada vez costaba más que hacerla
+_RUN, _EMPRESA = sa.bindparam("run"), sa.bindparam("empresa")
+_RESERVADO = sa.select(sa.func.coalesce(sa.func.sum(sim_orders.c.reserved), 0)).where(
+    sim_orders.c.run_id == _RUN, sim_orders.c.side == "COMPRA", sim_orders.c.state.in_(PENDIENTES))
+_MOVIMIENTOS = sa.select(sim_fills.c.price, sim_fills.c.qty, sim_fills.c.fee, sim_fills.c.side).where(sim_fills.c.run_id == _RUN)
+_PENDIENTES = sa.select(sim_orders).where(sim_orders.c.run_id == _RUN, sim_orders.c.state.in_(PENDIENTES)).order_by(sim_orders.c.id)
+_PENDIENTES_DE = sa.select(sim_orders).where(
+    sim_orders.c.run_id == _RUN, sim_orders.c.state.in_(PENDIENTES), sim_orders.c.symbol == _EMPRESA).order_by(sim_orders.c.id)
+_LOTES_DE = sa.select(sim_lots).where(sim_lots.c.run_id == _RUN, sim_lots.c.symbol == _EMPRESA, sim_lots.c.qty_remaining > 0).order_by(sim_lots.c.id)
 
 
 def saldo(c, run_id, config):
@@ -93,9 +103,9 @@ def saldo(c, run_id, config):
         efectivo, reservado = config[SALDO_REAL] - abiertos + lotes, _reservado(c, run_id) - reserva
         return efectivo, reservado, max(0, efectivo - reservado)
     efectivo = config["simulador.capital_inicial"]
-    for f in c.execute(sa.select(sim_fills).where(sim_fills.c.run_id == run_id)).mappings():
-        monto = f["price"] * f["qty"]
-        efectivo += (monto - f["fee"]) if f["side"] == "VENTA" else -(monto + f["fee"])
+    for precio, cantidad, comision, lado in c.execute(_MOVIMIENTOS, {"run": run_id}):
+        monto = precio * cantidad
+        efectivo += (monto - comision) if lado == "VENTA" else -(monto + comision)
     reservado = _reservado(c, run_id)
     return efectivo, reservado, efectivo - reservado
 
@@ -142,10 +152,9 @@ def resultado_del_mes(c, run_id, dia):
 
 
 def pendientes(c, run_id, symbol=None):
-    q = sa.select(sim_orders).where(sim_orders.c.run_id == run_id, sim_orders.c.state.in_(PENDIENTES))
     if symbol:
-        q = q.where(sim_orders.c.symbol == symbol)
-    return _filas(c, q.order_by(sim_orders.c.id))
+        return _filas(c, _PENDIENTES_DE, run=run_id, empresa=symbol)
+    return _filas(c, _PENDIENTES, run=run_id)
 
 
 def autores(c, ordenes):
@@ -187,8 +196,7 @@ def cartera(c, run_id, symbol, config, mercado_abierto):
     """Lo que el nivel 3 necesita saber: saldo disponible, lotes con unidades libres y órdenes pendientes."""
     _, _, disponible = saldo(c, run_id, config)
     lotes = []
-    for lot in _filas(c, sa.select(sim_lots).where(sim_lots.c.run_id == run_id, sim_lots.c.symbol == symbol,
-                                                    sim_lots.c.qty_remaining > 0).order_by(sim_lots.c.id)):
+    for lot in _filas(c, _LOTES_DE, run=run_id, empresa=symbol):
         reservadas = c.scalar(sa.select(sa.func.coalesce(sa.func.sum(sim_orders.c.qty - sim_orders.c.filled_qty), 0)).where(
             sim_orders.c.lot_id == lot["id"], sim_orders.c.side == "VENTA", sim_orders.c.state.in_(PENDIENTES))) or 0
         libres = lot["qty_remaining"] - reservadas

@@ -89,7 +89,7 @@ def preparar(db, now, account_id, news_gate=None):
     return resultado
 
 
-OCUPA = 0.5  # segundos: pasado esto no se empieza otro corte sin soltar la base
+OCUPA = 1  # segundos: pasado esto no se empieza otro corte sin soltar la base. Lo que se pide desde la pantalla no espera tanto: avisa (decisión 310)
 CEDE = 0.15  # lo que queda libre entre tandas; SQLite reintenta como mucho cada 0,1 s
 TURNO = 5  # lo que puede ocupar una simulación atrasada antes de volver a mirar los precios reales
 
@@ -163,6 +163,7 @@ def run():
     news_free.mirar(db)  # decisión 255: las fuentes gratuitas de noticias, en horario y sin IA
     historial.mirar(db)  # decisión 195: el último mes de cada empresa nueva
     while True:
+        atrasada = False
         try:
             with db.connect() as c:
                 ids = c.scalars(
@@ -181,7 +182,8 @@ def run():
                         gate = startup_authorized(c, account_id, now)
                     token = PRECALCULADAS.set(preparar(db, now, account_id, news_gate=gate))
                     try:
-                        tick(db, now, account_id, news_gate=gate, turno=TURNO)
+                        inicio = time.monotonic()
+                        atrasada |= tick(db, now, account_id, news_gate=gate, turno=TURNO) and time.monotonic() - inicio >= TURNO
                     finally:
                         PRECALCULADAS.reset(token)
                 except Exception as exc:  # noqa: BLE001 - aislamos fallos de una cuenta
@@ -190,7 +192,8 @@ def run():
                     )
         except Exception as exc:  # noqa: BLE001 - keep the scheduler alive on failure
             logger.error("Ciclo interrumpido (%s)", type(exc).__name__)
-        reposo.dormir(1 if acelerada(db) else 5)
+        if not atrasada:  # decisión 310: con cortes por hacer, descansar entre vueltas era perder uno de cada seis segundos
+            reposo.dormir(1 if acelerada(db) else 5)
 
 
 def acelerada(db):

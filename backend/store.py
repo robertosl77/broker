@@ -11,6 +11,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
+from . import rapido
 from .config import load_local_env
 
 meta = sa.MetaData()
@@ -317,7 +318,7 @@ def connect():
     # SQLite bloquea toda la base mientras un corte escribe; un corte con Ollama puede tardar más de un minuto.
     # WAL deja leer durante ese tiempo y la espera larga evita «database is locked» en las escrituras (decisión 76).
     args = {"timeout": 180} if url.startswith("sqlite") else {}
-    db = sa.create_engine(url, pool_pre_ping=True, connect_args=args)
+    db = sa.create_engine(url, pool_pre_ping=True, connect_args=args, **rapido.MOTOR)
     if db.dialect.name == "sqlite":
 
         @sa.event.listens_for(db, "connect")
@@ -325,6 +326,8 @@ def connect():
             connection.execute("PRAGMA foreign_keys=ON")
             if ":memory:" not in url and url not in ("sqlite://", "sqlite:///"):
                 connection.execute("PRAGMA journal_mode=WAL")
+                # decisión 310: con WAL alcanza para no dañar la base; no espera al disco en cada corte
+                connection.execute("PRAGMA synchronous=NORMAL")
 
     return db
 

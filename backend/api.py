@@ -38,6 +38,7 @@ from . import (
     news_free,
     panel_simulado,
     periodos,
+    rapido,
     reposo,
     ritmo,
     session_policy,
@@ -654,7 +655,8 @@ def create_app(db=None, verifier=verify):
             with db.connect() as c:
                 return settings_view(c, session[0])
         try:
-            settings.save(db, session[0], body.key, body.value, news.is_admin)
+            with login_priority.request(db):
+                settings.save(db, session[0], body.key, body.value, news.is_admin)
         except PermissionError:
             raise HTTPException(403) from None
         except KeyError:
@@ -676,7 +678,8 @@ def create_app(db=None, verifier=verify):
         body: StrategyChoice, session: Annotated[tuple[str, str], Depends(scoped_user)]
     ):
         try:
-            strategies.activate(db, session[0], body.id, body.horizon)
+            with login_priority.request(db):
+                strategies.activate(db, session[0], body.id, body.horizon)
         except ValueError:
             raise HTTPException(400, "Estrategia o plazo no disponible") from None
         except FileExistsError:
@@ -824,13 +827,14 @@ def create_app(db=None, verifier=verify):
         # la pantalla no usa `dayConfig` y tiene datos del dueño (decisión 78); de los cortes anteriores, solo lo que dibuja: con un análisis
         # por minuto el resto serían megas en cada consulta (decisión 261)
         liviano = {campo: [{k: v for k, v in x.items() if k not in SOLO_DEL_CORTE} for x in data[campo]] for campo in ("dayDecisions", "dayProjections") if data.get(campo)}
-        return {k: v for k, v in (data | liviano).items() if k != "dayConfig"}
+        # decisión 310: son varios megas por segundo con la simulación acelerada; convertirlos campo por campo trababa toda la pantalla
+        return Response(rapido.guardar({k: v for k, v in (data | liviano).items() if k != "dayConfig"}), media_type="application/json")
 
     @app.post("/api/mode")
     def change_mode(
         body: ModeChange, session: Annotated[tuple[str, str], Depends(scoped_user)]
     ):
-        with exclusive(db, session[0]) as (c, _):
+        with login_priority.request(db), exclusive(db, session[0]) as (c, _):
             news.select_mode(c, session[0], body.mode)
         return {"mode": body.mode}
 
@@ -1165,7 +1169,7 @@ def create_app(db=None, verifier=verify):
     @app.post("/api/calibration/now")
     def calibration_now(session: Annotated[tuple[str, str], Depends(scoped_user)]):
         """«Hacer ahora»: la calibración que faltó, en el modo que se está mirando. La hace el motor."""
-        with exclusive(db, session[0]) as (c, _):
+        with login_priority.request(db), exclusive(db, session[0]) as (c, _):
             que = (repaso.falta(c, session[0], datetime.now(ZONE)) if news.selected_mode(c, session[0]) == "real"
                    else expertos_sim.falta(c, session[0]))
             if not que:
@@ -1271,7 +1275,7 @@ def create_app(db=None, verifier=verify):
         account_id, _ = session
         real = datetime.now(ZONE)
         hour = clock_time.fromisoformat(body.clock)
-        with exclusive(db, account_id) as (c, row):
+        with login_priority.request(db), exclusive(db, account_id) as (c, row):
             if row["revision"] != body.revision:
                 raise HTTPException(409)
             # decisión 76: cambiar la hora no exige pausar; la nueva rueda conserva la pausa o la marcha
@@ -1297,7 +1301,7 @@ def create_app(db=None, verifier=verify):
         body: Control, session: Annotated[tuple[str, str], Depends(scoped_user)]
     ):
         account_id, _ = session
-        with exclusive(db, account_id) as (c, row):
+        with login_priority.request(db), exclusive(db, account_id) as (c, row):
             if row["revision"] != body.revision:
                 raise HTTPException(409)
             if (

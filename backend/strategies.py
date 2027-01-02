@@ -5,6 +5,7 @@ con su fecha de inicio; el historial se conserva. Quien no eligió sigue con la 
 que un cambio nunca afecta a un ciclo ya iniciado. Cada autor tiene su template en docs/estrategias."""
 
 import json
+import os
 import time
 from datetime import datetime
 from pathlib import Path
@@ -12,6 +13,7 @@ from zoneinfo import ZoneInfo
 
 import sqlalchemy as sa
 
+from . import rapido
 from .settings import DE_LA_ESTRATEGIA
 from .store import (
     account_settings,
@@ -43,15 +45,31 @@ def _plazos(estrategia):
              "motivo": p.get("motivo"), "disponible": p["id"] in PLAZOS_OPERATIVOS or p.get("operativo") is True} for p in declarados]
 
 
+_FICHAS = {}  # {carpeta: (archivos con su fecha y tamaño, {id: texto}, lista de `available`)}
+
+
+def _fichas():
+    """Las fichas leídas, mientras ningún archivo de la carpeta cambie (decisión 310): en cada corte se consultan decenas de veces."""
+    with os.scandir(CARPETA) as archivos:
+        firma = sorted((f.name, (s := f.stat()).st_mtime_ns, s.st_size) for f in archivos if f.name.endswith(".json"))
+    previas = _FICHAS.get(CARPETA)
+    if previas is None or previas[0] != firma:
+        textos = {n[:-5]: (CARPETA / n).read_text(encoding="utf-8") for n, _, _ in firma if not n.startswith("template")}
+        previas = _FICHAS[CARPETA] = firma, textos, _disponibles(textos)
+    return previas
+
+
 def available():
     """Estrategias con template en la carpeta (el template vacío no es una estrategia)."""
+    return [dict(x) for x in _fichas()[2]]
+
+
+def _disponibles(textos):
     out = []
-    for f in sorted(CARPETA.glob("*.json")):
-        if f.stem.startswith("template"):
-            continue
-        estrategia = json.loads(f.read_text(encoding="utf-8"))
+    for ident_archivo, texto in textos.items():
+        estrategia = json.loads(texto)
         ident = estrategia.get("identificacion") or {}
-        out.append({"id": f.stem, "nombre": ident.get("nombre"), "autor": ident.get("autor"),
+        out.append({"id": ident_archivo, "nombre": ident.get("nombre"), "autor": ident.get("autor"),
                     "version": ident.get("version"), "estado": ident.get("estado"), "plazos": _plazos(estrategia),
                     "solo_simulacion": _solo_simulacion(estrategia),
                     "frecuencias": (estrategia.get("configuracion") or {}).get("frecuencias"),  # decisión 261
@@ -60,9 +78,10 @@ def available():
 
 
 def load(strategy_id=POR_DEFECTO):
-    if strategy_id not in {s["id"] for s in available()}:
+    texto = _fichas()[1].get(strategy_id)
+    if texto is None:
         raise ValueError("Estrategia inexistente.")
-    return json.loads((CARPETA / f"{strategy_id}.json").read_text(encoding="utf-8"))
+    return rapido.leer(texto)
 
 
 def current_term(c, account=None, at_ms=None, real=False):

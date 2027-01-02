@@ -32,6 +32,11 @@ def con_autor(config, estrategia):
 def de(c, account=None, estrategia=None, real=False):
     """Los parámetros con que se calculan los relojes de esa cuenta: los del autor elegido y, si el titular lo cambió a mano después de
     elegirlo, el suyo (decisión 265). Sin `account`, solo los del autor."""
+    autor = estrategia and (strategies.label(estrategia)[0], str(del_autor(estrategia)))
+    return settings.recordado(c, ("ritmo", account, autor, real), lambda: _de(c, account, estrategia, real))
+
+
+def _de(c, account, estrategia, real):
     # decisión 285: lo puesto a mano es de la estrategia que rige en Real; una que es solo para simular va siempre con la suya
     propia = strategies.active(c, account, real=True)
     estrategia = estrategia or (propia if real else strategies.active(c, account))

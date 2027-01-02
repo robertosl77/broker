@@ -5,7 +5,7 @@ import hashlib
 import json
 from contextlib import contextmanager
 
-from .. import velas
+from .. import rapido, velas
 from . import contrato as c
 from .registro import TECNICAS
 
@@ -70,9 +70,10 @@ def ejecutar_estrategia(estrategia, corte, instrumento, datos, config=None):
     """Corre las técnicas que declara el bloque `nivel_1.tecnicas` de la estrategia, una vez por marco."""
     salida = []
     hechas = RECORDADAS.get()
+    config = {k: v for k, v in (config or {}).items() if k.startswith("tecnica.")}  # lo único que miran los parámetros de una técnica
     # Dos lecturas del mismo símbolo y corte pueden traer revisiones de precios/volumen.
     # Una huella por solicitud (no por técnica): solo reutilizar datos idénticos.
-    huella = (hashlib.sha256(json.dumps(datos, sort_keys=True, default=str).encode()).digest()
+    huella = (hashlib.sha256(rapido.huella(datos)).digest()
               if hechas is not None else None)
     for t in (estrategia.get("nivel_1") or {}).get("tecnicas") or []:
         for marco in t.get("marcos") or []:

@@ -29,6 +29,7 @@ Noticias: todavía no las usa (el grafo trae texto; ver decisión 120)."""
 
 import re
 from datetime import datetime, timedelta
+from functools import lru_cache
 from itertools import pairwise
 from math import ceil, exp, log, pi, sqrt
 from statistics import pstdev
@@ -143,6 +144,14 @@ def _nombre_patron(p):
 # ---------------------------------------------------------------------------------------------------------
 # 2. Volatilidad y alcance
 
+@lru_cache(maxsize=512)
+def _desvio(cierres, ultimos=None):
+    """(desvío de los retornos logarítmicos, cuántos). En un corte se pide varias veces con los mismos precios (decisión 310)."""
+    r = [log(b / a) for a, b in pairwise(cierres)]
+    r = r[-ultimos:] if ultimos else r
+    return pstdev(r), len(r)
+
+
 def volatilidad(datos, corte):
     """Desvío de los retornos logarítmicos por barra de 5 minutos y de dónde salió. None si no alcanza."""
     try:
@@ -151,19 +160,18 @@ def volatilidad(datos, corte):
         barras = []
     cierres = [b["c"] for b in barras if isinstance(b.get("c"), (int, float)) and b["c"] > 0]
     if len(cierres) > MIN_BARRAS_INTRADIA:
-        r = [log(b / a) for a, b in pairwise(cierres)]
-        s = pstdev(r)
+        s, n = _desvio(tuple(cierres))
         if s > 0:
-            return s, f"volatilidad de las {len(r)} barras de 5 minutos de hoy"
+            return s, f"volatilidad de las {n} barras de 5 minutos de hoy"
     try:
         dias = [b["c"] for b in serie(datos, "1D", corte) if isinstance(b.get("c"), (int, float)) and b["c"] > 0]
     except Omitida:
         dias = []
     if len(dias) > MIN_DIAS:
-        r = [log(b / a) for a, b in pairwise(dias)][-60:]
-        s = pstdev(r) / sqrt(BARRAS_POR_RUEDA)
+        s, n = _desvio(tuple(dias), 60)
+        s /= sqrt(BARRAS_POR_RUEDA)
         if s > 0:
-            return s, f"volatilidad diaria de los últimos {len(r)} días, repartida en la rueda"
+            return s, f"volatilidad diaria de los últimos {n} días, repartida en la rueda"
     return None, None
 
 
